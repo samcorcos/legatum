@@ -13,7 +13,7 @@ import { listCampaignTurns } from '../../platform/autosaveStore';
 import { currentCampaign, useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { LineIcon, type LineIconName } from '../kit/lineIcons';
-import { openGuide, pickSaveFile, saveGameToFile, saveHostedGameToFile } from '../legacy';
+import { openGuide, pickSaveFile, saveGameToFile, saveHostedGameToFile } from '../shared';
 import { accountRow, keptLine, menuRows, type MenuDialog, type MenuRowId, type MoreRowId } from './menuRows';
 
 /** The menu medallion in the top row. */

@@ -407,8 +407,8 @@ describe('one decision at a time', () => {
     view.turn = 2;
     expect(advisorSuggestion(ctx(), ['welcome'], [])?.steps[0]).toMatchObject({ instruction: 'Press L to open it.', key: 'L' });
     expect(advisorSuggestion({ ...ctx(), touch: true }, ['welcome'], [])?.steps[0]).toEqual({ instruction: 'Tap This Turn, then Turn report.', key: undefined, target: null });
-    // A phone's This Turn names the row; under Research (a takeover) the tip waits.
-    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome'], [])?.steps[0]?.instruction).toBe("Tap This Turn, then Last turn's report.");
+    // The shell's turn medallion names the row; under Research (a page) the tip waits.
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome'], [])?.steps[0]?.instruction).toBe('Tap Turn 2, then Last turn.');
     expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true }, ['welcome'], [])?.id).not.toBe('report');
     // How to win targets the map's Victory race, so it also waits while Research covers the screen.
     view.turn = 3;

@@ -15,7 +15,6 @@ import { eraArt, worldEra } from './eraArt';
 import { PlayerBadge } from '../ui/PlayerBadge';
 import { closeTips } from '../ui/Tip';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
-import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { useCombatFx } from '../feel';
 import { contextFromViews, formatEvent, victoryNearLine } from '../format';
@@ -45,7 +44,8 @@ const HOLD_KICKER = { self: 'You near victory', ally: 'An ally nears victory', r
  * It comes before the turn report and the celebrations, once per local seat. One primary action
  * (Return) closes it and centres the map on the threat; Esc closes it where it is.
  */
-export function AlarmScreen() {
+/** `phone`: drawn over the phone shell (GameScreen passes it): smaller crests and the one war's focus in the foot. */
+export function AlarmScreen({ phone = false }: { phone?: boolean } = {}) {
   const report = useGame((s) => s.report);
   const seat = useGame((s) => s.seat);
   const alarmSeen = useGame((s) => s.alarmSeen);
@@ -61,7 +61,6 @@ export function AlarmScreen() {
     const line = formatEvent({ type: 'VictoryHoldStarted', team: reopen.team, vp: reopen.vp, target: reopen.target, turns_needed: reopen.turnsNeeded }, contextFromViews(null, view));
     return [holdAlarm(view, reopen, line)];
   }, [pending, reopen, view]);
-  const phone = usePhoneLayout();
   const reducedMotion = useReducedMotion();
   const animationsOn = useCombatFx((s) => s.enabled);
   const motionOff = reducedMotion || !animationsOn;

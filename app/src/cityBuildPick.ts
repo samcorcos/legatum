@@ -1,5 +1,5 @@
-// The build the advisor would start in an idle city, shared by the old phone layout's Next: Build ring
-// (ui/PhoneNextBuild.tsx) and the phone shell's city tray (mobile/trays/cityCards.ts). No JSX, no store.
+// The build the advisor would start in an idle city, which leads the phone shell's city tray
+// (mobile/trays/CityTray.tsx, mobile/trays/cityCards.ts). No JSX, no store.
 import { itemKey } from './data';
 import type { Order, PlayerView, ProductionItem } from './types';
 

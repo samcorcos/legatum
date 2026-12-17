@@ -14,7 +14,6 @@ import { Amounts } from './Amounts';
 import { PortraitFrame, PortraitRoundel, Ribbon, StarDivider } from './premium';
 import { useReducedMotion } from './useReducedMotion';
 import { useCoarsePointer } from './useCoarsePointer';
-import { usePhoneLayout } from './usePhoneLayout';
 import { useCombatFx } from '../feel';
 import { motionStill } from './motion';
 import { keepNameTogether } from './nameWrap';
@@ -61,7 +60,6 @@ export function GameReveal({
   const animationsOn = useCombatFx((s) => s.enabled);
   const still = motionStill(reduced, animationsOn) || settled;
   const touch = useCoarsePointer();
-  const phone = usePhoneLayout();
   const [count, setCount] = useState(still ? 1 : 0);
   const sang = useRef(false);
   // The count-up runs on its own clock so the numbers land with the bars; settling jumps to the end.
@@ -159,10 +157,8 @@ export function GameReveal({
           </div>
           <div className="go-actions gr-actions">
             {/* The default (focused) button is the primary, and it is the safe one: Return never leaves the game. */}
-            {(phone && primary ? [primary] : actions).map(button)}
+            {actions.map(button)}
           </div>
-          {/* A phone pins only the primary at the thumb; the other ways out sit under it, at the end of the standings. */}
-          {phone && primary && actions.length > 1 && <div className="gr-more-actions">{actions.filter((a) => a !== primary).map(button)}</div>}
           {!still && <div className="gr-skip" aria-hidden="true">{touch ? 'Tap to skip' : 'Click to skip'}</div>}
         </div>
       </div>

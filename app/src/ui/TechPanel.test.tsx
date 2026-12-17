@@ -232,16 +232,3 @@ it('activating + via keyboard restores focus to the persistent card so next Tab 
   act(() => { researchNow.focus(); researchNow.click(); });
   expect(queue()).toEqual([b, a]);
 });
-it('keeps the phone footer quiet as Close until a technology is queued, then promotes it to primary Done', async () => {
-  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px'), addEventListener: () => {}, removeEventListener: () => {} }));
-  const v = await game();
-  render(createElement(TechPanel));
-  const done = button('research-done');
-  expect(done.textContent).toBe('Close');
-  expect(done.classList.contains('quiet')).toBe(true);
-  expect(done.classList.contains('primary')).toBe(false);
-  select(v.research.available[0].tech);
-  expect(done.textContent).toBe('Done');
-  expect(done.classList.contains('primary')).toBe(true);
-  expect(done.classList.contains('quiet')).toBe(false);
-});

@@ -11,10 +11,8 @@ import type { Faction } from '../types';
 import { Icon, Kbd } from './bits';
 import { Amounts } from './Amounts';
 import { MedallionRow, PieceCard, PortraitFrame, PortraitRoundel, StarDivider } from './premium';
-import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../brand/ornaments';
-import { touchHaptic } from '../feel/haptics';
+import { RANDOM_PORTRAIT_URL } from '../brand/ornaments';
 import { useCoarsePointer } from './useCoarsePointer';
-import { usePhoneLayout } from './usePhoneLayout';
 import './FactionPicker.css';
 
 function Pips({ label, value, max = 5 }: { label: string; value: number; max?: number }) {
@@ -35,23 +33,12 @@ export function FactionPicker({
   onChange,
   label,
   disabled,
-  variant = 'select',
-  chooseTitle,
-  short = false,
   locked,
 }: {
   value: FactionChoice;
   onChange: (f: FactionChoice) => void;
   label: string;
   disabled?: boolean;
-  /** How the closed picker looks: a select-like box (desktop seats table), or, on the phone setup, your empire as a
-   *  large card ('hero') or a rival as a list row ('row'). */
-  variant?: 'select' | 'hero' | 'row';
-  /** Phone: a seat the player does not play (an opponent, or every seat while watching): the sheet's heading
-   *  ("Choose an opponent", "Choose an empire") and a "Choose X" button, never "your empire" or "Play as". */
-  chooseTitle?: string;
-  /** A row with something beside it (a team): Random reads "Random", the "?" portrait says the rest. */
-  short?: boolean;
   /** A human seat when paid factions are switched on (`purchases.ts`): factions this seat may not start with are dimmed,
    *  say "Paid" in place of their tagline, and open their sheet to read without becoming the seat's choice. */
   locked?: (f: Faction) => boolean;
@@ -60,8 +47,6 @@ export function FactionPicker({
   /** A paid faction this seat can't start with, opened to read its sheet: shown, never chosen. */
   const [preview, setPreview] = useState<Faction | null>(null);
   const touch = useCoarsePointer();
-  // Phone: a plain × leaves at the top; the primary, "Play as …", waits at the thumb.
-  const phone = usePhoneLayout();
   const choices: FactionChoice[] = ['Random', ...FACTIONS];
   const titleId = useId();
   const sheetId = useId();
@@ -105,25 +90,23 @@ export function FactionPicker({
 
   const shown: FactionChoice = preview ?? value;
   const shownLocked = isLocked(shown);
-  const shownName = shown === 'Random' ? 'Random' : FACTION_INFO[shown].name;
 
   return (
     <div className="faction-picker">
       <button
         ref={trigger}
-        className={variant === 'select' ? 'lobby-select faction-current' : `faction-current faction-${variant}`}
+        className="lobby-select faction-current"
         aria-haspopup="dialog"
         aria-label={`${label}: ${value === 'Random' ? value : FACTION_INFO[value].name}`}
         disabled={disabled}
-        onClick={() => { if (variant !== 'select') touchHaptic('select'); setOpen(true); }}
+        onClick={() => setOpen(true)}
       >
         {/* Eager: a lazy image in a button that is on screen from the first frame can stay blank in iOS WebKit. */}
-        <PortraitRoundel faction={value} size={variant === 'hero' ? 76 : variant === 'row' ? 44 : 48} eager />
+        <PortraitRoundel faction={value} size={48} eager />
         <span className="faction-current-text">
-          <span className="faction-current-name">{value === 'Random' ? (variant === 'select' || short ? value : 'Random people') : FACTION_INFO[value].name}</span>
-          {(variant !== 'row' || value !== 'Random') && <span className="faction-current-identity">{value === 'Random' ? 'Decided by the map seed' : isLocked(value) ? paidLine : FACTION_SHEETS[value].identity}</span>}
+          <span className="faction-current-name">{value === 'Random' ? value : FACTION_INFO[value].name}</span>
+          <span className="faction-current-identity">{value === 'Random' ? 'Decided by the map seed' : isLocked(value) ? paidLine : FACTION_SHEETS[value].identity}</span>
         </span>
-        {variant !== 'select' && <span className="faction-chevron" aria-hidden="true" />}
       </button>
       <dialog
         ref={dialog}
@@ -153,16 +136,14 @@ export function FactionPicker({
         }}
       >
         <header className="fs-head">
-          <h1 id={titleId}>{phone && chooseTitle ? chooseTitle : 'Choose your empire'}</h1>
+          <h1 id={titleId}>Choose your empire</h1>
           <span className="fs-chosen" role="status" data-testid="faction-chosen">
             <Icon name="ui-check" size={14} className="ui-mark" />
             <span>Chosen: <strong>{value === 'Random' ? 'Random' : FACTION_INFO[value].name}</strong></span>
           </span>
-          {phone
-            ? <button type="button" className="fs-close fs-x" onClick={close} aria-label="Close faction picker">×</button>
-            : <button className="btn primary fs-close" onClick={close} aria-label="Close faction picker">
-              Close {!touch && <Kbd>Return</Kbd>}
-            </button>}
+          <button className="btn primary fs-close" onClick={close} aria-label="Close faction picker">
+            Close {!touch && <Kbd>Return</Kbd>}
+          </button>
         </header>
         <div className="fs-body">
           <div className="fs-gallery" role="listbox" aria-label={label}>
@@ -187,12 +168,11 @@ export function FactionPicker({
                     return;
                   }
                   setPreview(null);
-                  if (phone && f !== value) touchHaptic('select');
                   onChange(f);
                   e.currentTarget.focus({ preventScroll: true });
                 }}
               >
-                <PortraitRoundel faction={f} size={phone ? 52 : 36} className="fs-thumb" eager={phone} />
+                <PortraitRoundel faction={f} size={36} className="fs-thumb" />
                 <span className="fs-tile-text">
                   <span className="fs-tile-name">{f === 'Random' ? 'Random' : FACTION_INFO[f].name}{f !== 'Random' && FACTION_SHEETS[f].early && <span className="fs-early-tag">Early design</span>}{f !== 'Random' && FACTION_SHEETS[f].beta && <span className="fs-early-tag" data-testid="fs-beta" title="Beta factions are excluded from Random.">Beta</span>}</span>
                   <span className="fs-tile-identity">{f === 'Random' ? 'Decided by the map seed' : isLocked(f) ? paidLine : FACTION_SHEETS[f].identity}</span>
@@ -203,7 +183,6 @@ export function FactionPicker({
           </div>
           {shown === 'Random' ? (
             <div className="fs-sheet paper-grain" id={sheetId} data-testid="faction-sheet">
-              {phone && <SheetBanner src={RANDOM_PORTRAIT_URL} />}
               <div className="fs-hero">
                 <PortraitFrame faction={null} className="fs-portrait fs-portrait-random">
                   {RANDOM_PORTRAIT_URL ? <img src={RANDOM_PORTRAIT_URL} alt="" draggable={false} /> : <Icon name="ui-random" size={72} className="random-mark" />}
@@ -230,26 +209,14 @@ export function FactionPicker({
               </section>
             </div>
           ) : (
-            <FactionSheetView faction={shown} sheetId={sheetId} banner={phone} noKeys={touch || phone} paid={shownLocked} />
+            <FactionSheetView faction={shown} sheetId={sheetId} noKeys={touch} paid={shownLocked} />
           )}
         </div>
-        {phone && <footer className="fs-foot">
-          <button className="btn primary fs-confirm" disabled={shownLocked} onClick={() => { touchHaptic('commit'); close(); }} data-testid="faction-play">{shownLocked ? `${shownName} is a paid faction` : chooseTitle ? (shown === 'Random' ? 'Choose a random people' : `Choose ${shownName}`) : shown === 'Random' ? 'Play a random people' : `Play as ${shownName}`}</button>
-        </footer>}
       </dialog>
     </div>
   );
 }
 
-/** Phone: the faction's painting across the full width at the top of its sheet, fading into the paper. */
-function SheetBanner({ src, large }: { src: string | null; large?: string | null }) {
-  if (!src) return null;
-  return (
-    <figure className="fs-banner" aria-hidden="true">
-      <img key={src} src={large ?? src} srcSet={large ? `${src} 360w, ${large} 512w` : undefined} sizes={large ? '100vw' : undefined} alt="" draggable={false} />
-    </figure>
-  );
-}
 
 const FACT_ICONS = { lose: 'ui-trend-down', counter: 'unit-spearman' } as const;
 
@@ -264,14 +231,11 @@ const goalWhere = (faction: Exclude<FactionChoice, 'Random'>, goal: FactionGoal,
 export function FactionSheetView({
   faction,
   sheetId,
-  banner = false,
   noKeys = false,
   paid = false,
 }: {
   faction: Exclude<FactionChoice, 'Random'>;
   sheetId: string;
-  /** Phone: the painting as a full-width banner above the name (the framed portrait beside it is hidden). */
-  banner?: boolean;
   /** A touch screen has no keys: the goal line drops "(G)". */
   noKeys?: boolean;
   /** A paid faction this seat can't start with: one line under the name says so. */
@@ -285,7 +249,6 @@ export function FactionSheetView({
   const where = goal && goalWhere(faction, goal, noKeys);
   return (
     <div className="fs-sheet paper-grain" id={sheetId} data-testid="faction-sheet" data-faction={faction}>
-      {banner && <SheetBanner src={leaderPortraitUrl(faction)} large={largePortraitUrl(faction)} />}
       <div className="fs-hero">
         <PortraitFrame faction={faction} className="fs-portrait" />
         <div className="fs-hero-text">

@@ -118,10 +118,8 @@ dialog.free-tech-picker::backdrop { background: var(--scrim); }
 .ftp-foot .btn { min-height: 44px; }
 .ftp-why { flex: 1 1 auto; font-size: 13px; color: var(--ink-2); }
 @media (max-width: 880px) { .ftp-body { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 699px) {
-  .ftp-body { grid-template-columns: minmax(0, 1fr); }
-  .ftp-tech { min-height: 44px; }
-}
+:where(.mobile-game) .ftp-body { grid-template-columns: minmax(0, 1fr); }
+:where(.mobile-game) .ftp-tech { min-height: 44px; }
 
 /* ---- a retirement's progress in the confirm: the three veterans owed, the retired ones filled, this one marked ---- */
 .goal-pips { display: flex; gap: 8px; margin: 8px 0 2px; padding: 0; list-style: none; }

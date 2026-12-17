@@ -7,22 +7,13 @@ import { useOpenGames } from '../net/openGames';
  * The Hosted games screen shows every game; the Multiplayer menu's Join door shows the first few (`limit`) in a
  * compact form and reports how many there are, so its Join Game button can say so.
  */
-export function OpenGamesList({ limit, onCount, onJoinable, leadJoin = false }: {
-  limit?: number; onCount?: (n: number | null) => void;
-  /** How many of the listed games can be joined from here. */
-  onJoinable?: (n: number) => void;
-  /** The first joinable game's Join is the screen's primary (a phone's Join door). */
-  leadJoin?: boolean;
-}) {
+export function OpenGamesList({ limit, onCount }: { limit?: number; onCount?: (n: number | null) => void }) {
   const { online, relay, load, rowFor, join, joining } = useOpenGames();
   const compact = limit !== undefined;
   const count = load.kind === 'ready' ? load.rooms.length : null;
   useEffect(() => { onCount?.(count); }, [count, onCount]);
   const shown = load.kind === 'ready' ? (compact ? load.rooms.slice(0, limit) : load.rooms) : [];
   const rows = shown.map(rowFor);
-  const firstJoinable = rows.find((r) => r.canJoin)?.room.room ?? null;
-  const joinableCount = rows.filter((r) => r.canJoin).length;
-  useEffect(() => { onJoinable?.(joinableCount); }, [joinableCount, onJoinable]);
 
   if (!online || !relay) return null;
   return (
@@ -78,7 +69,7 @@ export function OpenGamesList({ limit, onCount, onJoinable, leadJoin = false }: 
                   </div>
                 </div>
                 <button
-                  className={`btn primary online-join${leadJoin && room.room === firstJoinable ? ' lead' : ''}`}
+                  className="btn primary online-join"
                   disabled={!!mismatch || full || !!joining}
                   onClick={() => void join(room)}
                   aria-label={joining === room.room ? undefined : `${verb} ${room.name || 'this game'}`}

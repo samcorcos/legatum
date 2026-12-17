@@ -162,14 +162,3 @@
 .army-table tbody tr {
   cursor: default;
 }
-
-@media (max-width: 699px) {
-  .army-table thead th:first-child,
-  .army-table tbody th:first-child {
-    padding-left: 0;
-  }
-  .army-table thead th:last-child,
-  .army-table tbody td:last-child {
-    padding-right: 0;
-  }
-}

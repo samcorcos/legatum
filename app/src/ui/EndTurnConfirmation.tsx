@@ -4,13 +4,10 @@ import { pendingDecisions, queueOrder, reviewDecision, type PendingDecision } fr
 import { awayLine, awayPlayers, namesList, type AwayPlayer } from '../awayPlayers';
 import { closeTips } from './Tip';
 import { Icon } from './bits';
-import { usePhoneLayout } from './usePhoneLayout';
-import { phoneDecisionLabel } from '../decisionLabel';
 import { availableWords, pointsAvailable, sourceList } from '../pointsAvailable';
 import { openPoints } from './ageCard/openPoints';
 import './EndTurnConfirmation.css';
 
-export { phoneDecisionLabel } from '../decisionLabel';
 
 /**
  * Primary button label for the end-turn dialog (pillar 9): names the decision the button opens rather than
@@ -39,7 +36,6 @@ export function endTurnPrimaryLabel(first: PendingDecision | null | undefined, a
 }
 
 export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
-  const phone = usePhoneLayout();
   const review = useGame((s) => s.endTurnConfirmation);
   const views = useGame((s) => s.views);
   const orders = useGame((s) => s.orders);
@@ -83,15 +79,15 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const claim = !first ? points.sources[0] ?? null : null;
   // Name the decision the primary button opens (pillar 9), not just "the first one".
   const go = claim ? claim.title : endTurnPrimaryLabel(first, away);
-  return <dialog ref={dialog} className={`modal end-turn-confirmation${phone ? ' phone-bottom-sheet' : ''}`} aria-labelledby={title} aria-describedby={away.length || pending.length ? description : pointsLine}
+  return <dialog ref={dialog} className="modal end-turn-confirmation" aria-labelledby={title} aria-describedby={away.length || pending.length ? description : pointsLine}
     onCancel={(e) => { e.preventDefault(); close(); }}>
-    <button className="icon-btn end-turn-close" onClick={close} aria-label="Keep planning" title={phone ? undefined : 'Keep planning (Esc)'}><Icon name="ui-cross" size={phone ? 18 : 14} /></button>
+    <button className="icon-btn end-turn-close" onClick={close} aria-label="Keep planning" title="Keep planning (Esc)"><Icon name="ui-cross" size={14} /></button>
     <h2 id={title}>{pending.length ? 'End turn with decisions pending?' : points.vp ? 'End turn with VP unclaimed?' : `End the turn without ${who}?`}</h2>
     <p id={description} hidden={!away.length && !pending.length}>
       {away.length > 0 && <>{awayLine(away, 'turn')}{pending.length ? ' ' : ''}</>}
       {pending.length > 0 && <>{pending.length === 1 ? 'This still needs you.' : `These ${pending.length} still need you.`} Units without orders stay put and come back next turn.</>}
     </p>
-    {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{phone ? phoneDecisionLabel(review.view, d) : d.label}</li>)}</ul>}
+    {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{d.label}</li>)}</ul>}
     {points.vp > 0 && <p id={pointsLine} className="end-turn-points" data-testid="end-turn-points"><b>{availableWords(points.vp)}</b>: you can {sourceList(points)}.</p>}
     {offline && <p className="act-reason" role="status">Reconnecting to the host. You can end the turn once it is back.</p>}
     <div className="end-turn-actions">

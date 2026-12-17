@@ -8,7 +8,7 @@ import { feel } from '../../feel';
 import { useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { useReducedMotion } from '../../ui/useReducedMotion';
-import { saveAndReport } from '../legacy';
+import { saveAndReport } from '../shared';
 import { eraPic } from '../moments/PhoneMoment';
 import { Plate, PlateButton, PlateLink } from '../moments/Plate';
 import '../moments/moments.css';

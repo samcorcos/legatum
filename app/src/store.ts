@@ -77,7 +77,7 @@ import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoi
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
 import { workloadFor } from './turnWorkload';
 import { takeTurnFrameTime } from './frameTelemetry';
-import { PHONE_LAYOUT_QUERY } from './ui/usePhoneLayout';
+import { phoneWidth } from './platform/phone';
 import { addTurnIoMs, getPerfSummary, getStartedAtPhoneWidth, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
@@ -2358,7 +2358,7 @@ export const useGame = create<State>((set, get) => {
         set({ error: 'Play with other people through Multiplayer, then Host Game.' });
         return;
       }
-      const startedAtPhoneWidth = humanCount === 1 && typeof window !== 'undefined' ? window.matchMedia?.(PHONE_LAYOUT_QUERY).matches : undefined;
+      const startedAtPhoneWidth = humanCount === 1 && typeof window !== 'undefined' ? phoneWidth() : undefined;
       const archivePlaytest = isAstraPlaytestPage();
       set({ busy: 'Surveying the map…', error: null });
       const tStart = perfNow();

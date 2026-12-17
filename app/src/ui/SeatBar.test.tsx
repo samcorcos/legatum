@@ -233,7 +233,6 @@ it('an online seat with living teammates observes without planning or a Resolve 
   expect(host.querySelector('.cta-sub')?.textContent).toContain('Ada controls the remaining turns');
 });
 
-
 it('counts the selected last unit and city until their decisions are actually handled', () => {
   const client = soloFixture();
   act(() => useGame.getState().select({ kind: 'unit', id: 4 }));
@@ -265,45 +264,6 @@ it('counts the selected last unit and city until their decisions are actually ha
   expect(useGame.getState().views![0].turn).toBe(3);
 });
 
-it('the phone Next button goes where its label says, even with the last unit selected', () => {
-  const client = soloFixture();
-  act(() => root.unmount());
-  vi.spyOn(window, 'matchMedia').mockReturnValue(Object.assign(new EventTarget(), { matches: true }) as MediaQueryList);
-  root = createRoot(host);
-  act(() => root.render(<SeatBar />));
-  const next = () => host.querySelector<HTMLButtonElement>('.phone-turn-dock button[aria-label^="Next decision"]')!;
-  // The Scout (id 4) is the last unit in the cycle; what follows it is the city, then research.
-  act(() => useGame.getState().select({ kind: 'unit', id: 4 }));
-  expect(next().textContent).toBe('Next: Unit');
-  expect(next().getAttribute('aria-label')).toBe('Next decision: 2 units need orders');
-  act(() => next().click());
-  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: 0 });
-  expect(useGame.getState().techOpen).toBe(false);
-  act(() => useGame.getState().editOrders(() => [{ type: 'SkipUnit', unit: 0 }, { type: 'SkipUnit', unit: 4 }]));
-  expect(next().textContent).toBe('Next: Build');
-  act(() => next().click());
-  const city = client.view(0).cities[0];
-  expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
-  act(() => useGame.getState().editOrders((orders) => [...orders, { type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Spearman' } }]));
-  expect(next().textContent).toBe('Next: Research');
-  act(() => next().click());
-  expect(useGame.getState().techOpen).toBe(true);
-});
-
-it('on phones the turn row steps back while the diplomacy inbox is open (its Accept is the primary)', () => {
-  const client = soloFixture();
-  const view = client.view(0);
-  view.diplomacy.proposals = [{ id: 30, from: 1, to: view.team, proposer: 1, kind: 'Peace', created_turn: view.turn, respond_by: view.turn + 2, relation_version: 0 }];
-  act(() => root.unmount());
-  vi.spyOn(window, 'matchMedia').mockReturnValue(Object.assign(new EventTarget(), { matches: true }) as MediaQueryList);
-  root = createRoot(host);
-  act(() => { useGame.setState({ views: [view], selection: null, diplomacyOpen: false }); root.render(<SeatBar />); });
-  const primaries = () => [...host.querySelectorAll('.phone-turn-dock .btn.primary')].map((b) => b.textContent);
-  expect(primaries()).toEqual(['Next: Offer']);
-  act(() => useGame.setState({ diplomacyOpen: true }));
-  expect(primaries()).toEqual([]);
-});
-
 it('with another unit selected, "Treasury runs dry" goes to the endangered unit', () => {
   const v = structuredClone(useGame.getState().views![0]);
   const mine = v.units.filter((u) => u.owner === v.me).sort((a, b) => a.id - b.id);
@@ -315,43 +275,6 @@ it('with another unit selected, "Treasury runs dry" goes to the endangered unit'
   expect(host.querySelector('.cta-label')?.textContent).toBe('Treasury runs dry');
   act(() => host.querySelector<HTMLButtonElement>('.seatbar .cta')!.click());
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: endangered.id });
-});
-
-it('on phones, a treasury shortfall labels the dock "Next: Treasury", never issues orders on tap, and routes to the unit or completing city', () => {
-  const client = soloFixture();
-  const v = structuredClone(client.view(0));
-  const endangered = v.units.find((u) => u.owner === v.me && u.military)!;
-  const city = v.cities.find((c) => c.owner === v.me)!;
-  v.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] }, disband: { unit: endangered.id, kind: endangered.kind, pos: endangered.pos, city: null } };
-  act(() => root.unmount());
-  vi.spyOn(window, 'matchMedia').mockReturnValue(Object.assign(new EventTarget(), { matches: true }) as MediaQueryList);
-  root = createRoot(host);
-  act(() => { useGame.setState({ views: [v], seat: 0, selection: null, orders: [[]] }); root.render(<SeatBar />); });
-  const next = () => host.querySelector<HTMLButtonElement>('.phone-turn-dock button[aria-label^="Next decision"]')!;
-  expect(next().textContent).toBe('Next: Treasury');
-  expect(next().getAttribute('aria-label')).toBe('Next decision: Treasury runs dry');
-  act(() => next().click());
-  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: endangered.id });
-  expect(useGame.getState().orders[0]).toEqual([]);
-  // Ordinary unit orders cannot silently dismiss the treasury warning.
-  act(() => useGame.getState().editOrders(() => [{ type: 'SkipUnit', unit: endangered.id }]));
-  expect(next().textContent).toBe('Next: Treasury');
-  // Queuing Disband resolves it; cancelling restores it.
-  act(() => useGame.getState().editOrders(() => [{ type: 'DisbandUnit', unit: endangered.id }]));
-  expect(next().textContent).not.toBe('Next: Treasury');
-  act(() => useGame.getState().editOrders(() => []));
-  expect(next().textContent).toBe('Next: Treasury');
-  // A completing unit routes Next: Treasury to the city's production sheet without issuing an order.
-  const vCity = structuredClone(v);
-  const c = vCity.cities.find((x) => x.id === city.id)!;
-  c.detail!.producing = { kind: 'Unit', unit: 'Archer' };
-  c.detail!.production_queue = [];
-  vCity.economy.bankruptcy = { gold: { total: -2, parts: [['Unit upkeep', -2]] }, disband: { unit: null, kind: 'Archer', pos: c.pos, city: c.id } };
-  act(() => useGame.setState({ views: [vCity], selection: null, orders: [[]] }));
-  expect(next().textContent).toBe('Next: Treasury');
-  act(() => next().click());
-  expect(useGame.getState().selection).toEqual({ kind: 'city', id: c.id });
-  expect(useGame.getState().orders[0]).toEqual([]);
 });
 
 it('pins End turn anyway (and Ready anyway online) in a sticky footer outside the scrolling body on phones', () => {

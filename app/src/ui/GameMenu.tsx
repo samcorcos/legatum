@@ -14,7 +14,6 @@ import { exportRetainedHistories } from '../platform/archive';
 import { onlinePlayTimeKey, startActivePlayClock } from '../activePlayTime';
 import { RemoteClient } from '../remote';
 import { speechRecognitionSupported } from '../liveFeedback';
-import { usePhoneLayout } from './usePhoneLayout';
 
 export function saveGameToFile() {
   const { client, views } = useGame.getState();
@@ -98,7 +97,6 @@ export function GameMenu() {
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
   const inOnlineGame = useGame((s) => s.client?.kind === 'remote' || s.net !== null);
-  const phone = usePhoneLayout();
   useActivePlayClock();
   useEffect(() => {
     if (!open) return;
@@ -168,7 +166,7 @@ export function GameMenu() {
             </button>
           )}
           <button onClick={() => (setOpen(false), setSettingsOpen(true))}>Settings</button>
-          {!phone && !readOnly && !inOnlineGame && speechRecognitionSupported() && (
+          {!readOnly && !inOnlineGame && speechRecognitionSupported() && (
             <button
               role="menuitemcheckbox"
               aria-checked={liveFeedbackEnabled}

@@ -145,7 +145,9 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-toolbar nav { display: flex; align-items: center; flex: none; }
 .tree-toolbar .btn { font-size: 12px; }
 .tree-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: 0; flex: 1; }
-.tree-scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.tree-scroll { overflow: auto; min-height: 0; overscroll-behavior: contain; scrollbar-gutter: stable;
+  /* A card brought into view (the advisor's, or the one being researched) lands below the era's pinned heading. */
+  scroll-padding-top: 52px; scroll-padding-left: 12px; }
 .tree-canvas { position: relative; isolation: isolate; }
 .tree-era { position: absolute; top: 0; border-right: 1px solid var(--rule); pointer-events: none; }
 .tree-era.current { background: rgba(190, 160, 90, .07); }
@@ -207,26 +209,6 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
   .tree-action:has(> b) .btn { width: auto; min-height: 34px; }
 }
 .tree-note { flex: none; border-top: 1px solid var(--rule); color: var(--ink-2); font: 10px/1.3 var(--sans); }
-@media (max-width: 700px) {
-  .research-takeover .modal-head { padding: 8px 12px; }
-  .research-takeover .modal-head h2 { font-size: 24px; }
-  .research-takeover .research-head-main > .muted { font-size: 10px; }
-  .tree-toolbar { padding: 4px 12px; flex-wrap: wrap; gap: 4px; }
-  .tree-workspace { grid-template-columns: 1fr; grid-template-rows: minmax(150px, 1fr) minmax(200px, 44%); }
-  .tree-inspector { border-top: 1px solid var(--rule-2); display: flex; }
-  .tree-detail-head { padding: 8px 12px; }
-  .tree-detail-head h3 { font-size: 23px; display: inline; margin-right: 10px; }
-  .tree-detail-head > span { display: block; font-size: 9px; }
-  .tree-detail-head p { display: inline; font-size: 10px; }
-
-  .tree-detail-scroll { padding: 8px 12px; }
-  .tree-action { padding: 8px 12px; flex-direction: row; align-items: center; }
-  .tree-action > b { flex: 1; }
-  .tree-action .btn { flex: 1; width: auto; font-size: 10px; }
-  .tree-era-head > b, .tree-era-head > span { position: sticky; left: 12px; align-self: flex-start; max-width: calc(100vw - 36px); }
-  .tree-note { padding: 4px 12px; font-size: 9px; }
-}
-
 .tree-inspector .benefit-ledger[data-hero='true'] .era-unlock:first-child { grid-template-columns: 60px minmax(0, 1fr); }
 .tree-inspector .benefit-ledger[data-hero='true'] .era-unlock:first-child .era-unlock-art { width: 60px; height: 60px; }
 .tree-inspector .benefit-ledger .era-unlock:first-child .era-unlock-text { text-align: left; display: flex; }
@@ -294,7 +276,6 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 [data-testid="tree-status"] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Details put away: the tree takes the whole width. */
 .tree-workspace.details-hidden { grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 700px) { .tree-details-toggle { display: none; } }
 /* Three states at a glance: available cards are raised and bright (click me), researched cards are sunk,
    flat and checked in green (done), later cards are flat, dashed and quiet (not yet). */
 .tree-node.available { background: #fffcf4; border: 1px solid #6e5f45; box-shadow: 0 2px 0 var(--rule-2); transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease; }

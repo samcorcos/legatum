@@ -6,9 +6,8 @@ import { CoalitionStrip, PactBreakdown } from './RivalWin';
 import { pendingDecisions } from '../turnFlow';
 import { isReadOnlyObserver, useGame } from '../store';
 import { buildVpModel, type VpRow } from '../vpModel';
-import { usePhoneLayout } from './usePhoneLayout';
 import { feel } from '../feel';
-import { holdWords, HoldStrips, rowRelation, type RowRelation } from './VpHoldings';
+import { HoldStrips, rowRelation, type RowRelation } from './VpHoldings';
 import { RivalsTable } from './RivalsTable';
 import { LeaderRibbon } from './LeaderRibbon';
 import { SidebarAgeCards } from './EraObjectives';
@@ -17,10 +16,6 @@ import { useRowsBelow } from './useRowsBelow';
 
 /** Always-visible victory race (pillar 4): Civ 6 horizontal leader ribbon at top-right with on-demand Rivals table popover and 1-click Score ledger. */
 export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
-  return usePhoneLayout() ? null : <DesktopRace showGoal={showGoal} />;
-}
-
-function DesktopRace({ showGoal }: { showGoal: boolean }) {
   const sidebarScroll = useRef<HTMLDivElement>(null);
   const empiresBelow = useRowsBelow(sidebarScroll, '.rv-row');
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
@@ -206,30 +201,5 @@ function DesktopRace({ showGoal }: { showGoal: boolean }) {
     <section ref={panel} className="panel vp leader-ribbon-dock" aria-label="Victory race" data-overlay-slot="victory-race">
       {raceDetails}
     </section>
-  );
-}
-
-export function PhoneRace() {
-  const view = useGame((s) => s.views?.[s.seat]);
-  const neutral = useGame((s) => s.observer.active);
-  const set = useGame((s) => s.set);
-  const model = useMemo(() => view && buildVpModel(view, { neutral }), [view, neutral]);
-  if (!view || !model) return null;
-  const mine = model.rows.find((row) => row.isMine);
-  const leader = model.rows[0];
-  const countdown = !view.finished && !view.continued_after_victory && model.holds[0];
-  const rival = countdown || (mine?.rank !== 1 && leader);
-  const member = rival && !rival.unmet && rival.members[0];
-  const mark = rival && !rival.isMine && (member ? <Icon name={`faction-${member.faction.toLowerCase()}`} size={16} /> : '?');
-  const score = mine ? `you ${mine.vp} of ${mine.target} VP; ` : '';
-  const status = countdown ? holdWords(countdown) : `leader ${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`;
-  return (
-    <button className="phone-vp-strip phone-vp-pill" data-overlay-slot="victory-race" aria-label={`Victory race: ${score}${status}`}
-      aria-haspopup="dialog" onClick={() => { set({ vpExpanded: true }); feel.select(); }}>
-      {countdown ? <span aria-hidden="true" className="phone-countdown">{mark || <Icon name="vp" size={16} />}{countdown.hold!.left}t</span> : <>
-        {mine && <span aria-hidden="true" data-celebration-counter="vp"><Icon name="vp" size={15} />{mine.vp}{!rival && `/${mine.target}`}</span>}
-        {rival && <span aria-hidden="true">{mark}{rival.vp}<span className="race-target">/{rival.target}</span></span>}
-      </>}
-    </button>
   );
 }

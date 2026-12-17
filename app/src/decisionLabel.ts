@@ -4,10 +4,10 @@ import type { PendingDecision } from './turnFlow';
 import type { PlayerView } from './types';
 
 /**
- * A phone's list names things as a player sees them on the map: a unit by its name and the nearest city ("Scout near
+ * A This turn list names things as a player sees them on the map: a unit by its name and the nearest city ("Scout near
  * Bern"), research as the choice it is. Anything with more to say (a broken order, a healed unit) keeps its line.
  */
-export function phoneDecisionLabel(view: PlayerView, d: PendingDecision): string {
+export function decisionRowLabel(view: PlayerView, d: PendingDecision): string {
   if (d.kind === 'research') return 'Choose what to research';
   if (d.kind !== 'unit' || d.fix || d.released || d.healed) return d.label;
   const unit = view.units.find((u) => u.id === d.id);

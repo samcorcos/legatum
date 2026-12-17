@@ -219,9 +219,3 @@
   white-space: nowrap;
 }
 
-.title-account-trigger.phone {
-  right: auto;
-  left: 14px;
-  top: 14px;
-  max-width: calc(100vw - 88px);
-}

@@ -5,10 +5,10 @@ import { campaignOffer, hasCampaigns, useCampaignOffers } from '../campaigns';
 import { CampaignRows, useCampaignDispatchUp } from './Campaigns';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
-import { notePhoneNext } from './PhoneNextBuild';
 import { nextStep, pendingDecisions } from '../turnFlow';
 import { unitCardLeads } from './turnLead';
-import { EndTurnConfirmation, phoneDecisionLabel } from './EndTurnConfirmation';
+import { EndTurnConfirmation } from './EndTurnConfirmation';
+import { decisionRowLabel } from '../decisionLabel';
 import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
 import { seatRows } from '../onlineSeats';
 import { feel, useCombatFx } from '../feel';
@@ -27,7 +27,6 @@ import { RemoveSeatButton } from './RemoveSeatButton';
 import { BUILDING_NAME, itemName } from '../data';
 import { empireOfPlayer } from '../empires';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS, idleProductionWarning, woundedNearEnemies } from './forecastWarnings';
-import { usePhoneLayout } from './usePhoneLayout';
 import { useReducedMotion } from './useReducedMotion';
 import { motionStill } from './motion';
 import { coarsePointer, useCoarsePointer } from './useCoarsePointer';
@@ -77,7 +76,9 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
 
 export { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
 
-export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: { phoneDetails?: boolean; onOpenDetails?: () => void; onDone?: () => void; race?: ReactNode }) {
+/** `phoneDetails` draws This turn's list on its own, with its rows and End turn anyway (the desktop console's rail;
+ * the name is from the old phone sheet it was built for). */
+export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?: boolean; onDone?: () => void; race?: ReactNode }) {
   const views = useGame((s) => s.views);
   const observerActive = useGame((s) => s.observer.active);
   const spectator = useGame((s) => s.spectator);
@@ -92,7 +93,6 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   const campaignDeclined = useGame((s) => s.campaignDeclined);
   const campaignOffersOn = useCampaignOffers((s) => s.enabled);
   const attacker = useGame((s) => s.attacker);
-  const diplomacyOpen = useGame((s) => s.diplomacyOpen);
   const editOrders = useGame((s) => s.editOrders);
   const busy = useGame((s) => s.busy);
   const resolvingToEnd = useGame((s) => s.resolvingToEnd);
@@ -100,7 +100,6 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   const stopResolving = useGame((s) => s.stopResolving);
   const [showOrders, setShowOrders] = useState(false);
   const { scroll: body, overflow: bodyScrolls } = useScrollHint();
-  const phone = usePhoneLayout();
   const ctaStill = motionStill(useReducedMotion(), useCombatFx().enabled);
   const touch = useCoarsePointer();
   const net = useGame((s) => s.net);
@@ -114,7 +113,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
   const alarmUp = useGame((s) => pendingAlarms(s).length > 0);
   // The hook runs on every render; the layout flags only gate its result (a flag gating the call crashed at 700 -> 699 px, #1926).
   const welcomeUnseen = useAdvisor((s) => s.enabled && !s.seen.includes('welcome'));
-  const advisorWelcome = !touch && !phone && welcomeUnseen && views?.[seat]?.turn === 1;
+  const advisorWelcome = !touch && welcomeUnseen && views?.[seat]?.turn === 1;
   const campaignDispatchUp = useCampaignDispatchUp();
   const returnOwned = alarmUp || advisorWelcome || campaignDispatchUp || (!!moment && moment.tier !== 'minor' && !momentDeferred);
   const report = useGame((s) => s.report);
@@ -192,7 +191,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
       kind: 'waiting',
     };
   } else if (next?.kind === 'diplomacy') {
-    // One short line: the phone's half-width turn dock has no room for a wrapped deadline.
+    // One short line: a wrapped deadline pushes the turn button down.
     const offer = view.diplomacy?.proposals.find((p) => p.id === next.id);
     const call = view.diplomacy?.calls?.find((c) => c.id === next.id);
     cta = call
@@ -249,17 +248,17 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
     </div>
   ) : <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       {/* Once a turn has resolved, the subtitle line becomes the way back to its report. */}
-      <PanelHead title={phone ? 'This turn' : 'This Turn'} sub={report && !phoneDetails ? <LastTurnButton /> : race || phoneDetails ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
+      <PanelHead title="This Turn" sub={report && !phoneDetails ? <LastTurnButton /> : race || phoneDetails ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
       {/* Everything that grows (seats, cities, orders, reviews) scrolls in this body on desktop, so
           the turn's primary action below stays pinned in view (styles.css, "Seats, orders"). */}
       <div ref={body} className={`turn-body${bodyScrolls ? ' scrolls' : ''}`}>
-      {/* A phone's This Turn lists what the End turn check would name, each row opening its decision, then the way
+      {/* The rail's This Turn lists what the End turn check would name, each row opening its decision, then the way
           back to the last turn's report as a row of its own. */}
       {phoneDetails && decisions.length > 0 && <section className="phone-turn-pending" aria-label="Still needs you">
         <h4 className="lbl">{decisions.length === 1 ? 'Still needs you' : `${decisions.length} still need you`}</h4>
         <ul>{decisions.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : 'action' in d ? d.action : ''}`}>
-          <button type="button" className="phone-turn-row" disabled={!!busy || ready[seat]} onClick={() => { onDone?.(); useGame.getState().openDecision(d); notePhoneNext(); }}>
-            <span>{phoneDecisionLabel(view, d)}</span><span className="phone-turn-chev" aria-hidden="true">›</span>
+          <button type="button" className="phone-turn-row" disabled={!!busy || ready[seat]} onClick={() => { onDone?.(); useGame.getState().openDecision(d); }}>
+            <span>{decisionRowLabel(view, d)}</span><span className="phone-turn-chev" aria-hidden="true">›</span>
           </button>
         </li>)}</ul>
       </section>}
@@ -272,7 +271,7 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
       <AirWatch view={view} />
       {remote && net && <OnlineSeats />}
       <CityList view={view} />
-      {/* A phone's sheet leaves out an empty orders list: "Pending orders 0" says nothing a player can act on. */}
+      {/* The rail's list leaves out an empty orders list: "Pending orders 0" says nothing a player can act on. */}
       {!(phoneDetails && seatOrders.length + automated.length === 0 && myErrors.length === 0) && <div className="orders-box">
         <button className="orders-toggle" aria-expanded={showOrders} aria-controls="pending-orders" onClick={() => setShowOrders(!showOrders)}>
           {/* The same disclosure mark as Cities above: a lone accent chevron read as a red dot. */}
@@ -317,52 +316,6 @@ export function SeatBar({ phoneDetails = false, onOpenDetails, onDone, race }: {
     </div>
   );
   if (phoneDetails) return <div className="phone-turn-details">{countdown}{details}{observerControl}{phoneEndAnyway}</div>;
-  // Pillar 9: one primary on screen. A selected unit or city of ours shows its own primary action
-  // in the sheet above, and the open diplomacy inbox has its Accept, so the turn row steps back
-  // until the selection or the inbox is closed.
-  // On a phone the bar steps back only while the selected unit or city still needs its own decision: once that is
-  // answered (a build picked), Next is the primary again, so the screen never has no primary.
-  const selectionOwned = !!selection && (selection.kind === 'unit' ? view.units : selection.kind === 'air' ? view.aircraft ?? [] : view.cities)
-    .some((x) => x.id === selection.id && x.owner === view.me);
-  const selectionPending = !!selection && decisions.some((d) =>
-    ('id' in d && d.id === selection.id
-      && (d.kind === selection.kind || (d.kind === 'siege' && selection.kind === 'city') || (d.kind === 'promotion' && (selection.kind === 'unit' || selection.kind === 'air'))))
-    || (d.kind === 'treasury' && d.target?.kind === selection.kind && d.target.id === selection.id));
-  const stepBack = returnOwned || diplomacyOpen || (selectionOwned && (!phone || selectionPending));
-  if (phone && eliminated) return <>{race}<div className="phone-turn-dock" data-overlay-slot="turn-dock" data-testid="phone-spectator-dock">
-    <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="Room progress">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? '—' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}</span> : 'Standings'}</button>
-    {observerCanAdvance ? (
-      <button className="btn primary" onClick={readyAndPass} disabled={!!busy || view.finished || disconnected || ready[seat] || resolvingToEnd}>
-        {ready[seat] ? 'Waiting…' : 'End turn'}
-      </button>
-    ) : (
-      <button className="btn" disabled>{cta.label}</button>
-    )}
-  </div></>;
-  // The phone's turn bar has one primary, as in Civ: while anything still needs orders it walks to the next one, and
-  // only once nothing is left does it become End turn. Ending early is a quiet "End turn anyway" in This Turn's sheet,
-  // so a thumb resting on the bar never skips a turn by accident.
-  const phoneWalks = cta.kind === 'todo' && !ready[seat] && !view.finished;
-  const endLabel = ready[seat] ? 'Keep planning' : !remote && humans.length === 1 ? 'End turn' : 'Ready';
-  if (phone) return <>{race}<div className="phone-turn-dock" data-overlay-slot="turn-dock" data-pending-decisions={decisions.length} data-walks={phoneWalks || undefined}>
-    <button className="btn" onClick={onOpenDetails} aria-controls="phone-sheet-content" aria-label="This Turn">{remote && !view.finished && net?.turnSecondsLeft != null ? <span role="timer">Turn · {disconnected ? "—" : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, "0")}`}</span> : "This turn"}</button>
-    {view.finished && cta.kind === 'todo'
-      /* After the game the one primary opens its report, never a dead End turn. */
-      ? <button className="btn phone-turn-main primary" onClick={cta.onClick} disabled={!!busy}>{cta.sub}</button>
-      : phoneWalks
-      /* While a decision is pending, the primary names it and goes where its label says (the CTA's decision). */
-      ? <button className={`btn phone-turn-main${stepBack ? '' : ' primary'}`} onClick={() => { cta.onClick(); notePhoneNext(); }} aria-label={`Next decision: ${cta.label}`}
-        disabled={!!busy || view.finished || eliminated || disconnected}>
-        {/* Two short lines, so the decision's name is never cut on a narrow phone. */}
-        <span className="dock-kicker">Next:</span> <span className="dock-what">{next?.kind === 'diplomacy' ? 'Offer' : next?.kind === 'city' ? 'Build' : next?.kind === 'research' ? 'Research' : next?.kind === 'freeTechs' ? 'Free tech' : next?.kind === 'promotion' ? 'Promote' : next?.kind === 'treasury' ? 'Treasury' : 'Unit'}</span>
-      </button>
-      : <button className={`btn phone-turn-main${stepBack ? '' : ' primary'}`} onClick={readyAndPass}
-        disabled={!!busy || view.finished || disconnected || (eliminated && !observerCanAdvance) || resolvingToEnd}>
-        {endLabel}
-      </button>}
-    <EndTurnConfirmation onConfirm={confirmEndTurn} />
-  </div></>;
-
   // Pillar 9: a rival city's card offering an attack makes that attack the one primary, so the turn's
   // call to action steps back while the card is open (a broken order still outranks it).
   const selectedCity = selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : undefined;

@@ -7,12 +7,11 @@ import { itemKey, TECH_NAME } from '../data';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
-import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
+import { Advisor, AdvisorRing, expandForAdvisor, cardEdgePosition, garrisonCardCity, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
 import { CityPanel } from './CityPanel';
-import { expandForAdvisor, PhoneSheet } from './PhoneSheet';
 import { UnitPanel } from './UnitPanel';
 import { UnitTray } from '../mobile/trays/UnitTray';
 import { PromotionTray } from '../mobile/trays/PromotionTray';
@@ -134,8 +133,7 @@ it('finds Build on the chosen item in a mounted city panel', () => {
   expect(control('build', itemKey(item))?.getAttribute('aria-label')).toMatch(/^Build /);
 });
 
-it.each([true, false])('keeps the Build ring clear of the effect and More row on phones (phone: %s)', (phone) => {
-  vi.stubGlobal('matchMedia', (q: string) => ({ matches: phone && q.includes('699px') }));
+it('keeps the usual gap around the Build ring', () => {
   render(<div className="city-panel"><div className="production-choice" data-item="b:Granary">
     <button className="prod">Build Granary</button>
     <details className="production-more"><summary>+2 Food · More</summary></details>
@@ -145,9 +143,8 @@ it.each([true, false])('keeps the Build ring clear of the effect and More row on
   vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
   render(<AdvisorRing target={{ kind: 'control', name: 'build', value: 'b:Granary' }} still />);
   const ring = screen.getByTestId('advisor-ring');
-  // The phone summary begins at the bottom of the button. Desktop keeps the usual 6px gap.
-  expect(parseFloat(ring.style.top) + parseFloat(ring.style.height)).toBe(phone ? 466 : 472);
-  expect(ring.classList.contains('advisor-ring--inset')).toBe(phone);
+  expect(parseFloat(ring.style.top) + parseFloat(ring.style.height)).toBe(472);
+  expect(ring.classList.contains('advisor-ring--inset')).toBe(false);
 });
 
 it('draws the ring on an Age card\'s Pay button, not around it, so it stays off the line above (issue 2147)', () => {
@@ -281,7 +278,7 @@ it('follows the visible disclosure and then the requested production action', ()
   expect(stepInstruction({ instruction: 'Tap Build.', target: build }, targetElement(build))).toContain('Open the highlighted row');
 });
 
-it('targets desktop Diplomacy and phone Score ledger / Victory race', () => {
+it("targets desktop Diplomacy and the shell's race pill", () => {
   const desktop = render(<div className="game"><section className="panel vp"><footer className="rivals-foot"><button>Diplomacy</button></footer></section></div>);
   expect(targetElement({ kind: 'control', name: 'diplomacy' })?.textContent).toBe('Diplomacy');
   desktop.unmount();
@@ -293,17 +290,14 @@ it('targets desktop Diplomacy and phone Score ledger / Victory race', () => {
   city.occupation_lock = rival.id;
   view.turn = 5;
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], skipped: [] });
-  const phone = render(<><button className="phone-vp-strip">Victory race</button><Advisor /></>);
+  const phone = render(<><button className="m-race" data-advisor-target="race">Victory race</button><Advisor /></>);
   const card = screen.getByTestId('advisor');
   expect(card.dataset.advisorId).toBe('garrisonLock');
   expect(card.textContent).toContain('Your garrison cannot take orders or shoot until Peace');
-  expect(targetElement({ kind: 'control', name: 'race' })?.className).toBe('phone-vp-strip');
-  expect(targetElement({ kind: 'control', name: 'diplomacy' })?.className).toBe('phone-vp-strip');
-  expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(rival.team) })?.className).toBe('phone-vp-strip');
+  expect(targetElement({ kind: 'control', name: 'race' })?.className).toBe('m-race');
+  expect(targetElement({ kind: 'control', name: 'diplomacy' })?.className).toBe('m-race');
+  expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(rival.team) })?.className).toBe('m-race');
   phone.unmount();
-  render(<button className="btn slp-diplomacy" data-rival-team={String(rival.team)}>Diplomacy · War</button>);
-  expect(targetElement({ kind: 'control', name: 'diplomacy' })?.textContent).toBe('Diplomacy · War');
-  expect(targetElement({ kind: 'control', name: 'rivalRow', value: String(rival.team) })?.textContent).toBe('Diplomacy · War');
 });
 
 it('while a tile is being placed, shows only the tip that asked for it', () => {
@@ -528,77 +522,6 @@ it('hides discovery lessons during unrelated wonder placement', () => {
   // Active wonder placement hides unrelated discovery lessons cleanly.
   act(() => useGame.setState({ place: { city: city.id, building: 'GreatLibrary', intent: 'build', pick: null } }));
   expect(screen.queryByTestId('advisor')).toBeNull();
-});
-
-
-it('opens the unit sheet only for a missing phone control and releases only its own expansion', async () => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.useFakeTimers();
-  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px'), addEventListener: () => {}, removeEventListener: () => {} }));
-  const sheet = (name: 'heal' | 'diplomacy' | 'upgrade' | null) => <div className="game">
-    <PhoneSheet label="Hoplite" onClose={() => {}} peek={<div className="phone-primary-actions"><button>Upgrade to Pikeman</button></div>}>
-      <div className="unit-panel"><button>Heal</button></div>
-    </PhoneSheet>
-    {name && <AdvisorRing target={{ kind: 'control', name }} still />}
-  </div>;
-  const mounted = render(sheet('heal'));
-  const grip = document.querySelector<HTMLButtonElement>('.phone-sheet-grip')!;
-  const advance = (ms = 700) => act(async () => { vi.advanceTimersByTime(ms); });
-  try {
-    await advance();
-    expect(targetElement({ kind: 'control', name: 'heal' })).toBeInstanceOf(HTMLButtonElement);
-    mounted.rerender(sheet('diplomacy'));
-    await advance();
-    expect(grip.getAttribute('aria-expanded')).toBe('false');
-    // An Upgrade already present on the peek needs no expansion.
-    mounted.rerender(sheet('upgrade'));
-    await advance();
-    expect(grip.getAttribute('aria-expanded')).toBe('false');
-    mounted.rerender(sheet('heal'));
-    await advance();
-    mounted.rerender(sheet(null));
-    expect(grip.getAttribute('aria-expanded')).toBe('false');
-    // A player shrinking the sheet before the second scroll check keeps it short.
-    mounted.rerender(sheet('heal'));
-    await advance(180);
-    fireEvent.click(grip);
-    await advance();
-    expect(grip.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(grip);
-    mounted.rerender(sheet(null));
-    expect(grip.getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(grip);
-    vi.stubGlobal('matchMedia', () => ({ matches: false }));
-    mounted.rerender(sheet('heal'));
-    await advance();
-    expect(grip.getAttribute('aria-expanded')).toBe('false');
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it('reveals Heal again when Next selects another wounded unit for the same lesson', async () => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('699px') }));
-  vi.useFakeTimers();
-  function Selection() {
-    const selection = useGame((s) => s.selection);
-    return <PhoneSheet key={selection?.id} label="Hoplite" onClose={() => {}} peek={<button>Move</button>}>
-      <div className="unit-panel"><button>Heal</button></div>
-    </PhoneSheet>;
-  }
-  try {
-    useGame.setState({ selection: { kind: 'unit', id: 1 } });
-    render(<div className="game"><Selection /><AdvisorRing target={{ kind: 'control', name: 'heal' }} still /></div>);
-    await act(async () => { vi.advanceTimersByTime(700); });
-    const first = screen.getByRole('button', { name: 'Heal' });
-    act(() => useGame.setState({ selection: { kind: 'unit', id: 2 } }));
-    expect(first.isConnected).toBe(false);
-    await act(async () => { vi.advanceTimersByTime(700); });
-    expect(screen.getByRole('button', { name: 'Heal' })).toBeInstanceOf(HTMLButtonElement);
-  } finally {
-    vi.useRealTimers();
-  }
 });
 
 it('skips the welcome card on phone, marks welcome seen, and carries the pan/zoom line on the first live step', () => {

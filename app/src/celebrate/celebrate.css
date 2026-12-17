@@ -288,10 +288,12 @@
 .moment-treaty-gold.gain b { color: var(--good); }
 .moment-treaty-gold.cost b { color: var(--bad); }
 @keyframes treaty-seal { from { opacity: 0; transform: scale(1.25); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
-@media (max-height: 700px), (max-width: 700px) {
+@media (max-height: 700px) {
   .moment-treaty .medallion { width: 30px !important; height: 30px !important; }
   .moment-treaty-gold { font-size: 15px; padding: 4px 8px; }
 }
+:where(.mobile-game) .moment-treaty .medallion { width: 30px !important; height: 30px !important; }
+:where(.mobile-game) .moment-treaty-gold { font-size: 15px; padding: 4px 8px; }
 
 /* The turn's Losses card (#2097): sober, compact, beside the story; its list scrolls rather than grow over the map. */
 .moment-card.losses-card { padding: 14px 18px 8px; animation-name: counter-land; max-height: calc(100dvh - var(--story-top) - 16px); }

@@ -6,7 +6,7 @@
 /* Kept short (spec section 4: 252 px at most, the advisor's line included): tight padding, a 28 px head. */
 .m-tray.m-city, .m-tray.m-build { padding-top: 6px; padding-bottom: calc(10px + var(--m-hint)); }
 /* The advisor's line in the foot brings its own rule and padding: the tray's own bottom padding shrinks under it, and
-   the line keeps to 34 px (legacy.css places it). */
+   the line keeps to 34 px (shell/shared.css places it). */
 .mobile-game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) :is(.m-tray.m-city, .m-tray.m-build) { padding-bottom: calc(6px + var(--m-hint)); }
 :root:root:root .game.mobile-game:has(.m-city-host > .m-tray) .advisor-card:not(.welcome, .in-dialog, .in-placement) { min-height: 34px; }
 .m-city .m-th, .m-build .m-th { min-height: 28px; }
@@ -79,7 +79,7 @@
 
 /* The city page: the sheet's rows; a little taller than the unit page, for the city's longer lists. */
 .m-sheet.m-city-page { max-height: 88%; }
-/* The advisor's line stands above the page (legacy.css): the page leaves it room below the top bar. */
+/* The advisor's line stands above the page (shell/shared.css): the page leaves it room below the top bar. */
 .mobile-game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) .m-sheet.m-city-page { max-height: calc(80% - var(--m-hint)); }
 .m-city-page .m-unit-head h2 { font: 600 26px/1.05 var(--display); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-cstats.big { gap: 16px; min-height: 44px; font-size: 16px; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }

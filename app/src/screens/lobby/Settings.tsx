@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
-import { offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, setSlot, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
-import { usePhoneLayout } from '../../ui/usePhoneLayout';
 
 const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Standard', Hard: 'Ruthless', Training: 'Research tool' };
 
@@ -58,23 +57,16 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   if (typeof lobby.mapSize !== 'string') sizes.push({ id: 'Custom', label: mapSizeLabel(lobby.mapSize) });
   const anyAi = lobby.slots.some((s) => s.kind === 'ai');
   const change = onChange ? (p: Partial<Lobby>) => onChange({ ...lobby, ...p }) : undefined;
-  // A phone shows a guest the host's choices as plain lines: a greyed segment and select look like controls.
-  const phone = usePhoneLayout();
-  const plain = phone && !onChange;
   const timerText = (seconds: number) => seconds === 0 ? 'Unlimited' : seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minute${seconds === 60 ? '' : 's'}`;
-  const size = sizes.find((x) => x.id === (typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'));
   return (
     <>
     <section className="lobby-card">
       <div className="lobby-card-head">
         <h3>Game settings</h3>
       </div>
-      {plain ? <><dl className="lobby-plain-settings" data-testid="lobby-plain-settings">
-        <div><dt>Map size</dt><dd>{size?.label}{size?.sub ? <span className="muted"> · {size.sub}</span> : null}</dd></div>
-        {lobby.mode === 'host' && <div><dt>Turn timer</dt><dd>{timerText(lobby.turnTimerSeconds ?? 0)}</dd></div>}
-      </dl>{lobby.mode === 'host' && !!lobby.turnTimerSeconds && <p className="muted lobby-plain-note">When time runs out, the turn ends with your queued orders.</p>}</> : <Segmented label="Map size" value={typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'} options={sizes}
-        onChange={onChange && ((mapSize: MapSizeId | 'Custom') => { if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize)); })} />}
-      {lobby.mode === 'host' && !plain && <div className="lobby-field">
+      <Segmented label="Map size" value={typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'} options={sizes}
+        onChange={onChange && ((mapSize: MapSizeId | 'Custom') => { if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize)); })} />
+      {lobby.mode === 'host' && <div className="lobby-field">
         <label className="lbl" htmlFor="turn-timer">Turn timer</label>
         <select className="lobby-select" id="turn-timer" value={lobby.turnTimerSeconds ?? 0} disabled={!onChange}
           onChange={(e) => change?.({ turnTimerSeconds: Number(e.target.value) })}>
@@ -103,23 +95,16 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         else setAdvancedOpen(e.currentTarget.open);
       }}>
         <summary onClick={(e) => { if (seedNeedsFix) e.preventDefault(); }}>Advanced settings{lobby.liveFeedback ? <span className="lobby-advanced-on"> · Live game feedback on</span> : null}</summary>
-        {change && !phone && lobby.mode !== 'host' && !lobby.observer && (
+        {change && lobby.mode !== 'host' && !lobby.observer && (
           <Segmented label="Live game feedback" value={lobby.liveFeedback ? 'On' : 'Off'} options={[
             { id: 'Off', label: 'Off', sub: 'Play normally' },
             { id: 'On', label: 'On', sub: speechSupported ? 'Dictate thoughts as you play' : 'Needs Chrome, Edge, or Safari', disabled: !speechSupported },
           ]} onChange={(value: 'On' | 'Off') => onChange?.({ ...lobby, liveFeedback: value === 'On' && speechSupported })} />
         )}
-        {change && !phone && lobby.mode !== 'host' && !lobby.observer && lobby.liveFeedback && (
+        {change && lobby.mode !== 'host' && !lobby.observer && lobby.liveFeedback && (
           <div className="muted lobby-level-note" data-testid="live-feedback-note">
             Your browser&rsquo;s speech service turns your voice into text (in Chrome, audio goes to Google). Legatum uploads only the text with the game. Nearby voices can be picked up, and you can pause anytime.
           </div>
-        )}
-        {/* The phone setup has no seat-type select: watching an all-AI game is chosen here instead. */}
-        {phone && onChange && lobby.mode === 'solo' && (
-          <Segmented label="Your seat" value={lobby.slots[0]?.kind === 'ai' ? 'Watch' : 'Play'} options={[
-            { id: 'Play', label: 'Play', sub: 'You lead an empire' },
-            { id: 'Watch', label: 'Watch', sub: 'Every empire is AI' },
-          ]} onChange={(v: 'Play' | 'Watch') => onChange(setSlot(lobby, 0, { kind: v === 'Watch' ? 'ai' : 'you' }))} />
         )}
         <div className="lobby-field">
           <div className="lbl">Map seed</div>

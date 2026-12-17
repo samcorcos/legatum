@@ -16,7 +16,7 @@ import { hostingHere } from '../../remote';
 import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame } from '../../store';
 import { HOLD_TURNS } from '../../victoryHold';
 import { buildTracks } from '../../vp';
-import { useCelebration } from '../legacy';
+import { useCelebration } from '../shared';
 import { GameReportPage } from './GameReportPage';
 import { Plate, PlateButton, PlateFilm, PlateLink } from './Plate';
 import './moments.css';

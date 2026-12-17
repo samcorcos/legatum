@@ -12,7 +12,6 @@ import { CATEGORY_ICON } from '../reportIcons';
 import { RingMedallion, TreatyEmblem } from './ringMedallion';
 import { StarDivider } from './premium';
 import { useCoarsePointer } from './useCoarsePointer';
-import { usePhoneLayout } from './usePhoneLayout';
 import { Amounts } from './Amounts';
 import { RankMark } from './RankMark';
 
@@ -35,7 +34,7 @@ export function chipCounts(lines: ReportLine[]): { text: string; tone: Tone }[] 
 }
 
 /**
- * The always-visible way back to the turn report (This Turn panel, phone sheet; L). It shows how
+ * The always-visible way back to the turn report (This Turn panel; L). It shows how
  * the last turn went for you, so a hit you missed while the report flashed by is still findable.
  */
 export function LastTurnButton({ className = '' }: { className?: string }) {
@@ -44,8 +43,6 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   const seat = useGame((s) => s.seat);
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
   const touch = useCoarsePointer();
-  // A phone names it as a row of This Turn's sheet ("Last turn's report ›"): its tracked-caps "T1" read as a code.
-  const phone = usePhoneLayout();
   const views = useGame((s) => s.views);
   const counts = useMemo(() => {
     const view = views?.[seat];
@@ -57,21 +54,18 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
     <button className={`btn quiet last-turn ${className}`} disabled={!report} aria-expanded={open}
       onClick={toggleLastTurnReport}
       title={report ? `${open ? 'Close' : 'Open'} the turn report (L)` : 'No report yet: one appears when this turn ends'}>
-      <span className="last-turn-label">{phone ? (report ? "Last turn's report" : 'Turn report') : `Turn report${report ? ` · T${report.turn}` : ''}`}</span>
+      <span className="last-turn-label">{`Turn report${report ? ` · T${report.turn}` : ''}`}</span>
       {counts && (counts.bad > 0 || counts.good > 0) && <span className="last-turn-counts">
         {counts.bad > 0 && <span className="chip-count bad"><ToneIcon tone="bad" />{counts.bad}<span className="sr-only"> bad</span></span>}
         {counts.good > 0 && <span className="chip-count good"><ToneIcon tone="good" />{counts.good}<span className="sr-only"> good</span></span>}
       </span>}
       {!touch && <Kbd>L</Kbd>}
-      {phone && <span className="phone-turn-chev" aria-hidden="true">›</span>}
     </button>
   );
 }
 
 /** Drawer with a turn's events, grouped and filterable, steppable through recent turns; click a line to jump there. */
 export function TurnReport({ embedded = false }: { embedded?: boolean }) {
-  // A phone shows the report inside This Turn's sheet (embedded there), never as a second card over the map.
-  const phone = usePhoneLayout();
   const report = useGame(viewedReport);
   const latest = useGame((s) => s.report);
   const history = useGame((s) => s.reportHistory);
@@ -125,7 +119,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const filter: ReportFilter = picked === null ? (teamShows(auto) ? auto : 'all') : solo && picked === 'team' ? 'mine' : picked;
   const lines = report && ctx ? filterLines(report.lines[seat] ?? [], filter, ctx) : [];
   const groups = groupLines(lines);
-  if (!open || !report || (phone && !embedded)) return null;
+  if (!open || !report) return null;
   // The category controls and event list must count the same Mine / Team / Everyone scope.
   const shownGroups = groups.filter(({ category }) => !hidden.has(category));
   const hiddenCount = groups.length - shownGroups.length;

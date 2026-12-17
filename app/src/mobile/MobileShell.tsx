@@ -2,7 +2,7 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { useActivePlayClock, useStoryHolds } from './legacy';
+import { useActivePlayClock, useStoryHolds } from './shared';
 import { PeaceTalksLayer, RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
 import { AccountPage } from './pages/AccountPage';
 import { EarlierTurnPage } from './pages/EarlierTurnPage';
@@ -17,6 +17,7 @@ import { AwayPlaque } from './sheets/TurnExtras';
 import { ThisTurnSheet } from './sheets/ThisTurnSheet';
 import { TurnFailurePlate } from './sheets/TurnFailurePlate';
 import { CommandCluster } from './shell/CommandCluster';
+import { PlaybackBar } from './shell/PlaybackBar';
 import { Hud } from './shell/Hud';
 import { MapTools } from './shell/MapTools';
 import { Notices } from './shell/Notices';
@@ -30,7 +31,7 @@ import { PromotionTray, usePromotionOffer } from './trays/PromotionTray';
 import { UnitTray } from './trays/UnitTray';
 import { CampaignPlates } from './campaigns/Campaigns';
 import './kit/mobile.css';
-import './legacy.css';
+import './shell/shared.css';
 
 export default function MobileShell() {
   const view = useGame((s) => s.views?.[s.seat]);
@@ -44,6 +45,8 @@ export default function MobileShell() {
   const racing = useRaceLayerOpen();
   const research = useGame((s) => s.techOpen);
   const readOnly = useGame(isReadOnlyObserver);
+  // Watching AI against AI: the playback bar takes the command cluster's place (shell/PlaybackBar.tsx).
+  const watching = useGame((s) => s.observer.active);
   // A page over the map (the race, Research) ends any aim, an aircraft's as a land unit's (the map drops that on the tap).
   useEffect(() => { if ((racing || research) && useGame.getState().air.what) useGame.getState().set({ air: { plane: null, what: null, hover: null } }); }, [racing, research]);
   useActivePlayClock();
@@ -97,7 +100,7 @@ export default function MobileShell() {
     const publish = () => {
       const hint = game.querySelector<HTMLElement>('.advisor-card:not(.welcome, .in-dialog, .in-placement)')?.getBoundingClientRect().height ?? 0;
       game.style.setProperty('--m-hint', `${Math.ceil(hint)}px`);
-      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-unit-page, .m-city-page, .m-vr-dock, .m-shell > .phone-sheet, .map-touch-card:not(.at-top)')]
+      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-unit-page, .m-city-page, .m-vr-dock, .map-touch-card:not(.at-top)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
       const foot = parseFloat(getComputedStyle(game).getPropertyValue('--m-foot-px')) || 10;
       const h = tops.length ? Math.max(0, window.innerHeight - Math.min(...tops) - foot) : 54;
@@ -106,7 +109,7 @@ export default function MobileShell() {
       // Lens, the tile card, the advisor's line): never under a surface,
       // and never climbs over the top row or the city alarm under it: when a tall sheet leaves no room, it sits just
       // under them, over the sheet's top edge.
-      const under = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-sheet, .m-city-page, .m-vr-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top), .map-lenses[data-open="true"], .advisor-card:not(.welcome, .in-dialog, .in-placement)')]
+      const under = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-sheet, .m-city-page, .m-vr-dock, .map-touch-card:not(.at-top), .map-lenses[data-open="true"], .advisor-card:not(.welcome, .in-dialog, .in-placement)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
       const roof = Math.max(52, ...[...game.querySelectorAll<HTMLElement>('.m-top, .m-alarm')].map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.bottom));
       const ceiling = roof + 6 + (game.querySelector('.m-notes')?.getBoundingClientRect().height ?? 0);
@@ -140,7 +143,7 @@ export default function MobileShell() {
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
       <Hud menu={<MenuMedallion open={menuOpen} onOpen={menuOpen ? closeMenu : openMenu} />} extras={<><RailReadouts view={view} /><AwayPlaque onOpen={openPlayers} /></>} />
-      {bottom === 'command' && <CommandCluster onOpenTurn={() => openTurn()} />}
+      {bottom === 'command' && (watching ? <PlaybackBar onOpenTurn={() => openTurn()} /> : <CommandCluster onOpenTurn={() => openTurn()} />)}
       {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
       {bottom === 'promote' && unit && <PromotionTray key={unit.id} unit={unit} view={view} />}
       {bottom === 'promote' && plane && <PromotionTray key={plane.id} unit={plane} view={view} air />}

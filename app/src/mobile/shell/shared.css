@@ -1,8 +1,8 @@
-/* Bridge styles for the older phone parts the shell still shows (legacy.tsx, and the map's and advisor's own cards).
-   Each block names its part and the increment of docs/design/phone-native/03-plan.md that deletes it. */
+/* The shell's styles for the parts it shares with the desktop UI: the map's Lens and tile card, the advisor's card
+   drawn as a one-line toast, and the moment lane. Scoped to .mobile-game, so the desktop never sees them. */
 .m-shell { display: contents; }
-/* The old layout's variables, re-aimed: nothing is docked at the foot any more, and the top row is 52 px. */
-:root:root .game.mobile-game { --phone-dock-h: env(safe-area-inset-bottom, 0px); --story-top: calc(var(--m-top) + 50px); --m-surface: 64px; --m-hint: 0px; --m-above: 10px; }
+/* Shared variables, aimed at the shell: nothing is docked at the foot, and the top row is 52 px. */
+:root:root .game.mobile-game { --story-top: calc(var(--m-top) + 50px); --m-surface: 64px; --m-hint: 0px; --m-above: 10px; }
 /* The map tools stand above the advisor's line however tall it is (MobileShell publishes --m-hint). */
 .game.mobile-game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) { --m-above: calc(var(--m-hint) + 18px); }
 .mobile-game .seat-frame { display: none; }
@@ -35,7 +35,7 @@
 :root:root .mobile-game .map-touch-card:not(.at-top) { left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); border-radius: 18px; border: 1px solid var(--ink); z-index: 22; max-height: 46%; }
 .mobile-game:has(.map-touch-card) :is(.m-tray, .m-turn, .m-next) { display: none; }
 
-/* The advisor (its phone toast replaces this card when the advisor's logic is split from its card): one line above
+/* The advisor: one line above
    the bottom surface, the instruction only. Lessons with nothing to tap keep their sentence. */
 :root:root:root .game.mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) {
   position: absolute; top: auto !important; left: 8px !important; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + 10px); width: auto; max-width: none; z-index: 18;

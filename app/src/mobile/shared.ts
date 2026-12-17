@@ -1,9 +1,8 @@
-// The bridge to screens the phone shell has not rebuilt yet. This is the ONLY file under mobile/ that may import
-// the game's older panels (mobile/boundary.test.ts enforces it). Each increment of docs/design/phone-native/03-plan.md
-// replaces something here with a phone-native part and deletes the import; the file goes when nothing is left.
+// What the phone shell shares with the desktop UI: the menu's file actions, the play clock, the turn failure's save
+// path, the Age card's route to VP, the film player and the moment queue. One copy each, used by both layouts. This is
+// the ONLY file under mobile/ that may import from the desktop panels' modules (mobile/boundary.test.ts enforces it).
 import { useCelebration } from '../celebrate/MomentLane';
 import { heldMoment } from '../celebrate/moments';
-import { notePhoneNext } from '../ui/PhoneNextBuild';
 
 /** The menu sheet's file actions and the play clock are the desktop menu's own (ui/GameMenu.tsx), shared, not copied. */
 export { pickSaveFile, saveGameToFile, saveHostedGameToFile, useActivePlayClock } from '../ui/GameMenu';
@@ -22,6 +21,3 @@ export function useStoryHolds(): boolean {
   const { active, holding } = useCelebration();
   return holding || heldMoment(active);
 }
-
-/** The shell's Next pill, like the old layout's: remember the city it opened, so the advisor's pick there is ringed (ui/PhoneNextBuild.tsx). */
-export { notePhoneNext };

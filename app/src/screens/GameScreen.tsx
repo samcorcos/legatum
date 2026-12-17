@@ -1,28 +1,23 @@
 import { awayLine, awayPlayers } from '../awayPlayers';
-import { CelebrationProvider, MomentLane, useCelebration } from '../celebrate/MomentLane';
+import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
-import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
+import { lazy, memo, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
-import { itemName } from '../data';
-import { comingTurnMoves, moveBonusSource } from '../path';
-import { Bar } from '../ui/bits';
-import { MovePips } from '../ui/MovePips';
-import { useAdvisor } from '../ui/advisorModel';
 import { MapCanvas } from '../map/MapCanvas';
 
 // Heavy non-initial dialogs stay out of the initial GameScreen chunk until first opened; once
 // mounted they stay mounted so close/focus-return effects behave identically to eager panels.
-function lazyPanel(useOpen: () => boolean, load: () => Promise<{ default: ComponentType }>) {
+function lazyPanel(useOpen: () => boolean, load: () => Promise<{ default: ComponentType<{ phone?: boolean }> }>) {
   const Lazy = lazy(load);
-  return memo(function LazyPanelGate() {
+  return memo(function LazyPanelGate(props: { phone?: boolean }) {
     const open = useOpen();
     const [everOpened, setEverOpened] = useState(open);
     if (open && !everOpened) setEverOpened(true);
     if (!everOpened) return null;
     return (
       <Suspense fallback={null}>
-        <Lazy />
+        <Lazy {...props} />
       </Suspense>
     );
   });
@@ -73,13 +68,10 @@ const MemoAlarmScreen = lazyPanel(
 );
 import { LiveFeedbackPill } from '../ui/LiveFeedbackPill';
 
-import { Minimap } from '../map/Minimap';
-import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { PingControl } from '../ui/PingControl';
 import { TopBar } from '../ui/TopBar';
 import { VpTrack } from '../ui/VpTrack';
 import { UnitPanel } from '../ui/UnitPanel';
-import { hasUnlimitedAirRange, strikeRange } from '../airWing';
 import { AirWing } from '../ui/AirWing';
 import { CityPanel } from '../ui/CityPanel';
 import { SeatBar } from '../ui/SeatBar';
@@ -97,19 +89,11 @@ import { EraNotice } from '../ui/EraNotice';
 import { plainOrderError } from '../format';
 import { handleAircraftKey, handleGameKey } from './gameKeyHandler';
 import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from '../gameplayKeys';
-import { healthColor, playerColor } from '../theme';
+import { playerColor } from '../theme';
 import { Advisor } from '../ui/Advisor';
-import { PhoneNextBuildRing } from '../ui/PhoneNextBuild';
 import { ObserverBar } from '../ui/ObserverBar';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import '../ui/sidebar.css';
-import '../ui/phoneLayout.css';
-import '../ui/phoneViews.css';
-import '../ui/phonePolishViews.css';
-import '../ui/phonePolishHud.css';
-import '../ui/phoneCitySheet.css';
-import { PhoneSheet } from '../ui/PhoneSheet';
-import { mobileShellOn } from '../mobile/flag';
 import { phoneDraws } from '../mobile/moments/plateText';
 import { deskShellOn } from '../desktop/flag';
 // Always-visible chrome is styled before it mounts: the minimap reads its size from these once (never from the lazy chunk).
@@ -155,38 +139,9 @@ const MemoObserverBar = memo(ObserverBar);
 const MemoGameErrorToast = memo(GameErrorToast);
 
 const RightSidebar = memo(function RightSidebar() {
-  const phone = usePhoneLayout();
-  // On a phone, This Turn opens the turn's details (orders, warnings, cities) in a bottom sheet.
-  const [details, setDetails] = useState(false);
-  const openDetails = useCallback(() => { useGame.getState().select(null); setDetails(true); }, []);
-  const selection = useGame((s) => s.selection);
-  useEffect(() => {
-    if (!selection) return;
-    setDetails(false);
-    if (phone && useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null });
-  }, [selection]); // eslint-disable-line react-hooks/exhaustive-deps
-  // A phone shows the turn report inside This Turn's sheet, one surface with a way back, never as a second card.
-  const reportShown = useGame((s) => s.reportOpen && !!s.report);
-  // TurnReport waits for the celebration. Keep its request, but hide its empty sheet until then.
-  const { holding } = useCelebration();
-  const waitingForReport = reportShown && holding;
-  useEffect(() => {
-    if (!phone || !reportShown) return;
-    if (useGame.getState().selection) useGame.getState().select(null);
-    setDetails(true);
-  }, [phone, reportShown]);
-  const closeDetails = useCallback(() => { setDetails(false); if (useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null }); }, []);
-  const backToTurn = useCallback(() => useGame.getState().set({ reportOpen: false, reportArrow: null }), []);
-  // The Ping lesson needs Ping, which stands just above the sheet: the sheet stays short while it is up.
-  const pingLesson = useAdvisor((s) => s.showing === 'teamPing');
   return (
     <aside className="right-sidebar" aria-label="Empire sidebar">
-      <SeatBar race={<VpTrack showGoal={!phone} />} onOpenDetails={phone ? openDetails : undefined} />
-      {phone && <Minimap />}
-      {phone && details && !waitingForReport && <PhoneSheet key={reportShown ? 'report' : 'turn'} label={reportShown ? 'Turn report' : 'This turn'} onClose={closeDetails}
-        onBack={reportShown ? backToTurn : undefined} backLabel="This Turn" collapse={pingLesson}>
-        {reportShown ? <TurnReport embedded /> : <SeatBar phoneDetails onDone={closeDetails} />}
-      </PhoneSheet>}
+      <SeatBar race={<VpTrack showGoal />} />
       <PingControl />
     </aside>
   );
@@ -196,55 +151,17 @@ const SelectionDock = memo(function SelectionDock() {
   const views = useGame((s) => s.views);
   const seat = useGame((s) => s.seat);
   const selection = useGame((s) => s.selection);
-  // A new aim starts short. Reopening the list belongs to the player, so hover never resets the sheet.
-  const airPick = useGame((s) => s.selection?.kind === 'air' && s.air.plane === s.selection.id ? s.air.what : null);
-  const mode = useGame((s) => s.mode);
-  const placing = useGame((s) => !!s.place);
-  // The Yields lesson asks for the Lens, which stands above the sheet: the sheet stays short while it is up.
-  const yieldsLesson = useAdvisor((s) => s.showing === 'mapYields');
-  const phone = usePhoneLayout();
   const view = views?.[seat];
   if (!view) return null;
   const unit = selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id) : null;
   const city = selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : null;
   const plane = selection?.kind === 'air' ? view.aircraft?.find((a) => a.id === selection.id) : null;
   const airCity = plane ? view.cities.find((c) => c.id === plane.city) : null;
-  // The name the unit card uses: a faction's own unit carries its own name.
-  const selected = unit ?? plane;
-  const unitName = selected ? itemName({ kind: 'Unit', unit: selected.kind }, view.players.find((p) => p.id === selected.owner)?.faction) : null;
   const panel = <>
     {unit && <UnitPanel unit={unit} view={view} />}
     {plane && airCity && <AirWing city={airCity} view={view} planeId={plane.id} />}
     {city && <CityPanel city={city} view={view} />}
   </>;
-  // A phone shows the selection in a bottom sheet over the map's lower part, so the map stays in view above it.
-  if (phone) return (
-    <div className="command-docks">
-      <div className="left-dock" data-overlay-slot="selection-dock">
-        {(unit || (plane && airCity) || city) && <PhoneSheet key={`${selection?.kind}-${selection?.id}-${airPick}`}
-          label={city ? city.name : unitName ?? 'Air wing'} onClose={() => useGame.getState().select(null)}
-          collapse={(!!unit && mode !== 'normal') || yieldsLesson || placing}
-          peek={city ? (expand) => <CityPanel city={city} view={view} peek={() => {
-            // The full sheet hides Lens. Defer its lesson like Not now, without marking it learned.
-            if (yieldsLesson) useAdvisor.getState().skip('mapYields', view.turn);
-            expand();
-          }} /> : unit ? <>
-            <div className="phone-peek-title"><b>{unitName}</b><span className="phone-peek-stats"><span role="img" aria-label={`Health ${unit.hp}`}><Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" /></span><MovePips moves={comingTurnMoves(view, unit)} max={unit.max_moves} bonus={moveBonusSource(view, unit)} /></span></div>
-            <UnitPanel unit={unit} view={view} peek />
-          </> : plane && airCity && <>
-            <div className="phone-peek-title">
-              <b>{unitName}</b>
-              <span className="air-base">{airCity.name}</span>
-              <span className="phone-peek-stats">
-                {hasUnlimitedAirRange(plane.kind) ? 'Any range' : `Range ${strikeRange(plane.kind)}`}
-                <span role="img" aria-label={`Health ${plane.hp}`}><Bar value={plane.hp} max={100} color={healthColor(plane.hp / 100)} className="hp-bar" /></span>
-              </span>
-            </div>
-            <AirWing city={airCity} view={view} planeId={plane.id} peek />
-          </>}>{panel}</PhoneSheet>}
-      </div>
-    </div>
-  );
   return (
     <div className="command-docks">
       <div className="left-dock" data-overlay-slot="selection-dock">
@@ -277,16 +194,17 @@ const BusyOverlay = memo(function BusyOverlay() {
   );
 });
 
-export function GameScreen() {
+/** `phone`: the window is a phone's (App.tsx decides), and a phone always gets the phone-native shell (app/src/mobile/). */
+export function GameScreen({ phone }: { phone: boolean }) {
   const me = useGame((s) => s.views?.[s.seat]?.me ?? null);
   const observerActive = useGame(isReadOnlyObserver);
   const observerCleanHud = useGame((s) => s.observer.active && s.observer.cleanHud);
   const conn = useGame((s) => (s.client?.kind === 'remote' ? s.net?.conn : null));
   const away = useGame((s) => awayLine(awayPlayers(s), 'until'));
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);
-  // The one place the phone-native shell is chosen (observers keep the older layout until it has an observer bar).
-  const phone = usePhoneLayout();
-  const mobile = phone && mobileShellOn() && !observerActive;
+  // Every phone gets the phone-native shell, the iPhone app and a phone's browser alike, watching a game included
+  // (its playback bar: mobile/shell/PlaybackBar.tsx).
+  const mobile = phone;
   // The one place the desktop-native frame is chosen (observers keep the older layout until it has an observer bar).
   const spectating = useGame((s) => s.spectator.unlocked);
   const desk = !phone && deskShellOn() && !observerActive && !spectating;
@@ -324,7 +242,7 @@ export function GameScreen() {
 
   return (
     <CelebrationProvider><div className={`game${mobile ? ' mobile-game' : ''}${desk ? ' desk-game' : ''}${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
-      <MemoMapCanvas />
+      <MemoMapCanvas shell={mobile} />
       <div className="seat-frame" />
       {!mobile && !desk && <MemoTopBar />}
       <MemoMomentLane phone={mobile ? PHONE_MOMENTS : undefined} />
@@ -335,7 +253,8 @@ export function GameScreen() {
       {mobile ? <Suspense fallback={null}><MobileShell /></Suspense>
         : desk ? <><Suspense fallback={null}><DeskShell /></Suspense><SelectionDock /></>
         : <><RightSidebar /><SelectionDock /></>}
-      <MemoTurnReport />
+      {/* The phone shell's This turn sheet carries the report (mobile/sheets/ThisTurnSheet.tsx). */}
+      {!mobile && <MemoTurnReport />}
       {!mobile && <MemoDiplomacyPanel />}
       {!observerActive && !mobile && <MemoDeclareWarPrompt />}
       {/* The phone shell orders the faction goal on a plate (mobile/sheets/GoalPlate.tsx). */}
@@ -357,13 +276,12 @@ export function GameScreen() {
       {/* The phone shell lists cities and units on its own sheet (mobile/pages/EmpireListPage.tsx). */}
       {!mobile && <MemoCitiesOverview />}
       {mobile ? <MemoPhoneEnd /> : <MemoGameOver />}
-      {!observerActive && <MemoAlarmScreen />}
+      {!observerActive && <MemoAlarmScreen phone={mobile} />}
       {!observerActive && <MemoPeopleIntro />}
       {!observerActive && <MemoFreeTechsPrompt />}
       {/* The phone shell chooses a unit's or an aircraft's perk on its tray (mobile/trays/PromotionTray.tsx). */}
       {!observerActive && !mobile && <MemoPromotionModal />}
-      {!observerActive && <MemoAdvisor />}
-      {!observerActive && <PhoneNextBuildRing />}
+      {!observerActive && <MemoAdvisor shell={mobile} />}
       {!mobile && <MemoObserverBar />}
       {!observerActive && !mobile && <LiveFeedbackPill />}
       {!mobile && <BusyOverlay />}

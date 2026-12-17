@@ -4,7 +4,7 @@ import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../promotionChoice
 import { RecordTally } from './TallyMarks';
 import { ownerName } from '../barbarians';
 import { barbariansSpareMe } from '../diplomacy';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { feel } from '../feel';
 import type { Faction, Order, PlayerView, UnitKind, UnitView } from '../types';
@@ -12,13 +12,11 @@ import { UNSUPPLIED_STRENGTH_PERCENT } from '../resources';
 import { improvementName } from '../improvements';
 import { ignoresRoughTerrain } from '../path';
 import { MovePips, movesSentence } from './MovePips';
-import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, itemName, unitClass, unitEraTier } from '../data';
+import { ARTILLERY_HEADLINE, builtInSiege, canAutoExplore, firesIndirect, CLASS_NAME, attacksInMelee, eraName, HARRYING_HEADLINE, isHorseMounted, minCityGap, RULES, ignoresWounds, unitClass, unitEraTier } from '../data';
 import { occupationLead, occupationNote } from './forecastWarnings';
-import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandSelected, foundCitySelected, pillageSelected, promoteUnit, renameUnit, sleepSelected, healSelected, skipSelected, toggleRangedMode, toggleAutoFireSelected, upgradeSelected, siegeSelected } from '../commands';
+import { toggleAutoExploreSelected, toggleMoveSelected, cancelSelected, disbandSelected, foundCitySelected, pillageSelected, promoteUnit, renameUnit, sleepSelected, healSelected, skipSelected, toggleRangedMode, toggleAutoFireSelected } from '../commands';
 import { healthColor } from '../theme';
 import { Bar, BreakdownTable, Icon, Tip } from './index';
-import { usePhoneLayout } from './usePhoneLayout';
-import { mobileShellOn } from '../mobile/flag';
 import { Action, UnitBadge } from './UnitAction';
 import { CampaignCard } from './Campaigns';
 import { PlayerBadge } from './PlayerBadge';
@@ -50,12 +48,10 @@ export function disbandTip(saves: number | undefined): string {
 export { unitLead, type UnitLead } from './unitCardModel';
 import { useUnitCard } from './unitCardModel';
 
-export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: PlayerView; peek?: boolean }) {
-  // A phone's full card gives the unit a proper portrait beside its name.
-  const phone = usePhoneLayout();
+export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { orders, mode, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, peekSlot, primaryImprovement } = useUnitCard(unit, view, peek);
+  const { mode, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
     pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} noSiege={doomed} />;
 
@@ -66,90 +62,18 @@ export function UnitPanel({ unit, view, peek = false }: { unit: UnitView; view: 
       onClick={toggleAutoExploreSelected}
       tip="Explore on its own. The unit steps back from known armies, rests when hurt and asks for orders when nothing is left to explore." />
   );
-  // The phone shell's tray has no Move orb, so its full card always offers Move, even when an upgrade leads.
-  const moveAction = (movePrimary || (phone && mobileShellOn() && !roleAction && !doomed)) && !locked && (
+  const moveAction = movePrimary && !locked && (
     <Action label={mode === 'move' ? 'Cancel targeting' : unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}
       primary={lead === 'move'} onClick={toggleMoveSelected} active={mode === 'move'} hotkey={mode === 'move' ? 'Esc' : undefined}
       tip="Choose a tile on the map. Your route and combat forecast appear before you click. Esc cancels targeting. You can also right-click a destination, or drag from the unit to plot a path." />
   );
-
-  // The phone sheet reserves this row outside its scrolling details. Keep the same
-  // command entry points (validation, advance and feedback) as the full panel.
-  // Aiming collapses the sheet to one line: what to tap, and how to stop. No other order competes with the map tap.
-  if (peek && mine && mode !== 'normal') return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}>
-    <p className="hint warn phone-targeting" data-testid="phone-targeting">
-      {mode === 'ranged' ? 'Tap a target within range.' : 'Tap a tile on the map.'}
-      <button className="link" onClick={mode === 'ranged' ? toggleRangedMode : toggleMoveSelected}>Cancel targeting</button></p>
-  </div>;
-  if (peek) {
-    if (!mine) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}><p className="hint">{teammate ? `Commanded by ${owner?.name}` : stats.blurb}</p></div>;
-    // A doomed unit keeps this short sheet with its upgrade or last shot queued too: no other order is offered.
-    // One primary: an upgrade that saves it over a last shot; once either is queued, neither (the turn bar's Next leads).
-    const upgradeLeads = upgradeSavesIt && !!upgrade && !upgrade.blocker && !pending;
-    const shotLeads = lastShot && !upgradeLeads && !pending;
-    if (doomed && (!pending || (upgradeSavesIt && pending.type === 'UpgradeUnit') || (lastShot && pending.type === 'RangedAttack'))) return <div className="phone-primary-actions" aria-label={`${fromLabel} actions`}>
-      <p className="hint warn" role="alert" data-testid="phone-city-fire">{fireLine}</p>
-      {upgradeSavesIt && upgrade && <button className={`btn${upgradeLeads ? ' primary' : ''}`} data-primary-action={upgradeLeads || undefined} disabled={view.finished || (!!upgrade.blocker && pending?.type !== 'UpgradeUnit')} aria-pressed={pending?.type === 'UpgradeUnit'} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button>}
-      {lastShot && <button className={`btn${shotLeads ? ' primary' : ''}`} data-primary-action={shotLeads || undefined} disabled={view.finished} aria-pressed={mode === 'ranged' || pending?.type === 'RangedAttack'} onClick={toggleRangedMode}>Ranged Attack</button>}
-    </div>;
-    // The same orders the full card offers first, its one primary (unitLead) leading the row.
-    const moveLabel = unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move';
-    const buttons: { key: string; el: (primary: boolean) => ReactNode }[] = [
-      ...(lead === 'promote' ? [{ key: 'promote', el: (p: boolean) => <button key="promote" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished}
-        onClick={() => useGame.getState().set({ promotionModalOpen: true, mode: 'normal' })}>Promote</button> }] : []),
-      ...(peekSlot === 'move' || peekSlot === 'ranged' ? [{ key: 'move', el: (p: boolean) => <button key="move" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} onClick={toggleMoveSelected}>{moveLabel}</button> }] : []),
-      ...(canShoot && !doomed && !pending ? [{ key: 'ranged', el: (p: boolean) => <button key="ranged" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={mode === 'ranged'} onClick={toggleRangedMode}>Ranged Attack</button> }] : []),
-      ...(peekSlot === 'upgrade' && upgrade ? [{ key: 'upgrade', el: (p: boolean) => <button key="upgrade" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={pending?.type === 'UpgradeUnit'} onClick={upgradeSelected}>Upgrade to {itemName({ kind: 'Unit', unit: upgrade.to }, madeBy)}</button> }] : []),
-      ...(peekSlot === 'siege' ? [{ key: 'siege', el: (p: boolean) => <button key="siege" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={pending?.type === 'UpgradeSiege'} onClick={siegeSelected}>Siege</button> }] : []),
-      ...(unit.kind === 'Scout' && canAutoExplore(unit.kind) && !locked ? [{ key: 'explore', el: (p: boolean) => <button key="explore" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={exploring}
-        onClick={toggleAutoExploreSelected}>{exploring ? 'Stop auto-explore' : 'Auto-explore'}</button> }] : []),
-      { key: canFound ? 'found' : 'rest', el: (p: boolean) => <button key="rest" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished || !!foundBlocked}
-        aria-describedby={foundBlocked ? 'phone-found-blocked' : undefined}
-        aria-pressed={canFound ? pending?.type === 'FoundCity' : standing === 'Sleep'}
-        onClick={canFound ? foundCitySelected : sleepSelected}>
-        {canFound ? foundLabel : canFortify ? 'Fortify' : 'Sleep'}
-        {/* The peek row has no room for a sentence: the short reason, in the button; the full one is in the sheet. */}
-        {foundBlocked && <small className="phone-action-why" id="phone-found-blocked">{foundBlocked.replace(/\.$/, '')}</small>}
-      </button> },
-      ...(unit.kind !== 'Scout' && canAutoExplore(unit.kind) && !locked ? [{ key: 'explore', el: (p: boolean) => <button key="explore" className={`btn${p ? ' primary' : ''}`} data-primary-action={p || undefined} disabled={view.finished} aria-pressed={exploring}
-        onClick={toggleAutoExploreSelected}>{exploring ? 'Stop auto-explore' : 'Auto-explore'}</button> }] : []),
-      { key: 'skip', el: () => <button key="skip" className="btn" disabled={view.finished} aria-pressed={pending?.type === 'SkipUnit'} onClick={skipSelected}>Skip this turn</button> },
-    ];
-    const first = buttons.findIndex((b) => b.key === (lead ?? peekSlot));
-    const ordered = first > 0 ? [buttons[first]!, ...buttons.filter((_, i) => i !== first)] : buttons;
-    const bankruptcy = view.economy.bankruptcy;
-    const disbanding = pending?.type === 'DisbandUnit';
-    const anyDisbandQueued = (orders ?? []).some((o) => o.type === 'DisbandUnit' && view.units.some((u) => u.id === o.unit && u.owner === view.me));
-    const bankruptcyTarget = !over && !locked && !!bankruptcy && bankruptcy.gold.total < 0 && bankruptcy.disband?.unit === unit.id && (!anyDisbandQueued || disbanding);
-    return <div className={`phone-primary-actions${unit.kind === 'Scout' ? ' phone-scout-actions' : ''}`} aria-label={`${fromLabel} actions`} data-count={ordered.length} data-lead={lead ?? undefined}>
-      {(bankruptcyTarget || disbanding) && !over && !locked && (
-        <p className="hint warn" role="alert" data-testid="phone-bankruptcy">
-          <Amounts text={disbanding ? 'Disbands at turn end.' : `Next turn −${Math.abs(bankruptcy!.gold.total)} Gold: this unit will be disbanded.`} />
-        </p>
-      )}
-      {(bankruptcyTarget || disbanding) && !over && !locked && (
-        <div className="phone-disband-row">
-          <button type="button" className="btn danger" disabled={view.finished} aria-pressed={disbanding} onClick={() => disbandSelected(false)}>Disband</button>
-          {disbanding && <button type="button" className="btn" disabled={view.finished} onClick={cancelSelected}>Cancel order</button>}
-        </div>
-      )}
-      {pending && !over && !disbanding && (
-        <p className="hint phone-order-status" data-testid="phone-order-status">
-          <span>{status}</span>
-          <button type="button" className="link" disabled={view.finished} onClick={cancelSelected}>Cancel order</button>
-        </p>
-      )}
-      {ordered.map((b) => b.el(b.key === lead))}
-      {readyToFound && cityUpkeepForecast(view) && <small className="phone-action-why prod-upkeep paid"><Amounts text={cityUpkeepForecast(view)!} /></small>}
-    </div>;
-  }
 
   const rangedAction = (primary: boolean) => (
     <Action label="Ranged Attack" primary={primary} disabled={closed || onWater} reason={closed ? "Leave closed foreign territory before attacking" : onWater ? "Embarked units cannot make ranged attacks" : undefined} hotkey="R" active={mode === 'ranged' || pending?.type === 'RangedAttack'} onClick={toggleRangedMode} tip={bow ? `Shoot a target ${unit.range === 1 ? 'next to' : `within ${unit.range} tiles of`} this ${fromLabel}, from where it stands: no return fire, and it never moves. A shot cannot take a city. Right-click the target instead to charge it. One order a turn.` : `Pick a target within ${unit.range} tiles. Only if the unit doesn't move this turn.`} />);
   return (
     <div className="panel unit-panel refined-unit-panel paper-grain" style={{ ['--pc' as string]: col }}>
       <div className="up-head">
-        <UnitBadge unit={unit} faction={madeBy} size={phone ? 64 : undefined} />
+        <UnitBadge unit={unit} faction={madeBy} />
         <div className="up-title">
           <div className="up-kind" title={fromLabel}>{fromLabel}</div>
           {(veteranName || canRename) && (
@@ -428,8 +352,6 @@ export function VeteranPromotionPicker({ unit, pending, air = false }: { unit: P
   const choices = unit.promotion_choices;
   if (!choices) return null;
   const tier = (unit.promotions?.length ?? 0) + 1;
-  // A phone has no ⓘ beside each choice (one tap target per row): the tooltip's rule is one line under them.
-  const phone = usePhoneLayout();
   return (
     <section className="unit-promote" aria-label={air ? 'Air promotion' : 'Veteran promotion'} data-testid="veteran-promotion-picker">
       <div className="promote-head">
@@ -451,7 +373,6 @@ export function VeteranPromotionPicker({ unit, pending, air = false }: { unit: P
           );
         })}
       </div>
-      {phone && <p className="promote-note">{air ? 'Free action: this aircraft still flies this turn.' : 'Free action: this unit still acts this turn.'}</p>}
     </section>
   );
 }

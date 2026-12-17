@@ -269,6 +269,7 @@ it.each(['unit', 'city'] as const)('phone taps select a %s without a tile card; 
     preference.dispatchEvent(new Event('change'));
     useGame.getState().select(null);
   });
+  act(() => root.render(createElement(MapCanvas, { shell: true })));
   const target = kind === 'unit' ? unit : city;
   tap(target.pos);
   expect(useGame.getState().selection).toEqual({ kind, id: target.id });
@@ -280,7 +281,7 @@ it.each(['unit', 'city'] as const)('phone taps select a %s without a tile card; 
   expect(useGame.getState().orders[0]).toEqual([]);
   act(() => (document.querySelector('[aria-label="Close tile actions"]') as HTMLButtonElement).click());
   expect(document.querySelector('.map-touch-card')).toBeNull();
-  act(() => root.render(createElement(MapCanvas, { inspectRequest: { ...target.pos } })));
+  act(() => root.render(createElement(MapCanvas, { inspectRequest: { ...target.pos }, shell: true })));
   expect(document.querySelector('[aria-label="Tile actions"]')).not.toBeNull();
   expect(useGame.getState().orders[0]).toEqual([]);
 });
@@ -397,20 +398,20 @@ it('touch still selects an empty owned city when no unit is selected', () => {
   expect(useGame.getState().orders[0]).toEqual([]);
 });
 
-it.each([false, true])('a phone tap on a garrisoned city keeps the city under the finger unless the sheet covers it (covered: %s)', (covered) => {
+it.each([false, true])('a phone tap on a garrisoned city keeps the city under the finger unless the tray covers it (covered: %s)', (covered) => {
   vi.useFakeTimers(); capture();
   Object.assign(preference, { matches: true });
   const { client, unit, city } = selectSpearmanByCity();
   client.debugState().units.find((u) => u.id === unit.id)!.pos = city.pos;
-  // A 390x664 phone with the city mid-map. The sheet leaves the city tile clear but not its neighbours, or covers it.
+  // A 390x664 phone with the city mid-map. The shell's tray leaves the city tile clear but not its neighbours, or covers it.
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 390, 664);
-    if (this.matches('.phone-sheet')) return covered ? new DOMRect(0, 240, 390, 424) : new DOMRect(0, 420, 390, 244);
+    if (this.matches('.m-tray')) return covered ? new DOMRect(0, 240, 390, 424) : new DOMRect(0, 420, 390, 244);
     return new DOMRect();
   });
   act(() => useGame.setState({ views: [client.view(0)], selection: null, focus: { hex: city.pos, seq: 1 } }));
-  act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: 'phone-garrison' }),
-    createElement('div', { className: 'right-sidebar' }, createElement('div', { className: 'phone-sheet' })))));
+  act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: 'phone-garrison', shell: true }),
+    createElement('div', { className: 'm-fl m-tray' }))));
   map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
   capture();
   frame(performance.now());

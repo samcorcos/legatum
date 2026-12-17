@@ -13,12 +13,12 @@ const SHARED_UI = new Set(['index', 'bits', 'Amounts', 'forecastWarnings', 'eraR
 const SHARED_CELEBRATE = new Set(['moments', 'momentActions', 'momentFilms', 'filmManifest', 'eraArt', 'eraCinematic', 'eraUp', 'scoreCheckCards', 'greetings', 'naming', 'unitIntroModel']);
 
 describe('phone-native boundary', () => {
-  it('only legacy.tsx imports the older panels, and no mobile stylesheet uses a width media query', () => {
+  it('only shared.ts imports the desktop panels\' modules, and no mobile stylesheet uses a width media query', () => {
     const bad: string[] = [];
     for (const f of files.filter((x) => x.includes('/mobile/') && !x.endsWith('.test.ts'))) {
       const text = readFileSync(f, 'utf8'), name = relative(SRC, f);
       if (f.endsWith('.css')) { if (/@media[^{]*(max|min)-width/.test(text)) bad.push(`${name}: width media query`); continue; }
-      if (name === 'mobile/legacy.tsx') continue;
+      if (name === 'mobile/shared.ts') continue;
       for (const m of text.matchAll(/from '((?:\.\.\/)+)(ui|screens|celebrate)\/([\w./]+)'/g))
         if (!(m[2] === 'ui' ? SHARED_UI : m[2] === 'celebrate' ? SHARED_CELEBRATE : new Set()).has(m[3]!)) bad.push(`${name}: imports ${m[2]}/${m[3]}`);
       if (/usePhoneLayout/.test(text)) bad.push(`${name}: asks usePhoneLayout`);
@@ -26,12 +26,12 @@ describe('phone-native boundary', () => {
     expect(bad).toEqual([]);
   });
 
-  it('the old phone layout only shrinks: phone media queries (699px and 700px together) and usePhoneLayout call sites never go up', () => {
+  it('the old phone layout is gone: no phone media query (699px or 700px) anywhere, and only App.tsx asks usePhoneLayout', () => {
     const css = files.filter((f) => f.endsWith('.css')).reduce((n, f) => n + (readFileSync(f, 'utf8').match(/max-width:\s*(699|700)px/g)?.length ?? 0), 0);
-    const hooks = files.filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && /usePhoneLayout\(/.test(readFileSync(f, 'utf8'))).length;
-    // Lower these as each increment deletes what it replaces; they end at 0 and 1.
-    expect(css).toBeLessThanOrEqual(CSS_CEILING);
-    expect(hooks).toBeLessThanOrEqual(HOOK_CEILING);
+    const hooks = files.filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && /usePhoneLayout\(/.test(readFileSync(f, 'utf8'))).map((f) => relative(SRC, f));
+    // Every phone gets the shell (docs/design/decisions/2026-12/17-every-phone-gets-the-shell.md): App.tsx decides and
+    // passes `phone` down; a shared part that draws differently in the shell takes a prop from its host.
+    expect(css).toBe(0);
+    expect(hooks).toEqual(['App.tsx']);
   });
 });
-const CSS_CEILING = 73, HOOK_CEILING = 35;

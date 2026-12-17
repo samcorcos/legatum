@@ -3,7 +3,6 @@
 // Everything comes from the core's recorded history (`PlayerView.history`, only once the game is over).
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useCoarsePointer } from './useCoarsePointer';
-import { usePhoneLayout } from './usePhoneLayout';
 import { keepNameTogether } from './nameWrap';
 import { Star } from '../brand/ornaments';
 import { METRICS, drawnLength, growthMetrics, seriesOf, timelineByEra, type Metric, type PostGame, type ReportEmpire, type StatRow } from '../postgame';
@@ -226,7 +225,6 @@ export function PostGameReport({
   const playTime = playTimeSummary(client?.archive?.());
   const tabs = useMemo(() => (hasMapReplay(view) ? TABS : TABS.filter((t) => t.id !== 'map')), [view]);
   const [tab, setTab] = useState<Tab>('race');
-  const phone = usePhoneLayout();
   const activeTab: Tab = tabs.some((t) => t.id === tab) ? tab : 'race';
   const [focus, setFocus] = useState<PlayerId | null>(null);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -277,11 +275,9 @@ export function PostGameReport({
         </div>
       </header>
       <div className="pg-body">{body}</div>
-      {/* A phone pins only the primary; the other ways out wait at the end of the report. */}
-      {phone && <div className="pg-more-actions">{more}</div>}
       <footer className="go-actions pg-actions">
         <button className="btn primary" onClick={onTitle}>Return to title</button>
-        {!phone && more}
+        {more}
         {lead && <span className="pg-sign" aria-hidden="true"><Star size={7} /> {pg.lastTurn - pg.firstTurn + 1} turns recorded</span>}
       </footer>
     </div>

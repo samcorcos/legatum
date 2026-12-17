@@ -1,6 +1,6 @@
 // The map tools on the right edge above the Next plaque (02-spec.md, section 5, "Map tools"): the world map medallion,
 // and Ping beside it only when a human teammate shares the game. The Lens medallion stands above them (the map's own
-// LensSwitcher, styled in legacy.css). The world map opens as a sheet the width of the screen; a tap on it moves the
+// LensSwitcher, styled in shared.css). The world map opens as a sheet the width of the screen; a tap on it moves the
 // map there and puts the sheet away. Its drawing is the minimap's own (map/Minimap.tsx::MinimapCanvas).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { feel } from '../../feel';

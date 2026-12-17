@@ -18,7 +18,7 @@ import { woundedNearEnemies } from '../../ui/forecastWarnings';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
 import { useTwoTap } from '../kit/useTwoTap';
-import { openPoints } from '../legacy';
+import { openPoints } from '../shared';
 import { availableWords, pointsAvailable } from '../../pointsAvailable';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { nextWords } from '../../decisionWords';

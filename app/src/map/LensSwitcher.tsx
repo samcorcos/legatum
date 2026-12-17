@@ -7,14 +7,15 @@ import { OVERLAYS, OVERLAY_HINTS, OVERLAY_KEYS, OVERLAY_LEGENDS, OVERLAY_NAMES, 
 import { Tip } from '../ui/Tip';
 import { SETTLE_BANDS, bandRange } from './settleAdvice';
 import { YieldIcon } from '../ui/bits';
-import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
 import './lenses.css';
 
 /** `collapsed`: a unit or city is selected, so a standalone dock yields height to its panel and
  * shows only the "Lens: X" toggle (as on phones) until the selection is cleared.
- * `docked`: integrated along the top edge of the bottom-left Minimap on desktop/tablet (#992 Stage 1). */
-export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, founderName = 'Settler' }: {
+ * `docked`: integrated along the top edge of the bottom-left Minimap on desktop/tablet (#992 Stage 1).
+ * `shell`: the phone shell's Lens medallion, a short sheet when open (styled in mobile/shell/shared.css). */
+export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, founderName = 'Settler', shell = false }: {
+  shell?: boolean;
   lens: MapLens; onChange(lens: MapLens): void; sites: SettlementScore[]; onInspect(hex: Hex): void; settlerId: number | null; players: PlayerPublic[]; me?: number; collapsed?: boolean; docked?: boolean;
   /** Rome: the selected unit founds the Colonia Victrix on a site that counts; the legend names the gilt ring, or says what a site needs when none is in view. */
   coloniaFounder?: boolean;
@@ -26,7 +27,7 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
   const panel = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const legend = useRef<HTMLDivElement>(null);
-  const phone = usePhoneLayout();
+  const phone = shell;
   const touch = useCoarsePointer();
   const isDocked = docked && !phone;
   const compact = phone || (!isDocked && collapsed);

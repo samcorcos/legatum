@@ -657,10 +657,8 @@ describe('diplomacy tips from the Hard plan', () => {
     v.diplomacy.met = v.diplomacy.met!.filter((t) => t !== leader);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^Allies defend each other at once\./);
     v.diplomacy.met = [...v.diplomacy.met, leader];
-    // Layout (`phone`) chooses the route; `touch` chooses only the verb (covering both crossed cases).
+    // Off the shell, `touch` chooses only the verb.
     expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, false)!.steps[0].instruction).toMatch(/^Tap .+ in the rivals list, then tap Make a deal and pick Alliance\.$/);
-    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan, true)!.steps[0].instruction).toMatch(/^Open the Victory race and click Diplomacy on .+, then click Make a deal and pick Alliance\.$/);
-    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, true)!.steps[0].instruction).toMatch(/^Open the Victory race and tap Diplomacy on .+, then tap Make a deal and pick Alliance\.$/);
     // The phone shell keeps the card over the empire's page: the row first, then that page's Make a deal.
     const shell = strategyTip(v, {}, true, null, [], null, {}, [], plan, true, { team: null })!;
     expect(shell.current).toBe(0);
