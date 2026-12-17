@@ -1088,8 +1088,10 @@ impl Host {
                 target,
                 mode,
                 pending_promotions,
+                pending_wars,
             } => {
                 let mut view = player_view(&game.session.state, game.seats[seat_index].player);
+                legatum_core::project_wars_on_view(&mut view, &pending_wars);
                 legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
                 let forecast = forecast_attack_mode(&view, unit, target, mode);
                 self.send(connection, &ServerMessage::Forecast { req_id, forecast });
@@ -1101,8 +1103,10 @@ impl Host {
                 mode,
                 alongside,
                 pending_promotions,
+                pending_wars,
             } => {
                 let mut view = player_view(&game.session.state, game.seats[seat_index].player);
+                legatum_core::project_wars_on_view(&mut view, &pending_wars);
                 legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
                 let assault = forecast_city_assault(&view, unit, target, mode, &alongside);
                 self.send(connection, &ServerMessage::Assault { req_id, assault });
@@ -1115,9 +1119,11 @@ impl Host {
                 attacks,
                 departing,
                 pending_promotions,
+                pending_wars,
             } => {
                 let forecast = if turn == game.session.state.turn {
                     let mut view = player_view(&game.session.state, game.seats[seat_index].player);
+                    legatum_core::project_wars_on_view(&mut view, &pending_wars);
                     legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
                     forecast_combined_attack_with_departing(&view, target, &attacks, &departing)
                 } else {

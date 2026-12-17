@@ -269,7 +269,7 @@ export function aircraftAsUnit(plane: AircraftView, city: CityView): UnitView {
   };
 }
 
-/** `forecast` is null when core cannot forecast it yet: a War declared this turn (`spot.surprise`), or Peace (`peace`: declare War first). */
+/** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
 export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
 
 /** Everything this aircraft could hit now, one row per tile (`spotsIn`), best first, with the forecast (core

@@ -1,8 +1,8 @@
 // Target tags (issue 2112): what a tap would attack is what gets a tag, and each tag reads the shared forecast model.
 import { describe, expect, it, vi } from 'vitest';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
-import type { BattleForecast } from '../types';
-import { landTargets, MAX_TAGS, placeTags, unitTags } from './targetTags';
+import type { BattleForecast, Order, PlayerView, UnitView } from '../types';
+import { landTargets, MAX_TAGS, placeTags, unitTags, warForecast } from './targetTags';
 
 const at = (q: number, r: number) => ({ q, r });
 const hit = (dealt: number, win = 0): BattleForecast => ({
@@ -75,5 +75,36 @@ describe('target tags', () => {
     const crowd = placeTags([{ hex: at(2, 0), w: 120 }, { hex: at(2, 0), w: 120 }], screen, 30, { banners: [banner], keepOut: [chrome] });
     expect(crowd).toEqual([{ x: 200, y: 268 }, { x: 200, y: 268 }]);
     expect(crowd.some((s) => overlaps(s, banner.box, 120))).toBe(false);
+  });
+});
+
+describe('a War declared this turn (#2099)', () => {
+  const unit = (id: number, owner: number, q: number) =>
+    ({ id, owner, kind: 'Spearman', pos: { q, r: 3 }, hp: 100, military: true, ranged: 0, range: 0, moves_left: 2, max_moves: 2 }) as unknown as UnitView;
+  const peaceView = () => ({
+    me: 0, team: 0, turn: 4, width: 7, height: 7,
+    players: [{ id: 0, team: 0 }, { id: 1, team: 1 }],
+    units: [unit(1, 0, 2), unit(2, 1, 3)], cities: [],
+    tiles: Array.from({ length: 49 }, () => ({ explored: true, visible: true, terrain: 'Grassland', owner: null })),
+    diplomacy: { legacy: false, queued: [], proposals: [], superseded: [], peace_cooldowns: [],
+      actions: [{ order: { type: 'DeclareWar', against: 1, breach: false }, effective_turn: 4, cost: 0, blocked_reason: null }],
+      relations: [{ a: 0, b: 1, state: 'Peace', effective_turn: 1, guarantee_until: 0, version: 0, war_id: null, declarers: [] }] },
+  }) as unknown as PlayerView;
+
+  it('the phone forecasts with the queued War in force: the tags appear on the turn it is declared', () => {
+    const v = peaceView();
+    const client = { forecast: vi.fn(() => hit(30)) };
+    // At Peace: no target, and the core is asked with no wars.
+    const calm = warForecast(client, v, []);
+    expect(calm.view).toBe(v);
+    expect(landTargets(calm.view, v.units[0])).toEqual([]);
+    calm.forecast(1, v.units[1].pos, 'Melee');
+    expect(client.forecast).toHaveBeenLastCalledWith(0, 1, v.units[1].pos, 'Melee', undefined);
+    // War declared this turn: the enemy is a target, tagged from a forecast that counts the War.
+    const orders: Order[] = [{ type: 'DeclareWar', against: 1, breach: false }];
+    const war = warForecast(client, v, orders);
+    expect(landTargets(war.view, v.units[0])).toEqual([{ at: v.units[1].pos, mode: 'Melee' }]);
+    expect(unitTags(war.view, v.units[0], orders, war.forecast)).toEqual([{ hex: v.units[1].pos, text: '−30', tone: 'hit' }]);
+    expect(client.forecast).toHaveBeenLastCalledWith(0, 1, v.units[1].pos, 'Melee', undefined, [1]);
   });
 });

@@ -3,7 +3,7 @@
 // (battlePreview.ts); the strip only reads them and gives the order back through `confirm`. Outside the phone shell
 // nothing is published and the map's own tile card shows the forecast, as before.
 import { create } from 'zustand';
-import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Hex, UnitView } from '../types';
+import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Hex, PlayerView, UnitView } from '../types';
 import type { PartnerForecast } from '../forecastModel';
 
 export interface ForecastAim {
@@ -14,6 +14,8 @@ export interface ForecastAim {
   assault: CityAssaultForecast | null;
   combined: CombinedUnitForecast | null;
   partners: readonly PartnerForecast[] | null;
+  /** The view with this turn's queued surprise wars in force (`battlePreview.ts` `attackView`, #2099); null: the planning view. */
+  view?: PlayerView | null;
   /** The turn the melee route reaches the target (1 = this turn). */
   reachTurns: number | undefined;
   /** City fire destroys the unit before anyone moves: no later attack is promised. */

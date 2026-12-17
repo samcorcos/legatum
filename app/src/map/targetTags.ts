@@ -5,7 +5,8 @@
 // forecast strip a tap opens. Tags are worked out once per selection and order change, never per frame.
 import { aircraftAsUnit, spotsIn, strikeRange, hasUnlimitedAirRange } from '../airWing';
 import { attacksInMelee } from '../data';
-import { atWar } from '../diplomacy';
+import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
+import type { GameClient } from '../client';
 import { forecastModel, targetTag, type TargetTag } from '../forecastModel';
 import { distance, hexEq, tileIndex } from '../hex';
 import { emptyCampAt, shootsOnTap } from '../rangedTargets';
@@ -17,7 +18,18 @@ export interface DrawnTag extends TargetTag { hex: Hex }
 /** More than this many tags would bury the map; the nearest are kept. */
 export const MAX_TAGS = 12;
 
-type Forecast = (unit: number, at: Hex, mode: AttackMode, pending?: PendingPromotion[]) => BattleForecast | null;
+export type Forecast = (unit: number, at: Hex, mode: AttackMode, pending?: PendingPromotion[]) => BattleForecast | null;
+
+/** What every phone combat surface forecasts with (the tags, the air tray, its target list): this turn's queued surprise
+ * wars count as War (#2099), in the core's forecast (`pendingWars`) and in the view the model and the target search read,
+ * as the map's hover and the desktop cards do. Without it a target of a War declared this turn has no forecast. */
+export function warForecast(client: Pick<GameClient, 'forecast'>, view: PlayerView, orders: readonly Order[]): { view: PlayerView; forecast: Forecast } {
+  const wars = queuedWarTeams(view, orders);
+  return {
+    view: withQueuedWars(view, wars),
+    forecast: (unit, at, mode, pending) => (wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending)),
+  };
+}
 
 const pendingPromotions = (orders: readonly Order[]): PendingPromotion[] =>
   orders.flatMap((o) => (o.type === 'PromoteUnit' ? [{ unit: o.unit, perk: o.perk }] : []));

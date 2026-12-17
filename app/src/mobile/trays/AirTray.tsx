@@ -10,7 +10,8 @@ import { distance, hexEq } from '../../hex';
 import { RULES, itemName } from '../../data';
 import { bearing } from '../../empires';
 import { promptWar } from '../../commands';
-import { relationKindOf } from '../../diplomacy';
+import { queuedWarTeams, relationKindOf, withQueuedWars } from '../../diplomacy';
+import { warForecast } from '../../map/targetTags';
 import { feel } from '../../feel';
 import { forecastModel, forecastStrip, strikeOutcome, targetTag } from '../../forecastModel';
 import { pickerClick } from '../../map/tilePickers';
@@ -38,8 +39,10 @@ function useStrikeTargets(view: PlayerView, plane: AircraftView, reach: ReturnTy
   return useMemo(() => {
     if (!enabled || !client) return [];
     const promote = pendingPromoteOrder(orders ?? [], plane.id);
+    // A War declared this turn opens before the strike lands, so its targets have a forecast (#2099).
+    const w = warForecast(client, view, orders ?? []);
     return strikeTargets(reach.hostile, reach.peaceful, (at) => {
-      try { return client.forecast(view.me, plane.id, at, 'Ranged', promote ? [{ unit: plane.id, perk: promote.perk }] : undefined); } catch { return null; }
+      try { return w.forecast(plane.id, at, 'Ranged', promote ? [{ unit: plane.id, perk: promote.perk }] : undefined); } catch { return null; }
     });
   }, [enabled, client, view, plane.id, reach, orders, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -137,17 +140,19 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
 }
 
 /** An aimed strike: the forecast strip, with its interception line in the headline when an Air Defence meets it. */
-function AirStrikeStrip({ plane, city, view, target }: { plane: AircraftView; city: CityView; view: PlayerView; target: Hex }) {
+function AirStrikeStrip({ plane, city, view: planning, target }: { plane: AircraftView; city: CityView; view: PlayerView; target: Hex }) {
   const client = useGame((s) => s.client);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const tick = useGame((s) => s.forecastTick);
   const [why, setWhy] = useState(false);
   const unit = useMemo(() => aircraftAsUnit(plane, city), [plane, city]);
-  const f = useMemo(() => {
-    if (!client) return null;
+  // A War declared this turn opens before the strike lands (#2099): forecast and read it with that War in force.
+  const { f, view } = useMemo(() => {
+    if (!client) return { f: null, view: planning };
+    const w = warForecast(client, planning, orders);
     const promote = pendingPromoteOrder(orders, plane.id);
-    try { return client.forecast(view.me, plane.id, target, 'Ranged', promote ? [{ unit: plane.id, perk: promote.perk }] : undefined); } catch { return null; }
-  }, [client, view, plane.id, target, orders, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+    try { return { f: w.forecast(plane.id, target, 'Ranged', promote ? [{ unit: plane.id, perk: promote.perk }] : undefined), view: w.view }; } catch { return { f: null, view: w.view }; }
+  }, [client, planning, plane.id, target, orders, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const back = () => useGame.getState().set({ air: { ...useGame.getState().air, hover: null } });
   // A target of a War declared this turn has no forecast until the war begins: the strike still goes in with it.
   if (!f) return (
@@ -175,6 +180,8 @@ function AirTargetSheet({ plane, city, view, reach, onClose }: { plane: Aircraft
   const targets = useStrikeTargets(view, plane, reach, true);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const unit = aircraftAsUnit(plane, city);
+  // The tags read the view with this turn's surprise wars in force, as the forecasts do (#2099).
+  const warView = withQueuedWars(view, queuedWarTeams(view, orders));
   const aimAt = (t: StrikeTarget) => {
     onClose();
     if (t.peace) { setAir(null, null); promptWar(t.spot.team, plane.id, t.at, true, true); return; }
@@ -192,7 +199,7 @@ function AirTargetSheet({ plane, city, view, reach, onClose }: { plane: Aircraft
           {targets.map((t) => {
             const [what, owner] = t.name.split(' · ');
             const relation = t.peace ? relationKindOf(view, t.spot.owner) ?? 'Peace' : 'War';
-            const tag = t.forecast ? targetTag(t.forecast, (() => { try { return forecastModel(t.forecast!, true, view, unit, t.at, orders); } catch { return null; } })()) : null;
+            const tag = t.forecast ? targetTag(t.forecast, (() => { try { return forecastModel(t.forecast!, true, warView, unit, t.at, orders); } catch { return null; } })()) : null;
             const result = t.peace ? 'Declare War first' : !t.forecast ? 'Once the war begins' : t.forecast.air_defence ? 'Air Defence stops it' : strikeOutcome(t.forecast, t.spot.city);
             return <li key={`${t.at.q},${t.at.r}`}>
               <button type="button" className="m-row" data-testid="air-target-row" data-relation={relation} onClick={() => aimAt(t)}>

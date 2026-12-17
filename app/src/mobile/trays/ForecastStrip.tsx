@@ -74,7 +74,9 @@ function warning(m: ReturnType<typeof forecastModel>, routeWarning: string | nul
 }
 
 /** The strip for the attack a tap aimed (published by the map: map/forecastAim.ts). */
-export function ForecastStrip({ aim, view }: { aim: ForecastAim; view: PlayerView }) {
+export function ForecastStrip({ aim, view: planning }: { aim: ForecastAim; view: PlayerView }) {
+  // A War declared this turn is in force for the attack (#2099): the model reads the map's projected view.
+  const view = aim.view ?? planning;
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const [why, setWhy] = useState(false);
   const f = aim.forecast;
