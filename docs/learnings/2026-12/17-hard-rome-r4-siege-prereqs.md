@@ -1,4 +1,4 @@
-# Hard Rome R4: Siege tech prerequisites, peace-time siege pre-equip, and Colonia Victrix preservation (#2172)
+# Hard Rome R4: Siege tech prerequisites and Colonia Victrix preservation (#2172)
 
 **Date:** 2026-12-17
 **PR:** #2173 (`gemini/hard-rome-2172`, Hard Rome only — zero `crates/core` edits, Easy/Normal and non-Rome lobbies unchanged)
@@ -15,13 +15,12 @@ Forensic breakdown of 128 baseline 6-player Hard FFA games (`530001..530128`) sh
 
 In stalled games, neighboring Hard AIs routinely finished Walls by Turns 9–27. Rome's opening correctly rejects walled targets without siege, forcing it to wait for `Mathematics` (Siege tier I). `research.rs` already boosted `Mathematics` after `IronWorking`, **but did not boost `Mathematics`'s other two prerequisites (`Writing` and `Irrigation`)** (and had no post-`Mathematics` boost for `Masonry` ahead of `Engineering`/`Machinery`).
 
-## Changes (`+60/-8` across 5 files in `crates/ai/`)
+## Changes (across 4 files in `crates/ai/`)
 
 1. **`research.rs`:** After `IronWorking` is known (while `!Mathematics` and a rival city is reachable), boost `Writing | Irrigation` by `+350` (never delaying `BronzeWorking -> IronWorking`). After `Mathematics` (while `!Engineering`), boost `Masonry` by `+200`. Raise `Mathematics` `180 -> 350`, `Engineering` `120 -> 250`, and `Machinery` `150 -> 300`.
-2. **`siege_buy.rs`:** Raise Hard Rome's peacetime zero-Gold siege pre-equip cap from `3` to `5` (still gated by spare Iron and yielding to viable melee founders).
-3. **`military.rs`:** Lower `rome_barbarian_xp_hunt` immediate melee win-chance threshold `70 -> 60` (keeping `loss_chance <= 15`) while `own_cities < 4` so recruits earn first promotions faster.
-4. **`rome_found_now.rs`:** Sort founding veterans lowest-level first, rest wounded Level-2+ melee below 70 HP when `Colonia Victrix` is open, and hold back the single highest-XP Level-2+ melee candidate from ordinary founding once `own_cities >= 3`.
-5. **`params.rs`:** Add four Hard-Rome-only decision genes gating the behaviors above (`rome_siege_prereq_push = 1`, `rome_peace_siege_cap = 5`, `rome_barb_hunt_min_win = 60`, `rome_colonia_holdback = 1`; shared defaults preserve `master` behavior so Easy/Normal/non-Rome stay bit-identical and `human_bench.py` `--seat-arm off` isolates the defending seats cleanly). Also keep the five Hard Rome close-out genes retained from the earlier R4 v2/v4 baseline screens: `army_war_extra = 2` (up from 1, keeps enough wartime mass to garrison + besiege simultaneously), `engaged_assault_keep = 1` (prevents abandoning an already-engaged assault on a damaged open city), `campaign_march_patience = 12` (allows an unwalled campaign to stage without aborting on a transient forecast dip), `infantry_bonus = 100` (biases below-quota production toward Rome's melee/founder line), and `air_tech = 400` (prevents late-game bomber/air-defense stall once `Flight` is known).
+2. **`military.rs`:** Lower `rome_barbarian_xp_hunt` immediate melee win-chance threshold `70 -> 60` (keeping `loss_chance <= 15`) while `own_cities < 4` so recruits earn first promotions faster.
+3. **`rome_found_now.rs`:** Sort founding veterans lowest-level first, rest wounded Level-2+ melee below 70 HP when `Colonia Victrix` is open, and hold back the single highest-XP Level-2+ melee candidate from ordinary founding once `own_cities >= 3`.
+4. **`params.rs`:** Add three Hard-Rome-only decision genes gating the behaviors above (`rome_siege_prereq_push = 1`, `rome_barb_hunt_min_win = 60`, `rome_colonia_holdback = 1`; shared defaults preserve `master` behavior so Easy/Normal/non-Rome stay bit-identical and `human_bench.py` `--seat-arm off` isolates the defending seats cleanly). Also keep the five Hard Rome close-out genes retained from the earlier R4 v2/v4 baseline screens: `army_war_extra = 2` (up from 1, keeps enough wartime mass to garrison + besiege simultaneously), `engaged_assault_keep = 1` (prevents abandoning an already-engaged assault on a damaged open city), `campaign_march_patience = 12` (allows an unwalled campaign to stage without aborting on a transient forecast dip), `infantry_bonus = 100` (biases below-quota production toward Rome's melee/founder line), and `air_tech = 400` (prevents late-game bomber/air-defense stall once `Flight` is known).
 
 ## Screen findings (what did NOT work)
 
@@ -30,6 +29,7 @@ In stalled games, neighboring Hard AIs routinely finished Walls by Turns 9–27.
 - Global early science/defense (`scribe_bias = 120`, `ruin_bonus = 80`, `science = 140`, `walls = 250`, `capital_keep = 1`) crashed `-2.9 pp` (`v6`) by delaying `IronWorking` and early melee.
 - Pushing aggression/army sliders (`mil = 125`, `surplus = 140`, `rush = 6`, `knobs 95/85/98/100/75`) dipped `-1.4 pp` (`v7`).
 - Extra scout / wider hunt (`roman_hunt_radius = 16`, `scout_priority_bonus = 150`) and delaying `hard_core_infra` to `cities >= 5` both gave back part of the gain (`v10 +0.4 pp`, `v11 +0.6 pp`).
+- Raising the early return in `siege_buy.rs::plan_rome_peace_siege_buys` from `3` to `5` was a **no-op** (caught in peer review) because the inner `for u in buyers` loop still broke at `have >= 3 || iron <= reserve_iron`. Reverted cleanly so R4 stays bit-identical to the benchmarked binary; actually raising the loop cap can be screened separately in a future round.
 
 ## Verification
 

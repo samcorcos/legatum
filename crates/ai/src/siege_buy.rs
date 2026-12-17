@@ -408,8 +408,7 @@ impl<'a> Planner<'a> {
 
     /// Hard Rome only: Siege costs 0 Gold (1 spare Iron, equipped in own land once Mathematics
     /// is known). Runs after `plan_settlers` so viable Roman melee founders claim their turns
-    /// first (`self.rome_founders_now` and `self.has_acted`), then pre-equips up to
-    /// `rome_peace_siege_cap` remaining (5 on Hard Rome, default 3)
+    /// first (`self.rome_founders_now` and `self.has_acted`), then pre-equips up to 3 remaining
     /// military units standing in own territory at Peace so Roman armies march out already able
     /// to ignore Walls instead of waiting until war is declared.
     pub(crate) fn plan_rome_peace_siege_buys(&mut self) {
@@ -422,7 +421,7 @@ impl<'a> Planner<'a> {
             return;
         }
         let mut have = self.own_siege().len() as i32;
-        if have >= self.decisions.rome_peace_siege_cap {
+        if have >= 3 {
             return;
         }
         let mut iron = self.siege_iron_spare();

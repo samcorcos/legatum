@@ -398,7 +398,6 @@ decision_params! {
     rome_walled_peace: 1, 0, 1, "Hard Rome (with rome_opening_finish): after taking a city from its opening victim, if every remaining known victim city has observed completed Walls, seek and accept Peace before turn 51; the defender still decides normally. On this stalled front, the existing second-war plan may start before turn 51";
     rome_second_war: 1, 0, 1, "Hard Rome after T50 (and Sparta with sparta_rome_opening): for Hard Rome, once the T50 opening ends, hand a living opening victim's reachable open city straight to this pass (even below four fit melee); otherwise with four fit melee pick the softest reachable neighbour, stage at least two fit melee within four hexes before declaring war (Rome), keep that war while an open city remains, march its melee and repeat safe hits on that war only";
     rome_siege_prereq_push: 0, 0, 1, "Hard Rome (#2172): after IronWorking is known (while !Mathematics and a rival city is reachable), boost Writing and Irrigation (+350); after Mathematics (while !Engineering), boost Masonry (+200); raise Mathematics (180->350), Engineering (120->250), and Machinery (150->300). 0: off";
-    rome_peace_siege_cap: 3, 0, 8, "Hard Rome (#2172): maximum siege units pre-equipped at peace with spare Iron in plan_rome_peace_siege_buys (default 3; Hard Rome 5)";
     rome_barb_hunt_min_win: 70, 50, 90, "Hard Rome (#2172): minimum immediate melee win chance in rome_barbarian_xp_hunt while own_cities < 4 (default 70; Hard Rome 60)";
     rome_colonia_holdback: 0, 0, 1, "Hard Rome (#2172): sort founding veterans lowest-level first, rest wounded Level-2+ melee below 70 HP while Colonia Victrix is open, and hold back the single highest-XP Level-2+ melee candidate from ordinary founding once own_cities >= 3. 0: off";
     egypt_tomb: 1, 0, 1, "Egypt (Rules 54 goal, 2026-11-22; `goal_tomb.rs`): start the royal tomb when its 2 VP take the team to the target with time to hold them or the game is late (60% on Easy/Normal; on Hard, 75% with VP contention in open-ended games plus 8-hex clear approaches, a walled tomb city, and at least 3 own cities for non-decisive starts), the approaches are clear and the would-be tomb city is garrisoned; pause it while an enemy army is near a city (unless two turn ends from standing) and resume when it clears; guard the tomb city first like the Courier Hall's city (0: the tomb is never started)";
@@ -1025,7 +1024,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "scout_find", 350),
     (Faction::Rome, "surplus_purchase_percent", 220),
     (Faction::Rome, "rome_siege_prereq_push", 1),
-    (Faction::Rome, "rome_peace_siege_cap", 5),
     (Faction::Rome, "rome_barb_hunt_min_win", 60),
     (Faction::Rome, "rome_colonia_holdback", 1),
     // Hard India (#1151): tight core, Currency/Diwan push, frontier Walls, econ/sci conversion.
