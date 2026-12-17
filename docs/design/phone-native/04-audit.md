@@ -60,8 +60,8 @@ Ordered by how often a player meets the screen, each its own issue and pull requ
 1. **Menu sheet** (increment 4, rest; built 2026-12-16, issue 2047, `app/src/mobile/sheets/MenuSheet.tsx`): spec section 13, replacing the popover; Cities is a row with a count. It opened the desktop cities panel (`citiesOpen`) until the phone Cities and Army list was built (2026-12-16, issue 2111, `app/src/mobile/pages/EmpireListPage.tsx`).
 2. **Promotion tray and unit page** (increment 3; land units built 2026-12-16, issue 2053, `mobile/trays/PromotionTray.tsx`, `mobile/pages/UnitPage.tsx`): the promotion choice as a tray, never a modal over the map; More as a phone unit page of icon-and-number stats. Aircraft promotion, the air tray, target tags and the forecast strip followed in 3b (issue 2112), and `PromotionModal` no longer mounts in the shell.
 3. **City tray and city page** (increment 2; built 2026-12-16, issues 2060 and 2111, with the aim tray for buying a tile or placing a wonder, `app/src/mobile/trays/TileAim.tsx`).
-4. **Research page** (increment 5): one header line, no `+` boxes, the queue as the dock.
-5. **Race, ledger and diplomacy pages** (increment 6): no tracked capitals, no empty banners, one empire per screen.
+4. **Research page** (increment 5; built 2026-12-16, issue 2082, `mobile/pages/research/ResearchPage.tsx`): one header line, no `+` boxes, the queue as the dock.
+5. **Race, ledger and diplomacy pages** (increment 6; built 2026-12-16, issue 2083, `mobile/pages/race/`): no tracked capitals, no empty banners, one empire per screen.
 6. **Moments and the end** (increment 7; built 2026-12-16, issue 2084, `app/src/mobile/moments/`): painting, kicker, title, three lines, one filled button. The alarm plates (a treaty ended, war declared) are the war and peace plate of increment 6.
 7. **Settings, guide, picker and multiplayer** (increment 8).
 
