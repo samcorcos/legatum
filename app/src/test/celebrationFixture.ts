@@ -220,3 +220,17 @@ export async function lossesCelebrationFixture({ story = false }: { story?: bool
   });
   return events;
 }
+
+/** A Losses card over the game that is already open (a loaded save), for layouts only a long game reaches. */
+export function lossesOverOpenGame(): void {
+  const st = useGame.getState();
+  const seat = st.seat ?? 0, views = [...st.views!];
+  const before = views[seat], after = structuredClone(before);
+  const lost = after.units.filter((u) => u.owner === after.me).slice(0, 2);
+  const events = lost.map((u) => ({ type: 'UnitDestroyed', unit: u.id, owner: after.me, unit_kind: u.kind, at: u.pos } as Event));
+  after.units = after.units.filter((u) => !lost.includes(u));
+  views[seat] = after;
+  const each = <T,>(v: T) => views.map(() => v);
+  useGame.setState({ views, reportOpen: false, anim: null, lastHash: 'fixture-losses-open',
+    report: { turn: after.turn - 1, hash: 'fixture-losses-open', events: each(events), moments: each(momentsForTurn(events, after.me, before, after)), lines: each(formatEvents(events, contextFromViews(before, after))) } });
+}

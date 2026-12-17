@@ -1,10 +1,11 @@
-.moment-lane { position: absolute; z-index: 4; top: var(--story-top); left: var(--story-left); right: var(--story-right); pointer-events: none; display: grid; justify-items: center; gap: 6px; }
+/* --moment-lane-drop: MomentLane moves the card under a leader ribbon that reaches over it (8 empires at 1000 px). */
+.moment-lane { position: absolute; z-index: 4; top: calc(var(--story-top) + var(--moment-lane-drop, 0px)); left: var(--story-left); right: var(--story-right); pointer-events: none; display: grid; justify-items: center; gap: 6px; }
 /* A grid item otherwise grows to its content (min-width: auto): a long title pushes its close button off a 320 px phone and widens the story card beside it. */
 .moment-lane > * { min-width: 0; }
 /* Where the leader ribbon shares this row, keep card controls above the sidebar (4); the fight strip's count and Skip
    too, since an 8-empire ribbon reaches over the lane at 1000 px (UI review of #2119). */
 @media (min-width: 961px) { .moment-lane:where(:has(.moment-card, .fight-strip)) { z-index: 5; } }
-.moment-card { isolation: isolate; position: relative; width: 100%; max-width: 440px; max-height: calc(100dvh - var(--story-top) - 180px); display: flex; flex-direction: column; overflow: hidden; padding: 18px 22px 10px; color: var(--ink); background: var(--panel); border: 1px solid var(--frame); box-shadow: 0 5px 22px #0003; pointer-events: auto; animation: moment-arrive 240ms ease-out both; text-align: center; }
+.moment-card { isolation: isolate; position: relative; width: 100%; max-width: 440px; max-height: calc(100dvh - var(--story-top) - var(--moment-lane-drop, 0px) - 180px); display: flex; flex-direction: column; overflow: hidden; padding: 18px 22px 10px; color: var(--ink); background: var(--panel); border: 1px solid var(--frame); box-shadow: 0 5px 22px #0003; pointer-events: auto; animation: moment-arrive 240ms ease-out both; text-align: center; }
 .moment-card.major, .moment-card.legendary { border: 6px solid transparent; border-image: var(--frame-image); padding: 22px 26px 12px; }
 .moment-card.major { background: radial-gradient(ellipse at 50% 18%, #d4ad4930, transparent 65%), var(--panel); }
 .moment-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
