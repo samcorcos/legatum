@@ -295,7 +295,7 @@
 }
 
 /* The turn's Losses card (#2097): sober, compact, beside the story; its list scrolls rather than grow over the map. */
-.moment-card.losses-card { padding: 14px 18px 8px; animation-name: counter-land; max-height: calc(100dvh - var(--story-top) - 16px); }
+.moment-card.losses-card { padding: 14px 18px 8px; animation-name: counter-land; max-height: calc(100dvh - var(--story-top) - var(--moment-lane-drop, 0px) - 16px); }
 .losses-card h2 { margin: 0 24px 6px; font-size: 20px; }
 .losses-list { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; min-height: 0; overflow-y: auto; font: 13px/1.4 var(--sans); }
 .losses-list button.link { min-height: 32px; }
