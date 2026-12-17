@@ -732,7 +732,7 @@ it("names the phone shell's own orbs for an idle unit, and sends what the tray l
   // The idle step's two orders are both orbs, by the names on them.
   expect(targetElement(target('fortify'))?.dataset.advisorAction).toBe('fortify');
   expect(says('fortify', 'Tap Fortify, or move it, or tap Skip this turn.')).toBe('Tap Fortify, or move it, or tap Skip turn.');
-  // No enemy in range, so no Shoot orb; naming a unit and Move are only on the unit page, behind More.
+  // No enemy in range, so no Ranged Attack orb; naming a unit and Move are only on the unit page, behind More.
   for (const name of ['ranged', 'renameVeteran', 'move']) expect(targetElement(target(name))?.dataset.advisorAction).toBe('more');
   expect(says('renameVeteran', 'Tap Name unit.')).toBe('Tap More, then Name unit.');
   // A step onto a tile that holds your own unit: Move first (behind More), then only the tile once the map is aiming.
@@ -791,17 +791,18 @@ it("on the phone's promotion tray the ring names the perk's card, then moves to 
   expect(says('Tap Shock in the promotion picker.', 'Shock')).toBe('Tap Choose.');
 });
 
-it("calls the tray's ranged orb Shoot and its picker's orb Promote", () => {
+it("calls the tray's ranged orb Ranged Attack (one word per action), Recon without its dots, and its picker's orb Promote", () => {
   const tray = document.body.appendChild(document.createElement('div'));
   tray.setAttribute('data-advisor-actions', '');
-  for (const [key, label] of [['ranged', 'Shoot'], ['promote', 'Promote'], ['more', 'More']]) {
+  for (const [key, label] of [['ranged', 'Ranged Attack'], ['recon', 'Recon'], ['promote', 'Promote'], ['more', 'More']]) {
     const b = tray.appendChild(document.createElement('button'));
     b.dataset.advisorAction = key;
     b.textContent = label;
   }
   const target = (name: string) => ({ kind: 'control', name } as Parameters<typeof targetElement>[0]);
   const says = (name: string, instruction: string) => stepInstruction({ instruction, target: target(name) }, targetElement(target(name)));
-  expect(says('ranged', 'Tap Ranged Attack.')).toBe('Tap Shoot.');
+  expect(says('ranged', 'Tap Ranged Attack.')).toBe('Tap Ranged Attack.');
+  expect(says('airRecon', 'Tap Recon… to choose a tile to scout.')).toBe('Tap Recon to choose a tile to scout.');
   expect(says('promote', 'Tap Drill in the promotion picker.')).toBe('Tap Promote, then Drill in the promotion picker.');
   tray.remove();
 });
@@ -830,6 +831,15 @@ it('stands down while your fights play one at a time, and returns after Skip or 
   act(() => useGame.setState({ anim: { ...useGame.getState().anim!, start: performance.now() - plan.queue!.end - 10 } }));
   await act(() => new Promise((r) => setTimeout(r, 20)));
   expect(screen.getByTestId('advisor')).toBeTruthy();
+});
+
+it("rings the forecast strip's one button for the strip's step", () => {
+  const strip = document.body.appendChild(document.createElement('section'));
+  const order = strip.appendChild(document.createElement('button'));
+  order.dataset.testid = 'strip-order';
+  order.textContent = 'Ranged Attack';
+  expect(targetElement({ kind: 'control', name: 'stripOrder' })).toBe(order);
+  strip.remove();
 });
 
 it('on the phone Research page, rings a technology’s card, then its Research or + Queue once it opens, then Done', () => {

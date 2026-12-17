@@ -1,7 +1,7 @@
 // Player commands shared by the map, the action bar and keyboard shortcuts.
 import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
-import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow } from './diplomacy';
+import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './types';
 import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
@@ -197,7 +197,8 @@ export function moveSelected(to: Hex, waypoint = false) {
   }
   const view = seatView()!;
   // A unit that fights only at range shoots a target it can hit, as in Civ 6; it never walks in to melee by accident.
-  if (shootsOnTap(view, u, to, st().mode)) {
+  // A War declared this turn opens before the shots land (#2099), so its targets count.
+  if (shootsOnTap(withQueuedWars(view, queuedWarTeams(view, st().orders[st().seat] ?? [])), u, to, st().mode)) {
     rangedSelected(to);
     return;
   }

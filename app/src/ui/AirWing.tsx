@@ -7,9 +7,9 @@ import { distance, hexEq } from '../hex';
 import { bearing } from '../empires';
 import { ownerName } from '../barbarians';
 import { healthColor, playerInk } from '../theme';
-import { airHeadline, airRestingHeal, airState, healedToFull, hasUnlimitedAirRange, isFighter, noTargetReason, rebaseOptions, reconBlocker, spotsIn, strikeRange, guardRange, type Spot } from '../airWing';
+import { airChoices, airRestingHeal, hasUnlimitedAirRange, noTargetReason, strikeRange, strikeTargets, guardRange } from '../airWing';
 import { disbandSelected, promptWar } from '../commands';
-import type { AirPick, BattleForecast, CityView, Hex, Order, PlayerView, UnitKind } from '../types';
+import type { AirPick, CityView, Hex, Order, PlayerView, UnitKind } from '../types';
 
 /** What an aircraft upgrade gives, in a few words, for the Improve row. */
 function upgradeEffect(to: UnitKind): string {
@@ -24,7 +24,7 @@ function upgradeEffect(to: UnitKind): string {
   }
 }
 import { Amounts } from './Amounts';
-import { forecastWinLabel } from './forecastWarnings';
+import { strikeOutcome } from '../forecastModel';
 import { Bar, BreakdownTable, Icon, Tip } from './index';
 import { Action, UnitBadge } from './UnitAction';
 import { PromotionLine, VeteranNameRow, VeteranPromotionPicker } from './UnitPanel';
@@ -40,23 +40,6 @@ import { PlayerBadge } from './PlayerBadge';
 import { UNSUPPLIED_STRENGTH_PERCENT, needText, unitNeed } from '../resources';
 import { pendingSpend, goldOnHand } from './productionPurchases';
 
-/** `forecast` is null at Peace (`spot.peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
-type Target = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
-
-/** Everything this aircraft could hit now, one row per tile (`spotsIn`), best first, with the forecast (core `forecast_air_strike`), then the Peace targets that need a War declaration first. */
-function strikeTargets(hostile: Spot[], peaceful: Spot[], forecast: (at: Hex) => BattleForecast | null): Target[] {
-  const seen: Target[] = [];
-  for (const s of hostile) {
-    if (seen.some((t) => hexEq(t.at, s.at))) continue;
-    const f = forecast(s.at);
-    if (f || s.surprise) seen.push({ at: s.at, name: s.name, spot: s, peace: false, forecast: f });
-  }
-  const damage = (t: Target) => t.forecast?.expected_damage_to_defender ?? -1;
-  seen.sort((a, b) => damage(b) - damage(a));
-  for (const s of peaceful) if (!seen.some((t) => hexEq(t.at, s.at))) seen.push({ at: s.at, name: s.name, spot: s, peace: true, forecast: null });
-  return seen;
-}
-
 /** Opening a picker scrolls it into view, so a long dock card never hides the list it just opened (8.9.25 UI review: the rebase list was clipped at 1000x600). */
 const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
 
@@ -66,23 +49,8 @@ const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: '
  * (lit tiles on the map), keeping a Fighter on guard, and a rebase to another city of yours with room. One order per aircraft per turn; a
  * Fighter that strikes has used its turn and does not intercept.
  */
-/** What a strike that lands does, for the target picker: a certain result named as the card names it ("Drops it to 0
- * health" at a city), else the damage, with a walled city's Walls apart from its health. */
-export function strikeOutcome(f: BattleForecast, city: boolean): string {
-  // Rules 141: nothing defends it, so the strike blows it up: a camp at once, a city one population at a time.
-  if (f.bombard) return f.bombard.camp ? 'Destroys the camp (no Gold)' : f.bombard.destroys ? 'Destroys the city' : `−${f.bombard.population_lost} population`;
-  // Rules 147: the strike outlasts the fallen city's garrison, and the rest of it reaches the people.
-  if (f.spill) return f.spill.destroys ? 'Destroys the garrison and the city' : `Destroys the garrison · −${f.spill.population_lost} population`;
-  if (f.win_chance >= 100) {
-    const label = forecastWinLabel(f, city, true, true);
-    return label === 'destroy it' ? 'Destroys it' : label === 'destroy the garrison' ? 'Destroys the garrison' : 'Drops it to 0 health';
-  }
-  const walls = city ? Math.min(f.walls?.expected_damage ?? 0, f.expected_damage_to_defender) : 0;
-  const health = f.expected_damage_to_defender - walls;
-  if (walls === 0 && health <= 0) return 'No damage';
-  return [walls > 0 ? `−${walls} Walls` : null, health > 0 ? `−${health} ${city ? 'city health' : 'health'}` : null]
-    .filter(Boolean).join(' · ');
-}
+/** What a strike that lands does (shared with the phone's target list: forecastModel.ts). */
+export { strikeOutcome };
 
 export function AirWing({ city, view, planeId, peek = false }: { city: CityView; view: PlayerView; planeId: number; peek?: boolean }) {
   const { scroll, overflow } = useScrollHint();
@@ -98,7 +66,6 @@ export function AirWing({ city, view, planeId, peek = false }: { city: CityView;
   const healAir = useGame((s) => s.healAir);
   const air = useGame((s) => s.air);
   const held = useGame((s) => s.airHeld[view.me]);
-  const acceptedOrders = orders.filter((_, index) => !errors.some((error) => error.index === index));
   const plane = planes[0];
   if (!plane) return null;
   const setAir = (plane: number | null, what: AirPick | null, hover: Hex | null = null) => useGame.getState().set({ air: { plane, what, hover } });
@@ -106,25 +73,12 @@ export function AirWing({ city, view, planeId, peek = false }: { city: CityView;
   const faction = view.players.find((p) => p.id === plane.owner)?.faction;
   const order = (o: Order) => { editOrders((ord) => setAirOrder(ord, o), 'commit'); setAir(null, null); if (o.type !== 'DisbandUnit') useGame.getState().airAnswered(airOrderPlane(o) ?? plane.id); };
   const cancel = (id: number) => editOrders((ord) => clearAirOrder(ord, id));
-  // One primary button for the whole wing, on the first aircraft that still wants an answer: Strike when something is in reach
-  // (hostile or at Peace), otherwise Hold, so a card with nothing to strike still shows what to do next.
-  const asking = (p: typeof planes[number]) => { const s = airState(view, city, p, acceptedOrders, held); return s.kind === 'ready' || ((s.kind === 'guard' || s.kind === 'idle') && !s.held); };
-  const firstAsking = planes.find(asking)?.id;
   const why = errorsWhere(orders, errors, (o) => airOrderPlane(o) === plane.id);
-  const state = airState(view, city, plane, acceptedOrders, held);
-  const fighter = isFighter(plane.kind);
-  const unlimited = hasUnlimitedAirRange(plane.kind);
   const range = strikeRange(plane.kind);
   const shown = !observerActive && air.plane === plane.id ? air.what : null;
-  const reach = spotsIn(view, city, unlimited ? Infinity : range, orders);
-  const inReach = reach.hostile.length + reach.peaceful.length;
-  const heldNow = (state.kind === 'guard' || state.kind === 'idle') && state.held;
-  const asleep = (state.kind === 'guard' || state.kind === 'idle') && state.asleep;
-  const healing = (state.kind === 'guard' || state.kind === 'idle') && state.healing;
-  const unanswered = state.kind === 'ready' || ((state.kind === 'guard' || state.kind === 'idle') && !state.held);
-  const rebases = rebaseOptions(view, city, orders, errors);
-  const canRebase = rebases.some((r) => r.available);
-  const reconWhy = reconBlocker(view, city, plane, orders);
+  // What it can be told and which answer leads (airWing.ts::airChoices, shared with the phone's air tray).
+  const { state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, answered, rebases, canRebase, reconWhy,
+    healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary, status, refused, holdSleeps } = airChoices(view, city, plane, orders, errors, held, shown, observerActive);
   const name = itemName({ kind: 'Unit', unit: plane.kind }, faction);
   // Air promotions and its nose-art name (core `rules::promotion`, `battle_record::earned_air_name`).
   const pendingPromote = pendingPromoteOrder(orders, plane.id);
@@ -137,15 +91,10 @@ export function AirWing({ city, view, planeId, peek = false }: { city: CityView;
   const twins = based.filter((a) => a.kind === plane.kind);
   const slot = twins.length > 1 ? `${name} ${twins.indexOf(plane) + 1} of ${twins.length} · ` : 'Air · ';
   const hangarCap = view.research.known.includes('StealthTechnology') ? 3 : RULES.airBaseCap;
-  const ready = state.kind === 'ready';
-  // Held for this turn only (an aircraft put to sleep is waiting, not answered).
-  const answered = heldNow && !asleep && !healing;
   // Heal (H): offered to a damaged aircraft (or one already healing, to stop it). It heals in its hangar on any turn it takes no order.
   const restingHeal = airRestingHeal(plane, orders);
   const heal = restingHeal?.total ?? 0;
-  const healOffered = state.kind !== 'ordered' && (plane.hp < 100 || healing);
   const healRate = `Heals ${heal} health a turn.`;
-  const healPrimary = healOffered && !healing && unanswered && inReach === 0 && plane.id === firstAsking && !shown;
   // What a strike order is aimed at, in words: "the Byzantium Spearman 3 tiles W".
   const struck = (to: Hex) => {
     const spot = [...reach.hostile, ...reach.peaceful].find((s) => hexEq(s.at, to));
@@ -165,26 +114,8 @@ export function AirWing({ city, view, planeId, peek = false }: { city: CityView;
           : heldNow ? `On guard: it intercepts enemy air strikes within ${guardRange(plane.kind)} tiles of this city${plane.kind === 'StealthFighter' ? ', Stealth Bombers included' : ', except a Stealth Bomber’s strike'}.`
             : `${noTarget} Stay on guard to intercept enemy air strikes${canRebase ? ', or rebase it' : ''}.`)
         : (asleep ? (unlimited ? 'Waiting: it wakes when an enemy is visible.' : `Waiting: it wakes when an enemy is within ${range} tiles.`) : heldNow ? 'Holding this turn.' : `${noTarget} Wait for a target, ${canRebase ? 'rebase it, ' : ''}or skip this turn.`);
-  const holdLabel = asleep ? 'Wake' : fighter ? 'Stay on guard' : 'Wait for target';
-  // Hold (F) and Skip (Space) end in the same order when a target is in reach, so that card shows only the one that names the aircraft's job.
-  const showHold = asleep || (unanswered && (!ready || fighter)) || (answered && fighter);
-  const showSkip = (unanswered && !(ready && fighter)) || (answered && !fighter);
-  // The status line, from the refused order itself when one will not resolve; an aircraft that still needs an answer says so.
-  const refused = orders.find((o, i) => airOrderPlane(o) === plane.id && errors.some((e) => e.index === i));
-  const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
-    : refused ? describeOrder(refused, view).replace(/^[^:]*: /, '').replace(/^./, (c) => c.toUpperCase()) : '';
-  const headline = airHeadline(plane, city, state, view, orders);
-  const status = observerActive
-    ? (fighter ? `Based in ${city.name} · guards ${guardRange(plane.kind)} tiles` : `Based in ${city.name}`)
-    : why.length ? `${refusedText} · won’t resolve`
-    : unanswered && healedToFull(held, plane) ? 'Healed to full · needs orders'
-    : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
-    : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? headline : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
-    : headline;
   const togglePick = (what: AirPick) => shown === what ? setAir(null, null) : setAir(plane.id, what);
-  const toggleHold = () => asleep || (unanswered && !ready) ? sleepAir(plane.id) : holdAir(plane.id);
-  const strikePrimary = unanswered && plane.id === firstAsking && shown !== 'rebase';
-  const holdPrimary = unanswered && inReach === 0 && plane.id === firstAsking && !shown && !healPrimary;
+  const toggleHold = () => holdSleeps ? sleepAir(plane.id) : holdAir(plane.id);
   if (peek) {
     const promote = !!plane.promotion_choices && !pendingPromote;
     const queued = state.kind === 'ordered' || !!refused;

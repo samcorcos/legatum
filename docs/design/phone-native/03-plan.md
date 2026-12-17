@@ -44,6 +44,8 @@ Target tags and the forecast strip (pure forecast model moved out of `ForecastCa
 
 **Built so far (3a, 2026-12-16, issue 2053):** `PromotionTray` and `UnitPage` (`mobile/trays/PromotionTray.tsx`, `mobile/pages/UnitPage.tsx`), with the logic they share with desktop moved to `promotionChoices.ts` and `unitNotes.ts`. In the shell `PromotionModal` is mounted `airOnly`, so aircraft keep the old card, and the phone layout without `?mobile=1` still uses it. Still to build (3b): target tags and the forecast strip, `AirTray` and the aircraft promotion on the tray, which then deletes the `airOnly` path. A campaign member's army card still opens the old card until increment 6.
 
+**Built so far (3b, 2026-12-16, issue 2112):** target tags (`map/targetTags.ts`), the forecast strip (`mobile/trays/ForecastStrip.tsx`) on a pure model both layouts import (`forecastModel.ts`), `AirTray` with strike aim and the target list (`mobile/trays/AirTray.tsx`, its choices shared with desktop in `airWing.ts::airChoices`), and aircraft promotion on `PromotionTray`; the shell no longer mounts `PromotionModal`, and the shell's forecast no longer uses the map's tile card. Still on older screens: `Why?` (the desktop card in a sheet), the air tray's More (the desktop `AirWing` card), targets at Peace (the tile card). The phone forecast sheet stays for the phone layout without `?mobile=1`.
+
 **Shows:** `targets`, `forecast`, `siege`, `air`, `strike`, `promote`.
 
 ### 4. Bicycle: the turn
@@ -54,17 +56,21 @@ Target tags and the forecast strip (pure forecast model moved out of `ForecastCa
 ### 5. Bicycle: research
 `ResearchPage`: era scrubber, now-researching card, era lists, open-in-place cards, queue dock.
 
+**Built (2026-12-16, issue 2082):** `mobile/pages/research/ResearchPage.tsx`; spec section 10.
+
 **Shows:** `research`.
 
 ### 6. Motorcycle: race and diplomacy
 `RacePage` (Race, Score ledger, Quick deals), `EmpirePage`, `DealPage`, `OfferSheet`, `WarPeacePlate`.
+
+**Built (2026-12-16, issue 2083):** `mobile/pages/race/` (`RacePage`, `EmpirePage`, `OfferSheet`, `DealPage`, `WarPeacePlate`, mounted by `RaceLayer`); spec section 11.
 
 **Shows:** `race`, `ledger`, `empire`, `deal`, `offer`, `war`.
 
 ### 7. Motorcycle: moments and the end
 `RevealPlate` for wonders, Ages with the score check, first contact, unit introductions; `EndGamePlate`; `GameReportPage`.
 
-**Built (2026-12-16, issue 2084):** `app/src/mobile/moments/` (spec sections 12 and 15), with the shared logic moved to `celebrate/momentActions.ts` and `gameOutcome.ts`. The desktop takeovers stay for desktop and for the phone without `?mobile=1`; the timed moment cards, the tech unlock card, the VP takeover and the raid film are still the lane's own in the shell, and `Pay the price` opens the older Pay plate until the race increment rebuilds it.
+**Built (2026-12-16, issue 2084):** `app/src/mobile/moments/` (spec sections 12 and 15), with the shared logic moved to `celebrate/momentActions.ts` and `gameOutcome.ts`. The desktop takeovers stay for desktop and for the phone without `?mobile=1`; the timed moment cards, the tech unlock card, the VP takeover and the raid film are still the lane's own in the shell, and `Pay the price` still opens the older Pay plate (`ui/ageCard/payDialog.ts`, as the Race page's `Pay` does); the race increment did not rebuild it.
 
 **Shows:** `wonder`, `age`, `victory`, `defeat`.
 
