@@ -32,7 +32,11 @@ function useLosses(): { report: TurnReport | null; card: Moment | null } {
  * first loss and each entry to its own, leaving the tile clear of the card. On a phone it is a one-line notice that
  * opens the turn report on This turn's sheet.
  */
-/** How long the turn's combat playback still runs (ms): the card waits for the strikes to land, so it never covers them. */
+/**
+ * Whether the turn's combat playback still runs: the card waits for the strikes to land, so it never covers them. Worked
+ * out in the render a new playback arrives (the card stays mounted from turn to turn), so it never shows for a frame at a
+ * new turn on the last turn's answer (UI re-review of #2116).
+ */
 function usePlaybackLeft(still: boolean): boolean {
   const anim = useGame((s) => s.anim);
   const left = () => {
@@ -40,13 +44,16 @@ function usePlaybackLeft(still: boolean): boolean {
     if (anim.hold) return Infinity;
     return (Math.max(anim.duration, anim.plan.total) - observerAnimElapsedMs(anim, performance.now())) / Math.max(0.25, anim.rate ?? 1);
   };
-  const [playing, setPlaying] = useState(() => left() > 0);
+  const [seen, setSeen] = useState(() => ({ anim, still, playing: left() > 0 }));
+  let playing = seen.playing;
+  if (seen.anim !== anim || seen.still !== still) {
+    playing = left() > 0;
+    setSeen({ anim, still, playing });
+  }
   useEffect(() => {
     const wait = left();
-    if (wait === Infinity) { setPlaying(true); return; }
-    if (wait <= 0) { setPlaying(false); return; }
-    setPlaying(true);
-    const timer = setTimeout(() => setPlaying(false), wait);
+    if (wait === Infinity || wait <= 0) return;
+    const timer = setTimeout(() => setSeen((s) => s.anim === anim && s.still === still ? { ...s, playing: false } : s), wait);
     return () => clearTimeout(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- left reads only `anim` and `still`
   }, [anim, still]);
@@ -73,11 +80,16 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
   useEffect(() => () => useLossesShown.setState({ shown: false }), []);
   // The turn's Destroyed labels hold a few seconds after the playback: as the card comes up, the map glides the first
   // loss clear of it (the Show losses on map offset), so the card never covers its own label (UI review of #2116).
+  // It moves the camera once the card is on screen (a frame after it first counts as visible), and only if it still is.
   const cleared = useRef<TurnReport | null>(null);
   useEffect(() => {
     if (!visible || phone || !card?.at || cleared.current === report) return;
-    cleared.current = report;
-    useGame.getState().jumpTo(card.at, true);
+    const at = card.at;
+    const frame = requestAnimationFrame(() => {
+      cleared.current = report;
+      useGame.getState().jumpTo(at, true);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [visible, phone, card, report]);
   if (!visible || !card?.losses || !report) return null;
   const close = () => setClosed(report);

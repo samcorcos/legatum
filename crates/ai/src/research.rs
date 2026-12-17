@@ -602,7 +602,9 @@ impl Planner<'_> {
                 if (self.mongol_horde() && !self.mongol_iron_push())
                     || (self.faction == Faction::Rome
                         && self.hard_defense()
-                        && self.view().research.known.contains(&TechId::IronWorking)) =>
+                        && self.view().research.known.contains(&TechId::IronWorking))
+                    || (self.faction == Faction::Inca
+                        && self.difficulty == legatum_core::AiDifficulty::Hard) =>
             {
                 120
             }
@@ -1353,5 +1355,39 @@ mod tests {
             Some(TechId::SteamPower),
             "Hard AI with Flight + Oil should clear Era 4 foundation (SteamPower) before Era 5 detours: {order:?}"
         );
+    }
+
+    #[test]
+    fn hard_inca_receives_education_science_line_bonus_while_normal_unchanged() {
+        use legatum_core::AiDifficulty::{Hard, Normal};
+
+        let known: Vec<TechId> = TechId::ALL
+            .into_iter()
+            .filter(|t| eras::era_of_tech(*t) <= 1)
+            .collect();
+        let v = ViewBuilder::new(20, 14)
+            .faction(Faction::Inca)
+            .known_techs(&known)
+            .city(1, ME, off(5, 5), 4)
+            .build();
+
+        let mut hard = Planner::new(&v, Knobs::for_faction(Faction::Inca), Faction::Inca, 7);
+        hard.difficulty = Hard;
+
+        let mut normal = Planner::new(&v, Knobs::for_faction(Faction::Inca), Faction::Inca, 7);
+        normal.difficulty = Normal;
+
+        let signals = hard.research_signals();
+        for tech in [
+            TechId::Education,
+            TechId::PrintingPress,
+            TechId::Electronics,
+        ] {
+            assert_eq!(
+                hard.tech_base_value(tech, &signals) - normal.tech_base_value(tech, &signals),
+                120,
+                "Hard Inca should add +120 science-line priority to {tech:?} over Normal"
+            );
+        }
     }
 }

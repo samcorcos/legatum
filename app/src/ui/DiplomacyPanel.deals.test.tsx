@@ -184,7 +184,7 @@ it('the live answer: below their price they want more; What would it take? fills
   act(() => inTable('What would it take?')!.click());
   expect(side('deal-you-give').querySelector('input')!.value).toBe('60');
   expect(verdict()!.getAttribute('data-verdict')).toBe('yes');
-  expect(verdict()!.textContent).toContain('Athens accepts these terms.');
+  expect(verdict()!.textContent).toContain('Athens would accept these terms now.');
   expect(inTable('Propose deal')!.classList.contains('primary')).toBe(true);
   // Gold a turn on the table is part of the price they quote; a new term starts at what you can spare.
   addTo('deal-you-give', '+ Gold a turn');
@@ -283,7 +283,7 @@ it('unsupported quoting shows unavailable pricing rather than a refusal, and rea
   expect(inTable('Propose deal')!.classList.contains('primary')).toBe(true);
   // Genuine reason-less refusal uses bounded language rather than "whatever the Gold".
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
-  expect(verdict()!.textContent).toBe('Athens won’t take Alliance on these terms right now.');
+  expect(verdict()!.textContent).toBe('Athens won’t agree to Alliance at any price right now.');
   expect(verdict()!.getAttribute('data-verdict')).toBe('no');
   expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
 });

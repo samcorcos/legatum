@@ -4,7 +4,7 @@ import { Icon } from '../ui/bits';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { cityStem, cityUrl } from '../map/cityArt';
 import type { Moment } from './moments';
-import type { EraBring, EraUpCard } from './eraUp';
+import type { EraBring } from './eraUp';
 import { itemArtUrl } from '../unlockArt';
 
 /** A new piece's painted miniature (null while unpainted: the row keeps its icon). */
@@ -12,13 +12,8 @@ const bringArt = (b: EraBring) => itemArtUrl(b.item, b.faction, 128);
 import { eraArt } from './eraArt';
 import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from './eraCinematic';
 import { Cinematic } from './Cinematic';
-import { chooseResearch } from './UnlockMoment';
+import { activateEraUp, FILM_SETTLE_MS } from './momentActions';
 import './eraTakeover.css';
-
-/** The card's primary action (Return): open the research screen when nothing is set, else nothing. */
-export function activateEraUp(card: EraUpCard): void {
-  if (card.primary === 'research') chooseResearch();
-}
 
 /** How many unlock tiles fit the "new this era" column before it says "+N more". */
 const BRING_SHOWN = 8;
@@ -35,8 +30,7 @@ const MOTES = Array.from({ length: 18 }, (_, i) => ({
  * it here and treats it like an unlock card: it waits for Return, Esc or its own buttons, never times out, never
  * touches an order in progress, and never blocks a teammate (it is local to this screen; simultaneous turns go on).
  */
-/** After a film ends, how long Esc and Return are held back from the card (its title is in by then). */
-export const FILM_SETTLE_MS = 600;
+export { activateEraUp, FILM_SETTLE_MS };
 
 export function EraUpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): void }) {
   const card = moment.eraUp!;

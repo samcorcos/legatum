@@ -8,7 +8,9 @@ const walk = (dir: string): string[] => readdirSync(dir).flatMap((f) => { const 
 const files = walk(SRC).filter((f) => !f.includes('/wasm-pkg/'));
 
 /** Shared primitives and view-model modules under ui/ that the phone layer may use. Panels are never on this list. */
-const SHARED_UI = new Set(['index', 'bits', 'Amounts', 'forecastWarnings', 'eraResearch', 'productionPurchases', 'SupplyChips', 'techCardUnlocks', 'useCityAlarms', 'unitCardModel', 'glyph', 'TallyMarks']);
+const SHARED_UI = new Set(['index', 'bits', 'Amounts', 'forecastWarnings', 'eraResearch', 'productionPurchases', 'SupplyChips', 'techCardUnlocks', 'useCityAlarms', 'unitCardModel', 'glyph', 'TallyMarks', 'goalText', 'productionChoices', 'advisorModel', 'ageCard/payDialog', 'useReducedMotion', 'guideState', 'dealQuotes']);
+/** Pure moment models under celebrate/ (no JSX, no stylesheet) that the phone's moment plates read. The takeovers are never on it. */
+const SHARED_CELEBRATE = new Set(['moments', 'momentActions', 'momentFilms', 'filmManifest', 'eraArt', 'eraCinematic', 'eraUp', 'scoreCheckCards', 'greetings', 'naming', 'unitIntroModel']);
 
 describe('phone-native boundary', () => {
   it('only legacy.tsx imports the older panels, and no mobile stylesheet uses a width media query', () => {
@@ -18,7 +20,7 @@ describe('phone-native boundary', () => {
       if (f.endsWith('.css')) { if (/@media[^{]*(max|min)-width/.test(text)) bad.push(`${name}: width media query`); continue; }
       if (name === 'mobile/legacy.tsx') continue;
       for (const m of text.matchAll(/from '((?:\.\.\/)+)(ui|screens|celebrate)\/([\w./]+)'/g))
-        if (m[2] !== 'ui' || !SHARED_UI.has(m[3]!)) bad.push(`${name}: imports ${m[2]}/${m[3]}`);
+        if (!(m[2] === 'ui' ? SHARED_UI : m[2] === 'celebrate' ? SHARED_CELEBRATE : new Set()).has(m[3]!)) bad.push(`${name}: imports ${m[2]}/${m[3]}`);
       if (/usePhoneLayout/.test(text)) bad.push(`${name}: asks usePhoneLayout`);
     }
     expect(bad).toEqual([]);
@@ -32,4 +34,4 @@ describe('phone-native boundary', () => {
     expect(hooks).toBeLessThanOrEqual(HOOK_CEILING);
   });
 });
-const CSS_CEILING = 73, HOOK_CEILING = 36;
+const CSS_CEILING = 73, HOOK_CEILING = 35;

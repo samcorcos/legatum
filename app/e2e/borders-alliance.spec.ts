@@ -56,7 +56,7 @@ for (const size of SIZES) {
       await page.getByRole('button', { name: /Respond to offer/ }).first().click();
       const card = page.locator('.offer-card');
       await expect(card).toBeVisible();
-      await expect(card).toContainText('Upkeep 1 Gold/turn');
+      await expect(card).toContainText('Upkeep 1 Gold a turn');
       await expect(card).not.toContainText('Net income');
       await shot(page, size.name, '04-alliance-offer');
     });
@@ -70,7 +70,7 @@ for (const size of SIZES) {
       await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
       const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
       await inbox.locator('.empire-pick').first().click();
-      await expect(inbox.locator('.betrayal-line').first()).toHaveText("Broke an alliance on turn 8: your team won't ally until turn 28");
+      await expect(inbox.locator('.betrayal-line').first()).toHaveText("Broke an Alliance on turn 8: your team won't ally until turn 28");
       await shot(page, size.name, '07-betrayal-record');
     });
 

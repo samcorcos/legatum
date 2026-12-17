@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { FACTION_INFO } from '../data';
 import { relationWith } from '../diplomacy';
-import { empireNameOf, type EmpireLocation } from '../empires';
+import { empireNameOf } from '../empires';
 import { FACTION_SHEETS } from '../factionSheets';
 import { feel, useCombatFx } from '../feel';
 import { useGame } from '../store';
@@ -9,45 +9,14 @@ import { Crest } from '../brand/ornaments';
 import { MedallionRow, PortraitFrame } from '../ui/premium';
 import { TreatyEmblem } from '../ui/ringMedallion';
 import { useReducedMotion } from '../ui/useReducedMotion';
-import { eraArt } from './eraArt';
+import { eraArt, worldEra } from './eraArt';
 import { GREETING } from './greetings';
 import type { Moment } from './moments';
+import { asTheirs, showMeetingPlace, whereLine } from './momentActions';
+
+export { asTheirs, showMeetingPlace, whereLine };
 import './eraTakeover.css';
 import './meeting.css';
-
-const DIRECTION: Record<EmpireLocation['direction'], string> = {
-  N: 'north', NE: 'north-east', E: 'east', SE: 'south-east', S: 'south', SW: 'south-west', W: 'west', NW: 'north-west',
-};
-
-/** Where they are, in one line: "Their city Roma lies 9 tiles north-east of Athens." */
-export function whereLine(where: EmpireLocation | null): string | null {
-  if (!where) return null;
-  if (where.from === null) return where.kind === 'city' ? `You have seen their city ${where.name}.` : `You have seen their ${where.name}.`;
-  const off = where.tiles === 0 ? `in ${where.from}` : `${where.tiles} ${where.tiles === 1 ? 'tile' : 'tiles'} ${DIRECTION[where.direction]} of ${where.from}`;
-  return where.kind === 'city' ? `Their city ${where.name} lies ${off}.` : `Their ${where.name} was seen ${off}.`;
-}
-
-/**
- * The faction sheet speaks to the people's own player ("Your units get +1 move"); on a rival's plate the same line
- * speaks about them ("Their units get +1 move"), and advice meant for their own player (": switch it to Grow ...")
- * is cut. One wording per rule: the sheet's, turned to the third person.
- */
-export function asTheirs(text: string): string {
-  return text
-    .replace(/: (?:switch|build|use|keep|move|choose|train)\b[^.]*\./gi, '.')
-    .replace(/\b(?!(?:if|when|until|unless|that|and|but|so|or)\b)(\w+) you\b/g, '$1 them')
-    .replace(/\bYour\b/g, 'Their').replace(/\byour\b/g, 'their')
-    .replace(/\bYou\b/g, 'They').replace(/\byou\b/g, 'they');
-}
-
-/**
- * Closing the plate with Continue (or Return) takes the map to where you met them, so you see where they are: the
- * place `empireLocation` chose (their nearest seen city, else their unit). The map glides there, or cuts under reduced
- * motion. Esc closes it without moving the map, and Diplomacy opens the panel instead.
- */
-export function showMeetingPlace(meeting: NonNullable<Moment['meeting']>): void {
-  if (meeting.where) useGame.getState().jumpTo(meeting.where.at, true);
-}
 
 /**
  * First contact (Sam's co-op partner, 2026-11-25: "like in Civ, when you first meet a civ, there's an unwrapping"): a
@@ -79,8 +48,7 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   const sheet = FACTION_SHEETS[lead.faction];
   const greeting = GREETING[lead.faction];
   const name = empireNameOf(card.members.map((m) => view.players.find((p) => p.id === m.id)).filter((p): p is NonNullable<typeof p> => !!p), view.players);
-  const me = view.players.find((p) => p.id === view.me);
-  const art = eraArt((me?.era ?? 1) - 1);
+  const art = eraArt(worldEra(view));
   // A team of two describes both peoples (UI review of PR 184): each column gives each people its own labelled rows,
   // fewer of them, so the plate still fits at 1000x600.
   const peoples = [...new Set(card.members.map((m) => m.faction))];

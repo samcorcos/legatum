@@ -33,14 +33,16 @@ export function pendingOffer(view: PlayerView, team: TeamId): PeaceProposal | un
  * "You already have an open offer with them": "Waiting for Athens’ answer to your Open Borders
  * offer, due turn 6." Null when no offer is open.
  */
-export function pendingOfferReason(view: PlayerView, team: TeamId): string | null {
+export function pendingOfferReason(view: PlayerView, team: TeamId, phone = false): string | null {
   const p = pendingOffer(view, team);
   if (!p) return null;
   const them = empireTitle(view, team);
   const kind = treatyLabel(p.kind);
   return p.from === view.team
     ? `Waiting for ${possessiveName(them)} answer to your ${kind} offer, due turn ${p.respond_by}.`
-    : `${possessiveName(them)} ${kind} offer waits for your answer under Empires, due turn ${p.respond_by}.`;
+    // The phone has no Empires list: the offer waits on the empire's own page.
+    : phone ? `Answer ${possessiveName(them)} ${kind} offer first.`
+      : `${possessiveName(them)} ${kind} offer waits for your answer under Empires, due turn ${p.respond_by}.`;
 }
 
 /** Core's reason for an offer blocked by another open offer between the pair. */

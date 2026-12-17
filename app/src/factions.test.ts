@@ -89,7 +89,7 @@ describe('faction content and setup', () => {
     expect(techCardEffectsFor('Germany', 'Industrialization')).not.toContain('Every unit has normal movement from Industrialization.');
     expect(unitStatsFor('Germany', 'Settler').cost).toBe(unitStatsFor('India', 'Settler').cost);
     expect(FACTION_INFO.Switzerland.weakness).toContain('Military unit upkeep is triple: 3 Gold a turn instead of 1.');
-    expect(FACTION_INFO.Celts.weakness).toContain("Celts can't keep cities they capture: they sack and burn them.");
+    expect(FACTION_INFO.Celts.weakness).toContain('Celts burn the cities they capture, except original capitals.');
     expect(FACTION_INFO.Celts.weakness).not.toContain('less strength');
     expect(FACTION_INFO.Celts.weakness).toContain(`Each barbarian camp within ${RULES.celtsWarbandFeedRadius} tiles of your cities costs ${RULES.celtsWarbandFeedGold} Gold a turn.`);
     expect(FACTION_INFO.Celts.ability).toContain("Barbarians don't attack the Celts");

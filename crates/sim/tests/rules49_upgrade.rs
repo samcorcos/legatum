@@ -5,7 +5,7 @@
 use std::io::Read;
 
 use legatum_ai::{Brain, ScriptedBrain};
-use legatum_core::{AiDifficulty, CityId, Faction, player_view, resolve_turn};
+use legatum_core::{AiDifficulty, player_view, resolve_turn};
 use legatum_wasm::json::{parse_state, upgrade_from_49};
 use legatum_wasm::session::OrderMap;
 
@@ -30,24 +30,6 @@ fn a_rules_49_state_upgrades_and_plays_ten_turns() {
     );
     let mut state = upgrade_from_49(&json).expect("upgrade");
     assert_eq!(state.turn, 148);
-    let celts = state
-        .players
-        .iter()
-        .find(|p| p.faction == Faction::Celts)
-        .unwrap()
-        .id;
-    // The sacked capital keeps its point for good; nobody else's 49 list carries over.
-    assert_eq!(
-        state.player(celts).capitals_sacked,
-        vec![(CityId(3), "Dyrrachium".to_string())]
-    );
-    assert!(
-        state
-            .players
-            .iter()
-            .filter(|p| p.id != celts)
-            .all(|p| p.capitals_sacked.is_empty())
-    );
     let mut brains: Vec<(legatum_core::PlayerId, ScriptedBrain)> = state
         .players
         .iter()

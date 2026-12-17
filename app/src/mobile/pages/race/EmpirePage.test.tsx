@@ -1,0 +1,159 @@
+// @vitest-environment happy-dom
+// The phone's empire page and offer sheet (02-spec.md, section 11) on a fixture game with deals: Give Gold in place with
+// its forecast and its queued line's own Cancel; Make a deal opens the deal table; an offer awaiting your answer is a
+// bordered row whose Answer opens the sheet, and Accept queues the answer. Back from the empire returns to the race.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { FixtureClient, meetAll } from '../../../test/fixtureEngine';
+import { useGame } from '../../../store';
+import type { PeaceProposal } from '../../../types';
+import { PeaceTalksLayer, RaceLayer } from './RaceLayer';
+
+let container: HTMLDivElement, root: Root;
+async function start(proposals: PeaceProposal[] = []) {
+  const client = new FixtureClient();
+  const setup = await client.standardSetup('700040', 'India', 'Byzantium', 'Ada', 'Bo');
+  setup.deals = true;
+  await client.newGame(setup);
+  const s = client.debugState();
+  meetAll(s);
+  s.diplomacy!.proposals = proposals;
+  for (const p of s.players) p.gold = 120;
+  const view = client.view(0);
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, vpExpanded: true, diplomacyOpen: true, diplomacyTeam: 1 });
+  act(() => root.render(<RaceLayer view={view} />));
+  return view;
+}
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
+  useGame.setState(useGame.getInitialState(), true);
+});
+afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+const $ = <T extends HTMLElement = HTMLButtonElement>(id: string) => document.querySelector<T>(`[data-testid="${id}"]`);
+const orders = () => useGame.getState().orders[0];
+
+it('Give Gold opens in place, forecasts what you keep, queues the gift with its own Cancel', async () => {
+  const view = await start();
+  const leader = view.players.find((p) => p.team === 1)!.id;
+  expect($('empire-page')).toBeTruthy();
+  // The race stays under the empire's page, so back returns to it.
+  expect($('race-page')).toBeTruthy();
+  act(() => $('give-gold-open')!.click());
+  expect($('gift-forecast')!.textContent).toContain('You keep 70 Gold.');
+  act(() => $('give-gold')!.click());
+  expect(orders()).toEqual([{ type: 'GiveGold', to: leader, amount: 50 }]);
+  const queued = $('gift-queued')!;
+  expect(queued.textContent).toContain('Gift of 50 Gold');
+  act(() => queued.querySelector('button')!.click());
+  expect(orders()).toEqual([]);
+});
+
+it('Make a deal opens the deal table; back returns to the race', async () => {
+  await start();
+  const deal = $('make-deal')!;
+  expect(deal.disabled).toBe(false);
+  expect(deal.classList.contains('pri')).toBe(true);
+  act(() => deal.click());
+  expect(useGame.getState().diplomacyTakeover).toMatchObject({ mode: 'deal', team: 1 });
+  act(() => $('empire-back')!.click());
+  expect(useGame.getState().diplomacyOpen).toBe(false);
+  expect(useGame.getState().vpExpanded).toBe(true);
+});
+
+it('an offer waiting is a bordered row; Answer opens the sheet; Accept queues the answer', async () => {
+  const offer: PeaceProposal = { id: 7, kind: 'OpenBorders', from: 1, to: 0, proposer: 1, created_turn: 1, respond_by: 3, relation_version: 0, gold: 0 };
+  await start([offer]);
+  expect($('empire-offer')!.textContent).toContain('offers Open Borders');
+  // Answering is the one filled action while the offer waits; Make a deal steps back.
+  expect($('make-deal')!.classList.contains('pri')).toBe(false);
+  act(() => $('empire-answer')!.click());
+  const sheet = $('offer-sheet')!;
+  expect(sheet.querySelector('h2')!.textContent).toMatch(/Open Borders/);
+  expect(sheet.querySelectorAll('.m-btn.pri')).toHaveLength(1);
+  expect($('offer-counter')).toBeTruthy();
+  act(() => $('offer-accept')!.click());
+  expect(orders()).toContainEqual(expect.objectContaining({ type: 'RespondToProposal', proposal: 7, accept: true }));
+  // Answered quietly: no notice over the page, and the offer's row becomes the queued answer with its own Cancel.
+  expect(useGame.getState().notice).toBeFalsy();
+  expect($('empire-offer')).toBeNull();
+  const line = $('empire-answered')!;
+  expect(line.textContent).toMatch(/^Accept Open Borders: when you end the turn/);
+  act(() => line.querySelector<HTMLButtonElement>('button')!.click());
+  expect(orders()).toEqual([]);
+  expect($('empire-offer')).toBeTruthy();
+});
+
+it('peace talks: an incoming Peace offer opens once as the full-screen plate; Accept Peace queues the answer', async () => {
+  const offer: PeaceProposal = { id: 9, kind: 'Peace', from: 1, to: 0, proposer: 1, created_turn: 1, respond_by: 3, relation_version: 0, gold: 0 };
+  const client = new FixtureClient();
+  const setup = await client.standardSetup('700040', 'India', 'Byzantium', 'Ada', 'Bo');
+  setup.deals = true;
+  await client.newGame(setup);
+  const s = client.debugState();
+  meetAll(s);
+  s.diplomacy!.relations = s.diplomacy!.relations.map((r) => ({ ...r, state: 'War', war_id: 1, declarers: [1], effective_turn: 1, guarantee_until: 0, version: 0 }));
+  s.diplomacy!.next_war_id = 2;
+  s.diplomacy!.proposals = [offer];
+  const view = client.view(0);
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0 });
+  act(() => root.render(<PeaceTalksLayer view={view} storyHolds={false} />));
+  const plate = $('peace-plate')!;
+  expect(plate).toBeTruthy();
+  expect(plate.querySelector('.m-war-kicker')!.textContent).toBe('At War since turn 1');
+  expect(plate.textContent).toContain('Ends only your war with');
+  expect(plate.querySelectorAll('.m-btn.pri:not(:disabled)')).toHaveLength(1);
+  act(() => $('peace-accept')!.click());
+  expect(orders()).toContainEqual(expect.objectContaining({ type: 'RespondToProposal', proposal: 9, accept: true }));
+  expect($('peace-plate')).toBeNull();
+});
+
+it('Make a deal opens the phone deal table: a chip per agreement, Gold on your side with a stepper, Offer deal queues it', async () => {
+  const view = await start();
+  act(() => $('make-deal')!.click());
+  act(() => root.render(<RaceLayer view={view} />));
+  const page = $('deal-page')!;
+  expect(page).toBeTruthy();
+  // The deal table is the shell's own page, over the empire's.
+  expect(page.querySelector('h1')!.textContent).toMatch(/^Deal with /);
+  const kind = useGame.getState().diplomacyTakeover;
+  expect(kind).toMatchObject({ mode: 'deal' });
+  const open = [...page.querySelectorAll<HTMLButtonElement>('[data-testid^="deal-kind-"]')].find((b) => !b.disabled)!;
+  act(() => open.click());
+  expect(open.getAttribute('aria-pressed')).toBe('true');
+  act(() => $('deal-you-give-add-gold')!.click());
+  expect($('deal-amount')!.textContent).toBe('50');
+  act(() => page.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] [aria-label="10 more"]')!.click());
+  expect($('deal-amount')!.textContent).toBe('60');
+  expect($('deal-forecast')!.textContent).toContain('You pay 60 Gold when they accept.');
+  const offer = $('deal-propose')!;
+  if (!offer.disabled) {
+    act(() => offer.click());
+    expect(orders()).toContainEqual(expect.objectContaining({ type: 'ProposeTreaty', to: 1, gold: 60 }));
+    expect(useGame.getState().diplomacyTakeover).toBeNull();
+  }
+});
+
+it('Declare War is last on the page and opens the full-screen war plate: Keep the Peace has focus, the red button declares', async () => {
+  const view = await start();
+  act(() => $('give-gold-open')!.click());
+  expect($('give-gold')).toBeTruthy();
+  const war = $('empire-declare-war')!;
+  expect(war.closest('[data-testid="empire-war"]')!.nextElementSibling?.getAttribute('data-testid')).toBe('empire-where');
+  act(() => war.click());
+  act(() => root.render(<RaceLayer view={view} />));
+  const plate = $('war-plate')!;
+  expect(plate.querySelector('h1')!.textContent).toMatch(/^Declare War on .+\?$/);
+  expect(document.activeElement).toBe($('war-keep'));
+  // One filled button, the red one; Keep the Peace comes first.
+  expect(plate.querySelectorAll('.m-btn.pri')).toHaveLength(1);
+  expect(plate.querySelector('.m-btn.pri')!.classList.contains('m-war-go')).toBe(true);
+  act(() => $('war-declare')!.click());
+  expect(orders()).toContainEqual(expect.objectContaining({ type: 'DeclareWar', against: 1 }));
+  expect(useGame.getState().diplomacyTakeover).toBeNull();
+  // Back on the empire's page, the open Give Gold panel has been put away: no filled gift beside a queued War.
+  act(() => root.render(<RaceLayer view={view} />));
+  expect($('give-gold')).toBeNull();
+  expect($('give-gold-open')!.getAttribute('aria-expanded')).toBe('false');
+});

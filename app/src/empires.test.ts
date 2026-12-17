@@ -58,10 +58,10 @@ it('locates the nearest known city from our nearest city, else a unit in sight, 
   const loc = empireLocation(v, 4)!;
   // A known city beats a closer unit; it is measured from the closest of our cities.
   expect(loc).toMatchObject({ kind: 'city', name: 'Harmonia', tiles: 4, direction: 'E', from: 'Astra', at: fromOffset(24, 10) });
-  expect(describeLocation(loc)).toBe('Nearest city Harmonia ~4 tiles E of Astra');
+  expect(describeLocation(loc)).toBe('Nearest city Harmonia about 4 tiles E of Astra');
 
   const unitOnly = empireLocation(view({ cities: ours, units: [unit(9, 4, 'Spearman', 5, 7)] }), 4)!;
-  expect(describeLocation(unitOnly)).toBe('City not seen yet; their Spearman ~3 tiles N of Living Cairn');
+  expect(describeLocation(unitOnly)).toBe('City not seen yet; their Spearman about 3 tiles N of Living Cairn');
 
   expect(empireLocation(view({ cities: ours }), 5)).toBeNull();
   expect(describeLocation(null)).toBe('Location unknown: not met yet');

@@ -246,7 +246,7 @@ test('Research: an ordered queue advances through saved turns', async ({ page },
   await dialog.getByRole('button', { name: 'Remove Irrigation from the queue' }).click();
   await expect(dialog.getByTestId('tree-order-badge')).toHaveCount(2);
   // The population-1 capital already produces +2 Science, so the queue has a finite ETA.
-  await expect(dialog.locator('.tree-node[data-tech="Writing"] .tn-meta')).toContainText(/Turn \d+/);
+  await expect(dialog.locator('.tree-node[data-tech="Writing"] .tn-meta')).toContainText(/Done turn \d+/);
   await page.screenshot({ path: testInfo.outputPath('research-queue.png') });
   await dialog.getByRole('button', { name: 'Close research', exact: true }).click();
   await expect(page.locator('.research-slot')).toContainText('Writing');

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { improveOverlayFor } from './tilePickers';
+import { improveOverlayFor, pickerClick } from './tilePickers';
+import { useGame } from '../store';
 import { drawImproveHot } from './pickerDraw';
 import type { Hex, PlayerView } from '../types';
 
@@ -68,5 +69,30 @@ describe('improveOverlayFor + drawImproveHot', () => {
 
     // An unrelated hovered hex does not light up a bare-terrain-only city.
     expect(improveOverlayFor(view, selection, [], { hover: { q: 9, r: 9 }, pick: null })).toBeNull();
+  });
+});
+
+describe('pickerClick on a wonder site', () => {
+  const site = { q: 3, r: 2 };
+  const view = {
+    me: 0, finished: false, width: 10, height: 10, tiles: [], units: [], aircraft: [],
+    cities: [{ id: 1, owner: 0, pos: { q: 2, r: 2 }, detail: { producing: null, production_queue: [], buyable_tiles: [],
+      options: [{ item: { kind: 'Wonder', building: 'MaribDam', tile: site }, wonder: { tile: site, lost: { food: 1, production: 0, gold: 0, science: 0 } } }] } }],
+  } as unknown as PlayerView;
+  const start = (preview: boolean) => useGame.setState({ views: [view], seat: 0, selection: { kind: 'city', id: 1 }, orders: [[]], errors: [[]],
+    place: { city: 1, building: 'MaribDam', intent: 'build', pick: null, ...(preview ? { preview: null } : {}) } } as never);
+
+  it('previews the tile first when the phone shell opened the placement, and picks it on the second tap', () => {
+    start(true);
+    expect(pickerClick(site)).toBe(true);
+    expect(useGame.getState().place).toMatchObject({ preview: site, pick: null });
+    expect(pickerClick(site)).toBe(true);
+    expect(useGame.getState().place?.pick).toEqual(site);
+  });
+
+  it('picks at once on desktop, which opens the placement without a preview', () => {
+    start(false);
+    expect(pickerClick(site)).toBe(true);
+    expect(useGame.getState().place?.pick).toEqual(site);
   });
 });

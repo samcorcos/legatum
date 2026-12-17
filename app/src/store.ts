@@ -321,8 +321,9 @@ export interface State {
    * city panel's Build, Queue or Buy opens it, the map lights every eligible tile, and a click on one
    * sets `pick`, which the panel turns into that order. Escape or a click elsewhere cancels. Buying a tile uses the same
    * mode (`intent: 'tile'`, no building): the map prices every tile the city can buy and a click on an affordable one queues it.
+   * The phone shell previews first (`preview`: the tile tapped once, priced in its aim tray); a second tap on it, or Confirm, orders.
    */
-  place: { city: number; building: BuildingKind | null; intent: 'build' | 'queue' | 'buy' | 'tile'; pick: Hex | null } | null;
+  place: { city: number; building: BuildingKind | null; intent: 'build' | 'queue' | 'buy' | 'tile'; pick: Hex | null; preview?: Hex | null } | null;
   /**
    * The city panel's Air wing on the map: which aircraft has its strike or rebase picker open (its
    * candidates are ringed and a click on one picks it) and the candidate a row or the pointer is on.

@@ -316,7 +316,8 @@ describe('the Losses card (#2097)', () => {
     expect(losses()).toBeNull();
     act(() => vi.advanceTimersByTime(10000));
     expect(losses()?.textContent).toMatch(/^.*Losses.*Lost /);
-    // As it comes up the map glides the first loss clear of it, so it never covers its own Destroyed label.
+    // Once it is on screen (a frame later) the map glides the first loss clear of it, so it never covers its own label.
+    act(() => vi.advanceTimersByTime(20));
     const firstLoss = events.find((e) => e.type === 'UnitDestroyed') as Extract<typeof events[number], { type: 'UnitDestroyed' }>;
     expect(useGame.getState().focus).toMatchObject({ hex: firstLoss.at, clear: true });
     expect(host.querySelector('[data-testid="losses-card"] footer .btn')?.textContent).toBe('Show losses on map');
@@ -339,6 +340,44 @@ describe('the Losses card (#2097)', () => {
     expect(losses()).not.toBeNull();
     click('[data-testid="losses-card"] .moment-dismiss');
     expect(losses()).toBeNull();
+  });
+
+  it('at a second turn it never shows before the fights, and moves the camera only once it is back on screen', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    const { useLossesShown } = await import('./LossesCard');
+    await lossesCelebrationFixture();
+    const next = useGame.getState();
+    const report = next.report!, anim = next.anim!;
+    // Last turn: no losses, its playback long over; the card stays mounted into the next turn.
+    act(() => useGame.setState({ report: { ...report, hash: 'last-turn', events: [[]], moments: [[]], lines: [[]] }, anim: { ...anim, start: performance.now() - 1e6 } }));
+    render();
+    act(() => vi.advanceTimersByTime(100));
+    expect(losses()).toBeNull();
+    const shownLog: boolean[] = [];
+    const unShown = useLossesShown.subscribe((s) => shownLog.push(s.shown));
+    const moves: boolean[] = [];
+    const unFocus = useGame.subscribe((s, prev) => { if (s.focus !== prev.focus) moves.push(!!losses()); });
+    const seen: boolean[] = [];
+    const observer = new MutationObserver(() => seen.push(!!losses()));
+    observer.observe(host, { subtree: true, childList: true });
+    // This turn: losses, and the strikes play first.
+    act(() => useGame.setState({ report, anim: { ...anim, start: performance.now() } }));
+    await act(async () => { await Promise.resolve(); });
+    expect(losses()).toBeNull();
+    expect(seen.some(Boolean)).toBe(false);
+    expect(shownLog.some(Boolean)).toBe(false);
+    expect(moves).toEqual([]);
+    act(() => vi.advanceTimersByTime(anim.plan!.total - 50));
+    expect(losses()).toBeNull();
+    expect(moves).toEqual([]);
+    act(() => vi.advanceTimersByTime(200));
+    expect(losses()).not.toBeNull();
+    // The camera moves a frame later, with the card on screen, so the first loss is cleared of it.
+    act(() => vi.advanceTimersByTime(50));
+    expect(moves).toEqual([true]);
+    const firstLoss = report.events[0]!.find((e) => e.type === 'UnitDestroyed') as Extract<typeof report.events[number][number], { type: 'UnitDestroyed' }>;
+    expect(useGame.getState().focus).toMatchObject({ hex: firstLoss.at, clear: true });
+    observer.disconnect(); unShown(); unFocus();
   });
 
   it('the advisor stands down while it shows, and comes back once it is closed (advisor on, its default)', async () => {
@@ -448,7 +487,7 @@ describe('the Losses card (#2097)', () => {
   it('is a one-line notice in the phone shell that opens the turn report on its losses', async () => {
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     await lossesCelebrationFixture();
-    act(() => root.render(<StrictMode><CelebrationProvider><MomentLane phoneShell /></CelebrationProvider></StrictMode>));
+    act(() => root.render(<StrictMode><CelebrationProvider><MomentLane phone={{ draws: () => false, Plate: () => null }} /></CelebrationProvider></StrictMode>));
     act(() => vi.advanceTimersByTime(10000));
     expect(losses()).toBeNull();
     const toast = host.querySelector('[data-testid="losses-toast"]')!;
