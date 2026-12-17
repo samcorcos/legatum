@@ -2,7 +2,7 @@
 // old phone sheet and the phone tray), so they never disagree about what a unit can do.
 import { coarsePointer } from './useCoarsePointer';
 import { isBarbarian } from '../barbarians';
-import { atWar, barbariansSpareMe, canEnter } from '../diplomacy';
+import { atWar, barbariansSpareMe, canEnter, queuedWarTeams, withQueuedWars } from '../diplomacy';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Order, PlayerView, UnitView } from '../types';
 import { hexEq, tileIndex } from '../hex';
@@ -118,7 +118,8 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const cityFire = mine ? unitCityFireText(view, unit) : null;
   const doomed = !!cityFire && cityFireIsLethal(view, unit);
   // Except a last shot: ranged attacks land together with the city's fire, so a doomed unit with a target still gets it off.
-  const canShoot = hasRangedShot(view, unit);
+  // A War declared this turn opens before the shots land (#2099): its targets count, so the Ranged Attack order is offered.
+  const canShoot = hasRangedShot(withQueuedWars(view, queuedWarTeams(view, orders)), unit);
   const lastShot = doomed && canShoot;
   // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
   // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).
