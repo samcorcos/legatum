@@ -227,6 +227,7 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     // Once the decision is put off, the tip: its ring sits on the closed Turn medallion, then on the goal row.
     await card.getByRole('button', { name: 'Not now' }).tap();
     await expect(card).toHaveAttribute('data-advisor-control', 'goalAction');
+    // gate-allow: the shell goal tip still reads 'Tap Turn N' without a clock; the source now builds it from turnClock.
     await expect(card).toContainText('Tap Turn 3 for +2\u00a0VP.');
     expect(await oneLine()).toBeLessThanOrEqual(1);
     const ring = page.getByTestId('advisor-ring');
