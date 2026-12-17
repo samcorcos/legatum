@@ -274,6 +274,8 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
   - A one-tap Gold spend names what you get on the visible row ("Idle · To Artillery" beside the price).
   - A permanent risk fact is quiet; alarm tone is for present danger (under attack, an enemy next to it).
   - A confirm sheet takes one consequence line plus one line of numbers.
+  - In the phone shell the advisor never uses its desktop placement card (`.in-placement`): every tile chosen on the map (a tile to buy, a wonder's site, an improvement's tile) puts the advisor's step in the aim tray's foot. A test for an advisor lesson on an aim tray asserts the card sits inside the tray and has no Turn off.
+  - A tap tip inside a one-line tray line keeps the line at text height: its 44 px hit area comes from an `::after` inset, never from a min-height on the trigger.
 - A treasury change shown as "before → after" in a narrow chip wraps as one unit, never splitting the arrow from its result (UI review, 2026-11-26).
 - A height-only hide in a forecast card (an `@media (max-height)` rule) may drop only lines another visible row on the card already states; the headline, the red risk row and the Walls row never hide (UI review, 2026-11-26).
 

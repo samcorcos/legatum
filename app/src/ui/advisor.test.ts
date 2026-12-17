@@ -552,6 +552,9 @@ describe('one decision at a time', () => {
     const previewed = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'queue' }, placePreview: wonderHex }, seen, []);
     expect(previewed).toMatchObject({ current: 3 });
     expect(previewed?.steps[3]).toEqual({ instruction: 'Tap Queue.', target: { kind: 'control', name: 'buyConfirm' } });
+    // With a mouse the same step says Click.
+    const mouse = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'queue' }, placePreview: wonderHex }, seen, []);
+    expect(mouse?.steps[3]?.instruction).toBe('Click Queue.');
     const elsewhere = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' }, placePreview: millHex }, seen, []);
     expect(elsewhere).toMatchObject({ current: 2 });
     expect(elsewhere?.steps).toHaveLength(3);

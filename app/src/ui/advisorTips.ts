@@ -492,7 +492,7 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
         steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
           { instruction: `${click(touch)} Buy a tile.`, target: { kind: 'control', name: 'buyTile' } },
           { instruction: `${click(touch)} the ${r} tile.`, target: tile(at) },
-          ...(previewed ? [{ instruction: 'Tap Buy.', target: { kind: 'control' as const, name: 'buyConfirm' as const } }] : [])] };
+          ...(previewed ? [{ instruction: `${click(touch)} Buy.`, target: { kind: 'control' as const, name: 'buyConfirm' as const } }] : [])] };
     }
     const site = free.map((f) => ({ ...f, city: nearest(cities, f.pos) })).filter((f): f is typeof f & { city: CityView } => !!f.city && distance(f.city.pos, f.pos) <= 8)
       .sort((a, b) => distance(a.city.pos, a.pos) - distance(b.city.pos, b.pos))[0];

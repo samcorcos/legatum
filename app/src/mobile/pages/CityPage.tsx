@@ -288,7 +288,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           <ul className="m-rows m-city-raze" data-testid="city-raze">
             {raze === 'capital'
               ? <Row testId="city-raze-never" art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={<b>Can't be razed</b>}
-                sub={faction === 'Celts' ? 'An original capital is kept, never burnt. A Celtic capture burns any other city.' : 'An original capital is never razed or burnt.'} />
+                sub="An original capital is never razed or burnt." />
               : step === 'on' ? <li data-testid="city-raze-row"><div className="m-row alarm">
                 <span className="m-row-art m-emblem alarm"><Icon name="ui-alert" size={18} /></span>
                 <span className="m-row-text"><span className="m-row-line"><b>Being razed</b></span><small>{razeLeft} left · growth paused{noGold ? '' : ` · +${goldPerPop} Gold a turn`}</small></span>

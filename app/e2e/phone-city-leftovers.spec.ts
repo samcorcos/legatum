@@ -115,6 +115,16 @@ const freeCity = (page: Page, id: number) => page.evaluate((id) => {
   store.setState({ views, orders });
 }, id);
 
+/** In the shell the advisor's step docks in the aim tray's foot (never the desktop placement card), with no Turn off. */
+async function dockedIn(card: ReturnType<Page['locator']>, tray: ReturnType<Page['locator']>) {
+  await expect(card).not.toHaveClass(/in-placement/);
+  await expect.poll(async () => {
+    const c = await card.boundingBox(), t = await tray.boundingBox();
+    return !!c && !!t && c.x >= t.x - 1 && c.y >= t.y - 1 && c.x + c.width <= t.x + t.width + 1 && c.y + c.height <= t.y + t.height + 1;
+  }, { message: 'the advisor card sits inside the aim tray' }).toBe(true);
+  await expect(card.getByRole('button', { name: 'Turn off' }).filter({ visible: true })).toHaveCount(0);
+}
+
 /** The advisor's ring sits on `target`: its centre inside the target, and nothing covers the target there. */
 async function ringedOn(page: Page, target: ReturnType<Page['locator']>) {
   const ring = page.getByTestId('advisor-ring');
@@ -182,6 +192,8 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await select(page, await cityId(page, 'Lausanne'));
     await expect(tray.getByTestId('city-look-title')).toHaveText('Lausanne');
     await expect(tray.getByTestId('look-no-war')).toHaveText(/^You can't declare War on an ally\.\s*Why ›$/);
+    // The line stays at text height: the Why tip's hit area does not stretch it.
+    expect((await tray.getByTestId('look-no-war').boundingBox())!.height).toBeLessThanOrEqual(36);
     // No War with an ally: no "move it closer", and no captor's take.
     await expect(tray.getByTestId('look-too-far')).toHaveCount(0);
     await expect(tray.getByTestId('look-bounty')).toHaveCount(0);
@@ -487,6 +499,7 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     const aim = page.getByTestId('city-placement');
     await expect(aim).toBeVisible();
     await expect(card).toContainText('Tap the marked tile.');
+    await dockedIn(card, aim);
     await expect(page.locator('.advisor-ring.map-target')).toBeVisible({ timeout: 10_000 });
     await page.waitForTimeout(800);
     const at = await page.evaluate((id) => {
@@ -503,6 +516,7 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await shot(page, info, size, 'advisor-improvement-tile');
     await page.touchscreen.tap(at.x, at.y);
     await expect(card).toContainText('Tap Build.');
+    await dockedIn(card, aim);
     await ringedOn(page, aim.getByTestId('aim-confirm'));
     await shot(page, info, size, 'advisor-improvement-build');
     await aim.getByTestId('aim-confirm').tap();

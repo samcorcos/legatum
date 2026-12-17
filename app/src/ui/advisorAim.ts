@@ -34,7 +34,7 @@ export function aimSteps(ctx: Pick<AdvisorContext, 'shell' | 'touch' | 'placingB
   const steps: AdvisorStep[] = [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} the marked tile.`, target: { kind: 'tile', hex: item.tile } }];
   if (previewed) {
     const intent = ctx.placingBuild!.intent;
-    steps.push({ instruction: `Tap ${intent === 'queue' ? 'Queue' : intent === 'buy' ? 'Buy' : 'Build'}.`, target: { kind: 'control', name: 'buyConfirm' } });
+    steps.push({ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${intent === 'queue' ? 'Queue' : intent === 'buy' ? 'Buy' : 'Build'}.`, target: { kind: 'control', name: 'buyConfirm' } });
   }
   return { steps, placing, previewed };
 }
