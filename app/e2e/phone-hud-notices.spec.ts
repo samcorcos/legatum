@@ -20,6 +20,14 @@ const uncovered = (l: Locator) => l.evaluate((el) => { const r = el.getBoundingC
 const smallestText = (l: Locator) => l.evaluate((root) => Math.min(...[root, ...root.querySelectorAll('*')].filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()))
   .filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && getComputedStyle(e).visibility !== 'hidden'; }).map((e) => parseFloat(getComputedStyle(e).fontSize)), 99));
 
+/** Every visible control and plaque of the shell over the map lies inside the viewport (nothing pinned past an edge). */
+const outside = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>(
+  '.m-top > *, .m-rail > *, .m-rail .m-extras > *, .m-alarm, .m-tools > *, .m-next, .m-turn, .m-notes > *, .map-lenses .lens-toggle, .map-lenses .settle-persistent-legend')]
+  .filter((el) => { const r = el.getBoundingClientRect(), cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden'; })
+  .map((el) => ({ el: el.className || el.tagName, r: el.getBoundingClientRect() }))
+  .filter(({ r }) => r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)
+  .map(({ el, r }) => `${el} at ${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)}`));
+
 async function startTurnOne(page: Page) {
   await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
   await page.goto('/?client=wasm&mobile=1');
@@ -44,22 +52,31 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
   test('faction readouts are plaques on the supply rail, and a tap explains them', async ({ page }, info) => {
     test.setTimeout(120_000);
     await startTurnOne(page);
-    // The Swiss start: the Reserve is an icon and a figure against the target, a plaque the height of a coin.
-    const reserve = page.locator('.m-extras .m-reserve');
-    await expect(reserve).toBeVisible();
-    await expect(reserve.getByTestId('gold-hoard-readout')).toHaveText(/^\d[\d,k]*\/\d[\d,k]*$/);
-    await expect(page.locator('.m-extras .stat, .gold-hoard-readout:not([data-testid]), .tomb-stat')).toHaveCount(0);
-    const r = await box(reserve);
-    expect(r.height).toBeLessThanOrEqual(34);
-    expect(r.x).toBeLessThanOrEqual(10);
-    expect(await smallestText(reserve)).toBeGreaterThanOrEqual(12);
-    expect(apart(r, await box(page.locator('.m-top')))).toBe(true);
-    expect(await uncovered(reserve)).toBe(true);
-    await reserve.tap();
+    // The Swiss start: the Reserve is the treasury's own Gold, so it is the treasury plaque's target after the figure
+    // and a hairline under it, never a second plaque repeating the coin and the figure.
+    const treasury = page.locator('.m-top .m-treasury');
+    await expect(treasury).toHaveClass(/\bhoard\b/);
+    await expect(treasury.getByTestId('gold-hoard-readout')).toHaveText(/^\/\d+k$/);
+    await expect(treasury.locator('.m-hoard-line')).toHaveCount(1);
+    await expect(page.locator('.m-extras > *, .m-extras .stat, .gold-hoard-readout:not([data-testid]), .tomb-stat')).toHaveCount(0);
+    const t = await box(treasury);
+    // No taller than the race pill beside it: the Reserve adds no row.
+    expect(t.height).toBeLessThanOrEqual((await box(page.locator('.m-top .m-race'))).height);
+    expect(await smallestText(treasury)).toBeGreaterThanOrEqual(12);
+    // The top row still fits: its plaques and medallions stand apart, inside the screen.
+    const row = page.locator('.m-top > *');
+    for (let i = 0; i < await row.count(); i++) for (let j = i + 1; j < await row.count(); j++) expect(apart(await box(row.nth(i)), await box(row.nth(j))), `top row ${i} and ${j} apart`).toBe(true);
+    expect(await outside(page)).toEqual([]);
+    expect(await uncovered(treasury)).toBe(true);
+    await treasury.tap();
     await expect(page.locator('.tip-bubble:visible')).toContainText('The Reserve');
     await expect(page.locator('.tip-bubble:visible')).toContainText(/Gold in your treasury/);
+    await expect(page.locator('.tip-bubble:visible')).toContainText('Gold per turn');
     await page.screenshot({ path: info.outputPath(`reserve-${size.width}.png`) });
-    await page.touchscreen.tap(size.width / 2, size.height / 2);
+    // A long slip opens as a breakdown sheet on a small screen: its close puts it away.
+    const closeSlip = page.getByRole('button', { name: 'Close breakdown' });
+    if (await closeSlip.isVisible()) await closeSlip.tap(); else await page.touchscreen.tap(size.width / 2, size.height / 2);
+    await expect(page.locator('.tip-bubble:visible')).toHaveCount(0);
 
     // Egypt's tomb while the work is on (the view as the core reports it): the count, and the rule in its slip.
     await page.evaluate(() => {
@@ -70,7 +87,7 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     });
     const tomb = page.locator('.m-extras .m-tomb');
     await expect(tomb).toBeVisible();
-    await expect(page.locator('.m-extras .m-reserve')).toHaveCount(0);
+    await expect(page.locator('.m-top .m-treasury.hoard')).toHaveCount(0);
     await expect(tomb.getByTestId('tomb-readout')).toHaveText('6/15');
     expect((await box(tomb)).height).toBeLessThanOrEqual(34);
     expect(await smallestText(tomb)).toBeGreaterThanOrEqual(12);
@@ -145,6 +162,77 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await hint.getByRole('button', { name: 'Cancel ping' }).tap();
     await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().pingMode)).toBe(false);
     await expect(hint).toHaveCount(0);
+    expect(await outside(page)).toEqual([]);
+
+    // A teammate's ping is a notice: who pinged, Go (the map moves there) and Ã—. No crest medallion joins the column.
+    const sendPing = (seq: number) => page.evaluate((seq) => {
+      const st = (window as unknown as GameWindow).legatum, s = st.getState(), v = s.views![s.seat]!;
+      const hex = v.cities.find((c) => c.owner === v.me)!.pos;
+      st.setState({ pings: [{ from: 99, team: v.team, hex, turn: v.turn, seq }] } as never);
+    }, seq);
+    await sendPing(1);
+    const pinged = page.getByTestId('ping-notice');
+    await expect(pinged).toHaveText(/^Your teammate pinged a tile\s*Go$/);
+    expect(await pinged.locator('.m-note-text').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'never cut').toBe(true);
+    await expect(tools.locator('> *')).toHaveCount(2);
+    expect((await box(pinged)).height).toBeLessThanOrEqual(size.width < 360 ? 58 : 40);
+    for (const el of [ping, map, lens]) expect(apart(await box(pinged), await box(el))).toBe(true);
+    await page.screenshot({ path: info.outputPath(`ping-notice-${size.width}.png`) });
+    await pinged.getByRole('button', { name: "Go to Your teammate's ping" }).tap();
+    await expect(pinged).toHaveCount(0);
+    await sendPing(2);
+    await expect(pinged).toBeVisible();
+    await pinged.getByRole('button', { name: 'Dismiss' }).tap();
+    await expect(pinged).toHaveCount(0);
+
+    // The column steps aside as one unit for the open Lens and for the map's tile card.
+    await lens.tap();
+    await expect(page.locator('.map-lenses')).toHaveAttribute('data-open', 'true');
+    await expect(tools).toBeHidden();
+    await page.locator('.map-lenses').getByRole('button', { name: 'Close map options' }).tap();
+    await expect(tools).toBeVisible();
+    await page.evaluate(() => { const card = document.createElement('div'); card.className = 'map-touch-card'; card.id = 'fake-card'; document.querySelector('.mobile-game')!.append(card); });
+    await expect(tools).toBeHidden();
+    await page.evaluate(() => document.getElementById('fake-card')!.remove());
+    await expect(tools).toBeVisible();
+  });
+
+  test('with Settle or Yields on, the Lens medallion stays on screen with its dot and one tap reopens it', async ({ page }, info) => {
+    test.setTimeout(120_000);
+    await startTurnOne(page);
+    // With a teammate, so the Lens stands highest in the column.
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ canPing: () => true }));
+    const lenses = page.locator('.map-lenses'), toggle = lenses.locator('.lens-toggle');
+    await expect(page.getByTestId('ping-button')).toBeVisible();
+    await toggle.tap();
+    await lenses.getByRole('radio', { name: 'Settle', exact: true }).tap();
+    await expect(lenses).toHaveAttribute('data-lens', 'settle');
+    await expect(lenses).not.toHaveAttribute('data-open', 'true');
+    await expect(toggle).toBeInViewport({ ratio: 1 });
+    expect(await toggle.evaluate((el) => getComputedStyle(el, '::after').content)).not.toBe('none');
+    const t = await box(toggle);
+    expect(t.width).toBeLessThanOrEqual(46);
+    expect(t.x + t.width).toBeGreaterThan(size.width - 12);
+    // Its key is a slip of its own above the medallion, inside the screen.
+    const legend = lenses.locator('.settle-persistent-legend');
+    await expect(legend).toBeInViewport({ ratio: 1 });
+    expect(apart(await box(legend), t)).toBe(true);
+    expect(await outside(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`lens-settle-${size.width}.png`) });
+    await toggle.tap();
+    await expect(lenses).toHaveAttribute('data-open', 'true');
+    // Yields on as well: the medallion is still a medallion, still on screen.
+    await lenses.getByRole('checkbox', { name: /Yields/ }).tap();
+    await lenses.getByRole('button', { name: 'Close map options' }).tap();
+    await expect(lenses).toHaveAttribute('data-overlays', 'on');
+    await expect(toggle).toBeInViewport({ ratio: 1 });
+    expect(await outside(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`lens-settle-yields-${size.width}.png`) });
+    await toggle.tap();
+    await lenses.getByRole('radio', { name: 'Default', exact: true }).tap();
+    await expect(toggle).toBeInViewport({ ratio: 1 });
+    expect(await toggle.evaluate((el) => getComputedStyle(el, '::after').content)).not.toBe('none');
+    expect(await outside(page)).toEqual([]);
   });
 
   test('a refused order is a line above the bottom surface, never over the city tray or the top row', async ({ page }, info) => {
@@ -185,6 +273,42 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await error.getByRole('button', { name: 'Dismiss' }).tap();
     await expect(error).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().error)).toBeNull();
+  });
+
+  test('the longest real refusals wrap to at most three lines at 320 and two at 390, never cut', async ({ page }, info) => {
+    test.setTimeout(120_000);
+    await startTurnOne(page);
+    const error = page.getByTestId('phone-error');
+    // A production refusal as plainOrderError words it (the Settler at size 1 is the commonest), and war's
+    // declared-this-turn refusal: the longest a phone player meets in a toast.
+    for (const [i, raw] of ['Schaffhausen cannot produce Settler: Settler needs population 2 (currently 1)',
+      'War with the Kingdom of the Zulus starts next turn. You can attack then.'].entries()) {
+      await page.evaluate((error) => (window as unknown as GameWindow).legatum.getState().set({ error }), raw);
+      await expect(error).toBeVisible();
+      const text = error.locator('.m-note-text');
+      const lines = await text.evaluate((el) => Math.round((el.getBoundingClientRect().height - 14) / parseFloat(getComputedStyle(el).lineHeight)));
+      expect(lines, `refusal ${i}: lines`).toBeLessThanOrEqual(size.width < 360 ? 3 : 2);
+      expect((await box(error)).height, `refusal ${i}: a short plate`).toBeLessThanOrEqual(size.width < 360 ? 74 : 58);
+      expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && getComputedStyle(el).whiteSpace === 'normal'), `refusal ${i}: never cut`).toBe(true);
+      for (const sel of ['.m-next', '.m-turn', '.m-tools > *', '.map-lenses .lens-toggle', '.m-top']) {
+        const els = page.locator(sel);
+        for (let k = 0; k < await els.count(); k++) if (await els.nth(k).isVisible()) expect(apart(await box(error), await box(els.nth(k))), `refusal ${i}: clear of ${sel}`).toBe(true);
+      }
+      expect(await uncovered(error.getByRole('button', { name: 'Dismiss' }))).toBe(true);
+      await page.screenshot({ path: info.outputPath(`refusal-${i}-${size.width}.png`) });
+    }
+    // Over the This turn sheet with a city alarm up: the refusal stays under the top row and the alarm.
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = structuredClone(s.views!), v = views[s.seat]!;
+      v.cities.find((c) => c.owner === v.me)!.detail!.attacked_last_turn = true;
+      store.setState({ views });
+    });
+    await page.locator('.m-turn').tap();
+    await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'turn');
+    const alarm = page.getByTestId('mobile-alarm');
+    await expect(alarm).toBeVisible();
+    await expect.poll(async () => apart(await box(error), await box(alarm)) && apart(await box(error), await box(page.locator('.m-top')))).toBe(true);
+    await page.screenshot({ path: info.outputPath(`refusal-over-turn-${size.width}.png`) });
   });
 
   test("G17's undo, the autosave failure and the engine at work are shell notices with their actions", async ({ page }, info) => {
@@ -259,12 +383,20 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
       await pill.tap();
       await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'race');
       expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().vpExpanded)).toBe(true);
-      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ vpExpanded: false, citiesOpen: false }));
-      await page.keyboard.press('Escape');
-      await expect.poll(() => page.locator('.m-shell').getAttribute('data-bottom')).toMatch(/command|turn/);
+      // The page goes back to the sheet under it, and its back control says so.
+      const back = page.locator('.m-vr-back');
+      await expect(back).toHaveAccessibleName(open === 'list' ? 'Back to Cities' : 'Back to This turn');
+      await back.tap();
+      await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', open);
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ citiesOpen: false }));
       if (await page.locator('.m-shell').getAttribute('data-bottom') === 'turn') await page.locator('.m-sheet .m-x').first().tap();
       await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'command');
     }
+    // Opened from the map, it closes back to the map.
+    await pill.tap();
+    await expect(page.locator('.m-vr-back')).toHaveAccessibleName('Close the Victory race');
+    await page.locator('.m-vr-back').tap();
+    await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'command');
     // A tap on the dim itself still puts a sheet away.
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ citiesOpen: true }));
     await page.touchscreen.tap(size.width / 2, 64);

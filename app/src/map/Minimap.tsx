@@ -224,10 +224,10 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
   );
 }
 
-/** The key to the minimap's marks. */
-export function MinimapLegend() {
+/** The key to the minimap's marks. `label` names it for a screen reader (the phone's world map sheet: World map key). */
+export function MinimapLegend({ label = 'Minimap legend' }: { label?: string }) {
   return (
-    <ul className="minimap-legend" aria-label="Minimap legend">
+    <ul className="minimap-legend" aria-label={label}>
       <li><i className="mk city" aria-hidden="true" />City</li>
       <li><i className="mk capital" aria-hidden="true" />Capital</li>
       <li><i className="mk scout" aria-hidden="true" />Your scout</li>

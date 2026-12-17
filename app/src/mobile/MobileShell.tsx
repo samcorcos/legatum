@@ -84,10 +84,12 @@ export default function MobileShell() {
       const h = tops.length ? Math.max(0, window.innerHeight - Math.min(...tops) - foot) : 54;
       game.style.setProperty('--m-surface', `${Math.round(h)}px`);
       // A notice (shell/Notices.tsx) stands just above whatever is at the foot, a sheet and the advisor's line included,
-      // and never climbs over the top row: when a tall sheet leaves no room, it sits just under the top row.
+      // and never climbs over the top row or the city alarm under it: when a tall sheet leaves no room, it sits just
+      // under them, over the sheet's top edge.
       const under = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-sheet, .m-city-page, .m-vr-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top), .advisor-card:not(.welcome, .in-dialog, .in-placement)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
-      const ceiling = (game.querySelector('.m-top')?.getBoundingClientRect().bottom ?? 52) + 6 + (game.querySelector('.m-notes')?.getBoundingClientRect().height ?? 0);
+      const roof = Math.max(52, ...[...game.querySelectorAll<HTMLElement>('.m-top, .m-alarm')].map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.bottom));
+      const ceiling = roof + 6 + (game.querySelector('.m-notes')?.getBoundingClientRect().height ?? 0);
       const note = Math.min(window.innerHeight - (under.length ? Math.min(...under) : window.innerHeight - foot) + 8, window.innerHeight - ceiling);
       game.style.setProperty('--m-note-bottom', `${Math.round(Math.max(foot, note))}px`);
     };
@@ -128,7 +130,7 @@ export default function MobileShell() {
       {bottom === 'city' && ownCity && <CitySurface key={ownCity.id} city={ownCity} view={view} />}
       {bottom === 'sheet' && <LegacySelectionSheet view={view} />}
       {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} extras={<LegacyTurnExtras view={view} />} />}
-      {bottom === 'race' && <RaceLayer view={view} />}
+      {bottom === 'race' && <RaceLayer view={view} under={menuOpen ? 'Menu' : listOpen ? 'Cities' : turnOpen ? 'This turn' : undefined} />}
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
       {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
       {/* Research is a page over everything (pages/research/ResearchPage.tsx); the desktop research screen is not mounted. */}

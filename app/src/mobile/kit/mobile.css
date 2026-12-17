@@ -21,6 +21,12 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-pos { color: var(--good); } .m-neg { color: var(--bad); }
 .m-plq.warn { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad), var(--m-float); }
 .m-tiny { display: none; }
+/* Switzerland's Reserve on the treasury plaque (shell/Hud.tsx): the target muted after the figure, the share a gold
+   hairline under it, and a green ring once held (a bankruptcy warning's red ring still wins). */
+.m-treasury .m-of { margin-left: -4px; color: var(--ink-2); font-weight: 500; }
+.m-hoard-line { position: absolute; left: 31px; bottom: 5px; width: calc((100% - 41px) * var(--m-done, 0%) / 100%); height: 2px; border-radius: 1px; background: var(--y-gold); pointer-events: none; }
+.m-treasury.held:not(.warn) { border-color: var(--good); box-shadow: 0 0 0 1px var(--good), var(--m-float); }
+.m-treasury.held .m-hoard-line { background: var(--good); }
 .m-race { gap: 6px; }
 .m-race .m-of { color: var(--ink-2); font-weight: 500; }
 .m-race .m-sep { width: 1px; height: 18px; background: var(--rule); margin: 0 2px; }
@@ -62,10 +68,6 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 :root:root .m-extras .m-readout { min-height: 32px; min-width: 0; }
 .m-readout-in { position: relative; display: inline-flex; align-items: center; gap: 5px; }
 .m-readout-in::after { content: ''; position: absolute; left: 21px; bottom: -3px; width: calc((100% - 21px) * var(--m-done, 0%) / 100%); max-width: calc(100% - 21px); height: 2px; border-radius: 1px; background: var(--ink-2); }
-.m-reserve .m-readout-in::after { background: var(--y-gold); }
-.m-readout .m-of { color: var(--ink-2); font-weight: 500; }
-.m-readout.held { border-color: var(--good); box-shadow: 0 0 0 1px var(--good), var(--m-float); }
-.m-readout.held .m-readout-in::after { background: var(--good); }
 .m-alarm { left: var(--m-alarm-left, 48px); top: calc(var(--m-top) + 50px); height: 32px; max-width: calc(100% - 56px); border-radius: 16px; padding: 0 12px 0 8px; display: inline-flex; align-items: center; gap: 6px;
   background: var(--accent); border-color: var(--accent); color: var(--spend-ink); font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .m-alarm::before { content: ''; position: absolute; inset: -6px 0; }
@@ -343,11 +345,11 @@ div.m-row { cursor: default; }
 .m-tools > * { pointer-events: auto; }
 .m-tools .m-fl { position: relative; }
 .m-ping.on { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent), var(--m-float); }
-.m-ping-go { overflow: hidden; }
-.m-shell:not([data-bottom='command']) .m-map,
-.mobile-game:not(:has(.advisor-card[data-advisor-id='teamPing'])) .m-shell:not([data-bottom='command']) :is(.m-ping, .m-ping-go),
-.mobile-game:has(.map-touch-card) .m-map,
-.mobile-game:has(.map-lenses[data-open='true']) .m-map { display: none; }
+/* The column steps aside as one unit for any bottom surface (a tray, a sheet, the tile card, the open Lens); only
+   Ping stays while its own lesson names it. */
+.mobile-game:not(:has(.advisor-card[data-advisor-id='teamPing'])) .m-shell:not([data-bottom='command']) .m-tools,
+.mobile-game:is(:has(.map-touch-card), :has(.map-lenses[data-open='true'])) .m-tools,
+.m-shell:not([data-bottom='command']) .m-map { display: none; }
 /* The world map: a sheet the width of the screen, the map edge to edge in it, its key under it. */
 .m-world .m-sh .m-mut { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .m-world-map { margin: 8px -14px 0; display: grid; place-items: center; background: var(--panel-3); }
@@ -372,6 +374,14 @@ div.m-row { cursor: default; }
 /* A plate's action wraps under its line; its × stays at the top right of the plate. */
 .m-note:has(.m-note-act):has(.m-note-x) { padding-right: 38px; }
 :root:root .m-note:has(.m-note-act) .m-note-x { position: absolute; top: 2px; right: 3px; }
+/* A refusal (no action, only ×): the icon and × stand in its first line's corners and later lines run the full width. */
+.m-note.flow { display: block; padding: 3px 3px 3px 12px; }
+.m-note.flow > .icon { position: absolute; left: 12px; top: 11px; }
+.m-note.flow > .m-note-text { display: block; padding: 7px 0; text-indent: 24px; }
+.m-note.flow > .m-note-text::before { content: ''; float: right; width: 36px; height: 1px; }
+:root:root .m-note.flow > .m-note-x { position: absolute; top: 2px; right: 3px; }
+/* A teammate's name can be long: the line wraps beside Go rather than being cut. */
+.m-note[data-testid='ping-notice'] > .m-note-text { flex-basis: 80px; white-space: normal; }
 .m-note-text b { font-weight: 700; }
 :root:root .m-note .m-note-act { position: relative; height: 32px; min-height: 32px; min-width: 0; margin-left: auto; padding: 0 14px; font-size: 14px; }
 .m-note .m-note-act::after { content: ''; position: absolute; inset: -6px -2px; }

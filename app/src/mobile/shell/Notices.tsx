@@ -2,13 +2,15 @@
 // map just above the bottom surface, never over a tray's buttons or the top row. A notice is a one-line toast of 38 px;
 // one that holds an action (Undo, Save to file) is a short plate whose action wraps under its line when both do not
 // fit. Every notice the desktop draws as a toast or an overlay is here: a refused order, the G17 undo after a
-// decision, the autosave failure, the engine at work (and the Training AI's search), and the Ping aim.
+// decision, the autosave failure, the engine at work (and the Training AI's search), the Ping aim, and a teammate's
+// ping (Go moves the map to it; the ring stays on the map until the turn ends).
 // MobileShell publishes where it sits (--m-note-bottom).
 import { useEffect, useState } from 'react';
 import { plainOrderError } from '../../format';
 import { feel } from '../../feel';
 import { undoNotice, useNoticeLifetime } from '../../notice';
 import { useGame } from '../../store';
+import { pingsFor } from '../../teamPing';
 import { cardText } from '../../training';
 import { Icon } from '../../ui/index';
 import { LineIcon } from '../kit/lineIcons';
@@ -30,6 +32,26 @@ function TrainingWait() {
     <span className="m-note-text"><b>{title}</b> · {line}</span>
     <span className="m-note-track" role="progressbar" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fraction * 100)}><i style={{ width: `${Math.round(fraction * 100)}%` }} /></span>
   </>;
+}
+
+/** A teammate's live ping, one notice each until you go to it or put it away (a newer ping of theirs comes back). */
+function TeammatePings() {
+  const view = useGame((s) => (s.views ? s.views[s.seat] ?? null : null));
+  const pings = useGame((s) => s.pings);
+  const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
+  if (!view) return null;
+  const theirs = pingsFor(view, pings).filter((p) => p.from !== view.me && !gone.has(`${p.from}:${p.seq}`));
+  const hide = (key: string) => setGone((was) => new Set(was).add(key));
+  return <>{theirs.map((p) => {
+    const key = `${p.from}:${p.seq}`;
+    const name = view.players.find((x) => x.id === p.from)?.name ?? 'Your teammate';
+    return <div key={key} className="m-fl m-note" role="status" data-testid="ping-notice">
+      <LineIcon name="ping" size={18} />
+      <span className="m-note-text">{name} pinged a tile</span>
+      <button type="button" className="m-btn m-note-act" data-testid="ping-go" aria-label={`Go to ${name}'s ping`} onClick={() => { feel.select(); useGame.getState().jumpTo(p.hex); hide(key); }}>Go</button>
+      <Close label="Dismiss" onClose={() => hide(key)} />
+    </div>;
+  })}</>;
 }
 
 /** G17's line steps back (legacy.css) while your city's tray is the bottom surface: its status line carries it and Undo. */
@@ -55,7 +77,8 @@ export function Notices() {
         {training ? <TrainingWait /> : <span className="m-note-text">{busy}</span>}
         {resolvingToEnd && <button type="button" className="m-btn m-note-act" onClick={() => { feel.select(); useGame.getState().stopResolving(); }}>Stop after this turn</button>}
       </div>}
-      {error && !taken && <div className={`m-fl m-note ${good ? 'good' : 'bad'}`} role="alert" data-testid="phone-error">
+      {/* A refusal flows under its icon and × (kit/mobile.css, .flow) so it keeps to three lines at the 320 floor. */}
+      {error && !taken && <div className={`m-fl m-note flow ${good ? 'good' : 'bad'}`} role="alert" data-testid="phone-error">
         <Icon name={good ? 'ui-check' : 'ui-alert'} size={16} />
         <span className="m-note-text wrap">{plainOrderError(error)}</span>
         <Close label="Dismiss" testid="phone-error-close" onClose={() => set({ error: null })} />
@@ -76,6 +99,7 @@ export function Notices() {
         <span className="m-note-text">Tap a tile to ping it</span>
         <Close label="Cancel ping" onClose={() => useGame.getState().setPingMode(false)} />
       </div>}
+      <TeammatePings />
     </div>
   </>;
 }

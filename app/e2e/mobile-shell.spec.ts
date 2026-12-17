@@ -61,11 +61,14 @@ for (const size of SIZES) test.describe(`phone shell at ${size.width}×${size.he
   test('a city alarm sits beside the faction readout, never over it', async ({ page }) => {
     test.setTimeout(120_000);
     await startTurnOne(page);
-    // The Swiss start: mark the capital as attacked last turn on a copy of the view, as the engine would report it.
+    // Mark the capital as attacked last turn on a copy of the view, as the engine would report it, and make the
+    // seat Egypt with its Royal Tomb under way (the rail's one faction readout).
     await page.evaluate(() => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = structuredClone(s.views!);
       const v = views[s.seat]!;
       v.cities.find((c) => c.owner === v.me)!.detail!.attacked_last_turn = true;
+      v.players.find((p) => p.id === v.me)!.faction = 'Egypt';
+      v.actions = { ...(v.actions ?? {}), tomb: { working: true, turns: 6, target: 15 } } as typeof v.actions;
       store.setState({ views });
     });
     const alarm = page.getByTestId('mobile-alarm'), reserve = page.locator('.m-extras .m-readout');
