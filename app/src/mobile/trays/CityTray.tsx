@@ -7,7 +7,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { advisorOrders, cityAutomationFocus } from '../../automation';
 import { advisorBuildPick } from '../../cityBuildPick';
-import { itemName } from '../../data';
+import { itemName, sameItem } from '../../data';
 import { feel } from '../../feel';
 import { undoNotice } from '../../notice';
 import { errorsWhere, isProductionOrder, refusalLine } from '../../orders';
@@ -40,9 +40,6 @@ export function CardFig({ card, size = 13 }: { card: BuildCard; size?: number })
   return <span className="m-bcard-fig"><YieldIcon k={card.costUnit === 'Food' ? 'food' : 'production'} size={size} />{card.cost}<LineIcon name="turns" size={size} />{card.turns ?? '—'}</span>;
 }
 
-/** A card's name: a Walls upgrade's own name ("Upgrade Alpine Redoubt") would run to three lines, so the card says what it does; its detail and page row keep the name. */
-const cardName = (card: BuildCard) => (card.item.kind === 'Building' && card.item.building === 'UpgradeWalls' ? 'Upgrade Walls' : card.name);
-
 /** The advisor's pick for this idle city (the plan loads with the engine; until then nothing is ringed). */
 function useAdvisorPick(city: CityView, view: PlayerView): string | null {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
@@ -70,14 +67,17 @@ export function CityStats({ city, view, big = false }: { city: CityView; view: P
   ))}</>;
 }
 
+/** A name this long ("Upgrade Alpine Redoubt") can't set in two lines on the 92 px card, so its card is wider (#2152). */
+const WIDE_NAME = 20;
+
 function CardButton({ card, faction, onOpen }: { card: BuildCard; faction?: Faction; onOpen: () => void }) {
   const no = card.state === 'notyet' || card.state === 'blocked';
   return (
-    <button type="button" className={`m-bcard ${card.state}${card.pick ? ' pick' : ''}`} data-testid="build-card" data-advisor-build="" data-item={card.key} data-name={card.name} data-unavailable={card.state === 'notyet' || undefined}
+    <button type="button" className={`m-bcard ${card.state}${card.pick ? ' pick' : ''}${card.name.length > WIDE_NAME ? ' wide' : ''}`} data-testid="build-card" data-advisor-build="" data-item={card.key} data-name={card.name} data-unavailable={card.state === 'notyet' || undefined}
       aria-label={`${card.name}: ${card.state === 'notyet' ? `not yet, ${card.why}` : card.why ?? (card.rate ?? `${card.cost} ${card.costUnit}, ${card.turns ?? 'no'} turns`)}`} aria-current={card.state === 'active' || undefined}
       onClick={() => { onOpen(); feel.select(); }}>
       <ItemPicture item={card.item} faction={faction} size={36} />
-      <b>{cardName(card)}</b>
+      <b>{card.name}</b>
       {card.state === 'notyet' ? <span className="m-bcard-no">{card.queueable ? card.why : 'Not yet'}</span>
         : card.state === 'blocked' ? <span className="m-bcard-no">{card.why}</span>
         : <CardFig card={card} />}
@@ -94,8 +94,8 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   const automated = !!cityAutomationFocus(city.id, view, orders);
   const now = cityNow({ view, city, orders }, automated);
   const occupied = cityOccupiedLine(view, city);
-  // The strip: what the city could start; what it makes now is the row above, and older units are on the page.
-  const cards = occupied ? [] : buildCards({ view, city, orders }, pick).filter((c) => c.state !== 'active' && (!c.olderOf || c.pick));
+  // The strip: what the city could start; what it makes now is the row above (a waiting first build too, #2152), and older units are on the page.
+  const cards = occupied ? [] : buildCards({ view, city, orders }, pick).filter((c) => c.state !== 'active' && !(now.waiting && sameItem(c.item, now.item)) && (!c.olderOf || c.pick));
   const notice = useGame((s) => s.notice);
   const alarm = useCityAlarms().find((a) => a.cityId === city.id);
   const refused = errorsWhere(orders, errors, (o) => isProductionOrder(o, city.id))[0];
