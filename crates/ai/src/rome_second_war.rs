@@ -235,15 +235,26 @@ impl Planner<'_> {
             self.campaigns.rome_second_enemy = None;
             return;
         };
+        let at_war_other = v.players.iter().any(|p| {
+            p.id != v.me
+                && p.id != city.owner
+                && p.alive
+                && !p.id.is_barbarian()
+                && !v.same_team(v.me, p.id)
+                && v.at_war(v.me, p.id)
+        });
         if self.faction == Faction::Rome
             && !v.at_war(v.me, city.owner)
-            && self.ctx.own_cities.len() <= 3
-            && self.ctx.own_units.iter().any(|u| {
-                data::unit_class(u.kind) == Some(UnitClass::Melee)
-                    && u.level >= 1
-                    && u.occupation_lock.is_none()
-                    && (u.hp < data::UNIT_HP || self.campaigns.rome_found_sites.contains_key(&u.id))
-            })
+            && (at_war_other
+                || self.ctx.own_cities.len() >= 5
+                || (self.ctx.own_cities.len() <= 3
+                    && self.ctx.own_units.iter().any(|u| {
+                        data::unit_class(u.kind) == Some(UnitClass::Melee)
+                            && u.level >= 1
+                            && u.occupation_lock.is_none()
+                            && (u.hp < data::UNIT_HP
+                                || self.campaigns.rome_found_sites.contains_key(&u.id))
+                    })))
         {
             self.campaigns.rome_second_target = None;
             self.campaigns.rome_second_enemy = None;
