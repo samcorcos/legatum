@@ -12,8 +12,7 @@ order badge. Measured in Chromium with the game's fonts:
 - A wrapped name costs a 22 px line, and the card's benefits then step down to dense type.
 
 What fixed it, without touching the layout or the wording: "After the game ends" wraps to two balanced lines
-(64 px wide, 24 px tall, the head centred on it), and a name that still wraps steps down 2 px, then 4 px
-(`data-name`, measured in the same layout effect that sets `data-density`, and before it). Widening the card by
+(64 px wide, 24 px tall, the head centred on it), and a name that still wraps steps down two sizes (`data-name`: 21 to 19 to 17 px on the roomy size, 19 to 17 to 16 px elsewhere), measured in the same layout effect that sets `data-density` and before it. Widening the card by
 16 px would have left Autonomous Systems 0.3 px from wrapping and moved every prerequisite line.
 
 Result on a whole-tree queue: wrapped names 8 to 0 at 1440x900 and 1280x800, 4 to 0 at 1000x600; no card got
