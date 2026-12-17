@@ -10,6 +10,7 @@ This is the single source of truth for Legatum haptics. The iPhone app plays the
 | `select` | Toggle Auto-explore on or off | `selectionFeedback()` | No feedback per automated move |
 | `snap` | Pinch zoom crosses a zoom level (detail ↔ overview) | `selectionFeedback()` | Once per level crossing, never continuous |
 | `preview` | First tap on a destination shows a path and forecast | `impactFeedback('soft')` | Subtle "armed" feeling |
+| `preview` | Phone shell: first tap on a priced tile to buy, or on a wonder's site, previews it in the aim tray (`map/tilePickers.ts::pickerClick`) | `impactFeedback('soft')` | The second tap, or the tray's Buy, orders it with the usual purchase or production feedback |
 | `commit` | A unit order is confirmed (move, found, air order, goal action) | `impactFeedback('medium')` | Attack confirm uses `rigid` instead |
 | `queue` | A production or research choice is confirmed | `impactFeedback('medium')` | Its own sound (a page turn); a unit order is a cloak swish |
 | `commitAttack` | Attack confirmed | `impactFeedback('rigid')` | |

@@ -1643,7 +1643,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       return;
     }
     const tap = { point, time: performance.now() };
-    if (!context && isDoubleTap(lastTap.current, tap)) {
+    // While a tile is being placed or bought, a second tap on the tile confirms it (tilePickers.ts): it never zooms.
+    if (!context && !s.place && isDoubleTap(lastTap.current, tap)) {
       zoomAt(point.x, point.y, 1.5);
       clearTouch();
       lastTap.current = null;

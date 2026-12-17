@@ -35,6 +35,8 @@ The whole new shell, with everything not yet rebuilt opening today's phone dialo
 ### 2. Scooter: cities
 `CityTray`, `BuildDetail`, tile aim (buy a tile, place a wonder), `CityPage`, and the phone Cities and Army list the menu's Cities row opens. Deletes `phoneCitySheet.css`, `phoneBuildTray.css`, `PhoneNextBuild`. Proof: city selected ≥ 50%.
 
+**Built (2026-12-16):** 2a, issue 2060 (PR 2061): `CityTray`, `BuildDetail`, `CityPage`. 2b, issue 2111: the aim tray for buying a tile and placing a wonder (`trays/TileAim.tsx`, tap to preview, tap again or the one filled button to order) and the phone Cities and Army list (`pages/EmpireListPage.tsx`) behind the menu's Cities row. `phoneCitySheet.css`, `phoneBuildTray.css` and `PhoneNextBuild` are not deleted: the old phone layout without `?mobile=1` still uses all three (and the shell's Next pill rings through `notePhoneNext`), so increment 9 removes them. Not built in 2b: tile aim for an improvement (its tile is still chosen from its card), and upgrade actions in the Cities and Army list.
+
 **Shows:** `city`, `build`, `buytile`, `citypage`.
 
 ### 3. Scooter: combat
