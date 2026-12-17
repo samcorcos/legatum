@@ -731,6 +731,14 @@ describe('one decision at a time', () => {
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 population in ${city.name}. Walking in captures it instead.`);
     view.cities[view.cities.length - 1].population = 1;
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in captures it instead.`);
+    // The Celts burn a city they take: the advisor says "sacks", as the forecast does (#2180).
+    const celts = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Celts' as const } : p)) };
+    celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], founder: rival.id, original_capital: false };
+    expect(advisorWhy(order, celts, undefined, unit, stub(100))).toBe(`Walking in sacks ${city.name}.`);
+    expect(advisorWhy(shot, celts, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in sacks it instead.`);
+    // An original capital cannot burn: the Celts capture it.
+    celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], original_capital: true };
+    expect(advisorWhy(order, celts, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
   });
 
   it("names the faction's own Walls in the Walls lines, with no verb to agree (#2174)", async () => {

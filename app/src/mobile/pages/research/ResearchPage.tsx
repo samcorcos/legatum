@@ -3,6 +3,7 @@
 // a tapped card opens in place with every benefit and its buttons (opening one changes nothing); the queue in the
 // dock with Done, the one filled button once something is queued.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { effectiveTurnLimit } from '../../../data';
 import { feel } from '../../../feel';
 import { effectiveResearchQueue, setResearchQueue } from '../../../orders';
 import { firstScienceForecast } from '../../../research';
@@ -10,7 +11,7 @@ import { isReadOnlyObserver, useGame } from '../../../store';
 import type { Faction, PlayerView, TechId } from '../../../types';
 import { unlockEntryArt } from '../../../unlockArt';
 import { Amount, Amounts } from '../../../ui/Amounts';
-import { eraName, eraNumeral, queueSchedule, removeFromQueue, researchCatalog, researchFirst, researchProgress, treatiseNotice, treatisePause, turnsText, unpaidTreatise, withOrderedTreatise } from '../../../ui/eraResearch';
+import { arrivalText, eraName, eraNumeral, queueSchedule, removeFromQueue, researchCatalog, researchFirst, researchProgress, treatiseNotice, treatisePause, turnsText, unpaidTreatise, withOrderedTreatise } from '../../../ui/eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from '../../../ui/index';
 import { techCardLine, techCardUnlocks, type TechCardUnlock } from '../../../ui/techCardUnlocks';
 import { arrivalIfStarted, dockLines, eraSections, queueLast, queuedWords, researchNow, type TechCard } from './researchCards';
@@ -65,6 +66,7 @@ function Page({ view }: { view: PlayerView }) {
   const faction = view.players.find((p) => p.id === view.me)?.faction ?? 'India';
   const queue = effectiveResearchQueue(orders, r);
   const science = view.economy.science_per_turn.total;
+  const lastTurn = effectiveTurnLimit(view.turn_limit);
   // A Treatise ordered this turn takes stored Science before research does, so every date counts it.
   const forecastView = withOrderedTreatise(view, orders, errors);
   const owed = unpaidTreatise(forecastView);
@@ -114,7 +116,7 @@ function Page({ view }: { view: PlayerView }) {
   // Done is the one filled button once something is queued, unless an open card offers Research: that is then the call.
   const cardLeads = !!open && !locked && (open.state === 'available' || open.state === 'locked');
   const doneFilled = (queue.length > 0 || complete) && !cardLeads;
-  const dock = dockLines(queue, schedule, complete);
+  const dock = dockLines(queue, schedule, lastTurn, complete);
   const badge = (n: number) => <i className={`m-tc-qn${opened.current ? ' pop' : ''}`} aria-hidden="true">{n}</i>;
   const now = queue[0];
   const nowCard = now ? sections.flatMap((s) => s.cards).find((c) => c.tech === now) : undefined;
@@ -131,11 +133,11 @@ function Page({ view }: { view: PlayerView }) {
     const known = c.state === 'known';
     // The headline unlock: a unit, building or wonder by name; a rule in its card wording.
     const head = entries[0] ? (entries[0].kind === 'Effect' ? techCardLine(entries[0]) : `unlocks ${entries[0].label}`) : null;
-    const line = c.order !== null ? (c.arrival ? `Turn ${c.arrival}` : 'No Science yet') : head ?? '';
+    const line = c.order !== null ? (c.arrival ? arrivalText(c.arrival, lastTurn) : 'No Science yet') : head ?? '';
     const needs = c.needs.length ? c.needs : [];
     return <div key={c.tech} className={`m-tc ${c.state}${isOpen ? ' open' : ''}`} data-tech={c.tech} data-state={c.state}>
       <button type="button" className="m-tc-hd" data-enter-activates aria-expanded={isOpen}
-        aria-label={`${c.name}. ${known ? 'Researched' : c.order !== null ? `${queuedWords(c.order)}${c.arrival ? `, turn ${c.arrival}` : ''}` : c.state === 'available' ? 'Available' : 'Not yet available'}.`}
+        aria-label={`${c.name}. ${known ? 'Researched' : c.order !== null ? `${queuedWords(c.order)}${c.arrival ? `, ${arrivalText(c.arrival, lastTurn)}` : ''}` : c.state === 'available' ? 'Available' : 'Not yet available'}.`}
         onClick={() => toggle(c.tech)}>
         <Art entry={lead(entries, faction)} faction={faction} size={known ? 28 : 44} />
         {/* Researched is one line; an open card's benefits and forecast say the rest, so its header is the name. */}
@@ -162,16 +164,17 @@ function Page({ view }: { view: PlayerView }) {
     const turns = slot ? slot.turns : solo?.turns ?? null;
     const extra = solo?.needs ?? 0;
     // The cost and a count of turns describe this technology alone; a date that counts others (queued ahead of it, or
-    // the ones it needs) is a date and says so.
+    // the ones it needs) is a date and says so. A date after the last turn says only that, with no length beside it.
     const arrival = slot?.arrivalTurn ?? solo?.arrival ?? null;
     const facts = c.state === 'known' ? null : <p className="m-tc-facts">
       {c.order !== null && <><b>{queuedWords(c.order)}</b> · </>}
       <YieldIcon k="science" size={13} /> <b className="m-num">{c.cost}</b>
       {' · '}{turns === null || arrival === null ? 'No Science yet'
-        : c.order === 1 ? `${turnsText(turns)} · turn ${arrival}`
-        : c.order !== null ? `turn ${arrival}`
-        : extra > 0 ? `turn ${arrival}, counting the ${extra} it needs`
-        : `${turnsText(turns)} · turn ${arrival} if started now`}
+        : arrival > lastTurn ? arrivalText(arrival, lastTurn)
+        : c.order === 1 ? `${turnsText(turns)} · ${arrivalText(arrival, lastTurn)}`
+        : c.order !== null ? arrivalText(arrival, lastTurn)
+        : extra > 0 ? `${arrivalText(arrival, lastTurn)}, counting the ${extra} it needs`
+        : `${turnsText(turns)} · ${arrivalText(arrival, lastTurn)} if started now`}
     </p>;
     return <div className="m-tc-body">
       {entries.length ? entries.map((e, i) => <Benefit key={i} entry={e} faction={faction} />) : <p className="m-tc-facts">No new unlocks</p>}
@@ -198,7 +201,8 @@ function Page({ view }: { view: PlayerView }) {
         <b>{nowCard.name}</b>
         <span className="m-rp-meter" role="progressbar" aria-label={`${nowCard.name} research progress`} aria-valuemin={0} aria-valuemax={nowCost} aria-valuenow={banked}><i style={{ width: `${nowCost ? (banked / nowCost) * 100 : 0}%` }} /></span>
         <small>{pause ? (pause.resumes ? `Resumes turn ${pause.resumes}` : 'Waits for your Treatise')
-          : schedule[0]?.turns != null ? <><b>{turnsText(schedule[0].turns)}</b> · done turn {schedule[0].arrivalTurn}</> : 'No Science yet'}</small>
+          : schedule[0]?.turns == null || schedule[0].arrivalTurn == null ? 'No Science yet' : schedule[0].arrivalTurn > lastTurn ? arrivalText(schedule[0].arrivalTurn, lastTurn, { capital: true })
+          : <><b>{turnsText(schedule[0].turns)}</b> · {arrivalText(schedule[0].arrivalTurn, lastTurn)}</>}</small>
       </span>
     </button> : <div className="m-rp-now-card empty">
       <span className="m-rp-art m-rp-art-none" style={{ width: 56, height: 56 }}><YieldIcon k="science" size={26} /></span>
