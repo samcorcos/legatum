@@ -137,12 +137,18 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
     });
     return () => cancelAnimationFrame(frame);
   }, [open, r.era, layout, phone]);
-  // Every benefit stays on its card: a card whose list does not fit steps down to denser type.
+  // A name keeps one line beside its date: a long one steps down in size first (two lines of the smallest name are
+  // over 30 px tall). Then every benefit stays on its card: a card whose list does not fit steps down to denser type.
   useLayoutEffect(() => {
     for (const card of canvas.current?.querySelectorAll<HTMLElement>('.tree-node') ?? []) {
-      const list = card.querySelector<HTMLElement>('.tn-benefits');
-      if (!list) continue;
+      const list = card.querySelector<HTMLElement>('.tn-benefits'), name = card.querySelector<HTMLElement>('.tn-head b');
+      if (!list || !name) continue;
       card.dataset.density = '';
+      card.dataset.name = '';
+      for (const step of ['long', 'longer']) {
+        if (name.offsetHeight <= 30) break;
+        card.dataset.name = step;
+      }
       for (const step of ['dense', 'tight', 'packed']) {
         if (list.scrollHeight <= list.clientHeight + 1) break;
         card.dataset.density = step;
@@ -223,7 +229,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
       }}>
         {n >= 0 && <span className="tn-badge" data-testid="tree-order-badge" aria-label={`Research order ${n + 1}`}>{n + 1}</span>}
         {showPreview && <span className={`tn-badge preview${showAdd && hovered === t ? ' offset-add' : ''}`} data-testid="tree-preview-badge" aria-hidden="true">{would}</span>}
-        <span className="tn-head"><b>{TECH_NAME[t]}</b><span className="tn-meta">{done && <Icon name="ui-check" size={14} />}{meta}</span></span>
+        <span className="tn-head"><b>{TECH_NAME[t]}</b><span className="tn-meta" data-late={n >= 0 && (schedule[n]?.arrivalTurn ?? 0) > lastTurn || undefined}>{done && <Icon name="ui-check" size={14} />}{meta}</span></span>
         <span className="tn-benefits">{benefits.length ? benefits.map((b, i) => <CardBenefit key={i} entry={b} faction={faction} />) : <span className="tn-chip">No new unlocks</span>}</span>
         {phone && !done && !opt.researchable && !!needs.length && <span className="tn-needs">Needs {needs.map((x) => TECH_NAME[x]).join(', ')}</span>}
         {n === 0 && <span className="tn-bar" role="progressbar" aria-label={`${TECH_NAME[t]} research progress`} aria-valuemin={0} aria-valuemax={opt.cost.total} aria-valuenow={progress}><i style={{ width: `${opt.cost.total ? progress / opt.cost.total * 100 : 0}%` }} /></span>}

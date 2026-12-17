@@ -70,3 +70,18 @@ it('each era header shows a pip per technology, filled for the known ones, with 
   // The count is no longer printed as "x/y known" text.
   expect(ancient.textContent).not.toMatch(/\d+\/\d+ known/);
 });
+
+it('the closed phone peek says only "After the game ends" for a technology the game ends before (#2133)', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  const queue = queueThrough(view.research, [], view.research.catalog.find((o) => o.era === 1)!.tech);
+  const peek = (limit: number) => {
+    view.turn_limit = limit;
+    const schedule = queueSchedule(view.research, queue, view.economy.science_per_turn.total, view.turn, null);
+    render(<TechTree view={view} faction={view.players.find((p) => p.id === view.me)!.faction} queue={queue} schedule={schedule}
+      goal={null} locked={false} onResearchNow={() => {}} onReplace={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} />);
+    return document.querySelector('.tree-peek-meta')!.textContent!;
+  };
+  expect(peek(1_000_000)).toMatch(/^\d+ turns? · done\u00a0turn\u00a0\d+$/);
+  cleanup();
+  expect(peek(view.turn)).toBe('After the game ends');
+});

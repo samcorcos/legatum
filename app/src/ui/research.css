@@ -263,6 +263,15 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-canvas[data-size='roomy'] .tn-chip :is(img, .tn-chip-icon) { width: 26px; height: 26px; }
 .tree-canvas[data-size='roomy'] .tree-node { padding: 9px 12px; gap: 6px; }
 .tree-canvas[data-size='roomy'] .tree-node.selected, .tree-canvas[data-size='roomy'] .tree-node.researching { padding: 8px 11px; }
+/* A name keeps one line beside its date. A long name steps down in size (data-name, set after measuring), and
+   "After the game ends" takes two short lines so it is no wider than "Done turn 283". These sit before the
+   density steps, which may shrink a name further. */
+.tree-canvas .tree-node[data-name='long'] .tn-head b { font-size: 17px; }
+.tree-canvas .tree-node[data-name='longer'] .tn-head b { font-size: 16px; }
+.tree-canvas[data-size='roomy'] [data-name='long'] .tn-head b { font-size: 19px; }
+.tree-canvas[data-size='roomy'] [data-name='longer'] .tn-head b { font-size: 17px; }
+.tree-canvas .tn-meta[data-late] { max-width: 64px; white-space: normal; text-wrap: balance; text-align: right; line-height: 1.1; }
+.tree-canvas .tn-head:has(.tn-meta[data-late]) { align-items: center; }
 .tree-canvas .tree-node[data-density='dense'] .tn-benefits { font-size: 11px; line-height: 1.15; gap: 1px 8px; }
 .tree-canvas .tree-node[data-density='dense'] .tn-chip :is(img, .tn-chip-icon) { width: 18px; height: 18px; }
 .tree-canvas .tree-node[data-density='tight'] .tn-benefits { font-size: 10.5px; line-height: 1.1; gap: 0 7px; }
