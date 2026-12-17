@@ -6,9 +6,10 @@ import type { Moment } from '../../celebrate/moments';
 import type { Box, ScoreCheckCard } from '../../celebrate/scoreCheckCards';
 import { ERA_NAMES, eraWords } from '../../data';
 
-/** The phone plate draws these held moments; every other card keeps its place in the moment lane. */
+/** The phone draws every card the moment lane shows (`PhoneMoment.tsx`): the held ones as plates, a technology's unlocks,
+ *  a VP scored and the raid film full screen, and a timed card as a strip in the notices column (`shell/Notices.tsx`). A minor card only counts. */
 export function phoneDraws(card: Moment): boolean {
-  return !!(card.wonder || card.naturalWonder || card.meeting || card.unitIntro || card.naming || card.eraUp || card.scoreCheck);
+  return card.tier !== 'minor';
 }
 
 /** A world wonder's kicker: what it is, where, and what it scores ("World wonder · Bern · +1 VP while you hold it"). */

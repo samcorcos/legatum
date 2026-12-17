@@ -19,7 +19,7 @@ import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
-import { occupiedCityName } from './forecastWarnings';
+import { celticSack, occupiedCityName } from './forecastWarnings';
 import { perkName } from '../promotion';
 import { reachesThisTurn } from '../map/battlePreview';
 import type { BattleForecast, BuildingKind, CityView, ImprovementKind, Event, Hex, Order, OrderError, PlayerView, TeamId, TechId, UnitView } from '../types';
@@ -172,8 +172,10 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       return `You have ${units} military ${units === 1 ? 'unit' : 'units'} for ${cities} ${cities === 1 ? 'city' : 'cities'}.`;
     }
     // No Walls work finishes while the city is under attack (core `walls_work_blocked`).
-    if (item.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'Walls') && city.detail?.walls_blocked) return `Walls can't be finished while ${city.name} is under attack. Production waits.`;
-    if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `${city.name}'s Walls are damaged. This build restores them right away.` : `Upgrade Walls adds +10% to ${city.name}'s Walls.`;
+    // The faction's own Walls name, as on the build button ("Alpine Redoubt", "Castrum"; #2174), worded with no verb to agree.
+    const walls = itemName({ kind: 'Building', building: 'Walls' }, factionOf(view));
+    if (item.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'Walls') && city.detail?.walls_blocked) return `${walls} can't be finished while ${city.name} is under attack. Production waits.`;
+    if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds +10% to ${city.name}'s ${walls}.`;
     if (item.kind === 'Building') {
       const yields = buildingStatsFor(factionOf(view), item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
@@ -221,8 +223,10 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (enemy || enemyCity) {
       // An empty city at 0 health is taken by walking in; a shot kills population instead (rules 141).
       if (enemyCity && enemyCity.hp <= 0 && !enemy) {
-        if (order.type !== 'RangedAttack') return `Walking in captures ${enemyCity.name}.`;
-        return enemyCity.population <= 1 ? `This shot destroys ${enemyCity.name}. Walking in captures it instead.` : `This shot kills 1 population in ${enemyCity.name}. Walking in captures it instead.`;
+        // A Celtic capture burns the city: "sacks", as the forecast says (#2180).
+        const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : 'captures';
+        if (order.type !== 'RangedAttack') return `Walking in ${takes} ${enemyCity.name}.`;
+        return enemyCity.population <= 1 ? `This shot destroys ${enemyCity.name}. Walking in ${takes} it instead.` : `This shot kills 1 population in ${enemyCity.name}. Walking in ${takes} it instead.`;
       }
       // A melee route that reaches the target only on a later turn moves this turn and fights later (#1551): the forecast
       // card shows no fight numbers then, so the advisor names no result and points at no combined forecast.

@@ -787,7 +787,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           // A rival capital you held takes its point with it: the loss is said on the card, never left to the report.
           const point = events.some((x) => x.type === 'CapitalLost' && x.capital === e.city && x.player === e.from);
           push(i, e.from, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `${point ? '−1 VP · ' : ''}Taken by ${nameOf(e.to)}`, kicker: point ? 'A loss' : 'A city is lost',
-            lore: 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to restore its yields and territory.'],
+            lore: 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to win back its territory and yields.'],
             deltas: point ? [{ counter: 'vp', amount: -1 }] : [], loss: true, emblem: 'captured' });
         }
         break;

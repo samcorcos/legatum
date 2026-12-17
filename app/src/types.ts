@@ -1154,7 +1154,7 @@ export interface ColoniaFoundersView {
 }
 interface BroadcastView { techs_each: number; blocker: string | null; receivers: PlayerId[] }
 /** Free technologies the viewer has to choose (a rival's broadcast). */
-interface FreeTechsView {
+export interface FreeTechsView {
   pending: number;
   from: PlayerId | null;
   /** Athens' Greece Captive: the captured city that granted them; null for a broadcast. */

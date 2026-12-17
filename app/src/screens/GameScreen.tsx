@@ -340,8 +340,10 @@ export function GameScreen() {
       {!observerActive && !mobile && <MemoDeclareWarPrompt />}
       {/* The phone shell orders the faction goal on a plate (mobile/sheets/GoalPlate.tsx). */}
       {!observerActive && !mobile && <MemoGoalActionDialog />}
-      {!observerActive && <AgePayDialog />}
-      {!observerActive && <MemoFreeTechPicker />}
+      {/* The phone shell has its own Pay plate (mobile/moments/PayPlate.tsx) and free-technology page
+          (mobile/pages/research/FreeTechPage.tsx). */}
+      {!observerActive && !mobile && <AgePayDialog />}
+      {!observerActive && !mobile && <MemoFreeTechPicker />}
       {/* The phone shell draws these notices as its own (mobile/shell/Notices.tsx): G17's undo, the autosave failure,
           a refused order and the engine at work. Live feedback and the observer bar never show in the shell. */}
       {!observerActive && !mobile && <MemoDecisionNotice />}
@@ -351,15 +353,19 @@ export function GameScreen() {
       {!mobile && <MemoSaveNotice />}
       {/* The phone shell's own plate (mobile/sheets/TurnFailurePlate.tsx). */}
       {!mobile && <MemoTurnFailureDialog />}
-      <MemoEraNotice />
+      {/* The phone shell tells a rival's point or era in one line (mobile/moments/RivalNotice.tsx). */}
+      {!mobile && <MemoEraNotice />}
       {/* The phone shell has its own Research page (mobile/pages/research/ResearchPage.tsx). */}
       {!mobile && <MemoTechPanel />}
       {/* The phone shell lists cities and units on its own sheet (mobile/pages/EmpireListPage.tsx). */}
       {!mobile && <MemoCitiesOverview />}
       {mobile ? <MemoPhoneEnd /> : <MemoGameOver />}
-      {!observerActive && <MemoAlarmScreen />}
-      {!observerActive && <MemoPeopleIntro />}
-      {!observerActive && <MemoFreeTechsPrompt />}
+      {/* The phone shell: alarms are the war and peace plate (mobile/pages/race/AlarmPlate.tsx), a new game opens on the
+          map with a name plate instead of the people's introduction (mobile/moments/NamePlate.tsx), and free technologies
+          are announced by the research medallion's Free badge and the Next plaque, not a prompt. */}
+      {!observerActive && !mobile && <MemoAlarmScreen />}
+      {!observerActive && !mobile && <MemoPeopleIntro />}
+      {!observerActive && !mobile && <MemoFreeTechsPrompt />}
       {/* The phone shell chooses a unit's or an aircraft's perk on its tray (mobile/trays/PromotionTray.tsx). */}
       {!observerActive && !mobile && <MemoPromotionModal />}
       {!observerActive && <MemoAdvisor />}

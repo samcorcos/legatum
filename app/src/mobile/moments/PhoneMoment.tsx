@@ -3,12 +3,16 @@
 // (celebrate/MomentLane.tsx) still owns the queue, the keys and the timing; this only draws the card it hands over.
 // Every plate is closed by its own controls (a held card), except a natural wonder with nothing to claim, which a tap
 // on its painting also closes.
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ageCards } from '../../ageCards';
 import { deedStory } from '../../battleRecord';
-import { largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
-import { activateEraUp, asTheirs, momentPrimary, showMeetingPlace, showNamedUnit, whereLine } from '../../celebrate/momentActions';
-import { eraArt, worldEra } from '../../celebrate/eraArt';
+import { CrestMedallion, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
+import { activateEraUp, activateUnlock, asTheirs, chooseResearch, momentPrimary, showMeetingPlace, showNamedUnit, whereLine } from '../../celebrate/momentActions';
+import { momentPicture, vignetteFor } from '../../celebrate/momentArt';
+import { markRaidFilmSeen, RAID_FILM, raidFilmWaitMs } from '../../celebrate/raidFilmModel';
+import type { UnlockTile } from '../../celebrate/unlockCard';
+import { worldEra } from '../../celebrate/eraArt';
 import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from '../../celebrate/eraCinematic';
 import type { EraUpCard } from '../../celebrate/eraUp';
 import { filmUrl } from '../../celebrate/filmManifest';
@@ -18,32 +22,35 @@ import type { NamingCard } from '../../celebrate/naming';
 import type { ScoreCheckCard } from '../../celebrate/scoreCheckCards';
 import { unitIntroCopy, type UnitIntroCard } from '../../celebrate/unitIntroModel';
 import { renameUnit } from '../../commands';
-import { ageName, FACTION_INFO, itemName } from '../../data';
+import { ageName, costInFactionYield, costYield, FACTION_INFO, itemName } from '../../data';
 import { relationWith } from '../../diplomacy';
 import { empireNameOf } from '../../empires';
 import { FACTION_SHEETS } from '../../factionSheets';
 import { feel } from '../../feel';
 import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
-import { useGame } from '../../store';
+import { resourceArtUrl } from '../../icons';
+import { currentCampaign, useGame } from '../../store';
+import { playerColor } from '../../theme';
 import type { Faction, PlayerView, UnitKind } from '../../types';
 import { unitMiniatureUrl, unitPanelUrl } from '../../unitArt';
 import { HOLD_TURNS } from '../../victoryHold';
-import { buildingArtSlug, itemArtUrl, slugUrl } from '../../unlockArt';
+import { buildingArtSlug, itemArtUrl, slugUrl, unlockEntryArt } from '../../unlockArt';
 import { worldWonderHistory } from '../../wonderHistory';
 import { WONDER_INFO } from '../../wonders';
 import { useAgePay } from '../../ui/ageCard/payDialog';
 import { useAdvisor } from '../../ui/advisorModel';
 import { useGuide } from '../../ui/guideState';
+import { Amounts } from '../../ui/Amounts';
 import { Icon } from '../../ui/index';
+import { Cinematic } from '../legacy';
 import { RecordTally } from '../../ui/TallyMarks';
-import { Plate, PlateButton, PlateFilm, PlateLink, type Pic } from './Plate';
+import { eraPic, Plate, PlateButton, PlateFilm, PlateLink, type Pic } from './Plate';
 import { eraBrings, eraProgress, eraTitle, naturalWonderLines, unitLines, vpBoxes, wonderKicker } from './plateText';
 import './moments.css';
 
-export interface PhoneMomentProps { card: Moment; dismiss(): void; reduced: boolean }
+export interface PhoneMomentProps { card: Moment; dismiss(): void; reduced: boolean; /** Cards folded into the turn report, and the way there. */ more?: { count: number; open(): void } }
 
-/** An era's painting across the plate: the 1280 px and 1920 px files by width (`warmDiplomacyArt` warms the same). */
-export const eraPic = (era: number): Pic | null => { const a = eraArt(era); return a ? { src: a.small, x2: a.large, wide: true } : null; };
+export { eraPic };
 /** The world as the viewer sees it now (0-based): its own era, or the latest Age when the world is further on. */
 const myEra = (view: PlayerView | null) => worldEra(view);
 /** A unit's miniature standing on the plate: the 256 px file, the 512 px panel on a dense screen. */
@@ -52,14 +59,169 @@ const unitPic = (kind: UnitKind, faction?: Faction): (Pic & { kind: 'unit' }) | 
   return mini ? { src: mini, x2: unitPanelUrl(kind, faction), kind: 'unit' } : null;
 };
 
-export default function PhoneMoment({ card, dismiss, reduced }: PhoneMomentProps) {
+export default function PhoneMoment({ card, dismiss, reduced, more }: PhoneMomentProps) {
+  if (card.raid) return <RaidPlate key={card.id} card={card} dismiss={dismiss} />;
+  if (card.unlock) return <UnlockPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
+  if (card.vp && !card.wonder) return <VpPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
   if (card.scoreCheck) return <AgePlate key={card.id} card={card.scoreCheck} dismiss={dismiss} reduced={reduced} />;
   if (card.eraUp) return <EraPlate key={card.id} card={card.eraUp} dismiss={dismiss} reduced={reduced} />;
   if (card.meeting) return <ContactPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
   if (card.unitIntro) return <UnitPlate key={card.id} card={card.unitIntro} dismiss={dismiss} reduced={reduced} />;
   if (card.naming) return <NamingPlate key={card.id} card={card.naming} dismiss={dismiss} reduced={reduced} />;
   if (card.wonder || card.naturalWonder) return <RevealPlate key={card.id} card={card} dismiss={dismiss} reduced={reduced} />;
-  return null;
+  return <MomentStrip key={card.id} card={card} dismiss={dismiss} more={more} />;
+}
+
+/**
+ * A timed moment (a city founded, a treaty signed, a camp cleared, a city grown): one strip in the shell's notices column,
+ * its picture, the title and what it gave, for a few seconds (the lane's timing). Never a card over the map: a tap on it
+ * takes its one action (the place it happened, or the city that must choose), × puts it away, and the turn report keeps
+ * every line.
+ */
+function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; more?: PhoneMomentProps['more'] }) {
+  const primary = momentPrimary(card);
+  const view = useGame((s) => s.views?.[s.seat] ?? null);
+  const picture = momentPicture(card);
+  const vignette = vignetteFor(card);
+  // Who it is about, when it has no painting: their leader for a treaty or a fallen empire, else your crest.
+  const people = card.treaty?.theirs.faction ?? card.frame ?? null;
+  const portrait = people ? leaderPortraitUrl(people, true) : null;
+  const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : card.treaty?.gold?.text ?? card.effect;
+  const go = () => { feel.select(); primary.act(); dismiss(); };
+  // Under a title too long to share its row the count wraps onto a row of its own: its target then grows downward only,
+  // never over the title (whose tap shows the place). Measured, since CSS cannot tell a wrapped flex item.
+  const head = useRef<HTMLSpanElement>(null);
+  const [wrapped, setWrapped] = useState(false);
+  useLayoutEffect(() => {
+    const el = head.current;
+    const link = el?.querySelector<HTMLElement>('.m-ms-more');
+    const title = el?.querySelector<HTMLElement>('b');
+    if (!el || !link || !title) { setWrapped(false); return; }
+    const measure = () => setWrapped(link.offsetTop >= title.offsetTop + title.offsetHeight - 2);
+    measure();
+    const seen = new ResizeObserver(measure);
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [card.id, more?.count]);
+  const strip = <div className={`m-fl m-note plate m-moment-strip${card.loss ? ' loss' : ''}`} data-testid="moment-strip" data-tier={card.tier} data-moment-lane>
+    {/* The whole strip is one tap (the go button lies under its words); the count of cards behind it is a quiet link on
+        the title row, so it never adds a row of its own to a one-line strip. */}
+    <button type="button" className="m-ms-go" onClick={go} aria-label={`${card.title}. ${line}${primary.label === 'Continue' ? '' : `. ${primary.label}`}`} />
+    <span className="m-ms-body">
+      {vignette ? <img className="m-ms-art" src={vignette} alt="" width={40} height={40} draggable={false} />
+        : picture ? <img className="m-ms-art" src={picture} alt="" width={40} height={40} draggable={false} />
+        : portrait ? <img className="m-ms-art round" src={portrait} alt="" width={40} height={40} draggable={false} />
+        : card.goalMark ? <span className="m-ms-art seal"><Icon name={card.goalMark} size={22} /></span>
+        : <span className="m-ms-art seal"><CrestMedallion faction={card.faction} color={playerColor(card.owner)} size={32} /></span>}
+      <span className="m-ms-text">
+        <span className="m-ms-head" ref={head}>
+          <b aria-hidden="true">{card.title}</b>
+          {more && more.count > 0 && <button type="button" className="m-ms-more" data-testid="moment-more" data-wrapped={wrapped || undefined} onClick={() => { feel.select(); more.open(); }} aria-label={`See ${more.count} more in the turn report`}>{more.count} more</button>}
+        </span>
+        <small className={card.loss ? 'm-neg' : undefined} aria-hidden="true"><Amounts text={line} /></small>
+      </span>
+    </span>
+    <button type="button" className="m-x m-note-x" aria-label="Dismiss" onClick={() => { feel.select(); dismiss(); }}><Icon name="ui-cross" size={14} /></button>
+    {view && card.partner && <span className="sr-only">From your ally</span>}
+  </div>;
+  // One column of lines over the map (shell/Notices.tsx, placed by MobileShell's --m-note-bottom): the strip joins it.
+  const notes = document.querySelector<HTMLElement>('.m-shell [data-testid="phone-notices"]');
+  return notes ? createPortal(strip, notes) : strip;
+}
+
+/** A painted tile for an unlock row: the resource's painting, else the item's. */
+const tileArt = (t: UnlockTile, size: 64 | 128) => t.icon.startsWith('resource-') ? resourceArtUrl(t.icon.slice('resource-'.length), size === 64 ? 64 : 128) : unlockEntryArt(t.item, t.name, t.tech, t.faction, size);
+
+/**
+ * A technology you finished (legatum-ui: Civ 6's "you unlocked something"): the era's painting with the first unlock
+ * standing on it, the technology's name, what it unlocks as up to three rows (a painting, the name, its price or what
+ * it does) and a count of the rest, what research carries on with, then `Later` and the one primary: show the first
+ * unlock in the city that can build it, or choose research when none is set, or Continue.
+ */
+function UnlockPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void; reduced: boolean }) {
+  const view = useGame((s) => s.views?.[s.seat] ?? null);
+  const card = moment.unlock!;
+  const items = card.tiles.filter((t) => t.item && t.kind !== 'Effect');
+  const lead = items[0];
+  const figure = lead ? tileArt(lead, 128) : null;
+  const rows = card.tiles.slice(0, 3);
+  const rest = card.tiles.length - rows.length;
+  const label = card.primary === 'show' && card.show ? `Show ${card.show.itemName}` : card.primary === 'research' ? 'Choose research' : 'Continue';
+  const go = () => { feel.select(); dismiss(); activateUnlock(card); };
+  return <Plate testId="unlock-plate" label={`${moment.title}: technology discovered`} reduced={reduced} className="unlock" art={eraPic(myEra(view))}
+    figure={figure ? { src: figure, kind: lead!.kind === 'Unit' ? 'unit' : 'building' } : null}
+    kicker={card.kicker} title={moment.title}
+    actions={<>
+      {card.primary !== 'continue' && <PlateLink testId="unlock-later" onClick={() => { feel.select(); dismiss(); }}>Later</PlateLink>}
+      {card.chooseNext && card.primary === 'show' && <PlateLink testId="unlock-research" onClick={() => { feel.select(); dismiss(); chooseResearch(); }}>Research</PlateLink>}
+      <PlateButton testId="unlock-go" onClick={go}>{label}</PlateButton>
+    </>}>
+    <ul className="m-plate-unlocks" aria-label="Unlocks" data-testid="unlock-rows">
+      {rows.map((t, i) => {
+        const art = tileArt(t, 64);
+        const sub = t.kind === 'Effect' ? null : t.locked ?? (t.cost !== null ? `${costInFactionYield(t.faction, t.cost)} ${costYield(t.faction)}${t.turns !== null && t.inCity ? ` · ${t.turns} ${t.turns === 1 ? 'turn' : 'turns'} in ${t.inCity}` : ''}` : t.sentence);
+        return <li key={`${t.key ?? t.name}-${i}`}>
+          {art ? <img src={art} alt="" width={32} height={32} draggable={false} /> : <span className="m-pu-icon"><Icon name={t.icon} size={18} /></span>}
+          <span><b><Amounts text={t.name} /></b>{sub && <small><Amounts text={sub} /></small>}</span>
+        </li>;
+      })}
+    </ul>
+    {rest > 0 && <p className="m-plate-lines one">And {rest} more in Research.</p>}
+    {card.next ? <p className="m-plate-lines one" data-testid="unlock-next">Research continues: <b>{card.next.name}</b>{card.next.turns !== null && ` · ${card.next.turns} ${card.next.turns === 1 ? 'turn' : 'turns'}`}</p>
+      : card.chooseNext && <p className="m-plate-lines one warn" data-testid="unlock-choose-next">No research is set.</p>}
+  </Plate>;
+}
+
+/**
+ * A victory point your team scored (the desktop VP takeover): what scored, `+1`, where the team now stands as the
+ * target's boxes with the new points filled and ringed (so the filled boxes always count the VP), how it was earned and whether it can be lost, and the next point within
+ * reach. Held: only Continue closes it.
+ */
+function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void; reduced: boolean }) {
+  const view = useGame((s) => s.views?.[s.seat] ?? null);
+  const card = moment.vp!;
+  const boxes = Array.from({ length: Math.max(card.target, card.total) }, (_, i) => (i < card.total - card.amount ? 'kept' : i < card.total ? 'won' : 'open'));
+  return <Plate testId="vp-plate" label={`VP scored: +${card.amount}. ${card.how} ${card.total} of ${card.target}.`} reduced={reduced} className="scored" art={eraPic(myEra(view))}
+    kicker={`VP scored${card.teammate ? ` · ${card.teammate}` : ''}`} title={card.name}
+    actions={<PlateButton testId="vp-continue" onClick={() => { feel.select(); dismiss(); }}>Continue</PlateButton>}>
+    <p className="m-vp-count" data-testid="vp-count"><b className="m-pos">+{card.amount} VP</b><span>{card.total} of {card.target} to win</span></p>
+    <div className="m-vp-boxes" role="img" aria-label={`${card.total} of ${card.target} VP`}>
+      {boxes.map((b, i) => <span key={i} className={`m-vp-box ${b}`} style={{ ['--i' as string]: i }} />)}
+    </div>
+    <ul className="m-plate-rows">
+      <li data-testid="vp-how">{card.how}</li>
+      {card.keep && <li>{card.keep}</li>}
+    </ul>
+    {card.hold && <p className="m-plate-lines one warn" role="alert">{card.hold}</p>}
+    {card.next && <div className="m-age-card" data-testid="vp-next">
+      <Icon name="vp" size={24} />
+      <p><b>Next: {card.next.title}</b><small>{[card.next.eyebrow, card.next.status || card.next.rule].filter(Boolean).join(' · ')}</small></p>
+      <b className="m-age-vp">{card.next.worth}</b>
+    </div>}
+  </Plate>;
+}
+
+/**
+ * The first barbarian raid on one of your cities: its film, once per game, letterboxed through the shared player, after
+ * the loot has played on the map; then the city's own strip says what was lost. None under reduced motion or with Map
+ * animations off (the lane leaves the film out then).
+ */
+function RaidPlate({ card, dismiss }: { card: Moment; dismiss(): void }) {
+  const anim = useGame((s) => s.anim);
+  const src = filmUrl(RAID_FILM);
+  const [ready, setReady] = useState(() => raidFilmWaitMs(anim, performance.now()) <= 0);
+  useEffect(() => {
+    const wait = raidFilmWaitMs(anim, performance.now());
+    if (wait === Infinity) { setReady(false); return; }
+    if (wait <= 0) { setReady(true); return; }
+    setReady(false);
+    const timer = setTimeout(() => setReady(true), wait);
+    return () => clearTimeout(timer);
+  }, [anim]);
+  if (!src || !ready) return null;
+  return <div className="moment-film" data-game-overlay="film" role="dialog" aria-modal="true" aria-label={card.title}>
+    <Cinematic src={src} title={card.title} kicker={card.kicker} testId="raid-film" started={() => markRaidFilmSeen(currentCampaign(), card.owner)} done={dismiss} />
+  </div>;
 }
 
 /**

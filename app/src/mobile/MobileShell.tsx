@@ -2,10 +2,15 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { useActivePlayClock, useStoryHolds } from './legacy';
-import { PeaceTalksLayer, RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
+import { useActivePlayClock, useCelebration, useStoryHolds } from './legacy';
+import { NamePlate } from './moments/NamePlate';
+import { PayLayer } from './moments/PayPlate';
+import { RivalNotice } from './moments/RivalNotice';
 import { AccountPage } from './pages/AccountPage';
 import { EarlierTurnPage } from './pages/EarlierTurnPage';
+import { AlarmLayer } from './pages/race/AlarmPlate';
+import { PeaceTalksLayer, RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
+import { FreeTechLayer } from './pages/research/FreeTechPage';
 import { EmpireListPage } from './pages/EmpireListPage';
 import { ResearchPage } from './pages/research/ResearchPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -47,6 +52,7 @@ export default function MobileShell() {
   // A page over the map (the race, Research) ends any aim, an aircraft's as a land unit's (the map drops that on the tap).
   useEffect(() => { if ((racing || research) && useGame.getState().air.what) useGame.getState().set({ air: { plane: null, what: null, hover: null } }); }, [racing, research]);
   useActivePlayClock();
+  const { reduced } = useCelebration();
   // `players`: the away plaque opens This turn scrolled to the away seat's row.
   const [turnFocus, setTurnFocus] = useState<'players' | null>(null);
   const openTurn = useCallback((focus: 'players' | null = null) => {
@@ -106,7 +112,7 @@ export default function MobileShell() {
       // Lens, the tile card, the advisor's line): never under a surface,
       // and never climbs over the top row or the city alarm under it: when a tall sheet leaves no room, it sits just
       // under them, over the sheet's top edge.
-      const under = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-sheet, .m-city-page, .m-vr-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top), .map-lenses[data-open="true"], .advisor-card:not(.welcome, .in-dialog, .in-placement)')]
+      const under = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-sheet, .m-city-page, .m-vr-dock, .m-plate-acts, .m-rp-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top), .map-lenses[data-open="true"], .advisor-card:not(.welcome, .in-dialog, .in-placement)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
       const roof = Math.max(52, ...[...game.querySelectorAll<HTMLElement>('.m-top, .m-alarm')].map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.bottom));
       const ceiling = roof + 6 + (game.querySelector('.m-notes')?.getBoundingClientRect().height ?? 0);
@@ -155,6 +161,10 @@ export default function MobileShell() {
       {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
       {/* Research is a page over everything (pages/research/ResearchPage.tsx); the desktop research screen is not mounted. */}
       {research && <ResearchPage />}
+      {/* Free technologies to choose, in the Research page's language (pages/research/FreeTechPage.tsx). */}
+      <FreeTechLayer view={view} />
+      {/* Paying an Age card, from the New Age plate, the Race page or the ledger (moments/PayPlate.tsx). */}
+      <PayLayer view={view} reduced={reduced} />
       {menuDialog === 'settings' && <SettingsPage modal onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
       {menuDialog === 'account' && <AccountPage onClose={() => setMenuDialog(null)} />}
       {menuDialog === 'earlier' && <EarlierTurnPage current={view.turn} onClose={() => setMenuDialog(null)} />}
@@ -162,10 +172,14 @@ export default function MobileShell() {
       {!readOnly && <GoalPlate />}
       <TurnFailurePlate />
       <PeaceTalksLayer view={view} storyHolds={waiting} />
+      {/* The turn's alarms before its story (pages/race/AlarmPlate.tsx); a new game's name. A rival's point or era is a
+          line in the notices column (Notices' children). */}
+      <AlarmLayer />
+      <NamePlate view={view} />
       {/* A campaign offer or dispatch, over the map only (never over a page, a sheet or the turn's story). */}
       {!readOnly && !waiting && !research && !menuDialog && (bottom === 'command' || bottom === 'tray' || bottom === 'air' || bottom === 'city') && <CampaignPlates view={view} />}
       <MapTools view={view} />
-      <Notices />
+      <Notices><RivalNotice view={view} /></Notices>
     </div>
   );
 }

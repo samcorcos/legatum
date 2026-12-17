@@ -10,23 +10,12 @@ import { rivalWin } from '../rivalWin';
 import { Icon, ToneIcon } from '../ui/bits';
 import { Ribbon, StarDivider } from '../ui/premium';
 import { RingMedallion } from '../ui/ringMedallion';
-import { HOLD_TURNS, turnsWord } from '../victoryHold';
-import { NEAR_RULE } from '../format';
-import { holdSubline, type Alarm } from './alarms';
+import { turnsWord } from '../victoryHold';
+import { holdFacts, holdSubline, nearFacts, type Alarm, type AlarmTone } from './alarms';
 
-type Tone = 'good' | 'bad' | 'neutral';
-
-/** What the viewer is told, in the order it matters. Exported for tests. */
-export function holdFacts(a: Alarm): { tone: Tone; text: string; strong?: boolean }[] {
-  const h = a.hold!;
-  const who = h.stance === 'self' ? 'You' : 'They';
-  const facts: { tone: Tone; text: string; strong?: boolean }[] = [];
-  if (h.held === 0) facts.push({ tone: 'neutral', strong: true, text: `This hold has ended: ${h.stance === 'self' ? 'your' : 'their'} VP fell below ${h.target}.` });
-  else facts.push({ tone: h.stance === 'rival' ? 'bad' : 'good', strong: true, text: `${who} win the game when the count reaches ${turnsWord(h.needed)}.` });
-  facts.push({ tone: 'neutral', text: `Each turn end at or above ${h.target} VP adds one turn to the count. The turn the target was reached is the first.` });
-  facts.push({ tone: 'neutral', text: `Below ${h.target} VP at any turn end, the count goes back to zero.` });
-  return facts;
-}
+type Tone = AlarmTone;
+/** Moved to `alarms.ts` (shared with the phone's alarm plate, `mobile/pages/race/AlarmPlate.tsx`). */
+export { holdFacts, nearFacts };
 
 export function AlarmToneMark({ tone }: { tone: Tone }) {
   return <span className="alarm-mark" aria-label={tone === 'bad' ? 'Bad for you' : tone === 'good' ? 'Good for you' : undefined} role={tone === 'neutral' ? undefined : 'img'}>
@@ -76,25 +65,6 @@ export function HoldDetail({ alarm: a, view, named }: { alarm: Alarm; view: Play
     {h.stance === 'rival' && <RivalAlarmActions alarm={a} view={view} />}
     <StarDivider className="hold-sd" />
   </section>;
-}
-
-/** What the near-victory card says: what scored this turn, where the team stands, and what stops it, from rules that exist. */
-export function nearFacts(a: Alarm, view: PlayerView): { tone: Tone; text: string; strong?: boolean }[] {
-  const n = a.near!;
-  const members = new Set(empireMembers(view, a.team).map((p) => p.id));
-  const facts: { tone: Tone; text: string; strong?: boolean }[] = [];
-  const own = n.stance === 'self';
-  facts.push({ tone: n.stance === 'rival' ? 'bad' : 'good', strong: true, text: own ? `Reach ${n.target} VP and hold it for ${turnsWord(HOLD_TURNS)} to win.` : `At ${n.target} VP they must hold it for ${turnsWord(HOLD_TURNS)} to win.` });
-  if (n.scored.length) for (const l of n.scored.slice(0, 3)) facts.push({ tone: 'neutral', text: l.text });
-  else {
-    const kinds = new Map<string, number>();
-    for (const p of view.players.filter((p) => members.has(p.id))) for (const [src, vp] of p.vp_sources) kinds.set(src.kind, (kinds.get(src.kind) ?? 0) + vp);
-    const names: Record<string, string> = { GreatWork: 'world wonders', FactionGoal: 'faction goals', EraObjective: 'Age cards', CapitalTaken: 'held rival capitals' };
-    const text = [...kinds].filter(([, vp]) => vp > 0).map(([k, vp]) => `${vp} from ${names[k] ?? k}`).join(', ');
-    if (text) facts.push({ tone: 'neutral', text: `Their VP: ${text}.` });
-  }
-  facts.push({ tone: 'neutral', text: NEAR_RULE });
-  return facts;
 }
 
 /** The plain facts and actions against a rival close to winning; its Declare war is the card's primary, up in the actions row. */

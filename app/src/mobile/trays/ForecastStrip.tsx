@@ -38,7 +38,8 @@ function Side({ side, mine, war }: { side: StripSide; mine: boolean; war?: boole
         {bar(side.hp, side.lost ? 0 : side.after, side.max)}
         {/* Sparta's kill heal reads as on the desktop card: "63 → 100" after the fight's loss (#2113 review). */}
         <span className="m-num">{side.hp} → {side.lost ? <b>lost</b> : side.healTo ? <>{side.after !== side.hp && <>{side.after} → </>}<b>{side.healTo}</b></> : <b>{side.after}</b>}</span>
-        {!side.lost && side.after < side.hp && <span className="m-neg">−{side.hp - side.after}</span>}
+        {/* No loss figure after a heal: the chain already shows it, and "−35" ran off the tray at 320 (#2174). */}
+        {!side.lost && !side.healTo && side.after < side.hp && <span className="m-neg">−{side.hp - side.after}</span>}
       </div>
     </div>
   );

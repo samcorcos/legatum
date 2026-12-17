@@ -106,3 +106,16 @@
 
 /* The advisor's line rides just above the dock while the page is open, over it. */
 :root:root:root .game.mobile-game:has(.m-rp) .advisor-card:not(.welcome, .in-dialog, .in-placement) { bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); z-index: 30; }
+
+/* The free-technology choice (FreeTechPage.tsx): a banner under the nav, the cards that can be taken ringed in gilt with a
+   check where the + was, a chosen one numbered. */
+.m-ft-banner { flex: none; display: flex; align-items: center; gap: 10px; margin: 0 16px 4px; padding: 8px 12px; border-left: 3px solid var(--y-gold); background: var(--tip-bg); }
+.m-ft-banner img, .m-ft-seal { flex: none; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--rule-2); }
+.m-ft-seal { display: grid; place-items: center; background: var(--panel-3); }
+.m-ft-banner p { margin: 0; min-width: 0; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
+.m-tc.m-ft-card.takeable:not(.open) { border-color: var(--y-gold); box-shadow: 0 0 0 1px var(--y-gold), 0 1px 2px color-mix(in srgb, var(--ink) 18%, transparent); }
+.m-tc.m-ft-card.chosen { border-color: var(--y-gold); border-left: 4px solid var(--y-gold); }
+.m-ft-card .m-tc-mark { border-color: var(--y-gold); color: var(--y-gold); }
+.m-tc-qn.m-ft-n { background: var(--y-gold); }
+.m-ft-card .m-tc-acts .m-btn:disabled { opacity: .55; }
+@container (max-width: 340px) { .m-ft-banner { margin-inline: 12px; } }

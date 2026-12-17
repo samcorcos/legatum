@@ -1,0 +1,61 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { setResearchQueue } from '../../../orders';
+import { useGame } from '../../../store';
+import { FixtureClient } from '../../../test/fixtureEngine';
+import type { PlayerView, TechId } from '../../../types';
+import { queueThrough } from '../../../ui/eraResearch';
+import { ResearchPage } from './ResearchPage';
+
+let view: PlayerView;
+let queue: TechId[];
+beforeEach(async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo'));
+  view = client.view(0);
+  queue = queueThrough(view.research, [], view.research.catalog.find((o) => o.era === 1)!.tech);
+  useGame.setState(useGame.getInitialState(), true);
+  useGame.setState({ client, views: [view], seat: 0, humans: [view.me], orders: [setResearchQueue([], queue, view.research)], errors: [[]], ready: [false] });
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+/** The page's texts for a game that ends at `limit`: the Researching now line, the last queued card's line, and the
+ *  facts of the first queued, last queued and one unqueued card, each opened in turn. */
+function texts(limit: number) {
+  act(() => { useGame.setState({ views: [{ ...view, turn_limit: limit }] }); });
+  render(<ResearchPage />);
+  const card = (tech: string) => document.querySelector(`.m-tc[data-tech="${tech}"]`)!;
+  const facts = (tech: string) => {
+    fireEvent.click(card(tech).querySelector('.m-tc-hd')!);
+    return card(tech).querySelector('.m-tc-body .m-tc-facts:last-of-type')!.textContent!;
+  };
+  const free = view.research.catalog.find((o) => o.researchable && !queue.includes(o.tech))!.tech;
+  return {
+    now: document.querySelector('.m-rp-now-card small:last-child')!.textContent!,
+    label: card(queue.at(-1)!).querySelector('.m-tc-hd')!.getAttribute('aria-label')!,
+    first: facts(queue[0]), last: facts(queue.at(-1)!), free: facts(free),
+  };
+}
+
+it('every date on the phone Research page says "done turn N" (#2133)', () => {
+  const t = texts(1_000_000);
+  expect(t.now).toMatch(/^\d+ turns? · done turn \d+$/);
+  expect(t.label).toMatch(/, done turn \d+\.$/);
+  expect(t.first).toMatch(/· \d+ turns? · done turn \d+$/);
+  expect(t.last).toMatch(/· done turn \d+$/);
+  expect(t.free).toMatch(/· \d+ turns? · done turn \d+ if started now$/);
+});
+
+it('a date after the last turn says only "after the game ends", with no length and no turn beside it (#2133)', () => {
+  const t = texts(view.turn);
+  expect(t.now).toBe('After the game ends');
+  expect(t.label).toMatch(/, after the game ends\.$/);
+  for (const line of [t.first, t.last, t.free]) {
+    expect(line).toMatch(/· after the game ends$/);
+    expect(line).not.toMatch(/turns?\b/);
+  }
+});

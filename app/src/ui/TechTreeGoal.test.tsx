@@ -55,6 +55,8 @@ it('a queued technology that lands after the last turn says the game ends first,
   expect(short.card).toBe('After the game ends');
   expect(short.head).toContain('after the game ends');
   expect(short.head).not.toMatch(/done.turn/);
+  // No length beside a date the game never reaches.
+  expect(short.head).toMatch(/^\d+ Science · after.the.game.ends$/);
   expect(short.plan).toEqual(queue.map(() => 'After the game ends'));
 });
 

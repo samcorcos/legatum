@@ -1430,11 +1430,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // Name the healer (#2160): "Your Pikeman" when one unit healed, "Your Spartan units" when several shared it.
       const kinds = e.healer_kinds ?? [];
       const owner = possessive(ctx, e.player);
-      // "Sparta's Hoplite", not "Sparta's Spartan Hoplite": the owner already says Spartan.
-      const kindName = (k: UnitKind) => {
-        const n = itemName({ kind: 'Unit', unit: k }, ctx.playerFaction?.(e.player));
-        return owner === "Sparta's" ? n.replace(/^Spartan /, '') : n;
-      };
+      // The full unit name, as on the combat line above it (#2174): "Sparta's Spartan Hoplite".
+      const kindName = (k: UnitKind) => itemName({ kind: 'Unit', unit: k }, ctx.playerFaction?.(e.player));
       const healer = kinds.length === 1
         ? `${owner} ${kindName(kinds[0])}`
         : kinds.length > 1 ? (e.player === ctx.me ? 'Your Spartan units' : `${owner} units`) : 'Spartan units';

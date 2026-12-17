@@ -82,6 +82,8 @@
 .m-vp-box.held { background: var(--y-gold); border-color: var(--y-gold); color: var(--panel); box-shadow: inset 0 0 0 2px var(--panel); }
 .m-vp-box.new { border-color: var(--y-gold); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--y-gold); color: var(--y-gold); }
 .m-vp-box.open { border-style: dashed; border-color: var(--rule-2); }
+/* A VP plate's new point: filled like the rest and ringed, so the filled boxes count the VP with or without motion. */
+.m-vp-box.won { background: var(--y-gold); border-color: var(--y-gold); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--y-gold); }
 /* Motion starts when the plate shows (data-ready), never while it waits for its pictures. A tap or reduced motion
    (`.still`) skips it all. Every plate inks its kicker and title in; the score check stamps its boxes; a name inks
    in and its battle record stamps mark by mark, as the desktop ceremony does. */
@@ -89,7 +91,7 @@
   .m-plate[data-ready]:not(.still, .m-report) :is(.m-plate-kick, h1) { animation: m-ink 300ms ease-out backwards; }
   .m-plate[data-ready]:not(.still, .m-report) h1 { animation-delay: 80ms; }
   .m-plate[data-ready]:not(.still) .m-vp-box:is(.kept, .held) { animation: m-stamp 240ms cubic-bezier(.2, .9, .3, 1.25) backwards; animation-delay: calc(500ms + var(--i) * 80ms); }
-  .m-plate[data-ready]:not(.still) .m-vp-box.new { animation: m-stamp 520ms ease-out backwards; animation-delay: 1400ms; }
+  .m-plate[data-ready]:not(.still) .m-vp-box:is(.new, .won) { animation: m-stamp 520ms ease-out backwards; animation-delay: 1400ms; }
   .m-plate.named[data-ready]:not(.still) h1 { animation: m-ink-name 500ms ease-out backwards; }
   .m-plate.named[data-ready]:not(.still) .m-plate-tally .tally-mark { animation: m-stamp 320ms cubic-bezier(.2, .9, .3, 1.2) backwards; animation-delay: calc(600ms + var(--i) * 60ms); }
   @keyframes m-stamp { from { transform: scale(1.7); opacity: 0; } }
@@ -102,6 +104,25 @@
 .m-age-card small { display: block; font-size: 12.5px; color: var(--ink-2); }
 .m-age-vp { color: var(--good); font-size: 15px; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
 .m-plate-coach { display: grid; gap: 2px; margin: 0 0 4px; padding: 6px 10px; border-left: 3px solid var(--y-gold); background: var(--tip-bg); font-size: 13px; line-height: 1.3; }
+
+/* A filled button that cannot act yet stays the plate's one primary, faded; a hostile one (Declare War) is red. */
+:root .m-plate .m-plate-go:disabled { opacity: .45; cursor: default; }
+:root .m-plate .m-plate-go.hostile { background: var(--bad); border-color: var(--bad); color: var(--spend-ink); }
+
+/* The Pay plate: what you pay and what you get, each a heading row and its figures, label left and value right. */
+.m-pay { display: grid; gap: 6px; margin: 0 0 6px; }
+.m-pay-side { border-top: 1px solid var(--rule); padding-top: 6px; }
+.m-pay-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 2px; font-size: 13px; color: var(--ink-2); }
+.m-pay-head b { display: inline-flex; align-items: center; gap: 4px; font: 600 19px/1.1 var(--display); color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+.m-pay-head b.m-pos { color: var(--good); }
+.m-pay-rows { margin: 0; display: grid; gap: 1px; }
+.m-pay-rows > div { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; line-height: 1.35; }
+.m-pay-rows dt { color: var(--ink-2); }
+.m-pay-rows dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
+.m-pay-pick { margin: 0 0 6px; padding: 0; border: 0; display: grid; }
+.m-pay-pick legend { padding: 0; margin-bottom: 2px; font-size: 13px; font-weight: 600; }
+/* Each veteran is the kit's switch row, a little tighter in the plate. */
+:root:root .m-pay-pick .m-row { min-height: 44px; padding: 4px 0; border-top: 1px solid var(--rule); }
 
 /* The end plate: the podium and a wide button over the quiet ways out. */
 .m-plate.end .m-plate-body { text-align: center; }
@@ -138,49 +159,120 @@
 
 /* The game report: a page, one part at a time. */
 .m-report { display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top, 0px) + 4px) 14px 0; }
-.m-rp-nav { display: flex; align-items: center; gap: 8px; min-height: 52px; }
-.m-rp-nav h1 { flex: 1; margin: 0; font: 600 24px/1 var(--display); }
-:root .m-report .m-rp-back { width: 44px; height: 44px; min-height: 44px; margin-left: -10px; display: grid; place-items: center; border: 0; background: none; color: var(--ink); cursor: pointer; }
-.m-rp-back .icon { transform: rotate(90deg); }
+.m-gr-nav { display: flex; align-items: center; gap: 8px; min-height: 52px; }
+.m-gr-nav h1 { flex: 1; margin: 0; font: 600 24px/1 var(--display); }
+:root .m-report .m-gr-back { width: 44px; height: 44px; min-height: 44px; margin-left: -10px; display: grid; place-items: center; border: 0; background: none; color: var(--ink); cursor: pointer; }
+.m-gr-back .icon { transform: rotate(90deg); }
 .m-report .m-seg { margin: 0 0 8px; }
-.m-rp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -14px; padding: 0 14px 8px; }
-.m-rp-head { margin: 14px 0 4px; font: 600 19px/1.1 var(--display); }
-.m-rp-rows { list-style: none; margin: 0; padding: 0; }
-.m-rp-rows > li { display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid var(--rule); }
-.m-rp-rows > li:first-child { border-top: 0; }
-.m-rp-rows.compact > li { min-height: 44px; }
-.m-rp-rows > li > p, .m-rp-rows button > p { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.25; }
-.m-rp-rows small { display: block; font-size: 12px; color: var(--ink-2); }
-.m-rp-rows > li.mine b { color: var(--accent); }
-.m-rp-rows > li.fallen .m-rp-portrait { filter: grayscale(1); }
-.m-rp-rows.story > li { align-items: flex-start; padding: 8px 0; min-height: 0; }
-.m-rp-rows.story > li > p { font-size: 13.5px; }
-.m-rp-rows.story > li.against { color: var(--bad); }
-.m-rp-portrait { flex: none; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--rule-2); background: var(--panel-3); }
-.m-rp-vp { display: inline-flex; align-items: center; gap: 4px; font-size: 18px; font-variant-numeric: lining-nums tabular-nums; }
-.m-rp-tally { display: inline-flex; gap: 10px; font: 600 13px var(--sans); font-variant-numeric: lining-nums tabular-nums; }
-.m-rp-tally > span { display: inline-flex; align-items: center; gap: 3px; }
-.m-rp-tally .m-neg { margin-left: 2px; }
-.m-rp-rows button { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.m-rp-rows button i { width: 14px; height: 4px; border-radius: 2px; flex: none; }
-.m-rp-rows button[aria-pressed='true'] { box-shadow: inset 3px 0 0 var(--ink); padding-left: 8px; }
-.m-rp-key { display: flex; align-items: center; gap: 4px; margin: 0 0 2px; font-size: 12px; color: var(--ink-2); }
-.m-rp-dot { flex: none; width: 20px; height: 20px; display: grid; place-items: center; }
-.m-rp-dot:empty::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--rule-2); }
-.m-rp-val { font-size: 15px; font-variant-numeric: lining-nums tabular-nums; }
+.m-gr-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -14px; padding: 0 14px 8px; }
+.m-gr-head { margin: 14px 0 4px; font: 600 19px/1.1 var(--display); }
+.m-gr-rows { list-style: none; margin: 0; padding: 0; }
+.m-gr-rows > li { display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid var(--rule); }
+.m-gr-rows > li:first-child { border-top: 0; }
+.m-gr-rows.compact > li { min-height: 44px; }
+.m-gr-rows > li > p, .m-gr-rows button > p { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 1.25; }
+.m-gr-rows small { display: block; font-size: 12px; color: var(--ink-2); }
+.m-gr-rows > li.mine b { color: var(--accent); }
+.m-gr-rows > li.fallen .m-gr-portrait { filter: grayscale(1); }
+.m-gr-rows.story > li { align-items: flex-start; padding: 8px 0; min-height: 0; }
+.m-gr-rows.story > li > p { font-size: 13.5px; }
+.m-gr-rows.story > li.against { color: var(--bad); }
+.m-gr-portrait { flex: none; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--rule-2); background: var(--panel-3); }
+.m-gr-vp { display: inline-flex; align-items: center; gap: 4px; font-size: 18px; font-variant-numeric: lining-nums tabular-nums; }
+.m-gr-tally { display: inline-flex; gap: 10px; font: 600 13px var(--sans); font-variant-numeric: lining-nums tabular-nums; }
+.m-gr-tally > span { display: inline-flex; align-items: center; gap: 3px; }
+.m-gr-tally .m-neg { margin-left: 2px; }
+.m-gr-rows button { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.m-gr-rows button i { width: 14px; height: 4px; border-radius: 2px; flex: none; }
+.m-gr-rows button[aria-pressed='true'] { box-shadow: inset 3px 0 0 var(--ink); padding-left: 8px; }
+.m-gr-key { display: flex; align-items: center; gap: 4px; margin: 0 0 2px; font-size: 12px; color: var(--ink-2); }
+.m-gr-dot { flex: none; width: 20px; height: 20px; display: grid; place-items: center; }
+.m-gr-dot:empty::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--rule-2); }
+.m-gr-val { font-size: 15px; font-variant-numeric: lining-nums tabular-nums; }
 /* The segmented control's look (`.m-seg`), one icon per segment at the 44 px floor. */
 /* Seven segments of 44 px fit at 320 px: the row reaches 10 px into the page's side margins, with no inner gaps. */
-.m-rp-metrics { display: flex; margin: 2px -10px 0; border: 1px solid var(--rule-2); border-radius: 23px; }
-:root .m-report .m-rp-metrics button { flex: 1 1 0; min-width: 0; min-height: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--ink-2);
+.m-gr-metrics { display: flex; margin: 2px -10px 0; border: 1px solid var(--rule-2); border-radius: 23px; }
+:root .m-report .m-gr-metrics button { flex: 1 1 0; min-width: 0; min-height: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--ink-2);
   display: grid; place-items: center; cursor: pointer; }
-:root .m-report .m-rp-metrics button.on { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--tip-bg); }
-.m-rp-chart { margin: 0 0 6px; }
-.m-rp-chart svg { display: block; width: 100%; height: 200px; }
-.m-rp-chart path { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.m-rp-chart path.mine { stroke-width: 3; }
-.m-rp-chart path.dim { opacity: .25; }
-.m-rp-chart line.axis { stroke: var(--rule-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.m-rp-chart line.target { stroke: var(--y-gold); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
-.m-rp-chart figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-2); }
-.m-rp-chart figcaption span:nth-child(2) { text-align: center; }
-.m-rp-dock { display: flex; align-items: center; gap: 12px; padding: 10px 0 calc(env(safe-area-inset-bottom, 0px) + 12px); border-top: 1px solid var(--rule); }
+:root .m-report .m-gr-metrics button.on { color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--tip-bg); }
+.m-gr-chart { margin: 0 0 6px; }
+.m-gr-chart svg { display: block; width: 100%; height: 200px; }
+.m-gr-chart path { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.m-gr-chart path.mine { stroke-width: 3; }
+.m-gr-chart path.dim { opacity: .25; }
+.m-gr-chart line.axis { stroke: var(--rule-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.m-gr-chart line.target { stroke: var(--y-gold); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.m-gr-chart figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-2); }
+.m-gr-chart figcaption span:nth-child(2) { text-align: center; }
+.m-gr-dock { display: flex; align-items: center; gap: 12px; padding: 10px 0 calc(env(safe-area-inset-bottom, 0px) + 12px); border-top: 1px solid var(--rule); }
+
+/* A rival's point or era (RivalNotice.tsx): one line in the shell's notices column (shell/Notices.tsx, placed by
+   MobileShell's --m-note-bottom), the 2150 notice pattern: portrait or numeral, the line (two at most, never cut), ×. */
+.m-note.m-rival-note { padding-left: 4px; }
+:root:root .m-rival-go { flex: 1 1 0; min-width: 0; min-height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 2px 0 0; border: 0; background: none;
+  color: var(--ink); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.m-rival-go img, .m-rival-era { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--rule-2); }
+.m-rival-era { display: grid; place-items: center; border-color: var(--accent); color: var(--accent); font: 700 12px/1 var(--display); }
+.m-rival-text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; padding: 3px 0; font-size: 13px; line-height: 1.25; font-weight: 600; }
+.m-rival-more { font-size: 12px; font-weight: 500; color: var(--ink-2); }
+
+/* A new game's name plate (NamePlate.tsx): who you lead, for two seconds, a plaque in the map's upper third. */
+:root:root .m-name-plate { left: 50%; top: 24%; transform: translateX(-50%); max-width: calc(100% - 32px); min-height: 64px; display: flex; align-items: center; gap: 12px;
+  padding: 8px 18px 8px 8px; border-radius: 32px; text-align: left; cursor: pointer; }
+.m-name-plate img { flex: none; width: 48px; height: 48px; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--rule-2); }
+.m-name-plate span { display: flex; flex-direction: column; min-width: 0; }
+.m-name-plate small { font-size: 12px; color: var(--ink-2); }
+.m-name-plate b { font: 600 24px/1.05 var(--display); }
+.m-name-plate i { font: italic 500 14px/1.25 var(--display); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: no-preference) {
+  .m-name-plate { animation: m-name-in 2000ms ease-in-out both; }
+  @keyframes m-name-in { 0% { opacity: 0; } 12%, 85% { opacity: 1; } 100% { opacity: 0; } }
+}
+
+/* A timed moment (PhoneMoment.tsx MomentStrip): a plate in the shell's notices column (the 2150 notice pattern, placed by
+   MobileShell's --m-note-bottom) for the lane's few seconds. The whole strip is the tap target (no arrow); its title
+   wraps to two lines and its line to three rather than cut a word; the count of cards behind it is the notice's action,
+   beside the words when both fit, else under them, with × at the top right. */
+.m-note.m-moment-strip { padding-left: 4px; gap: 2px 4px; text-align: left; }
+.m-moment-strip.loss { border-color: var(--bad); }
+/* The go button lies under the words (painted first, no z-index: DOM order stacks them); the words let taps through to
+   it, except the count's link and ×. */
+:root:root .m-moment-strip .m-ms-go { position: absolute; inset: 0; width: auto; height: auto; min-width: 0; min-height: 0; padding: 0; border: 0;
+  border-radius: inherit; background: none; cursor: pointer; touch-action: manipulation; }
+.m-ms-body { position: relative; flex: 1 1 0; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 3px 2px;
+  color: var(--ink); pointer-events: none; }
+.m-moment-strip > .m-note-x { position: relative; }
+.m-ms-art { flex: none; width: 36px; height: 36px; object-fit: contain; display: grid; place-items: center; }
+.m-ms-art.round { border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--rule-2); }
+.m-ms-art.seal { border-radius: 50%; background: var(--panel-3); color: var(--ink); }
+.m-ms-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.m-ms-text b, .m-ms-text small { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.m-ms-text b { font: 600 16px/1.12 var(--display); }
+.m-ms-text small { font-size: 12px; font-weight: 500; line-height: 1.25; color: var(--ink-2); -webkit-line-clamp: 3; }
+.m-ms-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.m-ms-head b { flex: 0 1 auto; min-width: 0; }
+/* The count of cards behind: a quiet 12 px link on the title row, its 44 px target drawn by ::after. */
+:root:root .m-moment-strip .m-ms-more { position: relative; flex: none; width: auto; height: auto; min-width: 0; min-height: 0; padding: 0; border: 0;
+  background: none; color: var(--ink-2); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.3; text-decoration: underline; text-underline-offset: 2px;
+  white-space: nowrap; cursor: pointer; pointer-events: auto; touch-action: manipulation; }
+.m-moment-strip .m-ms-more::after { content: ''; position: absolute; inset: -15px -6px; }
+/* Wrapped onto its own row under a long title: the target grows downward only, never over the title. */
+.m-moment-strip .m-ms-more[data-wrapped]::after { inset: 0 -6px -14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .m-moment-strip { animation: m-ms-in 160ms ease-out; }
+  @keyframes m-ms-in { from { opacity: 0; transform: translateY(6px); } }
+}
+
+/* A technology's unlocks (UnlockPlate): up to three rows, a painting, the name, its price or what it does. */
+.m-plate-unlocks { list-style: none; margin: 0 0 4px; padding: 0; display: grid; }
+.m-plate-unlocks li { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--rule); }
+.m-plate-unlocks li:first-child { border-top: 0; }
+.m-plate-unlocks img, .m-pu-icon { flex: none; width: 32px; height: 32px; object-fit: contain; display: grid; place-items: center; }
+.m-plate-unlocks span { min-width: 0; display: flex; flex-direction: column; }
+.m-plate-unlocks b { font-size: 14px; line-height: 1.25; }
+.m-plate-unlocks small { font-size: 12.5px; line-height: 1.3; color: var(--ink-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
+
+/* A VP scored (VpPlate): the points and where the team stands. */
+.m-vp-count { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
+.m-vp-count b { font: 600 28px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.m-vp-count span { font-size: 14px; color: var(--ink-2); }

@@ -3,70 +3,18 @@
 // (core `Action::PayAgeCard`), the way the faction goals' one-time actions are queued; it happens when the turn ends.
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../../store';
-import { answerDecision } from '../../notice';
 import { closeTips } from '../Tip';
 import { Kbd } from '../bits';
 import { useCoarsePointer } from '../useCoarsePointer';
 import { counted } from '../../plural';
-import { UNSUPPLIED_PERCENT, ageCards, payAgeCard, paymentWords, priceWords, riskLine, tributeFoodPerTurn, vpWords, type AgeCard } from '../../ageCards';
+import { ageCards, priceWords, riskLine, type AgeCard } from '../../ageCards';
 import type { PlayerView, UnitId } from '../../types';
 import { VpHex } from './AgeCardFace';
-import { useAgePay } from './payDialog';
+import { confirmAgePay, firstVeterans, payBlocker, payRows, payWhen, payWorth, toggleVeteran, useAgePay, vpAfter } from './payDialog';
 import './ageCard.css';
 
-type Row = { label: string; value: string; tone?: 'neg' | 'pos' };
-
-/** What leaves your empire, line by line, with your own numbers. */
-export function payRows(view: PlayerView, card: AgeCard): Row[] {
-  const price = card.price;
-  if (!price) return [];
-  switch (price.price) {
-    case 'Gold': {
-      const income = view.economy.gold_per_turn.total;
-      return [
-        { label: 'Gold now', value: `${card.current}` },
-        { label: 'Gold after', value: `${card.current - price.amount}`, tone: 'neg' },
-        { label: 'Your income', value: `${income >= 0 ? '+' : '−'}${Math.abs(income)} a turn` },
-        ...(income > 0 ? [{ label: 'Turns to earn it back', value: `${Math.ceil(price.amount / income)}` }] : []),
-      ];
-    }
-    case 'Food': {
-      const perTurn = tributeFoodPerTurn(view);
-      return [
-        { label: 'Your surplus Food', value: `+${perTurn} a turn` },
-        ...(perTurn > 0 ? [{ label: 'Cities stop growing', value: `about ${counted(Math.ceil(price.amount / perTurn), 'turn')}`, tone: 'neg' as const }] : []),
-      ];
-    }
-    case 'Science': {
-      const perTurn = view.economy.science_per_turn.total;
-      const now = Math.min(card.current, price.amount);
-      const left = price.amount - now;
-      return [
-        { label: 'Science stored, paid at once', value: `${now}` },
-        { label: 'Still to pay', value: `${left}`, tone: left > 0 ? 'neg' : undefined },
-        { label: 'Your Science', value: `+${perTurn} a turn` },
-        ...(left > 0 && perTurn > 0 ? [{ label: 'Research waits', value: `about ${counted(Math.ceil(left / perTurn), 'turn')}`, tone: 'neg' as const }] : []),
-      ];
-    }
-    case 'Veterans': return [];
-    case 'Supply': return [
-      { label: price.resources.length === 1 ? 'Resource given up' : 'Resources given up', value: price.resources.join(', ') },
-      { label: price.resources.length === 1 ? 'Your units that use it' : 'Your units that use them', value: `${card.unitsHit}` },
-      { label: 'Their strength', value: `−${UNSUPPLIED_PERCENT}%`, tone: 'neg' },
-      // Core lifts the Levy as turn `paid + turns` ends, so supply is back the turn after (`levy_text`'s "until turn N").
-      { label: 'Supply returns', value: `turn ${view.turn + price.turns + 1}` },
-    ];
-    case 'People': return card.cities.map((c) => ({ label: c.name, value: `${c.population} → ${c.population - c.lost} people`, tone: 'neg' as const }));
-    case 'Captures': return [];
-  }
-}
-
-/** Your team's VP now and after the card, against the target. */
-export function vpAfter(view: PlayerView, card: AgeCard): { now: number; after: number; target: number } {
-  const mine = view.standings.find((s) => s.team === view.team);
-  const now = mine?.vp ?? 0;
-  return { now, after: now + card.vp, target: mine?.target ?? 0 };
-}
+/** Moved to `payDialog.ts` (shared with the phone's Pay plate, `mobile/moments/PayPlate.tsx`). */
+export { payRows, vpAfter };
 
 export interface PayPlateProps {
   view: PlayerView;
@@ -86,13 +34,12 @@ export function PayPlate({ view, card, titleId, descriptionId, onConfirm, onClos
   const price = card.price;
   const triumph = price?.price === 'Veterans';
   // A Triumph names the units: exactly the price's count, the most promoted first until you choose otherwise.
-  const [picked, setPicked] = useState<UnitId[]>(() => card.veterans.slice(0, card.need).map((v) => v.id));
-  const toggle = (id: UnitId) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < card.need ? [...p, id] : card.need === 1 ? [id] : p));
+  const [picked, setPicked] = useState<UnitId[]>(() => firstVeterans(card));
+  const toggle = (id: UnitId) => setPicked((p) => toggleVeteran(card, p, id));
   const rows = payRows(view, card);
   const vp = vpAfter(view, card);
-  const pickShort = triumph && picked.length !== card.need;
-  const why = card.status !== 'ready' ? card.blocker ?? 'This card cannot be paid now' : pickShort ? `Choose ${counted(card.need, 'unit')} to retire` : null;
-  const worth = `${price ? priceWords(price) : 'the price'} for ${vpWords(card.vp)}`;
+  const why = payBlocker(card, picked);
+  const worth = payWorth(card);
   return <>
     <h2 id={titleId} className="agp-title">Pay the {card.name}?</h2>
     <p id={descriptionId} className="agp-sub">{card.age} card. You choose when. The VP is kept for good.</p>
@@ -115,7 +62,7 @@ export function PayPlate({ view, card, titleId, descriptionId, onConfirm, onClos
         <dl>
           <div><dt>Your VP</dt><dd className="pos">{vp.now} → {vp.after} of {vp.target}</dd></div>
           <div><dt>Can it be lost?</dt><dd>No</dd></div>
-          <div><dt>When</dt><dd>{price?.price === 'Science' ? 'Once the Science is paid' : 'When the turn ends'}</dd></div>
+          <div><dt>When</dt><dd>{payWhen(card)}</dd></div>
         </dl>
       </div>
     </div>
@@ -154,10 +101,7 @@ export function AgePayDialog() {
     return () => { el.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   }, [up, era]);
   if (!up || !view || !card) return null;
-  const confirm = (units: UnitId[]) => {
-    close();
-    answerDecision(`${paymentWords(card)}: it happens when the turn ends`, (o) => payAgeCard(o, card.era, units), undefined, 'commit');
-  };
+  const confirm = (units: UnitId[]) => confirmAgePay(card, units);
   return <dialog ref={dialog} className="modal age-pay" aria-labelledby={title} aria-describedby={description} data-testid="age-pay" data-era={card.era}
     onCancel={(e) => { e.preventDefault(); close(); }}>
     <button type="button" className="btn quiet agp-close" onClick={close} aria-label="Close" title="Close (Esc)">×</button>

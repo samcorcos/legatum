@@ -43,6 +43,7 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-badge { position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--panel);
   font: 700 11px/18px var(--sans); text-align: center; font-variant-numeric: lining-nums tabular-nums; }
 .m-badge.alert { background: var(--accent); color: var(--spend-ink); top: -4px; bottom: auto; }
+.m-badge.free { right: -8px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--y-gold); color: var(--spend-ink); font: 700 12px/20px var(--sans); }
 /* At 360 px of screen and narrower (the row is 344 px at 360, 359 px at 375) the race pill never squeezes: the
    Reserve's /5k goes first (its hairline, ring and slip stay). */
 @container (max-width: 350px) {
