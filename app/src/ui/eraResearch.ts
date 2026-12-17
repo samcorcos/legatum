@@ -227,6 +227,7 @@ export function queueRemovalHint(r: Pick<ResearchView, 'catalog' | 'known'>, que
 /** When a technology lands: "done turn 12", or that the game ends first. A date after the last turn is never shown.
  * `tight` keeps the three words on one line where the text sits in a narrow column. */
 export function arrivalText(arrival: number, lastTurn: number, opts: { capital?: boolean; tight?: boolean } = {}): string {
-  const text = arrival > lastTurn ? 'after the game ends' : `done turn ${arrival}`.replaceAll(' ', opts.tight ? '\u00a0' : ' ');
-  return opts.capital ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+  if (arrival > lastTurn) return opts.capital ? 'After the game ends' : 'after the game ends';
+  const text = opts.capital ? `Done turn ${arrival}` : `done turn ${arrival}`;
+  return opts.tight ? text.replaceAll(' ', '\u00a0') : text;
 }
