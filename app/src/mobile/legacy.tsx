@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react';
 import { useCelebration } from '../celebrate/MomentLane';
 import { heldMoment } from '../celebrate/moments';
 import { itemName } from '../data';
-import { Minimap } from '../map/Minimap';
 import { currentCampaign, useGame } from '../store';
 import { confirmEndTurn } from '../turnReady';
 import type { AircraftView, CityView, PlayerView, UnitView } from '../types';
@@ -16,14 +15,12 @@ import { ForecastCard } from '../ui/ForecastCard';
 import { Icon } from '../ui/index';
 import { CityPanel } from '../ui/CityPanel';
 import { EndTurnConfirmation } from '../ui/EndTurnConfirmation';
-import { HoardReadout, TombReadout } from '../ui/FactionGoalProgress';
 import { AccountDialog } from '../ui/AccountDialog';
 import { EarlierTurnDialog } from '../ui/EarlierTurnDialog';
 import { GoalActionRow } from '../ui/GoalActions';
 import { CampaignRows } from '../ui/Campaigns';
 import { PhoneSheet } from '../ui/PhoneSheet';
 import { notePhoneNext } from '../ui/PhoneNextBuild';
-import { PingControl } from '../ui/PingControl';
 import { OnlineSeats } from '../ui/SeatBar';
 import { UnitPanel } from '../ui/UnitPanel';
 
@@ -40,22 +37,6 @@ export function LegacyMenuDialog({ which, onClose }: { which: 'account' | 'earli
   const turn = useGame((s) => s.views?.[s.seat]?.turn);
   if (which === 'account') return <AccountDialog onClose={onClose} />;
   return turn === undefined ? null : <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={onClose} />;
-}
-
-/** Faction readouts that used to sit in the top bar (Egypt's tomb, Switzerland's reserve), as small plaques on the supply rail. */
-export function LegacyReadouts({ view }: { view: PlayerView }) {
-  const tomb = !!view.actions?.tomb?.working;
-  const hoard = !!view.faction_goal && view.players.find((p) => p.id === view.me)?.faction === 'Switzerland';
-  if (!tomb && !hoard) return null;
-  return <>
-    {tomb && <TombReadout view={view} short />}
-    {hoard && <span className="stat"><HoardReadout view={view} /></span>}
-  </>;
-}
-
-/** The world map button and the team Ping button, in the map tools column. */
-export function LegacyMapTools() {
-  return <><Minimap /><PingControl /></>;
 }
 
 /** The turn's story, or a card that asks for a choice, is on screen (This turn waits: it would cover their buttons). */

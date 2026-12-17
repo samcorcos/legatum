@@ -60,7 +60,9 @@ function isMinimapBaseBlank(c: HTMLCanvasElement): boolean {
 
 const MAX_BASE_RETRIES = 2;
 
-function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
+/** The minimap's drawing and its tap and drag: the desktop panel, the old phone overview and the phone shell's world
+ * map sheet (mobile/shell/MapTools.tsx) all draw with this one. */
+export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [dpr, setDpr] = useState(() => Math.min(2, globalThis.devicePixelRatio || 1));
   const [baseEpoch, setBaseEpoch] = useState(0);
@@ -222,7 +224,8 @@ function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
   );
 }
 
-function Legend() {
+/** The key to the minimap's marks. */
+export function MinimapLegend() {
   return (
     <ul className="minimap-legend" aria-label="Minimap legend">
       <li><i className="mk city" aria-hidden="true" />City</li>
@@ -314,7 +317,7 @@ export function Minimap({ lenses }: { lenses?: React.ReactNode } = {}) {
             centerOnWorld(x, y, smooth);
             if (done) close();
           }} />
-          <Legend />
+          <MinimapLegend />
         </div>
       </div>}
     </>;

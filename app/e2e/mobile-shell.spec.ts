@@ -7,8 +7,8 @@ import { setMapSeed } from './mapSeed';
 import type { GameWindow } from './tour/helpers';
 
 const SIZES = [{ width: 390, height: 664, idle: 70, unit: 65 }, { width: 320, height: 568, idle: 62, unit: 57 }] as const;
-/** Everything the shell floats over the map: its own pieces (a faction's readout and the tray's miniature, which stands proud of it, included), the advisor's line and the old map tools it still shows. */
-const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .minimap-button, .map-lenses, .m-tools > .ping-row, .map-touch-card';
+/** Everything the shell floats over the map: its own pieces (a faction's readout, the map tools, and the tray's miniature, which stands proud of it, included), the advisor's line and the map's Lens. */
+const CHROME = '.m-fl, .m-mini, [data-testid="advisor"], .map-lenses, .map-touch-card';
 
 /** The share of the screen under no chrome, in percent: the union of the chrome's boxes, counted on a 2 px grid. */
 const clearMap = (page: Page) => page.evaluate((selector) => {
@@ -68,7 +68,7 @@ for (const size of SIZES) test.describe(`phone shell at ${size.width}×${size.he
       v.cities.find((c) => c.owner === v.me)!.detail!.attacked_last_turn = true;
       store.setState({ views });
     });
-    const alarm = page.getByTestId('mobile-alarm'), reserve = page.locator('.m-extras .stat');
+    const alarm = page.getByTestId('mobile-alarm'), reserve = page.locator('.m-extras .m-readout');
     await expect(alarm).toBeVisible();
     await expect(reserve).toBeVisible();
     const a = (await alarm.boundingBox())!, r = (await reserve.boundingBox())!;

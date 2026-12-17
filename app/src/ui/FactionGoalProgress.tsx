@@ -7,12 +7,11 @@ import { Tip } from './Tip';
 import { cappedGoalLabel } from './goalText';
 import { RingMedallion } from './ringMedallion';
 import { VpSeal } from './vpParts';
-import { goalCities, COLONIA_SITE_RULE, tombChip, tombShort } from '../goalCities';
+import { goalCities, COLONIA_SITE_RULE } from '../goalCities';
+import { hoardReadout, tombReadout, TOMB_PAUSE, TOMB_RULE } from '../factionReadouts';
 import { Icon } from './bits';
 import { coloniaFounder } from '../goalDecision';
 import { empireOfPlayer } from '../empires';
-
-const number = (n: number) => n.toLocaleString('en-US');
 
 /** A small This Turn reminder when the faction goal is close or already held. An available goal action already has its own row above, so it gets no second line. */
 export function FactionGoalProgressLine({ view }: { view: PlayerView }) {
@@ -38,22 +37,18 @@ export function FactionGoalProgressLine({ view }: { view: PlayerView }) {
 
 /** The one-line treasury target shown beside the Gold readout for Switzerland. */
 export function HoardReadout({ view, gold }: { view: PlayerView; gold?: number }) {
-  const p = view.faction_goal;
-  const me = view.players.find((x) => x.id === view.me);
-  if (!p || me?.faction !== 'Switzerland') return null;
-  return <small className="gold-hoard-readout" data-testid="gold-hoard-readout">
-    Reserve {number(gold ?? p.value)} / {number(p.target)}
-  </small>;
+  const r = hoardReadout(view, gold);
+  if (!r) return null;
+  return <small className="gold-hoard-readout" data-testid="gold-hoard-readout">{r.label}</small>;
 }
 
 /** Egypt's own tomb work beside the Gold readout while it is on: every city is stopped, so the count stays in sight. */
 /** `short`: phones, where only the icon and "6/15" fit beside Gold. */
 export function TombReadout({ view, short = false }: { view: PlayerView; short?: boolean }) {
-  const t = view.actions?.tomb;
-  if (!t?.working) return null;
-  const st = { working: true, turns: t.turns, target: t.target, left: Math.max(0, t.target - t.turns) };
-  return <Tip className="stat tomb-stat" content={<><p><b>{tombShort(st)}</b></p><p>None of your cities builds or grows while the work is on. Gold and Science still come in.</p><p className="muted">Pause it from the Victory race{short ? '' : ' (G)'}. The count is kept.</p></>}>
-    <span className={`tomb-readout${short ? ' is-short' : ''}`} data-testid="tomb-readout" style={{ ['--tomb-done' as string]: `${Math.round(100 * st.turns / Math.max(1, st.target))}%` }}><Icon name="goal-royal-tomb" size={16} /><span className="tomb-long">Royal Tomb</span><b className="tomb-short">{tombChip(st)}</b></span>
+  const r = tombReadout(view);
+  if (!r) return null;
+  return <Tip className="stat tomb-stat" content={<><p><b>{r.title}</b></p><p>{TOMB_RULE}</p><p className="muted">{short ? TOMB_PAUSE : TOMB_PAUSE.replace('Victory race.', 'Victory race (G).')}</p></>}>
+    <span className={`tomb-readout${short ? ' is-short' : ''}`} data-testid="tomb-readout" style={{ ['--tomb-done' as string]: `${r.percent}%` }}><Icon name="goal-royal-tomb" size={16} /><span className="tomb-long">Royal Tomb</span><b className="tomb-short">{r.chip}</b></span>
   </Tip>;
 }
 
