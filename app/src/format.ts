@@ -470,7 +470,24 @@ export const CITY_STRIKE_RULE = 'Once a turn, before anyone moves, each walled c
 /** The rule behind a city's strength number, with the walls it has (one wording for the city panel and the Cities overview). */
 export function cityStrengthRule(city: Pick<CityView, 'walls'>, faction?: Faction, era = 0): string {
   const at = (design: number) => eraScaled(design, era);
-  return `City strength: ${at(10)} + ${at(2)} × population${city.walls ? (faction === 'Switzerland' ? ` + ${at(15)} Alpine Redoubt` : ` + ${at(10)} Walls`) : ''}, less damage. The city's strength, population bonus and Walls bonus depend on its owner's era. Hits land one at a time. The hit that empties the city's health carries on to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full.`;
+  // The owner's own name for its Walls in every sentence ("+ 10 Castrum", "the Castrum bonus"; #2183).
+  const walls = itemName({ kind: 'Building', building: 'Walls' }, faction);
+  return `City strength: ${at(10)} + ${at(2)} × population${city.walls ? ` + ${at(wallsStrength(faction))} ${walls}` : ''}, less damage. The city's strength, population bonus and ${walls} bonus depend on its owner's era. Hits land one at a time. The hit that empties the city's health carries on to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full.`;
+}
+/** The design-era strength a city's Walls add: Switzerland's Alpine Redoubt 15, every other Walls 10. */
+const wallsStrength = (faction?: Faction): number => (faction === 'Switzerland' ? 15 : 10);
+/**
+ * The phone city page's defence tip, board-game short (#2183): the Walls bar first, where hits land, the strength sum
+ * and healing. The carry-over of damage to the garrison is in the Guide.
+ * "Alpine Redoubt 100 of 100 (level I, 0 of 5 upgrades). Hits land on the Alpine Redoubt first. Strength 37: 10, plus 2
+ * per population, plus 15 from the Alpine Redoubt. Heals 20 a turn when not attacked."
+ */
+export function cityDefenceTip(city: CityView, faction?: Faction, era = 0): string {
+  const at = (design: number) => eraScaled(design, era);
+  const walls = itemName({ kind: 'Building', building: 'Walls' }, faction);
+  const bar = (city.walls_max_hp ?? 0) > 0 ? `${wallsBarLine(city, walls)} ${wallsBarRule(city, walls)} ` : '';
+  const sum = `Strength ${city.strength}: ${at(10)}, plus ${at(2)} per population${city.walls ? `, plus ${at(wallsStrength(faction))} from ${walls === 'Walls' ? 'Walls' : `the ${walls}`}` : ''}${city.hp < city.max_hp ? ', less damage' : ''}.`;
+  return `${bar}${sum} Heals ${CITY_HEAL} a turn when not attacked.`;
 }
 
 export const CITY_HEAL_RULE = `A city regains ${CITY_HEAL} health at the end of each turn, unless it took damage that turn or an enemy military unit is next to it. Empty to full takes ${CITY_HP / CITY_HEAL} turns.`;
@@ -478,10 +495,11 @@ export const CITY_HEAL_RULE = `A city regains ${CITY_HEAL} health at the end of 
  * The Walls tip's rule and live repair status: at most two short sentences, so the tip with its level line stays
  * within three (plain-language review of #2103). How repair works lives in the Guide.
  */
-export function wallsBarRule(city?: CityView): string {
+export function wallsBarRule(city?: CityView, walls = 'Walls'): string {
   // A damaged city's live repair status replaces the rule, so the tip stays at two sentences
   // with the level line in front (#2103); the Guide and the Walls build card keep the rule.
-  return wallsRepairStatus(city) ?? 'Hits land on the Walls first.';
+  // `walls` is the owner's name for them ("Hits land on the Alpine Redoubt first.").
+  return wallsRepairStatus(city) ?? `Hits land on the ${walls} first.`;
 }
 function wallsRepairStatus(city?: CityView): string | null {
   const constantinople = Boolean(city?.constantinople_walls);
@@ -537,7 +555,7 @@ export function cityHealStatus(city: CityView): { blocked: boolean; text: string
  */
 export function cityFireStatus(view: PlayerView, city: CityView): { fires: boolean; text: string } {
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
-  const wall = faction === 'Switzerland' ? 'Alpine Redoubt' : 'Walls';
+  const wall = itemName({ kind: 'Building', building: 'Walls' }, faction);
   // Core `data::never_walls`: a Mongol city never has Walls, so the status names the rule, not a fix.
   if (!city.walls) return { fires: false, text: faction === 'Mongols' ? "Can't fire: Mongols never build Walls" : `No ${wall}: can't fire` };
   if (!cityCanFire(city.walls, city.hp)) return { fires: false, text: "0 health: can't fire" };
@@ -2166,8 +2184,10 @@ function siegeLines(events: Event[], ctx: ReportContext): ReportLine[] {
     const name = ctx.cityName(hit.city);
     const totalOnly = hit.splitKnown === false || ((hit.wallsLost ?? 0) === 0 && hit.lost === 0);
     const wallsHit = !totalOnly && (hit.wallsLost ?? 0) > 0;
+    // The bar under its owner's name ("Alpine Redoubt 100 → 25"), the verb agreeing (Walls are plural).
+    const walls = itemName({ kind: 'Building', building: 'Walls' }, hit.owner === undefined ? undefined : ctx.playerFaction?.(hit.owner));
     const wallsMark: HpMark | null = wallsHit
-      ? { text: hit.wallsBefore != null && hit.wallsAfter != null ? `Walls ${hit.wallsBefore} → ${hit.wallsAfter}` : `−${hit.wallsLost} Walls`, tone: 'bad' }
+      ? { text: hit.wallsBefore != null && hit.wallsAfter != null ? `${walls} ${hit.wallsBefore} → ${hit.wallsAfter}` : `−${hit.wallsLost} ${walls}`, tone: 'bad' }
       : null;
     const hpMark: HpMark | null = !totalOnly && (!wallsHit || hit.lost > 0)
       ? { text: `${hit.before} → ${hit.after} health`, tone: 'bad' }
@@ -2184,13 +2204,13 @@ function siegeLines(events: Event[], ctx: ReportContext): ReportLine[] {
       if (hit.splitKnown === false) return `${attacker} ${verb} it for ${s.damage} damage.`;
       const w = s.wallsDamage ?? 0;
       const h = s.hpDamage ?? 0;
-      if (w > 0 && h > 0) return `${attacker} ${verb} it for −${w} Walls and −${h} health.`;
-      if (w > 0) return `${attacker} ${verb} its Walls for −${w} Walls.`;
+      if (w > 0 && h > 0) return `${attacker} ${verb} it for −${w} ${walls} and −${h} health.`;
+      if (w > 0) return `${attacker} ${verb} its ${walls} for −${w}.`;
       if (h > 0) return `${attacker} ${verb} it for −${h} health.`;
       return `${attacker} ${verb} it for ${s.damage} damage (already at 0 health).`;
     };
     const ruleNote = wallsHit && hit.lost === 0
-      ? `Hits land on the Walls first; city health stayed at ${hit.after}.`
+      ? `Hits land on the ${walls} first; city health stayed at ${hit.after}.`
       : CITY_HEAL_RULE;
     return line('attack', `${name} was attacked: ${damageSummary} by ${force}${owners ? ` from ${owners}` : ''}${fell}`, {
       at: ctx.cityPos(hit.city), from: hit.from, ...(marks.length ? { hp: marks } : {}), icon: 'ui-siege', weight: 2, tone: 'bad',

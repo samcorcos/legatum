@@ -25,7 +25,6 @@ import { TILE_PRIORITY_INFO, YIELD_KEYS, YIELD_LABEL, signed } from './bits';
 import { CityMeter } from './CityMeter';
 import { CITY_HEAL_RULE, CITY_STRIKE_RULE, wallsBarRule, wallsBarLine, WALLS_UNDER_ATTACK_NOTE, cityFireStatus, cityHealStatus, cityStrengthRule, upkeepText } from '../format';
 import { BOMBARD_RULE, cityExposedLine } from '../bombard';
-import { WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN } from '../combat';
 import { Icon, ToneIcon } from './bits';
 import { PlayerBadge } from './PlayerBadge';
 import { cityOccupiedLine, cityProductionWarning, FORECAST_ASSUMPTIONS, queueHeadBlock, waitingTag } from './forecastWarnings';
@@ -112,9 +111,10 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
   const nthWallsUpgradeName = (nth: number): string => wallsUpgradeName((city.walls_upgrades ?? 0) + nth - 1, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction), repairing && nth === 1);
   const summaryOf = (item: ProductionItem, faction?: Faction): string => !isUpgradeWalls(item) ? itemSummary(item, faction)
     : repairing ? `Repairs the ${baseItemName({ kind: 'Building', building: 'Walls' }, faction)} to ${city.walls_max_hp}` : `+10% ${baseItemName({ kind: 'Building', building: 'Walls' }, faction)} health (stacks up to +50%)`;
+  // The owner's own Walls name in every sentence; the repair timing lives in the Guide (#2183).
   const descriptionOf = (item: ProductionItem, faction?: Faction): string => !isUpgradeWalls(item) ? itemDescription(item, faction)
-    : repairing ? `Restores the Walls to ${city.walls_max_hp} right away. Standing Walls otherwise repair +${WALLS_REPAIR_PER_TURN} a turn after ${WALLS_QUIET_TURNS} quiet turns.`
-    : 'Adds +10% to this city\'s era-scaled Walls bar (up to +50%) and repairs damaged Walls right away.';
+    : repairing ? `Restores the ${baseItemName({ kind: 'Building', building: 'Walls' }, faction)} to ${city.walls_max_hp} right away.`
+    : `Adds +10% ${baseItemName({ kind: 'Building', building: 'Walls' }, faction)} health (up to +50%) and repairs ${baseItemName({ kind: 'Building', building: 'Walls' }, faction) === 'Walls' ? 'them' : 'it'} at once.`;
   /** The production meter's label is one line, so an improvement or a placed site uses the short form ("Quarry, Stone NE", "Yam Relay Station W"). */
   const meterName = (item: ProductionItem): string => item.kind === 'Improvement'
     ? improvementShortTitle(item, city.pos, view.tiles[tileIndex(item.tile, view.width, view.height)]?.resource)
@@ -295,18 +295,26 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
             <b>{city.strength}</b>
           </Tip>
           {showWallsMeta && <span className="cp-break" aria-hidden="true" />}
-          {showWallsMeta && <Tip content={(hasWallsBar ? `${wallsBarLine(city, baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction))} ` : '') + wallsBarRule(city)}>
-            <span className="lbl" data-testid="city-walls-label">{baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction)}</span>
-            {hasWallsBar ? <>
-              <CityMeter kind="walls" value={city.walls_hp ?? 0} max={city.walls_max_hp ?? 0} />
-              <b data-testid="city-walls-bar">{city.walls_hp ?? 0}</b>
-            </> : <b data-testid="city-walls-bar">Breached</b>}
-          </Tip>}
-          <Tip content={`City health ${city.hp} of ${city.max_hp}. ${CITY_HEAL_RULE}`}>
-            <span className="lbl">Health</span>
-            <CityMeter kind="health" value={city.hp} max={city.max_hp} />
-            <b>{city.hp}</b>
-          </Tip>
+          {/* With Walls, the two bars line up as label | bar | number columns, however long the faction's name (#2183). */}
+          {(() => {
+            const wallsName = baseItemName({ kind: 'Building', building: 'Walls' }, owner?.faction);
+            const health = <Tip content={`City health ${city.hp} of ${city.max_hp}. ${CITY_HEAL_RULE}`}>
+              <span className="lbl">Health</span>
+              <CityMeter kind="health" value={city.hp} max={city.max_hp} />
+              <b>{city.hp}</b>
+            </Tip>;
+            if (!showWallsMeta) return health;
+            return <span className="cp-bars">
+              <Tip content={(hasWallsBar ? `${wallsBarLine(city, wallsName)} ` : '') + wallsBarRule(city, wallsName)}>
+                <span className="lbl" data-testid="city-walls-label">{wallsName}</span>
+                {hasWallsBar ? <>
+                  <CityMeter kind="walls" value={city.walls_hp ?? 0} max={city.walls_max_hp ?? 0} />
+                  <b data-testid="city-walls-bar">{city.walls_hp ?? 0}</b>
+                </> : <b className="cp-breached" data-testid="city-walls-bar">Breached</b>}
+              </Tip>
+              {health}
+            </span>;
+          })()}
         </div>;
       })()}
       {yieldsRow}

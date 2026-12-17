@@ -9,7 +9,7 @@ import { noteGameMapDrawn } from '../perfTelemetry';
 import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
-import { itemIcon, sameItem } from '../data';
+import { itemIcon, itemName, sameItem } from '../data';
 import { isFighter } from '../airText';
 import { capitalStar } from '../capitalMark';
 import { hexToPixel, neighbors, tileIndex } from '../hex';
@@ -1431,7 +1431,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const barY = r.y + r.h + SIEGE_BAR_GAP;
         const bar = cityBar(c);
         ctx.globalAlpha = healthAlpha;
-        drawSiegeBar(ctx, x, barY, Math.min(Math.max(r.w - 8, 64), 128), bar.value, bar.max, FONTS[look].sans, true, bar.walls, cityExposed(view, c) ? c.population : 0);
+        drawSiegeBar(ctx, x, barY, Math.min(Math.max(r.w - 8, 64), 128), bar.value, bar.max, FONTS[look].sans, true, bar.walls, cityExposed(view, c) ? c.population : 0, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === c.owner)?.faction));
         if (meters.length) {
           ctx.globalAlpha = drawAlpha;
           drawBannerMeters(ctx, look, meters, x, barY + SIEGE_BAR_H + 4, dpr);

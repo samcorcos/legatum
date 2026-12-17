@@ -14,7 +14,8 @@ import { tileBuyState } from '../../cityTileBuy';
 import { isGrow, isNoGoldPlayer, itemName, RULES } from '../../data';
 import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
-import { CITY_HEAL_RULE, cityFireStatus, cityHealStatus, cityStrengthRule, wallsBarLine, wallsBarRule } from '../../format';
+import { cityDefenceTip, cityFireStatus, cityHealStatus } from '../../format';
+import { WALLS_STONE } from '../../map/siegeMark';
 import { GOAL_CITY_ICON, TOMB_CITY_NOTE, goalCitiesAt, goalCityLine, tombWorking } from '../../goalCities';
 import { errorsWhere, isProductionOrder, orderCity, refusalLine, toggleBuyTile } from '../../orders';
 import { projectedPopulationForRaze, razeLossLines, razeLosses } from '../../razeLosses';
@@ -246,11 +247,15 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
             {meter(d.food_stored, d.growth_threshold, 'var(--y-food)')}
           </Tip></li>}
           {d.resistance > 0 && <Row tone="alarm" art={<Emblem tone="alarm"><Icon name="mark-lock" size={18} /></Emblem>} line={<b>Resisting</b>} sub={`${d.resistance} turn${d.resistance === 1 ? '' : 's'} left: no Food, Production or growth`} />}
-          <li data-testid="city-defence"><Tip as="div" className="m-row" content={`${cityStrengthRule(city, faction, owner ? owner.era - 1 : 0)} ${(city.walls_max_hp ?? 0) > 0 ? `${wallsBarLine(city, wallsName)} ${wallsBarRule(city)}` : ''} ${CITY_HEAL_RULE}`}>
+          <li data-testid="city-defence"><Tip as="div" className="m-row" content={cityDefenceTip(city, faction, owner ? owner.era - 1 : 0)}>
             <span className="m-row-art m-emblem"><Icon name="building-walls" size={20} /></span>
-            <span className="m-row-text"><span className="m-row-line" data-testid="city-defence-line">{(city.walls_max_hp ?? 0) > 0 ? <>{wallsName} <b>{city.walls_hp ?? 0}</b> · </> : ''}Health <b>{city.hp}</b></span>
-              <small>Strength {city.strength}{heal ? ` · ${heal.text}` : ''}</small></span>
-            {meter(city.hp, city.max_hp, 'var(--good)')}
+            {/* The bar in front is the title; health moves to the line under it, so 320 px never breaks after a dot. */}
+            <span className="m-row-text">{(city.walls_max_hp ?? 0) > 0
+              ? <><span className="m-row-line" data-testid="city-defence-line">{wallsName} <b>{city.walls_hp ?? 0}</b></span>
+                <small>Health {city.hp} · Strength {city.strength}{heal ? ` · ${heal.text}` : ''}</small></>
+              : <><span className="m-row-line" data-testid="city-defence-line">Health <b>{city.hp}</b></span>
+                <small>Strength {city.strength}{heal ? ` · ${heal.text}` : ''}</small></>}</span>
+            {(city.walls_max_hp ?? 0) > 0 ? meter(city.walls_hp ?? 0, city.walls_max_hp ?? 0, WALLS_STONE) : meter(city.hp, city.max_hp, 'var(--good)')}
           </Tip></li>
           {bounty !== null && <Row testId="city-bounty" tone={danger ? 'alarm' : undefined} art={<Emblem tone={danger ? 'alarm' : undefined}><YieldIcon k="gold" size={18} /></Emblem>} line={<>A captor takes about <b>{bounty.toLocaleString('en-US')}</b> Gold</>}
             sub={city.is_capital ? 'Doubled: it is your capital' : 'Its share of your treasury'} />}

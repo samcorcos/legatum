@@ -1,0 +1,64 @@
+// One name for the Walls bar (#2176, #2183): a Swiss or Roman city's tips, cards and report lines say its own name
+// ("Alpine Redoubt", "Castrum") and never mix in the generic "the Walls" or "Walls bonus".
+import { describe, expect, it } from 'vitest';
+import { FixtureClient } from './test/fixtureEngine';
+import { siegeFixture } from './test/siegeFixture';
+import { captureForecast } from './siege';
+import { cityDefenceTip, cityFireStatus, cityStrengthRule, contextFromViews, formatEvents, wallsBarLine, wallsBarRule } from './format';
+import { wallsLine } from './ui/forecastWarnings';
+import { splitWallsName } from './mobile/trays/cityCards';
+import { whoLine } from './ui/SiegeAlerts';
+import type { BattleForecast, CityView, Event, Faction, PlayerView } from './types';
+
+const OWN: [Faction, string][] = [['Switzerland', 'Alpine Redoubt'], ['Rome', 'Castrum']];
+/** "the Walls", "Walls bonus", or "Walls" as a word on its own: the generic name beside the faction's. */
+const generic = /\bthe Walls\b|\bWalls bonus\b|(^|[^A-Za-z])Walls([^A-Za-z]|$)/;
+
+function setup(faction: Faction) {
+  const client = new FixtureClient();
+  const s = siegeFixture();
+  client.load(JSON.stringify(s.fixture));
+  const swap = (v: PlayerView): PlayerView => ({ ...v, players: v.players.map((p) => (p.id === v.me ? { ...p, faction } : p)) });
+  return { client, swap, view: swap(client.view(0)), ...s };
+}
+
+describe.each(OWN)('%s names its Walls %s on every surface', (faction, name) => {
+  it('the city tips and the strength rule', () => {
+    const { view, own } = setup(faction);
+    const city = view.cities.find((c) => c.id === own)! as CityView;
+    const texts = [cityStrengthRule(city, faction), cityDefenceTip(city, faction), wallsBarLine(city, name), wallsBarRule(city, name), cityFireStatus(view, city).text];
+    for (const t of texts) {
+      expect(t, t).not.toMatch(generic);
+    }
+    expect(cityDefenceTip(city, faction)).toMatch(new RegExp(`^${name} \\d+ of \\d+ \\(level [IVX]+, \\d of 5 upgrades\\)\\. Hits land on the ${name} first\\. Strength \\d+: 10, plus 2 per population, plus \\d+ from the ${name}`));
+  });
+
+  it('the siege forecast, the siege card and the turn report', () => {
+    const { client, view, own, attackers, swap } = setup(faction);
+    const f = captureForecast(view, own, view.units.filter((u) => attackers.includes(u.id)));
+    for (const t of [f.forecast.text, f.forecast.detail]) expect(t, t).not.toMatch(generic);
+    expect(f.forecast.detail).toContain(`${name} loses about`);
+    const alarm = { kind: 'attack', attackedLastTurn: true, attackers: [{}], approaching: [], walls: 100, wallsName: name, wallsPerTurn: 75, perTurn: 30, force: 'a Field Cannon', from: 'Sparta' } as unknown as Parameters<typeof whoLine>[0];
+    expect(whoLine(alarm)).toBe(`A Field Cannon from Sparta is hitting the ${name} for about 75 a turn.`);
+    const before = swap(client.view(0));
+    const city = before.cities.find((c) => c.id === own)!;
+    const hit: Event = {
+      type: 'Battle', attacker: attackers[0], attacker_owner: 1, defender: { kind: 'City', city: own, owner: city.owner }, at: city.pos,
+      attacker_strength: { total: 9, parts: [] }, defender_strength: { total: 16, parts: [] }, damage_to_attacker: 0, damage_to_defender: 10,
+      attacker_roll: 100, defender_roll: 100, attacker_hp_after: 100, defender_hp_after: city.hp, ranged: true, meeting: false,
+    } as Event;
+    const after = { ...view, cities: view.cities.map((c) => (c.id === own ? { ...c, walls_hp: (c.walls_hp ?? 0) - 10 } : c)) };
+    const line = formatEvents([hit], contextFromViews(before, after)).find((l) => l.category === 'attack')!;
+    for (const t of [line.text, ...line.details, ...(line.hp ?? []).map((m) => m.text)]) expect(t, t).not.toMatch(generic);
+    expect(line.text).toContain(`${name} `);
+  });
+
+  it('the attack forecast line and the build notes', () => {
+    const f = { walls: { tier: 2, covered: 1, percent: 75, built_in: false, max_hp: 100, break_chance: 100 } } as unknown as BattleForecast;
+    const half = { walls: { tier: 1, covered: 0, percent: 50, built_in: false } } as unknown as BattleForecast;
+    for (const t of [wallsLine(f, 'Bern', 'Archer', 1, 27, name)!.text, wallsLine(half, 'Bern', 'Archer', 1, 18, name)!.text, splitWallsName(`Upgrade ${name} (+20%)`).note!])
+      expect(t, t).not.toMatch(generic);
+    expect(wallsLine(half, 'Bern', 'Archer', 0, 18, name)!.text).toBe(`${name} I takes this hit at half damage.`);
+    expect(wallsLine(f, 'Bern', 'Archer', 1, 27, name)!.text).toContain('This hit breaks it.');
+  });
+});

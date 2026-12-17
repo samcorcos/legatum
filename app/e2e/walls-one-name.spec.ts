@@ -108,7 +108,7 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }] as
       // The city page's defence row names the bar the same way (#2176).
       await page.getByTestId('build-detail-back').click();
       await page.getByTestId('city-tray-page').click();
-      await expect(page.getByTestId('city-defence-line')).toContainText(/^Alpine Redoubt \d+ · Health \d+/);
+      await expect(page.getByTestId('city-defence-line')).toHaveText(/^Alpine Redoubt \d+$/);
       await page.getByTestId('city-defence-line').scrollIntoViewIfNeeded();
       await page.screenshot({ path: `${shots}/page-defence-${size.width}.png` });
     });

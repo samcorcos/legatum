@@ -123,6 +123,8 @@ export function allocateCityDamage(
 /** Last turn's hits on one city, from its visible battle events. */
 export interface CityHit {
   city: number;
+  /** The city's owner, from the battle event (its Walls go by that empire's name). */
+  owner?: number;
   /** Whether Walls/HP debits could be separated; false when starting bars are unknown on a 0-HP outcome. */
   splitKnown?: boolean;
   /** Sum of raw `damage_to_defender` across all strikes on this city. */
@@ -179,7 +181,7 @@ export function cityHits(
     const kind = kindOf(e.attacker);
     let hit = out.get(id);
     if (!hit) {
-      hit = { city: id, before: 0, after: e.defender_hp_after, lost: 0, attackers: [], from: e.attacker_at ?? null, strikes: [] };
+      hit = { city: id, owner: e.defender.owner, before: 0, after: e.defender_hp_after, lost: 0, attackers: [], from: e.attacker_at ?? null, strikes: [] };
       out.set(id, hit);
     }
     hit.after = Math.min(hit.after, e.defender_hp_after);
@@ -411,7 +413,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   const wallsName = itemName({ kind: 'Building', building: 'Walls' }, factionOf(view, city.owner));
   const plural = wallsName === 'Walls';
   const lose = potential ? 'could lose' : standing && plural ? 'lose' : 'loses';
-  const ifAttacked = potential ? ' if they attack' : '';
+  const ifAttacked = potential ? (modes.length === 1 ? ' if it attacks' : ' if they attack') : '';
   const sum = standing
     ? `${city.name}'s ${wallsName} ${lose} about ${wallLoss} a turn to ${force}${ifAttacked}. Once ${plural ? 'they break' : 'it breaks'}, hits land on ${city.name}'s ${city.hp} health. ${city.name} doesn't heal while enemies stand next to it`
     : `${city.name} ${lose} about ${first} health a turn to ${force}${ifAttacked}. ${city.name} doesn't heal while enemies stand next to it`;
@@ -419,7 +421,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   const raiders = modes.every((m) => isBarbarian(m.u.owner));
   const fate = raiders ? (city.is_capital || city.original_capital ? 'barbarians loot it' : 'barbarians burn it') : 'it is taken';
   const guard = garrison ? ` Its ${itemName({ kind: 'Unit', unit: garrison.kind }, factionOf(view, garrison.owner))} (${garrison.hp} health) must fall before ${fate}.` : ' Nothing garrisons it.';
-  const wallsNote = standing ? ` ${wallsName} ${plural ? 'do' : 'does'} not repair under attack.` : '';
+  const wallsNote = standing ? ` Its ${wallsName} ${plural ? "don't" : "doesn't"} repair while enemies are next to it.` : '';
   const detail = `${sum}.${wallsNote}${guard}${melee ? '' : raiders ? ' Ranged units wear it down but cannot break in.' : ' Ranged units wear it down but cannot take it.'}`;
   if (fell !== null) {
     const when = fell <= 1 ? 'next turn' : `in about ${fell} turns`;

@@ -3595,6 +3595,8 @@ dialog.tech-modal::backdrop {
 }
 .rline-details {
   margin-top: 4px;
+  /* Scrolled into view when opened: bring the row's bottom padding with it, never flush with the edge (#2184). */
+  scroll-margin-bottom: 10px;
   font-size: 12px;
   font-weight: 400;
   color: var(--muted);
@@ -4167,6 +4169,11 @@ dialog.gameover::backdrop {
 /* A walled city adds Walls to the head: the row may take a second line rather than clip (breakable Walls). */
 .city-panel .cp-meta.cp-meta-walls { flex-wrap: wrap; }
 .city-panel .cp-meta.cp-meta-walls > .cp-break { flex-basis: 100%; height: 0; }
+/* The Walls and Health bars as label | bar | number columns, so a long faction name ("Alpine Redoubt") keeps them aligned. */
+.city-panel .cp-meta .cp-bars { display: grid; grid-template-columns: auto auto auto; justify-content: center; row-gap: 3px; }
+.city-panel .cp-meta .cp-bars > .tip-trigger { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 4px; }
+.city-panel .cp-meta .cp-bars .lbl { justify-self: end; margin-right: 0; }
+.city-panel .cp-meta .cp-bars .cp-breached { grid-column: 2 / -1; }
 .city-panel .cp-meta b { font-size: 12px; }
 .city-panel .cp-pop { width: 18px; height: 18px; }
 /* A taller window (over 700 px) has the room for a larger head. */

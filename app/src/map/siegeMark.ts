@@ -55,7 +55,7 @@ export const WALLS_STONE = '#a39a8a';
 export const WALLS_TRACK = '#4a3b2a';
 
 
-export function drawSiegeBar(ctx: CanvasRenderingContext2D, cx: number, y: number, w: number, hp: number, maxHp: number, fontFamily: string, withText = true, walls = false, exposedPopulation = 0) {
+export function drawSiegeBar(ctx: CanvasRenderingContext2D, cx: number, y: number, w: number, hp: number, maxHp: number, fontFamily: string, withText = true, walls = false, exposedPopulation = 0, wallsName = 'Walls') {
   const h = withText ? SIEGE_BAR_H : 6;
   const x = Math.round(cx - w / 2);
   const f = Math.max(0, Math.min(1, hp / maxHp));
@@ -76,7 +76,9 @@ export function drawSiegeBar(ctx: CanvasRenderingContext2D, cx: number, y: numbe
     ctx.font = `700 10px ${fontFamily}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const label = walls ? `Walls ${hp}/${maxHp}` : `${hp}/${maxHp}`;
+    // The bar goes by its owner's name ("Alpine Redoubt 100/120"); when that won't fit, the numbers alone, never another word.
+    const named = `${wallsName} ${hp}/${maxHp}`;
+    const label = walls && ctx.measureText(named).width <= w - 6 ? named : `${hp}/${maxHp}`;
     ctx.lineJoin = 'round';
     ctx.lineWidth = 3;
     ctx.strokeStyle = INK;

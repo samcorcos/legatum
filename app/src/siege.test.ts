@@ -107,7 +107,7 @@ describe('cities under attack', () => {
     expect(open.forecast.turns).toBe(2);
     const standing = captureForecast(walled, own, walled.units.filter((u) => attackers.includes(u.id)));
     expect(standing.forecast.turns!).toBeGreaterThan(open.forecast.turns!);
-    expect(standing.forecast.detail).toContain('Walls do not repair under attack.');
+    expect(standing.forecast.detail).toContain("Its Walls don't repair while enemies are next to it.");
     expect(open.forecast).toMatchObject({ level: 'soon', text: 'Holds about 2 turns unless reinforced' });
     const ownCity = view.cities.find((c) => c.id === own)!;
     const garrisoned = { ...view, units: [...view.units, { ...view.units.find((u) => u.owner === view.me)!, id: 800, kind: 'Spearman' as const, military: true, strength: 9, ranged: 0, range: 0, hp: 100, fortify: 2, pos: ownCity.pos }] };
@@ -347,7 +347,7 @@ describe('the turn report line', () => {
     const siege = lines.find((l) => l.category === 'attack')!;
     expect(siege.text).toBe('Waypost Seven was attacked: Walls 179 → 169 by a Spearman from Byzantium');
     expect(siege.hp).toEqual([{ text: 'Walls 179 → 169', tone: 'bad' }]);
-    expect(siege.details[0]).toContain('−10 Walls');
+    expect(siege.details[0]).toContain('its Walls for −10.');
     expect(siege.details[0]).not.toContain('health');
     expect(siege.details[1]).toContain('city health stayed at 200');
 
@@ -410,7 +410,7 @@ describe('the turn report line', () => {
     ], contextFromViews(before, after));
     const multiSiege = multi.find((l) => l.category === 'attack')!;
     expect(multiSiege.text).toBe('Waypost Seven was attacked: Walls 20 → 0, 200 → 170 health by 3 Spearmen from Byzantium');
-    expect(multiSiege.details[0]).toContain('−15 Walls.');
+    expect(multiSiege.details[0]).toContain('its Walls for −15.');
     expect(multiSiege.details[1]).toContain('−5 Walls and −15 health.');
     expect(multiSiege.details[2]).toContain('−15 health.');
     const multiCombats = multi.filter((l) => l.category === 'combat');
@@ -480,7 +480,7 @@ describe('the turn report line', () => {
     const multiLines = formatEvents(multiEvents, contextFromViews(before, after));
     const multiSiege = multiLines.find((l) => l.category === 'attack')!;
     expect(multiSiege.text).toBe('Waypost Seven was attacked: Walls 5 → 0, 10 → 0 health by 3 Spearmen from Byzantium, and it is at 0 health');
-    expect(multiSiege.details[0]).toContain('−3 Walls.');
+    expect(multiSiege.details[0]).toContain('its Walls for −3.');
     expect(multiSiege.details[1]).toContain('−2 Walls and −8 health.');
     expect(multiSiege.details[2]).toContain('−2 health.');
     const multiCombats = multiLines.filter((l) => l.category === 'combat');

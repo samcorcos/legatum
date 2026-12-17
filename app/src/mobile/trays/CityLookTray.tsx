@@ -68,6 +68,8 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
   const attackFilled = !!choice?.canAttack;
   const buyFilled = canBuy && !attackFilled;
   const walls = (city.walls_max_hp ?? 0) > 0;
+  /** The owner's name for the bar ("Alpine Redoubt"), as on every surface that labels it (#2183). */
+  const wallsName = itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction);
   const sightings = (view.air_sightings ?? []).filter((a) => a.city === city.id);
   // War on this city's owner can happen: already at War, declared this turn, or a declaration on offer. A line never
   // suggests an order the relation forbids (an ally, a treaty that blocks War).
@@ -87,7 +89,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
   const line = buy?.queued ? <p className="m-line m-buying" data-testid="look-buying"><span>Buying <b>{city.name}</b> at turn end</span>
       <button type="button" className="m-link" onClick={() => editOrders((os) => withoutBuy(os))}>Undo</button></p>
     : city.visible && city.razing ? <p className="m-line warn" data-testid="foreign-city-razing">Being razed: {Math.max(1, city.population)} turn{city.population === 1 ? '' : 's'} left</p>
-    : !city.visible ? <p className="m-line" data-testid="look-fog">{city.walls ? `Walls ${wallLevelLabel(Math.max(1, city.walls_level ?? 1))} · ` : ''}Out of sight: details may be old</p>
+    : !city.visible ? <p className="m-line" data-testid="look-fog">{city.walls ? `${wallsName} ${wallLevelLabel(Math.max(1, city.walls_level ?? 1))} · ` : ''}Out of sight: details may be old</p>
     : noWar && !buy ? noWar
     : exposed ? <p className="m-line warn" data-testid="look-exposed">{exposed}</p>
     : fall ? <p className="m-line" data-testid="look-fall"><Icon name="capital" size={14} /> {fall}</p>
@@ -132,8 +134,8 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
       {city.visible && <div className="m-stats m-look-stats">
         <Tip className="m-st" content={`${city.population} population.`} summary={`${city.population} population`}><LineIcon name="grow" size={15} /><b data-testid="look-pop">{city.population}</b></Tip>
         <Tip className="m-st" content={`Strength ${city.strength} in defence.${fire ? ` ${fire.text}.` : ''}`} summary={`Strength ${city.strength}`}><Icon name="fortify" size={14} /><b>{city.strength}</b></Tip>
-        {walls && <Tip className="m-st" content={`Walls ${city.walls_hp ?? 0} of ${city.walls_max_hp}. An attack wears the Walls down before the city.`} summary={`Walls ${city.walls_hp ?? 0}`}>
-          <Icon name="building-walls" size={15} /><span className="m-meter" role="img" aria-label={`Walls ${city.walls_hp ?? 0}`}><i style={{ width: `${Math.round((100 * (city.walls_hp ?? 0)) / Math.max(1, city.walls_max_hp ?? 1))}%`, background: 'var(--ink-2)' }} /></span><b data-testid="look-walls">{city.walls_hp ?? 0}</b></Tip>}
+        {walls && <Tip className="m-st" content={`${wallsName} ${city.walls_hp ?? 0} of ${city.walls_max_hp}. An attack wears ${wallsName === 'Walls' ? 'the Walls' : `the ${wallsName}`} down before the city.`} summary={`${wallsName} ${city.walls_hp ?? 0}`}>
+          <Icon name="building-walls" size={15} /><span className="m-meter" role="img" aria-label={`${wallsName} ${city.walls_hp ?? 0}`}><i style={{ width: `${Math.round((100 * (city.walls_hp ?? 0)) / Math.max(1, city.walls_max_hp ?? 1))}%`, background: 'var(--ink-2)' }} /></span><b data-testid="look-walls">{city.walls_hp ?? 0}</b></Tip>}
         {!walls && city.constantinople_walls && <Tip className="m-st" content="The Walls of Constantinople are breached: no Walls stand before the city." summary="Walls breached">
           <Icon name="building-walls" size={15} /><b data-testid="look-walls">Breached</b></Tip>}
         <Tip className="m-st" content={`City health ${city.hp} of ${city.max_hp}`} summary={`Health ${city.hp}`}>

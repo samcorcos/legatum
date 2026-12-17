@@ -669,6 +669,11 @@ describe('feature discovery', () => {
       ],
     });
     expect(advice!.why).toBe('Your team broke Breached Fort’s Walls. Capturing it still counts for Breach during this war.');
+    // A Swiss city's Walls go by their own name (#2183).
+    const ownerFaction = rival.faction;
+    rival.faction = 'Switzerland';
+    expect(discoverySuggestion(ctx, seen, [], {})!.why).toBe('Your team broke Breached Fort’s Alpine Redoubt. Capturing it still counts for Breach during this war.');
+    rival.faction = ownerFaction;
 
     // Rival-opened Breach Age while viewer is still in an earlier era: SHOWS lesson.
     view.research.era = 1;

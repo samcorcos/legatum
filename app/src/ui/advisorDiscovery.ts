@@ -90,7 +90,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         return lesson(
           'breachWalls',
           `${breachedCity.name} still counts for Breach`,
-          `Your team broke ${breachedCity.name}’s Walls. Capturing it still counts for Breach during this war.`,
+          `Your team broke ${breachedCity.name}’s ${itemName({ kind: 'Building', building: 'Walls' }, v.players.find((p) => p.id === breachedCity.owner)?.faction)}. Capturing it still counts for Breach during this war.`,
           [
             { instruction: `${click} ${breachedCity.name} to inspect the breached target.`, target: { kind: 'tile', hex: breachedCity.pos } },
             { instruction: `${click} the Victory race to track your Breach card.`, target: control('race') },

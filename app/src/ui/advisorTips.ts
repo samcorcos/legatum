@@ -285,14 +285,17 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   if (mine.some(hasSiege) || orders.some((o) => o.type === 'UpgradeSiege')) return null;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   const level = target.walls_level ?? 1;
-  const walls = `${target.name} has Walls ${wallLevelLabel(level)}.`;
+  // The target's Walls under its owner's name ("Bern has Alpine Redoubt II."); Walls are plural, a single fort is not.
+  const targetWalls = itemName({ kind: 'Building', building: 'Walls' }, v.players.find((p) => p.id === target.owner)?.faction);
+  const them = targetWalls === 'Walls' ? 'them' : 'it';
+  const walls = `${target.name} has ${targetWalls} ${wallLevelLabel(level)}.`;
   const key = `siege:${target.owner}`;
   const reach = siegeTier(v.research.known);
   if (reach === 0) {
     if (v.research.current === 'Mathematics' || v.research.queue?.includes('Mathematics')) return null;
     const open = v.research.available.some((t) => t.tech === 'Mathematics');
     return { key, kind: 'siege', title: `Research ${TECH_NAME.Mathematics} to break Walls`,
-      why: `${walls} ${TECH_NAME.Mathematics} lets you equip Siege, which does more damage to Walls.`,
+      why: `${walls} ${TECH_NAME.Mathematics} lets you equip Siege, which does more damage to ${targetWalls}.`,
       steps: open
         ? [{ instruction: `${click(touch)} Research at the top.`, target: { kind: 'control', name: 'research' } },
           { instruction: `${click(touch)} ${TECH_NAME.Mathematics}.`, target: { kind: 'control', name: 'tech', value: 'Mathematics' } }]
@@ -304,7 +307,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
     const name = itemName({ kind: 'Unit', unit: ready.kind }, faction);
     // Siege below the city's level still helps, but only up to its own level is it full damage (rules, combat "Breakable Walls").
     return { key, kind: 'siege', title: 'Equip Siege to break Walls',
-      why: reach >= level ? `${walls} Siege lets a unit do full damage to them.` : `${walls} Siege lets a unit do more damage to them, and full damage to Walls up to level ${wallLevelLabel(reach)}.`,
+      why: reach >= level ? `${walls} Siege lets a unit do full damage to ${them}.` : `${walls} Siege lets a unit do more damage to ${them}, and full damage to ${targetWalls} up to level ${wallLevelLabel(reach)}.`,
       current: selection?.kind === 'unit' && selection.id === ready.id ? 1 : 0,
       steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(ready.pos) },
         { instruction: `${click(touch)} Siege under Improve.`, target: { kind: 'control', name: 'siege' } }] };
