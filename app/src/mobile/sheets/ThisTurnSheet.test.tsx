@@ -41,8 +41,8 @@ it('opened armed by VP left unclaimed, it says what is on offer and ignores a ta
   act(() => requestReady(0));
   expect(useGame.getState().endTurnConfirmation).not.toBeNull();
   act(() => root.render(<ThisTurnSheet onClose={onClose} />));
-  // VP waiting is its own line, in ink (no away line beside it), and the faction act's row is scrolled into view.
-  expect(host.querySelector('[data-testid=end-turn-why-vp]')?.textContent).toBe('+2\u00a0VP waiting: enact Scorched Earth.');
+  // VP available is its own line, in ink (no away line beside it), and the faction act's row is scrolled into view.
+  expect(host.querySelector('[data-testid=end-turn-why-vp]')?.textContent).toBe('+2\u00a0VP available: enact Scorched Earth.');
   expect(host.querySelector('[data-testid=end-turn-why-vp]')?.classList.contains('m-why-ink')).toBe(true);
   expect(host.querySelector('[data-testid=end-turn-why]')).toBeNull();
   expect(scrolled.some((el) => el.closest('[data-testid="goal-row"], [data-goal-decision]'))).toBe(true);
@@ -60,7 +60,7 @@ it('armed in place, a second tap 80 ms later does not end the turn; one past the
   tapAt(2000);
   expect(endButton().textContent).toMatch(/^Tap again to/);
   // Armed by its own tap (no review), it names what is on offer too.
-  expect(host.querySelector('[data-testid=end-turn-why-vp]')?.textContent).toContain('+2\u00a0VP waiting');
+  expect(host.querySelector('[data-testid=end-turn-why-vp]')?.textContent).toContain('+2\u00a0VP available');
   tapAt(2080);
   expect(onClose).not.toHaveBeenCalled();
   expect(endButton().textContent).toMatch(/^Tap again to/);

@@ -18,7 +18,7 @@
 
 /* Why the end-turn button asks a second tap (a player is away, or the host is reconnecting): one line over the foot. */
 .m-foot-why { flex: 1 1 100%; margin: 0 0 2px; font-size: 13px; line-height: 1.35; color: var(--accent); font-weight: 600; }
-/* VP waiting is an opportunity, not a problem: ink, its own line. */
+/* VP available is an opportunity, not a problem: ink, its own line. */
 .m-foot-why.m-why-ink { color: var(--ink); font-weight: 600; }
 /* The armed filled button keeps its fill and takes the accent, as the armed quiet one does. */
 .m-btn.pri.armed { background: var(--accent); border-color: var(--accent); color: var(--spend-ink); box-shadow: none; }

@@ -19,7 +19,7 @@ import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
 import { useTwoTap } from '../kit/useTwoTap';
 import { openPoints } from '../legacy';
-import { availableWords, pointsAvailable, vpWords } from '../../pointsAvailable';
+import { availableWords, pointsAvailable } from '../../pointsAvailable';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { nextWords } from '../../decisionWords';
 import { decisionRows, reportSections, where, type Row } from './turnRows';
@@ -121,7 +121,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   // row, and an armed end button says it in ink, one line under the away line (an opportunity, not a problem).
   const points = view && !view.finished && !isSeatEliminated(view, spectator) ? pointsAvailable(view, orders[seat] ?? [], errors[seat] ?? []) : null;
   const pointsWhy = points && points.vp > 0
-    ? `${vpWords(points.vp)} waiting: ${points.sources.map((p) => `${p.title.charAt(0).toLowerCase()}${p.title.slice(1)}`).join(' and ')}.` : null;
+    ? `${availableWords(points.vp)}: ${points.sources.map((p) => `${p.title.charAt(0).toLowerCase()}${p.title.slice(1)}`).join(' and ')}.` : null;
   // The reason lines grow the foot when the end button arms: keep the row they are about in view (the away seat, else
   // the Age card's row, else the faction act's goal row or decision row).
   const whyShown = (armed || review) && !ready && !!view && !view.finished && (away.length > 0 || !!pointsWhy);
@@ -207,7 +207,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
       onClick={() => { if (asks) { endTap(); return; } if (tooSoon()) return; close(); readyAndPass(); }}>{hot ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
   }
   // Why the second tap is asked for: who is away and what that means for their empires (legatum-ui, dropped players).
-  // One line each: the problem (a player away, the host reconnecting) in the accent, the opportunity (VP waiting) in ink.
+  // One line each: the problem (a player away, the host reconnecting) in the accent, the opportunity (VP available) in ink.
   const asking = hot && !view.finished && !eliminated && !ready;
   const why = asking ? (disconnected ? 'Reconnecting to the host. You can end the turn once it is back.' : away.length ? awayLine(away, 'turn') : null) : null;
   const whyVp = asking && !disconnected ? pointsWhy : null;

@@ -115,7 +115,7 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     await expect(pageEl).toHaveCount(0);
   });
 
-  test('VP waiting is a row, and an armed end button says so in ink with the row kept in view', async ({ page }) => {
+  test('VP available is a row, and an armed end button says so in ink with the row kept in view', async ({ page }) => {
     test.setTimeout(120_000);
     await startGame(page);
     await stageVp(page);
@@ -128,7 +128,7 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     await anyway.tap();
     await expect(anyway).toHaveText('Tap again to end turn');
     const vp = sheet.getByTestId('end-turn-why-vp');
-    await expect(vp).toHaveText('+1 VP waiting: pay the Tribute.');
+    await expect(vp).toHaveText('+1 VP available: pay the Tribute.');
     // An opportunity, not a problem: ink, and no accent line beside it when nobody is away.
     expect(await vp.evaluate((el) => { const probe = document.createElement('i'); probe.style.color = 'var(--ink)'; el.after(probe); const c = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(el).color === c; })).toBe(true);
     await expect(sheet.getByTestId('end-turn-why')).toHaveCount(0);
@@ -357,7 +357,7 @@ for (const size of SIZES) test.describe(`Online seats and the away review at ${s
     await host.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
 
-    // A player away and VP waiting: two reasons, one line each (the problem in the accent, the opportunity in ink).
+    // A player away and VP available: two reasons, one line each (the problem in the accent, the opportunity in ink).
     const unstaged = await stageVp(host);
     await host.locator('.m-turn').tap();
     await anyway.tap();
@@ -365,7 +365,7 @@ for (const size of SIZES) test.describe(`Online seats and the away review at ${s
     const awayWhy = sheet.getByTestId('end-turn-why'), vpWhy = sheet.getByTestId('end-turn-why-vp');
     await expect(awayWhy).toContainText('Alice is not connected');
     await expect(awayWhy).not.toContainText('VP');
-    await expect(vpWhy).toHaveText('+1 VP waiting: pay the Tribute.');
+    await expect(vpWhy).toHaveText('+1 VP available: pay the Tribute.');
     expect((await awayWhy.boundingBox())!.y + (await awayWhy.boundingBox())!.height).toBeLessThanOrEqual((await vpWhy.boundingBox())!.y + 1);
     expect(await awayWhy.evaluate((el) => getComputedStyle(el).color)).not.toBe(await vpWhy.evaluate((el) => getComputedStyle(el).color));
     if (SHOTS) await host.screenshot({ path: `${SHOTS}/online-away-vp-${size.width}.png` });
