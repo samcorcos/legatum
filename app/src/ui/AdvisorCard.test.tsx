@@ -228,6 +228,11 @@ it('rings the city panel\'s Buy a tile button', () => {
   expect(targetElement({ kind: 'control', name: 'buyTile' })?.textContent).toBe('Buy a tile · from 50 Gold');
 });
 
+it('rings the phone aim tray\'s filled button once a tile is previewed', () => {
+  render(<section data-testid="city-placement"><button data-testid="city-placement-cancel">Cancel</button><button data-testid="aim-confirm">Buy</button></section>);
+  expect(targetElement({ kind: 'control', name: 'buyConfirm' })?.textContent).toBe('Buy');
+});
+
 it('rings the Buy button of a city purchase', () => {
   render(<div className="city-panel"><button data-testid="buy-city-offer">Buy Pylos (400 Gold)</button></div>);
   expect(targetElement({ kind: 'control', name: 'buyCity' })?.textContent).toBe('Buy Pylos (400 Gold)');
@@ -637,6 +642,81 @@ it("on the desktop frame the ring lands on the strip's faces, and a control insi
   expect(says('ageCardPay', 'Click Pay on the Classical card in the Victory race.', '1')).toBe('Click the faces at the top right. Click Pay on the Classical card in the Victory race.');
   expect(says('coalition', 'Open the Victory race, then tap Join the coalition.')).toBe('Tap the faces at the top right. Open the Victory race, then tap Join the coalition.');
   faces.remove();
+});
+
+it("in the phone shell a rival's row and the coalition are on the Victory race page: the pill opens it, then the row itself", () => {
+  const pill = document.body.appendChild(document.createElement('button'));
+  pill.className = 'm-fl m-plq m-race';
+  pill.setAttribute('data-advisor-target', 'race');
+  const control = (name: string, value?: string) => ({ kind: 'control', name, value } as Parameters<typeof targetElement>[0]);
+  const says = (name: string, instruction: string, value?: string) => stepInstruction({ instruction, target: control(name, value) }, targetElement(control(name, value)));
+  const peace = 'Open the Victory race and tap Diplomacy on Rome, then tap Make a deal and pick Peace.';
+  // Closed: the ring is on the race pill, and the empire's row has no Diplomacy button.
+  expect(targetElement(control('rivalRow', '1'))).toBe(pill);
+  expect(says('rivalRow', peace, '1')).toBe('Open the Victory race and tap Rome, then tap Make a deal and pick Peace.');
+  expect(says('rivalRow', 'Tap the Victory race, then Diplomacy on Rome.', '1')).toBe('Tap the Victory race, then Rome.');
+  expect(says('diplomacy', 'Tap the Victory race, Diplomacy on any empire, then Quick deals.')).toBe('Tap the Victory race, then Quick deals.');
+  expect(says('coalition', 'Open the Victory race, then tap Join the coalition.')).toBe('Open the Victory race, then tap Join the coalition.');
+  // Open: the ring is on Rome's row and on the dock's button, one tap each.
+  const page = document.body.appendChild(document.createElement('section'));
+  page.className = 'm-rpage';
+  const row = page.appendChild(document.createElement('button'));
+  row.className = 'm-vr-row';
+  row.dataset.rivalTeam = '1';
+  const join = page.appendChild(document.createElement('button'));
+  join.setAttribute('data-advisor-target', 'coalition');
+  expect(targetElement(control('rivalRow', '1'))).toBe(row);
+  expect(says('rivalRow', peace, '1')).toBe('Tap Rome, then tap Make a deal and pick Peace.');
+  expect(says('rivalRow', 'Tap the Victory race, Diplomacy on Rome, then Make a deal.', '1')).toBe('Tap Rome, then Make a deal.');
+  const deals = page.appendChild(document.createElement('button'));
+  deals.setAttribute('data-advisor-target', 'quick-deals');
+  expect(targetElement(control('diplomacy'))).toBe(deals);
+  expect(says('diplomacy', 'Tap the Victory race, Diplomacy on any empire, then Quick deals.')).toBe('Tap Quick deals.');
+  expect(targetElement(control('coalition'))).toBe(join);
+  expect(says('coalition', 'Open the Victory race, then tap Join the coalition.')).toBe('Tap Join the coalition.');
+  page.remove();
+  pill.remove();
+});
+
+it("in the phone shell a diplomacy tip's second step rings the empire page's own Make a deal or Give Gold, never a row under it", () => {
+  const pill = document.body.appendChild(document.createElement('button'));
+  pill.className = 'm-fl m-plq m-race';
+  pill.setAttribute('data-advisor-target', 'race');
+  const control = (name: string, value?: string) => ({ kind: 'control', name, value } as Parameters<typeof targetElement>[0]);
+  const says = (name: string, instruction: string, value?: string) => stepInstruction({ instruction, target: control(name, value) }, targetElement(control(name, value)));
+  const race = document.body.appendChild(document.createElement('section'));
+  race.className = 'm-rpage';
+  const row = race.appendChild(document.createElement('button'));
+  row.className = 'm-vr-row';
+  row.dataset.rivalTeam = '1';
+  const join = race.appendChild(document.createElement('button'));
+  join.setAttribute('data-advisor-target', 'coalition');
+  // Rome's page over the race: its dock's buttons are the targets; the row and the coalition below are not.
+  const empire = document.body.appendChild(document.createElement('section'));
+  empire.className = 'm-rpage m-empire';
+  empire.dataset.team = '1';
+  const back = empire.appendChild(document.createElement('button'));
+  back.className = 'm-ep-back';
+  const deal = empire.appendChild(document.createElement('button'));
+  deal.setAttribute('data-advisor-target', 'make-deal');
+  const gift = empire.appendChild(document.createElement('button'));
+  gift.setAttribute('data-advisor-target', 'give-gold');
+  expect(targetElement(control('makeDeal', '1'))).toBe(deal);
+  expect(says('makeDeal', 'Tap Make a deal and pick Peace.', '1')).toBe('Tap Make a deal and pick Peace.');
+  expect(says('makeDeal', 'Tap Make a deal and pick Peace.', '1')).not.toMatch(/Rome/);
+  expect(targetElement(control('giveGold', '1'))).toBe(gift);
+  expect(targetElement(control('coalition'))).not.toBe(join);
+  // Another empire's page on top: the step to Rome's row goes through its back control first.
+  empire.dataset.team = '2';
+  expect(targetElement(control('makeDeal', '1'))).toBe(back);
+  expect(targetElement(control('rivalRow', '1'))).toBe(back);
+  expect(says('rivalRow', 'Open the Victory race and tap Rome.', '1')).toBe('Tap back, then tap Rome.');
+  // Back on the race: the row again, then "Tap Rome."
+  empire.remove();
+  expect(targetElement(control('makeDeal', '1'))).toBe(row);
+  expect(says('rivalRow', 'Open the Victory race and tap Rome.', '1')).toBe('Tap Rome.');
+  race.remove();
+  pill.remove();
 });
 
 it("names the phone shell's own orbs for an idle unit, and sends what the tray lacks through More", () => {

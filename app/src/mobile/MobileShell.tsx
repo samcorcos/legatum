@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import { LegacyEndTurnReview, LegacyMapTools, LegacyMenuDialog, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
+import { PeaceTalksLayer, RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
+import { EmpireListPage } from './pages/EmpireListPage';
 import { ResearchPage } from './pages/research/ResearchPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UnitPage } from './pages/UnitPage';
@@ -25,21 +27,27 @@ export default function MobileShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
   const aiming = useGame((s) => s.mode !== 'normal');
+  // The Victory race and an empire's page cover the map and own the bottom surface (pages/race/RaceLayer.tsx).
+  const racing = useRaceLayerOpen();
   const research = useGame((s) => s.techOpen);
   const readOnly = useGame(isReadOnlyObserver);
   useActivePlayClock();
-  const openTurn = useCallback(() => { useGame.getState().select(null); setMenuOpen(false); setTurnOpen(true); }, []);
+  const openTurn = useCallback(() => { useGame.getState().select(null); useGame.getState().set({ citiesOpen: false }); setMenuOpen(false); setTurnOpen(true); }, []);
   // The menu takes the bottom surface: whatever was selected, This turn and the report are put away first.
   const openMenu = useCallback(() => {
     const s = useGame.getState();
     s.select(null);
     if (s.reportOpen) s.set({ reportOpen: false, reportArrow: null });
+    if (s.citiesOpen) s.set({ citiesOpen: false });
     setTurnOpen(false);
     setMenuOpen(true);
   }, []);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const openMenuDialog = useCallback((which: MenuDialog) => { setMenuOpen(false); setMenuDialog(which); }, []);
   const closeTurn = useCallback(() => setTurnOpen(false), []);
+  // The menu's Cities row opens the Cities and Army list (pages/EmpireListPage.tsx), never the desktop table.
+  const listOpen = useGame((s) => s.citiesOpen);
+  const closeList = useCallback(() => useGame.getState().set({ citiesOpen: false }), []);
   // Opening the turn report from anywhere (a notice's details, the advisor) opens This turn on its report.
   const reportShown = useGame((s) => s.reportOpen && !!s.report);
   useEffect(() => { if (reportShown) openTurn(); }, [reportShown, openTurn]);
@@ -64,7 +72,7 @@ export default function MobileShell() {
     const publish = () => {
       const hint = game.querySelector<HTMLElement>('.advisor-card:not(.welcome, .in-dialog, .in-placement)')?.getBoundingClientRect().height ?? 0;
       game.style.setProperty('--m-hint', `${Math.ceil(hint)}px`);
-      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-unit-page, .m-city-page, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top)')]
+      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-unit-page, .m-city-page, .m-vr-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
       const foot = parseFloat(getComputedStyle(game).getPropertyValue('--m-foot-px')) || 10;
       const h = tops.length ? Math.max(0, window.innerHeight - Math.min(...tops) - foot) : 54;
@@ -86,7 +94,7 @@ export default function MobileShell() {
   const city = view && selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : undefined;
   const ownCity = city && city.owner === view?.me && city.detail && !readOnly ? city : undefined;
   if (!view) return null;
-  const bottom = menuOpen ? 'menu' : turnOpen ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : 'tray') : ownCity ? 'city' : selection ? 'sheet' : 'command';
+  const bottom = racing ? 'race' : menuOpen ? 'menu' : listOpen ? 'list' : turnOpen ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : 'tray') : ownCity ? 'city' : selection ? 'sheet' : 'command';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
       <Hud menu={<MenuMedallion open={menuOpen} onOpen={openMenu} />} extras={<LegacyReadouts view={view} />} />
@@ -97,12 +105,15 @@ export default function MobileShell() {
       {bottom === 'city' && ownCity && <CitySurface key={ownCity.id} city={ownCity} view={view} />}
       {bottom === 'sheet' && <LegacySelectionSheet view={view} />}
       {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} extras={<LegacyTurnExtras view={view} />} />}
+      {bottom === 'race' && <RaceLayer view={view} />}
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
+      {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
       {/* Research is a page over everything (pages/research/ResearchPage.tsx); the desktop research screen is not mounted. */}
       {research && <ResearchPage />}
       {menuDialog === 'settings' && <SettingsPage modal onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
       {menuDialog && menuDialog !== 'settings' && <LegacyMenuDialog which={menuDialog} onClose={() => setMenuDialog(null)} />}
       <LegacyEndTurnReview />
+      <PeaceTalksLayer view={view} storyHolds={waiting} />
       <div className="m-tools"><LegacyMapTools /></div>
     </div>
   );

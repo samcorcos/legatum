@@ -61,17 +61,18 @@ export function useCityOrders(city: CityView, view: PlayerView) {
     `Buying ${name(item)} in ${city.name}${price === null ? '' : ` for ${price} Gold`}.`, (o) => toggleBuy(o, city.id, item), undefined, 'purchase');
   const cancelBuy = (item: ProductionItem) => editOrders((o) => toggleBuy(o, city.id, item));
 
-  /** A tile-placed build (a world wonder, the Yam Relay Station) lights its tiles on the map; a tap there gives the order. */
+  /** A tile-placed build (a world wonder, the Yam Relay Station) lights its tiles on the map; a tap there previews a tile
+   * (`preview`, priced in the aim tray), and a second tap or the tray's button gives the order (map/tilePickers.ts). */
   const place = (building: BuildingKind, intent: 'build' | 'queue' | 'buy') => {
     if (intent === 'queue' && queue.length >= QUEUE_MAX) { say(`w:${building}`, 'Queue full'); return; }
     const s = useGame.getState();
-    s.set({ place: { city: city.id, building, intent, pick: null } });
+    s.set({ place: { city: city.id, building, intent, pick: null, preview: null } });
     s.jumpTo(city.pos);
     feel.select();
   };
   const buyTile = () => {
     const s = useGame.getState();
-    s.set({ place: { city: city.id, building: null, intent: 'tile', pick: null } });
+    s.set({ place: { city: city.id, building: null, intent: 'tile', pick: null, preview: null } });
     s.jumpTo(city.pos);
     feel.select();
   };

@@ -129,12 +129,12 @@ export function joinWarText(action: DiplomaticAction | undefined, view: PlayerVi
  * Why an agreement can't be offered to `team` now, in the player's terms. A treaty that doesn't
  * fit the relation ("Already at Peace.") says so first, before any refusal the core gives.
  */
-export function unavailableReason(view: PlayerView, team: TeamId, kind: TreatyKind, relation: Relation | undefined, action: DiplomaticAction | undefined): string {
+export function unavailableReason(view: PlayerView, team: TeamId, kind: TreatyKind, relation: Relation | undefined, action: DiplomaticAction | undefined, phone = false): string {
   const misfit = relationMisfit(view, team, kind, relation);
   if (misfit) return misfit;
   if (action?.blocked_reason) {
     return action.blocked_reason === OUTSTANDING
-      ? pendingOfferReason(view, team) ?? action.blocked_reason
+      ? pendingOfferReason(view, team, phone) ?? action.blocked_reason
       : action.blocked_reason;
   }
   return 'Not available right now.';

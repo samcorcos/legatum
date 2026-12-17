@@ -85,7 +85,7 @@ it('Offer Peace opens the deal table on Peace: Gold either way, capped, the answ
   render();
   expect(host.querySelector('[data-testid=deal-kind-Peace]')!.getAttribute('aria-pressed')).toBe('true');
   expect(host.textContent?.match(/At War since turn 1/g)).toHaveLength(1);
-  expect(host.textContent).toContain('has up to 3 turns to answer;');
+  expect(host.querySelector('[data-testid=deal-window]')?.textContent).toMatch(/^Sent when you end the turn; .+ has up to 3 turns to answer\. If they accept, it starts on turn \d+\.$/);
   expect(document.activeElement?.textContent).toBe('Propose deal');
   // A new term starts at what you can spare; more than that is refused in place.
   addTo('deal-you-give', '+ Gold');
@@ -206,7 +206,7 @@ it('the live answer and What would it take? follow their price, and stay quiet f
   // A genuine refusal disables the button and uses bounded neutral wording, surfacing a public reason when given.
   price = { acceptable: false, gold: 0, affordable: false };
   act(() => useGame.setState({ views: [{ ...view }] }));
-  expect(verdict()?.textContent).toBe('Athens won’t take Peace on these terms right now.');
+  expect(verdict()?.textContent).toBe('Athens won’t agree to Peace at any price right now.');
   expect(inTable('What would it take?')!.disabled).toBe(true);
 
   price = { acceptable: false, gold: 0, affordable: false, reason: 'You lead the victory race.' };

@@ -770,7 +770,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         }
         if (team.has(e.to) && !team.has(e.from)) {
           const d = city?.detail;
-          push(i, e.to, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `Captured from ${nameOf(e.from)}`, kicker: 'A city taken',
+          push(i, e.to, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: city?.founder === e.to ? `Retaken from ${nameOf(e.from)}` : `Captured from ${nameOf(e.from)}`, kicker: 'A city taken',
             lore: 'The banners changed. The city remains.', deltas: [], emblem: 'captured',
             details: [
               ...(city ? [`Population ${city.population}.`] : []),

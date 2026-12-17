@@ -328,14 +328,16 @@ export function GameScreen() {
       <div className="seat-frame" />
       {!mobile && !desk && <MemoTopBar />}
       <MemoMomentLane phone={mobile ? PHONE_MOMENTS : undefined} />
-      <MemoPeaceTalks />
-      <MemoObjectiveSheet />
+      {/* The phone shell mounts its own peace talks (mobile/pages/race/RaceLayer.tsx::PeaceTalksLayer) and draws the
+          Victory race and diplomacy as its own pages (mobile/pages/race/). */}
+      {!mobile && <MemoPeaceTalks />}
+      {!mobile && <MemoObjectiveSheet />}
       {mobile ? <Suspense fallback={null}><MobileShell /></Suspense>
         : desk ? <><Suspense fallback={null}><DeskShell /></Suspense><SelectionDock /></>
         : <><RightSidebar /><SelectionDock /></>}
       <MemoTurnReport />
-      <MemoDiplomacyPanel />
-      {!observerActive && <MemoDeclareWarPrompt />}
+      {!mobile && <MemoDiplomacyPanel />}
+      {!observerActive && !mobile && <MemoDeclareWarPrompt />}
       {!observerActive && <MemoGoalActionDialog />}
       {!observerActive && <AgePayDialog />}
       {!observerActive && <MemoFreeTechPicker />}
@@ -347,7 +349,8 @@ export function GameScreen() {
       <MemoEraNotice />
       {/* The phone shell has its own Research page (mobile/pages/research/ResearchPage.tsx). */}
       {!mobile && <MemoTechPanel />}
-      <MemoCitiesOverview />
+      {/* The phone shell lists cities and units on its own sheet (mobile/pages/EmpireListPage.tsx). */}
+      {!mobile && <MemoCitiesOverview />}
       {mobile ? <MemoPhoneEnd /> : <MemoGameOver />}
       {!observerActive && <MemoAlarmScreen />}
       {!observerActive && <MemoPeopleIntro />}

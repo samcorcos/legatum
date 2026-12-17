@@ -85,6 +85,15 @@ ring. Bits are indexed by `state.map.index(hex)`.
 Target selection requires the current tile bit; explored memory alone never reveals a unit. Every
 unit on a tile a team sees is seen by that team; no unit is hidden.
 
+**A seen unit shows its occupation lock (view only, 2026-12-16, #2104).** `UnitView::occupation_lock`
+(`rules::occupation::lock`, see `combat.md`) is filled for every unit in the view, not only the
+viewer's own: the lock follows from public facts, the city's previous owner and the war. A unit
+seen only because it attacked (`attack_revealed_to`) from a tile out of the team's sight carries no
+lock (`view.rs::player_view`). On the map a rival's held unit wears the same padlock as yours, and
+its tile card says "Garrison of <city> · held here until Peace with <people>" ("you" when the lock
+is against the viewer; `forecastWarnings.ts::occupationTileLine`). No rule change, no
+`RULES_VERSION` change.
+
 
 **Ordinary attackers** are revealed to the attacked empire and its permanent teammate through the
 next planning view, even if they stand outside sight (`Unit::attack_revealed_turn`,

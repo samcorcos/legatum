@@ -554,7 +554,8 @@ decision_params! {
     decisive_buy_min: 20, 0, 200, "With decisive_buy: the least net gain, in VP percent (added capture odds in percent times the capture's VP, less the price), that releases the reserve";
     peace_own_danger: 2, 0, 2,"Hard: Peace follows the plan (8.9.15 Swiss review rec 3). Toward the enemy our plan fights, only danger from that enemy, or a city of ours at half HP or less with an enemy beside it, makes us want Peace; pressure from a third war no longer does. 1: that enemy's danger is the usual local test (its army near a city against our units within 2); 2: its army must outweigh all of ours within 5 hexes, or the city be at half HP (0: off, any enemy's pressure near our cities ends every war; the Mongols, pressed by Japan, offered the Swiss Peace mid-campaign on T161 and mid-hold on T175); default 2 since 2026-10-29, limited by persist_hollow";
     dead_war_peace: 12, 0, 60, "Hard: end a war nobody fights (8.9.17 Mongols review rec 2). A war at least this many turns old counts as dead when the plan fights someone else (or nobody), no campaign or strike is aimed at that enemy, none of our units stands within two hexes of its cities, its army does not endanger us, and it is neither the leader the plan contains, a team counting down, our diplomatic target nor a hollow leader (W2.3's persistence stands). A dead war's Peace drops the redeclaration veto (no plan would declare again) and the truce's lost pressure (nothing is pressed), and scores a point per turn past this age, up to 30, plus 20 (10 if out of reach) while a rival leader is the war that matters (playtest 8.9.17: the Celts, strongest army on the map, refused 11 Peace offers from Athens over 85 turns of a war their own plan wanted ended; 0: off); default 12 since 2026-10-31: 2,048-game gate (batch w28-1030-233855, control 352) neutral, all seats +0.34 pp [-1.58, +2.27], rivals-only -0.34 [-2.28, +1.59], seat-only +0.24 [-1.35, +1.83]; on the designer's 8.9.17 Mongols game (replays from T96) the Celts declare on him in 32 of 32 with the gene on (12 of 32 off) and Hard's win rate in his seat falls 24/32 -> 19/32";
-    runaway_economy: 0, 0, 300, "Hard (diplomacy system, issue 2071; default off until 2026-12-30: turn on with evidence or delete): read a runaway from public economy and cities before VP shows one. A team with at least 5 cities per member, as many cities as any other team and a public economy of at least this percent of the next richest team's becomes the diplomatic target when the threat model names no conqueror (0: off; 350 Hard-only games, 2026-12-16: economy and cities name the eventual winner earliest, VP last)";
+    runaway_economy: 115, 0, 300, "Hard (diplomacy system, issue 2071): read a runaway from public economy and cities before VP shows one. With no strict VP leader, a team with at least 5 cities per member, as many cities as any other team and a public economy of at least this percent of the next richest team's is the runaway read, so the coalition genes (no Peace with it, Alliances against it, the busy-leader front, the second front) act on it; its score is its economy lead in percent points, up to 60, plus the army, capture and elimination signs. It is never made the diplomatic target: that broke the saved checkpoint war-sparta-next-door-t101 (0: off; 350 Hard-only games, 2026-12-16: economy and cities name the eventual winner earliest, VP last)";
+    enemy_of_enemy: 20, 0, 40, "Hard (diplomacy system, issue 2071; on at the maintainer's request, neutral in 640 paired Hard-only games and on the saved human games: delete if human games on a build with it show no use): enemy of my enemy. A Peace with an empire that is at War with another enemy of ours whose public army is at least its own scores this many points more (0: off; maintainer 2026-12-16)";
     settle_for_runaway: 30, 0, 60, "Hard (diplomacy system, issue 2071): settle to face the leader. While a rival leader other than the enemy exists (the strict VP leader from 30% of its target, our diplomatic target or a hollow leader) and the enemy is not its ally, a live war's Peace scores this many points more (half when the leader's cities are more than 12 hexes from ours) and the plan's wish to keep fighting no longer refuses it; a winning strike still does (0: off; maintainer 2026-12-16: two AIs fought a long pointless war while he ran away; default 30 since 2026-12-16: 640 paired six-player games, fewer dead turns on 312 seeds and more on 248, p = 0.008, mean 38.3 to 33.4, games 4 turns longer, docs/learnings/2026-12/16-settle-for-runaway-first-benchmark.md)";
     capture_hold: 1, 0, 1, "Hard (decision audit 2026-10-31: after a capture the designer keeps his few units attacking; Hard pulled the nearest one back into each city in resistance or damaged with enemies about, before any attack pass ran): a captured or damaged front city takes a holder first only when the visible attack would take it empty this turn, a holder would stop that, and the holder has no capture this turn worth more (enemy city population x its capture chance against ours x 90%); otherwise its holder comes from the units the attack passes left free (0: every front city takes the nearest unit within 3 first); default 1 since 2026-10-31: 2,048-game gate (batch w30-1031-032745, control 407/2,048), opponents-only +2.64 pp [+0.90, +4.37], seat-only +0.05 (noise; the 512-game quarter gate's +3.91 seat-only did not replicate)";
     strike_kill: 1, 0, 1, "Hard (decision audit 2026-10-31: the designer's units kill the wounded or exposed enemy beside them on the way to a city; Hard's opportunity strike sent the same units to their staging tiles or held them there): a unit of the strike force that can kill a visible enemy field unit this turn alone (forecast kill chance at least 50%) for more than it risks (the target's cost times the kill chance against its own cost times its loss chance) is left to the attack passes instead of staging (0: the strike force always stages); default 1 since 2026-10-31: 2,048-game gate (batch w30-1031-032745, control 407/2,048) with capture_hold 1: opponents-only +3.32 pp [+1.51, +5.13], seat-only +1.17 [-0.44, +2.78]";
@@ -971,10 +972,26 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "chain_press", 1),
     (Faction::Russia, "open_followup", 1),
     (Faction::Russia, "walled_prize", 1),
-    // Hard Inca (#1490): preserve field units (no Gold rush-buy), fortify frontiers, avoid 2nd fronts.
+    // Hard Inca (#1490, #2063, #2068): preserve field units (no Gold rush-buy), fortify frontiers,
+    // avoid 2nd fronts, and add modern Hard siege/close-out, science, and wide-expansion genes.
     (Faction::Inca, "unit_preservation", 135),
     (Faction::Inca, "walls_near_enemy_bonus", 150),
     (Faction::Inca, "second_front_temperament", -50),
+    (Faction::Inca, "storm_forecast", 2),
+    (Faction::Inca, "war_siege", 180),
+    (Faction::Inca, "chain_press", 1),
+    (Faction::Inca, "open_followup", 1),
+    (Faction::Inca, "walled_prize", 1),
+    (Faction::Inca, "recover_hp", 45),
+    (Faction::Inca, "production_building_percent", 115),
+    (Faction::Inca, "production_military_percent", 110),
+    (Faction::Inca, "research_science_percent", 140),
+    (Faction::Inca, "research_economy_percent", 110),
+    (Faction::Inca, "scribe_bias", 120),
+    (Faction::Inca, "era_entry_percent", 45),
+    (Faction::Inca, "settler_open_cities", 6),
+    (Faction::Inca, "settler_max_site_distance", 8),
+    (Faction::Inca, "air_tech", 400),
     (Faction::Rome, "walls_near_enemy_bonus", 200),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "unit_preservation", 125),
@@ -2829,5 +2846,43 @@ mod tests {
         assert_eq!(over.india_diwan_commit, 0);
         assert_eq!(over.currency_bias, 0);
         assert_eq!(over.walls_near_enemy_bonus, 150);
+    }
+
+    #[test]
+    fn hard_inca_closeout_and_science_genes_leave_easy_and_normal_unchanged() {
+        let hard = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::Hard);
+        let normal = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::Normal);
+        let easy = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::Easy);
+
+        assert_eq!(hard.unit_preservation, 135);
+        assert_eq!(hard.walls_near_enemy_bonus, 150);
+        assert_eq!(hard.second_front_temperament, -50);
+        assert_eq!(hard.storm_forecast, 2);
+        assert_eq!(hard.war_siege, 180);
+        assert_eq!(hard.chain_press, 1);
+        assert_eq!(hard.open_followup, 1);
+        assert_eq!(hard.walled_prize, 1);
+        assert_eq!(hard.recover_hp, 45);
+        assert_eq!(hard.production_building_percent, 115);
+        assert_eq!(hard.production_military_percent, 110);
+        assert_eq!(hard.research_science_percent, 140);
+        assert_eq!(hard.research_economy_percent, 110);
+        assert_eq!(hard.scribe_bias, 120);
+        assert_eq!(hard.era_entry_percent, 45);
+        assert_eq!(hard.settler_open_cities, 6);
+        assert_eq!(hard.settler_max_site_distance, 8);
+        assert_eq!(hard.air_tech, 400);
+
+        let shared = DecisionParams::default();
+        for other in [normal, easy] {
+            assert_eq!(other.storm_forecast, shared.storm_forecast);
+            assert_eq!(other.war_siege, shared.war_siege);
+            assert_eq!(
+                other.research_science_percent,
+                shared.research_science_percent
+            );
+            assert_eq!(other.settler_open_cities, shared.settler_open_cities);
+            assert_eq!(other.air_tech, shared.air_tech);
+        }
     }
 }

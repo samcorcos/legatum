@@ -548,6 +548,13 @@ describe('one decision at a time', () => {
     expect(duringWonder?.steps[2]).toEqual({ instruction: 'Click the marked tile.', target: { kind: 'tile', hex: wonderHex } });
     const duringTouch = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' } }, seen, []);
     expect(duringTouch?.steps[2].instruction).toBe('Tap the marked tile.');
+    // The phone previews the tile first: on the advised tile, the last step is the aim tray's button, named as it is.
+    const previewed = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'queue' }, placePreview: wonderHex }, seen, []);
+    expect(previewed).toMatchObject({ current: 3 });
+    expect(previewed?.steps[3]).toEqual({ instruction: 'Tap Queue.', target: { kind: 'control', name: 'buyConfirm' } });
+    const elsewhere = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), touch: true, placingBuild: { city: city.id, building: 'GreatLibrary', intent: 'build' }, placePreview: millHex }, seen, []);
+    expect(elsewhere).toMatchObject({ current: 2 });
+    expect(elsewhere?.steps).toHaveLength(3);
     const wrongWonder = advisorSuggestion({ ...ctx([], { kind: 'city', id: city.id }, [wonderOrder]), placingBuild: { city: city.id, building: 'MaribDam', intent: 'build' } }, seen, []);
     expect(wrongWonder?.current).toBe(1);
     expect(view.turn).toBeGreaterThan(0);

@@ -277,6 +277,10 @@ pub(crate) fn air_orders_with_offense(
             && !view.same_team(view.me, a.owner)
             && !view.allied(view.me, a.owner)
     });
+    let no_gold = data::no_gold_rules(
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(view.me),
+    );
     let mut planes: Vec<_> = view
         .aircraft
         .iter()
@@ -290,8 +294,11 @@ pub(crate) fn air_orders_with_offense(
             || base_city.is_some_and(|c| bombers_likely(view, c, UnitKind::Fighter));
         let prefer_bomber = forward_rebase
             && plane.kind == UnitKind::Biplane
-            && own_bombers <= own_fighters
-            && !threatened_by_air;
+            && if threatened_by_air {
+                no_gold && own_bombers < own_fighters
+            } else {
+                own_bombers <= own_fighters
+            };
         if let Some((order, cost, to_kind)) = hold_or_upgrade(
             view,
             plane,
@@ -764,7 +771,23 @@ pub(crate) fn production_value_with_offense(
         kind if data::is_bomber(kind) && any_own_war_in_reach => 2100,
         kind if data::is_bomber(kind) && peace_reserve => 1600,
         // The Machine Age's only aircraft both strikes and guards: worth basing for a war in its
-        // short reach, below a Bomber.
+        // short reach, below a Bomber. For no-Gold empires (Inca under Mit'a), Biplane -> Bomber
+        // upgrade costs 0 Gold once Air Power lands, so pre-building Biplanes in any hangar city
+        // while researching toward Air Power builds the Bomber fleet on turn 1 of Air Power.
+        UnitKind::Biplane
+            if bomber_offense
+                && legatum_core::data::no_gold_rules(
+                    view.rule_experiments.faction_rules_off,
+                    view.faction_of(me),
+                )
+                && !view
+                    .research
+                    .known
+                    .contains(&legatum_core::TechId::AirPower)
+                && own(UnitKind::Biplane) < cities.clamp(1, 4) =>
+        {
+            1800
+        }
         UnitKind::Biplane if war_in_reach => 1200,
         kind if data::is_fighter(kind) && own_bombers > own_fighters => 900,
         _ => 0,
@@ -1818,6 +1841,120 @@ mod tests {
                     to: Some(UnitKind::Bomber),
                 },
             ]
+        );
+    }
+
+    #[test]
+    fn air_offense_under_air_threat_alternates_for_no_gold_inca_and_stays_fighter_for_gold_factions()
+     {
+        let build_view = |faction: Faction| {
+            let mut view = ViewBuilder::new(24, 16)
+                .faction(faction)
+                .city(1, ME, off(5, 8), 6)
+                .city(2, RIVAL, off(14, 8), 5)
+                .aircraft(30, UnitKind::Biplane, 1)
+                .aircraft(31, UnitKind::Biplane, 1)
+                .gold(400)
+                .build();
+            view.economy.gold_per_turn.total = 50;
+            view.air_sightings.push(legatum_core::view::AirSighting {
+                owner: RIVAL,
+                kind: UnitKind::Biplane,
+                city: legatum_core::CityId(2),
+            });
+            for plane in &mut view.aircraft {
+                plane.upgrade_cost = Some(120);
+                plane.upgrade_options = vec![
+                    legatum_core::view::AircraftUpgradeOption {
+                        via: UnitKind::Fighter,
+                        to: UnitKind::Fighter,
+                        cost: 120,
+                    },
+                    legatum_core::view::AircraftUpgradeOption {
+                        via: UnitKind::Bomber,
+                        to: UnitKind::Bomber,
+                        cost: 120,
+                    },
+                ];
+            }
+            view
+        };
+
+        // For no_gold() factions (Inca under Mit'a, which cannot Gold-buy Bombers), under
+        // threatened_by_air the 1st Biplane upgrades to Fighter (air defense) and the 2nd
+        // upgrades to Bomber (counter-strike) since own_bombers (0) < own_fighters (1).
+        let inca_view = build_view(Faction::Inca);
+        let inca_orders =
+            air_orders_with_offense(&inca_view, true, true, &[], 100, true, false, true);
+        assert_eq!(
+            inca_orders,
+            vec![
+                Order::UpgradeAircraft {
+                    plane: UnitId(30),
+                    to: None,
+                },
+                Order::UpgradeAircraft {
+                    plane: UnitId(31),
+                    to: Some(UnitKind::Bomber),
+                },
+            ]
+        );
+
+        // Gold factions (e.g., Sparta) can still rush-buy Bombers with Gold, so under
+        // threatened_by_air both Biplanes stay on the Fighter upgrade line.
+        let sparta_view = build_view(Faction::Sparta);
+        let sparta_orders =
+            air_orders_with_offense(&sparta_view, true, true, &[], 100, true, false, true);
+        assert_eq!(
+            sparta_orders,
+            vec![
+                Order::UpgradeAircraft {
+                    plane: UnitId(30),
+                    to: None,
+                },
+                Order::UpgradeAircraft {
+                    plane: UnitId(31),
+                    to: None,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn no_gold_inca_prebuilds_biplanes_before_air_power_at_peace_while_gold_factions_do_not() {
+        let make = |faction| {
+            ViewBuilder::new(24, 16)
+                .faction(faction)
+                .known_techs(&[legatum_core::TechId::Flight])
+                .city(1, ME, off(5, 8), 6)
+                .city(2, RIVAL, off(20, 8), 5)
+                .build()
+        };
+        let inca = make(Faction::Inca);
+        let sparta = make(Faction::Sparta);
+        assert_eq!(
+            production_value_with_offense(
+                &inca,
+                &inca.cities[0],
+                UnitKind::Biplane,
+                100,
+                &[],
+                true,
+                true
+            ),
+            1800
+        );
+        assert_eq!(
+            production_value_with_offense(
+                &sparta,
+                &sparta.cities[0],
+                UnitKind::Biplane,
+                100,
+                &[],
+                true,
+                true
+            ),
+            0
         );
     }
 }

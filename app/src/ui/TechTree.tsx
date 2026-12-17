@@ -182,14 +182,14 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const preview = new Map<TechId, number>(hoverAdds.map((t, i) => [t, (willAppend ? queue.length : 0) + i + 1]));
   const status = hoverAdds.length
     ? willAppend
-      ? <><b>{hoverAppend ? 'Click' : 'Shift+click'} to add {hoverAdds.length === 1 ? TECH_NAME[hoverUnqueued!] : `${hoverAdds.length} technologies`} to queue</b>{hoverArrival ? ` (Turn ${hoverArrival})` : ''}</>
+      ? <><b>{hoverAppend ? 'Click' : 'Shift+click'} to add {hoverAdds.length === 1 ? TECH_NAME[hoverUnqueued!] : `${hoverAdds.length} technologies`} to queue</b>{hoverArrival ? ` (done turn ${hoverArrival})` : ''}</>
       : queue.length > 0
-        ? <><b>Click to switch to {hoverAdds.length === 1 ? TECH_NAME[hoverUnqueued!] : `${TECH_NAME[hoverUnqueued!]} (${hoverAdds.length} technologies)`}</b>{hoverArrival ? ` (Turn ${hoverArrival})` : ''} · Shift+click to queue</>
-        : <><b>Click to research {hoverAdds.length === 1 ? TECH_NAME[hoverUnqueued!] : `${hoverAdds.length} technologies`}</b>{hoverArrival ? ` (Turn ${hoverArrival})` : ''}</>
+        ? <><b>Click to switch to {hoverAdds.length === 1 ? TECH_NAME[hoverUnqueued!] : `${TECH_NAME[hoverUnqueued!]} (${hoverAdds.length} technologies)`}</b>{hoverArrival ? ` (done turn ${hoverArrival})` : ''} · Shift+click to queue</>
+        : <><b>Click to research {hoverAdds.length === 1 ? TECH_NAME[hoverUnqueued!] : `${hoverAdds.length} technologies`}</b>{hoverArrival ? ` (done turn ${hoverArrival})` : ''}</>
     : hovered && !locked && detailsHidden && queue.includes(hovered) ? 'Show details to remove it from the queue'
     : null;
   const eyebrow = !option ? '' : known ? 'Researched' : index === 0 ? 'Researching now\u00a0·\u00a01' : index > 0 ? `Research order\u00a0·\u00a0${index + 1}` : option.researchable ? 'Available to research' : `${eraName(option.era)} era`;
-  const costLine = !option || !choice ? '' : `${option.cost.total} Science · ${duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}${!option.researchable && index < 0 ? ' once started' : ''}${slot?.arrivalTurn ? ` · Turn ${slot.arrivalTurn}` : pathSchedule.at(-1)?.arrivalTurn ? ` · Turn ${pathSchedule.at(-1)!.arrivalTurn} if started now` : ''}`;
+  const costLine = !option || !choice ? '' : `${option.cost.total} Science · ${duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}${!option.researchable && index < 0 ? ' once started' : ''}${slot?.arrivalTurn ? ` · done turn ${slot.arrivalTurn}` : pathSchedule.at(-1)?.arrivalTurn ? ` · done turn ${pathSchedule.at(-1)!.arrivalTurn} if started now` : ''}`;
   const renderCard = (t: TechId) => {
     const at = pos.get(t)!;
     const opt = r.catalog.find((c) => c.tech === t)!;
@@ -198,7 +198,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
     const benefits = techCardUnlocks(r, t, faction);
     const progress = Math.min(banked, opt.cost.total);
     // Every queued card, the first included, says when it arrives, as the top bar and research order do.
-    const meta = done ? 'Researched' : n === 0 ? (schedule[0]?.arrivalTurn ? `Turn ${schedule[0].arrivalTurn}` : duration(schedule[0] ? schedule[0].turns : solo(t))) : n > 0 ? (schedule[n]?.arrivalTurn ? `Turn ${schedule[n].arrivalTurn}` : 'Needs Science') : opt.researchable ? duration(solo(t)) : `${opt.cost.total} Science`;
+    const meta = done ? 'Researched' : n === 0 ? (schedule[0]?.arrivalTurn ? `Done turn ${schedule[0].arrivalTurn}` : duration(schedule[0] ? schedule[0].turns : solo(t))) : n > 0 ? (schedule[n]?.arrivalTurn ? `Done turn ${schedule[n].arrivalTurn}` : 'Needs Science') : opt.researchable ? duration(solo(t)) : `${opt.cost.total} Science`;
     const would = preview.get(t);
     const showAdd = !locked && !done && n < 0 && queue.length > 0;
     const showPreview = would !== undefined && would !== n + 1;
@@ -289,7 +289,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
           <span className="tree-peek-text">
             <span className="tree-peek-eyebrow">{eyebrow}</span>
             <b className="tree-peek-name">{TECH_NAME[choice]}</b>
-            {!known && <span className="tree-peek-meta">{duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}{slot?.arrivalTurn ? ` · Turn ${slot.arrivalTurn}` : ''}</span>}
+            {!known && <span className="tree-peek-meta">{duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}{slot?.arrivalTurn ? ` · done turn ${slot.arrivalTurn}` : ''}</span>}
           </span>
           <span className="tree-peek-more">{peekOpen ? 'Less' : 'Details'}<Icon name={peekOpen ? 'ui-chevron-down' : 'ui-chevron-up'} size={12} /></span>
         </button> : <div className="tree-detail-head"><span>{eyebrow}</span><h3>{TECH_NAME[choice]}</h3>
@@ -302,7 +302,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
           {!!foundationsMissing.length && <details className="tree-requirements"><summary>Complete {foundationsMissing.length} older technologies</summary><p>{foundationsMissing.map(t => TECH_NAME[t]).join(', ')}</p></details>}
           {!known && <details><summary>Research cost</summary><BreakdownTable b={option.cost} title="Research cost" unit="Science" /><p>Forecasts use today’s Science and discounts. Stored Science carries over; at most one technology finishes per turn.</p></details>}
           {unlock && <details className="research-detail"><summary>Build and upgrade forecasts</summary><UnlockDetail view={view} unlock={unlock} turns={known ? null : slot ? slot.turns : option.researchable ? solo(choice) : pathSchedule.at(-1)?.turns ?? null} /></details>}
-          {!!queue.length && <details className="tree-plan"><summary>Your research order · {queue.length}</summary><ol>{queue.map((t, i) => <li key={t}><button onClick={() => { select(t); focusEra(pos.get(t)?.era ?? r.era); }}>{TECH_NAME[t]}</button><small>{schedule[i]?.arrivalTurn ? `T${schedule[i].arrivalTurn}` : 'Needs Science'}</small></li>)}</ol>{onClearQueue && <button className="btn quiet" disabled={locked} aria-label="Clear research queue" onClick={onClearQueue}>Clear queue</button>}</details>}
+          {!!queue.length && <details className="tree-plan"><summary>Your research order · {queue.length}</summary><ol>{queue.map((t, i) => <li key={t}><button onClick={() => { select(t); focusEra(pos.get(t)?.era ?? r.era); }}>{TECH_NAME[t]}</button><small>{schedule[i]?.arrivalTurn ? `Done turn ${schedule[i].arrivalTurn}` : 'Needs Science'}</small></li>)}</ol>{onClearQueue && <button className="btn quiet" disabled={locked} aria-label="Clear research queue" onClick={onClearQueue}>Clear queue</button>}</details>}
           {goal && forecast && <div data-testid="tree-goal">Goal: {TECH_NAME[goal]}. {forecast.arrival === null ? 'Needs Science.' : forecast.arrival > effectiveTurnLimit(view.turn_limit) ? 'The game ends before you get there at your current Science.' : `About turn ${forecast.arrival}`}<button disabled={locked} className="btn quiet" onClick={() => onGoal(null)}>Clear goal</button></div>}
         </div>
         <div className="tree-action" aria-live="polite" data-enter-activates>
