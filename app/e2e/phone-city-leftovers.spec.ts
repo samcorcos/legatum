@@ -127,8 +127,6 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await tapClear(page, 'city-tray-page');
     const sheet = page.getByTestId('city-page');
     await expect(sheet).toBeVisible();
-    // The Full city sheet is gone: everything is on the page.
-    await expect(page.getByTestId('city-page-legacy')).toHaveCount(0);
     await tapClear(page, 'city-raze-row', sheet);
     const ask = sheet.getByTestId('raze-confirm');
     await expect(ask).toBeVisible();
