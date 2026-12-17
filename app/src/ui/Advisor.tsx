@@ -139,8 +139,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'autoFire': return unitAction(/^Auto-fire from city/i, 'autoFire');
     case 'automate': return first('.city-panel [data-advisor="automate"]', '[data-advisor-target="automate"]');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
-    // A one-time faction act: its button in the faction goal, else the top bar's VP chip that opens it.
-    case 'goalAction': return first('[data-goal-action] .goal-action-btn', '[data-testid="point-ready"]');
+    // A one-time faction act: its button in the faction goal; on the phone shell its row in This turn (or the goal's
+    // decision row, which stands in for it), else the This turn plaque while the sheet is closed; else the VP chip.
+    case 'goalAction': return first('[data-goal-action] .goal-action-btn', '[data-testid="goal-row"] button.m-row', '[data-goal-decision] button.m-row', '.m-turn', '[data-testid="point-ready"]');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod', '[data-advisor-target="egyptGrow"]');
     case 'ranged': return unitAction(/^Ranged attack/i, 'ranged');
     // The phone shell's forecast strip: its one button gives the attack it shows.
