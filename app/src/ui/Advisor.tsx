@@ -297,7 +297,7 @@ export function stepInstruction(
   return step.instruction;
 }
 
-function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; inset?: boolean } | null {
+function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; inset?: boolean; onFill?: boolean } | null {
   if (!target) return null;
   if (target.kind === 'tile') {
     const at = tileOnScreen(target.hex);
@@ -315,8 +315,9 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   if ((target.name === 'research' || (target.name === 'build' && el?.matches('button.prod'))) && globalThis.matchMedia?.(PHONE_LAYOUT_QUERY)?.matches) {
     return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true };
   }
-  // An Age card's Pay button fills its card under the card's last line: the ring is drawn on the button, not around it (#2147).
-  if (target.name === 'ageCardPay' && el?.matches('.agc-pay')) return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true };
+  // An Age card's Pay button fills its card under the card's last line: the ring is drawn on the button, not around it,
+  // in a light tone that shows on the gilt fill (#2147).
+  if (target.name === 'ageCardPay' && el?.matches('.agc-pay')) return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true, onFill: true };
   // The ring stays on screen: a control at the window's edge (a phone's End turn) gets a thinner gap on that side.
   const pad = 6, edge = 3;
   const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
@@ -464,7 +465,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
     };
   }, [sheetSelection, target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
-  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
+  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${rect.onFill ? ' advisor-ring--on-fill' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
     style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
       {rect.tile && <svg viewBox="0 0 100 100" width="100%" height="100%" preserveAspectRatio="none">
         {placed && <polygon points="50,3 97,26 97,74 50,97 3,74 3,26" fill="rgba(255, 250, 232, 0.24)" stroke="rgba(24, 18, 8, 0.85)" strokeWidth="11" />}

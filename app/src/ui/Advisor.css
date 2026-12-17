@@ -70,6 +70,8 @@
 
 /* Keep the glow inside controls that touch neighboring text (phone Research and Build, an Age card's Pay button). */
 .advisor-ring--inset { border-radius: 4px; box-shadow: none; }
+/* On a gilt button a gilt ring would vanish: the ring and its glow turn light. */
+.advisor-ring--on-fill { --gilt: #fff8e6; }
 @media (prefers-reduced-motion: no-preference) {
   .advisor-ring.advisor-ring--inset:not(.map-target):not(.still) { animation-name: advisor-inset-ring; }
 }

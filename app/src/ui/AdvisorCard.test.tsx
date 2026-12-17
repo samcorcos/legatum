@@ -158,6 +158,7 @@ it('draws the ring on an Age card\'s Pay button, not around it, so it stays off 
   const ring = screen.getByTestId('advisor-ring');
   expect([ring.style.top, ring.style.height]).toEqual(['300px', '34px']);
   expect(ring.classList.contains('advisor-ring--inset')).toBe(true);
+  expect(ring.classList.contains('advisor-ring--on-fill')).toBe(true);
 });
 
 it('points at the "Also" list when the build it recommends is folded inside it', () => {
