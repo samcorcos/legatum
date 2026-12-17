@@ -291,7 +291,8 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
           <span className="tree-peek-text">
             <span className="tree-peek-eyebrow">{eyebrow}</span>
             <b className="tree-peek-name">{TECH_NAME[choice]}</b>
-            {!known && <span className="tree-peek-meta">{duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}{slot?.arrivalTurn ? ` · ${arrivalText(slot.arrivalTurn, lastTurn, { tight: true })}` : ''}</span>}
+            {/* A technology the game ends before has no useful length: the closed peek says only that, on one line. */}
+            {!known && <span className="tree-peek-meta">{slot?.arrivalTurn && slot.arrivalTurn > lastTurn ? arrivalText(slot.arrivalTurn, lastTurn, { capital: true }) : <>{duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}{slot?.arrivalTurn ? ` · ${arrivalText(slot.arrivalTurn, lastTurn, { tight: true })}` : ''}</>}</span>}
           </span>
           <span className="tree-peek-more">{peekOpen ? 'Less' : 'Details'}<Icon name={peekOpen ? 'ui-chevron-down' : 'ui-chevron-up'} size={12} /></span>
         </button> : <div className="tree-detail-head"><span>{eyebrow}</span><h3>{TECH_NAME[choice]}</h3>
