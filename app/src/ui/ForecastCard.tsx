@@ -1,25 +1,24 @@
 import { ownerName as ownerNameOf } from '../barbarians';
 import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Faction, Hex, PlayerView, UnitKind, UnitView } from '../types';
-import { attacksInMelee, itemName, RULES, unitClass } from '../data';
-import { distance, hexEq } from '../hex';
-import { isCalmRouteNote } from '../path';
+import { attacksInMelee, itemName, unitClass } from '../data';
+import { hexEq } from '../hex';
 import { BreakdownTable } from './bits';
-import { GOAL_CITY_ICON, goalCityCaptureLine, goalCityCaptures } from '../goalCities';
 import { RingMedallion } from './ringMedallion';
 import { VpSeal } from './vpParts';
 import { captureHoldLine } from '../holdSources';
 import { playerColor } from '../theme';
 import { useGame } from '../store';
-import { CITY_HEAL, siegeTier, outriderBlocks } from '../combat';
+import { siegeTier } from '../combat';
 import { WALLS_STONE } from '../map/siegeMark';
-import { bombardText, spillLine, cityEntryWarning, garrisonHeadline, homecoming, homecomingLine, wallsLine } from './forecastWarnings';
+import { bombardText, garrisonHeadline, homecoming, homecomingLine, wallsLine } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
-import { forecastEraHeadline, outclasses, unitEra } from '../map/unitEra';
+import { unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { RankMark } from './RankMark';
 import { captureUpkeepForecast } from './cityUpkeepForecast';
 import { Amounts } from './Amounts';
-import { assaultText, capturedNow, capturePointFor, combinedSummary, forecastModel, killHeals, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
+import { forecastLines, fortifyText, type WhyNote, type WhyRule } from '../forecastWhy';
+import { assaultText, capturedNow, combinedSummary, forecastModel, killHeals, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
 
 // The forecast's words and numbers live in the shared pure module (forecastModel.ts), which the phone's forecast strip
 // also reads; these names stay importable from here.
@@ -113,15 +112,8 @@ export function CombinedForecastCard({
 
 /** The kill chance assumes a fortified defender stays fortified: say so, and what happens if it loses the bonus. */
 export function FortifyLine({ m }: { m: ReturnType<typeof forecastModel> }) {
-  const fortify = m.fortify;
-  if (!fortify) return null;
-  const fires = fortify.shoots && fortify.win !== m.win;
-  return (
-    <div className="forecast-shield forecast-fortify" data-testid="forecast-fortify">
-      This assumes the {m.defName} stays fortified (+{fortify.bonus} strength).
-      {fires && (fortify.win >= 100 ? ` If it fires first, it loses that bonus, and then you destroy it.` : ` If it fires first, it loses that bonus.`)}
-    </div>
-  );
+  const text = fortifyText(m);
+  return text && <div className="forecast-shield forecast-fortify" data-testid="forecast-fortify">{text}</div>;
 }
 
 
@@ -174,13 +166,13 @@ export function ForecastCard({
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
   const shotM = shot ? forecastModel(shot, true, view, unit, target, orders) : null;
   const { city, fire, strike } = m;
-  const spartaKill = killHeals(view, unit, m);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
-  // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
-  const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt) : null;
-  const outriderEscapes = !ranged && !!m.defUnit
-    && outriderBlocks(unit.kind as UnitKind, m.defUnit.kind as UnitKind, distance(unit.pos, target));
+  // Which lines show, and their words, are shared with the phone's Why? sheet (forecastWhy.ts::forecastLines); the card
+  // only places them. The shot alternative keeps its own block here (it carries the key to press).
+  const lines = forecastLines(f, m, view, unit, target, { ranged, routeWarning, bowNote });
+  const n: Partial<Record<string, WhyNote>> = Object.fromEntries(lines.notes.map((x) => [x.key, x]));
+  const rule = (key: WhyRule['key']) => lines.rules.find((r) => r.key === key)?.text;
   const shotAlt = shot && shotM && <div className="forecast-alt" data-testid="forecast-shot-alt">
     {/* The other order for the same target, in one line: one order a turn, so the player picks (pillar 5: nothing chosen silently). */}
     <div className="forecast-alt-head"><b>Or shoot instead</b> <span className="forecast-key">{touch ? 'Ranged Attack, then tap' : 'R, then click'}</span></div>
@@ -199,7 +191,7 @@ export function ForecastCard({
           {!doomed && <div className="forecast-outcome" data-testid="forecast-outcome">{laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, reachTurns)}</div>}
         </div>
         {shotAlt}
-        {routeWarning && <div className={isCalmRouteNote(routeWarning) ? 'forecast-shield route-note' : 'forecast-risk bad'} role={isCalmRouteNote(routeWarning) ? undefined : 'alert'} data-testid="route-warning">{routeWarning}</div>}
+        {n.route && <div className={n.route.tone === 'plain' ? 'forecast-shield route-note' : 'forecast-risk bad'} role={n.route.tone === 'plain' ? undefined : 'alert'} data-testid="route-warning">{n.route.text}</div>}
       </div>
     );
   }
@@ -211,23 +203,20 @@ export function ForecastCard({
         <div className={`forecast-outcome ${m.headline.tradeTone}`} data-testid="forecast-outcome">{tradeMark(m.headline.tradeTone)}{m.headline.detail}</div>
       </div>
       {shotAlt}
-      {city && capturePointFor(view, city, unit.owner) && !ranged &&
+      {n['capital-vp'] &&
         // The point a capture scores leads the card, in gilt under the header: it can decide the attack (8.9.23 review: it sat in the grey footnotes).
-        <div className="forecast-vp" data-testid="forecast-capital-vp"><VpSeal vp={1} className="inline" /><span>+1 VP while you hold {city.name}</span></div>}
-      {city && !ranged && !(faction === 'Celts' && city.founder !== unit.owner) && goalCityCaptures(view, city.id, unit.owner).map(({ g, vp }) =>
+        <div className="forecast-vp" data-testid="forecast-capital-vp"><VpSeal vp={1} className="inline" /><span>{n['capital-vp'].text}</span></div>}
+      {lines.notes.filter((g) => g.key.startsWith('goal-')).map((g) =>
         // A goal city's points go with a capture (Rome's Colonia, Egypt's tomb), the same gilt line as the capital's.
-        <div key={g.kind} className="forecast-vp" data-testid={`forecast-goal-${g.kind}`}><RingMedallion icon={GOAL_CITY_ICON[g.kind]} tone="gilt" size={22} /><span>{goalCityCaptureLine(view, g, vp)}</span></div>)}
-      {city && !ranged && attacksInMelee(unit.kind) && <CaptureHold view={view} city={city} />}
-      {city && homecomingLine(city, unit, ranged, capturedNow(m)) && <div className="forecast-vp" data-testid="forecast-homecoming">{homecomingLine(city, unit, ranged, capturedNow(m))}</div>}
-      {city && !ranged && attacksInMelee(unit.kind) && city.owner !== unit.owner && !(faction === 'Celts' && city.founder !== unit.owner) && captureUpkeepForecast(view) && <div className="forecast-risk" data-testid="capture-city-upkeep"><Amounts text={captureUpkeepForecast(view)!} /></div>}
-      {outriderEscapes && <div className="forecast-risk forecast-outrider" data-testid="forecast-outrider">If the {m.defName} moves this turn, it gets away.</div>}
+        <div key={g.key.slice('goal-'.length)} className="forecast-vp" data-testid={`forecast-${g.key}`}><RingMedallion icon={g.icon} tone="gilt" size={22} /><span>{g.text}</span></div>)}
+      {n.hold && <div className="forecast-vp" data-testid="forecast-hold">{n.hold.text}</div>}
+      {n.homecoming && <div className="forecast-vp" data-testid="forecast-homecoming">{n.homecoming.text}</div>}
+      {n.upkeep && <div className="forecast-risk" data-testid="capture-city-upkeep"><Amounts text={n.upkeep.text} /></div>}
+      {n.outrider && <div className="forecast-risk forecast-outrider" data-testid="forecast-outrider">{n.outrider.text}</div>}
       {m.aftermath?.severe && <AftermathLine m={m} />}
-      {m.defUnit?.military && outclasses(m.defUnit.kind as UnitKind, defFaction, unit.kind as UnitKind, faction, f.defender_strength.total, f.attacker_strength.total) && (
+      {n.era &&
         // A newer, stronger unit leads the card (user, 2026-10-11: he attacked a Phalangite with a Hoplite without noticing).
-        <div className="forecast-era bad" data-testid="forecast-era">
-          {forecastEraHeadline(m.defUnit.kind as UnitKind, defFaction, unit.kind as UnitKind, f.defender_strength.total, f.attacker_strength.total)}
-        </div>
-      )}
+        <div className="forecast-era bad" data-testid="forecast-era">{n.era.text}</div>}
       <div className="forecast-sides">
         <Side
           name={m.unitLabel}
@@ -266,42 +255,37 @@ export function ForecastCard({
       {m.aftermath && !m.aftermath.severe && <AftermathLine m={m} />}
       {city && m.assault && <AssaultBlock m={m} view={view} home={homecoming(city, unit, ranged)} />}
       {!city && combined && <CombinedBlock combined={combined} />}
-      {m.lockWarning && <div className="forecast-risk bad" role="alert" data-testid="forecast-occupation-lock">{m.lockWarning}</div>}
-      {m.rebelWarning && <div className="forecast-risk bad" role="alert" data-testid="forecast-last-city">{m.rebelWarning}</div>}
-      {city && !m.assault && f.garrison && <div className="forecast-shield" data-testid="forecast-garrison">{garrisonHeadline(f, view, city.name, ranged, unitClass(unit.kind as UnitKind) === 'Air')}</div>}
-      {city && f.spill && <div className={f.spill.destroys ? 'forecast-risk bad' : 'forecast-shield'} data-testid="forecast-spill">{spillLine(f.spill, city.name)}</div>}
-      {city && walls && <div className={`forecast-shield forecast-walls${walls.tone === 'good' ? ' good' : ''}`} data-testid="forecast-walls">{walls.text}</div>}
-      {city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0 && <div className="forecast-foot forecast-note" data-testid="forecast-city-heal">Damaging {city.name} stops its +{CITY_HEAL} health end-of-turn heal this turn.</div>}
-      {m.counterText && <div className="forecast-foot forecast-counter" data-testid="forecast-counter-split">{m.counterText}</div>}
+      {n.lock && <div className="forecast-risk bad" role="alert" data-testid="forecast-occupation-lock">{n.lock.text}</div>}
+      {n['last-city'] && <div className="forecast-risk bad" role="alert" data-testid="forecast-last-city">{n['last-city'].text}</div>}
+      {n.garrison && <div className="forecast-shield" data-testid="forecast-garrison">{n.garrison.text}</div>}
+      {n.spill && <div className={n.spill.tone === 'bad' ? 'forecast-risk bad' : 'forecast-shield'} data-testid="forecast-spill">{n.spill.text}</div>}
+      {n.walls && <div className={`forecast-shield forecast-walls${n.walls.tone === 'good' ? ' good' : ''}`} data-testid="forecast-walls">{n.walls.text}</div>}
+      {n['city-heal'] && <div className="forecast-foot forecast-note" data-testid="forecast-city-heal">{n['city-heal'].text}</div>}
+      {n.counter && <div className="forecast-foot forecast-counter" data-testid="forecast-counter-split">{n.counter.text}</div>}
       {/* The city's shot changes the outcome, so it is a red risk row up top, never a footnote. */}
-      {fire && city && strike && <div className="forecast-risk bad forecast-city-fire" data-testid="forecast-city-fire" role="alert">
-        City fire: {city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{fire.fire} health to your {m.unitLabel}{strike.deadly ? ', which destroys it' : ''}. <span className="forecast-included">Included in your unit’s health loss above.</span>
+      {n['city-fire'] && <div className="forecast-risk bad forecast-city-fire" data-testid="forecast-city-fire" role="alert">
+        {n['city-fire'].text} <span className="forecast-included">Included in your unit’s health loss above.</span>
       </div>}
-      {routeWarning && <div className={isCalmRouteNote(routeWarning) ? 'forecast-shield route-note' : 'forecast-risk bad'} role={isCalmRouteNote(routeWarning) ? undefined : 'alert'} data-testid="route-warning">{routeWarning}</div>}
-      {bowNote && <div className="forecast-shield forecast-bow-note" data-testid="forecast-shot-why">{bowNote}</div>}
-      {m.risk && <div className="forecast-risk bad" role="alert">{m.risk}</div>}
+      {n.route && <div className={n.route.tone === 'plain' ? 'forecast-shield route-note' : 'forecast-risk bad'} role={n.route.tone === 'plain' ? undefined : 'alert'} data-testid="route-warning">{n.route.text}</div>}
+      {n.bow && <div className="forecast-shield forecast-bow-note" data-testid="forecast-shot-why">{n.bow.text}</div>}
+      {n.risk && <div className="forecast-risk bad" role="alert">{n.risk.text}</div>}
       <FortifyLine m={m} />
       <div className="forecast-bd">
         <BreakdownTable b={f.attacker_strength} title="Your strength" />
         <BreakdownTable b={f.defender_strength} title="Their strength" />
       </div>
-      {city && f.sack_gold !== undefined && <div className="forecast-foot" data-testid="forecast-sack">Sack: +{f.sack_gold} Gold ({RULES.celtsSackGoldPerPopulation} per population)</div>}
-      {fire && strike && <details className="forecast-foot forecast-strike"><summary>How city fire works</summary><span className="forecast-strike-math">It fires at the unit with the least health in range. {strike.details}{ranged ? '' : ' Your attack then fights at the reduced health.'}</span></details>}
-      {strike && !fire && <div className="forecast-foot forecast-strike" data-testid="forecast-city-fire-elsewhere">
-        {m.elsewhereText ?? strike.text} <details><summary>How city fire works</summary><span className="forecast-strike-math">{strike.details}</span></details>
+      {n.sack && <div className="forecast-foot" data-testid="forecast-sack">{n.sack.text}</div>}
+      {fire && strike && <details className="forecast-foot forecast-strike"><summary>How city fire works</summary><span className="forecast-strike-math">{rule('city-fire-how')}</span></details>}
+      {n['city-fire-elsewhere'] && <div className="forecast-foot forecast-strike" data-testid="forecast-city-fire-elsewhere">
+        {n['city-fire-elsewhere'].text} <details><summary>How city fire works</summary><span className="forecast-strike-math">{rule('city-fire-how')}</span></details>
       </div>}
-      {city && !strike && m.quiet && <div className="forecast-foot" data-testid="forecast-no-city-fire">{city.name} cannot fire back: it has no standing Walls.</div>}
-      {spartaKill && <div className="forecast-foot forecast-note" data-testid="forecast-sparta-kill-heal">A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.</div>}
-      {!ranged && <div className="forecast-foot forecast-note">Based on visible positions. Incoming units can change the defender and fight without terrain or fortify bonuses.</div>}
+      {n['no-city-fire'] && <div className="forecast-foot" data-testid="forecast-no-city-fire">{n['no-city-fire'].text}</div>}
+      {n.sparta && <div className="forecast-foot forecast-note" data-testid="forecast-sparta-kill-heal">{n.sparta.text}</div>}
+      {rule('visible') && <div className="forecast-foot forecast-note">{rule('visible')}</div>}
       {/* With the whole-fight block the card already says whether the city is captured; the capture rules fold away (they scroll open when wanted). */}
-      {city && !m.assault && !f.spill?.destroys && <div className={`forecast-foot${ranged || !attacksInMelee(unit.kind) ? '' : ' forecast-note'}`}>{cityEntryWarning(unit, ranged)}</div>}
-      {city && m.assault && <details className="forecast-foot forecast-strike forecast-note" data-testid="forecast-capture-rules"><summary>How capture works</summary><span className="forecast-strike-math">{cityEntryWarning(unit, ranged)}</span></details>}
-      {!ranged && <div className="forecast-foot forecast-pursuit forecast-note">
-        {outriderEscapes
-          ? `If it rides away, your ${m.unitLabel} stops where it is and needs orders. If it stays, your ${m.unitLabel} attacks once.`
-          : `One attack this turn, then your ${m.unitLabel} needs orders.`}
-        {!city && m.defUnit && !outriderEscapes ? ` It targets the ${m.defName}, not its tile: if the ${m.defName} moves this turn, your ${m.unitLabel} pursues it and attacks where it stops, if it can reach it.` : ''}
-      </div>}
+      {city && !m.assault && rule('capture') && <div className={`forecast-foot${ranged || !attacksInMelee(unit.kind) ? '' : ' forecast-note'}`}>{rule('capture')}</div>}
+      {city && m.assault && <details className="forecast-foot forecast-strike forecast-note" data-testid="forecast-capture-rules"><summary>How capture works</summary><span className="forecast-strike-math">{rule('capture')}</span></details>}
+      {rule('pursuit') && <div className="forecast-foot forecast-pursuit forecast-note">{rule('pursuit')}</div>}
     </div>
   );
 }
@@ -461,4 +445,3 @@ function CaptureHold({ view, city }: { view: PlayerView; city: PlayerView['citie
   const line = captureHoldLine(view, city);
   return line && <div className="forecast-vp" data-testid="forecast-hold">{line}</div>;
 }
-

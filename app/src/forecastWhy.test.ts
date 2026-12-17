@@ -25,7 +25,7 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     expect(w.health.map((h) => [h.label, h.hp, h.after])).toEqual([['Your Archer', 100, 100], ['Spearman', 60, 22]]);
     expect(w.title).toBe(forecastModel(f, true, v, archer, foe.pos, []).headline.title);
     // A shot is one attack at range: no pursuit or melee rules.
-    expect(w.rules.some((r) => r.includes('pursues'))).toBe(false);
+    expect(w.rules.some((r) => r.text.includes('pursues'))).toBe(false);
   });
 
   it('a city: its Walls before its health, its walls line, and the capture rule', async () => {
@@ -54,7 +54,7 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     const w = forecastWhy(take, m, v, spear, city.pos, { ranged: false });
     expect(w.notes.find((n) => n.key === 'lock')).toMatchObject({ tone: 'bad', icon: 'mark-lock', text: occupationLockWarning(v, spear, city) });
     // Melee: one attack, then orders; based on what you can see.
-    expect(w.rules.some((r) => r.startsWith('One attack this turn'))).toBe(true);
+    expect(w.rules.some((r) => r.key === 'pursuit' && r.text.startsWith('One attack this turn'))).toBe(true);
     expect(occupationLockShort(v, spear, city)).toMatch(/^Your unit stays in Geneva as its garrison until Peace with .+\.$/);
     expect(occupationLockShort(v, spear, { ...city, occupation_lock: null as never })).toBeNull();
   });

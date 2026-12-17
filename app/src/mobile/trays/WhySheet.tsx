@@ -68,7 +68,7 @@ export function WhySheet({ why, onClose }: { why: ForecastWhy; onClose: () => vo
             <span className={`m-row-art m-emblem${n.tone === 'bad' ? ' bad' : ''}`}><Icon name={n.icon} size={16} /></span><span>{n.text}</span>
           </li>)}
         </ul>}
-        {why.rules.length > 0 && <div className="m-why-rules">{why.rules.map((r) => <p key={r}>{r}</p>)}</div>}
+        {why.rules.length > 0 && <div className="m-why-rules">{why.rules.map((r) => <p key={r.key}>{r.lead ? `${r.lead}: ` : ''}{r.text}</p>)}</div>}
       </div>
     </section>
   </div>;
