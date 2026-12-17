@@ -282,14 +282,11 @@ fn a_held_rival_capital_breaks_a_thin_hold_even_when_we_retake_our_own() {
     v.standings[1].vp = 11;
     check(&v, 1, 1);
     assert!(super::denial_priority(&v, ENEMY, || 1) < thin);
-    v.players[2].vp_sources = vec![
-        (VpSource::CapitalSacked { capital }, 1),
-        (
-            VpSource::CapitalTaken {
-                capital: CityId(99),
-            },
-            1,
-        ),
-    ];
+    v.players[2].vp_sources = vec![(
+        VpSource::CapitalTaken {
+            capital: CityId(99),
+        },
+        1,
+    )];
     check(&v, 0, 1);
 }

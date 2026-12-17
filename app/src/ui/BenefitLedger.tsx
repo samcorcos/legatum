@@ -6,39 +6,13 @@ import { Icon } from './bits';
 import { UnlockItem } from './UnlockHover';
 import { parseUpgradeEffect } from './unlockCardModel';
 import { unitCardUrl } from '../unitArt';
-import type { TechCardUnlock } from './techCardUnlocks';
+import { benefitLine, type TechCardUnlock } from './techCardUnlocks';
 import { YIELD_LABEL } from './yieldKeys';
 
 function heading(entry: TechCardUnlock): string {
   if (entry.wonder) return 'World wonder';
   if (entry.kind !== 'Effect') return entry.kind;
   return parseUpgradeEffect(entry.label) ? 'Upgrade' : 'Rule';
-}
-
-/** A card keeps the point of a long rule on one line; its detail card has the exact rule. */
-export function benefitLine(entry: TechCardUnlock): string {
-  const label = entry.locked ?? entry.label;
-  if (entry.kind !== 'Effect') return label;
-  return label
-    .replace(/^Reveals (.+?) on the map(?: · .*)?$/, 'Reveals $1')
-    .replace(/^Wheat Farms and Pastures upgrade: .*\(\+1 Food\)$/, 'Wheat Farm/Pasture +1 Food')
-    .replace(/^Mines upgrade: .*\(\+1 Production\)$/, 'Mines +1 Production')
-    .replace(/^Mines upgrade: Deep Mine \(\+1 Gold on Copper, \+1 Production on Iron and Coal\)$/, 'Mines +1 Production, Copper +1 Gold')
-    .replace(/^Mines upgrade: Deep Mine \(\+1 Production on Iron and Coal\)$/, 'Iron and Coal Mines +1 Production')
-    .replace(/^Mines upgrade: Deep Mine \(\+1 Gold on Copper\)$/, 'Copper Mines +1 Gold')
-    .replace(/^Quarries upgrade: .*\(\+1 Production\)$/, 'Quarries +1 Production')
-    .replace(/^Siege: full damage to Walls up to level (\w+)$/, 'Siege: Walls $1')
-    .replace(/^Units can (?:buy|equip) Siege: full damage to Walls level I$/, 'Equip Siege: Walls I')
-    .replace(/^Units that start a turn on a road get \+2 moves$/, 'Road start: +2 moves')
-    // The full line stays in the hover; the card keeps each rule to two lines.
-    .replace(/^(\+1 \w+) for each Workshop, .+$/, 'Workshops and upgrades $1')
-    .replace(/^(\+1 \w+) for each Library, .+$/, 'Libraries and upgrades $1')
-    .replace(/^Land units cost 10% less Production$/, 'Land units 10% cheaper')
-    .replace(/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Factories, Stock Exchanges and Labs need no Coal or Oil')
-    .replace(/^Reveal the whole map to your team; units still need sight$/, 'Reveal the whole map to your team')
-    .replace(/^Each Research Lab gains (.+)$/, 'Research Labs $1')
-    .replace(/^Upgrade Gold costs [-−]50%$/, 'Upgrade Gold −50%')
-    .replace(/^Each Biplane can upgrade to either one, your choice$/, 'Biplanes upgrade to either one');
 }
 
 function LedgerArt({ entry, faction }: { entry: TechCardUnlock; faction: Faction }) {

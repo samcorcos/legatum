@@ -28,7 +28,7 @@ const clearMap = (page: Page) => page.evaluate((selector) => {
 const turn = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; });
 async function startTurnOne(page: Page) {
   await page.goto('/?client=wasm&mobile=1');
-  await page.getByRole('button', { name: /^Single Player/ }).tap();
+  await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
@@ -99,7 +99,11 @@ for (const size of SIZES) test.describe(`phone shell at ${size.width}×${size.he
       await expect.poll(() => card.evaluate((el) => {
         if (el.matches('.welcome, .in-dialog, .in-placement')) return true;
         const line = el.getBoundingClientRect();
-        return [...document.querySelectorAll('.m-shell > .phone-sheet, .m-next')].map((e) => e.getBoundingClientRect()).filter((r) => r.height).every((r) => line.bottom <= r.top + 1);
+        // A tray (a unit's or a city's) carries the line inside its own foot, the padding kept for it.
+        return [...document.querySelectorAll('.m-shell > .phone-sheet, .m-next, .m-city-host > :not(.m-dim), .m-tray')].filter((e) => e.getBoundingClientRect().height).every((e) => {
+          const r = e.getBoundingClientRect();
+          return line.bottom <= r.top + 1 || (e.matches('.m-tray') && line.top >= r.bottom - parseFloat(getComputedStyle(e).paddingBottom) - 1 && line.bottom <= r.bottom + 1);
+        });
       }), { message: `the advisor's line is not covered: ${text}` }).toBe(true);
       const key = `${text}|${box ? `${Math.round(box.x + box.width / 2)},${Math.round(box.y + box.height / 2)}` : ''}`;
       repeats = key === last ? repeats + 1 : 0;

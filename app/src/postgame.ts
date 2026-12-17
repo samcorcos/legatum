@@ -2,7 +2,7 @@
 // finished) arranged for the charts, the timeline and the statistics table. Presentation only: every number is
 // one the core recorded; this file only picks, sums, ranks and words them.
 import { victorySuffix } from './victoryReason';
-import { ageName, ARMY_RULE, ERA_NAMES, FACTION_GOAL, itemName, theName } from './data';
+import { ageName, ERA_NAMES, eraWords, FACTION_GOAL, itemName, theName } from './data';
 import { empireNameOf } from './empires';
 import { playerInk } from './theme';
 import { WONDER_INFO } from './wonders';
@@ -20,7 +20,7 @@ export const METRICS: Record<Metric, { label: string; short: string; icon: strin
   science: { label: 'Science', short: 'Science', icon: 'yield-science', note: 'Science produced each turn' },
   techs: { label: 'Techs', short: 'Techs', icon: 'emblem-tech', note: 'Technologies known at the end of each turn' },
   gold: { label: 'Gold', short: 'Gold', icon: 'yield-gold', note: 'Gold in the treasury at the end of each turn' },
-  army: { label: 'Military', short: 'Military', icon: 'title-strongest-army', note: ARMY_RULE },
+  army: { label: 'Army points', short: 'Army points', icon: 'title-strongest-army', note: 'Army points at the end of each turn' },
 };
 /** The "Empires over time" chart's choices, in the order its switcher lists them. */
 export const GROWTH_METRICS: Metric[] = ['cities', 'territory', 'population', 'production', 'science', 'techs', 'gold', 'army'];
@@ -230,7 +230,7 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
     }
     case 'Era': {
       const name = ERA_NAMES[c.era - 1] ?? `era ${c.era}`;
-      return { ...base, icon: 'emblem-tech', text: c.first ? `${nameOf(c.player)} entered the ${name} era first` : `${nameOf(c.player)} entered the ${name} era`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
+      return { ...base, icon: 'emblem-tech', text: `${nameOf(c.player)} entered the ${eraWords(name)}${c.first ? ' first' : ''}`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
     }
     case 'GreatWork':
       return { ...base, icon: 'emblem-greatwork', text: `${nameOf(c.player)} completed ${theName(itemName({ kind: 'Building', building: c.building }))} in ${c.city} (+1 VP)`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };

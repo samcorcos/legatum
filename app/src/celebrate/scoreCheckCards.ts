@@ -221,15 +221,14 @@ function ageLine(view: PlayerView, newest: number): SheetLine {
   return { key: 'ages', name: 'Age cards', terms, boxes, how, detail, open: left, fresh: cards.some((c) => c.era === newest) };
 }
 
-/** Rival original capitals: 1 VP each while you hold it (rules 50); a Celtic sack keeps its 1 VP for good. */
+/** Rival original capitals: 1 VP each while you hold it (rules 50; original capitals cannot be razed, rules 160). */
 function capitalLine(view: PlayerView, team: Set<PlayerId>): SheetLine {
   const me = view.players.find((p) => p.id === view.me)!;
   const rivals = view.players.filter((p) => !team.has(p.id));
-  const held = me.capitals_taken ?? [], sacked = me.capitals_sacked ?? [];
-  const done = new Set([...held, ...sacked].map(([id]) => id));
+  const held = me.capitals_taken ?? [];
+  const done = new Set(held.map(([id]) => id));
   const left = Math.max(0, rivals.length - done.size);
   const boxes: Box[] = [
-    ...sacked.map(([, name]): Box => ({ state: 'kept', star: true, title: `${name}: sacked, yours for good` })),
     ...held.map(([, name]): Box => ({ state: 'held', star: true, title: `${name}: yours while you hold it` })),
     ...Array.from({ length: left }, (): Box => ({ state: 'open', star: true, title: 'A rival capital you do not hold' })),
   ];

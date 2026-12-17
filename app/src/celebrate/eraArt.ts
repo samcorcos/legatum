@@ -19,3 +19,14 @@ export function eraArt(era: number): { era: string; small: string; large: string
   }
   return null;
 }
+
+/**
+ * The era a plate paints (0-based): the empire's own era, or the latest Age when the world is further on. Every phone
+ * plate and the desktop end reveal, first-contact and alarm plates use it; the desktop peace talks still use the own era. The
+ * core keeps an empire's era at the first era with a technology it does not know, so a late empire that skipped one
+ * old technology would otherwise get the Ancient painting. `ownEra` (1-based) defaults to the viewer's.
+ */
+export function worldEra(view: { me: number; players: { id: number; era?: number }[]; eras?: { era: number }[] | null } | null, ownEra?: number): number {
+  const own = ownEra ?? view?.players.find((p) => p.id === view.me)?.era ?? 1;
+  return Math.max(0, Math.max(own, view?.eras?.at(-1)?.era ?? 1) - 1);
+}

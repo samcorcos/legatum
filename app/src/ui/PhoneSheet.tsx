@@ -3,7 +3,8 @@ import { feel } from '../feel';
 
 /** Open only the current peek for the lifetime of a ring. A later manual expansion belongs to the player. */
 export function expandForAdvisor() {
-  const sheet = document.querySelector('.phone-sheet[data-peek]:not([data-held])');
+  // The older peeking sheet, or the phone shell's city surface (mobile/trays/CityTray.tsx), which opens its city page.
+  const sheet = document.querySelector('.phone-sheet[data-peek]:not([data-held])') ?? document.querySelector('[data-advisor-expand]');
   if (!sheet) return;
   sheet.dispatchEvent(new Event('advisor-expand'));
   return () => { sheet.dispatchEvent(new Event('advisor-release')); };
