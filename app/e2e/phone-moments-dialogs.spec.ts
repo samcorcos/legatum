@@ -208,13 +208,39 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     // Continue (more alarms wait) steps to the next one: a rival's hold, with its count of turns held.
     await tapClear(page, plate.getByTestId('alarm-primary'));
     await expect(plate.getByTestId('alarm-hold')).toBeVisible();
-    await expect(plate.getByTestId('alarm-facts')).toContainText(/below 10 VP,? (and )?the count restarts/);
+    await expect(plate.getByTestId('alarm-facts')).toContainText(/below 10( VP)?,? (and )?the count restarts/);
     await expect(plate.getByTestId('alarm-facts')).not.toContainText('The turn the target was reached');
     await check(page, plate, size, 'alarm-hold');
     expect(await fits(), 'the hold plate fits whole').toBeLessThanOrEqual(1);
     // The × closes every alarm this turn; the turn's story and This turn follow.
     await tapClear(page, plate.getByTestId('plate-later'));
     await expect(plate).toHaveCount(0);
+  });
+
+  test('a city lost to a combined assault fits the plate whole, its VP said once', async ({ page }) => {
+    test.setTimeout(150_000);
+    await boot(page);
+    const v = await view(page);
+    const city = v.cities.find((c) => c.owner === v.me)!;
+    const rival = v.players.find((p) => p.team !== v.team && p.alive && v.units.filter((u) => u.owner === p.id && u.military !== false).length >= 3)!;
+    const attackers = v.units.filter((u) => u.owner === rival.id && u.military !== false).slice(0, 3);
+    // The formatter's own assault line ("… fell to a combined assault by …. Its counterattack was split, −7 each").
+    const hit = (attacker: number, damage: number) => ({ type: 'Battle', attacker, attacker_owner: rival.id, defender: { kind: 'City', city: city.id, owner: v.me }, at: city.pos,
+      attacker_strength: { total: 30, parts: [] }, defender_strength: { total: 25, parts: [] }, damage_to_attacker: 7, damage_to_defender: damage,
+      attacker_roll: 100, defender_roll: 100, attacker_hp_after: 93, defender_hp_after: 0, ranged: false, meeting: false }) as unknown as Event;
+    const events: Event[] = [...attackers.map((u, i) => hit(u.id, 40 - i * 5)), { type: 'CityCaptured', city: city.id, from: v.me, to: rival.id },
+      { type: 'GreatWorkLost', player: v.me, of: v.me, building: 'GreatLibrary', vp: 1 }];
+    const alarms = alarmsForTurn(events, v, v);
+    const lost = alarms.find((a) => a.kind === 'cityLost')!;
+    expect(lost.line.text).toMatch(/combined assault.*Its counterattack was split, /);
+    await stage(page, { events, alarms: [lost] });
+    const plate = page.getByTestId('alarm-plate');
+    await check(page, plate, size, 'alarm-assault');
+    await expect(plate.locator('h1')).toHaveText(`${city.name} has fallen`);
+    await expect(plate.getByTestId('alarm-facts')).toContainText('You lose 1 VP');
+    await expect(plate.getByTestId('alarm-facts')).not.toContainText('combined assault');
+    expect((await plate.getByTestId('alarm-facts').innerText()).match(/retake/gi), 'retake is said once').toHaveLength(1);
+    expect(await plate.locator('.m-vr-body').evaluate((el) => el.scrollHeight - el.clientHeight), 'the city-lost plate fits whole').toBeLessThanOrEqual(1);
   });
 
   test("a technology's unlocks, a VP scored and a timed card are drawn by the phone", async ({ page }) => {
@@ -268,6 +294,8 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     const cut = () => strip.evaluate((root) => [...root.querySelectorAll<HTMLElement>('.m-ms-text b, .m-ms-text small')]
       .filter((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent));
     expect(await cut(), 'no word of the strip is cut').toEqual([]);
+    // It grows to three lines of words at most (two of title): a longer line is a rule for the report, not the strip.
+    expect(await strip.evaluate((root) => ['b', 'small'].map((t) => getComputedStyle(root.querySelector(`.m-ms-text ${t}`)!).webkitLineClamp))).toEqual(['2', '3']);
     await expect(strip.getByTestId('moment-more')).toHaveText('2 more');
     // × puts it away; the next card, a one-line title, is a 56 px strip.
     await tapClear(page, strip.locator('.m-ms-x'));
@@ -286,6 +314,8 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     const events: Event[] = [{ type: 'GreatWorkCompleted', player: rival.id, of: rival.id, building: 'GreatLibrary', vp: 1, again: false }];
     await stage(page, { events });
     const line = page.getByTestId('rival-point');
+    // Focus stops the line's 9 s clock, so the measuring below cannot outlast it under load; a tap still opens the race.
+    await line.locator('.m-rival-go').focus();
     await check(page, line, size, 'rival-point', { primary: false });
     // The race's label, the count whole: two lines rather than a cut.
     await expect(line).toContainText(new RegExp(`A point for ${rival.faction}\\s·`));

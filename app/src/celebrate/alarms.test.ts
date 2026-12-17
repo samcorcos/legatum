@@ -438,20 +438,27 @@ describe('phoneAlarmFacts', () => {
     return v;
   };
 
-  it('keeps a lost city\'s VP and what to do, and drops a combined assault\'s battles and the capture rule', () => {
+  it('a lost city in a combined assault: the VP lost, said once; no battles, no rule, no line that says it fell again', () => {
     const city = structuredClone(view);
     city.cities.push({ ...structuredClone(city.cities[0] ?? { id: 0, owner: 1, name: 'Home', pos: { q: 3, r: 3 } } as never), id: 77, owner: 1, name: 'Brasslock', pos: { q: 3, r: 3 } });
-    const [lost] = alarmsForTurn([{ type: 'CityCaptured', city: 77, from: 1, to: 2 }, { type: 'GreatWorkLost', player: 1, of: 1, building: 'GreatLibrary', vp: 1 }], city, city);
-    expect(lost.vpLost).toMatch(/^You lose 1 VP: its world wonder went with it/);
-    // A combined assault: its battles come first in the report's details.
-    const assault: Alarm = { ...lost, line: { ...lost.line, details: ['Hoplite dealt 30 and took 4.', 'Archer dealt 22 and took 0.', 'Spearman dealt 18 and took 6.', ...lost.line.details] } };
-    const shown = texts(city, assault);
-    expect(shown).toHaveLength(3);
-    expect(shown).toContain(lost.vpLost);
-    expect(shown).toContain('Retake it to restore its yields and territory.');
-    expect(shown.some((t) => / dealt \d+ and took /.test(t) || /^Captured cities lose/.test(t))).toBe(false);
-    // The leader screen still lists every line.
-    expect(alarmFacts(city, assault).map((f) => f.text).filter((t) => / dealt /.test(t))).toHaveLength(3);
+    const hit = (attacker: number, damage: number): Event => ({ type: 'Battle', attacker, attacker_owner: 2, defender: { kind: 'City', city: 77, owner: 1 }, at: { q: 3, r: 3 },
+      attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 15, parts: [] }, damage_to_attacker: 7, damage_to_defender: damage,
+      attacker_roll: 100, defender_roll: 100, attacker_hp_after: 93, defender_hp_after: 0, ranged: false, meeting: false } as Event);
+    const events: Event[] = [hit(901, 30), hit(902, 25), hit(903, 20), { type: 'CityCaptured', city: 77, from: 1, to: 2 }, { type: 'GreatWorkLost', player: 1, of: 1, building: 'GreatLibrary', vp: 1 }];
+    const lost = alarmsForTurn(events, city, city).find((a) => a.kind === 'cityLost')!;
+    // The report's own words: one assault line, its battles, then the capture rule.
+    expect(lost.line.text).toMatch(/fell to a combined assault by .*Its counterattack was split, −7 each$/);
+    expect(lost.line.details).toHaveLength(4);
+    expect(lost.vpLost).toMatch(/^You lose 1 VP: its world wonder went with it\. Retake the city/);
+    expect(texts(city, lost)).toEqual([lost.vpLost]);
+    // The leader screen still lists the assault line and its battles; "retake" is said once there too.
+    const desk = alarmFacts(city, lost).map((f) => f.text);
+    expect(desk).toContain(lost.line.text);
+    expect(desk.filter((t) => / dealt \d+ and took /.test(t))).toHaveLength(3);
+    expect(desk.filter((t) => /retake/i.test(t))).toHaveLength(1);
+    // Without a VP line, what to do stays.
+    const plain = alarmsForTurn([{ type: 'CityCaptured', city: 77, from: 1, to: 2 }], city, city)[0];
+    expect(texts(city, plain)).toEqual([plain.line.text, 'Retake it to restore its yields and territory.']);
   });
 
   it('keeps a war\'s allies line and drops the rules and the line that says the war again', () => {
@@ -486,7 +493,7 @@ describe('phoneAlarmFacts', () => {
 
   it('a hold says what to do instead of repeating the subline and the count\'s rules', () => {
     const [hold] = alarmsForTurn([{ type: 'VictoryHoldStarted', team: 1, vp: 10, target: 10, turns_needed: 10 }], prev, view);
-    expect(texts(view, hold)).toEqual(['Drop them below 10 VP and the count restarts.']);
+    expect(texts(view, hold)).toEqual(['Push their VP below 10 and the count restarts.']);
   });
 
   it('names an empire by the race\'s label on the phone, with a singular verb', () => {

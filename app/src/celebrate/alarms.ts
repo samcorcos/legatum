@@ -408,7 +408,7 @@ export function holdAct(a: Alarm): AlarmFact | null {
   if (h.held === 0) return null;
   const text = h.stance === 'self' ? `Stay at ${h.target} VP or more: below it, the count restarts.`
     : h.stance === 'ally' ? `If they drop below ${h.target} VP, the count restarts.`
-    : `Drop them below ${h.target} VP and the count restarts.`;
+    : `Push their VP below ${h.target} and the count restarts.`;
   return { tone: 'neutral', act: true, text };
 }
 
@@ -458,7 +458,10 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
   } else if (a.kind === 'peaceDeclined' || a.kind === 'peaceExpired') {
     facts.push(...peaceOfferFacts(view, a));
   } else {
-    facts.push({ tone: a.line.tone, strong: true, text: a.kind === 'allianceEnded' ? `Both teams return to Peace from turn ${a.effectiveTurn}, unless a separate War began.` : a.line.text });
+    // A combined assault's capture line (its battles in the details) says again that the city fell, as the headline does.
+    const assault = a.kind === 'cityLost' && a.line.details.length > 1;
+    facts.push({ tone: a.line.tone, strong: true, text: a.kind === 'allianceEnded' ? `Both teams return to Peace from turn ${a.effectiveTurn}, unless a separate War began.` : a.line.text,
+      ...(assault ? { restates: true } : {}) });
     // A capture's details are a combined assault's battles, then the capture rule (always last).
     a.line.details.forEach((d, i, all) => facts.push({ tone: a.kind === 'alliance' && d.startsWith('Each empire') ? 'bad' : 'neutral', text: d,
       ...(a.kind === 'cityLost' ? i === all.length - 1 ? { rule: true } : { detail: true } : {}) }));
@@ -467,7 +470,8 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
       if (continuing) facts.push({ tone: 'neutral', text: continuing });
     }
     if (a.kind === 'cityLost' && a.vpLost) facts.push({ tone: 'bad', strong: true, text: a.vpLost });
-    if (a.kind === 'cityLost') facts.push({ tone: 'neutral', act: true, text: 'Retake it to restore its yields and territory.' });
+    // "Retake" is said once: the VP line already says to retake the city when the points would come back.
+    if (a.kind === 'cityLost' && !a.vpLost?.includes('Retake')) facts.push({ tone: 'neutral', act: true, text: 'Retake it to restore its yields and territory.' });
     if (a.kind === 'allianceEnded' && !a.line.details.length) facts.push({ tone: 'neutral', text: 'Shared sight and border passage stop unless a separate treaty grants them.' });
     if (a.kind === 'callJoined') facts.push({ tone: 'neutral', text: `The answering team is now at War with ${name(a.enemy!)}.` });
   }

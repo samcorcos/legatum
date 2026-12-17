@@ -34,15 +34,19 @@ export function RivalNotice({ view }: { view: PlayerView }) {
     ];
   }, [report, seat, view]);
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
+  // Focus or a mouse over the line stops its clock (timing you can stop, WCAG 2.2.1); it goes on once they leave.
+  const [held, setHeld] = useState(false);
   const head = lines.find((l) => !seen.has(l.key)) ?? null;
+  // A line that goes (tapped, closed) takes its hold with it: the next one keeps its own time.
+  useEffect(() => { setHeld(false); }, [head?.key]);
   // Under a plate nobody could read it, and a moment's strip stands where it would: it waits for both.
   const paused = holding || heldMoment(active) || (!!active && active.tier !== 'minor');
   const next = () => { if (head) setSeen((s) => new Set(s).add(head.key)); };
   useEffect(() => {
-    if (!head || paused) return;
+    if (!head || paused || held) return;
     const timer = setTimeout(() => setSeen((s) => new Set(s).add(head.key)), head.era === null ? POINT_MS : ERA_MS);
     return () => clearTimeout(timer);
-  }, [head, paused]);
+  }, [head, paused, held]);
   if (!head || paused) return null;
   const more = lines.filter((l) => !seen.has(l.key)).length - 1;
   const portrait = head.faction && !head.unmet ? leaderPortraitUrl(head.faction, true) : null;
@@ -51,7 +55,9 @@ export function RivalNotice({ view }: { view: PlayerView }) {
     next();
     if (head.era === null) useGame.getState().set({ vpExpanded: true });
   };
-  return <div className="m-fl m-rival-note" role="status" data-testid={head.era === null ? 'rival-point' : 'rival-era'}>
+  return <div className="m-fl m-rival-note" role="status" data-testid={head.era === null ? 'rival-point' : 'rival-era'}
+    onFocus={() => setHeld(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld(false); }}
+    onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHeld(true); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHeld(false); }}>
     <button type="button" className="m-rival-go" onClick={open} aria-label={head.era === null ? `${head.text}. Open the Victory race` : head.text}>
       {head.era !== null ? <span className="m-rival-era" aria-hidden="true">{eraNumeral(head.era - 1)}</span>
         : portrait ? <img src={portrait} alt="" width={26} height={26} draggable={false} /> : <span className="m-rival-era" aria-hidden="true">?</span>}
