@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import { LegacyEndTurnReview, LegacyMapTools, LegacyMenuDialog, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
+import { PeaceTalksLayer, RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
 import { EmpireListPage } from './pages/EmpireListPage';
 import { ResearchPage } from './pages/research/ResearchPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -29,6 +30,8 @@ export default function MobileShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
   const aiming = useGame((s) => s.mode !== 'normal');
+  // The Victory race and an empire's page cover the map and own the bottom surface (pages/race/RaceLayer.tsx).
+  const racing = useRaceLayerOpen();
   const research = useGame((s) => s.techOpen);
   const readOnly = useGame(isReadOnlyObserver);
   useActivePlayClock();
@@ -72,7 +75,7 @@ export default function MobileShell() {
     const publish = () => {
       const hint = game.querySelector<HTMLElement>('.advisor-card:not(.welcome, .in-dialog, .in-placement)')?.getBoundingClientRect().height ?? 0;
       game.style.setProperty('--m-hint', `${Math.ceil(hint)}px`);
-      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-unit-page, .m-city-page, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top)')]
+      const tops = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-unit-page, .m-city-page, .m-vr-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
       const foot = parseFloat(getComputedStyle(game).getPropertyValue('--m-foot-px')) || 10;
       const h = tops.length ? Math.max(0, window.innerHeight - Math.min(...tops) - foot) : 54;
@@ -100,7 +103,7 @@ export default function MobileShell() {
   const city = view && selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : undefined;
   const ownCity = city && city.owner === view?.me && city.detail && !readOnly ? city : undefined;
   if (!view) return null;
-  const bottom = menuOpen ? 'menu' : listOpen ? 'list' : turnOpen ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : aim ? 'forecast' : 'tray')
+  const bottom = racing ? 'race' : menuOpen ? 'menu' : listOpen ? 'list' : turnOpen ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : aim ? 'forecast' : 'tray')
     : plane ? (promotingPlane ? 'promote' : 'air') : ownCity ? 'city' : selection ? 'sheet' : 'command';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
@@ -115,6 +118,7 @@ export default function MobileShell() {
       {bottom === 'city' && ownCity && <CitySurface key={ownCity.id} city={ownCity} view={view} />}
       {bottom === 'sheet' && <LegacySelectionSheet view={view} />}
       {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} extras={<LegacyTurnExtras view={view} />} />}
+      {bottom === 'race' && <RaceLayer view={view} />}
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
       {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
       {/* Research is a page over everything (pages/research/ResearchPage.tsx); the desktop research screen is not mounted. */}
@@ -122,6 +126,7 @@ export default function MobileShell() {
       {menuDialog === 'settings' && <SettingsPage modal onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
       {menuDialog && menuDialog !== 'settings' && <LegacyMenuDialog which={menuDialog} onClose={() => setMenuDialog(null)} />}
       <LegacyEndTurnReview />
+      <PeaceTalksLayer view={view} storyHolds={waiting} />
       <div className="m-tools"><LegacyMapTools /></div>
     </div>
   );

@@ -60,6 +60,11 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   // The phone shell's unit tray names its orbs shortly ("Explore", "Upgrade") and keeps the rest behind More.
   const orb = (key: string) => first(`[data-advisor-actions] [data-advisor-action="${key}"]`);
   const unitAction = (label: RegExp, key: string) => action(label) ?? orb(key) ?? orb('more');
+  // The phone shell's race and diplomacy pages stack (race, an empire's page, the deal table, a plate): only the
+  // topmost can be tapped, so a control on a page below it is no target.
+  const pages = [...document.querySelectorAll<HTMLElement>('.m-rpage')];
+  const top = pages[pages.length - 1] ?? null;
+  const onTop = (selector: string) => { const e = top?.querySelector<HTMLElement>(selector); return e && e.getClientRects().length ? e : null; };
   switch (target.name) {
     case 'research': return first('.topbar .research-chip', '[data-advisor-target="research"]');
     // An Age card in the Victory race: its Pay button, else the card, else the race itself (the card may be folded away).
@@ -73,9 +78,19 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       ? first('.seatbar .cta', '.phone-turn-dock .phone-turn-main:not([aria-label^="Next decision"])', '[data-advisor-target="turn-end"]')
       : first('.seatbar .cta', '.phone-turn-dock button[aria-label^="Next decision"]', '[data-advisor-target="turn-next"]', '[data-advisor-target="turn-end"]');
     case 'race': return first('.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip', '[data-advisor-target="race"]');
-    case 'diplomacy': return first('.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]', '.slp-diplomacy', '.phone-vp-strip', '[data-advisor-target="race"]');
-    case 'coalition': return first('.game .panel.vp [data-testid="pledge-coalition"]', '.game .panel.vp [data-testid="join-coalition"]', '.game .panel.vp [data-testid="coalition-strip"]', '.phone-vp-strip', '[data-advisor-target="race"]');
+    case 'diplomacy': return onTop('[data-advisor-target="quick-deals"]') ?? first('.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]', '.slp-diplomacy', '.phone-vp-strip', '[data-advisor-target="race"]');
+    case 'coalition': return onTop('[data-advisor-target="coalition"]') ?? first('.game .panel.vp [data-testid="pledge-coalition"]', '.game .panel.vp [data-testid="join-coalition"]', '.game .panel.vp [data-testid="coalition-strip"]', '.phone-vp-strip', '[data-advisor-target="race"]');
+    // The phone shell's empire page: its Make a deal or Give Gold, once that empire's page is the one on top; else its row.
+    case 'makeDeal':
+    case 'giveGold': {
+      const page = top?.matches('.m-empire') ? top : null;
+      const control = page && page.dataset.team === target.value ? onTop(`[data-advisor-target="${target.name === 'makeDeal' ? 'make-deal' : 'give-gold'}"]`) : null;
+      return control ?? targetElement({ kind: 'control', name: 'rivalRow', value: target.value });
+    }
     case 'rivalRow': {
+      // The shell: the row on the Victory race when it is the top page; another empire's page on top, its back control.
+      if (top) return onTop(`.m-vr-row[data-rival-team="${target.value ?? ''}"]`) ?? onTop('.m-vr-row[data-rival-team]') ?? onTop('.m-ep-back')
+        ?? first('[data-advisor-target="race"]');
       const visibleInTrack = (e: HTMLElement) => {
         if (!e.getClientRects().length) return false;
         const track = e.closest<HTMLElement>('.lr-track');
@@ -180,7 +195,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-card' | 'city-card' | 'city-fold' | 'build-back' | 'build-button' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'promo-perk' | 'promo-choose' | 'strip-faces' | 'tech-card' | 'tech-research' | 'tech-first' | 'tech-queue' | 'default';
+export type TargetAnchorKind = 'production-card' | 'city-card' | 'city-fold' | 'build-back' | 'build-button' | 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'tray-orb' | 'tray-more' | 'promo-perk' | 'promo-choose' | 'strip-faces' | 'tech-card' | 'tech-research' | 'tech-first' | 'tech-queue' | 'race-pill' | 'race-page' | 'empire-page' | 'default';
 
 /** The words a shell anchor's instruction names: the build on a card, row or folded list, or a detail button's own label. */
 export function anchorLabel(target: AdvisorTarget | undefined, el: HTMLElement | null): string | undefined {
@@ -210,6 +225,10 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (el.matches('.prod-disclosure, .unit-line > summary')) return 'production-row';
   // The desktop frame's faces in the strip: they open the Victory race in the rail, where the control itself is.
   if (el.matches('.d-faces')) return 'strip-faces';
+  // The phone shell: the race pill opens the Victory race page, where an empire's row and the coalition's button are.
+  if (el.matches('.m-race')) return 'race-pill';
+  if (el.closest('.m-empire')) return 'empire-page';
+  if (el.closest('.m-rpage')) return 'race-page';
   if (el.dataset.testid === 'leader-ribbon-toggle') return 'rivals-toggle';
   if (el.closest('.rivals')) return 'drawer-row';
   if (el.closest('.leader-ribbon')) return 'portrait';
@@ -247,6 +266,14 @@ export function stepInstruction(
   if (kind === 'tray-orb') return step.target?.kind === 'control' && step.target.name === 'promote' ? step.instruction.replace(/^Tap /, 'Tap Promote, then ')
     : step.instruction.replace(/^Tap Auto-explore/, 'Tap Explore').replace(/^Tap Upgrade to [^,.]+/, 'Tap Upgrade').replace(/^Tap Siege under Improve/, 'Tap Siege')
       .replace(/^Tap Recon…/, 'Tap Recon').replace(/tap Skip this turn/, 'tap Skip turn');
+  // The phone shell's Victory race page: a rival's row opens its page (no Diplomacy button), the coalition is its dock.
+  if (kind === 'race-pill' || kind === 'race-page' || kind === 'empire-page') {
+    const shell = step.instruction.replace('Diplomacy on any empire, then Quick deals', 'then Quick deals').replace(/\bDiplomacy on /, '');
+    if (kind === 'race-pill') return shell;
+    // Another empire's page is on top: its back control returns to the race, where the row is.
+    if (kind === 'empire-page') return shell.replace(/^(?:Open|Tap) the Victory race(?: and tap|, then tap|, then|,) /, 'Tap back, then tap ');
+    return shell.replace(/^Tap the Victory race to see the score\. /, '').replace(/^(?:Open|Tap) the Victory race(?: and tap|, then tap|, then|,) /, 'Tap ');
+  }
   if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
   if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
     if (kind === 'rivals-toggle') {
@@ -499,6 +526,7 @@ export function Advisor() {
   const errors = useGame((s) => s.errors);
   const humans = useGame((s) => s.humans);
   const selection = useGame((s) => s.selection);
+  const diplomacyTeam = useGame((s) => (s.diplomacyOpen ? s.diplomacyTeam : null));
   const mode = useGame((s) => s.mode);
   const pingArmed = useGame((s) => s.pingMode);
   const techOpen = useGame((s) => s.techOpen);
@@ -506,7 +534,8 @@ export function Advisor() {
   const reportHistory = useGame((s) => s.reportHistory);
   const client = useGame((s) => s.client);
   const animationsOn = useCombatFx((s) => s.enabled);
-  const paused = useGame((s) => !!s.busy || !!s.endTurnConfirmation || s.reportOpen || s.diplomacyOpen || !!s.ready[s.seat] ||
+  // The phone shell's empire page keeps the card up: a diplomacy tip's second step rings its Make a deal or Give Gold.
+  const paused = useGame((s) => !!s.busy || !!s.endTurnConfirmation || s.reportOpen || (s.diplomacyOpen && !(phone && mobileShellOn())) || !!s.ready[s.seat] ||
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
   useEffect(() => {
@@ -544,7 +573,7 @@ export function Advisor() {
     ?? document.querySelector<HTMLElement>('[data-advisor-target="turn-next"]')?.getAttribute('aria-label')?.replace(/^Next decision: /, '') ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, phone, shell: phone && mobileShellOn(), touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, placePreview: place?.preview ?? null, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), discoveryTurn, yieldsVisible: overlays.yields, touch, phone, shell: phone && mobileShellOn(), diplomacyTeam, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, placePreview: place?.preview ?? null, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),

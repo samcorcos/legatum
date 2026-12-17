@@ -428,10 +428,10 @@ describe('situational tips', () => {
     // With Buy a tile open in that city, the last step rings the tile itself.
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id }, [], city.id)?.current).toBe(2);
     // On the phone, once that tile is previewed the last step is the aim tray's Buy; another previewed tile keeps the ring on it.
-    const previewed = strategyTip(v, {}, true, { kind: 'city', id: city.id }, [], city.id, {}, [], null, true, spot.pos);
+    const previewed = strategyTip(v, {}, true, { kind: 'city', id: city.id }, [], city.id, {}, [], null, true, null, spot.pos);
     expect(previewed).toMatchObject({ current: 3 });
     expect(previewed?.steps[3]).toEqual({ instruction: 'Tap Buy.', target: { kind: 'control', name: 'buyConfirm' } });
-    const other = strategyTip(v, {}, true, { kind: 'city', id: city.id }, [], city.id, {}, [], null, true, city.pos);
+    const other = strategyTip(v, {}, true, { kind: 'city', id: city.id }, [], city.id, {}, [], null, true, null, city.pos);
     expect(other).toMatchObject({ current: 2 });
     expect(other?.steps).toHaveLength(3);
     expect(buy!.why).toBe(`You have no Iron, and some units and buildings need it. ${city.name} can buy it for 75 Gold; then improve it.`);
@@ -661,6 +661,13 @@ describe('diplomacy tips from the Hard plan', () => {
     expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, false)!.steps[0].instruction).toMatch(/^Tap .+ in the rivals list, then tap Make a deal and pick Alliance\.$/);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan, true)!.steps[0].instruction).toMatch(/^Open the Victory race and click Diplomacy on .+, then click Make a deal and pick Alliance\.$/);
     expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, true)!.steps[0].instruction).toMatch(/^Open the Victory race and tap Diplomacy on .+, then tap Make a deal and pick Alliance\.$/);
+    // The phone shell keeps the card over the empire's page: the row first, then that page's Make a deal.
+    const shell = strategyTip(v, {}, true, null, [], null, {}, [], plan, true, { team: null })!;
+    expect(shell.current).toBe(0);
+    expect(shell.steps.map((x) => x.instruction)).toEqual([expect.stringMatching(/^Open the Victory race and tap [^,]+\.$/), 'Tap Make a deal and pick Alliance.']);
+    expect(shell.steps[1].target).toEqual({ kind: 'control', name: 'makeDeal', value: String(friend) });
+    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, true, { team: friend })!.current).toBe(1);
+    expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, true, { team: leader })!.current).toBe(0);
     // Below half the target there is no race leader to name.
     lead(v, leader, 9);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^Allies defend each other at once\./);

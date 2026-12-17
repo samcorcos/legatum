@@ -1,0 +1,193 @@
+/* The Victory race, Score ledger, Quick deals, an empire's page and the offer sheet (pages/race/). Full-screen pages on
+   paper over the map, at the sheet's z-index (30); the offer sheet and its dim stack over them by order. Every colour is
+   a brand/tokens.css value. No width media queries. */
+.m-rpage { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; background: var(--panel); color: var(--ink); font: 500 14px/1.3 var(--sans); }
+.m-rpage ~ .m-dim { z-index: 30; }
+.m-vr-nav { flex: none; display: flex; align-items: center; gap: 2px; min-height: 52px; padding: env(safe-area-inset-top, 0px) 10px 0 4px; border-bottom: 1px solid var(--rule); }
+.m-vr-nav h1 { flex: 1 1 auto; min-width: 0; margin: 0; font: 600 26px/1 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-vr-side { flex: none; font-size: 13px; color: var(--ink-2); }
+.m-vr-back { width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+.m-vr-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 4px 14px 16px; }
+.m-vr-lede { margin: 8px 0 0; font-size: 14px; color: var(--ink-2); }
+.m-vr-lede b { color: var(--ink); }
+.m-vr-seg { margin-top: 10px; }
+
+/* Race: a row per team, ranked. Yours on the active-row paper with a gold edge; a holder's line in the accent. */
+.m-vr-race { list-style: none; margin: 8px -14px 0; padding: 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.m-vr-team + .m-vr-team { border-top: 1px solid var(--rule); }
+.m-vr-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 14px; border: 0; background: none; color: var(--ink); text-align: left; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+div.m-vr-row { cursor: default; }
+.m-vr-team.mine { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--y-gold); }
+.m-vr-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.m-vr-name { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; min-width: 0; font: 600 20px/1.05 var(--display); overflow-wrap: anywhere; }
+.m-vr-name.big { font-size: 28px; }
+.m-vr-name.muted, .m-vr-vp.muted { color: var(--ink-2); }
+.m-vr-team.fold .m-vr-name { font: 500 14px/1.2 var(--sans); }
+.m-vr-vp { flex: none; min-width: 1.1em; text-align: right; font: 600 30px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.m-vr-vp.big { font-size: 36px; }
+.m-vr-hold { color: var(--accent); font-weight: 700; font-size: 13px; }
+.m-vr-team.holding .m-vr-vp { color: var(--accent); }
+.m-vr-pips { display: inline-flex; flex-wrap: wrap; gap: 3px; max-width: 100%; }
+.m-vr-pips i { width: 9px; height: 9px; border-radius: 1px; box-shadow: inset 0 0 0 1px var(--rule-2); }
+.m-vr-pips i.f { background: var(--pip, var(--ink)); box-shadow: none; }
+.m-vr-pips.mine i.f { background: var(--y-gold); }
+.m-vr-rel { flex: none; padding: 3px 6px; border: 1px solid var(--rule-2); border-radius: 9px; color: var(--ink-2); font: 600 12px/1 var(--sans); white-space: nowrap; }
+.m-vr-rel.war { color: var(--bad); border-color: var(--bad); }
+.m-vr-rel.alliance { color: var(--good); border-color: var(--good); }
+.m-vr-portrait { flex: none; border-radius: 50%; object-fit: cover; object-position: top; background: var(--panel-3); box-shadow: 0 0 0 1px var(--ink); }
+.m-vr-unknown { flex: none; display: inline-grid; place-items: center; border-radius: 50%; border: 1.5px dashed var(--rule-2); color: var(--ink-2); font-family: var(--display); font-weight: 600; line-height: 1; box-sizing: border-box; }
+.m-vr-age { display: flex; align-items: center; gap: 8px; padding: 0 14px 10px 64px; font-size: 13px; color: var(--ink-2); }
+.m-vr-age > span { flex: 1 1 auto; min-width: 0; }
+.m-vr-age .m-btn { flex: none; }
+
+/* The dock: the one action the page calls for, at the thumb. */
+.m-vr-dock { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 14px calc(env(safe-area-inset-bottom, 0px) + 10px); border-top: 1px solid var(--rule); background: var(--panel); }
+.m-vr-dock-line { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 13px; line-height: 1.3; }
+.m-vr-dock-line svg { flex: none; margin-top: 1px; color: var(--accent); }
+.m-vr-dock-row { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Two buttons share the row while both labels fit; at 320 px with the longest labels they stack, never ellipsize. */
+:root .m-vr-dock-row .m-btn.grow { height: 44px; min-height: 44px; overflow: visible; }
+.m-vr-wide { width: 100%; }
+.m-vr-why { margin: 6px 0; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
+.m-vr-dock .m-vr-why { margin: 0; }
+.m-vr-queued { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 2px 0; font-size: 13.5px; line-height: 1.3; }
+.m-vr-queued > span { flex: 1 1 auto; min-width: 0; }
+.m-vr-check { flex: none; color: var(--good); }
+.m-vr-cancel { flex: none; padding: 0 4px; }
+
+/* Score ledger: one empire per screen, swiped sideways (the page itself never scrolls sideways). */
+.m-vr-ledger { margin-top: 8px; touch-action: pan-y; }
+.m-vr-ledger-head { display: flex; align-items: center; gap: 12px; padding: 6px 0 10px; border-bottom: 1px solid var(--rule); }
+.m-vr-hold-line { margin: 8px 0 0; color: var(--accent); font-weight: 700; font-size: 13px; }
+.m-vr-meter { flex: none; width: 64px; height: 6px; border-radius: 3px; background: var(--panel-3); overflow: hidden; }
+.m-vr-meter i { display: block; height: 100%; background: var(--ink); }
+.m-vr-plus { flex: none; font: 700 16px var(--sans); color: var(--good); font-variant-numeric: lining-nums tabular-nums; }
+.m-vr-gold { display: flex; align-items: center; gap: 4px; margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
+.m-vr-strip { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; margin-top: 14px; }
+:root .m-vr-strip button { width: 38px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; cursor: pointer; }
+.m-vr-strip button:not(.on) .m-vr-portrait { opacity: .75; }
+.m-vr-strip button.on .m-vr-portrait { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--ink); }
+.m-vr-hint { margin: 6px 0 0; text-align: center; font-size: 12px; color: var(--ink-2); }
+
+/* Quick deals: a section per agreement, a row per empire with its price from your side. */
+.m-vr-sec { display: flex; align-items: center; gap: 6px; margin: 16px 0 2px; font: 600 13px/1.2 var(--sans); color: var(--ink-2); }
+.m-vr-treaty { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.m-vr-treaty.war { color: var(--bad); }
+.m-vr-treaty.alliance { color: var(--good); }
+.m-vr-offer { display: flex; align-items: center; gap: 10px; width: 100%; margin: 10px 0 0; padding: 8px 10px; border: 1px solid var(--ink); border-radius: 12px; background: var(--tip-bg); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.m-vr-answer { flex: none; pointer-events: none; }
+.m-vr-price { flex: none; font-weight: 700; }
+.m-vr-price.muted { font-weight: 600; font-size: 13px; color: var(--ink-2); }
+.m-vr-free { flex: none; font-weight: 700; color: var(--ink-2); }
+.m-vr-coin { margin-left: 2px; vertical-align: -2px; }
+.m-vr-ask { flex: none; font-weight: 600; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.m-vr-fold .m-row-line { color: var(--ink-2); }
+
+/* An empire's page: its painting fades into the paper; the back medallion floats on it. */
+.m-ep-body { padding-top: 0; }
+.m-ep-hero { position: relative; height: max(190px, 32vh); margin: 0 -14px; }
+.m-ep-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; -webkit-mask-image: linear-gradient(#000 30%, transparent 78%); mask-image: linear-gradient(#000 30%, transparent 78%); }
+.m-ep-art.blank { display: grid; place-items: center; -webkit-mask-image: none; mask-image: none; }
+.m-ep-back { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; width: 44px; height: 44px; padding: 0; border: 1px solid var(--ink); border-radius: 50%; background: var(--tip-bg); color: var(--ink); display: grid; place-items: center; box-shadow: var(--m-float); cursor: pointer; }
+.m-ep-title { position: absolute; left: 14px; right: 14px; bottom: 4px; }
+.m-ep-title h1 { margin: 0; font: 600 34px/1 var(--display); overflow-wrap: anywhere; }
+.m-ep-rank { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; font-weight: 600; }
+.m-ep-rank b { font: 600 20px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.m-ep-of { margin-left: -4px; color: var(--ink-2); font-weight: 500; }
+.m-ep-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+.m-ep-figs { list-style: none; display: flex; margin: 10px 0 0; padding: 8px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.m-ep-figs li { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.m-ep-figs li + li { border-left: 1px solid var(--rule); }
+.m-ep-figs b { font: 700 16px var(--sans); font-variant-numeric: lining-nums tabular-nums; }
+.m-ep-figs small { max-width: 100%; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-ep-figs li.strong, .m-ep-figs li.strong small { color: var(--bad); }
+.m-ep-where p { margin: 8px 0 0; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
+.m-ep-where p.m-pos { color: var(--good); } .m-ep-where p.m-neg { color: var(--bad); }
+.m-ep-offer { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; padding: 8px 10px; border: 1px solid var(--ink); border-radius: 12px; background: var(--tip-bg); }
+.m-ep-offer .m-btn { flex: none; }
+.m-ep-sent { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
+.m-ep-no .m-row-line { color: var(--ink-2); }
+.m-ep-no u { color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
+.m-ep-gift { margin-top: 12px; padding: 0 12px 12px; border: 1px solid var(--rule-2); border-radius: 12px; }
+.m-ep-gift .m-vr-sec { margin-top: 10px; }
+.m-ep-stepper .m-x { width: 44px; height: 44px; border: 1px solid var(--ink); color: var(--ink); font-size: 20px; }
+.m-ep-amount { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 5ch; font: 700 20px var(--sans); font-variant-numeric: lining-nums tabular-nums; }
+.m-ep-forecast { margin: 6px 0 10px; text-align: center; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
+.m-ep-endings { margin-top: 12px; border-top: 1px solid var(--rule); }
+.m-ep-ending { padding: 2px 0 8px; }
+.m-ep-ending .m-vr-why { margin-top: 0; }
+.m-ep-cost { margin: 0; font-size: 13px; line-height: 1.35; color: var(--bad); }
+.m-ep-refuse { margin-top: 6px; border-top: 1px solid var(--rule); }
+.m-ep-war { margin-top: 14px; border-top: 1px solid var(--ink-2); }
+:root .m-link.m-danger:is(.m-ep-declare, .m-ep-end):disabled { color: var(--muted); text-decoration: none; cursor: default; }
+.m-ep-loc { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; font-size: 13px; color: var(--ink-2); }
+.m-ep-loc > span { flex: 1 1 auto; min-width: 0; }
+
+/* The offer sheet: both portraits on its top edge with the treaty's mark between. */
+.m-sheet.m-offer { max-height: 82%; padding-top: 38px; }
+.m-offer-faces { position: absolute; top: -32px; left: 0; right: 0; display: flex; justify-content: center; align-items: center; pointer-events: none; }
+.m-offer-faces :is(.m-vr-portrait, .m-vr-unknown) { background: var(--panel-3); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--ink); }
+.m-offer-mark { position: relative; z-index: 1; width: 44px; height: 44px; margin: 0 -8px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); box-shadow: 0 0 0 1px var(--ink); }
+.m-offer-x { position: absolute; top: 8px; right: 14px; }
+.m-offer-head { margin: 0 0 8px; text-align: center; text-wrap: balance; font: 600 24px/1.15 var(--display); }
+.m-offer-def { margin: 0 0 6px; font-size: 13.5px; line-height: 1.4; color: var(--ink-2); }
+.m-offer-terms { list-style: none; margin: 6px 0; padding: 0; }
+.m-offer-terms li { display: flex; gap: 8px; padding: 3px 0; font-size: 14px; line-height: 1.35; }
+.m-offer-terms li > span:first-child { flex: none; width: 12px; text-align: center; font-weight: 700; }
+.m-offer-terms .cost { color: var(--bad); } .m-offer-terms .gain { color: var(--good); } .m-offer-terms .note { color: var(--ink-2); }
+.m-mut.m-offer-when { margin: 4px 0 0; white-space: normal; }
+.m-offer-foot .m-vr-queued { flex: 1 1 auto; }
+
+/* The deal table's page: agreement chips, the two sides stacked, their live answer in the dock. */
+.m-dl-kinds { margin-top: 10px; }
+.m-dl-kinds .m-chip { gap: 5px; padding: 0 10px; }
+.m-dl-kinds .m-chip.on { background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--ink); }
+.m-dl-kinds .m-chip:disabled { color: var(--muted); border-style: dashed; border-color: var(--rule-2); background: none; cursor: default; }
+.m-dl-side { margin-top: 6px; }
+.m-dl-side .m-rows { border-top: 1px solid var(--rule); }
+.m-dl-term { display: flex; align-items: center; gap: 8px; min-height: 52px; }
+.m-dl-unit { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; line-height: 1.2; }
+.m-dl-unit img, .m-dl-unit svg { flex: none; }
+.m-dl-stepper { flex: none; gap: 6px; margin: 0; }
+.m-dl-stepper .m-x { width: 40px; height: 40px; margin: 0; border: 1px solid var(--ink); color: var(--ink); font-size: 18px; }
+.m-dl-amount { min-width: 3.2ch; text-align: center; font: 700 17px var(--sans); font-variant-numeric: lining-nums tabular-nums; }
+.m-dl-remove { margin: 0; }
+.m-dl-nothing { padding: 10px 0; font-size: 13px; color: var(--ink-2); }
+.m-mut.m-dl-note { margin: 4px 0 0; white-space: normal; }
+.m-dl-head { gap: 8px; }
+.m-dl-add { margin-top: 6px; }
+.m-dl-explain p { margin: 12px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.m-dl-explain b { color: var(--ink); }
+.m-dl-line, .m-dl-verdict, .m-dl-when { margin: 0; font-size: 13px; line-height: 1.35; }
+.m-dl-line.cost, .m-dl-line.error, .m-dl-verdict.no { color: var(--bad); }
+.m-dl-line.error { font-weight: 600; }
+.m-dl-line.gain, .m-dl-verdict.yes { color: var(--good); }
+.m-dl-verdict.muted, .m-dl-when { color: var(--ink-2); }
+.m-dl-verdict .m-vr-check { margin-right: 4px; vertical-align: -2px; }
+.m-dl-when { font-size: 12px; text-align: center; }
+
+/* The war plate: the rival's painting, the question, what happens as icon rows, Keep the Peace and a red Declare War. */
+.m-war-kicker { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.m-war .m-ep-title h1 { font-size: 30px; line-height: 1.05; }
+.m-war-rows { list-style: none; margin: 10px 0 0; padding: 0; }
+.m-war-rows li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; font-size: 14px; line-height: 1.3; }
+.m-war-rows li + li { border-top: 1px solid var(--rule); }
+.m-war-rows .m-row-art { width: 32px; height: 32px; }
+.m-war-army { margin: 12px 0 0; padding: 8px 0 0; border-top: 1px solid var(--ink-2); }
+.m-war-army dt { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.m-war-army dd { display: flex; justify-content: space-between; margin: 4px 0 0; font-size: 15px; }
+.m-war-army dd b { font-variant-numeric: lining-nums tabular-nums; }
+.m-war-army dd.you span { font-weight: 700; }
+.m-btn.pri.m-war-go { background: var(--bad); border-color: var(--bad); color: var(--spend-ink); }
+
+/* The advisor's card still teaches over the race and empire pages (it rings a row or a dock button), over their
+   bottom edge; the body gains room at its foot so the last row can scroll clear of the card. */
+:root:root:root .game.mobile-game:has(.m-rpage) .advisor-card:not(.welcome, .in-dialog, .in-placement) { z-index: 30; }
+:root:root:root .game.mobile-game:has(.m-rpage):has(.advisor-card) .m-vr-body { padding-bottom: 132px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .m-rpage { animation: m-vr-in 180ms ease-out; }
+  .m-rpage + .m-rpage { animation-name: m-vr-push; }
+  @keyframes m-vr-in { from { opacity: 0; transform: translateY(10px); } }
+  @keyframes m-vr-push { from { opacity: 0; transform: translateX(24px); } }
+}

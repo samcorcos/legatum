@@ -206,7 +206,7 @@ it('the live answer and What would it take? follow their price, and stay quiet f
   // A genuine refusal disables the button and uses bounded neutral wording, surfacing a public reason when given.
   price = { acceptable: false, gold: 0, affordable: false };
   act(() => useGame.setState({ views: [{ ...view }] }));
-  expect(verdict()?.textContent).toBe('Athens won’t take Peace on these terms right now.');
+  expect(verdict()?.textContent).toBe('Athens won’t agree to Peace at any price right now.');
   expect(inTable('What would it take?')!.disabled).toBe(true);
 
   price = { acceptable: false, gold: 0, affordable: false, reason: 'You lead the victory race.' };

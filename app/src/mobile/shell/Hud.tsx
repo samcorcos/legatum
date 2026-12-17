@@ -1,6 +1,7 @@
 // The phone's floating instruments over the map: treasury, the victory race, research and the menu across the top,
 // strategic supplies down the left edge, and one red chip when a city is in danger (02-spec.md, section 5).
 import { useMemo, type ReactNode } from 'react';
+import { ageCards, readyCard } from '../../ageCards';
 import { TECH_NAME } from '../../data';
 import { feel } from '../../feel';
 import { effectiveResearchQueue } from '../../orders';
@@ -61,17 +62,23 @@ function Race({ view }: { view: PlayerView }) {
   const member = rival && !rival.unmet ? rival.members[0] : undefined;
   const seal = rival && !rival.isMine ? <span className="m-seal">{member ? <Icon name={`faction-${member.faction.toLowerCase()}`} size={15} /> : '?'}</span> : null;
   const score = mine ? `you ${mine.vp} of ${mine.target} VP; ` : '';
+  // An Age card you could pay now and have not: a gilt dot on the pill (the Race page's row says what and has Pay).
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
+  const readOnly = useGame(isReadOnlyObserver);
+  const card = !readOnly && !view.finished && !view.continued_after_victory && !!readyCard(ageCards(view, orders, errors));
   const turns = holder?.hold?.left ?? 0;
   const status = holder ? `${holder.isMine ? 'you win' : `${holder.label} wins`} in ${turns} ${turns === 1 ? 'turn' : 'turns'}`
     : `leader ${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`;
   return (
     <button type="button" className={`m-fl m-plq m-race${holder ? ' hold' : ''}`} data-advisor-target="race" data-overlay-slot="victory-race"
-      aria-label={`Victory race: ${score}${status}`} aria-haspopup="dialog" onClick={() => { useGame.getState().set({ vpExpanded: true }); feel.select(); }}>
+      aria-label={`Victory race: ${score}${status}${card ? '; an Age card is ready to pay' : ''}`} aria-haspopup="dialog" onClick={() => { useGame.getState().set({ vpExpanded: true }); feel.select(); }}>
       {holder ? <>{seal ?? <Icon name="vp" size={16} />}<span aria-hidden="true">{holder.isMine ? 'You win' : 'wins'} in {turns} {turns === 1 ? 'turn' : 'turns'}</span></> : <>
         <Icon name="vp" size={16} />
         {mine && <span aria-hidden="true" data-celebration-counter="vp"><b>{mine.vp}</b><span className="m-of">/{mine.target}</span></span>}
         {rival && <><span className="m-sep" aria-hidden="true" />{seal}<b aria-hidden="true">{rival.vp}</b></>}
       </>}
+      {card && <i className="m-dot" data-testid="race-pill-card" aria-hidden="true" />}
     </button>
   );
 }

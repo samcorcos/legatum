@@ -11,7 +11,7 @@ import { Amount } from './Amounts';
 import { PortraitRoundel } from './premium';
 import { GoldStepper } from './GoldStepper';
 import { isNoGoldPlayer } from '../data';
-import { GIFT_ARRIVES, freeGold, promisedGold } from '../deals';
+import { GIFT_ARRIVES, freeGold, giftForecast, promisedGold } from '../deals';
 import { goldAfterPurchases } from './productionPurchases';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 
@@ -20,16 +20,8 @@ export const GIVE_GOLD_RULE = `Give Gold to a teammate. ${GIFT_ARRIVES}`;
 /** Deals: the same rule for another empire, in the Guide's words. */
 export const GIFT_RIVAL_RULE = GIFT_ARRIVES;
 
-/**
- * The forecast for a gift: what you keep and what the teammate has next turn (before either side's
- * income). Gold already promised in queued orders (gifts, offers you pay for) is not yours to keep.
- */
-export function giftForecast(view: PlayerView, to: PlayerId, amount: number, orders: Order[]): { keep: number; theirs: number | null } {
-  const keep = freeGold(view, orders) - amount;
-  const mate = view.players.find((p) => p.id === to);
-  const theirs = typeof mate?.gold === 'number' ? mate.gold + amount : null;
-  return { keep, theirs };
-}
+/** Moved to `deals.ts` (shared with the phone's empire page). */
+export { giftForecast };
 
 export function TeamGifts({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat] ?? []);
