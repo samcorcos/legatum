@@ -31,7 +31,7 @@ export function campaignArrowsFor(view: PlayerView | null, orders: readonly Orde
   if (!view) return [];
   return campaignsOf(view, orders).flatMap((c) => c.target ? [{
     from: c.members.map((u) => u.pos), to: c.target.pos,
-    label: `Campaign of ${c.target.name}`, tag: phaseLabel(c),
+    label: `Campaign against ${c.target.name}`, tag: phaseLabel(c),
   }] : []);
 }
 

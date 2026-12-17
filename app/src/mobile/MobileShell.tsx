@@ -27,6 +27,7 @@ import { CitySurface } from './trays/CityTray';
 import { ForecastStrip } from './trays/ForecastStrip';
 import { PromotionTray, usePromotionOffer } from './trays/PromotionTray';
 import { UnitTray } from './trays/UnitTray';
+import { CampaignPlates } from './campaigns/Campaigns';
 import './kit/mobile.css';
 import './legacy.css';
 
@@ -42,6 +43,8 @@ export default function MobileShell() {
   const racing = useRaceLayerOpen();
   const research = useGame((s) => s.techOpen);
   const readOnly = useGame(isReadOnlyObserver);
+  // A page over the map (the race, Research) ends any aim, an aircraft's as a land unit's (the map drops that on the tap).
+  useEffect(() => { if ((racing || research) && useGame.getState().air.what) useGame.getState().set({ air: { plane: null, what: null, hover: null } }); }, [racing, research]);
   useActivePlayClock();
   const { reduced } = useCelebration();
   const openTurn = useCallback(() => { useGame.getState().select(null); useGame.getState().set({ citiesOpen: false }); setMenuOpen(false); setTurnOpen(true); }, []);
@@ -154,6 +157,8 @@ export default function MobileShell() {
           line in the notices column (Notices' children). */}
       <AlarmLayer />
       <NamePlate view={view} />
+      {/* A campaign offer or dispatch, over the map only (never over a page, a sheet or the turn's story). */}
+      {!readOnly && !waiting && !research && !menuDialog && (bottom === 'command' || bottom === 'tray' || bottom === 'air' || bottom === 'city') && <CampaignPlates view={view} />}
       <MapTools view={view} />
       <Notices><RivalNotice view={view} /></Notices>
     </div>

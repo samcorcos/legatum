@@ -1,0 +1,195 @@
+// The forecast's lines, for both layouts (issue 2142). `forecastLines` decides which lines a forecast shows and words
+// them (what a capture scores, the risks, the Walls, city fire, the rules); the desktop forecast card (ui/ForecastCard.tsx)
+// draws them under its own testids, and `forecastWhy` adds what the phone's "Why?" sheet (mobile/trays/WhySheet.tsx,
+// docs/design/phone-native/02-spec.md "Attack and the forecast") shows around them: every number the fight turns on,
+// each with its breakdown, as rows of an icon and a figure (pillar 5). No JSX. The numbers are the shared forecast
+// model's (forecastModel.ts) and the sentences the shared warning helpers' (ui/forecastWarnings.ts).
+import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
+import { attacksInMelee, RULES, unitClass, unitIconName } from './data';
+import {
+  assaultText, capturedNow, capturePointFor, combinedSummary, killHeals, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
+} from './forecastModel';
+import { goalCityCaptureLine, goalCityCaptures, GOAL_CITY_ICON } from './goalCities';
+import { distance } from './hex';
+import { captureHoldLine } from './holdSources';
+import { forecastEraHeadline, outclasses } from './map/unitEra';
+import { isCalmRouteNote } from './path';
+import type { BattleForecast, Breakdown, CombinedUnitForecast, Faction, Hex, PlayerView, UnitKind, UnitView } from './types';
+import { captureUpkeepForecast } from './ui/cityUpkeepForecast';
+import { bombardText, cityEntryWarning, garrisonHeadline, homecoming, homecomingLine, spillLine, wallsLine } from './ui/forecastWarnings';
+
+type Model = ReturnType<typeof forecastModel>;
+
+/** One strength term: its icon, the core's own label and its value (the first term is the unit's base strength). */
+export interface WhyTerm { icon: string; label: string; value: number; base: boolean }
+/** One side's health: before, after (null: lost), and what took it (city fire first, then the fight). */
+/** `healTo`: Sparta's kill heal when the forecast knows it exactly, the health this side ends the turn on (#2113). */
+export interface WhyHealth { label: string; hp: number; after: number | null; max: number; split: { label: string; value: number }[]; healTo?: number }
+/** A line that changes the decision. `vp`: a point a capture scores; `bad`: a cost or a risk; `good`: it helps you. */
+export interface WhyNote { key: string; text: string; tone: 'vp' | 'bad' | 'good' | 'plain'; icon: string }
+/** A rule the forecast rests on. `lead` names it where the rule stands alone (the phone: "City fire: …"). */
+export interface WhyRule { key: 'city-fire-how' | 'capture' | 'pursuit' | 'visible'; text: string; lead?: string }
+/** A whole-fight block (several attacks on one target): a title, a row per wave or defender, and the result. */
+export interface WhyBlock { key: string; title: string; rows: { key: string; label: string; value: string; note?: string }[]; result: string; tone: 'good' | 'bad' | 'plain' }
+
+export interface ForecastWhy {
+  title: string;
+  tone: 'good' | 'bad' | 'even';
+  /** Who takes more damage, with both numbers, and its ▲/▼ mark. */
+  detail: string | null;
+  detailTone: 'good' | 'bad' | 'even';
+  /** Strength on each side, total and terms. Null when no fight is forecast (a later attack, a bombardment). */
+  strength: { you: { total: number; terms: WhyTerm[] }; them: { total: number; terms: WhyTerm[] } } | null;
+  health: WhyHealth[];
+  /** Whether the city is captured this turn, under Health (the whole-fight result when only this attack hits it). */
+  result: { text: string; tone: 'good' | 'bad' | 'plain' } | null;
+  blocks: WhyBlock[];
+  notes: WhyNote[];
+  /** The rules the forecast rests on, quiet, last. */
+  rules: WhyRule[];
+}
+
+/** "This assumes the Spearman stays fortified (+5 strength)." and what changes if it fires first. */
+export function fortifyText(m: Model): string | null {
+  if (!m.fortify) return null;
+  const fires = m.fortify.shoots && m.fortify.win !== m.win;
+  return `This assumes the ${m.defName} stays fortified (+${m.fortify.bonus} strength).${fires ? (m.fortify.win >= 100 ? ' If it fires first, it loses that bonus, and then you destroy it.' : ' If it fires first, it loses that bonus.') : ''}`;
+}
+
+export interface ForecastLines {
+  notes: WhyNote[];
+  rules: WhyRule[];
+}
+
+/**
+ * The lines one attack's forecast shows, in order, each keyed (the desktop card finds its line by key): what a capture
+ * scores first, then the risks, the Walls and city fire, then the rules. `shot`: the other order on the same target
+ * (the Keshig's), which the phone says as a line and the desktop card as its own block.
+ */
+export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, unit: UnitView, target: Hex, o: {
+  ranged: boolean; shot?: { f: BattleForecast; m: Model } | null; routeWarning?: string | null; bowNote?: string | null;
+}): ForecastLines {
+  const city = m.city;
+  const air = unitClass(unit.kind as UnitKind) === 'Air';
+  const faction = view.players.find((p) => p.id === unit.owner)?.faction;
+  const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
+  const melee = !o.ranged && attacksInMelee(unit.kind);
+  const sacks = faction === 'Celts' && !!city && city.founder !== unit.owner;
+  const notes: WhyNote[] = [];
+  const note = (key: string, text: string | null | undefined, tone: WhyNote['tone'], icon: string) => { if (text) notes.push({ key, text, tone, icon }); };
+
+  // What a capture scores, first: it can decide the attack.
+  if (city && !o.ranged && capturePointFor(view, city, unit.owner)) note('capital-vp', `+1 VP while you hold ${city.name}`, 'vp', 'vp');
+  if (city && !o.ranged && !sacks) for (const { g, vp } of goalCityCaptures(view, city.id, unit.owner)) note(`goal-${g.kind}`, goalCityCaptureLine(view, g, vp), 'vp', GOAL_CITY_ICON[g.kind]);
+  if (city && melee) note('hold', captureHoldLine(view, city), 'vp', 'vp');
+  if (city) note('homecoming', homecomingLine(city, unit, o.ranged, capturedNow(m)), 'good', 'city');
+  if (city && melee && city.owner !== unit.owner && !sacks) note('upkeep', captureUpkeepForecast(view), 'bad', 'yield-gold');
+  if (city && f.sack_gold !== undefined) note('sack', `Sack: +${f.sack_gold} Gold (${RULES.celtsSackGoldPerPopulation} per population)`, 'good', 'yield-gold');
+  const outrider = !o.ranged && !!m.defUnit && outriderBlocks(unit.kind as UnitKind, m.defUnit.kind as UnitKind, distance(unit.pos, target));
+  if (outrider) note('outrider', `If the ${m.defName} moves this turn, it gets away.`, 'bad', 'mark-move');
+  if (m.defUnit?.military && outclasses(m.defUnit.kind as UnitKind, defFaction, unit.kind as UnitKind, faction, f.defender_strength.total, f.attacker_strength.total))
+    note('era', forecastEraHeadline(m.defUnit.kind as UnitKind, defFaction, unit.kind as UnitKind, f.defender_strength.total, f.attacker_strength.total), 'bad', 'ui-alert');
+  if (o.shot) note('shot', `Or shoot instead: strength ${o.shot.f.attacker_strength.total} vs ${o.shot.f.defender_strength.total}. ${o.shot.m.headline.title}. ${o.shot.m.headline.detail}${city ? ' A shot can’t take a city.' : ''}`, 'plain', 'unit-archer');
+  if (m.aftermath) note('aftermath', m.aftermath.line, m.aftermath.severe ? 'bad' : 'plain', 'mark-move');
+  note('lock', m.lockWarning, 'bad', 'mark-lock');
+  note('last-city', m.rebelWarning, 'bad', 'ui-alert');
+  if (city && !m.assault && f.garrison) note('garrison', garrisonHeadline(f, view, city.name, o.ranged, air), 'plain', 'fortify');
+  if (city && f.spill) note('spill', spillLine(f.spill, city.name), f.spill.destroys ? 'bad' : 'plain', 'ui-alert');
+  // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
+  const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt) : null;
+  if (walls) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
+  if (city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
+  note('counter', m.counterText, 'plain', 'fortify');
+  if (m.fire && city && m.strike) note('city-fire', `City fire: ${city.name} ${f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −${m.fire.fire} health to your ${m.unitLabel}${m.strike.deadly ? ', which destroys it' : ''}.`, 'bad', 'city');
+  if (m.strike && !m.fire) note('city-fire-elsewhere', m.elsewhereText ?? m.strike.text, 'plain', 'city');
+  if (city && !m.strike && m.quiet) note('no-city-fire', `${city.name} cannot fire back: it has no standing Walls.`, 'good', 'city');
+  if (o.routeWarning) note('route', o.routeWarning, isCalmRouteNote(o.routeWarning) ? 'plain' : 'bad', isCalmRouteNote(o.routeWarning) ? 'mark-move' : 'ui-alert');
+  note('bow', o.bowNote, 'plain', 'unit-archer');
+  note('risk', m.risk, 'bad', 'ui-alert');
+  note('fortify', fortifyText(m), 'plain', 'fortify');
+  // Sparta's general kill-heal rule, only when the exact heal is not drawn on the health rows (a shared or uncertain kill, #2113).
+  if (killHeals(view, unit, m) && !m.ownHealTo) note('sparta', 'A kill heals up to 100 health, shared by your melee units that hit the target.', 'good', 'mark-heal');
+
+  const rules: WhyRule[] = [];
+  if (m.fire && m.strike) rules.push({ key: 'city-fire-how', text: `A city fires at the unit with the least health in range. ${m.strike.details}${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` });
+  else if (m.strike) rules.push({ key: 'city-fire-how', lead: 'City fire', text: m.strike.details });
+  // With the whole-fight block the capture rule is still there to open, even when the spill destroys the unit.
+  if (city && (m.assault || !f.spill?.destroys)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged) });
+  if (!o.ranged) {
+    rules.push({ key: 'pursuit', text: outrider ? `If it rides away, your ${m.unitLabel} stops where it is and needs orders. If it stays, your ${m.unitLabel} attacks once.`
+      : `One attack this turn, then your ${m.unitLabel} needs orders.${!city && m.defUnit ? ` It targets the ${m.defName}, not its tile. If the ${m.defName} moves, your ${m.unitLabel} follows it and attacks where it stops, if it can reach it.` : ''}` });
+    rules.push({ key: 'visible', text: 'Based on visible positions. Incoming units can change the defender, and fight without terrain or Fortified bonuses.' });
+  }
+  return { notes, rules };
+}
+
+/** The icon for a strength term, from its label (the core's own words: "Fortified", "Hills terrain", "Wounded"). */
+export function termIcon(label: string, value: number, base: boolean, kind: UnitKind | null, faction?: Faction): string {
+  if (base) return kind ? unitIconName(kind, faction) : 'city';
+  const l = label.toLowerCase();
+  if (l.includes('wounded')) return 'mark-heal';
+  if (l.includes('fortif')) return 'fortify';
+  if (l.includes('wall') || l.includes('siege') || l.includes('masonry')) return 'ui-siege';
+  if (l.includes('population')) return 'title-most-populous';
+  if (l === 'city' || l.includes('city') || l.includes('capital')) return 'city';
+  if (l.includes('terrain') || l.includes('river') || l.includes('hills') || l.includes('forest')) return 'mark-move';
+  if (l.includes('level') || l.includes('rank') || l.includes('veteran') || l.includes('promot') || l.includes('elite')) return 'effect-insight';
+  if (l.includes('supply') || l.includes('unsupplied')) return 'ui-alert';
+  return value < 0 ? 'ui-trend-down' : 'ui-trend-up';
+}
+
+const terms = (b: Breakdown, kind: UnitKind | null, faction?: Faction): WhyTerm[] => b.parts.map(([label, value], i) => ({ icon: termIcon(label, value, i === 0, kind, faction), label, value, base: i === 0 }));
+
+/** Everything the strip's "Why?" opens for one aimed attack. */
+export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit: UnitView, target: Hex, o: {
+  ranged: boolean; reachTurns?: number; doomed?: boolean; shot?: { f: BattleForecast; m: Model } | null; combined?: CombinedUnitForecast | null;
+  routeWarning?: string | null; bowNote?: string | null;
+}): ForecastWhy {
+  const city = m.city;
+  const air = unitClass(unit.kind as UnitKind) === 'Air';
+  // Rules 141: nothing left to defend it, so no strengths to compare.
+  const bomb = bombardText(f, city?.name ?? null, air);
+  if (f.bombard && bomb) {
+    return { title: bomb.title, tone: 'good', detail: bomb.detail, detailTone: 'even', strength: null, health: [], result: null, blocks: [],
+      notes: bomb.note ? [{ key: 'bombard', text: bomb.note, tone: 'plain', icon: 'ui-alert' }] : [], rules: [] };
+  }
+  // A melee route that arrives on a later turn: no fight this turn, so no numbers (#1551); only the shot and the route.
+  if (!o.ranged && o.reachTurns && o.reachTurns > 1) {
+    const later = forecastLines(f, m, view, unit, target, o).notes.filter((n) => n.key === 'shot' || n.key === 'route');
+    return { title: laterAttackTitle(!!o.shot), tone: 'even', detail: o.doomed ? null : laterAttackText(m.unitLabel, city ? city.name : `the enemy ${m.defName}`, o.reachTurns), detailTone: 'even',
+      strength: null, health: [], result: null, blocks: [], notes: later, rules: [] };
+  }
+  const faction = view.players.find((p) => p.id === unit.owner)?.faction;
+  const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
+  const { notes, rules } = forecastLines(f, m, view, unit, target, o);
+
+  // Health on each side; a city's Walls first, which take the hit before its health (rules 62).
+  const lost = m.headline.kind === 'loss';
+  const youSplit = m.fire ? [{ label: 'City fire', value: m.fire.fire }, ...(m.fire.attack ? [{ label: 'Counterattack', value: m.fire.attack }] : [])]
+    : m.preContactDamage > 0 ? [{ label: 'City fire', value: m.preContactDamage }, ...(m.combinedReply ? [{ label: 'Counterattack', value: m.combinedReply }] : [])] : [];
+  const health: WhyHealth[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter, max: 100, split: youSplit, ...(m.ownHealTo && !lost ? { healTo: m.ownHealTo } : {}) }];
+  const cityHeld = !!city && !(m.defUnit && m.defUnit.military);
+  if (cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0) health.push({ label: `${city!.name} Walls`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
+  if (!m.interceptedWithCombined) health.push({ label: m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [], ...(m.spartaHeal ? { healTo: m.defAfter + m.spartaHeal } : {}) });
+
+  const blocks: WhyBlock[] = [];
+  let result: ForecastWhy['result'] = null;
+  const a = city && m.assault ? assaultText(m, view, homecoming(city, unit, o.ranged)) : null;
+  // Only this attack on the city: Health already has the city, so its garrison joins Health and the result sits under
+  // it. Other attacks share the target: the whole fight is its own block.
+  if (a && m.assault!.attacks > 1) blocks.push({ key: 'assault', title: a.title, rows: a.rows.map((r) => ({ key: r.key, label: r.label, value: `${r.hp} → ${r.after}`, note: r.note })), result: a.capture, tone: a.captureTone });
+  else if (a) {
+    for (const r of a.rows) if (r.key !== 'city') health.push({ label: r.label, hp: r.hp, after: r.after <= 0 ? null : r.after, max: 100, split: [] });
+    result = { text: a.capture, tone: a.captureTone };
+  }
+  if (!city && o.combined) {
+    const c = combinedSummary(o.combined);
+    blocks.push({ key: 'combined', title: `${c.title}: health ${o.combined.defender_hp} → ${o.combined.hp_after}`, rows: c.rows.map((r) => ({ key: r.key, label: r.label, value: r.detail, note: r.note })), result: c.outcome, tone: c.tone === 'good' ? 'good' : 'plain' });
+  }
+
+  return {
+    title: m.headline.title, tone: m.tone, detail: `${tradeMark(m.headline.tradeTone)}${m.headline.detail}`, detailTone: m.headline.tradeTone,
+    strength: { you: { total: f.attacker_strength.total, terms: terms(f.attacker_strength, unit.kind as UnitKind, faction) }, them: { total: f.defender_strength.total, terms: terms(f.defender_strength, cityHeld ? null : (m.defUnit?.kind as UnitKind | undefined) ?? null, defFaction) } },
+    health, result, blocks, notes, rules,
+  };
+}

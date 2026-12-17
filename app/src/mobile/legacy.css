@@ -7,7 +7,7 @@
 .game.mobile-game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) { --m-above: calc(var(--m-hint) + 18px); }
 .mobile-game .seat-frame { display: none; }
 
-/* Old sheets (a rival's city, the city page's Full city sheet, the air tray's More) take the foot of the screen. */
+/* Old sheets (a rival's city, the city page's Full city sheet) take the foot of the screen. */
 /* The city page's Full city sheet (LegacyCityPanel) mounts inside the city surface's host (display: contents), not
    directly in the shell: it gets the same placement. */
 .mobile-game .m-shell > .phone-sheet, .mobile-game .m-city-host > .phone-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; }
@@ -84,7 +84,3 @@
 /* G17 (a build replaced, a purchase): while your city's tray is the bottom surface, what happened and Undo sit in the
    tray's status line (trays/CityTray.tsx); the shell's notice (shell/Notices.tsx) steps back. */
 .mobile-game:has(.m-city-host > .m-tray) .m-note.done { display: none; }
-
-/* The forecast strip's Why (LegacyForecastBreakdown): the desktop forecast card, a floating 320 px slip, sits in a kit
-   sheet's body at its width, as the old tile card held it (touch.css). */
-.mobile-game .m-why .forecast { position: static; width: 100%; min-width: 0; max-width: none; max-height: none; overflow: visible; margin: 0; pointer-events: auto; animation: none; background: none; border: 0; }

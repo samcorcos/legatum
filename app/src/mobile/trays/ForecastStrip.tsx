@@ -1,20 +1,23 @@
 // The forecast strip (docs/design/phone-native/02-spec.md, "Attack and the forecast"; issue 2112): a tap on a tagged
 // target aims at it, and the unit's tray becomes this short strip. The outcome in words, coloured by its own claim;
 // both sides as numbers on health bars (a city's Walls first); one plain warning when something changes the decision;
-// "Why?" with the strengths, which opens the full breakdown; and the one filled order. A second tap on the target gives
+// "Why?" with the strengths, which opens every number with its breakdown (WhySheet.tsx); and the one filled order. A second tap on the target gives
 // the same order. Every number comes from the shared forecast model (forecastModel.ts), as the desktop card's do.
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { forecastModel, forecastStrip, type ForecastStrip as Strip, type StripSide } from '../../forecastModel';
 import { hexEq } from '../../hex';
 import type { ForecastAim } from '../../map/forecastAim';
 import { isCalmRouteNote } from '../../path';
 import { useGame } from '../../store';
 import type { PlayerView } from '../../types';
-import { bombardText } from '../../ui/forecastWarnings';
+import { forecastWhy } from '../../forecastWhy';
+import { bombardText, occupationLockShort } from '../../ui/forecastWarnings';
 import { Icon } from '../../ui/index';
-import { LegacyForecastBreakdown } from '../legacy';
+import { WhySheet } from './WhySheet';
+import './combat.css';
 
-/** A side's health (and a city's Walls): a bar of what is left, then `before → after` and the loss in red. */
+/** A side's health (and a city's Walls): a bar of what is left, then `before → after` and the loss in red. The unit's
+ * name alone, never "Your Spartan Hoplite" (it was cut at 320): yours is on the left, theirs carries its War badge. */
 function Side({ side, mine, war }: { side: StripSide; mine: boolean; war?: boolean }) {
   const bar = (hp: number, after: number, max: number, stone = false) => (
     <span className={`m-fbar${stone ? ' walls' : ''}`} role="img" aria-label={`${hp} to ${after}`}>
@@ -24,7 +27,7 @@ function Side({ side, mine, war }: { side: StripSide; mine: boolean; war?: boole
   );
   return (
     <div className="m-fside" data-testid={mine ? 'strip-you' : 'strip-them'}>
-      <div className="m-fname"><b>{mine ? `Your ${side.name}` : side.name}</b>{war && <span className="m-rb">War</span>}</div>
+      <div className="m-fname"><b>{side.name}</b>{war && <span className="m-rb">War</span>}</div>
       {side.walls && <div className="m-fhp" data-testid="strip-walls">
         <span className="m-fword">Walls</span>{bar(side.walls.hp, side.walls.after, side.walls.max, true)}
         <span className="m-num">{side.walls.hp} → <b>{side.walls.after}</b></span>
@@ -67,11 +70,13 @@ export function StripView({ s, warn, blocked, canOrder, onOrder, onClose, onWhy,
   );
 }
 
-/** The plain warning a strip carries, first that applies: a route that halts, the last-city revolt, the occupation lock,
- * a fight that leaves the winner exposed. Everything else is in the breakdown behind "Why?". */
-function warning(m: ReturnType<typeof forecastModel>, routeWarning: string | null): string | null {
+/** The plain warning a strip carries, first that applies: a route that halts, the last-city revolt, the occupation lock
+ * (in one line: the rest of its rule is behind "Why?"), a fight that leaves the winner exposed. Everything else is in
+ * the breakdown behind "Why?". */
+function warning(m: ReturnType<typeof forecastModel>, routeWarning: string | null, view: PlayerView, aim: ForecastAim): string | null {
   if (routeWarning && !isCalmRouteNote(routeWarning)) return routeWarning;
-  return m.rebelWarning ?? m.lockWarning ?? (m.aftermath?.severe ? m.aftermath.line : null) ?? m.risk ?? null;
+  const lock = m.lockWarning ? occupationLockShort(view, aim.unit, m.city ?? undefined) ?? m.lockWarning : null;
+  return m.rebelWarning ?? lock ?? (m.aftermath?.severe ? m.aftermath.line : null) ?? m.risk ?? null;
 }
 
 /** The strip for the attack a tap aimed (published by the map: map/forecastAim.ts). */
@@ -80,13 +85,15 @@ export function ForecastStrip({ aim, view: planning }: { aim: ForecastAim; view:
   const view = aim.view ?? planning;
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const [why, setWhy] = useState(false);
+  const closeWhy = useCallback(() => setWhy(false), []);
   const f = aim.forecast;
   const m = forecastModel(f, aim.ranged, view, aim.unit, aim.target, orders, aim.assault, aim.partners, aim.combined);
   const city = view.cities.find((c) => hexEq(c.pos, aim.target));
   const s = forecastStrip(f, m, { ranged: aim.ranged, reachTurns: aim.reachTurns, canShoot: !!aim.shot, doomed: aim.doomed, bombard: bombardText(f, city?.name ?? null, false) });
   return <>
-    <StripView s={s} testid="forecast-strip" warn={s.mark === 'later' || s.mark === 'bombard' ? (aim.routeWarning && !isCalmRouteNote(aim.routeWarning) ? aim.routeWarning : null) : warning(m, aim.routeWarning)}
+    <StripView s={s} testid="forecast-strip" warn={s.mark === 'later' || s.mark === 'bombard' ? (aim.routeWarning && !isCalmRouteNote(aim.routeWarning) ? aim.routeWarning : null) : warning(m, aim.routeWarning, view, aim)}
       blocked={aim.blocked} canOrder={!aim.doomed} onOrder={aim.confirm} onClose={aim.cancel} onWhy={() => setWhy(true)} />
-    {why && <LegacyForecastBreakdown aim={aim} view={view} onClose={() => setWhy(false)} />}
+    {why && <WhySheet why={forecastWhy(f, m, view, aim.unit, aim.target, { ranged: aim.ranged, reachTurns: aim.reachTurns, doomed: aim.doomed, combined: aim.combined,
+      shot: aim.shot ? { f: aim.shot, m: forecastModel(aim.shot, true, view, aim.unit, aim.target, orders) } : null, routeWarning: aim.routeWarning, bowNote: aim.bowNote })} onClose={closeWhy} />}
   </>;
 }
