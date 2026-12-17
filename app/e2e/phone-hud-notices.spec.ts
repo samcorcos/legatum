@@ -297,7 +297,7 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     // A refusal is at most about 12 words (#2131): the population gate reads "Schaffhausen needs 2 population for Settler (has 1).".
     for (const [i, raw] of ['Schaffhausen cannot produce Settler: Settler needs population 2 (currently 1)',
       'War with the Kingdom of the Zulus starts next turn. You can attack then.',
-      'Every city already has a wild camp or no free tile for one'].entries()) {
+      'No city has a free tile for a new wild camp'].entries()) {
       await page.evaluate((error) => (window as unknown as GameWindow).legatum.getState().set({ error }), raw);
       await expect(error).toBeVisible();
       const text = error.locator('.m-note-text');
@@ -312,11 +312,11 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
       expect(await uncovered(error.getByRole('button', { name: 'Dismiss' }))).toBe(true);
       await page.screenshot({ path: info.outputPath(`refusal-${i}-${size.width}.png`) });
     }
-    await expect(error.locator('.m-note-text')).toHaveText('Every city already has a wild camp or no free tile for one');
+    await expect(error.locator('.m-note-text')).toHaveText('No city has a free tile for a new wild camp');
     // One of the longest engine refusals, a shared faction named with its player (#2131 cut them to about 12 words):
     // it keeps the line cap, is never cut, and stays clear over the city tray and This turn.
     await page.evaluate((error) => (window as unknown as GameWindow).legatum.getState().set({ error }),
-      "Byzantium Â· AI 2 can't join the war on Switzerland: their Peace holds through turn 140");
+      "Byzantium Â· AI 2 can't join the War on Switzerland: their Peace holds through turn 140");
     const long = async (what: string) => {
       await expect(error.locator('.m-note-text')).toContainText('their Peace holds through turn 140');
       const text = error.locator('.m-note-text');

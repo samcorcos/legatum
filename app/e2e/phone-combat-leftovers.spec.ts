@@ -125,7 +125,7 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await snap(page, size.width, '1-why');
     // Two long notices over the tall sheet (#2131): when the stack does not fit above it, only the newest shows, and
     // nothing overlaps the sheet's top.
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ autosaveNotice: true, error: "Byzantium · AI 2 can't join the war on Switzerland: their Peace holds through turn 140" }));
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ autosaveNotice: true, error: "Byzantium · AI 2 can't join the War on Switzerland: their Peace holds through turn 140" }));
     await expect(page.getByTestId('phone-error')).toBeVisible();
     await expect.poll(() => page.evaluate((top) => [...document.querySelectorAll('.m-notes > *')].map((e) => e.getBoundingClientRect()).filter((r) => r.height).every((r) => r.bottom <= top + 1), box.y)).toBe(true);
     await snap(page, size.width, '1-why-notices');

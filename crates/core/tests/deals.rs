@@ -1250,7 +1250,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
         )],
     );
     assert!(
-        split_errs.iter().any(|e| e.contains("No one empire")),
+        split_errs.iter().any(|e| e.contains("No single empire")),
         "split team supply must be rejected: {split_errs:?}"
     );
     // Mixed-direction split: P1 has & knows Iron (not Niter), P2 knows Niter (not Iron).
@@ -1287,7 +1287,7 @@ fn resolver_enforces_evolving_capacity_and_validation_rolls_back_rejected_orders
         )],
     );
     assert!(
-        mixed_errs.iter().any(|e| e.contains("No one empire")),
+        mixed_errs.iter().any(|e| e.contains("No single empire")),
         "mixed-direction split across teammates must be rejected: {mixed_errs:?}"
     );
     // Private outgoing reservation on P1 does not block P0 from proposing a request against P1's

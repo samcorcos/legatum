@@ -313,8 +313,8 @@ export function offerResourcesForecast(
   if (active.length > 0 && !out.some((f) => f.error) && eligibleTeamRecipients(view, team, active).length === 0) {
     out.push({
       tone: 'cost',
-      text: 'No single empire on that team can accept all these resource terms.',
-      error: 'No single empire on that team has revealed all these resources with enough spare supply.',
+      text: 'No single empire on that team can supply all these resources: ask for fewer.',
+      error: 'No single empire on that team can supply all these resources: ask for fewer.',
     });
   }
   return out;

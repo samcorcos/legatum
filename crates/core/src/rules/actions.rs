@@ -201,7 +201,17 @@ pub fn wild_blocker(state: &GameState, p: PlayerId) -> Option<String> {
         return Some("Raising warbands needs a city to raise its camps in".into());
     }
     if crate::rules::barbarians::rite_plan(state, p).is_empty() {
-        return Some("Every city already has a wild camp or no free tile for one".into());
+        let camps = state
+            .cities_of(p)
+            .filter(|c| crate::rules::barbarians::has_camp(state, c.id))
+            .count();
+        return Some(if camps == state.cities_of(p).count() {
+            "Every city already has a wild camp".into()
+        } else if camps == 0 {
+            "No city has a free tile for a new wild camp".into()
+        } else {
+            "Your cities without a wild camp have no free tile for one".into()
+        });
     }
     None
 }

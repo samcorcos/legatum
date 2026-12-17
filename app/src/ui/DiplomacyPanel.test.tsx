@@ -360,7 +360,7 @@ it('opens the War plate for a protected Peace and shows the refusal there', () =
   view.diplomacy.actions = [
     ...view.diplomacy.actions.filter((a) => !(a.order.type === 'DeclareWar' && a.order.against === 1)),
     { order: { type: 'DeclareWar', against: 1, breach: false }, cost: 0,
-      effective_turn: through + 1, blocked_reason: `Peace with ${empireTitle(view, 1)} is guaranteed through turn ${through}` },
+      effective_turn: through + 1, blocked_reason: `Peace with ${empireTitle(view, 1)} holds through turn ${through}; earliest War: turn ${through + 1}` },
   ];
   useGame.setState({ views: [view], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
@@ -378,13 +378,41 @@ it('shows the truce refusal with no Declare War button in the attack takeover', 
   const through = view.turn + 9;
   view.diplomacy.actions = view.diplomacy.actions.filter((a) => !(a.order.type === 'DeclareWar' && a.order.against === 1));
   view.diplomacy.actions.push({ order: { type: 'DeclareWar', against: 1, breach: false }, cost: 0,
-    effective_turn: through + 1, blocked_reason: `Peace with ${empireTitle(view, 1)} is guaranteed through turn ${through}` });
+    effective_turn: through + 1, blocked_reason: `Peace with ${empireTitle(view, 1)} holds through turn ${through}; earliest War: turn ${through + 1}` });
   useGame.setState({ views: [view], warPrompt: { seat: 0, view, unit: null, target: null, team: 1 } });
   act(() => root.render(<DeclareWarPrompt />));
   const dialog = container.querySelector('[data-testid="war-takeover"]')!;
   const war = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Declare War');
   expect(war).toBeUndefined();
-  expect(dialog.textContent).toContain(`guaranteed through turn ${through}`);
+  expect(dialog.textContent).toContain(`holds through turn ${through}`);
+});
+
+// Both guarantee refusals, the direct truce and an ally's that the war would break, read alike (#2131): Declare War
+// stays among the leader's actions and opens the war takeover, which gives the reason and no Declare War button; neither
+// lands in a "Not now" line. Nothing matches the refusal's words.
+for (const kind of ['direct', 'ally'] as const) it(`a ${kind} guarantee keeps Declare War in place and gives its reason in the takeover`, () => {
+  const view = structuredClone(useGame.getState().views![0]);
+  const through = view.turn + 9;
+  const reason = kind === 'direct'
+    ? `Peace with ${empireTitle(view, 1)} holds through turn ${through}; earliest War: turn ${through + 1}`
+    : `Byzantium can't join the War on ${empireTitle(view, view.team)}: their Peace holds through turn ${through}`;
+  view.diplomacy.actions = [
+    ...view.diplomacy.actions.filter((a) => !(a.order.type === 'DeclareWar' && a.order.against === 1)),
+    { order: { type: 'DeclareWar', against: 1, breach: false }, cost: 0, effective_turn: through + 1, blocked_reason: reason },
+  ];
+  useGame.setState({ views: [view], diplomacyTeam: 1 });
+  act(() => root.render(<DiplomacyPanel />));
+  const detail = container.querySelector('.empire-detail')!;
+  expect([...detail.querySelectorAll('.diplomacy-unavailable')].map((p) => p.textContent).join(' ')).not.toContain('Declare War');
+  const war = [...detail.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Declare War') as HTMLButtonElement;
+  expect(war.disabled).toBe(false);
+  act(() => war.click());
+  expect(useGame.getState().diplomacyTakeover).toEqual({ mode: 'war', team: 1 });
+  useGame.setState({ warPrompt: { seat: 0, view, unit: null, target: null, team: 1 } });
+  act(() => root.render(<DeclareWarPrompt />));
+  const dialog = container.querySelector('[data-testid="war-takeover"]')!;
+  expect([...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Declare War')).toBeUndefined();
+  expect(dialog.textContent).toContain(`holds through turn ${through}`);
 });
 
 it('shows an empire on the map from its known location', () => {

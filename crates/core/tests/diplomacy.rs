@@ -2002,7 +2002,11 @@ fn a_new_call_after_separate_peace_cannot_break_that_pairs_truce() {
     assert_eq!(alliance_relation(&s, 1, 2).state, RelationState::Alliance);
     let call = calls_for(&s, 1).remove(0);
     assert_eq!(call.target, TeamId(0));
-    assert!(blocked(&s, 1, &join(&call)).unwrap().contains("guaranteed"));
+    assert!(
+        blocked(&s, 1, &join(&call))
+            .unwrap()
+            .contains("holds through turn")
+    );
     assert_eq!(blocked(&s, 1, &decline(&call)), None);
     assert!(at_war(&s, 0, 2));
 }
@@ -2056,7 +2060,7 @@ fn a_call_to_join_is_blocked_by_a_guaranteed_peace_with_the_target() {
         .unwrap()
         .guarantee_until = turn + 1;
     let reason = blocked(&s, 1, &join(&call)).expect("join is blocked");
-    assert!(reason.contains("guaranteed"), "{reason}");
+    assert!(reason.contains("holds through turn"), "{reason}");
     assert_eq!(blocked(&s, 1, &decline(&call)), None, "declining is open");
 }
 
@@ -2077,7 +2081,7 @@ fn a_call_to_join_cannot_break_peace_with_the_targets_defender() {
         .unwrap()
         .guarantee_until = until;
     let reason = blocked(&s, 1, &join(&call)).expect("the defender's truce blocks joining");
-    assert!(reason.contains("can't join the war on"), "{reason}");
+    assert!(reason.contains("can't join the War on"), "{reason}");
     assert!(
         reason.contains(&format!("through turn {}", until - 1)),
         "{reason}"

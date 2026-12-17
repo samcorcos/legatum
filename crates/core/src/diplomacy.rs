@@ -649,7 +649,7 @@ impl DiplomacyState {
             let r = self.relation(w.team, w.enemy)?;
             (effective < r.guarantee_until).then(|| {
                 format!(
-                    "{} can't join the war on {}: their Peace holds through turn {}",
+                    "{} can't join the War on {}: their Peace holds through turn {}",
                     capitalized(&empire_label_seen(state, self, viewers, w.team)),
                     empire_label_seen(state, self, viewers, w.enemy),
                     r.guarantee_until - 1
@@ -1180,7 +1180,7 @@ fn call_join_blocked(
     }
     if effective < r.guarantee_until {
         return Some(format!(
-            "Your peace with {} is guaranteed through turn {}",
+            "Your Peace with {} holds through turn {}",
             label(call.target),
             r.guarantee_until - 1
         ));
@@ -1302,7 +1302,7 @@ fn validate_treaty_orders(
                     let next_gpt = gpt_committed.saturating_add(out_gpt);
                     if next_gpt > gpt_cap {
                         return Err(format!(
-                            "Your offers promise {next_gpt} Gold a turn; your income is {gpt_cap}"
+                            "Your offers promise {next_gpt} Gold a turn; your income is only {gpt_cap}"
                         ));
                     }
                 }
@@ -3129,7 +3129,7 @@ fn check_resource_terms_propose(
         });
         if !single_recipient_eligible {
             return Err(format!(
-                "No one empire on {} can supply all these resources",
+                "No single empire on {} can supply all these resources: ask for fewer",
                 empire_label(state, other)
             ));
         }
@@ -3433,7 +3433,7 @@ fn check_guarantee(
 ) -> Result<(), String> {
     if planning_turn < r.guarantee_until {
         Err(format!(
-            "Peace with {} is guaranteed through turn {}; earliest War: turn {}",
+            "Peace with {} holds through turn {}; earliest War: turn {}",
             empire_label(state, other),
             r.guarantee_until - 1,
             r.guarantee_until

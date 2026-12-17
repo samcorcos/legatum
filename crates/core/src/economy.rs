@@ -2402,17 +2402,46 @@ fn imperial_diwan_blocker(state: &GameState, city: &City) -> Option<String> {
     None
 }
 
+/// Where `tile` lies from the nearest of `city`'s owner's cities, as the app's map words say it
+/// ("2 tiles E of Bern"), so a refusal names the place without coordinates.
+fn place_from(state: &GameState, city: &City, tile: Hex) -> String {
+    let near = state
+        .cities_of(city.owner)
+        .min_by_key(|c| (c.pos.distance(tile), c.id))
+        .unwrap_or(city);
+    let tiles = near.pos.distance(tile);
+    if tiles == 0 {
+        return format!("in {}", near.name);
+    }
+    let bearing = match crate::rules::barbarians::direction(near.pos, tile) {
+        "north" => "N",
+        "south" => "S",
+        "east" => "E",
+        "west" => "W",
+        "north-east" => "NE",
+        "north-west" => "NW",
+        "south-east" => "SE",
+        _ => "SW",
+    };
+    format!(
+        "{tiles} tile{} {bearing} of {}",
+        if tiles == 1 { "" } else { "s" },
+        near.name
+    )
+}
+
 /// One Yam Relay Station per Mongols empire, rebuilt only once it no longer exists (a Celts capture
 /// razed it): while it stands in another city, even one a rival captured, retake that city
 /// instead. An active or queued build in another city counts too.
 fn yam_relay_station_blocker(state: &GameState, city: &City) -> Option<String> {
-    if let Some((_, holder)) =
+    if let Some((tile, holder)) =
         crate::landmarks::site(state, city.owner, BuildingKind::YamRelayStation)
         && holder.is_none()
     {
-        return Some(
-            "The Yam Relay Station stands on unclaimed land: reclaim its tile instead".into(),
-        );
+        return Some(format!(
+            "The Yam Relay Station stands on unclaimed land {}: reclaim that tile",
+            place_from(state, city, tile)
+        ));
     }
     if let Some(hall) = crate::goals::hall_city(state, city.owner) {
         return Some(if hall.owner == city.owner {
