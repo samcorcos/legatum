@@ -7,16 +7,18 @@ import { Tip } from './Tip';
 import { ERA_COUNT } from '../data';
 import { eraName } from './eraResearch';
 import { counted } from '../plural';
-import { ageCards, ageEffects, agePaymentRefusal, cancelAgePayment, readyCard, turnsLeft, type AgeCard } from '../ageCards';
+import { ageCards, ageEffects, agePaymentRefusal, cancelAgePayment, turnsLeft, type AgeCard } from '../ageCards';
+import { recommendedCard } from '../pointsAvailable';
 import type { Order, OrderError, PlayerView } from '../types';
 import { AgeCardFace, AgeCardTab } from './ageCard/AgeCardFace';
 import { useAgePay } from './ageCard/payDialog';
 import './eraObjectives.css';
 
-/** The card the stack shows face up when none is picked: a price you can pay, else the one in hand, else the newest open Age. */
-export function leadCard(cards: readonly AgeCard[]): AgeCard | null {
+/** The card the stack shows face up when none is picked: the card the chip, the end-turn check and the advisor name
+ *  (`recommendedCard`), else the one in hand, else the newest open Age. */
+export function leadCard(view: PlayerView, cards: readonly AgeCard[], plan?: readonly Order[] | null): AgeCard | null {
   const open = cards.filter((c) => c.status !== 'scored');
-  return readyCard(open) ?? open.find((c) => c.status === 'queued') ?? open.find((c) => c.status === 'met') ?? open.find((c) => c.status === 'paying') ?? open[open.length - 1] ?? null;
+  return recommendedCard(view, open, plan) ?? open.find((c) => c.status === 'queued') ?? open.find((c) => c.status === 'met') ?? open.find((c) => c.status === 'paying') ?? open[open.length - 1] ?? null;
 }
 
 export interface AgeCardStackProps {
@@ -34,7 +36,7 @@ export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel }
   const [picked, setPicked] = useState<number | null>(null);
   const open = cards.filter((c) => c.status !== 'scored');
   const scored = cards.filter((c) => c.status === 'scored');
-  const lead = open.find((c) => c.era === picked) ?? leadCard(cards);
+  const lead = open.find((c) => c.era === picked) ?? leadCard(view, cards);
   const refusal = agePaymentRefusal(orders, errors);
   const me = view.players.find((p) => p.id === view.me);
   const effects = me ? ageEffects(me, '', true).filter((e) => e.kind === 'levy') : [];

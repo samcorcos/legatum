@@ -361,6 +361,8 @@ export interface State {
   goalDialogUnit: number | null;
   /** Per player, the first ready faction-goal decision was opened or deferred. */
   goalDecisionSeen: Record<number, boolean>;
+  /** Per seat, the VP on offer (`pointsKey`) the end-turn check last flagged: a new chance to score asks once. */
+  pointsFlagged: Record<number, string>;
   /** The free-technology picker is open. */
   freeTechsOpen: boolean;
   /** The turn the free-technology prompt last opened for each seat's player: it reopens every turn until the choice is made. */
@@ -998,6 +1000,7 @@ export const useGame = create<State>((set, get) => {
       unitIntros: baselineUnitIntros(views),
       introSeats: [],
       goalDecisionSeen: {},
+      pointsFlagged: {},
       outcomeDismissed: false, outcomeStage: 'reveal',
       defeatDismissed: [],
       eliminationTurns: {},
@@ -1623,6 +1626,7 @@ export const useGame = create<State>((set, get) => {
             views: next,
             unitIntros: baselineUnitIntros(next, [...onlineUnitIntros(rc.gameId, seatPlayer), ...importedIntros]),
             goalDecisionSeen: {},
+            pointsFlagged: {},
             outcomeDismissed: false, outcomeStage: 'reveal',
             defeatDismissed: [],
             eliminationTurns: {},
@@ -1964,6 +1968,7 @@ export const useGame = create<State>((set, get) => {
     goalDialog: null,
     goalDialogUnit: null,
     goalDecisionSeen: {},
+    pointsFlagged: {},
     freeTechsOpen: false,
     freeTechsPrompted: {},
     promotionModalOpen: false,
