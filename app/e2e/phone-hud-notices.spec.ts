@@ -97,42 +97,6 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await page.screenshot({ path: info.outputPath(`tomb-${size.width}.png`) });
   });
 
-  test("the Swiss treasury never squeezes the race pill during a rival's hold (999, 1,234 and 12,345 Gold)", async ({ page }, info) => {
-    test.setTimeout(120_000);
-    await startTurnOne(page);
-    const treasury = page.locator('.m-top .m-treasury'), pill = page.locator('.m-top .m-race');
-    for (const gold of [999, 1234, 12345]) {
-      await page.evaluate((gold) => {
-        const st = (window as unknown as GameWindow).legatum, s = st.getState(), views = structuredClone(s.views!), v = views[s.seat]!;
-        v.economy.gold = gold;
-        const rival = v.standings.find((row) => row.team !== v.team)!;
-        rival.vp = rival.target;
-        rival.victory_hold = { turns_held: 6, turns_needed: 10 };
-        st.setState({ views });
-      }, gold);
-      await expect(pill).toHaveClass(/\bhold\b/);
-      // The race is never cut: "wins in 4 turns" in full.
-      await expect(pill).toContainText(/wins in \d+ turns?$/);
-      // Under 360 px the Reserve's /5k gives way first; its hairline (and the slip) stay.
-      await expect(treasury.getByTestId('gold-hoard-readout')).toBeVisible({ visible: size.width >= 360 });
-      await expect(treasury.locator('.m-hoard-line')).toHaveCount(1);
-      // A plaque's contents fit inside its border (scrollWidth also counts the 2 px of each plaque's ::before tap margin).
-      const cells = await page.locator('.m-top > .m-plq').evaluateAll((els) => els.map((el) => {
-        const box = el.getBoundingClientRect(), cs = getComputedStyle(el), range = document.createRange();
-        range.selectNodeContents(el);
-        const inner = range.getBoundingClientRect();
-        const over = inner.width ? Math.max(box.left + parseFloat(cs.borderLeftWidth) - inner.left, inner.right - (box.right - parseFloat(cs.borderRightWidth))) : 0;
-        return { name: el.className, over, scroll: el.scrollWidth - el.clientWidth, right: box.right };
-      }));
-      for (const c of cells) expect(c.over, `${gold} Gold: ${c.name} is not cut`).toBeLessThanOrEqual(0.5);
-      for (const c of cells) expect(c.scroll, `${gold} Gold: ${c.name} scrolls no more than its tap margin`).toBeLessThanOrEqual(2);
-      for (const c of cells) expect(c.right, `${gold} Gold: ${c.name} on screen`).toBeLessThanOrEqual(size.width);
-      const row = page.locator('.m-top > *');
-      for (let i = 0; i + 1 < await row.count(); i++) expect(apart(await box(row.nth(i)), await box(row.nth(i + 1))), `${gold} Gold: top row ${i} apart`).toBe(true);
-      await page.locator('.m-top').screenshot({ path: info.outputPath(`hold-${gold}-${size.width}.png`) });
-    }
-  });
-
   test('the map tools are medallions; the world map opens as a full-width sheet and Ping needs a teammate', async ({ page }, info) => {
     test.setTimeout(120_000);
     await startTurnOne(page);
@@ -473,5 +437,51 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ citiesOpen: true }));
     await page.touchscreen.tap(size.width / 2, 64);
     await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'command');
+  });
+});
+
+// A top-row change is checked at 320, 360 (the commonest Android width), 375 and 390 (PR 2150 re-check).
+for (const size of [...SIZES, { width: 360, height: 640 }, { width: 375, height: 667 }]) test.describe(`phone top row at ${size.width}Ã—${size.height}`, () => {
+  test.use({ viewport: size, hasTouch: true, isMobile: true });
+
+  test("the Swiss treasury never squeezes the race pill during a rival's hold (999, 1,234, 5,200 held and 12,345 Gold)", async ({ page }, info) => {
+    test.setTimeout(120_000);
+    await startTurnOne(page);
+    const treasury = page.locator('.m-top .m-treasury'), pill = page.locator('.m-top .m-race');
+    // With no hold, 375 and wider keep the target.
+    await expect(treasury.getByTestId('gold-hoard-readout')).toBeVisible({ visible: size.width > 360 });
+    for (const gold of [999, 1234, 5200, 12345]) {
+      await page.evaluate((gold) => {
+        const st = (window as unknown as GameWindow).legatum, s = st.getState(), views = structuredClone(s.views!), v = views[s.seat]!;
+        v.economy.gold = gold;
+        const rival = v.standings.find((row) => row.team !== v.team)!;
+        rival.vp = rival.target;
+        rival.victory_hold = { turns_held: 6, turns_needed: 10 };
+        st.setState({ views });
+      }, gold);
+      await expect(pill).toHaveClass(/\bhold\b/);
+      // The race is never cut: "wins in 4 turns" in full.
+      await expect(pill).toContainText(/wins in \d+ turns?$/);
+      // At 360 px and narrower (and at 375 while a rival holds) the Reserve's /5k gives way first; its hairline, ring
+      // (and the slip) stay.
+      await expect(treasury.getByTestId('gold-hoard-readout')).toBeVisible({ visible: size.width > 375 });
+      if (gold >= 5000) await expect(treasury).toHaveClass(/\bheld\b/);
+      await expect(treasury.locator('.m-hoard-line')).toHaveCount(1);
+      // A plaque's contents fit inside its border (scrollWidth also counts the 2 px of each plaque's ::before tap margin).
+      const cells = await page.locator('.m-top > .m-plq').evaluateAll((els) => els.map((el) => {
+        const box = el.getBoundingClientRect(), cs = getComputedStyle(el), range = document.createRange();
+        range.selectNodeContents(el);
+        const inner = range.getBoundingClientRect();
+        const over = inner.width ? Math.max(box.left + parseFloat(cs.borderLeftWidth) - inner.left, inner.right - (box.right - parseFloat(cs.borderRightWidth))) : 0;
+        return { name: el.className, over, scroll: el.scrollWidth - el.clientWidth, right: box.right };
+      }));
+      for (const c of cells) expect(c.over, `${gold} Gold: ${c.name} is not cut`).toBeLessThanOrEqual(0.5);
+      for (const c of cells) expect(c.scroll, `${gold} Gold: ${c.name} scrolls no more than its tap margin`).toBeLessThanOrEqual(2);
+      const all = await page.locator('.m-top > *').evaluateAll((els) => els.map((el) => ({ name: el.className, left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right })));
+      for (const c of all) expect(c.left >= 0 && c.right <= size.width, `${gold} Gold: ${c.name} on screen`).toBe(true);
+      const row = page.locator('.m-top > *');
+      for (let i = 0; i + 1 < await row.count(); i++) expect(apart(await box(row.nth(i)), await box(row.nth(i + 1))), `${gold} Gold: top row ${i} apart`).toBe(true);
+      await page.locator('.m-top').screenshot({ path: info.outputPath(`hold-${gold}-${size.width}.png`) });
+    }
   });
 });
