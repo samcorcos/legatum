@@ -125,7 +125,7 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await snap(page, size.width, '1-why');
     // Two long notices over the tall sheet (#2131): when the stack does not fit above it, only the newest shows, and
     // nothing overlaps the sheet's top.
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ autosaveNotice: true, error: "Byzantium · AI 2 can't join the War on Switzerland: their Peace holds through turn 140" }));
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ autosaveNotice: true, error: "Byzantium · AI 2 would join this War, but their Peace with Switzerland holds through turn 140" }));
     await expect(page.getByTestId('phone-error')).toBeVisible();
     await expect.poll(() => page.evaluate((top) => [...document.querySelectorAll('.m-notes > *')].map((e) => e.getBoundingClientRect()).filter((r) => r.height).every((r) => r.bottom <= top + 1), box.y)).toBe(true);
     await snap(page, size.width, '1-why-notices');
@@ -178,6 +178,21 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await select();
     const tray = page.getByTestId('air-tray');
     await expect(tray).toBeVisible();
+    // The hangar row says why it waits, whole (#2131): its pip already says it needs orders. Clamped text passes a
+    // scrollWidth check, so fit is scrollHeight; the longest real case (two empires at Peace) fits too.
+    const status = tray.locator('[data-testid="air-row-900"] small');
+    await expect(status).toHaveText(/^At Peace with \S/);
+    const fits = () => status.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
+    expect(await fits()).toBe(true);
+    // Measured on a copy in the same place, so React's own node is left alone.
+    expect(await status.evaluate((el) => {
+      const copy = el.cloneNode() as HTMLElement;
+      copy.textContent = 'At Peace with Byzantium and Sparta';
+      el.after(copy);
+      const ok = copy.scrollHeight <= copy.clientHeight + 1;
+      copy.remove();
+      return ok;
+    }), 'two empires at Peace fit the row').toBe(true);
     await tray.locator('.m-orb', { hasText: 'Strike' }).tap();
     await page.getByTestId('air-target-list').tap();
     const sheet = page.getByTestId('air-target-sheet');

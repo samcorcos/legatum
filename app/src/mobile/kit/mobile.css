@@ -347,6 +347,9 @@ div.m-row { cursor: default; }
 .m-plane { min-height: 52px; }
 .m-plane .m-row-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-plane .m-row-text small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* A narrow tray (320) leaves the status column about 100 px: three lines, so "At Peace with Byzantium and Sparta" fits (#2131). */
+.m-hangar { container: hangar / inline-size; }
+@container hangar (max-width: 340px) { .m-plane .m-row-text small { -webkit-line-clamp: 3; } }
 .m-plane-stats { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
 .m-plane-stats .m-meter { width: 36px; }
 .m-hangar > li.m-air-x { position: absolute; top: 8px; right: 0; border: 0; }
