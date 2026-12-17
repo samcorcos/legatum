@@ -172,8 +172,7 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     const tray = page.getByTestId('city-look');
     await expect(tray).toBeVisible();
     await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'look');
-    // Not the old sheet: no phone-sheet, no dialog box.
-    await expect(page.locator('.phone-sheet')).toHaveCount(0);
+    // Not the old sheet: no dialog box.
     await expect(tray.getByTestId('city-look-title')).toHaveText('Munich');
     await expect(tray).toContainText('Germany');
     await expect(tray.getByTestId('look-pop')).toContainText('14');
@@ -535,7 +534,7 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await expect(page.locator('[data-testid="advisor"][data-advisor-id="tip:buy"]')).toBeVisible({ timeout: 20_000 });
     await ringedOn(page, look.locator('[data-testid="buy-city-offer"]'));
     await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'look');
-    await expect(page.locator('.phone-sheet, [data-testid="city-page"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="city-page"]')).toHaveCount(0);
     await shot(page, info, size, 'advisor-buy-city');
   });
 

@@ -103,7 +103,7 @@ for (const size of SIZES) test.describe(`phone shell at ${size.width}×${size.he
         if (el.matches('.welcome, .in-dialog, .in-placement')) return true;
         const line = el.getBoundingClientRect();
         // A tray (a unit's or a city's) carries the line inside its own foot, the padding kept for it.
-        return [...document.querySelectorAll('.m-shell > .phone-sheet, .m-next, .m-city-host > :not(.m-dim), .m-tray')].filter((e) => e.getBoundingClientRect().height).every((e) => {
+        return [...document.querySelectorAll('.m-next, .m-city-host > :not(.m-dim), .m-tray')].filter((e) => e.getBoundingClientRect().height).every((e) => {
           const r = e.getBoundingClientRect();
           return line.bottom <= r.top + 1 || (e.matches('.m-tray') && line.top >= r.bottom - parseFloat(getComputedStyle(e).paddingBottom) - 1 && line.bottom <= r.bottom + 1);
         });

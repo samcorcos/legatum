@@ -214,7 +214,7 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await page.getByTestId('air-tray').locator('.m-orb', { hasText: 'More' }).tap();
     const wing = page.getByTestId('air-wing-page');
     await expect(wing).toBeVisible();
-    await expect(page.locator('.phone-sheet, [data-testid="air-wing"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="air-wing"]')).toHaveCount(0);
     expect(await wing.getByTestId('air-stat-tiles').locator('.m-tile').count()).toBeGreaterThanOrEqual(4);
     await expect(wing.getByTestId('air-rules')).toContainText('tiles from Astra');
     // Supply is a cost: −1 Oil. Each tile's icon keeps its 4 px from the number, as on the unit page.
@@ -272,7 +272,7 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     const section = page.getByTestId('campaign-section');
     await expect(section).toBeVisible();
     await expect(section.getByTestId('campaign-army').locator('li')).toHaveCount(4);
-    await expect(page.locator('.phone-sheet, [data-testid="campaign-card"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="campaign-card"]')).toHaveCount(0);
     await section.scrollIntoViewIfNeeded();
     // The title takes the header's free width, the seal keeps its size; in March the track alone names the stage.
     await expect(section.locator('.m-camp-title')).toHaveText(/^Campaign against .+$/);

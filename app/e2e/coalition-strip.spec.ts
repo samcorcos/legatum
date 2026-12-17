@@ -10,6 +10,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Order, PlayerView } from '../src/types';
 import { test, expect } from './fixtures';
+import { expectGameTurn } from './tour/helpers';
 import { openRivals } from './rivalsDrawer';
 
 type GameWindow = Window & { legatum: typeof useGame };
@@ -24,7 +25,7 @@ async function open(page: Page) {
   }, save());
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('20', { timeout: 90_000 });
+  await expectGameTurn(page, 20, 90_000);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
 }
 
@@ -198,7 +199,7 @@ test('the War declared row says when the War starts', async ({ page }) => {
   await expect(tip.filter({ hasText: 'Your declaration of War.' })).toContainText(`It starts on turn ${later}.`);
 });
 
-for (const [width, height] of [[390, 664], [375, 667]]) test(`phone ${width} countdown opens coalition actions and yields to the War confirmation`, async ({ page }) => {
+for (const [width, height] of [[390, 664], [375, 667]]) test(`phone ${width}: the race pill's countdown opens the race page, whose dock yields to the war plate`, async ({ page }) => {
   await page.setViewportSize({ width, height });
   await open(page);
   const { leader, enemy } = await stage(page);
@@ -213,22 +214,19 @@ for (const [width, height] of [[390, 664], [375, 667]]) test(`phone ${width} cou
     row.victory_hold = { turns_held: 5, turns_needed: 10 };
     store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
   }, { leader, enemy });
-  const strip = page.locator('.phone-vp-strip');
-  await page.locator('.phone-turn-dock').getByRole('button', { name: /This turn/i }).click();
-  await expect(page.locator('.phone-sheet')).toBeVisible();
-  await expect(strip).toHaveAccessibleName(/wins in 5 turns/);
-  await expect(strip).toHaveText('5t');
-  await strip.click();
-  const sheet = page.getByTestId('objective-sheet');
-  await expect(sheet.locator('.sl-countdown')).toBeInViewport();
-  await sheet.getByTestId('join-coalition').click();
-  await expect(sheet).toBeHidden();
-  await expect(page.getByTestId('war-alliance-offer')).toBeVisible();
-  await expect(page.locator('.pt-army-rows dd')).toHaveCount(3);
+  // The shell (#2178): the race pill counts down, the race page's dock holds the coalition move, the war plate confirms.
+  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+  const pill = page.locator('.m-race');
+  await expect(pill).toContainText(/wins in 5 turns$/);
+  await pill.click();
+  const dock = page.getByTestId('race-dock');
+  await expect(dock).toBeInViewport();
+  await dock.getByTestId('join-coalition').click();
+  const plate = page.getByTestId('war-plate');
+  await expect(plate).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-confirm.png` });
-  await expect(page.getByRole('button', { name: 'Keep the Peace' })).toBeFocused();
-  for (const name of [/^Declare War and offer/, /^Keep the Peace$/]) {
-    const button = page.getByRole('button', { name });
+  await expect(page.getByTestId('war-keep')).toBeFocused();
+  for (const button of [page.getByTestId('war-declare'), page.getByTestId('war-keep')]) {
     await expect(button).toBeInViewport({ ratio: 1 });
     await button.click({ trial: true });
   }

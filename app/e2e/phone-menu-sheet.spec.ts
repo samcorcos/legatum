@@ -39,7 +39,7 @@ for (const size of SIZES) test.describe(`Menu sheet at ${size.width}×${size.hei
     await expect(page.locator('.menu-pop')).toHaveCount(0);
     await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'menu');
     expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).toBeNull();
-    await expect(page.locator('.m-shell > .phone-sheet, .m-tray, .m-turn')).toHaveCount(0);
+    await expect(page.locator('.m-tray, .m-turn')).toHaveCount(0);
 
     // Head: your people, the turn and year, how the game is kept.
     await expect(sheet.locator('h2')).not.toBeEmpty();

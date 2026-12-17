@@ -266,7 +266,6 @@ for (const size of SIZES) test.describe(`Phone combat at ${size.width}×${size.h
     // The city's aircraft as rows, health as a number; no old card, no dialog.
     await expect(tray.getByTestId(`air-row-${plane}`)).toHaveAttribute('aria-pressed', 'true');
     await expect(tray.getByTestId(`air-row-${plane}`).locator('.m-num')).toHaveText(/^\d+$/);
-    await expect(page.locator('.phone-sheet')).toHaveCount(0);
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

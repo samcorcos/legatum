@@ -185,7 +185,6 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
     await page.getByTestId('mobile-unit-tray').locator('[data-advisor-action="more"]').tap();
     const sheet = page.getByTestId('unit-page');
     await expect(sheet).toBeVisible();
-    await expect(page.locator('.phone-sheet')).toHaveCount(0);
     await expect(sheet.locator('h2')).not.toBeEmpty();
     // Stats are icon-and-number tiles, the record is words, the rules a paragraph; never "Not promoted".
     const tiles = sheet.locator('.m-tile');

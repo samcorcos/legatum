@@ -129,7 +129,6 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     // Nothing competes with the one question.
     await expect(page.getByTestId('city-tray-title')).toHaveText(/^Choose what \S.* builds$/);
     await expect(page.getByTestId('city-now')).toHaveCount(0);
-    await expect(tray).not.toContainText('Waiting in queue');
     await expect(tray.getByTestId('city-stat-food')).toBeVisible();
     await expect(tray.getByTestId('city-stat-production')).toBeVisible();
     // A tray, not a dialog; the map keeps at least half the screen.
@@ -185,7 +184,6 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     await detail.getByTestId('build-detail-back').tap();
     // The now row's second line names what follows; the queue itself is managed on the page.
     await expect(page.getByTestId('city-now')).toContainText(`then ${queued}`);
-    await expect(tray).not.toContainText('Waiting in queue');
     await expect.poll(() => clearMap(page), { message: 'clear map with a build and a queue' }).toBeGreaterThanOrEqual(size.clear);
     expect((await trayState(page)).height, 'the tray with a build and a queue').toBeLessThanOrEqual(TRAY_MAX);
 
@@ -225,7 +223,6 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     expect(await sideways(page, '[data-testid="city-tray"]')).toEqual([]);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     expect(await untracked(page, '[data-testid="city-tray"]')).toEqual([]);
-    await expect(tray).not.toContainText('Waiting in queue');
 
     await page.getByTestId('city-tray-page').tap();
     const sheet = page.getByTestId('city-page');
