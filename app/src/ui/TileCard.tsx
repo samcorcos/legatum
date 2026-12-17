@@ -85,7 +85,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   const barbarianHeld = !!owner && !city && (!!camp || units.some((u) => isBarbarian(u.owner)));
   const mover = selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id && u.owner === view.me && u.military) : undefined;
   const productionWarning = city?.visible ? cityProductionWarning(city, orders, faction, view) : null;
-  const lockWarning = occupationLockWarning(view, mover, city);
+  const lockWarning = occupationLockWarning(view, mover, city, true);
   const fire = city?.visible ? cityFireStatus(view, city) : null;
   // One status line, from the same check as the map's faded medallion and the picker's count.
   const kind = resource ? improvementKindFor(resource) : null;

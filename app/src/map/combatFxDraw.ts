@@ -694,8 +694,9 @@ export function drawCombatFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t:
     drawShot(ctx, s, t, v, shafts, heads, trails);
   }
   for (const c of plan.clashes) {
-    if (t < c.t - plan.stepMs || t > c.t + 1300 || (!on(c.from) && !on(c.to))) continue;
-    drawClash(ctx, c, t, v, plan.stepMs);
+    const stepMs = c.stepMs ?? plan.stepMs;
+    if (t < c.t - stepMs || t > c.t + 1300 || (!on(c.from) && !on(c.to))) continue;
+    drawClash(ctx, c, t, v, stepMs);
   }
   for (const d of plan.deaths) {
     if (t < d.t || t > d.t + 2000) continue;

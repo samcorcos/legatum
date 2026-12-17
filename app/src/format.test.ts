@@ -41,6 +41,19 @@ it('gives a people named in the plural a plural verb when it is eliminated', () 
   expect(formatEvent({ type: 'PlayerEliminated', player: 2, rebels: 1 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated and 1 of their units became a barbarian rebel');
 });
 
+it('tells the side that lost a unit that the Spartans healed from the kill (#2098)', () => {
+  const victim = formatEvent({ type: 'SpartaKillHeal', player: 2, unit: 9, victim_owner: 0, unit_kind: 'Tank', hp_healed: 60 }, ctx);
+  expect(victim.text).toBe('Spartan units healed 60 health by destroying your Tank');
+  expect(victim.tone).toBe('bad');
+  expect(victim.details).toContain('Destroying a unit heals the Spartan melee units that hit it. They share up to 100 health between them.');
+  const own = formatEvent({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60 }, ctx);
+  expect(own.text).toBe("Spartan units healed 60 health by destroying Hollow Crown's Tank");
+  // Show on map goes to where the unit fell.
+  const heal = { type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60 } as const;
+  const fell = { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Tank', at: { q: 4, r: 7 } } as const;
+  expect(formatEvent(heal, { ...ctx, events: [fell, heal] }).at).toEqual({ q: 4, r: 7 });
+});
+
 it('reports the capture resistance', () => {
   const report = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, ctx);
   expect(report.details.join(' ')).toContain('resist for 6 turns');
@@ -1279,3 +1292,29 @@ describe('air strike volleys and bombardment city destruction (#1719)', () => {
   });
 });
 
+
+describe('your losses (#2097)', () => {
+  const bd = (total: number) => ({ total, parts: [['Base', total]] as [string, number][] });
+  const hit = (over: Partial<Extract<Event, { type: 'Battle' }>> = {}): Event => ({
+    type: 'Battle', attacker: 50, attacker_owner: 2, defender: { kind: 'Unit', unit: 9, owner: 0, unit_kind: 'Scout' }, at: { q: 2, r: 2 },
+    attacker_strength: bd(60), defender_strength: bd(10), attacker_roll: 0, defender_roll: 0, meeting: false,
+    damage_to_attacker: 0, damage_to_defender: 100, attacker_hp_after: 100, defender_hp_after: 0, ranged: true, air_strike: true, ...over,
+  } as Event);
+  const destroyed: Event = { type: 'UnitDestroyed', unit: 9, owner: 0, unit_kind: 'Scout', at: { q: 2, r: 2 } };
+
+  it('is one line under Losses: the air strike that destroyed your unit, never a second "destroyed" line', () => {
+    const lines = formatEvents([hit(), destroyed], { ...ctx, unitHpBefore: (id) => (id === 9 ? 100 : null) });
+    const losses = lines.filter((l) => l.category === 'losses');
+    expect(losses).toHaveLength(1);
+    expect(lines.filter((l) => l.category === 'combat')).toHaveLength(0);
+    expect(losses[0].text).toMatch(/^Hollow Crown's air strike destroyed your Scout .*\(from out of sight\)\.$/);
+    expect(losses[0].text).not.toContain('health');
+    expect(losses[0].text).not.toContain('unit');
+    expect(losses[0].weight).toBe(2);
+  });
+
+  it('keeps the destroyed line, under Losses, when no battle was seen', () => {
+    const lines = formatEvents([destroyed], ctx);
+    expect(lines.map((l) => [l.category, l.weight])).toEqual([['losses', 2]]);
+  });
+});

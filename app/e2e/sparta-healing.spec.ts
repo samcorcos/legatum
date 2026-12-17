@@ -9,6 +9,8 @@ type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex
 const setup = promotionFixture();
 setup.fixture.players[0].faction = 'Sparta';
 setup.fixture.units.find((unit) => unit.id === setup.pikeman)!.hp = 40;
+// A wounded enemy, so the attack is a certain lone kill and the card draws the exact heal (#2113 review).
+setup.fixture.units.find((unit) => unit.id === setup.enemy)!.hp = 15;
 
 async function select(page: Page, id: number) {
   await page.evaluate((id) => {
@@ -34,7 +36,12 @@ async function hexPoint(page: Page, id: number) {
   }, id);
 }
 
-test.beforeEach(async ({ page }) => {
+// The other side (#2098): your wounded Pikeman attacks a Spartan Hoplite, whose counterattack destroys it, so the Hoplite heals.
+const victim = promotionFixture();
+victim.fixture.players[1].faction = 'Sparta';
+victim.fixture.units.find((unit) => unit.id === victim.pikeman)!.hp = 5;
+
+async function boot(page: Page, fixture: typeof setup.fixture, mobile = false) {
   await page.addInitScript((game) => {
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({
@@ -42,14 +49,21 @@ test.beforeEach(async ({ page }) => {
       names: ['Explorer'], savedAt: new Date().toISOString(), game,
     }));
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(setup.fixture));
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
-});
+  }, coreFixture(fixture));
+  await page.goto(mobile ? '/?client=wasm&mobile=1' : '/?client=wasm');
+  if (mobile) {
+    await page.getByRole('button', { name: /^Continue/ }).tap();
+    await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
+    await expect(page.locator('.loading-screen')).toHaveCount(0);
+  } else {
+    await page.getByRole('button', { name: /^Continue/ }).click();
+    await expect(page.getByTestId('turn-number')).toHaveText('2');
+  }
+}
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test(`Sparta Fortify heals at the normal rate and shows kill healing at ${size.width}x${size.height}`, async ({ page }, testInfo) => {
+    await boot(page, setup.fixture);
     await page.setViewportSize(size);
     await select(page, setup.pikeman);
     const heal = page.locator('.unit-panel button.act', { hasText: /^Fortify/ });
@@ -64,7 +78,14 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.mouse.move(at.x, at.y);
     const card = page.locator('.forecast');
     await expect(card).toBeVisible();
-    await expect(card).toContainText('A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.');
+    // The certain lone kill draws the heal on your own bar and in the headline, visible on the short laptop screen too
+    // (toBeVisible: toContainText also reads text a short-screen rule hides; #2113 review).
+    await expect(card.getByTestId('forecast-attacker-hp')).toBeVisible();
+    await expect(card.getByTestId('forecast-attacker-hp')).toHaveText('Health 40 → 27 → 100');
+    const outcome = card.getByTestId('forecast-outcome');
+    await expect(outcome).toBeVisible();
+    await expect(outcome).toHaveText('▲ Your Pikeman loses 13 health, then heals to full for the kill.');
+    await expect(outcome).not.toContainText('You take more damage');
     await page.screenshot({ path: testInfo.outputPath(`sparta-forecast-${size.width}x${size.height}.png`), animations: 'disabled' });
 
     // Pressing F (the map hover is off the enemy now) queues Fortify, which heals at the normal rate.
@@ -77,3 +98,39 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     })).toBe(1);
   });
 }
+
+// The phone's forecast strip is its own model (forecastStrip): it shows the heal the same way, on both sides (#2113 review).
+test.describe('Sparta kill heal on the phone forecast strip at 390x664', () => {
+  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+
+  async function strip(page: Page, game: typeof setup, name: string, testInfo: { outputPath(name: string): string }) {
+    await boot(page, game.fixture, true);
+    await select(page, game.pikeman);
+    // A unit with a perk waiting opens on its promotion tray: put the choice off for the turn.
+    const promo = page.getByTestId('promo-tray-close');
+    if (await promo.isVisible()) await promo.tap();
+    const at = await hexPoint(page, game.enemy);
+    await page.touchscreen.tap(at.x, at.y);
+    const tray = page.getByTestId('forecast-strip');
+    await expect(tray).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`sparta-strip-${name}-390x664.png`), animations: 'disabled' });
+    return tray;
+  }
+
+  test('your Spartan that kills alone ends on 100 in the strip', async ({ page }, testInfo) => {
+    const tray = await strip(page, setup, 'own', testInfo);
+    const you = tray.getByTestId('strip-you-hp');
+    await expect(you).toBeVisible();
+    await expect(you.locator('.m-num')).toHaveText('40 → 27 → 100');
+    await expect(you.locator('.m-neg')).toHaveText('−13');
+  });
+
+  test('a Spartan Hoplite that destroys your attacker ends on 100 in the strip', async ({ page }, testInfo) => {
+    const tray = await strip(page, victim, 'victim', testInfo);
+    const them = tray.getByTestId('strip-them-hp');
+    await expect(them).toBeVisible();
+    await expect(them.locator('.m-num')).toHaveText('100 → 65 → 100');
+    await expect(them.locator('.m-neg')).toHaveText('−35');
+    await expect(tray.getByTestId('strip-headline')).toBeVisible();
+  });
+});

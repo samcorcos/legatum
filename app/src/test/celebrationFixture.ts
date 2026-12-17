@@ -7,6 +7,7 @@ import { feedbackForTurn, playTurnFeedback } from '../feel';
 import { soundHooksForMoments } from '../celebrate/feedback';
 import type { Event } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
+import { fightLabel } from '../celebrate/losses';
 
 async function startCelebrationFixture({ deals = false } = {}) {
   const client = new FixtureClient();
@@ -170,12 +171,52 @@ export async function raidCelebrationFixture(): Promise<void> {
   ];
   after.economy.gold = Math.max(0, after.economy.gold - 40);
   const moments = momentsForTurn(events, 0, before, after);
-  const plan = buildCombatPlan(events, before, after);
+  // As the store resolves a turn: your fights queued one at a time (#2097 Part 2), kept for a replay from a loss.
+  const plan = buildCombatPlan(events, before, after, { queue: true });
   useGame.setState({ client, humans: [0], views: [after], screen: 'game', booted: true, seat: 0,
+    fights: plan?.queue ? { turn: after.turn - 1, beats: plan.queue.beats } : null,
     orders: [[]], errors: [[]], ready: [false], selection: null, mode: 'normal',
     reportOpen: false, reportFocus: undefined, techOpen: false, vpExpanded: false, busy: null, error: null,
     anim: plan ? { start: performance.now(), duration: 0, paths: new Map(), plan, moments: null } : null,
     focus: { hex: city.pos, seq: 1 }, net: null, lastHash: 'fixture-raid',
     report: { turn: after.turn - 1, hash: 'fixture-raid', events: [events], moments: [moments], lines: [formatEvents(events.slice(1), contextFromViews(before, after))] },
   });
+}
+
+/**
+ * A turn of losses (#2097): rival air strikes destroy two of your units. The strikes play on the map as aircraft on a
+ * bomb run, and the Losses card names what you lost and to whom (on a phone, a one-line notice). `story`: the same turn
+ * also finds a ruin's hoard (a major story card), which waits for your fights.
+ */
+export async function lossesCelebrationFixture({ story = false }: { story?: boolean } = {}): Promise<Event[]> {
+  const { client, before, after } = await startCelebrationFixture();
+  const rival = after.players.find((p) => p.team !== after.team)!;
+  for (const v of [before, after]) v.diplomacy = { ...v.diplomacy, met: [...new Set([...(v.diplomacy.met ?? []), rival.team])] };
+  const lost = after.units.filter((u) => u.owner === 0).slice(0, 2);
+  const events: Event[] = lost.flatMap((u, i) => [
+    { type: 'Battle', attacker: 900 + i, attacker_owner: rival.id, defender: { kind: 'Unit', unit: u.id, owner: 0, unit_kind: u.kind }, at: u.pos,
+      damage_to_attacker: 0, damage_to_defender: u.hp, defender_hp_after: 0, attacker_hp_after: 100, ranged: true, air_strike: true, meeting: false,
+      attacker_strength: { total: 40, parts: [['Base', 40]] }, defender_strength: { total: 10, parts: [['Base', 10]] }, attacker_roll: 0, defender_roll: 0 } as unknown as Event,
+    { type: 'UnitDestroyed', unit: u.id, owner: 0, unit_kind: u.kind, at: u.pos } as Event,
+  ]);
+  if (story) {
+    const city = after.cities.find((c) => c.owner === 0)!;
+    events.push({ type: 'RuinExplored', unit: 2, owner: 0, at: city.pos,
+      reward: { kind: 'Gold', amount: 40, balance: 80, affordable: { city: city.id, item: { kind: 'Unit', unit: 'Spearman' }, cost: 60 } } });
+    after.economy.gold = 80;
+  }
+  after.units = after.units.filter((u) => !lost.includes(u));
+  const moments = momentsForTurn(events, 0, before, after);
+  // As the store resolves a turn: your fights queued one at a time (#2097 Part 2), kept for a replay from a loss.
+  const plan = buildCombatPlan(events, before, after, { queue: true });
+  for (const b of plan?.queue?.beats ?? []) b.label = fightLabel(b.events, 0, before, after);
+  useGame.setState({ client, humans: [0], views: [after], screen: 'game', booted: true, seat: 0,
+    fights: plan?.queue ? { turn: after.turn - 1, beats: plan.queue.beats } : null,
+    orders: [[]], errors: [[]], ready: [false], selection: null, mode: 'normal',
+    reportOpen: false, reportFocus: undefined, techOpen: false, vpExpanded: false, busy: null, error: null,
+    anim: plan ? { start: performance.now(), duration: 0, paths: new Map(), plan, moments: null } : null,
+    focus: { hex: lost[0]?.pos ?? after.cities[0].pos, seq: 1 }, net: null, lastHash: 'fixture-losses',
+    report: { turn: after.turn - 1, hash: 'fixture-losses', events: [events], moments: [moments], lines: [formatEvents(events, contextFromViews(before, after))] },
+  });
+  return events;
 }

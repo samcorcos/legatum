@@ -1,9 +1,9 @@
 // The phone's floating instruments over the map: treasury, the victory race, research and the menu across the top,
 // strategic supplies down the left edge, and one red chip when a city is in danger (02-spec.md, section 5).
 import { useMemo, type ReactNode } from 'react';
-import { ageCards } from '../../ageCards';
-import { recommendedCard } from '../../pointsAvailable';
+import { pointsAvailable } from '../../pointsAvailable';
 import { TECH_NAME } from '../../data';
+import { hoardReadout } from '../../factionReadouts';
 import { feel } from '../../feel';
 import { effectiveResearchQueue } from '../../orders';
 import { isReadOnlyObserver, useGame } from '../../store';
@@ -37,10 +37,20 @@ function Treasury({ view }: { view: PlayerView }) {
       <YieldIcon k="science" size={18} /><b className="m-pos" data-celebration-counter="science">{signed(e.science_per_turn.total)}</b>
     </Tip>
   );
+  // Switzerland's Reserve is this same Gold: the plaque adds its target after the figure and the share as a hairline,
+  // ringed green once held, rather than a second plaque repeating the coin and the figure.
+  const hoard = hoardReadout(view, gold);
+  const share = hoard ? Math.min(100, Math.round(100 * hoard.value / Math.max(1, hoard.target))) : 0;
   return (
-    <Tip className={`m-fl m-plq m-treasury${warn ? ' warn' : ''}`} summary={`Gold ${gold}, ${signed(e.gold_per_turn.total)} a turn`}
+    <Tip className={`m-fl m-plq m-treasury${warn ? ' warn' : ''}${hoard ? ' hoard' : ''}${hoard?.held ? ' held' : ''}`}
+      summary={`Gold ${gold}, ${signed(e.gold_per_turn.total)} a turn${hoard ? `. ${hoard.label}${hoard.held ? ', held' : ''}` : ''}`}
       content={<>
         {warn && <><div><Amounts text={bankruptcy!} /></div><BreakdownTable b={e.bankruptcy!.gold} title="Next turn Gold before bankruptcy" /><div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}
+        {hoard && <div className="bd" data-testid="reserve-note">
+          <div className="bd-title">The Reserve · +{hoard.vp} VP</div>
+          <p className="m-reserve-rule">{hoard.rule}.</p>
+          <div className="bd-row bd-total"><span>{hoard.held ? 'Held' : 'In your treasury'}</span><span>{hoard.value.toLocaleString('en-US')} / {hoard.target.toLocaleString('en-US')}</span></div>
+        </div>}
         <BreakdownTable b={e.gold_per_turn} title="Gold per turn" />
         {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {e.gold} · queued this turn −{queued} · left to spend {gold}</div>}
         <div className="bd-note"><Amounts text={`Science ${signed(e.science_per_turn.total)} a turn.`} /></div>
@@ -49,6 +59,8 @@ function Treasury({ view }: { view: PlayerView }) {
       {warn && <Icon name="ui-alert" size={14} label="Treasury warning" />}
       <YieldIcon k="gold" size={18} />
       <b data-celebration-counter="gold"><span className="m-full">{compactNumber(gold)}</span><span className="m-tiny">{tinyNumber(gold)}</span></b>
+      {hoard && <span className="m-of" data-testid="gold-hoard-readout">/{tinyNumber(hoard.target)}</span>}
+      {hoard && <i className="m-hoard-line" aria-hidden="true" style={{ ['--m-done' as string]: `${share}%` }} />}
       <span className={`m-inc ${e.gold_per_turn.total < 0 ? 'm-neg' : 'm-pos'}`}>{signed(e.gold_per_turn.total)}</span>
     </Tip>
   );
@@ -63,11 +75,12 @@ function Race({ view }: { view: PlayerView }) {
   const member = rival && !rival.unmet ? rival.members[0] : undefined;
   const seal = rival && !rival.isMine ? <span className="m-seal">{member ? <Icon name={`faction-${member.faction.toLowerCase()}`} size={15} /> : '?'}</span> : null;
   const score = mine ? `you ${mine.vp} of ${mine.target} VP; ` : '';
-  // An Age card you could pay now and have not: a gilt dot on the pill (the Race page's row says what and has Pay).
+  // An Age card the top bar's chip would count (it scores this turn, and paying is not risky now): an accent dot on the pill
+  // (the Race page's row says what and has Pay).
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const readOnly = useGame(isReadOnlyObserver);
-  const card = !readOnly && !view.finished && !view.continued_after_victory && !!recommendedCard(view, ageCards(view, orders, errors));
+  const card = !readOnly && !view.finished && !view.continued_after_victory && pointsAvailable(view, orders, errors).sources.some((s) => s.kind === 'age');
   const turns = holder?.hold?.left ?? 0;
   const status = holder ? `${holder.isMine ? 'you win' : `${holder.label} wins`} in ${turns} ${turns === 1 ? 'turn' : 'turns'}`
     : `leader ${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`;

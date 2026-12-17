@@ -35,6 +35,18 @@ describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
   });
 });
 
+describe('forecastHeadline: Sparta kill heal in the same words for both sides (#2113 review)', () => {
+  it('a healed side never reads as taking more damage, and a partial heal names its figure', () => {
+    const own = forecastHeadline({ ...base, win: 100, youLose: 20, theyLose: 15, attackerHealsTo: 100 });
+    expect(own).toMatchObject({ kind: 'win', tradeTone: 'good', title: 'You will destroy the Spearman' });
+    expect(own.detail).toBe('Your Spearman loses 20 health, then heals to full for the kill.');
+    expect(forecastHeadline({ ...base, win: 100, youLose: 20, theyLose: 15, attackerHealsTo: 80 }).detail)
+      .toBe('Your Spearman loses 20 health, then heals back to 80.');
+    const victim = forecastHeadline({ ...base, loss: 100, youLose: 30, theyLose: 21, defenderHealsTo: 100 });
+    expect(victim.detail).toBe('The Spearman loses 21 health, then heals to full for the kill.');
+  });
+});
+
 describe('killHeals: Spartan kill-heal forecast predicate (#495)', () => {
   const unitOf = (kind: UnitKind): UnitView => ({ id: 1, owner: 0, kind, pos: { q: 0, r: 0 }, hp: 100, moves_left: 2, max_moves: 2, military: true } as UnitView);
   const viewOf = (faction: 'Sparta' | 'India', disabled?: string[]): PlayerView => ({
@@ -131,7 +143,7 @@ describe('the phone: target tags and the forecast strip read the same model as t
     const held = { ...take, sack_gold: undefined };
     const heldModel = forecastModel(held, false, v, spear, city.pos, [], capture);
     expect(forecastStrip(held, heldModel, { ranged: false })).toMatchObject({ line: null, title: 'You will capture Geneva' });
-    expect(heldModel.lockWarning).toMatch(/^Occupation: /);
+    expect(heldModel.lockWarning).toMatch(/^Your .+ stays as .+'s garrison until Peace\.$/);
     // A city you founded comes home whole (#2105): with the capture, or "If you take it" while it holds.
     city.founder = 0;
     city.occupation_lock = null as never;

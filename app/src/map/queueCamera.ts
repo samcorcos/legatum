@@ -1,0 +1,71 @@
+// The engagement queue's camera and skip keys (#2097 Part 2; legatum-ui "Engagement queue"). While your fights play
+// one at a time, the camera glides to each one only when it lies outside the central frame (QUEUE_SAFE_FRAME), and
+// never again once the player takes the map: a drag or click (which also skips), a zoom, or an armed order (a mode
+// or a unit picked). A jump the game makes on its own (the advisor stands down while the queue plays) does not end
+// it. Esc or a map click or drag skips what is left; Space never does, it skips a unit.
+import { useGame } from '../store';
+import { observerAnimElapsedMs } from '../observer';
+import { beatAt, QUEUE_SAFE_FRAME } from './combatFx';
+import type { Pt } from './combatFx';
+
+type Anim = NonNullable<ReturnType<typeof useGame.getState>['anim']>;
+export interface QueueCameraHost {
+  canvas: HTMLElement;
+  cam: { x: number; y: number; zoom: number };
+  /** The map's own glide handle, so a queue glide replaces a focus glide and the other way round. */
+  glide: { current: number };
+  redraw(): void;
+}
+
+/** How long a glide to the next fight takes (ms). */
+const GLIDE_MS = 380;
+
+/** Follows the queue of `anim` on `host` until it ends; returns the cleanup. Nothing for a skipped queue. */
+export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
+  const q = anim.plan?.queue;
+  if (!q || q.skipped) return () => {};
+  const { canvas, cam } = host;
+  let taken = !!q.replay, shown = -1, frameId = 0;
+  const skip = () => { taken = true; useGame.getState().skipFights(); };
+  const take = () => { taken = true; };
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing) skip(); };
+  const unsubscribe = useGame.subscribe((s, p) => {
+    if (s.mode !== p.mode || (s.selection && s.selection !== p.selection)) taken = true;
+  });
+  const glideTo = (p: Pt) => {
+    cancelAnimationFrame(host.glide.current);
+    const start = { x: cam.x, y: cam.y }, t0 = performance.now();
+    const step = (now: number) => {
+      if (taken) return;
+      const e = 1 - Math.pow(1 - Math.min(1, Math.max(0, now - t0) / GLIDE_MS), 3);
+      cam.x = start.x + (p.x - start.x) * e;
+      cam.y = start.y + (p.y - start.y) * e;
+      host.redraw();
+      if (e < 1) host.glide.current = requestAnimationFrame(step);
+    };
+    host.glide.current = requestAnimationFrame(step);
+  };
+  const tick = () => {
+    if (useGame.getState().anim !== anim) return;
+    const t = observerAnimElapsedMs(anim, performance.now());
+    const k = beatAt(q, t);
+    if (!taken && k >= 0 && k !== shown) {
+      shown = k;
+      const r = canvas.getBoundingClientRect(), p = q.beats[k].center;
+      const sx = (p.x - cam.x) * cam.zoom + r.width / 2, sy = (p.y - cam.y) * cam.zoom + r.height / 2;
+      const mx = r.width * (1 - QUEUE_SAFE_FRAME) / 2, my = r.height * (1 - QUEUE_SAFE_FRAME) / 2;
+      if (r.width && (sx < mx || sx > r.width - mx || sy < my || sy > r.height - my)) glideTo(p);
+    }
+    if (t < q.end) frameId = requestAnimationFrame(tick);
+  };
+  frameId = requestAnimationFrame(tick);
+  canvas.addEventListener('pointerdown', skip);
+  canvas.addEventListener('wheel', take);
+  window.addEventListener('keydown', key, true);
+  return () => {
+    cancelAnimationFrame(frameId); unsubscribe();
+    canvas.removeEventListener('pointerdown', skip);
+    canvas.removeEventListener('wheel', take);
+    window.removeEventListener('keydown', key, true);
+  };
+}

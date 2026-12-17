@@ -35,7 +35,7 @@ describe('a card ready to pay', () => {
     expect(tip(food)!.why).toBe("You can pay the Tribute now: 450 Food, for 1 VP kept for good. Your cities don't grow until it is paid.");
   });
 
-  it('is silent once you have queued the payment, and is rationed like every tip', () => {
+  it('is silent once you have queued the payment, and keeps its cooldown but not the gap after another tip', () => {
     const view = ageView();
     expect(tip(view, {}, [pay(3)])).toBeNull();
     // Shown this turn: it stays. Shown last turn: it waits out its cooldown, which doubles with each repeat.
@@ -43,8 +43,9 @@ describe('a card ready to pay', () => {
     expect(tip(view, { 'card:3': view.turn - 1, '#card': 1 })).toBeNull();
     expect(tip(view, { 'card:3': view.turn - TIP_COOLDOWN.card, '#card': 1 })?.id).toBe('tip:card:3');
     expect(tip(view, { 'card:3': view.turn - TIP_COOLDOWN.card, '#card': 2 })).toBeNull();
-    // Another tip two turns ago: the gap between any two tips holds.
-    expect(tip(view, { food: view.turn - 2 })).toBeNull();
+    // Another tip two turns ago: points on offer skip the gap between tips, so the advisor never says "End the turn"
+    // on the turn the end-turn check stops on them (issue 2147).
+    expect(tip(view, { food: view.turn - 2 })?.id).toBe('tip:card:3');
   });
 });
 
@@ -119,6 +120,11 @@ describe('paying while exposed', () => {
   it('a Food Tribute at War says growth stops until the Food is paid', () => {
     const food = ageView({ war: [2], eras: [ageEra(3, 'Medieval', 'Tribute', 'Tribute', "Tribute: pay 450 Food. Your cities don't grow until it is paid", { price: 'Food', amount: 450 }, null)], progress: [{ era: 3, ready: true }] });
     expect(tip(food)!.why).toBe('You are at War with the Athenians. A Tribute now would stop your cities growing until 450 Food is paid.');
+  });
+
+  it('an Emigration at War takes its article, like the other cards (issue 2147)', () => {
+    const people = ageView({ war: [2], eras: [ageEra(3, 'Medieval', 'Emigration', 'Emigration', 'Emigration: halve your 2 largest cities', { price: 'People', cities: 2 }, null)], progress: [{ era: 3, ready: true }] });
+    expect(tip(people)!.why).toBe('You are at War with the Athenians. An Emigration now would halve the people of your largest cities.');
   });
 
   it('the top bar and the end-turn check hold the card too, unless the Hard plan pays it', () => {
@@ -230,6 +236,11 @@ describe('a one-time faction act ready to score (issue 2107)', () => {
     const view = scorched();
     expect(tip(view, { 'goal:ScorchedEarth': view.turn - 1, '#goal': 1 })).toBeNull();
     expect(TIP_COOLDOWN.goal).toBe(20);
+  });
+
+  it('shows right after another tip: the end-turn check stops on these points, so the advisor names them first (issue 2147)', () => {
+    const view = scorched();
+    expect(tip(view, { 'card:2': view.turn - 1, '#card': 1 })?.id).toBe('tip:goal:ScorchedEarth');
   });
 
   it('says the New Fire takes its population from the whole empire, biggest cities first', () => {

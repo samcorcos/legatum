@@ -2,7 +2,7 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { LegacyEndTurnReview, LegacyMapTools, LegacyMenuDialog, LegacyReadouts, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
+import { LegacyEndTurnReview, LegacyMenuDialog, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
 import { PeaceTalksLayer, RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
 import { EmpireListPage } from './pages/EmpireListPage';
 import { ResearchPage } from './pages/research/ResearchPage';
@@ -13,6 +13,9 @@ import type { MenuDialog } from './sheets/menuRows';
 import { ThisTurnSheet } from './sheets/ThisTurnSheet';
 import { CommandCluster } from './shell/CommandCluster';
 import { Hud } from './shell/Hud';
+import { MapTools } from './shell/MapTools';
+import { Notices } from './shell/Notices';
+import { RailReadouts } from './shell/Readouts';
 import { useForecastAim } from '../map/forecastAim';
 import { AirTray } from './trays/AirTray';
 import { CitySurface } from './trays/CityTray';
@@ -81,15 +84,25 @@ export default function MobileShell() {
       const foot = parseFloat(getComputedStyle(game).getPropertyValue('--m-foot-px')) || 10;
       const h = tops.length ? Math.max(0, window.innerHeight - Math.min(...tops) - foot) : 54;
       game.style.setProperty('--m-surface', `${Math.round(h)}px`);
+      // A notice (shell/Notices.tsx) stands just above whatever is at the foot (a tray, a sheet, the world map, the open
+      // Lens, the tile card, the advisor's line): never under a surface,
+      // and never climbs over the top row or the city alarm under it: when a tall sheet leaves no room, it sits just
+      // under them, over the sheet's top edge.
+      const under = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-sheet, .m-city-page, .m-vr-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top), .map-lenses[data-open="true"], .advisor-card:not(.welcome, .in-dialog, .in-placement)')]
+        .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
+      const roof = Math.max(52, ...[...game.querySelectorAll<HTMLElement>('.m-top, .m-alarm')].map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.bottom));
+      const ceiling = roof + 6 + (game.querySelector('.m-notes')?.getBoundingClientRect().height ?? 0);
+      const note = Math.min(window.innerHeight - (under.length ? Math.min(...under) : window.innerHeight - foot) + 8, window.innerHeight - ceiling);
+      game.style.setProperty('--m-note-bottom', `${Math.round(Math.max(foot, note))}px`);
     };
     publish();
     const watch = new MutationObserver(publish);
-    watch.observe(game, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-bottom', 'data-tall', 'data-peek'] });
+    watch.observe(game, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'data-bottom', 'data-tall', 'data-peek', 'data-open'] });
     window.addEventListener('resize', publish);
     // A sheet or tray slides in by transform, which no mutation reports: measure again where it comes to rest.
     game.addEventListener('transitionend', publish);
     game.addEventListener('animationend', publish);
-    return () => { watch.disconnect(); window.removeEventListener('resize', publish); game.removeEventListener('transitionend', publish); game.removeEventListener('animationend', publish); game.style.removeProperty('--m-surface'); game.style.removeProperty('--m-hint'); };
+    return () => { watch.disconnect(); window.removeEventListener('resize', publish); game.removeEventListener('transitionend', publish); game.removeEventListener('animationend', publish); game.style.removeProperty('--m-surface'); game.style.removeProperty('--m-hint'); game.style.removeProperty('--m-note-bottom'); };
   }, []);
   const unit = view && selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id) : undefined;
   // A selected unit with a perk to choose shows the choice on its tray (trays/PromotionTray.tsx), never a dialog.
@@ -108,7 +121,7 @@ export default function MobileShell() {
     : plane ? (promotingPlane ? 'promote' : 'air') : ownCity ? 'city' : city ? 'look' : 'command';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
-      <Hud menu={<MenuMedallion open={menuOpen} onOpen={openMenu} />} extras={<LegacyReadouts view={view} />} />
+      <Hud menu={<MenuMedallion open={menuOpen} onOpen={menuOpen ? closeMenu : openMenu} />} extras={<RailReadouts view={view} />} />
       {bottom === 'command' && <CommandCluster onOpenTurn={openTurn} />}
       {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
       {bottom === 'promote' && unit && <PromotionTray key={unit.id} unit={unit} view={view} />}
@@ -119,7 +132,7 @@ export default function MobileShell() {
       {bottom === 'city' && ownCity && <CitySurface key={ownCity.id} city={ownCity} view={view} />}
       {bottom === 'look' && city && <CityLookTray key={city.id} city={city} view={view} />}
       {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} extras={<LegacyTurnExtras view={view} />} />}
-      {bottom === 'race' && <RaceLayer view={view} />}
+      {bottom === 'race' && <RaceLayer view={view} under={menuOpen ? 'Menu' : listOpen ? 'Cities' : turnOpen ? 'This turn' : undefined} />}
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
       {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
       {/* Research is a page over everything (pages/research/ResearchPage.tsx); the desktop research screen is not mounted. */}
@@ -128,7 +141,8 @@ export default function MobileShell() {
       {menuDialog && menuDialog !== 'settings' && <LegacyMenuDialog which={menuDialog} onClose={() => setMenuDialog(null)} />}
       <LegacyEndTurnReview />
       <PeaceTalksLayer view={view} storyHolds={waiting} />
-      <div className="m-tools"><LegacyMapTools /></div>
+      <MapTools view={view} />
+      <Notices />
     </div>
   );
 }

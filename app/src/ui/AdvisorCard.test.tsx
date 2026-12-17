@@ -5,7 +5,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey, TECH_NAME } from '../data';
 import { useGame } from '../store';
-import type { PlayerView, UnitView, VeteranPerk } from '../types';
+import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
+import { buildCombatPlan } from '../map/combatFx';
 import { Advisor, AdvisorRing, cardEdgePosition, garrisonCardCity, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
@@ -147,6 +148,18 @@ it.each([true, false])('keeps the Build ring clear of the effect and More row on
   // The phone summary begins at the bottom of the button. Desktop keeps the usual 6px gap.
   expect(parseFloat(ring.style.top) + parseFloat(ring.style.height)).toBe(phone ? 466 : 472);
   expect(ring.classList.contains('advisor-ring--inset')).toBe(phone);
+});
+
+it('draws the ring on an Age card\'s Pay button, not around it, so it stays off the line above (issue 2147)', () => {
+  render(<div data-advisor="age-card" data-era="2"><p>Lose a city and pay again.</p><button className="agc-pay" data-advisor="age-card-pay">Pay 320 Gold</button></div>);
+  const button = screen.getByText('Pay 320 Gold');
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 300, 240, 34));
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
+  render(<AdvisorRing target={{ kind: 'control', name: 'ageCardPay', value: '2' }} still />);
+  const ring = screen.getByTestId('advisor-ring');
+  expect([ring.style.top, ring.style.height]).toEqual(['300px', '34px']);
+  expect(ring.classList.contains('advisor-ring--inset')).toBe(true);
+  expect(ring.classList.contains('advisor-ring--on-fill')).toBe(true);
 });
 
 it('points at the "Also" list when the build it recommends is folded inside it', () => {
@@ -804,6 +817,35 @@ it("calls the tray's ranged orb Ranged Attack (one word per action), Recon witho
   expect(says('airRecon', 'Tap Recon… to choose a tile to scout.')).toBe('Tap Recon to choose a tile to scout.');
   expect(says('promote', 'Tap Drill in the promotion picker.')).toBe('Tap Promote, then Drill in the promotion picker.');
   tray.remove();
+});
+
+it('stands down while your fights play one at a time, and returns after Skip or once they are over (#2097)', async () => {
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }] }));
+  const mine = view.units.find((u) => u.owner === view.me)!;
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const fight = [{ type: 'Battle', attacker: 9001, attacker_owner: rival.id, defender: { kind: 'Unit', unit: mine.id, owner: view.me, unit_kind: mine.kind }, at: mine.pos,
+    damage_to_attacker: 0, damage_to_defender: 10, attacker_hp_after: 100, defender_hp_after: 90, ranged: true, air_strike: true, meeting: false }] as unknown as Event[];
+  const playing = (ago: number) => {
+    const plan = buildCombatPlan(fight, view, view, { queue: true })!;
+    act(() => useGame.setState({ anim: { start: performance.now() - ago, duration: 0, rate: 1, paths: new Map(), plan, moments: null } }));
+    return plan;
+  };
+  render(<Advisor />);
+  expect(screen.getByTestId('advisor')).toBeTruthy();
+  // Held while its sprite sheets load, before the first fight: already stood down.
+  act(() => useGame.setState({ anim: { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan: buildCombatPlan(fight, view, view, { queue: true })!, moments: null, hold: true } }));
+  expect(screen.queryByTestId('advisor')).toBeNull();
+  playing(0);
+  expect(screen.queryByTestId('advisor')).toBeNull();
+  act(() => useGame.getState().skipFights());
+  expect(screen.getByTestId('advisor')).toBeTruthy();
+  // A queue already over when it is seen: the card comes back as soon as its timer fires.
+  const plan = playing(0);
+  expect(screen.queryByTestId('advisor')).toBeNull();
+  act(() => useGame.setState({ anim: { ...useGame.getState().anim!, start: performance.now() - plan.queue!.end - 10 } }));
+  await act(() => new Promise((r) => setTimeout(r, 20)));
+  expect(screen.getByTestId('advisor')).toBeTruthy();
 });
 
 it("rings the forecast strip's one button for the strip's step", () => {

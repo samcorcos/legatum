@@ -75,6 +75,8 @@ export interface FxClash {
   atCity: boolean;
   hit: boolean;
   seed: number;
+  /** The round length of the plan it came from (an engagement in the queue keeps its own); else the plan's. */
+  stepMs?: number;
 }
 
 export interface FxDeath { unit: UnitView; t: number; seed: number }
@@ -144,6 +146,8 @@ export interface CombatPlan {
   cueDelay: Map<string, number>;
   /** HP over the playback, per unit ("u7") and city ("c3"): the bars drop as each blow lands. */
   hp: Map<string, { t: number; hp: number }[]>;
+  /** Your team's engagements, one after another (`buildCombatPlan` with `queue`); absent when everything plays at once. */
+  queue?: FxQueue;
 }
 
 export const FLIGHT_MS: Record<ShotKind, number> = { arrows: 680, bolts: 440, shot: 170, stone: 920, ball: 540, shell: 700, rocket: 700, drone: 560, bombs: 760 };
@@ -216,6 +220,25 @@ export function interceptionHex(e: Extract<Event, { type: 'Battle' }>): Hex {
   return distance(from, e.at) >= 4 ? toward(one) : one;
 }
 
+const STRIKE_CRAFT: Craft[] = ['Biplane', 'Bomber', 'JetBomber', 'StealthBomber'];
+/**
+ * The aircraft a rival air strike is drawn with when its kind is not your own: the kind the report or your sightings
+ * name (core `air_contacts` from this turn's battles, then rival hangars seen at the base it flew from), else the
+ * striking empire's bomber for its era. Never a shell from nowhere: an air strike always reads as an aircraft (#2097).
+ */
+export function rivalStrikeCraft(e: Extract<Event, { type: 'Battle' }>, before: PlayerView | null, after: PlayerView): Craft {
+  const owner = e.attacker_owner;
+  const base = e.attacker_at ? (after.cities.find((c) => hexEq(c.pos, e.attacker_at!)) ?? before?.cities.find((c) => hexEq(c.pos, e.attacker_at!))) : undefined;
+  const known = (k: string | null | undefined): Craft | null => AIR_CRAFT.find((c) => c === k) ?? null;
+  const contacts = [...(after.air_contacts ?? [])].filter((c) => c.owner === owner && known(c.kind)).sort((a, b) => b.turn - a.turn);
+  const fromBase = base ? contacts.find((c) => c.city === base.id) ?? (after.air_sightings ?? []).find((s) => s.owner === owner && s.city === base.id && known(s.kind)) : undefined;
+  const latest = contacts[0] && contacts[0].turn >= after.turn - 1 ? contacts[0] : undefined;
+  const named = known(fromBase?.kind) ?? known(latest?.kind);
+  if (named) return named;
+  const era = Math.max(0, (after.players.find((p) => p.id === owner)?.era ?? 1) - 1);
+  return [...STRIKE_CRAFT].reverse().find((k) => unitEraTier(k) <= era) ?? 'Biplane';
+}
+
 /** A city's walls fire by its owner's era (0-based): arrows, then bolts, cannon and shells. */
 export function cityShotKind(era: number): ShotKind {
   return era <= 1 ? 'arrows' : era === 2 ? 'bolts' : era === 3 ? 'ball' : 'shell';
@@ -224,9 +247,18 @@ export function cityShotKind(era: number): ShotKind {
 /**
  * The turn's combat as a plan, from the viewer's events; null when nothing was fought (plain moves keep the glide).
  * `before` is the viewer's view from before the turn (for shooters and units that died), `after` the new one.
+ * With `queue`, the fights of the viewer's team play one engagement at a time after the moves (`queuedPlan`).
  */
-export function buildCombatPlan(events: Event[], before: PlayerView | null, after: PlayerView): CombatPlan | null {
-  if (!events.some((e) => e.type === 'Battle' || e.type === 'UnitDestroyed' || e.type === 'CityCaptured' || e.type === 'CityRazed' || e.type === 'CityLooted')) return null;
+export function buildCombatPlan(events: Event[], before: PlayerView | null, after: PlayerView, opts: { queue?: boolean } = {}): CombatPlan | null {
+  if (!events.some((e) => FOUGHT.has(e.type))) return null;
+  return opts.queue ? queuedPlan(events, before, after) ?? planFor(events, before, after) : planFor(events, before, after);
+}
+
+/** The events a fight is made of; everything else (moves aside) is only looked up. */
+const FOUGHT = new Set<Event['type']>(['Battle', 'UnitDestroyed', 'CityCaptured', 'CityRazed', 'CityLooted']);
+
+/** Every fight and move of `events` on one clock: the ranged phase, then the movement rounds with their clashes. */
+function planFor(events: Event[], before: PlayerView | null, after: PlayerView): CombatPlan {
   // A bombarding hit (rules 141) does no health damage but lands: show its impact like a hit.
   const bombarded = (at: Hex) => events.some((x) => (x.type === 'CityBombarded' || (x.type === 'CityRazed' && x.bombed) || (x.type === 'BarbarianCampCleared' && x.bombed)) && x.at.q === at.q && x.at.r === at.r);
   const unitOf = (id: number | null): UnitView | null => id == null ? null
@@ -269,7 +301,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
     const atCity = e.defender.kind === 'City' || after.cities.some((c) => hexEq(c.pos, e.at));
     let kind: ShotKind;
     if (city) kind = cityShotKind(eraOf(city.owner));
-    else if (id != null && aircraft.has(id)) kind = 'bombs';
+    else if ((id != null && aircraft.has(id)) || e.air_strike) kind = 'bombs';
     else if (shooter) kind = shotKindFor(shooter.kind as UnitKind, unitEraTier(shooter.kind as UnitKind), siegePropFor(before ?? after, shooter), atCity);
     else kind = cityShotKind(eraOf(e.attacker_owner));
     const n = shots.length;
@@ -285,7 +317,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
       const d = Math.hypot(to.x - from.x, to.y - from.y) || 1;
       from = { x: from.x + (to.x - from.x) / d * HEX_SIZE * 0.55, y: from.y + (to.y - from.y) / d * HEX_SIZE * 0.55 };
     }
-    shots.push({ kind, from, to, launch, flight, hit: e.damage_to_defender > 0 || bombarded(e.at), city: !!city, atCity, target: e.defender.kind === 'Unit' ? e.defender.unit : null, shooter: city ? null : id, seed, ...(kind === 'bombs' ? { craft: AIR_CRAFT.find((k) => k === craftOf.get(id ?? -1)) ?? 'Bomber' as const } : {}) });
+    shots.push({ kind, from, to, launch, flight, hit: e.damage_to_defender > 0 || bombarded(e.at), city: !!city, atCity, target: e.defender.kind === 'Unit' ? e.defender.unit : null, shooter: city ? null : id, seed, ...(kind === 'bombs' ? { craft: asCraft(craftOf.get(id ?? -1), rivalStrikeCraft(e, before, after)) } : {}) });
     impact.set(i, launch + flight);
     firstAt(e.at, launch + flight);
   });
@@ -312,7 +344,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
     const t0 = intercepts.length * INTERCEPT_GAP_MS;
     const tMeet = t0 + INTERCEPT_APPROACH_MS;
     intercepts.push({
-      striker: asCraft(craftOf.get(strikerId), 'Bomber'), fighter: airDefence ? null : asCraft(d.unit_kind, 'Fighter'),
+      striker: asCraft(craftOf.get(strikerId), rivalStrikeCraft(e, before, after)), fighter: airDefence ? null : asCraft(d.unit_kind, 'Fighter'),
       strikerId, fighterId: d.unit, strikerFrom, base, meet, meetHex, t0, tMeet, tOut: tMeet + INTERCEPT_EXCHANGE_MS,
       strikerHit: e.damage_to_attacker > 0, fighterHit: e.damage_to_defender > 0,
       strikerDown: e.attacker_hp_after <= 0, fighterDown: !airDefence && e.defender_hp_after <= 0,
@@ -409,6 +441,7 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
 
   // Losses: a unit falls when the blow that killed it lands.
   const deaths: FxDeath[] = [];
+  const endMoves = volley + rounds * stepMs;
   const ghosts = new Map<number, UnitView>();
   events.forEach((e, i) => {
     // An aircraft shot down in the air falls in its interception, not as a figure toppling at its base.
@@ -418,8 +451,14 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
       const b = events[j];
       if (b.type === 'Battle' && ((b.defender.kind === 'Unit' && b.defender.unit === e.unit) || attackerUnit(b.attacker) === e.unit)) { t = impact.get(j) ?? -1; break; }
     }
-    if (t < 0) return;
-    const u = before?.units.find((x) => x.id === e.unit) ?? { id: e.unit, owner: e.owner, kind: e.unit_kind, pos: e.at, hp: 0, military: true } as UnitView;
+    const seen = before?.units.find((x) => x.id === e.unit);
+    if (t < 0) {
+      // No blow it fell to (caught in a city that fell, lost with its city): it still falls, after the moves, so no
+      // loss passes silently (#2097). An aircraft lost in its hangar is not a figure on the map; the Losses card tells it.
+      if (!seen || craftOf.has(e.unit) || AIR_CRAFT.some((k) => k === e.unit_kind)) return;
+      t = Math.max(volley, endMoves);
+    }
+    const u = seen ?? { id: e.unit, owner: e.owner, kind: e.unit_kind, pos: e.at, hp: 0, military: true } as UnitView;
     deaths.push({ unit: u, t: t + 60, seed: 3 + i * 17 });
     ghosts.set(e.unit, u);
     firstAt(e.at, t + 60);
@@ -427,7 +466,6 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
 
   // Captures: when the taker's unit arrives in the city (else at the end of the moves).
   const captures: FxCapture[] = [];
-  const endMoves = volley + rounds * stepMs;
   for (const e of events) {
     if (e.type !== 'CityCaptured' && e.type !== 'CityRazed') continue;
     const c = cityOf(e.city);
@@ -459,6 +497,211 @@ export function buildCombatPlan(events: Event[], before: PlayerView | null, afte
   // A shot-only turn still leaves 600 ms after the volley marker to read the final impact.
   const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => d.t + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
   return { volley, stepMs, total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
+}
+
+// The engagement queue (#2097 Part 2; design review 2026-12-16, legatum-ui "Engagement queue"). Moves with no fight
+// and the fights of other teams play together as before; each engagement of the viewer's team (fights within
+// ENGAGEMENT_RADIUS of one another, or sharing a unit or city) then plays on its own beat, losses first, then in the
+// order they resolved. No fight is dropped: with many beats each one shortens, down to BEAT_FLOOR_MS, to fit
+// QUEUE_BUDGET_MS. A unit that falls in a later beat stands where it was, at its health then, until its beat.
+
+/** Fights this many hexes apart or closer are one engagement. */
+export const ENGAGEMENT_RADIUS = 2;
+/** The longest one beat holds the stage before the next starts (ms); a short fight moves on sooner. */
+export const BEAT_MAX_MS = 2500;
+/** The shortest a beat gets, however many there are. */
+export const BEAT_FLOOR_MS = 600;
+/** The camera glides to a fight only when it lies outside this central share of the map's width and height. */
+export const QUEUE_SAFE_FRAME = 0.6;
+/** The whole queue's length when beats must shorten to fit (ms); past the floor it runs longer rather than drop a fight. */
+export const QUEUE_BUDGET_MS = 8000;
+
+/** One engagement of the viewer's team in the queue. */
+export interface FxBeat {
+  /** When it starts on the turn's clock: its own plan, shifted to start then. */
+  start: number;
+  /** How long it holds the stage before the next one starts. */
+  gap: number;
+  /** Where to look (its first blow) and every tile it touches ("q,r"), for a replay. */
+  at: Hex;
+  center: Pt;
+  hexes: string[];
+  /** The viewer's team lost a unit or city in it. */
+  loss: boolean;
+  /** What is hitting you, for the playback strip (the store fills it: `celebrate/losses.ts::fightLabel`). */
+  label?: string;
+  /** Its own events, and its plan from 0 (replayed alone from the Losses card or the report). */
+  events: Event[];
+  plan: CombatPlan;
+}
+export interface FxQueue {
+  beats: FxBeat[];
+  /** When the first beat may start (the moves are over) and when the last one has played. */
+  start: number;
+  end: number;
+  /** Everything else of the turn, on its own clock. */
+  background: CombatPlan;
+  /** One engagement replayed on its own: no camera moves and no count. */
+  replay?: boolean;
+  /** Skipped: what was left played at once. */
+  skipped?: boolean;
+}
+
+/** When an engagement's outcome has been shown: its last blow, fall or capture. */
+function decisiveMs(p: CombatPlan): number {
+  return Math.max(0, ...p.shots.map((s) => s.launch + s.flight + 400), ...p.clashes.map((c) => c.t + 500), ...p.deaths.map((d) => d.t + DEATH_MS),
+    ...p.captures.map((c) => c.t + CAPTURE_MS / 2), ...p.loots.map((l) => l.t + LOOT_MS / 2), ...p.intercepts.map((x) => x.tOut + 400));
+}
+
+/** Each beat's hold, from how long its fight takes: clamped to [floor, max], then shortened to fit the budget, never below the floor. */
+export function beatGaps(natural: number[]): number[] {
+  const gaps = natural.map((n) => Math.min(BEAT_MAX_MS, Math.max(BEAT_FLOOR_MS, n)));
+  const sum = gaps.reduce((a, b) => a + b, 0);
+  if (sum <= QUEUE_BUDGET_MS) return gaps;
+  return gaps.map((g) => Math.max(BEAT_FLOOR_MS, g * QUEUE_BUDGET_MS / sum));
+}
+
+interface Engagement { members: Set<number>; units: Set<number>; hexes: Set<string>; at: Hex; mine: boolean; loss: boolean; first: number }
+
+/** The turn's fights grouped into engagements (event indices), in resolution order. */
+function engagements(events: Event[], before: PlayerView | null, after: PlayerView): Engagement[] {
+  const team = new Set(after.players.filter((p) => p.team === after.team).map((p) => p.id));
+  const cityPos = (id: number) => (after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id))?.pos ?? null;
+  const parent = new Map<number, number>();
+  const find = (i: number): number => { let r = i; while (parent.get(r) !== r) r = parent.get(r)!; parent.set(i, r); return r; };
+  const union = (a: number, b: number) => { const x = find(a), y = find(b); if (x !== y) parent.set(Math.max(x, y), Math.min(x, y)); };
+  const byKey = new Map<string, number>();
+  const places: { i: number; at: Hex }[] = [];
+  // Joined to what shares a unit or city with it, else to a fight close by, else on its own.
+  const attach = (i: number, keys: string[], at: Hex | null, battle: boolean) => {
+    parent.set(i, i);
+    let joined = false;
+    for (const k of keys) { const j = byKey.get(k); if (j == null) byKey.set(k, i); else { union(i, j); joined = true; } }
+    if (at && (battle || !joined)) for (const p of places) if (distance(p.at, at) <= ENGAGEMENT_RADIUS) union(i, p.i);
+    if (at && battle) places.push({ i, at });
+  };
+  const fought: number[] = [];
+  events.forEach((e, i) => {
+    if (e.type !== 'Battle') return;
+    const a = attackerUnit(e.attacker);
+    attach(i, [a != null ? `u${a}` : `c${(e.attacker as { city: number }).city}`, e.defender.kind === 'Unit' ? `u${e.defender.unit}` : `c${e.defender.city}`], e.at, true);
+    fought.push(i);
+  });
+  events.forEach((e, i) => {
+    if (e.type === 'UnitDestroyed') attach(i, [`u${e.unit}`], e.at, false);
+    else if (e.type === 'CityCaptured') attach(i, [`c${e.city}`], cityPos(e.city), false);
+    else if (e.type === 'CityRazed' || e.type === 'CityLooted') attach(i, [`c${e.city}`], e.at, false);
+    else return;
+    fought.push(i);
+  });
+  const groups = new Map<number, Engagement>();
+  for (const i of fought.sort((a, b) => a - b)) {
+    const e = events[i];
+    const root = find(i);
+    const at = e.type === 'Battle' || e.type === 'UnitDestroyed' || e.type === 'CityRazed' || e.type === 'CityLooted' ? e.at : e.type === 'CityCaptured' ? cityPos(e.city) : null;
+    let g = groups.get(root);
+    if (!g) { g = { members: new Set(), units: new Set(), hexes: new Set(), at: at ?? { q: 0, r: 0 }, mine: false, loss: false, first: i }; groups.set(root, g); }
+    g.members.add(i);
+    if (at) g.hexes.add(key(at));
+    if (e.type === 'Battle') {
+      const a = attackerUnit(e.attacker);
+      if (a != null) g.units.add(a);
+      if (e.defender.kind === 'Unit') g.units.add(e.defender.unit);
+      if (e.attacker_at) g.hexes.add(key(e.attacker_at));
+      g.mine ||= team.has(e.attacker_owner) || team.has(e.defender.owner);
+    } else if (e.type === 'UnitDestroyed') {
+      g.units.add(e.unit);
+      if (team.has(e.owner)) g.mine = g.loss = true;
+    } else if (e.type === 'CityCaptured' || e.type === 'CityRazed') {
+      const taker = e.type === 'CityCaptured' ? e.to : e.by;
+      g.mine ||= team.has(e.from) || team.has(taker);
+      if (team.has(e.from) && !team.has(taker)) g.loss = true;
+      // The unit that walks in to take it plays in its beat.
+      const pos = at;
+      if (pos) for (const m of events) if (m.type === 'UnitMoved' && m.owner === taker && m.to && hexEq(m.to, pos)) g.units.add(m.unit);
+    } else if (e.type === 'CityLooted') g.mine ||= team.has(e.owner);
+  }
+  return [...groups.values()];
+}
+
+/** The events of one part of the turn: its fights and its units' moves, with everything only looked up. */
+const partOf = (events: Event[], members: Set<number>, units: Set<number>) =>
+  events.filter((e, i) => (e.type === 'UnitMoved' ? units.has(e.unit) : FOUGHT.has(e.type) ? members.has(i) : true));
+
+/** The turn with the viewer's team's engagements queued after the rest; null when the team fought nothing. */
+function queuedPlan(events: Event[], before: PlayerView | null, after: PlayerView): CombatPlan | null {
+  const all = engagements(events, before, after);
+  const mine = all.filter((g) => g.mine).sort((a, b) => Number(b.loss) - Number(a.loss) || a.first - b.first);
+  if (!mine.length) return null;
+  const queuedFights = new Set(mine.flatMap((g) => [...g.members]));
+  const queuedUnits = new Set(mine.flatMap((g) => [...g.units]));
+  const rest = new Set(events.flatMap((e, i) => (FOUGHT.has(e.type) && !queuedFights.has(i) ? [i] : [])));
+  const background = planFor(partOf(events, rest, new Set(events.flatMap((e) => (e.type === 'UnitMoved' && !queuedUnits.has(e.unit) ? [e.unit] : [])))), before, after);
+  let end = background.volley;
+  for (const steps of background.moves.values()) for (const s of steps) end = Math.max(end, s.t1);
+  const start = end;
+  const plans = mine.map((g) => { const part = partOf(events, g.members, g.units); return { g, part, plan: planFor(part, before, after) }; });
+  const gaps = beatGaps(plans.map((p) => decisiveMs(p.plan)));
+  let t = start;
+  const beats: FxBeat[] = plans.map(({ g, part, plan }, k) => {
+    const beat: FxBeat = { start: t, gap: gaps[k], at: g.at, center: world(g.at), hexes: [...g.hexes], loss: g.loss, events: part, plan };
+    t += gaps[k];
+    return beat;
+  });
+  return withQueue(background, beats, { start, end: queueEnd(beats) });
+}
+
+const queueEnd = (beats: FxBeat[]) => Math.max(0, ...beats.map((b) => b.start + Math.max(BEAT_FLOOR_MS, Math.min(BEAT_MAX_MS, decisiveMs(b.plan)))));
+
+/** The background with each beat's plan shifted to its start, as one plan on one clock. */
+function withQueue(bg: CombatPlan, beats: FxBeat[], q: Omit<FxQueue, 'beats' | 'background'>): CombatPlan {
+  const out: CombatPlan = {
+    ...bg, shots: [...bg.shots], clashes: bg.clashes.map((c) => ({ ...c, stepMs: c.stepMs ?? bg.stepMs })), deaths: [...bg.deaths], captures: [...bg.captures],
+    loots: [...bg.loots], intercepts: [...bg.intercepts], wallBars: new Map(bg.wallBars), breaches: [...bg.breaches], moves: new Map(bg.moves),
+    ghosts: new Map(bg.ghosts), cueDelay: new Map(bg.cueDelay), hp: new Map(bg.hp),
+  };
+  for (const { plan: p, start: dt } of beats) {
+    out.shots.push(...p.shots.map((s) => ({ ...s, launch: s.launch + dt })));
+    out.clashes.push(...p.clashes.map((c) => ({ ...c, t: c.t + dt, stepMs: c.stepMs ?? p.stepMs })));
+    out.deaths.push(...p.deaths.map((d) => ({ ...d, t: d.t + dt })));
+    out.captures.push(...p.captures.map((c) => ({ ...c, t: c.t + dt })));
+    out.loots.push(...p.loots.map((l) => ({ ...l, t: l.t + dt })));
+    out.intercepts.push(...p.intercepts.map((x) => ({ ...x, t0: x.t0 + dt, tMeet: x.tMeet + dt, tOut: x.tOut + dt })));
+    out.breaches.push(...p.breaches.map((b) => ({ ...b, t: b.t + dt })));
+    for (const [id, w] of p.wallBars) out.wallBars.set(id, w);
+    for (const [id, u] of p.ghosts) out.ghosts.set(id, u);
+    for (const [id, steps] of p.moves) out.moves.set(id, [...(out.moves.get(id) ?? []), ...steps.map((s) => ({ ...s, t0: s.t0 + dt, t1: s.t1 + dt }))]);
+    for (const [k, d] of p.cueDelay) out.cueDelay.set(k, Math.min(out.cueDelay.get(k) ?? Infinity, d + dt));
+    for (const [k, list] of p.hp) {
+      const shifted = list.map((x) => ({ t: x.t + dt, hp: x.hp }));
+      const old = out.hp.get(k);
+      out.hp.set(k, old ? [...old, ...shifted.filter((x) => x.t !== -Infinity)].sort((a, b) => a.t - b.t) : shifted);
+    }
+    out.total = Math.max(out.total, dt + p.total);
+  }
+  return { ...out, queue: { ...q, beats, background: bg } };
+}
+
+/** The beat on stage at `t` (its index), or -1 before the first and once the queue is over. */
+export function beatAt(q: FxQueue, t: number): number {
+  if (t >= q.end) return -1;
+  let k = -1;
+  q.beats.forEach((b, i) => { if (b.start <= t) k = i; });
+  return k;
+}
+
+/** Skipped at `t`: every beat not yet started starts now, all together, with no more camera moves. */
+export function skipQueue(plan: CombatPlan, t: number): CombatPlan {
+  const q = plan.queue;
+  if (!q || q.skipped || q.replay) return plan;
+  const beats = q.beats.map((b) => (b.start > t ? { ...b, start: t } : b));
+  return withQueue(q.background, beats, { start: q.start, end: t, skipped: true });
+}
+
+/** One engagement on its own, from its start (a tap on a loss in the Losses card or the turn report). */
+export function replayPlan(beat: FxBeat): CombatPlan {
+  const one = { ...beat, start: 0 };
+  return { ...beat.plan, queue: { beats: [one], start: 0, end: queueEnd([one]), background: beat.plan, replay: true } };
 }
 
 const easeInOut = (k: number) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
@@ -582,7 +825,7 @@ export function fxUnits(plan: CombatPlan, t: number, includeMotion = false): FxU
   for (const c of plan.clashes) {
     const dx = c.to.x - c.from.x, dy = c.to.y - c.from.y;
     const d = Math.hypot(dx, dy) || 1;
-    if (c.lunge) { const k = lungeAmount(t - c.t, plan.stepMs, c.mounted); add(c.attacker, dx * k, dy * k); }
+    if (c.lunge) { const k = lungeAmount(t - c.t, c.stepMs ?? plan.stepMs, c.mounted); add(c.attacker, dx * k, dy * k); }
     if (c.hit) { const f = flinch(t - c.t); add(c.defender, dx / d * f, dy / d * f); }
     if (motion && c.attacker != null && Math.abs(t - c.t) <= 600) {
       motion.set(c.attacker, { kind: 'attack', attackKind: 'melee', facing: dx < -0.5 ? 'sw' : 'se', elapsedMs: Math.max(0, t - c.t + 300), dtFromContactMs: t - c.t });

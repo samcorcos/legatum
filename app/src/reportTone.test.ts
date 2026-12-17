@@ -180,7 +180,10 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['rival held point lost', ev({ type: 'CapitalLost', player: 2, capital: 5, name: 'Rome' }), 'neutral'],
   ],
   SpartaConquest: [['your regiments healed', ev({ type: 'SpartaConquest', city: 1, player: 0, units_healed: 2 }), 'good']],
-  SpartaKillHeal: [['your regiments healed by a kill', ev({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Archer', hp_healed: 100 }), 'good']],
+  SpartaKillHeal: [
+    ['your regiments healed by a kill', ev({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Archer', hp_healed: 100 }), 'good'],
+    ['Spartans healed by killing yours', ev({ type: 'SpartaKillHeal', player: 2, unit: 9, victim_owner: 0, unit_kind: 'Archer', hp_healed: 60 }), 'bad'],
+  ],
   CityRazed: [
     ['yours sacked', ev({ type: 'CityRazed', city: 1, from: 0, by: 2, at }), 'bad'],
     ['you sacked', ev({ type: 'CityRazed', city: 1, from: 2, by: 0, at }), 'good'],
@@ -375,8 +378,10 @@ describe('turn report tone, from the viewer\'s side', () => {
     expect(lines[1]).toMatchObject({ tone: 'good', from: { q: 5, r: 1 } });
     const lost = formatEvents([enemyShot, ev({ ...enemyShot, defender_hp_after: 0 } as Record<string, unknown>),
       ev({ type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Archer', at })], ctx);
-    expect(lost[2].tone).toBe('bad');
-    expect(lost[2].text).toBe("Your Archer was destroyed at Beacon by P2's Spearman from 2 tiles E");
+    // One line per loss (#2097): the shot that destroyed your Archer says so, under Losses; no second "destroyed" line.
+    expect(lost).toHaveLength(2);
+    expect(lost[1]).toMatchObject({ tone: 'bad', category: 'losses', from: { q: 5, r: 1 } });
+    expect(lost[1].text).toBe("P2's Spearman destroyed your Archer at Beacon (from 2 tiles E).");
   });
 });
 
