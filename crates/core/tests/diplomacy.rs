@@ -1464,7 +1464,7 @@ fn surprise_war_cannot_pull_defensive_ally_in_on_last_truce_turn() {
     // The direct declaration on 2 is a surprise war now. The 0-1 treaty protects
     // this resolution even though a declaration for the next boundary would be legal.
     let reason = blocked(&s, 0, &war(2)).expect("defensive join must be blocked");
-    assert!(reason.contains("Peace holds through turn"), "{reason}");
+    assert!(reason.contains("holds through turn"), "{reason}");
     let (next, events) = step(&s, &[(0, vec![war(2)])]);
     assert!(!next.at_war(PlayerId(0), PlayerId(1)));
     assert!(!next.at_war(PlayerId(0), PlayerId(2)));
@@ -1489,7 +1489,7 @@ fn alliance_offer_cannot_join_a_war_on_the_last_truce_turn() {
         .unwrap()
         .guarantee_until = turn + 1;
     let reason = blocked(&s, 1, &ally_offer(0)).expect("the truce blocks this Alliance");
-    assert!(reason.contains("Peace holds through turn"), "{reason}");
+    assert!(reason.contains("holds through turn"), "{reason}");
     assert!(!validate_orders(&s, PlayerId(1), &[ally_offer(0)]).is_empty());
 }
 
@@ -1518,7 +1518,7 @@ fn alliance_acceptance_at_boundary_cannot_pull_a_truced_ally_into_war() {
         events
             .iter()
             .any(|e| matches!(e, Event::ProposalInvalidated { reason, .. }
-        if reason.contains("Peace holds through turn")))
+        if reason.contains("holds through turn")))
     );
 }
 
@@ -2041,7 +2041,7 @@ fn a_guaranteed_peace_blocks_the_defender_who_would_have_to_break_it() {
         .unwrap()
         .guarantee_until = turn + 5;
     let errors = validate_orders(&s, PlayerId(0), &[war(2)]);
-    assert!(errors[0].message.contains("Peace holds"), "{errors:?}");
+    assert!(errors[0].message.contains("holds through turn"), "{errors:?}");
 }
 
 #[test]
@@ -2081,7 +2081,10 @@ fn a_call_to_join_cannot_break_peace_with_the_targets_defender() {
         .unwrap()
         .guarantee_until = until;
     let reason = blocked(&s, 1, &join(&call)).expect("the defender's truce blocks joining");
-    assert!(reason.contains("can't join the War on"), "{reason}");
+    assert!(
+        reason.contains("would join this War, but their Peace with"),
+        "{reason}"
+    );
     assert!(
         reason.contains(&format!("through turn {}", until - 1)),
         "{reason}"
@@ -2176,7 +2179,7 @@ fn peace_prevents_an_earlier_alliance_offer_from_restarting_the_war_on_acceptanc
     )));
     assert!(events.iter().any(|e| matches!(e,
         Event::ProposalInvalidated { proposal, reason, .. }
-        if proposal.id == alliance && reason.contains("Peace holds")
+        if proposal.id == alliance && reason.contains("holds through turn")
     )));
     assert!(
         !events
@@ -2237,7 +2240,7 @@ fn an_alliance_offer_made_impossible_by_a_same_turn_peace_is_withdrawn() {
     assert!(d.proposals.is_empty(), "{:?}", d.proposals);
     assert!(events.iter().any(|e| matches!(
         e,
-        Event::ProposalInvalidated { reason, .. } if reason.contains("Peace holds")
+        Event::ProposalInvalidated { reason, .. } if reason.contains("holds through turn")
     )));
 }
 

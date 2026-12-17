@@ -649,7 +649,7 @@ impl DiplomacyState {
             let r = self.relation(w.team, w.enemy)?;
             (effective < r.guarantee_until).then(|| {
                 format!(
-                    "{} can't join the War on {}: their Peace holds through turn {}",
+                    "{} would join this War, but their Peace with {} holds through turn {}",
                     capitalized(&empire_label_seen(state, self, viewers, w.team)),
                     empire_label_seen(state, self, viewers, w.enemy),
                     r.guarantee_until - 1

@@ -89,7 +89,7 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     client.endTurn({ 1: accepted }); refresh(client, 1);
     expect(container.textContent).toContain('Earliest War: turn 14');
     click('Declare War');
-    expect(container.querySelector('[data-testid="war-takeover"]')?.textContent).toContain('guaranteed through turn 13');
+    expect(container.querySelector('[data-testid="war-takeover"]')?.textContent).toContain('holds through turn 13');
     expect([...container.querySelectorAll('[data-testid="war-takeover"] button')].some((b) => b.textContent === 'Declare War')).toBe(false);
   });
   it('declines an offer without ending the war', async () => {

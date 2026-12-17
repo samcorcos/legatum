@@ -316,7 +316,7 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}�
     // One of the longest engine refusals, a shared faction named with its player (#2131 cut them to about 12 words):
     // it keeps the line cap, is never cut, and stays clear over the city tray and This turn.
     await page.evaluate((error) => (window as unknown as GameWindow).legatum.getState().set({ error }),
-      "Byzantium · AI 2 can't join the War on Switzerland: their Peace holds through turn 140");
+      "Byzantium · AI 2 would join this War, but their Peace with Switzerland holds through turn 140");
     const long = async (what: string) => {
       await expect(error.locator('.m-note-text')).toContainText('their Peace holds through turn 140');
       const text = error.locator('.m-note-text');
