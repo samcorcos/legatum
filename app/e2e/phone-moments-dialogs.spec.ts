@@ -277,7 +277,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     v = await view(page);
     const city = v.cities.find((c) => c.owner === v.me)!;
     // A treaty's real words first (moments.ts treatyCard: the race's label, the Alliance's effect), and four more cards:
-    // two play after it and two fold into the tab under it.
+    // two play after it and two wait behind its "N more".
     const rival = v.players.find((p) => p.team !== v.team && p.alive)!;
     await stage(page, { moments: [
       blank(v, { tier: 'notable', title: `Alliance with ${rival.faction} · ${rival.name}`, effect: 'You defend each other, share sight and cross each other’s borders.', at: city.pos }),
@@ -285,12 +285,15 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     ] });
     const strip = page.getByTestId('moment-strip');
     await check(page, strip, size, 'strip', { primary: false });
-    // Under the top row and clear of the supply rail; its words wrap rather than cut; a tap takes it to the place.
+    // One of the shell's notices (shell/Notices.tsx, the one column MobileShell places above the bottom surface), not a
+    // second placement; its words wrap rather than cut; a tap takes it to the place.
+    await expect(page.locator('[data-testid="phone-notices"] [data-testid="moment-strip"]')).toBeVisible();
     const box = (await strip.boundingBox())!;
-    expect(box.y).toBeLessThan(size.height * 0.25);
-    expect(box.x, 'clear of the supply rail').toBeGreaterThanOrEqual(60);
+    const foot = (await page.locator('.m-turn').boundingBox())!;
+    expect(box.y + box.height, 'above the command cluster').toBeLessThanOrEqual(foot.y);
+    expect(box.y, 'in the lower part of the map, by the thumb').toBeGreaterThan(size.height * 0.4);
     // The strip grows rather than cut a name or a number: two lines of title, up to three of words at 320.
-    expect(box.height).toBeLessThanOrEqual(92);
+    expect(box.height, 'three lines of words, two of title, and its action row at most').toBeLessThanOrEqual(130);
     const cut = () => strip.evaluate((root) => [...root.querySelectorAll<HTMLElement>('.m-ms-text b, .m-ms-text small')]
       .filter((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent));
     expect(await cut(), 'no word of the strip is cut').toEqual([]);
@@ -298,9 +301,9 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     expect(await strip.evaluate((root) => ['b', 'small'].map((t) => getComputedStyle(root.querySelector(`.m-ms-text ${t}`)!).webkitLineClamp))).toEqual(['2', '3']);
     await expect(strip.getByTestId('moment-more')).toHaveText('2 more');
     // × puts it away; the next card, a one-line title, is a 56 px strip.
-    await tapClear(page, strip.locator('.m-ms-x'));
+    await tapClear(page, strip.locator('.m-note-x'));
     await expect(strip).toContainText(`${city.name} grows`);
-    expect((await strip.boundingBox())!.height).toBeLessThanOrEqual(56);
+    expect((await strip.boundingBox())!.height, 'a one-line card keeps its count beside it').toBeLessThanOrEqual(56);
     expect(await cut()).toEqual([]);
     await tapClear(page, strip.locator('.m-ms-go'));
     await expect(strip).not.toContainText('Population 12');
@@ -319,7 +322,8 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await check(page, line, size, 'rival-point', { primary: false });
     // The race's label, the count whole: two lines rather than a cut.
     await expect(line).toContainText(new RegExp(`A point for ${rival.faction}\\s·`));
-    expect((await line.boundingBox())!.height).toBeLessThanOrEqual(48);
+    expect((await line.boundingBox())!.height, 'two lines at most').toBeLessThanOrEqual(52);
+    await expect(page.locator('[data-testid="phone-notices"] [data-testid="rival-point"]'), 'a line in the notices column').toBeVisible();
     expect(await line.locator('.m-rival-text').evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1), 'the line is whole').toBe(true);
     await tapClear(page, line.locator('.m-rival-go'));
     await expect(line).toHaveCount(0);

@@ -93,7 +93,7 @@ export default function MobileShell() {
       // Lens, the tile card, the advisor's line): never under a surface,
       // and never climbs over the top row or the city alarm under it: when a tall sheet leaves no room, it sits just
       // under them, over the sheet's top edge.
-      const under = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-sheet, .m-city-page, .m-vr-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top), .map-lenses[data-open="true"], .advisor-card:not(.welcome, .in-dialog, .in-placement)')]
+      const under = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-sheet, .m-city-page, .m-vr-dock, .m-plate-acts, .m-rp-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top), .map-lenses[data-open="true"], .advisor-card:not(.welcome, .in-dialog, .in-placement)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
       const roof = Math.max(52, ...[...game.querySelectorAll<HTMLElement>('.m-top, .m-alarm')].map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.bottom));
       const ceiling = roof + 6 + (game.querySelector('.m-notes')?.getBoundingClientRect().height ?? 0);
@@ -150,12 +150,12 @@ export default function MobileShell() {
       {menuDialog && menuDialog !== 'settings' && <LegacyMenuDialog which={menuDialog} onClose={() => setMenuDialog(null)} />}
       <LegacyEndTurnReview />
       <PeaceTalksLayer view={view} storyHolds={waiting} />
-      {/* The turn's alarms before its story (pages/race/AlarmPlate.tsx); a rival's point or era in one line; a new game's name. */}
+      {/* The turn's alarms before its story (pages/race/AlarmPlate.tsx); a new game's name. A rival's point or era is a
+          line in the notices column (Notices' children). */}
       <AlarmLayer />
-      <RivalNotice view={view} />
       <NamePlate view={view} />
       <MapTools view={view} />
-      <Notices />
+      <Notices><RivalNotice view={view} /></Notices>
     </div>
   );
 }

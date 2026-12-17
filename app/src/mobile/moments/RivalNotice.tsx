@@ -55,7 +55,7 @@ export function RivalNotice({ view }: { view: PlayerView }) {
     next();
     if (head.era === null) useGame.getState().set({ vpExpanded: true });
   };
-  return <div className="m-fl m-rival-note" role="status" data-testid={head.era === null ? 'rival-point' : 'rival-era'}
+  return <div className="m-fl m-note m-rival-note" role="status" data-testid={head.era === null ? 'rival-point' : 'rival-era'}
     onFocus={() => setHeld(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld(false); }}
     onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHeld(true); }} onPointerLeave={(e) => { if (e.pointerType === 'mouse') setHeld(false); }}>
     <button type="button" className="m-rival-go" onClick={open} aria-label={head.era === null ? `${head.text}. Open the Victory race` : head.text}>
@@ -64,6 +64,6 @@ export function RivalNotice({ view }: { view: PlayerView }) {
       <span className="m-rival-text">{head.text}</span>
       {more > 0 && <span className="m-rival-more">{more} more</span>}
     </button>
-    <button type="button" className="m-rival-x" aria-label="Dismiss" onClick={() => { feel.select(); next(); }}><Icon name="ui-cross" size={14} /></button>
+    <button type="button" className="m-x m-note-x" aria-label="Dismiss" onClick={() => { feel.select(); next(); }}><Icon name="ui-cross" size={14} /></button>
   </div>;
 }

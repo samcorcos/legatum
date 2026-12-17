@@ -40,6 +40,8 @@ const END = Number.MAX_SAFE_INTEGER;
 export { momentPrimary };
 
 interface Playback { active: Moment | null; /** An unlock card waits behind an open dialog, then returns. */ deferred: boolean; started: number; reduced: boolean; collapsed: number; holding: boolean; dismiss(): void; interrupt(): void; more(): void }
+/** The lane, and any piece of it portalled out of it (`data-moment-lane`). */
+const IN_LANE = '.moment-lane, [data-moment-lane]';
 const idle: Playback = { active: null, deferred: false, started: 0, reduced: false, collapsed: 0, holding: false, dismiss() {}, interrupt() {}, more() {} };
 const CelebrationContext = createContext<Playback>(idle);
 export const useCelebration = () => useContext(CelebrationContext);
@@ -160,7 +162,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         if (e.key === 'Enter' && target?.closest('[data-naming-rename-open]')) return;
         // Return takes the primary and Esc puts it off; neither reaches End Turn or the map, and neither drops the cards queued behind.
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); }
-        else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest('.moment-lane'))) {
+        else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest(IN_LANE))) {
           e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.naming) showNamedUnit(active.naming); else if (active.wonder || active.naturalWonder) momentPrimary(active).act();
         } else if ((e.key === 't' || e.key === 'T') && plain && !typing && (card?.chooseNext || eraUp?.primary === 'research')) dismiss(); // the game opens the tech panel
       };
@@ -169,7 +171,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     }
     const pointer = (e: Event) => {
       const target = e.target instanceof Element ? e.target : null;
-      const inLane = !!target?.closest('.moment-lane');
+      // A lane piece drawn elsewhere by portal (the phone's timed strip, in the shell's notices column) is still the lane.
+      const inLane = !!target?.closest(IN_LANE);
       // Let a control's tap finish before collapsing the lane: moving the phone selection
       // dock on pointerdown would move its button away before pointerup can deliver the click.
       if (e.type === 'pointerdown' && !inLane && target?.closest('button, a, input, select, summary, [role="button"]')) return;
@@ -186,7 +189,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       const target = e.target instanceof Element ? e.target : null;
       const plain = !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing;
       if (!plain || target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
-      if (e.key === 'Enter' && !(target?.closest('button, a[href], summary') && !target.closest('.moment-lane'))) {
+      if (e.key === 'Enter' && !(target?.closest('button, a[href], summary') && !target.closest(IN_LANE))) {
         e.preventDefault(); e.stopPropagation(); feel.select(); momentPrimary(active).act(); dismiss();
       } else if (e.key === 'l' || e.key === 'L') {
         e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); interrupt();

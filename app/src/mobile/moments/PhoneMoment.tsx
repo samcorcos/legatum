@@ -4,6 +4,7 @@
 // Every plate is closed by its own controls (a held card), except a natural wonder with nothing to claim, which a tap
 // on its painting also closes.
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ageCards } from '../../ageCards';
 import { deedStory } from '../../battleRecord';
 import { CrestMedallion, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
@@ -72,7 +73,7 @@ export default function PhoneMoment({ card, dismiss, reduced, more }: PhoneMomen
 }
 
 /**
- * A timed moment (a city founded, a treaty signed, a camp cleared, a city grown): one floating strip under the top row,
+ * A timed moment (a city founded, a treaty signed, a camp cleared, a city grown): one strip in the shell's notices column,
  * its picture, the title and what it gave, for a few seconds (the lane's timing). Never a card over the map: a tap on it
  * takes its one action (the place it happened, or the city that must choose), × puts it away, and the turn report keeps
  * every line.
@@ -87,7 +88,7 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
   const portrait = people ? leaderPortraitUrl(people, true) : null;
   const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : card.treaty?.gold?.text ?? card.effect;
   const go = () => { feel.select(); primary.act(); dismiss(); };
-  return <div className={`m-fl m-moment-strip${card.loss ? ' loss' : ''}`} data-testid="moment-strip" data-tier={card.tier}>
+  const strip = <div className={`m-fl m-note plate m-moment-strip${card.loss ? ' loss' : ''}`} data-testid="moment-strip" data-tier={card.tier} data-moment-lane>
     <button type="button" className="m-ms-go" onClick={go} aria-label={`${card.title}. ${line}${primary.label === 'Continue' ? '' : `. ${primary.label}`}`}>
       {vignette ? <img className="m-ms-art" src={vignette} alt="" width={40} height={40} draggable={false} />
         : picture ? <img className="m-ms-art" src={picture} alt="" width={40} height={40} draggable={false} />
@@ -99,10 +100,13 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
         <small className={card.loss ? 'm-neg' : undefined}><Amounts text={line} /></small>
       </span>
     </button>
-    {more && more.count > 0 && <button type="button" className="m-ms-more" data-testid="moment-more" onClick={() => { feel.select(); more.open(); }} aria-label={`${more.count} more in the turn report`}>{more.count} more</button>}
-    <button type="button" className="m-ms-x" aria-label="Dismiss" onClick={() => { feel.select(); dismiss(); }}><Icon name="ui-cross" size={14} /></button>
+    {more && more.count > 0 && <button type="button" className="m-btn m-note-act m-ms-more" data-testid="moment-more" onClick={() => { feel.select(); more.open(); }} aria-label={`${more.count} more in the turn report`}>{more.count} more</button>}
+    <button type="button" className="m-x m-note-x" aria-label="Dismiss" onClick={() => { feel.select(); dismiss(); }}><Icon name="ui-cross" size={14} /></button>
     {view && card.partner && <span className="sr-only">From your ally</span>}
   </div>;
+  // One column of lines over the map (shell/Notices.tsx, placed by MobileShell's --m-note-bottom): the strip joins it.
+  const notes = document.querySelector<HTMLElement>('.m-shell [data-testid="phone-notices"]');
+  return notes ? createPortal(strip, notes) : strip;
 }
 
 /** A painted tile for an unlock row: the resource's painting, else the item's. */
