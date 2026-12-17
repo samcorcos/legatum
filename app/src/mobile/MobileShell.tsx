@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { isReadOnlyObserver, useGame } from '../store';
 import { LegacyEndTurnReview, LegacyMapTools, LegacyMenuDialog, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
 import { EmpireListPage } from './pages/EmpireListPage';
+import { ResearchPage } from './pages/research/ResearchPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { UnitPage } from './pages/UnitPage';
 import { MenuMedallion, MenuSheet } from './sheets/MenuSheet';
@@ -25,6 +26,7 @@ export default function MobileShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
   const aiming = useGame((s) => s.mode !== 'normal');
+  const research = useGame((s) => s.techOpen);
   const readOnly = useGame(isReadOnlyObserver);
   useActivePlayClock();
   const openTurn = useCallback(() => { useGame.getState().select(null); useGame.getState().set({ citiesOpen: false }); setMenuOpen(false); setTurnOpen(true); }, []);
@@ -102,6 +104,8 @@ export default function MobileShell() {
       {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} extras={<LegacyTurnExtras view={view} />} />}
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
       {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
+      {/* Research is a page over everything (pages/research/ResearchPage.tsx); the desktop research screen is not mounted. */}
+      {research && <ResearchPage />}
       {menuDialog === 'settings' && <SettingsPage modal onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
       {menuDialog && menuDialog !== 'settings' && <LegacyMenuDialog which={menuDialog} onClose={() => setMenuDialog(null)} />}
       <LegacyEndTurnReview />
