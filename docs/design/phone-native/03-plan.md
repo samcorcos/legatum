@@ -20,7 +20,7 @@ Every pull request in this plan is held to these. A reviewer rejects on any one.
 ### 1. Skateboard: the map screen and the unit tray
 The whole new shell, with everything not yet rebuilt opening today's phone dialogs from the new chrome. This is the step that changes the feel: it removes every bar.
 
-- `MobileGame` root behind `?mobile=1` (and on by default in the playtest build), one branch in `App.tsx`.
+- `MobileGame` root behind a flag (on by default in the playtest build), one branch in `App.tsx`; increment 9 removed the flag.
 - `kit/`: Plaque, Medallion, Coin, Orb, Tray, Toast, Stat, Meter, Slip, `mobile.css`.
 - `Hud`: treasury plaque, race pill (with the hold state), research medallion, menu medallion, supply rail, alarm chip.
 - `CommandCluster`: turn medallion with the pending count, Next plaque, End turn.
@@ -35,16 +35,16 @@ The whole new shell, with everything not yet rebuilt opening today's phone dialo
 ### 2. Scooter: cities
 `CityTray`, `BuildDetail`, tile aim (buy a tile, place a wonder), `CityPage`, and the phone Cities and Army list the menu's Cities row opens. Deletes `phoneCitySheet.css`, `phoneBuildTray.css`, `PhoneNextBuild`. Proof: city selected ≥ 50%.
 
-**Built (2026-12-16):** 2a, issue 2060 (PR 2061): `CityTray`, `BuildDetail`, `CityPage`. 2b, issue 2111: the aim tray for buying a tile and placing a wonder (`trays/TileAim.tsx`, tap to preview, tap again or the one filled button to order) and the phone Cities and Army list (`pages/EmpireListPage.tsx`) behind the menu's Cities row. `phoneCitySheet.css`, `phoneBuildTray.css` and `PhoneNextBuild` are not deleted: the old phone layout without `?mobile=1` still uses all three (and the shell's Next pill rings through `notePhoneNext`), so increment 9 removes them. Not built in 2b: tile aim for an improvement, and upgrade actions in the Cities and Army list; both built with the city leftovers (issue 2138, 2026-12-17), which also replaced the city page's Full city sheet (`LegacyCityPanel`: Raze, where to build, upgrade chains and Byzantium's offer are on the page and the build detail) and the old sheet for a rival's city (`LegacySelectionSheet`, now `trays/CityLookTray.tsx`).
+**Built (2026-12-16):** 2a, issue 2060 (PR 2061): `CityTray`, `BuildDetail`, `CityPage`. 2b, issue 2111: the aim tray for buying a tile and placing a wonder (`trays/TileAim.tsx`, tap to preview, tap again or the one filled button to order) and the phone Cities and Army list (`pages/EmpireListPage.tsx`) behind the menu's Cities row. `phoneCitySheet.css`, `phoneBuildTray.css` and `PhoneNextBuild` are not deleted: the old phone layout still used all three (and the shell's Next pill rang through `notePhoneNext`), so increment 9 removed them. Not built in 2b: tile aim for an improvement, and upgrade actions in the Cities and Army list; both built with the city leftovers (issue 2138, 2026-12-17), which also replaced the city page's Full city sheet (`LegacyCityPanel`: Raze, where to build, upgrade chains and Byzantium's offer are on the page and the build detail) and the old sheet for a rival's city (`LegacySelectionSheet`, now `trays/CityLookTray.tsx`).
 
 **Shows:** `city`, `build`, `buytile`, `citypage`.
 
 ### 3. Scooter: combat
 Target tags and the forecast strip (pure forecast model moved out of `ForecastCard.tsx`), `AirTray` with strike aim and the target list sheet, `PromotionTray`. Deletes the phone forecast sheet and the promotion modal's phone path.
 
-**Built so far (3a, 2026-12-16, issue 2053):** `PromotionTray` and `UnitPage` (`mobile/trays/PromotionTray.tsx`, `mobile/pages/UnitPage.tsx`), with the logic they share with desktop moved to `promotionChoices.ts` and `unitNotes.ts`. In the shell `PromotionModal` is mounted `airOnly`, so aircraft keep the old card, and the phone layout without `?mobile=1` still uses it. Still to build (3b): target tags and the forecast strip, `AirTray` and the aircraft promotion on the tray, which then deletes the `airOnly` path. A campaign member's army card still opens the old card until increment 6.
+**Built so far (3a, 2026-12-16, issue 2053):** `PromotionTray` and `UnitPage` (`mobile/trays/PromotionTray.tsx`, `mobile/pages/UnitPage.tsx`), with the logic they share with desktop moved to `promotionChoices.ts` and `unitNotes.ts`. In the shell `PromotionModal` is mounted `airOnly`, so aircraft keep the old card, and the old phone layout still used it (removed in increment 9). Still to build (3b): target tags and the forecast strip, `AirTray` and the aircraft promotion on the tray, which then deletes the `airOnly` path. A campaign member's army card still opens the old card until increment 6.
 
-**Built so far (3b, 2026-12-16, issue 2112):** target tags (`map/targetTags.ts`), the forecast strip (`mobile/trays/ForecastStrip.tsx`) on a pure model both layouts import (`forecastModel.ts`), `AirTray` with strike aim and the target list (`mobile/trays/AirTray.tsx`, its choices shared with desktop in `airWing.ts::airChoices`), and aircraft promotion on `PromotionTray`; the shell no longer mounts `PromotionModal`, and the shell's forecast no longer uses the map's tile card. `Why?`, the air tray's More and targets at Peace were still on older screens then; they are built below. The phone forecast sheet stays for the phone layout without `?mobile=1`.
+**Built so far (3b, 2026-12-16, issue 2112):** target tags (`map/targetTags.ts`), the forecast strip (`mobile/trays/ForecastStrip.tsx`) on a pure model both layouts import (`forecastModel.ts`), `AirTray` with strike aim and the target list (`mobile/trays/AirTray.tsx`, its choices shared with desktop in `airWing.ts::airChoices`), and aircraft promotion on `PromotionTray`; the shell no longer mounts `PromotionModal`, and the shell's forecast no longer uses the map's tile card. `Why?`, the air tray's More and targets at Peace were still on older screens then; they are built below. The old layout's phone forecast sheet went in increment 9.
 
 **Built (3b leftovers, 2026-12-17, issue 2142):** `Why?` is the phone Why sheet (`mobile/trays/WhySheet.tsx` on `forecastWhy.ts`), More is the air wing page (`mobile/pages/AirWingPage.tsx`), and a target at Peace opens the race page's war plate; campaigns are native (This turn's rows, the offer and dispatch plates, the unit page's section, `mobile/campaigns/`), so the old card is gone from the shell, and `legacy.tsx` exports no forecast, air or unit card. Also: the advisor's War odds use `warForecast`, the air wording `Strikes when the War begins`, a one-line occupation warning, and the strip names sides by unit.
 
@@ -53,7 +53,7 @@ Target tags and the forecast strip (pure forecast model moved out of `ForecastCa
 ### 4. Bicycle: the turn
 `ThisTurnSheet` with the armed End turn anyway, `TurnReportPage`, `MenuSheet`. Deletes `EndTurnConfirmation`'s phone sheet and the phone dock rules in `SeatBar`.
 
-**Built (2026-12-17, issue 2136):** the leftovers. Account and Load an earlier turn are pages, the end-turn review is This turn's second tap, the faction goal and the online seats are This turn rows with the goal's confirm a plate, and a turn that will not finish is a plate. `EndTurnConfirmation`'s phone sheet stays for the phone layout without `?mobile=1` until increment 9.
+**Built (2026-12-17, issue 2136):** the leftovers. Account and Load an earlier turn are pages, the end-turn review is This turn's second tap, the faction goal and the online seats are This turn rows with the goal's confirm a plate, and a turn that will not finish is a plate. `EndTurnConfirmation`'s phone sheet went in increment 9.
 
 **Shows:** `thisturn`, `report`, `menu`.
 
@@ -74,7 +74,7 @@ Target tags and the forecast strip (pure forecast model moved out of `ForecastCa
 ### 7. Motorcycle: moments and the end
 `RevealPlate` for wonders, Ages with the score check, first contact, unit introductions; `EndGamePlate`; `GameReportPage`.
 
-**Built (2026-12-16, issue 2084):** `app/src/mobile/moments/` (spec sections 12 and 15), with the shared logic moved to `celebrate/momentActions.ts` and `gameOutcome.ts`. The desktop takeovers stay for desktop and for the phone without `?mobile=1`; the timed moment cards, the tech unlock card, the VP takeover and the raid film are still the lane's own in the shell, and `Pay the price` still opens the older Pay plate (`ui/ageCard/payDialog.ts`, as the Race page's `Pay` does); the race increment did not rebuild it.
+**Built (2026-12-16, issue 2084):** `app/src/mobile/moments/` (spec sections 12 and 15), with the shared logic moved to `celebrate/momentActions.ts` and `gameOutcome.ts`. The desktop takeovers stay for desktop; the timed moment cards, the tech unlock card, the VP takeover and the raid film are still the lane's own in the shell, and `Pay the price` still opens the older Pay plate (`ui/ageCard/payDialog.ts`, as the Race page's `Pay` does); the race increment did not rebuild it.
 
 **Shows:** `wonder`, `age`, `victory`, `defeat`.
 
@@ -84,7 +84,9 @@ Target tags and the forecast strip (pure forecast model moved out of `ForecastCa
 **Shows:** `title`, `setup`, `picker`, `mp`, `room`, `settings`.
 
 ### 9. Car: remove the old phone game
-Drop the `?mobile=1` flag. Delete the eleven `phone*.css` files and every remaining `usePhoneLayout()` branch; both counters in `boundary.test.ts` are pinned at 0 and 1. Rewrite the phone section of `legatum-ui` from the spec, update `legatum-rules` where a control moved, and update the advisor's steps.
+Drop the flag. Delete the eleven `phone*.css` files and every remaining `usePhoneLayout()` branch; both counters in `boundary.test.ts` are pinned at 0 and 1. Rewrite the phone section of `legatum-ui` from the spec, update `legatum-rules` where a control moved, and update the advisor's steps.
+
+**Built (2026-12-17, issue 2178; decision `docs/design/decisions/2026-12/17-every-phone-gets-the-shell.md`):** every window under 700 px wide gets the shell, on the web and in the iPhone app; `mobile/flag.ts` and `ui/usePhoneLayout.ts` are gone. `App.tsx` is the one place that asks (`platform/phone.ts`) and passes `phone` down as a prop; `boundary.test.ts` pins no phone width query in any stylesheet and `App.tsx` as the one caller. The eleven `phone*.css` files are deleted: the rules the title, a seat in a running online game, the loading screen, the crash card and "Replace your saved game?" still need moved to `mobile/pregame/beforeMap.css`, scoped to `<html class="m-phone">`, and the phone rules of the takeovers the shell still mounts (the alarm, the hold, the VP takeover, the score check, peace talks, the free technology picker) are scoped to `.mobile-game`. `PhoneSheet`, `PhoneNextBuild`, the phone dock, the phone forecast sheet, the unit card's peek, the aircraft peek and the phone Score ledger are gone. What was left of `mobile/legacy.tsx` and `legacy.css` is `mobile/shared.ts` and `mobile/shell/shared.css`. A watched game (AI vs AI, or an eliminated player's spectator view) gets the shell's playback bar (`mobile/shell/PlaybackBar.tsx`: step back, Play or Pause, step forward, speed, whose view) in place of the command cluster; recording, the clean map and fit-world stay desktop tools.
 
 ## Order and timing
 

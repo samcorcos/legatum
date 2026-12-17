@@ -1,0 +1,4 @@
+## 2026-12-17: Phone lanes in the merge queue
+
+- **Merges reopen verdicts.** When parallel UI lanes share `MobileShell.tsx` and `legacy.tsx`, each lane that merges leaves the others dirty and voids their verdicts. A delta re-check stays cheap if each reviewer saves the PR's own diff against `origin/master` (`git diff origin/master...HEAD`) before the merge and diffs it against the same diff after: only the conflict resolutions should differ. Retire bridges in a fixed order, or keep a shared file's exports append-only, to cut the rounds.
+- **A CI failure can be the runner's network, not the code.** `art-distinct` once failed at `npx playwright install --with-deps chromium` with an apt 403 from packages.microsoft.com. That is a runner network fault: re-run only the failed jobs (`gh api -X POST repos/samcorcos/legatum/actions/runs/<run_id>/rerun-failed-jobs`), never push an empty commit.

@@ -1,7 +1,7 @@
 # Celebration overlay slots
 
 The game screen declares these slots with `data-overlay-slot`; the geometry is in
-`app/src/styles.css`, `app/src/touch.css` and `app/src/ui/phoneLayout.css`. `celebrate.css` owns only celebration styling.
+`app/src/styles.css` and `app/src/touch.css` (on a phone, the shell's `app/src/mobile/shell/shared.css`). `celebrate.css` owns only celebration styling.
 All celebration tiers use the same reserved story lane.
 
 | Slot | Wide viewports | Compact viewports (960 px and below) |

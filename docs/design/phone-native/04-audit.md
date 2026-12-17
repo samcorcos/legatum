@@ -1,6 +1,6 @@
 # Phone audit: what still reads as desktop
 
-Date: 2026-12-16. Issues 2016 and 2040. Method: a scripted tour of the phone shell (`?mobile=1`, the shell the iPhone app runs) at 390×664 and 320×568 with touch, on a new game (seed 424242, turns 1 and 2) and on the checked-in saves `p892-race-panel-t203` (eight empires, Lucerne under attack), `sidebar-mid-t117` and `p892-fighter-t204-1432`. Every surface a player can reach from the map was opened and photographed; the findings below are from those screenshots, judged against `02-spec.md` and the maintainer's 2026-12-16 note on the This turn drawer:
+Date: 2026-12-16. Issues 2016 and 2040. Method: a scripted tour of the phone shell (then behind a flag, the shell the iPhone app runs) at 390×664 and 320×568 with touch, on a new game (seed 424242, turns 1 and 2) and on the checked-in saves `p892-race-panel-t203` (eight empires, Lucerne under attack), `sidebar-mid-t117` and `p892-fighter-t204-1432`. Every surface a player can reach from the map was opened and photographed; the findings below are from those screenshots, judged against `02-spec.md` and the maintainer's 2026-12-16 note on the This turn drawer:
 
 > "this drawer that pops up on the bottom of the screen still very much feels like it was adapted from desktop. The information density is very low. I almost feel like I would never look at this on a mobile device. It's not really clear what it's telling me right now."
 
