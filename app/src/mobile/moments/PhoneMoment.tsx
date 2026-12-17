@@ -158,7 +158,7 @@ function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const card = moment.vp!;
   const boxes = Array.from({ length: Math.max(card.target, card.total) }, (_, i) => (i < card.total - card.amount ? 'kept' : i < card.total ? 'new' : 'open'));
-  return <Plate testId="vp-plate" label={`VP scored: +${card.amount}. ${card.how} ${card.total} of ${card.target}.`} reduced={reduced} className="vp" art={eraPic(myEra(view))}
+  return <Plate testId="vp-plate" label={`VP scored: +${card.amount}. ${card.how} ${card.total} of ${card.target}.`} reduced={reduced} className="scored" art={eraPic(myEra(view))}
     kicker={`VP scored${card.teammate ? ` · ${card.teammate}` : ''}`} title={card.name}
     actions={<PlateButton testId="vp-continue" onClick={() => { feel.select(); dismiss(); }}>Continue</PlateButton>}>
     <p className="m-vp-count" data-testid="vp-count"><b className="m-pos">+{card.amount} VP</b><span>{card.total} of {card.target} to win</span></p>

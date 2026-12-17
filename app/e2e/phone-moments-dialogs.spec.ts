@@ -1,0 +1,285 @@
+// The phone shell's held dialogs and the moment lane's remaining cards (docs/design/phone-native/02-spec.md, sections 6,
+// 10, 11 and 12; issue 2139): the Pay plate, the free-technology page, the turn's alarms as the war and peace plate, a
+// rival's point in one line, a technology's unlocks, a VP scored and a timed card as plates and a strip, and a new game's
+// name plate. None of them draws the desktop dialog under the shell. Staged on the turn-203 save; shots at 390x664 and
+// 320x568 go to test-results/phone-moments-dialogs/.
+import type { Locator, Page } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
+import { test, expect } from './fixtures';
+import { alarmsForTurn, type Alarm } from '../src/celebrate/alarms';
+import { momentsForTurn, type Moment } from '../src/celebrate/moments';
+import { setMapSeed } from './mapSeed';
+import type { Event, PlayerView, Relation, TechId } from '../src/types';
+import type { GameWindow } from './tour/helpers';
+
+const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
+const out = path.resolve('test-results/phone-moments-dialogs');
+const late = () => gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
+/** The desktop surfaces this lane replaced: none may mount under the shell. */
+const DESKTOP = 'dialog.age-pay, dialog.free-tech-picker, [data-testid="free-techs-prompt"], [data-testid="alarm-screen"], [data-testid="people-intro"], [data-testid="era-notice"], [data-testid="point-notice"], .moment-card, .vp-takeover, .era-takeover, .moment-more';
+
+async function boot(page: Page) {
+  await page.addInitScript((autosave) => {
+    if (!location.protocol.startsWith('http')) return;
+    localStorage.setItem('legatum.autosave.v1', autosave);
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+  }, late());
+  await page.goto('/?client=wasm&mobile=1');
+  await page.getByRole('button', { name: /^Continue/ }).tap();
+  await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+}
+
+const view = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]; }) as Promise<PlayerView>;
+const orders = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat] ?? []; });
+
+/** Edit the seat's view in place, as a resolved turn would hand it over. */
+async function editView(page: Page, edit: string, arg: unknown = null) {
+  await page.evaluate(({ edit, arg }) => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    const views = structuredClone(s.views!);
+    // eslint-disable-next-line no-new-func
+    new Function('v', 'arg', edit)(views[s.seat], arg);
+    s.set({ views });
+  }, { edit, arg });
+}
+
+/** Hand the shell a turn report with these cards, events and alarms. */
+async function stage(page: Page, { moments = [], events = [], alarms = [] }: { moments?: Moment[]; events?: Event[]; alarms?: Alarm[] }) {
+  await page.evaluate(({ moments, events, alarms }) => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    s.select(null);
+    const n = s.views!.length, at = <T,>(x: T, empty: T) => Array.from({ length: n }, (_, i) => (i === s.seat ? x : empty));
+    s.set({ report: { turn: s.views![s.seat].turn - 1, hash: '', events: at(events, []), moments: at(moments, []), alarms: at(alarms, []), lines: at([], []) }, alarmSeen: [], alarmStep: {}, reportOpen: false });
+  }, { moments, events, alarms });
+}
+
+const blank = (v: PlayerView, extra: Partial<Moment>): Moment => ({
+  id: `stage:${Math.random()}`, eventIndex: 0, tier: 'major', owner: v.me, faction: v.players.find((p) => p.id === v.me)!.faction,
+  partner: false, at: v.cities.find((c) => c.owner === v.me)?.pos ?? null, title: '', effect: '', lore: '', details: [], deltas: [], ...extra,
+});
+
+/** Ink-filled controls that act and that a tap can reach. */
+const filled = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.m-plate-go:not(:disabled), .m-btn.pri:not(:disabled), .m-next:not(.quiet)')].filter((el) => {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0 && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button') === el.closest('button');
+}).length);
+
+/** A surface's checks: no desktop dialog under it, nothing sideways, at most one filled control, sentence case, nothing under 12 px. */
+async function check(page: Page, surface: Locator, size: { width: number; height: number }, name: string, { primary = true }: { primary?: boolean } = {}) {
+  await expect(surface).toBeVisible();
+  await expect(page.locator(DESKTOP)).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await filled(page)).toBeLessThanOrEqual(1);
+  if (primary) expect(await filled(page), 'one filled primary').toBe(1);
+  const off = await surface.evaluate((root) => [...root.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth + 0.5); }).map((b) => b.textContent));
+  expect(off, 'every control on screen').toEqual([]);
+  const bad = await surface.evaluate((root) => [root, ...root.querySelectorAll<HTMLElement>('*')].filter((el) => {
+    if (!el.childNodes.length || ![...el.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim())) return false;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden' || el.closest('.sr-only')) return false;
+    return cs.textTransform === 'uppercase' || parseFloat(cs.fontSize) < 12;
+  }).map((el) => el.textContent));
+  expect(bad, 'sentence case, nothing under 12 px').toEqual([]);
+  await mkdir(out, { recursive: true });
+  // Let the map finish re-rastering under the surface, so the shot shows what a player sees.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 400)))));
+  await page.screenshot({ path: path.join(out, `${name}-${size.width}x${size.height}.png`) });
+}
+
+/** Tap a control only once nothing covers its centre. */
+async function tapClear(_page: Page, el: Locator) {
+  await el.scrollIntoViewIfNeeded();
+  const b = (await el.boundingBox())!;
+  const hit = await el.evaluate((node, { x, y }) => { const top = document.elementFromPoint(x, y); return !!top && (top === node || node.contains(top)); }, { x: b.x + b.width / 2, y: b.y + b.height / 2 });
+  expect(hit, 'nothing covers the control').toBe(true);
+  await el.tap();
+}
+
+test.describe.configure({ mode: 'parallel' });
+
+for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
+  test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: 'reduce' });
+
+  test('the Race page pays an Age card on the phone Pay plate', async ({ page }) => {
+    test.setTimeout(150_000);
+    await boot(page);
+    // An Age card you have not paid, ready now: a Gold price you can afford.
+    await editView(page, `
+      const era = [...v.eras].sort((a, b) => b.era - a.era).find((e) => e.objectives[0] && !e.scored_by.some((x) => x.player === v.me)) ?? v.eras.at(-1);
+      era.scored_by = era.scored_by.filter((x) => x.player !== v.me);
+      const o = era.objectives[0];
+      o.family = 'Pay'; o.price = { price: 'Gold', amount: 300 }; o.text = 'Tribute: Pay 300 Gold.'; o.name = 'Tribute';
+      v.objective_progress = (v.objective_progress ?? []).filter((p) => !(p.era === era.era && p.slot === o.slot));
+      v.objective_progress.push({ era: era.era, slot: o.slot, ready: true, current: Math.max(v.economy.gold, 400), target: 300 });
+      for (const p of v.players) if (p.id === v.me) { p.age_payment = null; p.levy = null; p.treatise = null; p.food_tribute = null; }
+    `);
+    await tapClear(page, page.locator('.m-race'));
+    const pay = page.getByTestId('race-age-pay');
+    await expect(pay).toBeVisible();
+    await tapClear(page, pay);
+    const plate = page.getByTestId('pay-plate');
+    await expect(plate).toHaveAttribute('data-ready', 'true');
+    await check(page, plate, size, 'pay');
+    await expect(plate.getByTestId('pay-trade')).toContainText('You pay');
+    await expect(plate.getByTestId('pay-trade')).toContainText('You get');
+    const go = plate.getByTestId('pay-confirm');
+    const box = (await go.boundingBox())!;
+    expect(box.y, 'the primary is in thumb reach').toBeGreaterThan(size.height * 0.6);
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+    expect(await plate.locator('.m-plate-body').evaluate((el) => el.scrollHeight - el.clientHeight), 'the plate fits whole').toBeLessThanOrEqual(1);
+    // Not now only closes it; Pay queues the order.
+    await tapClear(page, plate.getByTestId('pay-not-now'));
+    await expect(plate).toHaveCount(0);
+    await tapClear(page, pay);
+    await expect(plate).toHaveAttribute('data-ready', 'true');
+    await tapClear(page, plate.getByTestId('pay-confirm'));
+    await expect(plate).toHaveCount(0);
+    await expect.poll(async () => (await orders(page)).some((o) => o.type === 'Action' && o.action.action === 'PayAgeCard')).toBe(true);
+  });
+
+  test('free technologies are chosen on the phone page, announced by the medallion', async ({ page }) => {
+    test.setTimeout(150_000);
+    await boot(page);
+    const v = await view(page);
+    const rival = v.players.find((p) => p.team !== v.team && p.alive)!;
+    // Three technologies open now (the save has one): what a grant of two chooses among.
+    const open = v.research.catalog.filter((o) => !v.research.known.includes(o.tech)).slice(0, 3).map((o) => o.tech);
+    await editView(page, `for (const o of v.research.catalog) if (arg.open.includes(o.tech)) o.researchable = true;
+      v.actions = { ...(v.actions ?? {}), free_techs: { pending: 2, from: arg.from, captured: null, choices: arg.open } }; v.diplomacy.met = v.players.map((p) => p.team);`, { from: rival.id, open });
+    // No prompt wall: the research medallion's badge says Free, and its tap opens the choice.
+    const badge = page.getByTestId('research-free-badge');
+    await expect(badge).toHaveText('Free');
+    await expect(page.locator(DESKTOP)).toHaveCount(0);
+    await tapClear(page, page.locator('.m-research'));
+    const ft = page.getByTestId('free-tech-page');
+    await expect(ft.getByTestId('free-tech-banner')).toContainText('Choose 2 free technologies');
+    await check(page, ft, size, 'free-tech', { primary: false });
+    // Open a card: Take free is the one filled button; Done is paper until both are chosen.
+    const cards = ft.locator('.m-ft-card.takeable');
+    await tapClear(page, cards.first().locator('.m-tc-hd'));
+    await expect(ft.getByTestId('free-tech-take')).toBeVisible();
+    await check(page, ft, size, 'free-tech-open');
+    await tapClear(page, ft.getByTestId('free-tech-take'));
+    await expect(ft.locator('.m-rp-q b')).toHaveText('1 of 2 chosen');
+    await tapClear(page, ft.locator('.m-ft-card.takeable').first().locator('.m-tc-hd'));
+    await tapClear(page, ft.getByTestId('free-tech-take'));
+    await expect(ft.locator('.m-rp-q b')).toHaveText('2 of 2 chosen');
+    await check(page, ft, size, 'free-tech-done');
+    await tapClear(page, ft.getByTestId('free-tech-done'));
+    await expect(ft).toHaveCount(0);
+    await expect.poll(async () => (await orders(page)).find((o) => o.type === 'Action' && o.action.action === 'ChooseFreeTechs')).toBeTruthy();
+    await expect(badge).toHaveCount(0);
+  });
+
+  test('a war declared on you and a rival near victory are the war and peace plate', async ({ page }) => {
+    test.setTimeout(150_000);
+    await boot(page);
+    const v = await view(page);
+    const rival = v.players.find((p) => p.team !== v.team && p.alive && (v.diplomacy.met ?? []).includes(p.team))!;
+    const relation: Relation = { a: Math.min(v.team, rival.team), b: Math.max(v.team, rival.team), state: 'War', security: null, effective_turn: v.turn, guarantee_until: 0, version: 1, war_id: 1, declarers: [rival.team] };
+    const events: Event[] = [{ type: 'WarDeclared', relation }, { type: 'VictoryHoldStarted', team: rival.team, vp: 10, target: 10, turns_needed: 10 } as Event];
+    const alarms = alarmsForTurn(events, v, v);
+    expect(alarms.map((a) => a.kind)).toEqual(['war', 'victoryHold']);
+    await stage(page, { events, alarms });
+    const plate = page.getByTestId('alarm-plate');
+    await check(page, plate, size, 'alarm-war');
+    await expect(plate.getByTestId('alarm-facts')).toContainText('War is in effect');
+    await expect(plate.getByTestId('alarm-next')).toBeVisible();
+    // Continue (more alarms wait) steps to the next one: a rival's hold, with its count of turns held.
+    await tapClear(page, plate.getByTestId('alarm-primary'));
+    await expect(plate.getByTestId('alarm-hold')).toBeVisible();
+    await check(page, plate, size, 'alarm-hold');
+    // The × closes every alarm this turn; the turn's story and This turn follow.
+    await tapClear(page, plate.getByTestId('plate-later'));
+    await expect(plate).toHaveCount(0);
+  });
+
+  test("a technology's unlocks, a VP scored and a timed card are drawn by the phone", async ({ page }) => {
+    test.setTimeout(150_000);
+    await boot(page);
+    let v = await view(page);
+    const unknown = v.research.catalog.find((o) => !v.research.known.includes(o.tech))!.tech as TechId;
+    const tech: Event[] = [{ type: 'TechResearched', player: v.me, tech: unknown }];
+    const [unlock] = momentsForTurn(tech, v.me, null, v).filter((m) => m.unlock);
+    await stage(page, { moments: [unlock!], events: tech });
+    let plate = page.getByTestId('unlock-plate');
+    await expect(plate).toHaveAttribute('data-ready', 'true');
+    await check(page, plate, size, 'unlock');
+    expect(await plate.boundingBox()).toEqual({ x: 0, y: 0, width: size.width, height: size.height });
+    await expect(plate.getByTestId('unlock-rows').locator('li')).not.toHaveCount(0);
+    expect(await plate.locator('.m-plate-body').evaluate((el) => el.scrollHeight - el.clientHeight), 'the plate fits whole').toBeLessThanOrEqual(1);
+    await tapClear(page, plate.getByTestId('unlock-go'));
+    await expect(plate).toHaveCount(0);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false, selection: null }));
+
+    v = await view(page);
+    const mine = v.standings.find((s) => s.team === v.team)!;
+    await stage(page, { moments: [blank(v, { title: 'Tribute', vp: { name: 'Tribute', how: 'You paid 300 Gold.', keep: 'Kept for good. Nobody can take it.', amount: 1, total: mine.vp + 1, target: mine.target,
+      teammate: null, track: [], ours: [v.me], next: { eyebrow: 'Faction goal', worth: '1 VP', title: 'The Reserve', rule: 'Hold 2000 Gold.', status: 'You have 900 of 2000 Gold', ready: false }, also: null, hold: null } })] });
+    plate = page.getByTestId('vp-plate');
+    await expect(plate).toHaveAttribute('data-ready', 'true');
+    await check(page, plate, size, 'vp');
+    // The whole screen: no global stylesheet's class (the old race panel's .vp) reshapes the plate.
+    expect(await plate.boundingBox()).toEqual({ x: 0, y: 0, width: size.width, height: size.height });
+    await expect(plate.getByTestId('vp-count')).toContainText(`${mine.vp + 1} of ${mine.target}`);
+    await tapClear(page, plate.getByTestId('vp-continue'));
+    await expect(plate).toHaveCount(0);
+
+    v = await view(page);
+    const city = v.cities.find((c) => c.owner === v.me)!;
+    await stage(page, { moments: [blank(v, { tier: 'notable', title: `${city.name} grows`, effect: 'Population 12', emblem: 'growth', at: city.pos })] });
+    const strip = page.getByTestId('moment-strip');
+    await check(page, strip, size, 'strip', { primary: false });
+    // Under the top row and clear of the supply rail; a tap takes it to the place.
+    const box = (await strip.boundingBox())!;
+    expect(box.y).toBeLessThan(size.height * 0.25);
+    expect(box.height).toBeLessThanOrEqual(56);
+    await tapClear(page, strip.locator('.m-ms-go'));
+    await expect(strip).toHaveCount(0);
+  });
+
+  test("a rival's point is one line that opens the race", async ({ page }) => {
+    test.setTimeout(120_000);
+    await boot(page);
+    const v = await view(page);
+    const rival = v.players.find((p) => p.team !== v.team && p.alive && (v.diplomacy.met ?? []).includes(p.team))!;
+    const events: Event[] = [{ type: 'GreatWorkCompleted', player: rival.id, of: rival.id, building: 'GreatLibrary', vp: 1, again: false }];
+    await stage(page, { events });
+    const line = page.getByTestId('rival-point');
+    await check(page, line, size, 'rival-point', { primary: false });
+    expect((await line.boundingBox())!.height).toBeLessThanOrEqual(40);
+    await tapClear(page, line.locator('.m-rival-go'));
+    await expect(line).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().vpExpanded)).toBe(true);
+  });
+});
+
+test.describe('a new game', () => {
+  test.use({ viewport: SIZES[0], hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  test('opens on the map with a two-second name plate, never the introduction wall', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.addInitScript(() => {
+      localStorage.setItem('legatum.intro.v1', 'on');
+      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    });
+    await page.goto('/?client=wasm&mobile=1');
+    await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
+    await setMapSeed(page, '424242');
+    await page.getByRole('button', { name: /^Start game/ }).tap();
+    await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
+    const plate = page.getByTestId('name-plate');
+    await expect(plate).toBeVisible();
+    await expect(page.locator('[data-testid="people-intro"]')).toHaveCount(0);
+    await mkdir(out, { recursive: true });
+    await page.screenshot({ path: path.join(out, 'name-plate-390x664.png') });
+    await expect(plate).toHaveCount(0, { timeout: 4000 });
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().introSeats.length)).toBe(0);
+  });
+});

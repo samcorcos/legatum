@@ -228,7 +228,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     const report = page.getByTestId('game-report');
     await expect(report).toBeVisible();
     // One number per empire: each podium VP is that empire's VP in the report.
-    const standings = Object.fromEntries(await report.getByTestId('report-standings').locator('li').evaluateAll((lis) => lis.map((li) => [li.querySelector('p b')!.textContent, li.querySelector('.m-rp-vp b')!.textContent])));
+    const standings = Object.fromEntries(await report.getByTestId('report-standings').locator('li').evaluateAll((lis) => lis.map((li) => [li.querySelector('p b')!.textContent, li.querySelector('.m-gr-vp b')!.textContent])));
     for (const [name, vp] of podium) expect(standings[name!], `${name} VP`).toBe(vp);
     for (const part of ['summary', 'time', 'battles']) {
       await report.locator(`[data-part="${part}"]`).tap();

@@ -55,9 +55,9 @@ function AlarmPlate({ view, alarms, pendingCount, primary }: { view: PlayerView;
   const war = top.kind === 'war' || top.kind === 'warByYou';
   const fighting = war || top.kind === 'cityLost';
   const diplomacy = alarmDiplomacyTeam(top);
-  // What it means now: the lead facts of each empire in the lead group, at most four rows on the plate.
+  // What it means now: the lead facts of each empire in the lead group, at most three rows, so the plate fits a 320 px phone whole.
   const facts: AlarmFact[] = (race ? top.kind === 'victoryHold' ? holdFacts(top) : nearFacts(top, view)
-    : lead.flatMap((a, i) => alarmFacts(view, a, i > 0 && !!top.coalition))).slice(0, 4);
+    : lead.flatMap((a, i) => alarmFacts(view, a, i > 0 && !!top.coalition))).slice(0, 3);
   const threat = fighting ? threatFrom(view, top.team) : null;
   const allies = top.coalition?.map((a) => a.team) ?? [];
   useEffect(() => {

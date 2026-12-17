@@ -72,6 +72,8 @@ Target tags and the forecast strip (pure forecast model moved out of `ForecastCa
 
 **Built (2026-12-16, issue 2084):** `app/src/mobile/moments/` (spec sections 12 and 15), with the shared logic moved to `celebrate/momentActions.ts` and `gameOutcome.ts`. The desktop takeovers stay for desktop and for the phone without `?mobile=1`; the timed moment cards, the tech unlock card, the VP takeover and the raid film are still the lane's own in the shell, and `Pay the price` still opens the older Pay plate (`ui/ageCard/payDialog.ts`, as the Race page's `Pay` does); the race increment did not rebuild it.
 
+**Finished (2026-12-17, issue 2139):** the Pay plate, the free-technology page, the alarm plate, a rival's one-line notice, the name plate, and the unlock, VP, raid and strip moments (spec sections 6, 10, 11, 12). The shell mounts none of the desktop dialogs they replace (`AgePayDialog`, `FreeTechsPrompt`, `FreeTechPicker`, `AlarmScreen`, `EraNotice`, `PeopleIntro`).
+
 **Shows:** `wonder`, `age`, `victory`, `defeat`.
 
 ### 8. Car: before the map, settings, rulebook
