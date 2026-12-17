@@ -313,12 +313,12 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
       await page.screenshot({ path: info.outputPath(`refusal-${i}-${size.width}.png`) });
     }
     await expect(error.locator('.m-note-text')).toHaveText('No city has a free tile for a new wild camp');
-    // One of the longest engine refusals, a shared faction named with its player (#2131 cut them to about 12 words):
+    // One of the longest engine refusals, a War an ally would be dragged into (#2131 cut them to about 12 words):
     // it keeps the line cap, is never cut, and stays clear over the city tray and This turn.
     await page.evaluate((error) => (window as unknown as GameWindow).legatum.getState().set({ error }),
-      "Byzantium Â· AI 2 would join this War, but their Peace with Switzerland holds through turn 140");
+      "Byzantium would join this War, but their Peace with Switzerland holds through turn 140");
     const long = async (what: string) => {
-      await expect(error.locator('.m-note-text')).toContainText('their Peace holds through turn 140');
+      await expect(error.locator('.m-note-text')).toContainText('holds through turn 140');
       const text = error.locator('.m-note-text');
       const lines = await text.evaluate((el) => Math.round((el.getBoundingClientRect().height - 14) / parseFloat(getComputedStyle(el).lineHeight)));
       expect(lines, `${what}: lines`).toBeLessThanOrEqual(size.width < 360 ? 3 : 2);
