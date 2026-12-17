@@ -415,6 +415,36 @@ describe('the Losses card (#2097)', () => {
     expect(host.querySelector('.losses-card')).not.toBeNull();
   });
 
+  it('the turn\'s story waits for your fights, then comes with the losses as one strip under it (UI review of #2119)', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    const plan = useGame.getState().anim!.plan!;
+    const q = plan.queue!;
+    render();
+    // No timed card covers the map while a fight plays, and the report stays held for the story to come.
+    for (const t of [10, q.end - 50]) {
+      act(() => vi.advanceTimersByTime(t - (t === 10 ? 0 : 10)));
+      expect(card()).toBeNull();
+    }
+    act(() => vi.advanceTimersByTime(plan.total - q.end + 100));
+    expect(card()?.textContent).toContain('The buried hoard');
+    expect(host.querySelector('.losses-strip')).not.toBeNull();
+    // A replay from the strip leaves the story where it is.
+    click('.losses-strip .btn');
+    expect(useGame.getState().anim!.plan!.queue!.replay).toBe(true);
+    expect(card()?.textContent).toContain('The buried hoard');
+  });
+
+  it('a skipped queue lets the story start at once', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    render();
+    act(() => vi.advanceTimersByTime(10));
+    expect(card()).toBeNull();
+    act(() => useGame.getState().skipFights());
+    expect(card()?.textContent).toContain('The buried hoard');
+  });
+
   it('is a one-line notice in the phone shell that opens the turn report on its losses', async () => {
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     await lossesCelebrationFixture();

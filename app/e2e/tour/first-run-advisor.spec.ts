@@ -216,8 +216,15 @@ test.describe('locked garrison lesson 1000x600', () => {
       const total = Math.max(anim.duration, anim.plan?.total ?? 0);
       return (anim.offset ?? 0) + (performance.now() - anim.start) * Math.max(0.25, anim.rate ?? 1) >= total;
     }), { timeout: 20000 }).toBe(true);
-    await page.waitForTimeout(100);
-    if (await page.getByTestId('losses-card').isVisible()) await page.getByRole('button', { name: 'Dismiss losses' }).click();
+    // Then either the Losses card or the advisor comes up (the turn's story waits for the fights too): close what stands
+    // in front of the advisor.
+    for (let i = 0; i < 4; i++) {
+      const losses = page.getByTestId('losses-card'), story = page.locator('.moment-card:not(.losses-card)');
+      await expect(losses.or(story).or(page.getByTestId('advisor')).first()).toBeVisible();
+      if (await losses.isVisible()) await page.getByRole('button', { name: 'Dismiss losses' }).click();
+      else if (await story.isVisible()) await page.keyboard.press('Escape');
+      else break;
+    }
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const card = page.locator('[data-testid="advisor"][data-advisor-id="garrisonLock"]');
     // Decisions waiting for an answer (the peace offer, the city under attack) come first; Not now sets each aside.

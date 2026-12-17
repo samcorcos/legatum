@@ -27,6 +27,18 @@ export function useFightsPlaying(): boolean {
 }
 
 /**
+ * Whether the turn's story waits for your fights: the queue is live, or held for its sprite sheets before it starts. A
+ * replay from the Losses card or the report never holds the story (it is asked for while the story may be up).
+ */
+export function useStoryWaits(): boolean {
+  const heldQueue = useGame((s) => !!s.anim?.hold && !!s.anim.plan?.queue && !s.anim.plan.queue.replay);
+  const replay = useGame((s) => !!s.anim?.plan?.queue?.replay);
+  const playing = useFightsPlaying();
+  const still = motionStill(useReducedMotion(), useCombatFx().enabled);
+  return !still && (heldQueue || (playing && !replay));
+}
+
+/**
  * The engagement queue's playback strip (#2097 Part 2): what is hitting you, "n of m" and Skip, one line while your
  * fights play one at a time. Skip, Esc or a click on the map ends the queue (what is left plays at once). Nothing
  * shows with map animations off or reduced motion, where the turn plays as one moment as before.

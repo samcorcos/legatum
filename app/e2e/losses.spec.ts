@@ -19,11 +19,20 @@ const test = base.extend<{}, { devURL: string }>({
   baseURL: async ({ devURL }, use) => { await use(devURL); },
 });
 
-async function inject(page: import('@playwright/test').Page) {
-  await page.evaluate(async () => {
+async function inject(page: import('@playwright/test').Page, story = false) {
+  await page.evaluate(async (story) => {
     const file = '/src/test/celebrationFixture.ts';
     const { lossesCelebrationFixture } = await import(/* @vite-ignore */ file);
-    await lossesCelebrationFixture();
+    await lossesCelebrationFixture({ story });
+  }, story);
+}
+
+/** Restarts the turn's playback at a quarter speed: the dev server takes seconds to load the fixture. */
+async function replaySlowly(page: import('@playwright/test').Page) {
+  await page.evaluate(() => {
+    const store = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum;
+    const anim = store.getState().anim!;
+    store.setState({ anim: { ...anim, start: performance.now(), rate: 0.25 } });
   });
 }
 
@@ -46,12 +55,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     // Your fights play one at a time first (#2097 Part 2): the playback strip is on screen and the card waits for it.
     // The dev server takes seconds to load the fixture, so the playback restarts once the page has it, at a quarter
     // speed so a slow runner still sees the strip.
-    await page.evaluate(() => {
-      const store = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum;
-      const anim = store.getState().anim!;
-      for (const b of anim.plan!.queue!.beats) b.label ??= 'Hit by Swiss air strikes';
-      store.setState({ anim: { ...anim, start: performance.now(), rate: 0.25 } });
-    });
+    await replaySlowly(page);
+    await expect(page.getByTestId('fight-strip')).toContainText('Hit by');
     const strip = page.getByTestId('fight-strip');
     await expect(strip).toBeVisible();
     await expect(card).toHaveCount(0);
@@ -84,6 +89,58 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await page.keyboard.press('l');
     await card.getByRole('button', { name: 'Dismiss losses' }).click();
     await expect(card).toHaveCount(0);
+  });
+}
+
+// A turn's story waits for your fights (UI review of #2119): while the queue plays, no story card covers the struck tile;
+// the ruin's hoard comes after, with the Losses card as one strip under it.
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+  test(`${width}: the story card waits for the fights`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => {
+      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
+    });
+    await page.goto('/?client=wasm');
+    await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
+    await mkdir(art, { recursive: true });
+    await inject(page, true);
+    await expect(page.locator('[data-game-map]')).toBeVisible({ timeout: 60_000 });
+    await page.keyboard.press('Escape');
+    await inject(page, true);
+    await replaySlowly(page);
+    const strip = page.getByTestId('fight-strip');
+    await expect(strip).toBeVisible();
+    const story = page.locator('.moment-card:not(.losses-card)');
+    // Read in one go while the strip is up: no card at all over the map's central frame, where the queue brings each
+    // fight (the camera glides to any fight outside it).
+    let looks = 0;
+    for (;;) {
+      const now = await page.evaluate(() => {
+        const r = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+        const x = r.left + r.width / 2, y = r.top + r.height / 2;
+        const cards = [...document.querySelectorAll('.moment-card')];
+        return {
+          playing: !!document.querySelector('[data-testid="fight-strip"]'),
+          stories: cards.filter((c) => !c.classList.contains('losses-card')).length,
+          covered: cards.some((c) => { const b = c.getBoundingClientRect(); return x >= b.left && x <= b.right && y >= b.top && y <= b.bottom; }),
+        };
+      });
+      if (!now.playing) break;
+      looks++;
+      expect(now.stories, 'no story card while your fights play').toBe(0);
+      expect(now.covered, 'nothing covers the struck tile').toBe(false);
+      if (looks === 1) await page.screenshot({ path: `${art}/${width}x${height}-10-story-waits.png` });
+      await page.waitForTimeout(250);
+    }
+    expect(looks).toBeGreaterThan(0);
+    // After the fights: the hoard's card, then the losses, as one strip under it while the story card is still up.
+    await expect(story).toContainText('The buried hoard', { timeout: 30_000 });
+    await expect(strip).toHaveCount(0);
+    await expect(page.getByTestId('losses-card')).toBeVisible({ timeout: 30_000 });
+    const after = await page.evaluate(() => ({ story: !!document.querySelector('.moment-card:not(.losses-card)'), strip: !!document.querySelector('.losses-strip') }));
+    if (after.story) expect(after.strip, 'under a story card the losses are one strip').toBe(true);
+    await page.screenshot({ path: `${art}/${width}x${height}-11-story-after.png` });
   });
 }
 
