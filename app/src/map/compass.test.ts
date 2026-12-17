@@ -104,4 +104,18 @@ describe('rendered label obstacles', () => {
     expect(compassCovered(64, 836 - rect.h / 2, [rect], 0)).toBe(true);
     expect(compassCovered(64, 836 - rect.h / 2, [drawn], 0)).toBe(false);
   });
+
+  it('climbs clear of the phone shell\'s Turn medallion and a notice in the corner, never past the middle (#2131)', () => {
+    const b = { minX: -5000, minY: -5000, maxX: 5000, maxY: 5000 };
+    const cam = { x: 0, y: 0, zoom: 1 };
+    const turn = { x: 8, y: 568 - 8 - 56, w: 56, h: 56 }, notice = { x: 8, y: 450, w: 250, h: 38 };
+    expect(placeCompass(b, cam, 320, 568, [turn, notice]).covered).toBe(true);
+    const p = placeCompass(b, cam, 320, 568, [turn, notice], undefined, true);
+    expect(p.covered).toBe(false);
+    expect(compassCovered(p.x, p.y, [turn, notice])).toBe(false);
+    expect(p.y).toBeLessThan(notice.y);
+    expect(p.y).toBeGreaterThanOrEqual(568 / 2);
+    // A tray over the lower half leaves no room: the rose fades.
+    expect(placeCompass(b, cam, 320, 568, [{ x: 0, y: 260, w: 320, h: 308 }], undefined, true).covered).toBe(true);
+  });
 });

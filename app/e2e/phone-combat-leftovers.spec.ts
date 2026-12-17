@@ -123,6 +123,13 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     expect(Math.abs(box.y + box.height - size.height)).toBeLessThanOrEqual(2);
     await page.waitForTimeout(300);
     await snap(page, size.width, '1-why');
+    // Two long notices over the tall sheet (#2131): when the stack does not fit above it, only the newest shows, and
+    // nothing overlaps the sheet's top.
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ autosaveNotice: true, error: "The Kingdom of the Zulus can't join the war on Switzerland · AI 2: their Peace holds through turn 140" }));
+    await expect(page.getByTestId('phone-error')).toBeVisible();
+    await expect.poll(() => page.evaluate((top) => [...document.querySelectorAll('.m-notes > *')].map((e) => e.getBoundingClientRect()).filter((r) => r.height).every((r) => r.bottom <= top + 1), box.y)).toBe(true);
+    await snap(page, size.width, '1-why-notices');
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ autosaveNotice: false, error: null }));
     await why.getByTestId('forecast-why-close').tap();
     await expect(why).toHaveCount(0);
     await expect(strip).toBeVisible();

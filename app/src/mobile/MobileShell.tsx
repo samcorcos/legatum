@@ -115,8 +115,20 @@ export default function MobileShell() {
       const under = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-sheet, .m-city-page, .m-vr-dock, .m-plate-acts, .m-rp-dock, .m-shell > .phone-sheet, .m-city-host > .phone-sheet, .map-touch-card:not(.at-top), .map-lenses[data-open="true"], .advisor-card:not(.welcome, .in-dialog, .in-placement)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
       const roof = Math.max(52, ...[...game.querySelectorAll<HTMLElement>('.m-top, .m-alarm')].map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.bottom));
-      const ceiling = roof + 6 + (game.querySelector('.m-notes')?.getBoundingClientRect().height ?? 0);
-      const note = Math.min(window.innerHeight - (under.length ? Math.min(...under) : window.innerHeight - foot) + 8, window.innerHeight - ceiling);
+      const surface = under.length ? Math.min(...under) : window.innerHeight - foot;
+      // When the stack is taller than the room between the top row and the surface (two long notices over a tall Why
+      // sheet at 320), only the newest notice shows (#2131). The attribute is outside the watched list, so setting it
+      // does not measure again.
+      const notes = game.querySelector<HTMLElement>('.m-notes');
+      notes?.removeAttribute('data-newest-only');
+      const shown = notes ? [...notes.children].filter((el) => el.getBoundingClientRect().height) : [];
+      for (const el of shown) el.removeAttribute('data-newest');
+      if (notes && shown.length > 1 && notes.getBoundingClientRect().height > surface - 8 - (roof + 6)) {
+        shown[shown.length - 1].setAttribute('data-newest', '');
+        notes.setAttribute('data-newest-only', '');
+      }
+      const ceiling = roof + 6 + (notes?.getBoundingClientRect().height ?? 0);
+      const note = Math.min(window.innerHeight - surface + 8, window.innerHeight - ceiling);
       game.style.setProperty('--m-note-bottom', `${Math.round(Math.max(foot, note))}px`);
     };
     publish();

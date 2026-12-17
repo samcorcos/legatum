@@ -1083,7 +1083,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const el = compassRef.current;
     const v = frame.current.view;
     if (!el || !v) return;
-    const { x, y, covered } = compassPlace(worldBounds(v), cam.current, size.current.w, size.current.h, [...panels.current, ...labels.current]);
+    const shell = !!el.closest('.game')?.querySelector('.m-shell');
+    const { x, y, covered } = compassPlace(worldBounds(v), cam.current, size.current.w, size.current.h, [...panels.current, ...labels.current], undefined, shell);
     const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     if (el.style.transform !== transform) el.style.transform = transform;
     if (el.classList.contains('covered') !== covered) el.classList.toggle('covered', covered);
@@ -1091,8 +1092,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    // The phone shell's top row (.m-top) too: a range ring's label or the compass never sits under it.
-    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top';
+    // The phone shell's top row (.m-top) too: a range ring's label or the compass never sits under it. Its floating
+    // chrome (.m-fl: the Turn medallion, the Next plaque, a notice, a tray) keeps the rose out from under it (#2131).
+    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
       panels.current = [...document.querySelectorAll(selector)].map((e) => {
