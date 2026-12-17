@@ -1315,6 +1315,14 @@ impl ScriptedBrain {
             &orders,
         );
         let before = trace.before(&orders);
+        crate::route_around_own_locked_cities(view, &mut orders);
+        trace.stage(
+            "locked-route",
+            "rerouted or skipped: route crosses our own occupation-locked city",
+            before,
+            &orders,
+        );
+        let before = trace.before(&orders);
         crate::drop_stays_in_allied_cities(view, &mut orders);
         trace.stage(
             "allied-stay",
