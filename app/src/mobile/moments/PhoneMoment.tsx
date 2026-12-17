@@ -89,18 +89,23 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
   const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : card.treaty?.gold?.text ?? card.effect;
   const go = () => { feel.select(); primary.act(); dismiss(); };
   const strip = <div className={`m-fl m-note plate m-moment-strip${card.loss ? ' loss' : ''}`} data-testid="moment-strip" data-tier={card.tier} data-moment-lane>
-    <button type="button" className="m-ms-go" onClick={go} aria-label={`${card.title}. ${line}${primary.label === 'Continue' ? '' : `. ${primary.label}`}`}>
+    {/* The whole strip is one tap (the go button lies under its words); the count of cards behind it is a quiet link on
+        the title row, so it never adds a row of its own to a one-line strip. */}
+    <button type="button" className="m-ms-go" onClick={go} aria-label={`${card.title}. ${line}${primary.label === 'Continue' ? '' : `. ${primary.label}`}`} />
+    <span className="m-ms-body">
       {vignette ? <img className="m-ms-art" src={vignette} alt="" width={40} height={40} draggable={false} />
         : picture ? <img className="m-ms-art" src={picture} alt="" width={40} height={40} draggable={false} />
         : portrait ? <img className="m-ms-art round" src={portrait} alt="" width={40} height={40} draggable={false} />
         : card.goalMark ? <span className="m-ms-art seal"><Icon name={card.goalMark} size={22} /></span>
         : <span className="m-ms-art seal"><CrestMedallion faction={card.faction} color={playerColor(card.owner)} size={32} /></span>}
       <span className="m-ms-text">
-        <b>{card.title}</b>
-        <small className={card.loss ? 'm-neg' : undefined}><Amounts text={line} /></small>
+        <span className="m-ms-head">
+          <b aria-hidden="true">{card.title}</b>
+          {more && more.count > 0 && <button type="button" className="m-ms-more" data-testid="moment-more" onClick={() => { feel.select(); more.open(); }} aria-label={`See ${more.count} more in the turn report`}>{more.count} more</button>}
+        </span>
+        <small className={card.loss ? 'm-neg' : undefined} aria-hidden="true"><Amounts text={line} /></small>
       </span>
-    </button>
-    {more && more.count > 0 && <button type="button" className="m-btn m-note-act m-ms-more" data-testid="moment-more" onClick={() => { feel.select(); more.open(); }} aria-label={`${more.count} more in the turn report`}>{more.count} more</button>}
+    </span>
     <button type="button" className="m-x m-note-x" aria-label="Dismiss" onClick={() => { feel.select(); dismiss(); }}><Icon name="ui-cross" size={14} /></button>
     {view && card.partner && <span className="sr-only">From your ally</span>}
   </div>;

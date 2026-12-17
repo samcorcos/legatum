@@ -144,6 +144,42 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await expect.poll(async () => (await orders(page)).some((o) => o.type === 'Action' && o.action.action === 'PayAgeCard')).toBe(true);
   });
 
+  test("a Triumph's veterans are the kit's switch rows, never a native box", async ({ page }) => {
+    test.setTimeout(150_000);
+    await boot(page);
+    // A Triumph ready now: retire two of three veterans with 2 promotions (ageCards.ts reads them from the progress).
+    await editView(page, `
+      const era = [...v.eras].sort((a, b) => b.era - a.era).find((e) => e.objectives[0] && !e.scored_by.some((x) => x.player === v.me)) ?? v.eras.at(-1);
+      era.scored_by = era.scored_by.filter((x) => x.player !== v.me);
+      const o = era.objectives[0];
+      o.family = 'Pay'; o.price = { price: 'Veterans', units: 2, level: 2 }; o.text = 'Triumph: Retire 2 units with 2 promotions.'; o.name = 'Triumph';
+      const mine = v.units.filter((u) => u.owner === v.me).slice(0, 3);
+      // The save has fewer veterans of yours: copies of one stand in (their own ids), enough to choose two of three.
+      for (let i = 0; mine.length < 3; i++) { const c = { ...structuredClone(mine[0]), id: 90000 + i }; v.units.push(c); mine.push(c); }
+      v.objective_progress = (v.objective_progress ?? []).filter((p) => !(p.era === era.era && p.slot === o.slot));
+      v.objective_progress.push({ era: era.era, slot: o.slot, ready: true, current: 3, target: 2, veterans: mine.map((u) => u.id) });
+      for (const p of v.players) if (p.id === v.me) { p.age_payment = null; p.levy = null; p.treatise = null; p.food_tribute = null; }
+    `);
+    await tapClear(page, page.locator('.m-race'));
+    await tapClear(page, page.getByTestId('race-age-pay'));
+    const plate = page.getByTestId('pay-plate');
+    const pick = plate.getByTestId('pay-veterans');
+    await expect(pick).toBeVisible();
+    await check(page, plate, size, 'pay-triumph', { primary: false });
+    await expect(pick.locator('input')).toHaveCount(0);
+    const rows = pick.getByRole('switch');
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'true');
+    await expect(rows.nth(1)).toHaveAttribute('aria-checked', 'true');
+    // Two chosen of two: the third waits until one is put back.
+    await expect(rows.nth(2)).toBeDisabled();
+    await tapClear(page, rows.nth(0));
+    await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'false');
+    await tapClear(page, rows.nth(2));
+    await expect(rows.nth(2)).toHaveAttribute('aria-checked', 'true');
+    await expect(pick).toContainText('2 of 2 chosen');
+  });
+
   test('free technologies are chosen on the phone page, announced by the medallion', async ({ page }) => {
     test.setTimeout(150_000);
     await boot(page);
@@ -277,11 +313,12 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     v = await view(page);
     const city = v.cities.find((c) => c.owner === v.me)!;
     // A treaty's real words first (moments.ts treatyCard: the race's label, the Alliance's effect), and four more cards:
-    // two play after it and two wait behind its "N more".
+    // two play after it (the first a one-line camp cleared) and two wait behind its "2 more".
     const rival = v.players.find((p) => p.team !== v.team && p.alive)!;
     await stage(page, { moments: [
       blank(v, { tier: 'notable', title: `Alliance with ${rival.faction} · ${rival.name}`, effect: 'You defend each other, share sight and cross each other’s borders.', at: city.pos }),
-      ...[1, 2, 3, 4].map((n) => blank(v, { tier: 'notable', title: `${city.name} grows`, effect: `Population ${11 + n}`, emblem: 'growth', at: city.pos, eventIndex: n })),
+      blank(v, { tier: 'notable', title: 'A camp cleared', effect: '+25 Gold', at: city.pos, eventIndex: 1 }),
+      ...[2, 3, 4].map((n) => blank(v, { tier: 'notable', title: `${city.name} grows`, effect: `Population ${11 + n}`, emblem: 'growth', at: city.pos, eventIndex: n })),
     ] });
     const strip = page.getByTestId('moment-strip');
     await check(page, strip, size, 'strip', { primary: false });
@@ -293,21 +330,35 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     expect(box.y + box.height, 'above the command cluster').toBeLessThanOrEqual(foot.y);
     expect(box.y, 'in the lower part of the map, by the thumb').toBeGreaterThan(size.height * 0.4);
     // The strip grows rather than cut a name or a number: two lines of title, up to three of words at 320.
-    expect(box.height, 'three lines of words, two of title, and its action row at most').toBeLessThanOrEqual(130);
+    expect(box.height, 'three lines of words and two of title at most').toBeLessThanOrEqual(size.width >= 390 ? 104 : 120);
     const cut = () => strip.evaluate((root) => [...root.querySelectorAll<HTMLElement>('.m-ms-text b, .m-ms-text small')]
       .filter((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent));
     expect(await cut(), 'no word of the strip is cut').toEqual([]);
     // It grows to three lines of words at most (two of title): a longer line is a rule for the report, not the strip.
     expect(await strip.evaluate((root) => ['b', 'small'].map((t) => getComputedStyle(root.querySelector(`.m-ms-text ${t}`)!).webkitLineClamp))).toEqual(['2', '3']);
-    await expect(strip.getByTestId('moment-more')).toHaveText('2 more');
-    // × puts it away; the next card, a one-line title, is a 56 px strip with its count beside it at 390. At 320 the
-    // count wraps under its line, as any notice's action does (shell/Notices.tsx), within a transient strip's 88 px.
+    // The cards behind it are a quiet link on its title row (never a row of its own), 12 px with a 44 px target.
+    const link = strip.getByTestId('moment-more');
+    await expect(link).toHaveText('2 more');
+    const onTitleRow = () => strip.evaluate((root) => {
+      const a = root.querySelector('[data-testid="moment-more"]')!.getBoundingClientRect();
+      const t = root.querySelector('.m-ms-text b')!.getBoundingClientRect();
+      return a.top >= t.top - 4 && a.top < t.top + 22;
+    });
+    const target = () => link.evaluate((el) => el.getBoundingClientRect().height - 2 * parseFloat(getComputedStyle(el, '::after').top));
+    expect(await target(), 'a 44 px target').toBeGreaterThanOrEqual(44);
+    // × puts it away; the next card, one line of words, stays a 56 px strip with its count, even at 320.
     await tapClear(page, strip.locator('.m-note-x'));
-    await expect(strip).toContainText(`${city.name} grows`);
-    expect((await strip.boundingBox())!.height, 'a one-line card and its count').toBeLessThanOrEqual(size.width >= 390 ? 56 : 88);
+    await expect(strip).toContainText('A camp cleared');
+    await expect(link).toHaveText('2 more');
+    expect(await onTitleRow(), 'the count on the title row').toBe(true);
+    expect((await strip.boundingBox())!.height, 'a one-line card and its count').toBeLessThanOrEqual(56);
     expect(await cut()).toEqual([]);
-    await tapClear(page, strip.locator('.m-ms-go'));
-    await expect(strip).not.toContainText('Population 12');
+    // The strip is one tap (its go button lies under the words); tap it on its picture, clear of the count's link.
+    const art = (await strip.locator('.m-ms-art').boundingBox())!;
+    const point = { x: art.x + art.width / 2, y: art.y + art.height / 2 };
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.classList.contains('m-ms-go'), point), 'the picture is the strip\'s tap').toBe(true);
+    await page.touchscreen.tap(point.x, point.y);
+    await expect(strip).not.toContainText('A camp cleared');
   });
 
   test("a rival's point is one line that opens the race", async ({ page }) => {

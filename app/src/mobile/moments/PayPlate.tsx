@@ -12,6 +12,7 @@ import type { PlayerView, UnitId } from '../../types';
 import { confirmAgePay, firstVeterans, payBlocker, payRows, payWhen, toggleVeteran, useAgePay, vpAfter } from '../../ui/ageCard/payDialog';
 import { Icon } from '../../ui/index';
 import { eraPic, Plate, PlateButton, PlateLink } from './Plate';
+import { SwitchRow } from '../kit/Page';
 import './moments.css';
 
 /** The plate for the seat in play, while the card it names can be paid now. */
@@ -68,11 +69,10 @@ function PayPlate({ view, card, reduced, onClose }: { view: PlayerView; card: Ag
     </div>
     {triumph && <fieldset className="m-pay-pick" data-testid="pay-veterans">
       <legend>Retire {counted(card.need, 'unit')} · {picked.length} of {card.need} chosen</legend>
-      {card.veterans.map((v) => <label key={v.id} className={picked.includes(v.id) ? 'on' : undefined}>
-        <input type={card.need === 1 ? 'radio' : 'checkbox'} name="pay-veteran" checked={picked.includes(v.id)}
-          disabled={card.need > 1 && !picked.includes(v.id) && picked.length >= card.need} onChange={() => { feel.select(); setPicked((p) => toggleVeteran(card, p, v.id)); }} />
-        <span>{v.name}{v.place ? ` in ${v.place}` : ''}</span><small>{counted(v.level, 'promotion')}</small>
-      </label>)}
+      {/* The kit's switch rows (Settings' own), never a native box. */}
+      {card.veterans.map((v) => <SwitchRow key={v.id} label={`${v.name}${v.place ? ` in ${v.place}` : ''}`} sub={counted(v.level, 'promotion')}
+        on={picked.includes(v.id)} disabled={card.need > 1 && !picked.includes(v.id) && picked.length >= card.need}
+        testid={`pay-veteran-${v.id}`} onChange={() => setPicked((p) => toggleVeteran(card, p, v.id))} />)}
     </fieldset>}
     <p className="m-plate-lines one" data-testid="pay-risk">{card.price?.price === 'Gold' ? 'Rivals will see this.' : riskLine(card)}{card.nextPrice && <> Next Age it costs {priceWords(card.nextPrice)}.</>}</p>
     {why && <p className="m-plate-lines one warn" role="alert" data-testid="pay-why">{why}.</p>}

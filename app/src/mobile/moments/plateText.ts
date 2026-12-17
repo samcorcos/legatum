@@ -7,7 +7,7 @@ import type { Box, ScoreCheckCard } from '../../celebrate/scoreCheckCards';
 import { ERA_NAMES, eraWords } from '../../data';
 
 /** The phone draws every card the moment lane shows (`PhoneMoment.tsx`): the held ones as plates, a technology's unlocks,
- *  a VP scored and the raid film full screen, and a timed card as a strip under the top row. A minor card only counts. */
+ *  a VP scored and the raid film full screen, and a timed card as a strip in the notices column (`shell/Notices.tsx`). A minor card only counts. */
 export function phoneDraws(card: Moment): boolean {
   return card.tier !== 'minor';
 }

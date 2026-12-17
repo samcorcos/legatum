@@ -61,8 +61,8 @@ export function RivalNotice({ view }: { view: PlayerView }) {
     <button type="button" className="m-rival-go" onClick={open} aria-label={head.era === null ? `${head.text}. Open the Victory race` : head.text}>
       {head.era !== null ? <span className="m-rival-era" aria-hidden="true">{eraNumeral(head.era - 1)}</span>
         : portrait ? <img src={portrait} alt="" width={26} height={26} draggable={false} /> : <span className="m-rival-era" aria-hidden="true">?</span>}
-      <span className="m-rival-text">{head.text}</span>
-      {more > 0 && <span className="m-rival-more">{more} more</span>}
+      {/* The lines waiting behind it are a quiet count after its words, never a column of their own (× shows the next). */}
+      <span className="m-rival-text">{head.text}{more > 0 && <span className="m-rival-more"> · {more} more</span>}</span>
     </button>
     <button type="button" className="m-x m-note-x" aria-label="Dismiss" onClick={() => { feel.select(); next(); }}><Icon name="ui-cross" size={14} /></button>
   </div>;

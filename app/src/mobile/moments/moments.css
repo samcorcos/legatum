@@ -119,10 +119,8 @@
 .m-pay-rows dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
 .m-pay-pick { margin: 0 0 6px; padding: 0; border: 0; display: grid; }
 .m-pay-pick legend { padding: 0; margin-bottom: 2px; font-size: 13px; font-weight: 600; }
-.m-pay-pick label { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--rule); font-size: 14px; cursor: pointer; }
-.m-pay-pick label span { flex: 1; min-width: 0; }
-.m-pay-pick label small { font-size: 12px; color: var(--ink-2); }
-:root:root .m-plate .m-pay-pick input { width: 20px; height: 20px; min-height: 20px; margin: 0; accent-color: var(--ink); }
+/* Each veteran is the kit's switch row, a little tighter in the plate. */
+:root:root .m-pay-pick .m-row { min-height: 44px; padding: 4px 0; border-top: 1px solid var(--rule); }
 
 /* The end plate: the podium and a wide button over the quiet ways out. */
 .m-plate.end .m-plate-body { text-align: center; }
@@ -214,7 +212,7 @@
 .m-rival-go img, .m-rival-era { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--rule-2); }
 .m-rival-era { display: grid; place-items: center; border-color: var(--accent); color: var(--accent); font: 700 12px/1 var(--display); }
 .m-rival-text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; padding: 3px 0; font-size: 13px; line-height: 1.25; font-weight: 600; }
-.m-rival-more { flex: none; font-size: 12px; color: var(--ink-2); }
+.m-rival-more { font-size: 12px; font-weight: 500; color: var(--ink-2); }
 
 /* A new game's name plate (NamePlate.tsx): who you lead, for two seconds, a plaque in the map's upper third. */
 :root:root .m-name-plate { left: 50%; top: 24%; transform: translateX(-50%); max-width: calc(100% - 32px); min-height: 64px; display: flex; align-items: center; gap: 12px;
@@ -233,10 +231,15 @@
    MobileShell's --m-note-bottom) for the lane's few seconds. The whole strip is the tap target (no arrow); its title
    wraps to two lines and its line to three rather than cut a word; the count of cards behind it is the notice's action,
    beside the words when both fit, else under them, with × at the top right. */
-.m-note.m-moment-strip { padding-left: 4px; text-align: left; }
+.m-note.m-moment-strip { padding-left: 4px; gap: 2px 4px; text-align: left; }
 .m-moment-strip.loss { border-color: var(--bad); }
-:root:root .m-moment-strip .m-ms-go { flex: 1 1 auto; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 2px; border: 0;
-  background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+/* The go button lies under the words (painted first, no z-index: DOM order stacks them); the words let taps through to
+   it, except the count's link and ×. */
+:root:root .m-moment-strip .m-ms-go { position: absolute; inset: 0; width: auto; height: auto; min-width: 0; min-height: 0; padding: 0; border: 0;
+  border-radius: inherit; background: none; cursor: pointer; touch-action: manipulation; }
+.m-ms-body { position: relative; flex: 1 1 0; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 3px 2px;
+  color: var(--ink); pointer-events: none; }
+.m-moment-strip > .m-note-x { position: relative; }
 .m-ms-art { flex: none; width: 36px; height: 36px; object-fit: contain; display: grid; place-items: center; }
 .m-ms-art.round { border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--rule-2); }
 .m-ms-art.seal { border-radius: 50%; background: var(--panel-3); color: var(--ink); }
@@ -244,7 +247,13 @@
 .m-ms-text b, .m-ms-text small { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .m-ms-text b { font: 600 16px/1.12 var(--display); }
 .m-ms-text small { font-size: 12px; font-weight: 500; line-height: 1.25; color: var(--ink-2); -webkit-line-clamp: 3; }
-:root:root .m-note.m-moment-strip .m-ms-more { color: var(--ink-2); white-space: nowrap; }
+.m-ms-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.m-ms-head b { flex: 0 1 auto; min-width: 0; }
+/* The count of cards behind: a quiet 12 px link on the title row, its 44 px target drawn by ::after. */
+:root:root .m-moment-strip .m-ms-more { position: relative; flex: none; width: auto; height: auto; min-width: 0; min-height: 0; padding: 0; border: 0;
+  background: none; color: var(--ink-2); font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1.3; text-decoration: underline; text-underline-offset: 2px;
+  white-space: nowrap; cursor: pointer; pointer-events: auto; touch-action: manipulation; }
+.m-moment-strip .m-ms-more::after { content: ''; position: absolute; inset: -15px -6px; }
 @media (prefers-reduced-motion: no-preference) {
   .m-moment-strip { animation: m-ms-in 160ms ease-out; }
   @keyframes m-ms-in { from { opacity: 0; transform: translateY(6px); } }

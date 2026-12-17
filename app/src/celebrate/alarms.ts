@@ -51,6 +51,8 @@ export interface Alarm {
   city?: { name: string; pos: Hex; owner: PlayerId };
   /** cityLost: the VP that went with the city (a held rival capital, a world wonder, a held goal), in one plain line. */
   vpLost?: string;
+  /** cityLost: `vpLost` already says to retake the city (its points come back), so no second "Retake" line is needed. */
+  vpRetake?: boolean;
   /** victoryHold: the team that reached its VP target and how its countdown stands. */
   hold?: HoldInfo;
   /** victoryNear: a team two VP short of its target (`vp` now, `target` to reach), from the viewer's side. */
@@ -105,6 +107,11 @@ export function nearAlarm(view: PlayerView, card: HoldCard, line: ReportLine, sc
  * or held faction goal its holder lost in the same turn. A lost point is told as plainly as a gained one.
  */
 export function vpLostWith(events: readonly Event[], city: number, from: PlayerId): string | null {
+  return vpLoss(events, city, from)?.text ?? null;
+}
+
+/** `vpLostWith`, and whether its line says to retake the city (not when a goal there may be gone with it). */
+function vpLoss(events: readonly Event[], city: number, from: PlayerId): { text: string; retake: boolean } | null {
   const capital = events.some((x) => x.type === 'CapitalLost' && x.capital === city && x.player === from) ? 1 : 0;
   const captures = events.filter((x) => x.type === 'CityCaptured' && x.from === from).length;
   // A wonder or goal lost in a turn with several captures cannot be placed in one city from the events alone.
@@ -114,7 +121,8 @@ export function vpLostWith(events: readonly Event[], city: number, from: PlayerI
   if (!total) return null;
   const why = [capital ? 'it was a rival capital you held' : '', works ? 'its world wonder went with it' : '', goal ? 'your faction goal stood there' : ''].filter(Boolean).join(', and ');
   // A goal that stood there may be destroyed with the capture (the Walls of Constantinople), so only promise the rest back.
-  return `You lose ${total} VP: ${why}.${goal ? '' : ` Retake the city and the ${total === 1 ? 'point returns' : 'points return'}.`}`;
+  const retake = !goal;
+  return { text: `You lose ${total} VP: ${why}.${retake ? ` Retake the city and the ${total === 1 ? 'point returns' : 'points return'}.` : ''}`, retake };
 }
 
 export function alarmsForTurn(events: readonly Event[], before: PlayerView | null, after: PlayerView): Alarm[] {
@@ -192,8 +200,8 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
       const city = [...after.cities, ...(before?.cities ?? [])].find((c) => c.id === e.city);
       const team = teamOf(e.to);
       if (lost && city && team !== undefined) {
-        const vpLost = vpLostWith(events, e.city, e.from);
-        out.push({ kind: 'cityLost', team, events: [i], line: line(e), city: { name: city.name, pos: city.pos, owner: e.from }, ...(vpLost ? { vpLost } : {}) });
+        const vpLost = vpLoss(events, e.city, e.from);
+        out.push({ kind: 'cityLost', team, events: [i], line: line(e), city: { name: city.name, pos: city.pos, owner: e.from }, ...(vpLost ? { vpLost: vpLost.text, vpRetake: vpLost.retake } : {}) });
       }
     }
   });
@@ -471,7 +479,7 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
     }
     if (a.kind === 'cityLost' && a.vpLost) facts.push({ tone: 'bad', strong: true, text: a.vpLost });
     // "Retake" is said once: the VP line already says to retake the city when the points would come back.
-    if (a.kind === 'cityLost' && !a.vpLost?.includes('Retake')) facts.push({ tone: 'neutral', act: true, text: 'Retake it to restore its yields and territory.' });
+    if (a.kind === 'cityLost' && !a.vpRetake) facts.push({ tone: 'neutral', act: true, text: 'Retake it to restore its yields and territory.' });
     if (a.kind === 'allianceEnded' && !a.line.details.length) facts.push({ tone: 'neutral', text: 'Shared sight and border passage stop unless a separate treaty grants them.' });
     if (a.kind === 'callJoined') facts.push({ tone: 'neutral', text: `The answering team is now at War with ${name(a.enemy!)}.` });
   }
