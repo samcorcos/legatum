@@ -453,7 +453,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       nextTech &&
       ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && queue.length === 0))) {
     return { id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: ctx.techOpen ? 1 : 0,
-      why: queue.length ? (ctx.touch ? 'Queued technologies keep research moving. Tapping a later technology sets your path there; + adds it to your queue.' : 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.') : 'Choose a technology to resume research.',
+      why: queue.length ? (ctx.shell ? 'Queued technologies keep research moving. Research sets your path; + Queue adds a technology after it.' : ctx.touch ? 'Queued technologies keep research moving. Tapping a later technology sets your path there; + adds it to your queue.' : 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.') : 'Choose a technology to resume research.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, target: control('research') },
         { instruction: queue.length
           ? `${ctx.touch ? 'Tap' : 'Click'} + on ${TECH_NAME[nextTech]} to queue it next.`
@@ -492,12 +492,14 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (d.kind === 'treasury' && !ctx.techOpen && d.target && ctx.selection?.kind === d.target.kind && ctx.selection.id === d.target.id) {
       return null;
     }
+    // A one-time faction act opens its dialog first, as the advisor's goal tip says ("Click Enact Scorched Earth, then confirm.").
+    const confirmAct = d.kind === 'goal' && (d.action === 'ScorchedEarth' || d.action === 'Swarm' || d.action === 'Broadcast');
     const peace = d.kind === 'diplomacy' && v.diplomacy.proposals.some((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace');
     // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.
     return { id, title: peace ? 'Answer the peace talks' : 'Answer this first', why: d.label, current: 0,
       steps: [ctx.techOpen
         ? { instruction: ctx.phone ? 'Tap Done to leave Research.' : `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
-        : { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}.`, target: control('turn') }] };
+        : { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}${confirmAct ? ', then confirm' : ''}.`, target: control('turn') }] };
   }
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {

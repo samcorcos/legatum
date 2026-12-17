@@ -177,6 +177,12 @@ fn check_order(
                 if c.founder == player {
                     return Err(format!("{} was founded by you", c.name));
                 }
+                if c.original_capital {
+                    return Err(format!(
+                        "{} is an original capital and cannot be razed",
+                        c.name
+                    ));
+                }
                 if c.resistance >= data::CAPTURE_RESISTANCE_TURNS {
                     return Err(format!(
                         "{} can be razed from the turn after its capture",
@@ -1384,7 +1390,10 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
             continue;
         };
         let owner = c.owner;
-        if c.founder == owner || c.resistance >= data::CAPTURE_RESISTANCE_TURNS {
+        if c.founder == owner
+            || c.original_capital
+            || c.resistance >= data::CAPTURE_RESISTANCE_TURNS
+        {
             if let Some(c) = state.cities.get_mut(&city) {
                 c.razing = false;
             }

@@ -11,3 +11,7 @@ Why: in a Russia playtest the player missed Scorched Earth's 2 VP because nothin
 somehow didn't even realize that you have points available"). A count of cards ready hid the faction act and promised
 points a slow Treatise would take about 19 turns to deliver; surfaces that each picked their own card contradicted each
 other.
+
+The chip names Scorched Earth only inside the win window (its 2 VP would reach the target), as the Hard AI uses it. A
+Russia player further from victory still finds the act through its sidebar button and the one-time turn offer, by
+design: nudging it earlier would push Russia to trade its whole economy (every tile improvement) for 2 VP.

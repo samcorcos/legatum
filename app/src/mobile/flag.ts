@@ -13,7 +13,12 @@ function read(): boolean {
   } catch { /* Storage is blocked: the default below applies. */ }
   if (stored === '1') return true;
   if (stored === '0') return false;
-  try { return !!window.Capacitor?.isNativePlatform?.(); } catch { return false; }
+  return inNativeApp();
+}
+
+/** Running inside the iPhone app (Capacitor), not a browser tab. */
+export function inNativeApp(): boolean {
+  try { return typeof window !== 'undefined' && !!window.Capacitor?.isNativePlatform?.(); } catch { return false; }
 }
 
 let on: boolean | null = null;

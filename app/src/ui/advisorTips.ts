@@ -615,7 +615,7 @@ function cardTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: 
   const title = turns === 1 ? availableWords(card.vp) : turns === null ? `Start paying ${theCard(card.name)}` : `+${card.vp} VP in about ${turnsOf(turns)}`;
   return { key: `card:${card.era}`, kind: 'card', title,
     // Emigration's price already says what it costs: no second sentence repeating it.
-    why: `You can pay the ${card.name} now: ${lowerFirst(priceLabel(card.price))}, for ${points(card.vp)} kept for good. ${card.price.price === 'People' ? '' : payRisk(v, card)}`.trim(),
+    why: `You can pay ${theCard(card.name)} now: ${lowerFirst(priceLabel(card.price))}, for ${points(card.vp)} kept for good. ${card.price.price === 'People' ? '' : payRisk(v, card)}`.trim(),
     detail: `Every rival sees what you paid.${later}`,
     steps: [{ instruction: `${click(touch)} Pay on the ${card.age} card in the Victory race.`, target: { kind: 'control', name: 'ageCardPay', value: String(card.era) } }] };
 }

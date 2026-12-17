@@ -38,11 +38,13 @@ const MOTES = Array.from({ length: 16 }, (_, i) => ({
 const easeOut = (p: number) => 1 - (1 - p) ** 3;
 
 export function GameReveal({
-  tracks, winner, hero, titleId, title, ribbon, reason, finish = null, kicker, tone, settled, onSettle, actions,
+  tracks, winner, hero, era, titleId, title, ribbon, reason, finish = null, kicker, tone, settled, onSettle, actions,
 }: {
   tracks: TeamTrack[];
   winner: TeamTrack | null;
   hero: PlayerPublic[];
+  /** The painting's era, 0-based: the hero's own era, or the latest Age when the world is further on (`worldEra`). */
+  era: number;
   titleId: string;
   title: string;
   ribbon: string;
@@ -86,8 +88,7 @@ export function GameReveal({
     return () => clearTimeout(t);
   }, [tone, still]);
   const size = hero.length > 2 ? 'trio' : hero.length > 1 ? 'pair' : 'solo';
-  const heroEra = Math.max(1, ...hero.map((m) => m.era ?? 1));
-  const art = eraArt(heroEra - 1);
+  const art = eraArt(era);
   const fallen = tone === 'fallen';
   const primary = actions.find((a) => a.primary);
   const button = (a: (typeof actions)[number]) => <button key={a.label} className={`btn${a.primary ? ' primary' : ''}`} data-go-primary={a === primary ? '' : undefined}
