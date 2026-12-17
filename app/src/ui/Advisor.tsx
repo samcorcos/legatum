@@ -73,8 +73,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'ageCardPay':
     case 'ageCard': {
       const card = target.value ? `[data-advisor="age-card"][data-era="${target.value}"]` : null;
-      const pay = target.name === 'ageCardPay' ? [...(card ? [`${card} [data-advisor="age-card-pay"]`] : []), '[data-advisor="age-card-pay"]'] : [];
-      return first(...pay, ...(card ? [card] : []), '[data-advisor="age-card"]', '.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip', '[data-advisor-target="race"]');
+      // A named card never falls back to another card's Pay button: only to that card, then the race.
+      const pay = target.name === 'ageCardPay' ? (card ? [`${card} [data-advisor="age-card-pay"]`] : ['[data-advisor="age-card-pay"]']) : [];
+      return first(...pay, ...(card ? [card] : ['[data-advisor="age-card"]']), '.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '.phone-vp-strip', '[data-advisor-target="race"]');
     }
     case 'turn': return target.value === 'end'
       ? first('.seatbar .cta', '.phone-turn-dock .phone-turn-main:not([aria-label^="Next decision"])', '[data-advisor-target="turn-end"]')
@@ -138,6 +139,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'autoFire': return unitAction(/^Auto-fire from city/i, 'autoFire');
     case 'automate': return first('.city-panel [data-advisor="automate"]', '[data-advisor-target="automate"]');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
+    // A one-time faction act: its button in the faction goal, else the top bar's VP chip that opens it.
+    case 'goalAction': return first('[data-goal-action] .goal-action-btn', '[data-testid="point-ready"]');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod', '[data-advisor-target="egyptGrow"]');
     case 'ranged': return unitAction(/^Ranged attack/i, 'ranged');
     // The phone shell's forecast strip: its one button gives the attack it shows.

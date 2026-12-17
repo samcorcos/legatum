@@ -15,8 +15,8 @@ import type { Breakdown, CityView, Event, Faction, Hex, PlayerId, PlayerView, Pr
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { cardName, nextPriceLine } from './ageCards';
-import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_QUIET_TURNS, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_QUIET_TURNS, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalRule, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, theName, isNoGoldPlayer } from './data';
+import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
+import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalRule, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { bearing, empireNameOf, empireOfPlayer, empireTitle, PEOPLE_NAME, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
@@ -474,31 +474,47 @@ export function cityStrengthRule(city: Pick<CityView, 'walls'>, faction?: Factio
 }
 
 export const CITY_HEAL_RULE = `A city regains ${CITY_HEAL} health at the end of each turn, unless it took damage that turn or an enemy military unit is next to it. Empty to full takes ${CITY_HP / CITY_HEAL} turns.`;
-/** The Walls bar's rule and live repair status, naming the build item the player actually sees (Rome's "Repair Castrum", UI review PR 212). */
-export function wallsBarRule(repairItem = 'Upgrade Walls', city?: CityView): string {
+/**
+ * The Walls tip's rule and live repair status: at most two short sentences, so the tip with its level line stays
+ * within three (plain-language review of #2103). How repair works lives in the Guide.
+ */
+export function wallsBarRule(city?: CityView): string {
+  // A damaged city's live repair status replaces the rule, so the tip stays at two sentences
+  // with the level line in front (#2103); the Guide and the Walls build card keep the rule.
+  return wallsRepairStatus(city) ?? 'Hits land on the Walls first.';
+}
+function wallsRepairStatus(city?: CityView): string | null {
   const constantinople = Boolean(city?.constantinople_walls);
-  const base = constantinople
-    ? `Hits land on the Walls first. The Walls of Constantinople mend ${CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}% of the full bar a turn after ${CONSTANTINOPLE_WALLS_QUIET_TURNS} quiet turns, even from a breach.`
-    : `Hits land on the Walls first. Standing Walls repair +${WALLS_REPAIR_PER_TURN} a turn after ${WALLS_QUIET_TURNS} quiet turns with no enemy military unit next to the city; ${repairItem} repairs them right away. Broken Walls never regrow.`;
   const d = city?.detail;
   const breachedConstantinople = constantinople && (city?.walls_max_hp ?? 0) === 0;
   const damaged = city && (city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0);
-  if (!d || (!damaged && !breachedConstantinople)) return base;
-  if (d.walls_repair_blocked) return `${base} Repair paused: an enemy military unit is next to the city.`;
+  if (!city || !d || (!damaged && !breachedConstantinople)) return null;
+  if (d.walls_repair_blocked) return 'Repair paused: an enemy military unit is next to the city.';
   if (d.walls_repair_in === 0) {
-    if (breachedConstantinople) {
-      return `${base} Rebuilding at ${CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}% this turn.`;
-    }
+    if (breachedConstantinople) return `Rebuilding at ${CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}% this turn.`;
     const rate = constantinople
       ? Math.floor(((city.walls_max_hp ?? 0) * CONSTANTINOPLE_WALLS_RECOVERY_PERCENT) / 100)
       : WALLS_REPAIR_PER_TURN;
-    return `${base} ${constantinople ? 'Mending' : 'Repairing'} +${rate} a turn.`;
+    return `${constantinople ? 'Mending' : 'Repairing'} +${rate} a turn.`;
   }
   if (typeof d.walls_repair_in === 'number' && d.walls_repair_in > 0) {
     const verb = breachedConstantinople ? 'Rebuild' : 'Repair';
-    return `${base} ${verb} starts ${d.walls_repair_in === 1 ? 'next turn' : `in ${d.walls_repair_in} turns`}.`;
+    return `${verb} starts ${d.walls_repair_in === 1 ? 'next turn' : `in ${d.walls_repair_in} turns`}.`;
   }
-  return base;
+  return null;
+}
+/**
+ * The Walls tip's first sentence, bar first: "Walls 130 of 180 (level II, 2 of 5 upgrades)." The level and upgrades
+ * qualify the number in brackets, never "qualifier: number" (UI review of PR 2118). `walls` is the faction's name for
+ * them (Rome's "Castrum"). Empty without a standing Walls bar.
+ */
+export function wallsBarLine(city: Pick<CityView, 'walls' | 'walls_level' | 'walls_upgrades' | 'walls_hp' | 'walls_max_hp'>, walls = 'Walls'): string {
+  if ((city.walls_max_hp ?? 0) <= 0) return '';
+  const bar = `${walls} ${city.walls_hp ?? 0} of ${city.walls_max_hp}`;
+  if (!city.walls) return `${bar}.`;
+  const level = wallLevelLabel(Math.max(1, city.walls_level ?? 1));
+  const n = Math.min(city.walls_upgrades ?? 0, MAX_WALL_UPGRADES);
+  return `${bar} (level ${level}, ${n} of ${MAX_WALL_UPGRADES} upgrades).`;
 }
 export const WALLS_UNDER_ATTACK_NOTE = "Not while the city is under attack. Production waits.";
 
