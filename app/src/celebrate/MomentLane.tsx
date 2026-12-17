@@ -5,7 +5,7 @@ import { UnitIntro } from './UnitIntro';
 import { NamingCeremony, showNamedUnit } from './NamingCeremony';
 import { cancelCelebrationFeedback, feel, useCombatFx } from '../feel';
 import { contextFromViews, formatEvent } from '../format';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react';
 import { currentCampaign, pendingAlarms, useGame, type TurnReport } from '../store';
 import type { Event as GameEvent } from '../types';
 import { CrestMedallion } from '../brand/ornaments';
@@ -21,6 +21,7 @@ import { unitMiniatureUrl } from '../unitArt';
 import { buildingArtSlug, slugUrl } from '../unlockArt';
 import { resourceArtUrl } from '../icons';
 import { RewardEmblem } from './RewardEmblem';
+import { momentPrimary } from './momentActions';
 import { DURATION, heldMoment, momentsForTurn, planMoments, type Counter, type Emblem, type Moment } from './moments';
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
@@ -46,23 +47,11 @@ function vignetteFor(card: Moment): string | null {
   return name ? vignetteFiles[`../assets/art/celebrations/${name}-104.png`] ?? null : null;
 }
 
-/**
- * A moment card's one primary (Return): the decision the event leaves (a lost wonder race: choose
- * what the city builds), else the place it happened, else Continue. The turn report is one key away (L).
- */
 /** Past the last card: the story is over. */
 const END = Number.MAX_SAFE_INTEGER;
 
-export function momentPrimary(card: Moment): { label: string; act(): void } {
-  const s = useGame.getState();
-  if (card.choose !== undefined) {
-    const city = card.choose;
-    return { label: 'Choose production', act: () => { s.set({ reportOpen: false }); s.select({ kind: 'city', id: city }, true); } };
-  }
-  if (card.wonder) return { label: 'Continue', act: () => { if (card.at) s.jumpTo(card.at); } };
-  if (card.at) { const at = card.at; return { label: 'Show on map', act: () => s.jumpTo(at) }; }
-  return { label: 'Continue', act: () => {} };
-}
+/** A moment card's one primary (Return), shared with the phone plates (`momentActions.ts`). */
+export { momentPrimary };
 
 interface Playback { active: Moment | null; /** An unlock card waits behind an open dialog, then returns. */ deferred: boolean; started: number; reduced: boolean; collapsed: number; holding: boolean; dismiss(): void; interrupt(): void; more(): void }
 const idle: Playback = { active: null, deferred: false, started: 0, reduced: false, collapsed: 0, holding: false, dismiss() {}, interrupt() {}, more() {} };
@@ -239,11 +228,17 @@ export function CounterDelta({ counter }: { counter: Counter }) {
   return <span key={active!.id} className={`celebrate-delta ${amount < 0 ? 'cost' : ''} ${reduced ? 'reduced' : ''}`} data-celebrate-delta={counter}>{amount > 0 ? '+' : '−'}{Math.abs(amount)}</span>;
 }
 
-/** `phoneShell`: the phone-native shell (`mobile/`) is on, where the Losses card is a one-line notice. */
-export function MomentLane({ phoneShell = false }: { phoneShell?: boolean } = {}) {
+/** The phone shell's plates (mobile/moments/): which held cards it draws, and the plate that draws them. With the phone
+ * shell on, the Losses card is a one-line notice. */
+export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; reduced: boolean }> }
+
+export function MomentLane({ phone }: { phone?: PhoneMoments }) {
   const { active, deferred, reduced, collapsed, dismiss, more } = useCelebration();
   const lane = useRef<HTMLDivElement>(null);
   const card = active && active.tier !== 'minor' ? active : null;
+  // On the phone shell a plate draws this card in place of its desktop takeover; the lane keeps its keys and timing.
+  const plate = !!phone && !!card && phone.draws(card);
+  const Plate = phone?.Plate;
   const picture = card ? card.art ?? (card.resource ? resourceArtUrl(card.resource, 256) : null) ?? (card.unit ? unitMiniatureUrl(card.unit.kind, card.unit.faction) : null) ?? (card.artSlug ? slugUrl(card.artSlug, 256) : null) ?? (card.building ? slugUrl(buildingArtSlug(card.building, card.faction), 256) ?? slugUrl(buildingArtSlug(card.building), 256) : null) : null;
   const vignette = card && !heldMoment(card) ? vignetteFor(card) : null;
   // Global layout owns the reservations; publish the actual card + overflow-chip height so
@@ -260,14 +255,15 @@ export function MomentLane({ phoneShell = false }: { phoneShell?: boolean } = {}
   return <>
     <div ref={lane} className={`moment-lane ${reduced ? 'reduced' : ''} ${card?.tier === 'legendary' ? 'legendary-lane' : ''}`} data-overlay-slot="story" data-testid="moment-lane">
       {card?.unlock && !deferred && <UnlockMomentCard moment={card} dismiss={dismiss} />}
-      {card?.eraUp && !deferred && <EraUpTakeover moment={card} dismiss={dismiss} />}
+      {card?.eraUp && !plate && !deferred && <EraUpTakeover moment={card} dismiss={dismiss} />}
       {card?.vp && !card.wonder && !deferred && <VpTakeover moment={card} dismiss={dismiss} />}
-      {card?.scoreCheck && !deferred && <ScoreCheck moment={card} dismiss={dismiss} />}
-      {card?.unitIntro && !deferred && <UnitIntro key={card.id} card={card.unitIntro} dismiss={dismiss} />}
-      {card?.naming && !deferred && <NamingCeremony key={card.id} card={card.naming} dismiss={dismiss} />}
+      {card?.scoreCheck && !plate && !deferred && <ScoreCheck moment={card} dismiss={dismiss} />}
+      {card?.unitIntro && !plate && !deferred && <UnitIntro key={card.id} card={card.unitIntro} dismiss={dismiss} />}
+      {card?.naming && !plate && !deferred && <NamingCeremony key={card.id} card={card.naming} dismiss={dismiss} />}
       {card?.raid && !deferred && <RaidFilm moment={card} campaign={currentCampaign()} dismiss={dismiss} />}
-      {card?.meeting && !deferred && <MomentFilm key={card.id} moment={card}><MeetingTakeover moment={card} dismiss={dismiss} /></MomentFilm>}
-      {card && (!heldMoment(card) || ((card.wonder || card.naturalWonder) && !deferred)) && <MomentCardFilm key={card.id} card={card} dismiss={dismiss}><article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''} ${card.wonder || card.naturalWonder ? 'moment-world-wonder' : ''}`} role={card.wonder || card.naturalWonder ? 'dialog' : undefined} aria-modal={card.wonder || card.naturalWonder ? true : undefined} data-tier={card.tier} data-game-overlay={card.wonder || card.naturalWonder ? 'wonder' : undefined} aria-label={card.title} onClick={(e) => { if (!card.wonder && !card.naturalWonder && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
+      {plate && Plate && !deferred && <Suspense fallback={null}><Plate key={card.id} card={card} dismiss={dismiss} reduced={reduced} /></Suspense>}
+      {card?.meeting && !plate && !deferred && <MomentFilm key={card.id} moment={card}><MeetingTakeover moment={card} dismiss={dismiss} /></MomentFilm>}
+      {card && !plate && (!heldMoment(card) || ((card.wonder || card.naturalWonder) && !deferred)) && <MomentCardFilm key={card.id} card={card} dismiss={dismiss}><article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''} ${card.wonder || card.naturalWonder ? 'moment-world-wonder' : ''}`} role={card.wonder || card.naturalWonder ? 'dialog' : undefined} aria-modal={card.wonder || card.naturalWonder ? true : undefined} data-tier={card.tier} data-game-overlay={card.wonder || card.naturalWonder ? 'wonder' : undefined} aria-label={card.title} onClick={(e) => { if (!card.wonder && !card.naturalWonder && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
         <button className="moment-dismiss" aria-label="Dismiss celebration" onClick={dismiss}><Icon name="ui-cross" size={14} /></button>
         {(card.kicker ?? (card.partner ? 'From your ally' : null)) && <div className="moment-kicker">{card.kicker ?? 'From your ally'}</div>}
         <div className="moment-body">
@@ -303,7 +299,7 @@ export function MomentLane({ phoneShell = false }: { phoneShell?: boolean } = {}
             {momentPrimary(card).label} <span className="kbd">Return</span></button>
         </footer>
       </article></MomentCardFilm>}
-      <LossesCard phone={phoneShell} />
+      <LossesCard phone={!!phone} />
       {collapsed > 0 && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? active.vp ? `VP scored. ${active.vp.how} ${active.vp.total} of ${active.vp.target}.` : `${active.title}. ${active.effect}` : ''}</span>
     </div>

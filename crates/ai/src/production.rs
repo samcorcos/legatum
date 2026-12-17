@@ -4054,10 +4054,22 @@ impl Planner<'_> {
                     } else {
                         0
                     };
+                    let inca_mita_imp = if self.difficulty == AiDifficulty::Hard
+                        && self.faction == Faction::Inca
+                        && self.view().rule_experiments.inca_mita()
+                        && opt.turns > 0
+                        && opt.turns <= 3
+                        && self.view().turn <= 60
+                    {
+                        450
+                    } else {
+                        0
+                    };
                     let base = self.improvement_value(opt);
                     if base > 0 {
                         base + russia_goal_push
                             + oil_well_push
+                            + inca_mita_imp
                             + if food_support {
                                 self.decisions.settler_chain_priority * 3
                             } else {
@@ -4993,7 +5005,13 @@ impl Planner<'_> {
                                 && self.view().rule_experiments.inca_mita()
                             {
                                 // Inca feeds its army and pursues Imperial Granaries (+100 net Food).
-                                150 + k.economy * 2 + k.expansion
+                                let early_cap = i32::from(
+                                    self.difficulty == AiDifficulty::Hard
+                                        && !threatened
+                                        && !self.capital_pressed(c)
+                                        && (c.is_capital || cities < 4),
+                                ) * 2200;
+                                150 + k.economy * 2 + k.expansion + early_cap
                             } else {
                                 100 + k.economy * 2 + k.expansion
                             }
@@ -5109,6 +5127,11 @@ impl Planner<'_> {
                             if !t.relay_started
                                 && !threatened
                                 && !(self.mongol_horde() && !c.walls && cities < 2 && t.army < 3)
+                                && !(self.difficulty == AiDifficulty::Hard
+                                    && self.faction == Faction::Inca
+                                    && self.view().rule_experiments.inca_mita()
+                                    && cities < 5
+                                    && self.view().turn < 80)
                                 && self.missing_great_work() > 0
                                 && self
                                     .work_plan
@@ -10689,6 +10712,119 @@ mod coastal_fish_tests {
             p_diwan.choose_item(0, &v.cities[0], &tally),
             Some(science_proj),
             "mature India city blocked by reserved Diwan with full idle bank must run Science project"
+        );
+    }
+
+    #[test]
+    fn hard_inca_mita_granary_fast_improvement_and_great_work_gate_keep_normal_unchanged() {
+        use crate::Knobs;
+        use crate::fixture::{ME, ViewBuilder, off};
+        use crate::investment::WorkPlan;
+        use crate::production::Tally;
+        use crate::scripted::Planner;
+        use legatum_core::CityId;
+        use std::collections::BTreeSet;
+
+        let mut v = ViewBuilder::new(24, 18)
+            .faction(Faction::Inca)
+            .known_techs(&[legatum_core::TechId::Irrigation])
+            .city(1, ME, off(6, 6), 3)
+            .build();
+        v.turn = 25;
+        assert!(v.rule_experiments.inca_mita());
+
+        let tally = Tally {
+            army: 0,
+            rangers: 0,
+            scouts: 0,
+            settler_pipeline: 0,
+            relay_started: false,
+            sites: 0,
+        };
+
+        let make_planner = |difficulty: AiDifficulty| {
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::Inca), Faction::Inca, 7);
+            p.difficulty = difficulty;
+            p.work_plan = Some(WorkPlan {
+                building: BuildingKind::MaribDam,
+                host: CityId(1),
+                steps: vec![(CityId(1), BuildingKind::MaribDam)],
+                research: BTreeSet::new(),
+                turns: 20,
+            });
+            p
+        };
+
+        let hard = make_planner(AiDifficulty::Hard);
+        let normal = make_planner(AiDifficulty::Normal);
+        let detail = v.cities[0].detail.as_ref().unwrap();
+
+        // 1. Granary-first (+2200) on unthreatened early Hard Inca capital; Normal unchanged.
+        let granary_opt = detail
+            .options
+            .iter()
+            .find(|o| {
+                o.item
+                    == ProductionItem::Building {
+                        building: BuildingKind::Granary,
+                    }
+            })
+            .expect("Granary option present");
+        let hard_granary = hard.item_base_value(0, &v.cities[0], granary_opt, &tally);
+        let normal_granary = normal.item_base_value(0, &v.cities[0], granary_opt, &tally);
+        assert_eq!(
+            hard_granary - normal_granary,
+            2200,
+            "Hard Inca must add +2200 early Granary boost over Normal"
+        );
+
+        // 2. Fast Mit'a tile improvement (<= 3 turns, turn <= 60) adds +450 on Hard; Normal unchanged.
+        let mut imp_opt = granary_opt.clone();
+        imp_opt.item = ProductionItem::Improvement {
+            improvement: legatum_core::ImprovementKind::Farm,
+            tile: off(7, 6),
+        };
+        imp_opt.cost = 20;
+        imp_opt.turns = 2;
+        imp_opt.improvement = Some(legatum_core::view::ImprovementPreview {
+            tile: off(7, 6),
+            resource: None,
+            gain: legatum_core::Yields::new(2, 0, 0, 0),
+            upgrade: None,
+            repair: false,
+        });
+        let hard_imp = hard.item_base_value(0, &v.cities[0], &imp_opt, &tally);
+        let normal_imp = normal.item_base_value(0, &v.cities[0], &imp_opt, &tally);
+        assert_eq!(
+            hard_imp - normal_imp,
+            450,
+            "Hard Inca must add +450 for <=3-turn Mit'a improvements before T60"
+        );
+
+        // Slow improvements (> 3 turns) do not receive the Mit'a opening boost.
+        let mut slow_imp_opt = imp_opt.clone();
+        slow_imp_opt.turns = 4;
+        assert_eq!(
+            hard.item_base_value(0, &v.cities[0], &slow_imp_opt, &tally),
+            normal.item_base_value(0, &v.cities[0], &slow_imp_opt, &tally),
+            "improvements taking > 3 turns must not receive the fast Mit'a opening boost"
+        );
+
+        // 3. Great Work gated while cities < 5 && turn < 80 on Hard Inca; Normal still scores it.
+        let mut work_opt = granary_opt.clone();
+        work_opt.item = ProductionItem::Building {
+            building: BuildingKind::MaribDam,
+        };
+        work_opt.cost = 200;
+        work_opt.turns = 20;
+        assert_eq!(
+            hard.item_base_value(0, &v.cities[0], &work_opt, &tally),
+            0,
+            "Hard Inca with < 5 cities before T80 must defer Great Works"
+        );
+        assert!(
+            normal.item_base_value(0, &v.cities[0], &work_opt, &tally) > 0,
+            "Normal Inca Great Work scoring must stay unchanged"
         );
     }
 }

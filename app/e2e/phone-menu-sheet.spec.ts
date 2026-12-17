@@ -12,7 +12,7 @@ const turn = (page: Page) => page.evaluate(() => { const s = (window as unknown 
 async function startTurnOne(page: Page) {
   await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
   await page.goto('/?client=wasm&mobile=1');
-  await page.getByRole('button', { name: /^Single Player/ }).tap();
+  await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
@@ -30,7 +30,7 @@ for (const size of SIZES) test.describe(`Menu sheet at ${size.width}×${size.hei
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const capital = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.cities[0]!.id; });
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }), capital);
-    await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'sheet');
+    await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'city');
 
     await page.getByTestId('menu-medallion').tap();
     const sheet = page.getByTestId('menu-sheet');
@@ -63,10 +63,10 @@ for (const size of SIZES) test.describe(`Menu sheet at ${size.width}×${size.hei
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await sheet.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 
-    // Settings puts the sheet away and opens the settings dialog.
+    // Settings puts the sheet away and opens the Settings page (mobile/pages/SettingsPage.tsx).
     await sheet.getByTestId('menu-settings').tap();
     await expect(sheet).toHaveCount(0);
-    const settings = page.locator('dialog.settings-modal[open]');
+    const settings = page.locator('dialog[data-testid="settings-page"][open]');
     await expect(settings).toBeVisible();
     await settings.getByRole('button', { name: 'Close settings' }).tap();
     await expect(settings).toHaveCount(0);

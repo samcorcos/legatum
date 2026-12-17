@@ -19,7 +19,7 @@ import { Glyph } from './ringMedallion';
 import { CrestMedallion, Star, roman } from '../brand/ornaments';
 import { PortraitRoundel } from './premium';
 import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpPips, VpSeal, empireVars } from './vpParts';
-import { holdWords, rowRelation } from './VpHoldings';
+import { holdWords, ledgerLines, rowRelation } from '../raceView';
 import { TWO_VP_AGE } from '../ageCards';
 import { usePhoneLayout } from './usePhoneLayout';
 import { unmetFolds, type Source, type VpEmpire, type VpModel, type VpRow } from '../vpModel';
@@ -135,7 +135,7 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: 'work
   }
   if (kind === 'capital') {
     return <div className="sl-detail">
-      <p className="sl-detail-rule">Hold a rival's first capital: 1 VP while you hold it. You lose the point if anyone takes the city or you raze it. The Celts keep the point of a capital they sack.</p>
+      <p className="sl-detail-rule">Hold a rival's first capital: 1 VP while you hold it. Original capitals cannot be razed; you lose the point if anyone takes the city.</p>
       <ul className="sl-goals">
         {model.empires.filter((e) => !e.unmet).map((e) => {
           const names = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
@@ -224,30 +224,8 @@ function PhoneEmpireCard({ model, row, e, showDecadence, ranked, diplomacy }: {
     <span className="slp-line-text"><b>{label}</b><span>{value}</span>{extra}</span>
     {vp > 0 && <VpSeal vp={vp} className="inline sl-seal" />}
   </li>;
-  const lines: ReactNode[] = [];
-  if (!e.unmet) {
-    // Faction goals: the ones it scores now (its own, or a held goal it holds), then its own if not yet scored.
-    const goals = e.held.filter((s) => s.kind === 'goal');
-    const g = e.goal;
-    const ownScored = goals.some((s) => s.id === g.id);
-    goals.forEach((s) => lines.push(line(s.id, s.icon, s.only && s.only !== e.id ? 'Held goal' : 'Faction goal', `${s.name}${s.live || s.held ? ' · held, can be lost' : ' · done'}`, s.vp)));
-    if (!ownScored) {
-      const done = g.owners.length > 0;
-      const status = done ? `held by ${model.empires.find((x) => x.id === g.owners[0])?.name ?? 'another empire'}` : 'not yet';
-      lines.push(line(g.id, g.icon, 'Faction goal', `${g.name} · ${status}`, 0, e.isMe && g.progress && !done ? <Meter p={g.progress} color={e.ink} /> : null));
-    }
-    // World wonders: held, then under way.
-    model.works.forEach((s) => {
-      const f = s.facts.find((x) => x.id === e.id);
-      if (s.owners.includes(e.id)) lines.push(line(s.id, s.icon, 'World wonder', f?.label ?? s.name, s.vp));
-      else if (f?.label) lines.push(line(s.id, s.icon, 'World wonder', `Building ${f.label}`, 0));
-    });
-    if (!model.works.some((s) => s.owners.includes(e.id) || s.facts.some((f) => f.id === e.id && f.label))) lines.push(line('work', 'vp', 'World wonder', 'None', 0));
-    const caps = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
-    lines.push(line('caps', 'city', 'Rival capitals', caps.length ? caps.join(', ') : 'None held', caps.length));
-    const ages = model.eras.filter((s) => s.era!.scored.includes(e.id));
-    if (model.eras.length) lines.push(line('ages', 'milestone-six-techs', 'Ages', ages.length ? ages.map((s) => s.era!.eraName).join(', ') : 'None scored yet', ages.reduce((n, s) => n + s.vp, 0)));
-  }
+  // The lines are the phone Race page's too (`raceView.ts::ledgerLines`).
+  const lines: ReactNode[] = ledgerLines(model, e).map((l) => line(l.key, l.icon, l.label, l.value, l.vp, l.progress ? <Meter p={l.progress} color={e.ink} /> : null));
   return <li className={`slp-card${e.isMe ? ' mine' : ''}${e.unmet ? ' unmet' : ''}`} style={e.unmet ? undefined : empireVars(e)} aria-label={`${who}: ${row.vp} of ${row.target} VP`}>
     <div className="slp-card-head">
       {e.unmet ? <EmpireCrest e={e} size={40} /> : <PortraitRoundel faction={e.faction} size={40} color={e.ink} eager />}

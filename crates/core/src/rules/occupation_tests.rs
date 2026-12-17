@@ -214,6 +214,27 @@ fn the_views_warn_before_a_unit_enters_or_captures() {
 }
 
 #[test]
+fn rivals_who_see_a_held_unit_see_its_lock() {
+    // Player 0 holds player 1's city; player 1 has a Spearman beside it, player 2 sees nothing.
+    let mut s = game(&[0, 1, 2]);
+    let c = city(&mut s, 1, hex(AT.0, AT.1), 3);
+    capture_city(&mut s, c, PlayerId(0), &mut Vec::new());
+    let u = unit(&mut s, 0, UnitKind::Spearman, hex(AT.0, AT.1));
+    unit(&mut s, 1, UnitKind::Spearman, hex(AT.0 + 1, AT.1));
+    let lock_seen_by = |s: &GameState, p: u8| {
+        crate::view::player_view(s, PlayerId(p))
+            .units
+            .iter()
+            .find(|v| v.id == u)
+            .map(|v| v.occupation_lock)
+    };
+    assert_eq!(lock_seen_by(&s, 1), Some(Some(PlayerId(1))));
+    assert_eq!(lock_seen_by(&s, 2), None, "out of sight: not in the view");
+    make_peace(&mut s);
+    assert_eq!(lock_seen_by(&s, 1), Some(None), "Peace: no lock");
+}
+
+#[test]
 fn the_same_seed_and_orders_give_the_same_state_hash() {
     let (s, _, u) = occupied();
     let (a, _) = resolve_units(&s, &orders(0, step(u)));

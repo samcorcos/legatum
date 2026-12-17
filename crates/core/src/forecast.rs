@@ -73,6 +73,23 @@ pub fn project_promotions_on_view(view: &mut PlayerView, pending: &[PendingPromo
     }
 }
 
+/// Project the viewer's War declarations queued this turn onto `view` before running combat
+/// forecasts (#2099): a declaration on a team at plain Peace is a surprise war that opens before
+/// the ranged phase (`diplomacy::surprise_war`), so this turn's attacks on that team are real.
+/// `declared` lists the teams the queued declarations put at War with the viewer at once (the
+/// target and the allies who defend it). A relation that is not a surprise war (a guaranteed
+/// Peace, an Alliance, or already at War) is left as it is.
+pub fn project_wars_on_view(view: &mut PlayerView, declared: &[TeamId]) {
+    let (me, turn) = (view.team, view.turn);
+    for r in &mut view.diplomacy.relations {
+        if declared.iter().any(|t| *t != me && r.between(me, *t))
+            && crate::diplomacy::surprise_war(r, turn)
+        {
+            r.state = crate::diplomacy::RelationState::War;
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BattleForecast {
     pub attacker_strength: Breakdown,
@@ -712,13 +729,14 @@ pub fn forecast_attack_mode(
         && !view.rule_experiments.rule_off(FactionRule::CeltsNoKeep)
     {
         let takes = !view.rule_experiments.rule_off(FactionRule::CeltsSack);
-        city.filter(|c| c.founder != Some(att.owner)).map(|c| {
-            if takes {
-                crate::economy::celts_sack_gold(c.population)
-            } else {
-                0
-            }
-        })
+        city.filter(|c| c.founder != Some(att.owner) && !c.original_capital)
+            .map(|c| {
+                if takes {
+                    crate::economy::celts_sack_gold(c.population)
+                } else {
+                    0
+                }
+            })
     } else {
         None
     };
@@ -1363,7 +1381,9 @@ mod tests {
         s.player_mut(P2).gold = 103;
         let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 5));
         let c = add_city(&mut s, P2, at(6, 5), 4);
-        s.cities.get_mut(&c).unwrap().population = 4;
+        let city = s.cities.get_mut(&c).unwrap();
+        city.population = 4;
+        city.original_capital = false;
         let v = view0(&mut s);
         let melee = forecast_attack_mode(&v, a, at(6, 5), AttackMode::Melee).unwrap();
         assert_eq!(melee.sack_gold, Some(240));
@@ -1379,7 +1399,9 @@ mod tests {
         s.player_mut(P0).faction = Faction::Celts;
         let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 5));
         let c = add_city(&mut s, P2, at(6, 5), 4);
-        s.cities.get_mut(&c).unwrap().founder = P0;
+        let city = s.cities.get_mut(&c).unwrap();
+        city.founder = P0;
+        city.original_capital = false;
         let v = view0(&mut s);
         let melee = forecast_attack_mode(&v, a, at(6, 5), AttackMode::Melee).unwrap();
         assert_eq!(
@@ -1791,6 +1813,45 @@ mod tests {
         assert!(!forecast_attack(&v, ranger, at(8, 5)).unwrap().ranged);
     }
 
+    /// #2099: on the turn War is declared there is a battle preview. A surprise declaration
+    /// opens before the attacks resolve, so the projected view forecasts them; a guaranteed Peace
+    /// is not a surprise war and stays closed.
+    #[test]
+    fn a_war_declared_this_turn_opens_the_forecast() {
+        use crate::diplomacy::{Relation, RelationState};
+        let mut s = test_state(24, 16);
+        let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 5));
+        spawn_unit(&mut s, P2, UnitKind::Spearman, at(6, 5));
+        let mut v = view0(&mut s);
+        let (me, them) = (v.team, v.team_of(P2));
+        let peace = |guarantee_until| Relation {
+            a: me.min(them),
+            b: me.max(them),
+            state: RelationState::Peace,
+            effective_turn: 1,
+            guarantee_until,
+            version: 0,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        };
+        v.diplomacy.legacy = false;
+        v.diplomacy.relations = vec![peace(0)];
+        assert!(
+            forecast_attack(&v, a, at(6, 5)).is_none(),
+            "at Peace: no attack"
+        );
+        let mut projected = v.clone();
+        project_wars_on_view(&mut projected, &[them]);
+        let f = forecast_attack(&projected, a, at(6, 5)).expect("the declaration opens the war");
+        assert!(!f.ranged && f.expected_damage_to_defender > 0);
+        // A Peace guaranteed past this turn cannot be broken by a surprise declaration.
+        v.diplomacy.relations = vec![peace(v.turn + 5)];
+        let mut guarded = v.clone();
+        project_wars_on_view(&mut guarded, &[them]);
+        assert!(forecast_attack(&guarded, a, at(6, 5)).is_none());
+    }
+
     #[test]
     fn ranged_attack_deals_no_damage_to_attacker() {
         let mut s = test_state(24, 16);
@@ -2090,5 +2151,25 @@ mod tests {
             "no such unit"
         );
         assert!(forecast_attack(&v, a, at(4, 5)).is_some());
+    }
+
+    #[test]
+    fn celts_melee_attack_on_rival_original_capital_forecasts_no_sack_gold() {
+        let mut s = test_state(24, 16);
+        s.player_mut(P0).faction = Faction::Celts;
+        let a = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 5));
+        let cap = add_city(&mut s, P2, at(6, 5), 4);
+        s.cities.get_mut(&cap).unwrap().original_capital = true;
+        let non_cap = add_city(&mut s, P2, at(4, 5), 4);
+        s.cities.get_mut(&non_cap).unwrap().original_capital = false;
+        let v = view0(&mut s);
+
+        let cap_f = forecast_attack(&v, a, at(6, 5)).expect("forecast on original capital");
+        assert_eq!(
+            cap_f.sack_gold, None,
+            "original capitals are kept, not sacked"
+        );
+        let non_cap_f = forecast_attack(&v, a, at(4, 5)).expect("forecast on non-capital");
+        assert_eq!(non_cap_f.sack_gold, Some(240));
     }
 }

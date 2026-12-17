@@ -10,6 +10,11 @@ const PATHS = {
   account: 'M12 4a4 4 0 1 0 0 8 4 4 0 1 0 0-8zM4.5 20c.8-3.8 3.8-6 7.5-6s6.7 2.2 7.5 6',
   more: 'M6 12h.01M12 12h.01M18 12h.01',
   exit: 'M14 4.5H6v15h8M10.5 12H20M16.5 8.5 20 12l-3.5 3.5',
+  turns: 'M7 3.5h10M7 20.5h10M8 3.5c0 4.5 8 4.5 8 8.5s-8 4-8 8.5M16 3.5c0 4.5-8 4.5-8 8.5s8 4 8 8.5',
+  grow: 'M10 4a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7zM3.5 20c.7-3.6 3.3-5.5 6.5-5.5s5.8 1.9 6.5 5.5M19 7.5v6M16 10.5h6',
+  back: 'M15 5l-7 7 7 7',
+  up: 'M6 15l6-6 6 6',
+  sort: 'M8 19V5M4.5 8.5 8 5l3.5 3.5M16 5v14M12.5 15.5 16 19l3.5-3.5',
   listed: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 1 0 0-17zM3.5 12h17M12 3.5c-2.5 2.5-3.5 5.3-3.5 8.5s1 6 3.5 8.5c2.5-2.5 3.5-5.3 3.5-8.5s-1-6-3.5-8.5z',
 } as const;
 
@@ -18,7 +23,7 @@ export type LineIconName = keyof typeof PATHS;
 export function LineIcon({ name, size = 20 }: { name: LineIconName; size?: number }) {
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" focusable="false">
-      <path d={PATHS[name]} fill="none" stroke="currentColor" strokeWidth={name === 'more' ? 2.6 : 1.5} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={PATHS[name]} fill="none" stroke="currentColor" strokeWidth={name === 'more' ? 2.6 : name === 'back' || name === 'up' ? 1.8 : 1.5} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

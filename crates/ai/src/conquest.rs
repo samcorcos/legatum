@@ -549,7 +549,8 @@ mod tests {
     #[test]
     fn conquest_values_a_celtic_sack_at_the_forecast_gold() {
         let v = cities().build();
-        let city = v.cities[2].clone();
+        let mut city = v.cities[2].clone();
+        city.original_capital = false;
         // 3 population x 60: the amount a sack forecast shows, nothing estimated.
         assert_eq!(
             crate::opportunity::sack_gold_value(v.rule_experiments, &city, Faction::Celts, ME),
@@ -559,12 +560,18 @@ mod tests {
             crate::opportunity::sack_gold_value(v.rule_experiments, &city, Faction::Sparta, ME),
             0
         );
+        city.original_capital = true;
+        assert_eq!(
+            crate::opportunity::sack_gold_value(v.rule_experiments, &city, Faction::Celts, ME),
+            0
+        );
     }
 
     #[test]
     fn conquest_values_retaking_our_own_founded_city_as_a_kept_city_not_a_sack() {
         let v = cities().build();
         let mut city = v.cities[2].clone();
+        city.original_capital = false;
         city.founder = Some(ME);
         assert_eq!(
             crate::opportunity::sack_gold_value(v.rule_experiments, &city, Faction::Celts, ME),

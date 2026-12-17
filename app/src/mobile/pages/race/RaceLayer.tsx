@@ -1,0 +1,73 @@
+// The Victory race and diplomacy pages in the phone shell. The race pill (`vpExpanded`) opens the Race page; a rival's
+// row, a city card or This turn (`diplomacyOpen` with a met team) opens that empire's page over it, so back returns to
+// the race when you came from there and to the map otherwise. Diplomacy opened with no empire is the Race page, on
+// Quick deals when an offer waits for your answer. An offer's Answer opens its sheet over whichever page is up, and
+// Make a deal (`diplomacyTakeover` in deal mode) the deal table's page over everything. Declare War (`diplomacyTakeover`
+// in war mode, or `warPrompt` from the coalition button or an attack at Peace) is the full-screen war plate.
+import { useEffect, useState } from 'react';
+import { cancelWarPrompt, declareWarAndAttack } from '../../../commands';
+import { incomingCalls, incomingOffers, queueDiplomacy } from '../../../diplomacy';
+import { hiddenEmpire } from '../../../offerStatus';
+import { useGame } from '../../../store';
+import type { PlayerView } from '../../../types';
+import { usePeaceOffer } from '../../../usePeaceOffer';
+import { warAction, warPromptTerms } from '../../../warPlate';
+import { DealPage } from './DealPage';
+import { EmpirePage } from './EmpirePage';
+import { OfferSheet } from './OfferSheet';
+import { RacePage, type RaceTab } from './RacePage';
+import { PeaceTalksPlate, WarPeacePlate } from './WarPeacePlate';
+import './race.css';
+
+/** Whether the shell shows a race or diplomacy page now (it then owns the bottom surface). */
+export function useRaceLayerOpen(): boolean {
+  return useGame((s) => s.vpExpanded || s.diplomacyOpen || s.diplomacyTakeover?.mode === 'deal' || s.diplomacyTakeover?.mode === 'war'
+    || (!!s.warPrompt && s.views?.[s.warPrompt.seat] === s.warPrompt.view));
+}
+
+export function RaceLayer({ view }: { view: PlayerView }) {
+  const vp = useGame((s) => s.vpExpanded);
+  const diplomacy = useGame((s) => s.diplomacyOpen);
+  const team = useGame((s) => s.diplomacyTeam);
+  const takeover = useGame((s) => s.diplomacyTakeover);
+  const prompt = useGame((s) => (s.warPrompt && s.views?.[s.warPrompt.seat] === s.warPrompt.view && !s.warPrompt.view.finished ? s.warPrompt : null));
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const [tab, setTab] = useState<RaceTab>('race');
+  const [answering, setAnswering] = useState<number | null>(null);
+  const met = team !== null && team !== view.team && view.standings.some((s) => s.team === team) && !hiddenEmpire(view, team, orders);
+  const empire = diplomacy && met;
+  const race = vp || (diplomacy && !met);
+  const waiting = incomingOffers(view).length + incomingCalls(view).length > 0;
+  // Diplomacy opened with no empire named: the offers awaiting an answer head Quick deals.
+  useEffect(() => { if (diplomacy && !met && waiting) setTab('deals'); }, [diplomacy, met, waiting]);
+  useEffect(() => { if (!vp && !diplomacy) { setTab('race'); setAnswering(null); } }, [vp, diplomacy]);
+  const deal = takeover?.mode === 'deal' && !view.finished ? takeover : null;
+  const warTeam = takeover?.mode === 'war' && !view.finished ? takeover.team : null;
+  if (!race && !empire && !deal && !prompt && warTeam === null) return null;
+  const { set, editOrders } = useGame.getState();
+  const promptTerms = prompt ? warPromptTerms(prompt) : null;
+  return <>
+    {race && <RacePage view={view} tab={tab} onTab={setTab} onAnswer={setAnswering}
+      onClose={() => set({ vpExpanded: false, diplomacyOpen: false, diplomacyTeam: null })} />}
+    {empire && team !== null && <EmpirePage key={team} view={view} team={team} onAnswer={setAnswering}
+      onBack={() => set({ diplomacyOpen: false, diplomacyTeam: null })} />}
+    {deal && <DealPage key={`${deal.team}:${deal.kind ?? ''}:${deal.gold ?? 0}:${deal.gpt ?? 0}`} view={view} team={deal.team} kind={deal.kind} gold={deal.gold} gpt={deal.gpt}
+      resources={deal.resources} onClose={() => set({ diplomacyTakeover: null })} />}
+    {answering !== null && <OfferSheet key={answering} view={view} id={answering} onClose={() => setAnswering(null)} />}
+    {prompt && promptTerms ? <WarPeacePlate view={prompt.view} team={prompt.team} attackText={promptTerms.attackText} confirmLabel={promptTerms.confirmLabel} allies={promptTerms.allies}
+      orders={orders} onClose={cancelWarPrompt} onConfirm={() => declareWarAndAttack(prompt.unit, prompt.target, prompt.team, !!prompt.ranged, !!prompt.air, promptTerms.allies)} />
+      : warTeam !== null && <WarPeacePlate view={view} team={warTeam} orders={orders} onClose={() => set({ diplomacyTakeover: null })} onConfirm={() => {
+        const action = warAction(view, warTeam);
+        if (!action || action.blocked_reason) return;
+        editOrders((current) => queueDiplomacy(current, action.order, view));
+        set({ diplomacyTakeover: null });
+      }} />}
+  </>;
+}
+
+/** Peace talks: each incoming Peace offer opens once as the full-screen plate, after the turn's story (`usePeaceOffer`). */
+export function PeaceTalksLayer({ view, storyHolds }: { view: PlayerView; storyHolds: boolean }) {
+  const { offer, close } = usePeaceOffer(storyHolds);
+  if (!offer || view.finished) return null;
+  return <PeaceTalksPlate key={offer.id} view={view} proposal={offer} onClose={close} />;
+}
