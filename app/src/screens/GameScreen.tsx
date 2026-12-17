@@ -344,8 +344,9 @@ export function GameScreen() {
       {/* The phone shell draws these notices as its own (mobile/shell/Notices.tsx): G17's undo, the autosave failure,
           a refused order and the engine at work. Live feedback and the observer bar never show in the shell. */}
       {!observerActive && !mobile && <MemoDecisionNotice />}
-      {!observerActive && <CampaignLaunch />}
-      {!observerActive && <CampaignDispatch />}
+      {/* The phone shell offers and reports campaigns on its own plates (mobile/campaigns/Campaigns.tsx). */}
+      {!observerActive && !mobile && <CampaignLaunch />}
+      {!observerActive && !mobile && <CampaignDispatch />}
       {!mobile && <MemoSaveNotice />}
       <MemoTurnFailureDialog />
       <MemoEraNotice />

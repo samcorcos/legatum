@@ -2,27 +2,15 @@ import { coarsePointer } from './useCoarsePointer';
 import { useLayoutEffect } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import { airOrderPlane, clearAirOrder, describeOrder, errorsWhere, pendingPromoteOrder, pendingRenameOrder, setAirOrder } from '../orders';
-import { RULES, UNIT_NAME, itemName, siegeBonusOf, unitStatsFor } from '../data';
+import { RULES, itemName, siegeBonusOf, unitStatsFor } from '../data';
 import { distance, hexEq } from '../hex';
 import { bearing } from '../empires';
 import { ownerName } from '../barbarians';
 import { healthColor, playerInk } from '../theme';
-import { airChoices, airRestingHeal, hasUnlimitedAirRange, noTargetReason, strikeRange, strikeTargets, guardRange } from '../airWing';
+import { airChoices, airRestingHeal, airUpgrades, noTargetReason, strikeRange, strikeTargets, guardRange, upgradeEffect } from '../airWing';
 import { disbandSelected, promptWar } from '../commands';
-import type { AirPick, CityView, Hex, Order, PlayerView, UnitKind } from '../types';
+import type { AirPick, CityView, Hex, Order, PlayerView } from '../types';
 
-/** What an aircraft upgrade gives, in a few words, for the Improve row. */
-function upgradeEffect(to: UnitKind): string {
-  switch (to) {
-    case 'Fighter': return `Guards ${guardRange('Fighter')} tiles; strikes ${strikeRange('Fighter')} tiles away`;
-    case 'JetFighter': return `Guards ${guardRange('JetFighter')} tiles; strikes ${strikeRange('JetFighter')} tiles away`;
-    case 'Bomber': return `Strikes ${strikeRange('Bomber')} tiles away, +${siegeBonusOf('Bomber')} against city health`;
-    case 'JetBomber': return `Strikes ${strikeRange('JetBomber')} tiles away, +${siegeBonusOf('JetBomber')} against city health`;
-    case 'StealthFighter': return 'Guards against Stealth Bombers';
-    case 'StealthBomber': return 'Strikes and scouts anywhere on the map; only a Stealth Fighter can stop it';
-    default: return hasUnlimitedAirRange(to) ? 'Strikes and scouts anywhere on the map' : `Strikes ${strikeRange(to)} tiles away`;
-  }
-}
 import { Amounts } from './Amounts';
 import { strikeOutcome } from '../forecastModel';
 import { Bar, BreakdownTable, Icon, Tip } from './index';
@@ -38,7 +26,6 @@ import { useScrollHint } from './useScrollHint';
 import { Star } from '../brand/ornaments';
 import { PlayerBadge } from './PlayerBadge';
 import { UNSUPPLIED_STRENGTH_PERCENT, needText, unitNeed } from '../resources';
-import { pendingSpend, goldOnHand } from './productionPurchases';
 
 /** Opening a picker scrolls it into view, so a long dock card never hides the list it just opened (8.9.25 UI review: the rebase list was clipped at 1000x600). */
 const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
@@ -146,18 +133,8 @@ export function AirWing({ city, view, planeId, peek = false }: { city: CityView;
     </div>;
   }
   const stats = unitStatsFor(faction ?? 'India', plane.kind);
-  const spend = pendingSpend(view, orders, errors);
-  const beforeUpgrade = spend.available({ type: 'UpgradeAircraft', plane: plane.id });
-  // One row per line it can upgrade along (a Biplane: Fighter or Bomber, the player's choice). The new form's resource is a
-  // supply it keeps using, not part of the price: the price is Gold, and a refusal says which need is short.
-  const upgrades = state.kind === 'ordered' ? [] : (plane.upgrade_options ?? []).map((option) => {
-    const need = unitNeed(option.to);
-    const spare = need && need !== supply
-      ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) + (spend.released.get(need) ?? 0) - (beforeUpgrade.supply.get(need) ?? 0) : 1;
-    const blocker = beforeUpgrade.gold < option.cost ? `Not enough Gold: the upgrade costs ${option.cost} and ${goldOnHand(beforeUpgrade.gold, view)}.`
-      : spare <= 0 ? `Needs 1 spare ${need} supply, and you have none.` : null;
-    return { ...option, need, blocker, name: UNIT_NAME[option.to] };
-  });
+  // One row per line it can upgrade along (airWing.ts::airUpgrades, shared with the phone's air wing page).
+  const { options: upgrades, gold: goldBefore } = airUpgrades(view, plane, state, orders, errors);
   return <section aria-label="Aircraft unit card" data-testid="air-wing" className="panel unit-panel refined-unit-panel paper-grain" style={{ ['--pc' as string]: playerInk(plane.owner) }}
     data-selected-plane={planeId} data-plane={plane.id} data-air-state={state.kind}>
     <div className="up-head">
@@ -222,7 +199,7 @@ export function AirWing({ city, view, planeId, peek = false }: { city: CityView;
             <ImproveRow label={`Upgrade to ${u.name}`} effect={upgradeEffect(u.to)} icon="ui-trend-up" cost={u.cost} resource={u.need ?? undefined}
               primary={false} active={false} blocked={view.finished || !!u.blocker} reasonId={u.blocker ? `upgrade-why-${plane.id}-${u.via}` : undefined}
               onClick={() => order({ type: 'UpgradeAircraft', plane: plane.id, ...(upgrades.length > 1 ? { to: u.via } : {}) })}
-              tip={<>{u.need && <p>A {u.name} uses 1 {u.need} supply while it exists.</p>}<p>Treasury: <Amounts text={`${beforeUpgrade.gold} Gold → ${beforeUpgrade.gold - u.cost} Gold`} />.</p></>} />
+              tip={<>{u.need && <p>A {u.name} uses 1 {u.need} supply while it exists.</p>}<p>Treasury: <Amounts text={`${goldBefore} Gold → ${goldBefore - u.cost} Gold`} />.</p></>} />
             {u.blocker && <p className="act-reason improve-reason" id={`upgrade-why-${plane.id}-${u.via}`}>{u.blocker}</p>}
           </div>)}
         </section>}

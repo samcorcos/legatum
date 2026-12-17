@@ -1,7 +1,7 @@
 // What an aircraft in a city's hangar is doing, in plain words, and whether it needs the player (user,
 // 2026-10-17, Fighter at T204: "it's not clear to me that anything happened after that"). One place
 // for the Air wing card, the Return queue, This Turn and the map's range rings, so they never disagree.
-import { RULES, UNIT_NAME } from './data';
+import { RULES, UNIT_NAME, siegeBonusOf } from './data';
 import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange } from './airText';
 import { distance, hexAt, hexEq, tileIndex, within } from './hex';
 import { atWar, barbariansSpareMe, warQueuedNow } from './diplomacy';
@@ -10,6 +10,8 @@ import { airOrderPlane, describeOrder, pendingAirOrder, pendingPromoteOrder, que
 import { isRazingFinalTurn } from './razeLosses';
 import type { AirPick, AircraftView, BattleForecast, Breakdown, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
+import { unitNeed } from './resources';
+import { goldOnHand, pendingSpend } from './ui/productionPurchases';
 
 export { isFighter, strikeRange, hasUnlimitedAirRange, guardRange, readyNotice };
 
@@ -334,4 +336,37 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   // Asleep, or not yet answered with nothing to strike: the hold puts it to sleep; otherwise it holds for this turn.
   const holdSleeps = asleep || (unanswered && !ready);
   return { refused, status, holdSleeps, state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
+}
+
+/** What an aircraft upgrade gives, in a few words (the desktop card's Improve row and the phone's air wing page). */
+export function upgradeEffect(to: UnitKind): string {
+  switch (to) {
+    case 'Fighter': return `Guards ${guardRange('Fighter')} tiles; strikes ${strikeRange('Fighter')} tiles away`;
+    case 'JetFighter': return `Guards ${guardRange('JetFighter')} tiles; strikes ${strikeRange('JetFighter')} tiles away`;
+    case 'Bomber': return `Strikes ${strikeRange('Bomber')} tiles away, +${siegeBonusOf('Bomber')} against city health`;
+    case 'JetBomber': return `Strikes ${strikeRange('JetBomber')} tiles away, +${siegeBonusOf('JetBomber')} against city health`;
+    case 'StealthFighter': return 'Guards against Stealth Bombers';
+    case 'StealthBomber': return 'Strikes and scouts anywhere on the map; only a Stealth Fighter can stop it';
+    default: return hasUnlimitedAirRange(to) ? 'Strikes and scouts anywhere on the map' : `Strikes ${strikeRange(to)} tiles away`;
+  }
+}
+
+/**
+ * The upgrades an aircraft can take now, one per line it can upgrade along (a Biplane: Fighter or Bomber, the player's
+ * choice), each with its Gold cost, the supply the new form uses and, when it cannot be bought now, why. The new form's
+ * resource is a supply it keeps using, not part of the price. None while the aircraft has an order this turn.
+ */
+export function airUpgrades(view: PlayerView, plane: AircraftView, state: AirState, orders: Order[], errors: { index: number; message?: string }[]) {
+  const supply = unitNeed(plane.kind);
+  const spend = pendingSpend(view, orders, errors as Parameters<typeof pendingSpend>[2]);
+  const before = spend.available({ type: 'UpgradeAircraft', plane: plane.id });
+  const options = state.kind === 'ordered' ? [] : (plane.upgrade_options ?? []).map((option) => {
+    const need = unitNeed(option.to);
+    const spare = need && need !== supply
+      ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) + (spend.released.get(need) ?? 0) - (before.supply.get(need) ?? 0) : 1;
+    const blocker = before.gold < option.cost ? `Not enough Gold: the upgrade costs ${option.cost} and ${goldOnHand(before.gold, view)}.`
+      : spare <= 0 ? `Needs 1 spare ${need} supply, and you have none.` : null;
+    return { ...option, need, blocker, name: UNIT_NAME[option.to] };
+  });
+  return { options, gold: before.gold };
 }

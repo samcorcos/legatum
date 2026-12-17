@@ -1,3 +1,4 @@
+import { warForecast } from '../map/targetTags';
 import { canQuoteDeal } from '../quickTrade';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -591,7 +592,8 @@ export function Advisor() {
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
-    forecast: client ? (unit, at, mode) => client.forecast(view.me, unit, at, mode) : undefined,
+    // This turn's surprise wars count (#2099), so the reason line states real odds on the turn War is declared.
+    forecast: client ? warForecast(client, view, orders[seat] ?? []).forecast : undefined,
     stripAim: stripAim && phone && mobileShellOn() ? { unit: stripAim.unit.id, target: stripAim.target } : null }, seen,
     skippedTurn === view.turn ? skipped : [], practice, tips, locks) : null;
   // While map placement is open, only the suggestion guiding that placement keeps showing (its current step rings the tile).

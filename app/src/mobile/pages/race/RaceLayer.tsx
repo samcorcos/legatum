@@ -4,14 +4,14 @@
 // Quick deals when an offer waits for your answer. An offer's Answer opens its sheet over whichever page is up, and
 // Make a deal (`diplomacyTakeover` in deal mode) the deal table's page over everything. Declare War (`diplomacyTakeover`
 // in war mode, or `warPrompt` from the coalition button or an attack at Peace) is the full-screen war plate.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { cancelWarPrompt, declareWarAndAttack } from '../../../commands';
 import { incomingCalls, incomingOffers, queueDiplomacy } from '../../../diplomacy';
 import { hiddenEmpire } from '../../../offerStatus';
 import { useGame } from '../../../store';
 import type { PlayerView } from '../../../types';
 import { usePeaceOffer } from '../../../usePeaceOffer';
-import { warAction, warPromptTerms } from '../../../warPlate';
+import { warAction, warAttackOutcome, warPromptTerms } from '../../../warPlate';
 import { DealPage } from './DealPage';
 import { EmpirePage } from './EmpirePage';
 import { OfferSheet } from './OfferSheet';
@@ -33,6 +33,9 @@ export function RaceLayer({ view, under }: { view: PlayerView; under?: string })
   const takeover = useGame((s) => s.diplomacyTakeover);
   const prompt = useGame((s) => (s.warPrompt && s.views?.[s.warPrompt.seat] === s.warPrompt.view && !s.warPrompt.view.finished ? s.warPrompt : null));
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const client = useGame((s) => s.client);
+  // An attack at Peace still shows its forecast on the plate (pillar 5): worked out once per prompt.
+  const outcome = useMemo(() => (prompt && client ? warAttackOutcome(client, prompt, orders) : null), [prompt, client]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tab, setTab] = useState<RaceTab>('race');
   const [answering, setAnswering] = useState<number | null>(null);
   const met = team !== null && team !== view.team && view.standings.some((s) => s.team === team) && !hiddenEmpire(view, team, orders);
@@ -46,7 +49,7 @@ export function RaceLayer({ view, under }: { view: PlayerView; under?: string })
   const warTeam = takeover?.mode === 'war' && !view.finished ? takeover.team : null;
   if (!race && !empire && !deal && !prompt && warTeam === null) return null;
   const { set, editOrders } = useGame.getState();
-  const promptTerms = prompt ? warPromptTerms(prompt) : null;
+  const promptTerms = prompt ? warPromptTerms(prompt, outcome) : null;
   return <>
     {race && <RacePage view={view} tab={tab} onTab={setTab} onAnswer={setAnswering} under={under}
       onClose={() => set({ vpExpanded: false, diplomacyOpen: false, diplomacyTeam: null })} />}

@@ -7,9 +7,6 @@
 .game.mobile-game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) { --m-above: calc(var(--m-hint) + 18px); }
 .mobile-game .seat-frame { display: none; }
 
-/* Old sheets still mounted by the shell (the air tray's More) take the foot of the screen. */
-.mobile-game .m-shell > .phone-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 21; }
-
 /* Map tools: the map's Lens as a medallion on the right edge, above the shell's own tools (shell/MapTools.tsx). */
 :root:root .mobile-game .map-lenses:not([data-open='true']) { left: auto; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + var(--m-above) + 52px); width: 44px; max-width: calc(100vw - 16px); z-index: 19; }
 /* The shell's always-shown Settle key is the bar and "Tap a tile for why": a short slip over the map (PR 2150 review). */
@@ -82,7 +79,3 @@
 /* G17 (a build replaced, a purchase): while your city's tray is the bottom surface, what happened and Undo sit in the
    tray's status line (trays/CityTray.tsx); the shell's notice (shell/Notices.tsx) steps back. */
 .mobile-game:has(.m-city-host > .m-tray) .m-note.done { display: none; }
-
-/* The forecast strip's Why (LegacyForecastBreakdown): the desktop forecast card, a floating 320 px slip, sits in a kit
-   sheet's body at its width, as the old tile card held it (touch.css). */
-.mobile-game .m-why .forecast { position: static; width: 100%; min-width: 0; max-width: none; max-height: none; overflow: visible; margin: 0; pointer-events: auto; animation: none; background: none; border: 0; }

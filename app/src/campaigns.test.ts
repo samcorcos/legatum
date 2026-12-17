@@ -46,7 +46,7 @@ it('offers a campaign on the third unit ordered at one enemy city, and joining h
   expect(unitsNeedingOrders(view, joined).some((u) => horses.includes(u.id))).toBe(false);
   expect(campaignPhase(campaignsOf(view, joined)[0]!).phase).toBe('March');
   expect([...pendingMarksFor(view, joined, []).entries()].filter(([, m]) => m === 'campaign').map(([u]) => u).sort((a, b) => a - b)).toEqual(horses);
-  expect(campaignArrowsFor(view, joined)).toEqual([expect.objectContaining({ to: target.pos, label: `Campaign of ${target.name}`, tag: 'Marching' })]);
+  expect(campaignArrowsFor(view, joined)).toEqual([expect.objectContaining({ to: target.pos, label: `Campaign against ${target.name}`, tag: 'Marching' })]);
 
   // Ready: the planner orders every member, and its orders keep them in the campaign.
   const planned = await addCampaignOrders(view, joined);
