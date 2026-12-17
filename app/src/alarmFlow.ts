@@ -1,0 +1,88 @@
+// The alarm queue a turn leaves (a war declared on you, a treaty broken, a lost city, a team nearing victory), as both
+// alarm screens step through it: the desktop leader screen (`celebrate/AlarmScreen.tsx`) and the phone's alarm plate
+// (`mobile/pages/race/AlarmPlate.tsx`). Which alarms are up, closing one (and centring the map on its place), closing
+// them all, and the one primary each leads with. The words are `celebrate/alarms.ts`.
+import { useMemo } from 'react';
+import { holdAlarm, nearAlarm, alarmFocus, type Alarm } from './celebrate/alarms';
+import { contextFromViews, formatEvent, victoryNearLine } from './format';
+import { headNameIfMet } from './empires';
+import { joinButtonLabel, rivalWin } from './rivalWin';
+import { pendingAlarms, useGame } from './store';
+import type { Hex, Order, PlayerView, TeamId } from './types';
+import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from './warPrompt';
+
+/** The alarms up for the seat in play: the turn's pending ones, else a victory-hold card reopened from its report line. */
+export function useAlarmQueue(): { alarms: Alarm[]; pending: Alarm[]; view: PlayerView | null } {
+  const report = useGame((s) => s.report);
+  const seat = useGame((s) => s.seat);
+  const alarmSeen = useGame((s) => s.alarmSeen);
+  const alarmStep = useGame((s) => s.alarmStep);
+  const views = useGame((s) => s.views);
+  const pending = useMemo(() => pendingAlarms({ report, seat, alarmSeen, alarmStep, views }), [report, seat, alarmSeen, alarmStep, views]);
+  const view = useGame((s) => s.views?.[s.seat] ?? null);
+  const reopen = useGame((s) => s.holdReopen);
+  const alarms = useMemo<Alarm[]>(() => {
+    if (pending.length || !reopen || !view) return pending;
+    if (reopen.near) return [nearAlarm(view, reopen, victoryNearLine(reopen, contextFromViews(null, view)))];
+    const line = formatEvent({ type: 'VictoryHoldStarted', team: reopen.team, vp: reopen.vp, target: reopen.target, turns_needed: reopen.turnsNeeded }, contextFromViews(null, view));
+    return [holdAlarm(view, reopen, line)];
+  }, [pending, reopen, view]);
+  return { alarms, pending, view };
+}
+
+/** Close the alarm on top (the next one shows); `to` centres the map there and keeps the turn report shut over it. */
+export function closeAlarm(pendingCount: number, to?: Hex | null): void {
+  const game = useGame.getState();
+  const seat = game.seat;
+  if (pendingCount) {
+    const step = (game.alarmStep[seat] ?? 0) + 1;
+    const total = game.report?.alarms?.[seat]?.length ?? 0;
+    game.set({ alarmStep: { ...game.alarmStep, [seat]: step }, alarmSeen: step >= total ? [...game.alarmSeen, seat] : game.alarmSeen, holdReopen: null });
+  } else game.set({ holdReopen: null });
+  if (to) { game.set({ reportOpen: false }); game.jumpTo(to); }
+}
+
+/** Close every alarm queued this turn at once: one Escape always returns the player to the turn. */
+export function dismissAllAlarms(pendingCount: number): void {
+  const game = useGame.getState();
+  const seat = game.seat;
+  if (pendingCount) game.set({ alarmStep: { ...game.alarmStep, [seat]: game.report?.alarms?.[seat]?.length ?? 0 }, alarmSeen: [...game.alarmSeen, seat], holdReopen: null });
+  else game.set({ holdReopen: null });
+}
+
+export interface AlarmPrimary {
+  label: string;
+  /** Red: the button itself is hostile (Declare War, Join the coalition). */
+  hostile: boolean;
+  act(): void;
+}
+
+/**
+ * The alarm's one primary. Against a rival close to winning: Join the coalition when others already fight it and you may
+ * ally with them, else Declare War when it is legal (the war plate confirms it), else the race. Otherwise Continue when
+ * more alarms wait, Show the lost city, or Show on map for a war on you.
+ */
+export function useAlarmPrimary(view: PlayerView | null, alarms: readonly Alarm[], pendingCount: number): AlarmPrimary | null {
+  const top = alarms[0];
+  const stance = (top?.hold ?? top?.near)?.stance;
+  const rival = view && top && (top.kind === 'victoryHold' || top.kind === 'victoryNear') && stance === 'rival' ? rivalWin(view, top.team) : null;
+  const canDeclare = !!rival?.declare && 'action' in rival.declare;
+  const allies = useCoalitionAllies(view, rival ?? null);
+  const orders = useGame((s) => s.orders[s.seat] ?? []) as Order[];
+  if (!view || !top) return null;
+  const race = top.kind === 'victoryHold' || top.kind === 'victoryNear';
+  const seeRace = () => { closeAlarm(pendingCount); useGame.getState().set({ vpExpanded: true }); };
+  const act = () => {
+    if (canDeclare && allies.length) { closeAlarm(pendingCount); return openJoinCoalition(view, top.team, allies); }
+    if (canDeclare) { closeAlarm(pendingCount); return openDeclareWar(view, top.team); }
+    if (race) return seeRace();
+    if (pendingCount > 1 || top.kind === 'warByYou') return closeAlarm(pendingCount);
+    closeAlarm(pendingCount, alarmFocus(view, [top, ...(top.coalition ?? [])]));
+  };
+  const label = canDeclare && allies.length ? joinButtonLabel(view, top.team, allies, orders) : canDeclare ? `Declare War on ${headNameIfMet(view, top.team)}`
+    : race ? 'See the race' : pendingCount > 1 ? 'Continue' : top.kind === 'cityLost' ? `Show ${top.city!.name}` : top.kind === 'war' ? 'Show on map' : 'Continue';
+  return { label, hostile: canDeclare, act };
+}
+
+/** The empire whose diplomacy an alarm's quiet link opens (none for a lost city or a race alarm). */
+export const alarmDiplomacyTeam = (a: Alarm): TeamId | null => (a.kind === 'cityLost' || a.kind === 'victoryHold' || a.kind === 'victoryNear' ? null : a.team);

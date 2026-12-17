@@ -29,26 +29,33 @@ function since(view: PlayerView, team: TeamId): string | null {
 const extraFacts = (view: PlayerView, team: TeamId) => warFacts(view, team).filter((f) => !f.startsWith('At War since'));
 
 /** One consequence as an icon row: a cost on the red disc, a gain or a plain fact on the quiet one. */
-function Row({ icon, bad, children, testId }: { icon: string; bad?: boolean; children: ReactNode; testId?: string }) {
+export function Row({ icon, bad, children, testId }: { icon: string; bad?: boolean; children: ReactNode; testId?: string }) {
   return <li data-testid={testId}><span className={`m-row-art m-emblem${bad ? ' bad' : ''}`}><Icon name={icon} size={18} /></span><span>{children}</span></li>;
 }
 
-function Plate({ view, team, label, title, testId, children, dock, onLater, armyTeams = [] }: {
+/** The war and peace plate's frame, shared with the alarm plate (`AlarmPlate.tsx`, a war declared on you and the turn's
+ *  other alarms). */
+export function Plate({ view, team, label, title, testId, children, dock, onLater, armyTeams = [], kicker: kickerText, plain, laterLabel = 'Decide later' }: {
   view: PlayerView; team: TeamId; label: string; title: string; testId: string; children: ReactNode; dock: ReactNode;
   /** Allies whose armies count on the rival's side. */
   armyTeams?: TeamId[];
   /** Peace talks: a close control over the painting (Decide later). The war plate's way out is Keep the Peace. */
   onLater?: () => void;
+  /** In place of the relation since when ("At Peace since turn 12"). */
+  kicker?: ReactNode;
+  /** No army points and no cities-held line (an alarm that is not about fighting). */
+  plain?: boolean;
+  laterLabel?: string;
 }) {
   const later = useRef<HTMLButtonElement>(null);
   useEffect(() => { later.current?.focus({ preventScroll: true }); }, []);
   const lead = empireMembers(view, team)[0];
   const art = lead ? largePortraitUrl(lead.faction) : null;
-  const rows = armyRows(view, team, armyTeams);
-  const kicker = since(view, team);
-  const facts = extraFacts(view, team);
+  const rows = plain ? null : armyRows(view, team, armyTeams);
+  const kicker = kickerText ?? since(view, team);
+  const facts = plain ? [] : extraFacts(view, team);
   return <section className="m-rpage m-war" role="dialog" aria-label={label} data-testid={testId} data-game-overlay="">
-    {onLater && <button ref={later} type="button" className="m-ep-back" aria-label="Decide later" data-testid="plate-later" onClick={() => { onLater(); feel.select(); }}>
+    {onLater && <button ref={later} type="button" className="m-ep-back" aria-label={laterLabel} data-testid="plate-later" onClick={() => { onLater(); feel.select(); }}>
       <Icon name="ui-cross" size={18} />
     </button>}
     <div className="m-vr-body m-ep-body">

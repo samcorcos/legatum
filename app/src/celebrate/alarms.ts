@@ -6,10 +6,11 @@
 import { itemName, pluralUnit } from '../data';
 import { bearing, empireHeadName, empireMembers, empireTitle, isTeamAlive, unmetTeam } from '../empires';
 import { andList, NEAR_VP } from '../rivalWin';
-import { contextFromViews, formatEvent, victoryNearLine, type HoldCard, type ReportLine } from '../format';
+import { contextFromViews, formatEvent, NEAR_RULE, victoryNearLine, type HoldCard, type ReportLine } from '../format';
 import { distance } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
-import { holdOf, turnsWord } from '../victoryHold';
+import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
+import { peaceScope } from '../peaceScope';
 
 type AlarmKind = 'war' | 'warByYou' | 'peace' | 'peaceDeclined' | 'peaceExpired' | 'alliance' | 'allianceEnded' | 'callJoined' | 'callDeclined' | 'victoryHold' | 'victoryNear' | 'breach' | 'cityLost' | 'allyWar';
 
@@ -365,3 +366,91 @@ export function alarmFocus(view: PlayerView, alarms: readonly Alarm[]): Hex | nu
   }
   return null;
 }
+
+export type AlarmTone = 'good' | 'bad' | 'neutral';
+/** One line of what an alarm means now: good, bad or plain for the viewer, the lead one strong. */
+export interface AlarmFact { tone: AlarmTone; text: string; strong?: boolean }
+
+/** What the viewer is told, in the order it matters. Exported for tests. */
+export function holdFacts(a: Alarm): AlarmFact[] {
+  const h = a.hold!;
+  const who = h.stance === 'self' ? 'You' : 'They';
+  const facts: AlarmFact[] = [];
+  if (h.held === 0) facts.push({ tone: 'neutral', strong: true, text: `This hold has ended: ${h.stance === 'self' ? 'your' : 'their'} VP fell below ${h.target}.` });
+  else facts.push({ tone: h.stance === 'rival' ? 'bad' : 'good', strong: true, text: `${who} win the game when the count reaches ${turnsWord(h.needed)}.` });
+  facts.push({ tone: 'neutral', text: `Each turn end at or above ${h.target} VP adds one turn to the count. The turn the target was reached is the first.` });
+  facts.push({ tone: 'neutral', text: `Below ${h.target} VP at any turn end, the count goes back to zero.` });
+  return facts;
+}
+
+/** What the near-victory card says: what scored this turn, where the team stands, and what stops it, from rules that exist. */
+export function nearFacts(a: Alarm, view: PlayerView): AlarmFact[] {
+  const n = a.near!;
+  const members = new Set(empireMembers(view, a.team).map((p) => p.id));
+  const facts: AlarmFact[] = [];
+  const own = n.stance === 'self';
+  facts.push({ tone: n.stance === 'rival' ? 'bad' : 'good', strong: true, text: own ? `Reach ${n.target} VP and hold it for ${turnsWord(HOLD_TURNS)} to win.` : `At ${n.target} VP they must hold it for ${turnsWord(HOLD_TURNS)} to win.` });
+  if (n.scored.length) for (const l of n.scored.slice(0, 3)) facts.push({ tone: 'neutral', text: l.text });
+  else {
+    const kinds = new Map<string, number>();
+    for (const p of view.players.filter((p) => members.has(p.id))) for (const [src, vp] of p.vp_sources) kinds.set(src.kind, (kinds.get(src.kind) ?? 0) + vp);
+    const names: Record<string, string> = { GreatWork: 'world wonders', FactionGoal: 'faction goals', EraObjective: 'Age cards', CapitalTaken: 'held rival capitals' };
+    const text = [...kinds].filter(([, vp]) => vp > 0).map(([k, vp]) => `${vp} from ${names[k] ?? k}`).join(', ');
+    if (text) facts.push({ tone: 'neutral', text: `Their VP: ${text}.` });
+  }
+  facts.push({ tone: 'neutral', text: NEAR_RULE });
+  return facts;
+}
+
+
+/**
+ * What an alarm means now, in the order it matters (a war, a treaty, a lost city; the race alarms have `holdFacts` and
+ * `nearFacts`). `shared`: a coalition member after the first, whose War facts the first block already states.
+ */
+export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFact[] {
+  const name = (t: TeamId) => empireTitle(view, t);
+  const theirAllies = a.kind === 'war' ? (view.diplomacy?.relations ?? [])
+    .filter((r) => r.state === 'Alliance' && (r.a === a.team || r.b === a.team))
+    .map((r) => (r.a === a.team ? r.b : r.a)).filter((t) => t !== view.team) : [];
+  const facts: AlarmFact[] = [];
+  if ((a.kind === 'war' || a.kind === 'warByYou') && shared) {
+    if (a.broke) facts.push({ tone: 'bad', text: a.broke.text });
+    if (theirAllies.length) facts.push({ tone: 'neutral', text: `Allied with ${theirAllies.map(name).join(' and ')}, who may be called to join their war.` });
+  } else if (a.kind === 'war' || a.kind === 'warByYou') {
+    facts.push({ tone: 'bad', strong: true, text: a.surprise ? 'War is in effect now.' : `War is in effect from turn ${a.effectiveTurn}, the turn you are planning.` });
+    // The report's line when it says more than that (who they attacked, where).
+    if (!a.line.text.endsWith('War started this turn')) facts.push({ tone: 'bad', text: a.line.text });
+    for (const d of a.line.details.filter((d) => !d.startsWith('Declared by'))) facts.push({ tone: 'neutral', text: d });
+    facts.push({ tone: 'neutral', text: 'At War, both sides can attack and enter each other’s territory.' });
+    if (a.broke) facts.push({ tone: 'bad', text: a.broke.text });
+    if (theirAllies.length) facts.push({ tone: 'neutral', text: `Allied with ${theirAllies.map(name).join(' and ')}, who may be called to join their war.` });
+  } else if (a.kind === 'peaceDeclined' || a.kind === 'peaceExpired') {
+    facts.push(...peaceOfferFacts(view, a));
+  } else {
+    facts.push({ tone: a.line.tone, strong: true, text: a.kind === 'allianceEnded' ? `Both teams return to Peace from turn ${a.effectiveTurn}, unless a separate War began.` : a.line.text });
+    for (const d of a.line.details) facts.push({ tone: a.kind === 'alliance' && d.startsWith('Each empire') ? 'bad' : 'neutral', text: d });
+    if (a.kind === 'peace') {
+      const continuing = peaceScope(view, { from: view.team, to: a.team }).reason;
+      if (continuing) facts.push({ tone: 'neutral', text: continuing });
+    }
+    if (a.kind === 'cityLost' && a.vpLost) facts.push({ tone: 'bad', strong: true, text: a.vpLost });
+    if (a.kind === 'cityLost') facts.push({ tone: 'neutral', text: 'Retake it to restore its yields and territory.' });
+    if (a.kind === 'allianceEnded' && !a.line.details.length) facts.push({ tone: 'neutral', text: 'Shared sight and border passage stop unless a separate treaty grants them.' });
+    if (a.kind === 'callJoined') facts.push({ tone: 'neutral', text: `The answering team is now at War with ${name(a.enemy!)}.` });
+  }
+  return facts;
+}
+
+/** An alarm's kicker: what happened, in a few words ("Declaration of war", "A rival nears victory"). */
+export function alarmKicker(a: Alarm): string {
+  const race = a.hold ?? a.near;
+  if (a.kind === 'victoryHold') return { self: 'You near victory', ally: 'An ally nears victory', rival: 'A rival nears victory' }[race!.stance];
+  if (a.kind === 'victoryNear') return { self: 'You are close to victory', ally: 'An ally is close to victory', rival: 'A rival is close to victory' }[race!.stance];
+  return ALARM_KICKER[a.kind];
+}
+const ALARM_KICKER: Record<Exclude<AlarmKind, 'victoryHold' | 'victoryNear'>, string> = {
+  war: 'Declaration of war', warByYou: 'Declaration of war', peace: 'Peace signed',
+  peaceDeclined: 'Peace offer declined', peaceExpired: 'Peace offer unanswered',
+  alliance: 'Alliance formed', allianceEnded: 'Alliance ended', callJoined: 'Call to arms answered',
+  callDeclined: 'Call to arms declined', breach: 'A treaty broken', cityLost: 'A city is lost', allyWar: 'Your ally is attacked',
+};

@@ -10,7 +10,7 @@ const files = walk(SRC).filter((f) => !f.includes('/wasm-pkg/'));
 /** Shared primitives and view-model modules under ui/ that the phone layer may use. Panels are never on this list. */
 const SHARED_UI = new Set(['index', 'bits', 'Amounts', 'forecastWarnings', 'eraResearch', 'productionPurchases', 'SupplyChips', 'techCardUnlocks', 'useCityAlarms', 'unitCardModel', 'glyph', 'TallyMarks', 'goalText', 'productionChoices', 'advisorModel', 'ageCard/payDialog', 'useReducedMotion', 'guideState', 'dealQuotes']);
 /** Pure moment models under celebrate/ (no JSX, no stylesheet) that the phone's moment plates read. The takeovers are never on it. */
-const SHARED_CELEBRATE = new Set(['moments', 'momentActions', 'momentFilms', 'filmManifest', 'eraArt', 'eraCinematic', 'eraUp', 'scoreCheckCards', 'greetings', 'naming', 'unitIntroModel']);
+const SHARED_CELEBRATE = new Set(['moments', 'momentActions', 'momentFilms', 'filmManifest', 'eraArt', 'eraCinematic', 'eraUp', 'scoreCheckCards', 'greetings', 'naming', 'unitIntroModel', 'alarms', 'momentArt', 'raidFilmModel', 'unlockCard', 'vpCards']);
 
 describe('phone-native boundary', () => {
   it('only legacy.tsx imports the older panels, and no mobile stylesheet uses a width media query', () => {

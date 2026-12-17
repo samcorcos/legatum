@@ -8,7 +8,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { PlayerBadge } from './PlayerBadge';
 import { FACTION_INFO, TECH_NAME } from '../data';
 import { empireOfPlayer, empireTitle, unmetPlayer } from '../empires';
-import { freeTechTarget, pickState, togglePick } from '../goalActions';
+import { chooseFreeTechs, freeTechAllowed, freeTechGrant, freeTechTarget, pickState, togglePick } from '../goalActions';
 import { eraName, eraNumeral, researchCatalog } from './eraResearch';
 import { answerDecision } from '../notice';
 import { pendingAlarms, useGame } from '../store';
@@ -26,9 +26,7 @@ import './goalActions.css';
 function useFreeTechs() {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
   const orders = useGame((s) => s.orders[s.seat] ?? []);
-  const free = view?.actions?.free_techs ?? null;
-  const ordered = orders.find((o) => o.type === 'Action' && o.action.action === 'ChooseFreeTechs');
-  return { view, free, ordered: ordered?.type === 'Action' && ordered.action.action === 'ChooseFreeTechs' ? ordered.action.techs : null };
+  return { view, ...freeTechGrant(view, orders) };
 }
 
 const possessive = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
@@ -139,7 +137,7 @@ export function FreeTechPicker() {
   const research = view.research;
   const from = free.from !== null ? view.players.find((p) => p.id === free.from) : undefined;
   const hidden = !!from && unmetPlayer(view, from.id);
-  const allowed = free.captured != null && free.choices?.length ? free.choices : null;
+  const allowed = freeTechAllowed(view);
   const target = freeTechTarget(view);
   const left = target - chosen.length;
   const cost = (t: TechId) => view.research.catalog.find((o) => o.tech === t)?.cost.total ?? null;
@@ -149,7 +147,7 @@ export function FreeTechPicker() {
     const techs = chosen;
     set({ freeTechsOpen: false });
     answerDecision(`${techs.length} free ${techs.length === 1 ? 'technology' : 'technologies'} ordered: ${techs.map((t) => TECH_NAME[t]).join(', ')}`,
-      (orders) => [...orders.filter((o) => !(o.type === 'Action' && o.action.action === 'ChooseFreeTechs')), { type: 'Action', action: { action: 'ChooseFreeTechs', techs } }], undefined, 'queue');
+      (orders) => chooseFreeTechs(orders, techs), undefined, 'queue');
   };
   const visibleCatalog = researchCatalog(research);
   const eras = [...new Set([research.era, ...visibleCatalog.filter((o) => o.researchable).map((o) => o.era)])].sort((a, b) => a - b);

@@ -2,8 +2,13 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import { LegacyEndTurnReview, LegacyMapTools, LegacyMenuDialog, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useStoryHolds } from './legacy';
+import { LegacyEndTurnReview, LegacyMapTools, LegacyMenuDialog, LegacyReadouts, LegacySelectionSheet, LegacyTurnExtras, useActivePlayClock, useCelebration, useStoryHolds } from './legacy';
+import { NamePlate } from './moments/NamePlate';
+import { PayLayer } from './moments/PayPlate';
+import { RivalNotice } from './moments/RivalNotice';
+import { AlarmLayer } from './pages/race/AlarmPlate';
 import { PeaceTalksLayer, RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
+import { FreeTechLayer } from './pages/research/FreeTechPage';
 import { EmpireListPage } from './pages/EmpireListPage';
 import { ResearchPage } from './pages/research/ResearchPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -35,6 +40,7 @@ export default function MobileShell() {
   const research = useGame((s) => s.techOpen);
   const readOnly = useGame(isReadOnlyObserver);
   useActivePlayClock();
+  const { reduced } = useCelebration();
   const openTurn = useCallback(() => { useGame.getState().select(null); useGame.getState().set({ citiesOpen: false }); setMenuOpen(false); setTurnOpen(true); }, []);
   // The menu takes the bottom surface: whatever was selected, This turn and the report are put away first.
   const openMenu = useCallback(() => {
@@ -123,10 +129,18 @@ export default function MobileShell() {
       {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
       {/* Research is a page over everything (pages/research/ResearchPage.tsx); the desktop research screen is not mounted. */}
       {research && <ResearchPage />}
+      {/* Free technologies to choose, in the Research page's language (pages/research/FreeTechPage.tsx). */}
+      <FreeTechLayer view={view} />
+      {/* Paying an Age card, from the New Age plate, the Race page or the ledger (moments/PayPlate.tsx). */}
+      <PayLayer view={view} reduced={reduced} />
       {menuDialog === 'settings' && <SettingsPage modal onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
       {menuDialog && menuDialog !== 'settings' && <LegacyMenuDialog which={menuDialog} onClose={() => setMenuDialog(null)} />}
       <LegacyEndTurnReview />
       <PeaceTalksLayer view={view} storyHolds={waiting} />
+      {/* The turn's alarms before its story (pages/race/AlarmPlate.tsx); a rival's point or era in one line; a new game's name. */}
+      <AlarmLayer />
+      <RivalNotice view={view} />
+      <NamePlate view={view} />
       <div className="m-tools"><LegacyMapTools /></div>
     </div>
   );

@@ -339,22 +339,28 @@ export function GameScreen() {
       {!mobile && <MemoDiplomacyPanel />}
       {!observerActive && !mobile && <MemoDeclareWarPrompt />}
       {!observerActive && <MemoGoalActionDialog />}
-      {!observerActive && <AgePayDialog />}
-      {!observerActive && <MemoFreeTechPicker />}
+      {/* The phone shell has its own Pay plate (mobile/moments/PayPlate.tsx) and free-technology page
+          (mobile/pages/research/FreeTechPage.tsx). */}
+      {!observerActive && !mobile && <AgePayDialog />}
+      {!observerActive && !mobile && <MemoFreeTechPicker />}
       {!observerActive && <MemoDecisionNotice />}
       {!observerActive && <CampaignLaunch />}
       {!observerActive && <CampaignDispatch />}
       <MemoSaveNotice />
       <MemoTurnFailureDialog />
-      <MemoEraNotice />
+      {/* The phone shell tells a rival's point or era in one line (mobile/moments/RivalNotice.tsx). */}
+      {!mobile && <MemoEraNotice />}
       {/* The phone shell has its own Research page (mobile/pages/research/ResearchPage.tsx). */}
       {!mobile && <MemoTechPanel />}
       {/* The phone shell lists cities and units on its own sheet (mobile/pages/EmpireListPage.tsx). */}
       {!mobile && <MemoCitiesOverview />}
       {mobile ? <MemoPhoneEnd /> : <MemoGameOver />}
-      {!observerActive && <MemoAlarmScreen />}
-      {!observerActive && <MemoPeopleIntro />}
-      {!observerActive && <MemoFreeTechsPrompt />}
+      {/* The phone shell: alarms are the war and peace plate (mobile/pages/race/AlarmPlate.tsx), a new game opens on the
+          map with a name plate instead of the people's introduction (mobile/moments/NamePlate.tsx), and free technologies
+          are announced by the research medallion's Free badge and the Next plaque, not a prompt. */}
+      {!observerActive && !mobile && <MemoAlarmScreen />}
+      {!observerActive && !mobile && <MemoPeopleIntro />}
+      {!observerActive && !mobile && <MemoFreeTechsPrompt />}
       {/* The phone shell chooses a unit's or an aircraft's perk on its tray (mobile/trays/PromotionTray.tsx). */}
       {!observerActive && !mobile && <MemoPromotionModal />}
       {!observerActive && <MemoAdvisor />}

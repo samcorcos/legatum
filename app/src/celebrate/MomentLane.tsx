@@ -17,12 +17,10 @@ import { Icon } from '../ui/bits';
 import { Amounts } from '../ui/Amounts';
 import { PortraitFrame } from '../ui/premium';
 import { EmpireCrest, VpSeal } from '../ui/vpParts';
-import { unitMiniatureUrl } from '../unitArt';
-import { buildingArtSlug, slugUrl } from '../unlockArt';
-import { resourceArtUrl } from '../icons';
+import { momentPicture, vignetteFor } from './momentArt';
 import { RewardEmblem } from './RewardEmblem';
 import { momentPrimary } from './momentActions';
-import { DURATION, heldMoment, momentsForTurn, planMoments, type Counter, type Emblem, type Moment } from './moments';
+import { DURATION, heldMoment, momentsForTurn, planMoments, type Counter, type Moment } from './moments';
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
 import { ScoreCheck } from './ScoreCheck';
@@ -32,19 +30,6 @@ import { RaidFilm, raidFilmWanted } from './RaidFilm';
 import { settleResearch } from './researchSettled';
 import { effectiveResearchQueue } from '../orders';
 import './celebrate.css';
-
-const vignettes: Partial<Record<Emblem, string>> = {
-  founded: 'moment-founded', growth: 'moment-growth', camp: 'moment-camp-cleared',
-  ruin: 'moment-ruin-explored', milestone: 'moment-milestone', greatwork: 'moment-greatwork',
-  captured: 'moment-captured', tech: 'moment-tech',
-};
-const vignetteFiles = import.meta.glob('../assets/art/celebrations/moment-*-104.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
-
-function vignetteFor(card: Moment): string | null {
-  if (card.emblem === 'tech' && !card.partner) return null;
-  const name = card.loss && (card.emblem === 'captured' || card.emblem === 'greatwork') ? 'moment-lost' : card.emblem && vignettes[card.emblem];
-  return name ? vignetteFiles[`../assets/art/celebrations/${name}-104.png`] ?? null : null;
-}
 
 /** Past the last card: the story is over. */
 const END = Number.MAX_SAFE_INTEGER;
@@ -228,7 +213,7 @@ export function CounterDelta({ counter }: { counter: Counter }) {
 }
 
 /** The phone shell's plates (mobile/moments/): which held cards it draws, and the plate that draws them. */
-export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; reduced: boolean }> }
+export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; reduced: boolean; more?: { count: number; open(): void } }> }
 
 export function MomentLane({ phone }: { phone?: PhoneMoments }) {
   const { active, deferred, reduced, collapsed, dismiss, more } = useCelebration();
@@ -237,7 +222,7 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
   // On the phone shell a plate draws this card in place of its desktop takeover; the lane keeps its keys and timing.
   const plate = !!phone && !!card && phone.draws(card);
   const Plate = phone?.Plate;
-  const picture = card ? card.art ?? (card.resource ? resourceArtUrl(card.resource, 256) : null) ?? (card.unit ? unitMiniatureUrl(card.unit.kind, card.unit.faction) : null) ?? (card.artSlug ? slugUrl(card.artSlug, 256) : null) ?? (card.building ? slugUrl(buildingArtSlug(card.building, card.faction), 256) ?? slugUrl(buildingArtSlug(card.building), 256) : null) : null;
+  const picture = card ? momentPicture(card) : null;
   const vignette = card && !heldMoment(card) ? vignetteFor(card) : null;
   // Global layout owns the reservations; publish the actual card + overflow-chip height so
   // reports and phone selection panels can share the screen without guessing text/font sizes.
@@ -252,14 +237,14 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
   }, [card, collapsed]);
   return <>
     <div ref={lane} className={`moment-lane ${reduced ? 'reduced' : ''} ${card?.tier === 'legendary' ? 'legendary-lane' : ''}`} data-overlay-slot="story" data-testid="moment-lane">
-      {card?.unlock && !deferred && <UnlockMomentCard moment={card} dismiss={dismiss} />}
+      {card?.unlock && !plate && !deferred && <UnlockMomentCard moment={card} dismiss={dismiss} />}
       {card?.eraUp && !plate && !deferred && <EraUpTakeover moment={card} dismiss={dismiss} />}
-      {card?.vp && !card.wonder && !deferred && <VpTakeover moment={card} dismiss={dismiss} />}
+      {card?.vp && !card.wonder && !plate && !deferred && <VpTakeover moment={card} dismiss={dismiss} />}
       {card?.scoreCheck && !plate && !deferred && <ScoreCheck moment={card} dismiss={dismiss} />}
       {card?.unitIntro && !plate && !deferred && <UnitIntro key={card.id} card={card.unitIntro} dismiss={dismiss} />}
       {card?.naming && !plate && !deferred && <NamingCeremony key={card.id} card={card.naming} dismiss={dismiss} />}
-      {card?.raid && !deferred && <RaidFilm moment={card} campaign={currentCampaign()} dismiss={dismiss} />}
-      {plate && Plate && !deferred && <Suspense fallback={null}><Plate key={card.id} card={card} dismiss={dismiss} reduced={reduced} /></Suspense>}
+      {card?.raid && !plate && !deferred && <RaidFilm moment={card} campaign={currentCampaign()} dismiss={dismiss} />}
+      {plate && Plate && !deferred && <Suspense fallback={null}><Plate key={card.id} card={card} dismiss={dismiss} reduced={reduced} more={collapsed > 0 ? { count: collapsed, open: more } : undefined} /></Suspense>}
       {card?.meeting && !plate && !deferred && <MomentFilm key={card.id} moment={card}><MeetingTakeover moment={card} dismiss={dismiss} /></MomentFilm>}
       {card && !plate && (!heldMoment(card) || ((card.wonder || card.naturalWonder) && !deferred)) && <MomentCardFilm key={card.id} card={card} dismiss={dismiss}><article key={card.id} className={`moment-card ${card.tier} ${card.partner ? 'partner' : ''} ${card.loss ? 'loss' : ''} ${card.wonder || card.naturalWonder ? 'moment-world-wonder' : ''}`} role={card.wonder || card.naturalWonder ? 'dialog' : undefined} aria-modal={card.wonder || card.naturalWonder ? true : undefined} data-tier={card.tier} data-game-overlay={card.wonder || card.naturalWonder ? 'wonder' : undefined} aria-label={card.title} onClick={(e) => { if (!card.wonder && !card.naturalWonder && !(e.target as Element).closest('button, a, summary')) dismiss(); }}>
         <button className="moment-dismiss" aria-label="Dismiss celebration" onClick={dismiss}><Icon name="ui-cross" size={14} /></button>
@@ -297,7 +282,7 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
             {momentPrimary(card).label} <span className="kbd">Return</span></button>
         </footer>
       </article></MomentCardFilm>}
-      {collapsed > 0 && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}
+      {collapsed > 0 && !plate && <button className="moment-more" onClick={more}>+{collapsed} more <span>in the turn report</span></button>}
       <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">{active ? active.vp ? `VP scored. ${active.vp.how} ${active.vp.total} of ${active.vp.target}.` : `${active.title}. ${active.effect}` : ''}</span>
     </div>
   </>;
