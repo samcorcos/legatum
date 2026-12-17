@@ -2,6 +2,7 @@
 // the core (`objectives::Objective`, `objectives::Price`, the viewer's `objective_progress`); the app adds no rule.
 import { RULES, ageName, eraName, itemName } from './data';
 import { counted } from './plural';
+import { placeName } from './empires';
 import type { AgeCardKind, AgePrice, GameAction, Order, OrderError, PlayerId, PlayerPublic, PlayerView, Resource, UnitId } from './types';
 
 /** From this Age on a card is worth 2 VP (core `objectives::TWO_VP_FROM_ERA`). */
@@ -64,7 +65,9 @@ export function scoredCard(view: PlayerView, era: number): { turn: number; slot:
  */
 export type AgeCardStatus = 'ready' | 'met' | 'paying' | 'queued' | 'open' | 'scored';
 
-export interface AgeCardVeteran { id: UnitId; name: string; level: number; place: string | null }
+export interface AgeCardVeteran { id: UnitId; name: string; level: number; place: string | null;
+  /** Where it stands, by the nearest city ("1 tile SE of St. Gallen"), and its health: what tells two of a kind apart. */
+  where: string | null; hp: number }
 export interface AgeCardCity { id: number; name: string; population: number; lost: number }
 
 /** One Age's card with everything the viewer needs to weigh it. */
@@ -144,6 +147,8 @@ function veteranOf(view: PlayerView, id: UnitId, faction: PlayerPublic['faction'
     name: unit ? itemName({ kind: 'Unit', unit: unit.kind }, faction) : 'Unit',
     level: unit?.level ?? 0,
     place: city?.name ?? null,
+    where: city ? `In ${city.name}` : ground ? placeName(view, ground.pos) : null,
+    hp: unit?.hp ?? 100,
   };
 }
 
