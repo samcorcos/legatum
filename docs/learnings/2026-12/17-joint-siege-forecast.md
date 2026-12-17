@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-17. **Issue/PR:** #2134, #2156. **Data:** Actions `ai-bench.yml` runs 49966043461 (seeds 290001 to 290640) and 49970599420 (seeds 300001 to 300640), 1,280 paired six-player Hard games; `tools/sim/human_bench.py`.
 
-Gene `joint_siege` (Hard, on): `opportunity.rs::forecast_siege_rounds` counts the units of other teams at War with the city's owner that already stand within 3 tiles of the city as part of the assault. Before it, the forecast played our units alone, so a city no single army could take was never offered even with another empire already attacking it.
+Gene `joint_siege` (Hard, on): `opportunity.rs::forecast_siege_rounds` counts the units of other teams at War with the city's owner that already stand within 3 tiles of the city as part of the assault (military units only, no Scouts or barbarians; Hard outside a scripted opening, `hard_defense()`). Before it, the forecast played our units alone, so a city no single army could take was never offered even with another empire already attacking it.
 
 | A defender with two or more enemy armies at its cities | Off | On |
 | --- | --- | --- |
