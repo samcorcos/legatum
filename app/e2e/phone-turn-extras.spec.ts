@@ -237,9 +237,10 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     await expect.poll(() => inside('.m-turn')).toBe(true);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/goal-tip-closed-${size.width}.png` });
     await page.locator('.m-turn').tap();
-    const row = page.getByTestId('goal-row');
-    await expect(row).toBeVisible();
-    await expect.poll(() => inside('[data-testid="goal-row"] button.m-row')).toBe(true);
+    // Put off, the act still stands in This turn as its decision row (or, once the offer is seen, the goal row).
+    const rowSel = '[data-testid="goal-row"] button.m-row, [data-goal-decision] button.m-row';
+    await expect(page.locator(rowSel)).toBeVisible();
+    await expect.poll(() => inside(rowSel)).toBe(true);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/goal-tip-open-${size.width}.png` });
   });
 
