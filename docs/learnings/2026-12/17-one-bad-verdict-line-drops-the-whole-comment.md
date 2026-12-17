@@ -3,7 +3,7 @@
 **Date:** 2026-12-17
 **Seen on:** #2118 and #2123
 
-`tools/gates/peer_review.py::parse` returns nothing for a review comment if any line in its verdict block is not exactly `<role>: PASS` or `<role>: FAIL`. Two UI pull requests carried `legatum-ui-reviewer: SHIP` (the reviewer agent's prose verdict is "ship", its canonical line is `PASS`). The `peer-review` check then reported all four specialist verdicts as missing, not just the UI one, and both pull requests sat green on `ci-ok` with a peer PASS for an hour.
+`tools/gates/peer_review.py::parse_comment` returns nothing for a review comment if any line in its verdict block is not exactly `<role>: PASS` or `<role>: FAIL`. Two UI pull requests carried `legatum-ui-reviewer: SHIP` (the reviewer agent's prose verdict is "ship", its canonical line is `PASS`). The `peer-review` check then reported all four specialist verdicts as missing, not just the UI one, and both pull requests sat green on `ci-ok` with a peer PASS for an hour.
 
 What to do:
 
