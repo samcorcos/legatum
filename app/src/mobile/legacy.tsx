@@ -5,7 +5,6 @@ import { useEffect, useState } from 'react';
 import { useCelebration } from '../celebrate/MomentLane';
 import { heldMoment } from '../celebrate/moments';
 import { itemName } from '../data';
-import { Minimap } from '../map/Minimap';
 import { useGame } from '../store';
 import type { AircraftView, CityView, PlayerView, UnitView } from '../types';
 import type { ForecastAim } from '../map/forecastAim';
@@ -14,11 +13,9 @@ import { AirWing } from '../ui/AirWing';
 import { ForecastCard } from '../ui/ForecastCard';
 import { Icon } from '../ui/index';
 import { CityPanel } from '../ui/CityPanel';
-import { HoardReadout, TombReadout } from '../ui/FactionGoalProgress';
 import { CampaignRows } from '../ui/Campaigns';
 import { PhoneSheet } from '../ui/PhoneSheet';
 import { notePhoneNext } from '../ui/PhoneNextBuild';
-import { PingControl } from '../ui/PingControl';
 import { UnitPanel } from '../ui/UnitPanel';
 
 /** The menu sheet's file actions and the play clock are the desktop menu's own (ui/GameMenu.tsx), shared, not copied. */
@@ -32,22 +29,6 @@ export { openPoints } from '../ui/ageCard/openPoints';
  * (mobile/moments/). Both stay where they are: the desktop takeovers use the same ones. */
 export { Cinematic } from '../celebrate/Cinematic';
 export { useCelebration };
-
-/** Faction readouts that used to sit in the top bar (Egypt's tomb, Switzerland's reserve), as small plaques on the supply rail. */
-export function LegacyReadouts({ view }: { view: PlayerView }) {
-  const tomb = !!view.actions?.tomb?.working;
-  const hoard = !!view.faction_goal && view.players.find((p) => p.id === view.me)?.faction === 'Switzerland';
-  if (!tomb && !hoard) return null;
-  return <>
-    {tomb && <TombReadout view={view} short />}
-    {hoard && <span className="stat"><HoardReadout view={view} /></span>}
-  </>;
-}
-
-/** The world map button and the team Ping button, in the map tools column. */
-export function LegacyMapTools() {
-  return <><Minimap /><PingControl /></>;
-}
 
 /** The turn's story, or a card that asks for a choice, is on screen (This turn waits: it would cover their buttons). */
 export function useStoryHolds(): boolean {

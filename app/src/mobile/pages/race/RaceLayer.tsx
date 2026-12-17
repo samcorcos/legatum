@@ -25,7 +25,8 @@ export function useRaceLayerOpen(): boolean {
     || (!!s.warPrompt && s.views?.[s.warPrompt.seat] === s.warPrompt.view));
 }
 
-export function RaceLayer({ view }: { view: PlayerView }) {
+/** `under` names the sheet the race page was opened over (Cities, This turn, Menu): its back control returns there. */
+export function RaceLayer({ view, under }: { view: PlayerView; under?: string }) {
   const vp = useGame((s) => s.vpExpanded);
   const diplomacy = useGame((s) => s.diplomacyOpen);
   const team = useGame((s) => s.diplomacyTeam);
@@ -47,7 +48,7 @@ export function RaceLayer({ view }: { view: PlayerView }) {
   const { set, editOrders } = useGame.getState();
   const promptTerms = prompt ? warPromptTerms(prompt) : null;
   return <>
-    {race && <RacePage view={view} tab={tab} onTab={setTab} onAnswer={setAnswering}
+    {race && <RacePage view={view} tab={tab} onTab={setTab} onAnswer={setAnswering} under={under}
       onClose={() => set({ vpExpanded: false, diplomacyOpen: false, diplomacyTeam: null })} />}
     {empire && team !== null && <EmpirePage key={team} view={view} team={team} onAnswer={setAnswering}
       onBack={() => set({ diplomacyOpen: false, diplomacyTeam: null })} />}

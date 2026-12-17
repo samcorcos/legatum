@@ -39,7 +39,7 @@ Severity: **blocker** (the user would stop using it), **major** (reads as deskto
 | Aircraft (tap an airbase) | Old phone sheet with the desktop `AirWing` | 4 | major | 3 (built 2026-12-16, issue 2112: `AirTray`) |
 | Combat forecast | The map's tile card, re-skinned as a tray; text-heavy | 2 | minor | 3 (built 2026-12-16, issue 2112: forecast strip and target tags) |
 | Alarm chip and turn plaque | Clear: `Lucerne under attack` chip; `may fall in about 4 turns / Lucerne` plaque. Keep | — | — | 1 (done) |
-| Lens and Map medallions | `Lens: Default` set in 9 px inside a medallion: unreadable, and says nothing a player chose | 2 | minor | 1 follow-up |
+| Lens and Map medallions | `Lens: Default` set in 9 px inside a medallion: unreadable, and says nothing a player chose | 2 | minor | 1 follow-up (built 2026-12-17, issue 2137: glyph medallions, `mobile/shell/MapTools.tsx`) |
 | Moments (treaty ended) | Full-screen desktop card: banner ribbon, title, a quote, `WHAT IT MEANS NOW` and `COMING NEXT · 1 MOMENT` in tracked capitals, two full-width buttons | 1, 4 | major | 7 |
 | First contact, wonder, Age score check, unit intro, naming | Desktop takeovers (same family as above) | 4 | major | 7 |
 | Victory and defeat, game report | Desktop plates and charts | 4 | major | 7 |

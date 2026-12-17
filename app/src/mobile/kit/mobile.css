@@ -21,6 +21,13 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-pos { color: var(--good); } .m-neg { color: var(--bad); }
 .m-plq.warn { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad), var(--m-float); }
 .m-tiny { display: none; }
+/* Switzerland's Reserve on the treasury plaque (shell/Hud.tsx): the target muted after the figure, the share a gold
+   hairline under it, and a green ring once held (a bankruptcy warning's red ring still wins). */
+.m-treasury .m-of { margin-left: -4px; color: var(--ink-2); font-weight: 500; }
+.m-hoard-line { position: absolute; left: 31px; bottom: 5px; width: calc((100% - 41px) * var(--m-done, 0%) / 100%); height: 2px; border-radius: 1px; background: var(--y-gold); pointer-events: none; }
+.m-treasury.held:not(.warn) { border-color: var(--good); box-shadow: 0 0 0 1px var(--good), var(--m-float); }
+.m-treasury.held .m-hoard-line { background: var(--good); }
+.m-reserve-rule { margin: 4px 0 2px; font: 500 13px/1.35 var(--sans); color: var(--ink); }
 .m-race { gap: 6px; }
 .m-race .m-of { color: var(--ink-2); font-weight: 500; }
 .m-race .m-sep { width: 1px; height: 18px; background: var(--rule); margin: 0 2px; }
@@ -36,8 +43,22 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-badge { position: absolute; right: -4px; bottom: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--ink); color: var(--panel);
   font: 700 11px/18px var(--sans); text-align: center; font-variant-numeric: lining-nums tabular-nums; }
 .m-badge.alert { background: var(--accent); color: var(--spend-ink); top: -4px; bottom: auto; }
+/* At 360 px of screen and narrower (the row is 344 px at 360, 359 px at 375) the race pill never squeezes: the
+   Reserve's /5k goes first (its hairline, ring and slip stay). */
+@container (max-width: 350px) {
+  .m-treasury .m-of { display: none; }
+}
+/* At 375 a rival's hold ("wins in 4 turns") still needs the room: the /5k steps back while the hold lasts. */
+@container (max-width: 360px) {
+  .m-top:has(.m-race.hold) .m-treasury .m-of { display: none; }
+}
 @container (max-width: 330px) {
   .m-plq { padding: 0 8px; }
+  /* A rival's hold says "wins in 4 turns" in full at 320: the pill tightens rather than cut its words. */
+  .m-race { flex-shrink: 0; }
+  .m-race.hold { gap: 4px; padding: 0 8px 0 5px; font-size: 13px; }
+  .m-race.hold .m-seal { width: 20px; height: 20px; }
+  .m-treasury { gap: 4px; }
   .m-treasury .m-inc, .m-full { display: none; }
   .m-tiny { display: inline; }
 }
@@ -55,15 +76,19 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-coin .m-badge { font-size: 10px; height: 16px; line-height: 16px; min-width: 16px; }
 .m-coin.short .m-badge { background: var(--bad); color: var(--spend-ink); }
 .m-extras { position: relative; display: flex; gap: 6px; }
-.m-extras .stat { position: relative; background: var(--m-paper); border: 1px solid var(--ink); border-radius: 16px; box-shadow: var(--m-float); min-height: 32px; padding: 0 10px; display: inline-flex; align-items: center; gap: 5px; font: 600 13px var(--sans); }
+/* A faction readout (shell/Readouts.tsx): a plaque the height of a coin, icon and figure, the share done as a hairline under the figure. */
+.m-extras .m-readout { position: relative; height: 32px; border-radius: 16px; padding: 0 10px 0 8px; font-size: 13px; }
+.m-extras .m-readout::before { inset: -6px -2px; }
+/* A rich slip's trigger takes the touch floor's 44 px; the plaque keeps the coin's 32 and taps at 44 through ::before. */
+:root:root .m-extras .m-readout { min-height: 32px; min-width: 0; }
+.m-readout-in { position: relative; display: inline-flex; align-items: center; gap: 5px; }
+.m-readout-in::after { content: ''; position: absolute; left: 21px; bottom: -3px; width: calc((100% - 21px) * var(--m-done, 0%) / 100%); max-width: calc(100% - 21px); height: 2px; border-radius: 1px; background: var(--ink-2); }
 .m-alarm { left: var(--m-alarm-left, 48px); top: calc(var(--m-top) + 50px); height: 32px; max-width: calc(100% - 56px); border-radius: 16px; padding: 0 12px 0 8px; display: inline-flex; align-items: center; gap: 6px;
   background: var(--accent); border-color: var(--accent); color: var(--spend-ink); font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .m-alarm::before { content: ''; position: absolute; inset: -6px 0; }
 /* A faction readout (the Swiss Reserve, Egypt's Tomb) heads the rail: the alarm sits under it, never over it. */
 .m-extras:empty { display: none; }
 .m-rail:has(.m-extras > *) + span .m-alarm { top: calc(var(--m-top) + 90px); }
-/* Egypt's Tomb readout keeps its 44 px tap height. */
-.m-rail:has(.m-extras .tomb-stat) + span .m-alarm { top: calc(var(--m-top) + 102px); }
 
 /* Command cluster */
 .m-turn { left: 8px; bottom: var(--m-foot); width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; align-content: center; text-align: center; padding: 0; cursor: pointer;
@@ -327,3 +352,59 @@ div.m-row { cursor: default; }
 .m-ftag.kill { background: var(--ink); }
 .m-ftag.loss { background: var(--tip-bg); border-color: var(--bad); color: var(--bad); }
 .m-ftag.stopped { background: var(--tip-bg); border-color: var(--ink); color: var(--ink); }
+
+/* Map tools (shell/MapTools.tsx): a column of medallions on the right edge above the bottom surface, the world map at
+   its foot, then Ping and a teammate's ping; the Lens stands on top (legacy.css). They step aside for a tray or a
+   sheet, except Ping while the advisor teaches it. Notices stop short of the column (.m-notes). */
+.m-tools { position: absolute; z-index: 19; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + var(--m-above)); display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; pointer-events: none; }
+.m-tools > * { pointer-events: auto; }
+.m-tools .m-fl { position: relative; }
+.m-ping.on { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent), var(--m-float); }
+/* The column steps aside as one unit for any bottom surface (a tray, a sheet, the tile card, the open Lens); only
+   Ping stays while its own lesson names it. */
+.mobile-game:not(:has(.advisor-card[data-advisor-id='teamPing'])) .m-shell:not([data-bottom='command']) .m-tools,
+.mobile-game:is(:has(.map-touch-card), :has(.map-lenses[data-open='true'])) .m-tools,
+.m-shell:not([data-bottom='command']) .m-map { display: none; }
+/* The world map: a sheet the width of the screen, the map edge to edge in it, its key under it. */
+.m-world .m-sh .m-mut { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.m-world-map { margin: 8px -14px 0; display: grid; place-items: center; background: var(--panel-3); }
+.m-world .minimap-legend { margin: 8px 0 2px; }
+
+/* The top row stays live over a sheet's dim: a tap on the race pill or a medallion reaches it at once (#2131). */
+.m-shell:has(.m-dim):not([data-bottom='race']) .m-top { z-index: 30; }
+
+/* Notices (shell/Notices.tsx): one line just above the bottom surface (MobileShell publishes --m-note-bottom), clear
+   of the map tools beside the command cluster; a notice with an action wraps it under its line when both do not fit. */
+.m-notes { position: absolute; z-index: 30; left: 8px; right: 8px; bottom: var(--m-note-bottom, calc(var(--m-foot) + 64px)); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.m-shell[data-bottom='command'] > .m-notes { right: 60px; }
+.m-notes > * { pointer-events: auto; }
+.m-notes > .m-fl { position: relative; }
+.m-note { min-height: 38px; border-radius: 19px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 2px 3px 2px 12px; font-weight: 600; font-size: 13px; line-height: 1.3; }
+.m-note.plate, .m-note:has(.m-note-text.wrap) { border-radius: 16px; }
+.m-note > .icon, .m-note > svg, .m-note > .spinner { flex: none; }
+.m-note.bad > .icon { color: var(--bad); }
+.m-note:is(.good, .done) > .icon { color: var(--good); }
+.m-note-text { flex: 1 1 0; min-width: 0; padding: 7px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-note-text.wrap { flex-basis: 120px; white-space: normal; }
+/* A plate's action wraps under its line; its × stays at the top right of the plate. */
+.m-note:has(.m-note-act):has(.m-note-x) { padding-right: 38px; }
+:root:root .m-note:has(.m-note-act) .m-note-x { position: absolute; top: 2px; right: 3px; }
+/* A refusal (no action, only ×): the icon and × stand in its first line's corners and later lines run the full width. */
+.m-note.flow { display: block; padding: 3px 3px 3px 12px; }
+.m-note.flow > .icon { position: absolute; left: 12px; top: 11px; }
+.m-note.flow > .m-note-text { display: block; padding: 7px 0; text-indent: 24px; }
+.m-note.flow > .m-note-text::before { content: ''; float: right; width: 36px; height: 1px; }
+:root:root .m-note.flow > .m-note-x { position: absolute; top: 2px; right: 3px; }
+.m-note-text b { font-weight: 700; }
+:root:root .m-note .m-note-act { position: relative; height: 32px; min-height: 32px; min-width: 0; margin-left: auto; padding: 0 14px; font-size: 14px; }
+.m-note .m-note-act::after { content: ''; position: absolute; inset: -6px -2px; }
+:root:root .m-note .m-note-x { width: 32px; height: 32px; min-width: 32px; min-height: 32px; margin: 0; }
+.m-note-track { flex: 1 1 100%; height: 3px; margin: 0 12px 5px 0; border-radius: 2px; background: var(--panel-3); overflow: hidden; }
+.m-note-track i { display: block; height: 100%; background: var(--accent); }
+/* While the advisor teaches Ping, its line names the map tap: the aim's own notice steps back (the pressed medallion cancels). */
+.mobile-game:has(.advisor-card[data-advisor-id='teamPing']) .m-note[data-testid='ping-hint'] { display: none; }
+/* The engine is at work: taps wait, as under the desktop's busy card. */
+.m-busy { position: absolute; inset: 0; z-index: 30; }
+@media (prefers-reduced-motion: no-preference) {
+  .m-note { animation: m-rise 160ms ease-out; }
+}

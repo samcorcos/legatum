@@ -42,6 +42,6 @@
 .m-plate.failure .m-plate-art { filter: grayscale(.85); }
 
 /* Who is away, on the supply rail: a plaque with a hollow dot (not connected); a tap opens This turn's seat rows. */
-:root .m-extras .m-away.stat { min-height: 32px; height: 32px; color: var(--accent); cursor: pointer; }
-.m-away::before { content: ''; position: absolute; inset: -6px 0; }
+.m-extras .m-away { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.m-away::before { content: ''; position: absolute; inset: -6px -2px; }
 .m-away-dot { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--accent); }
