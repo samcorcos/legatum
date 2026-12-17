@@ -216,6 +216,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       )}
       {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{!isNoGoldPlayer(view) && city.capture_bounty !== undefined && city.capture_bounty !== null && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit="Gold" /></>}</> : <>{city.walls && <> · Walls {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}</>} · out of sight</>}</div>}
       {city?.visible && (city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) > 0 && <div className="tilecard-row" data-testid="tile-walls">Walls{city.walls ? ` ${wallLevelLabel(Math.max(1, city.walls_level ?? 1))}` : ''} · {city.walls_hp} of {city.walls_max_hp}{(city.walls_upgrades ?? 0) > 0 && <> · {Math.min(city.walls_upgrades ?? 0, MAX_WALL_UPGRADES)} of {MAX_WALL_UPGRADES} upgrades</>}</div>}
+      {fire && <div className={`tilecard-row${fire.fires && view.players.find((p) => p.id === city?.owner)?.team !== view.team ? ' bad' : ''}`} data-testid="tile-city-fire">{fire.text}</div>}
       {city?.visible && city.razing && <div className="tilecard-row bad" data-testid="tile-razing">Razing: −1 population/turn ({city.population} {city.population === 1 ? 'turn' : 'turns'} left)</div>}
       {city?.greece_captive_tech && <div className="tilecard-row">Capture it: +1 free technology</div>}
       {city && (() => {
@@ -250,7 +251,6 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
           : `Producing ${name}: ${p.stored}/${p.needed}${p.turns !== null ? `, ${p.turns} turn${p.turns === 1 ? '' : 's'}` : ''}`);
         return <div className="tilecard-row" data-testid="tile-city-production">{text}</div>;
       })()}
-      {fire && <div className={`tilecard-row${fire.fires && view.players.find((p) => p.id === city?.owner)?.team !== view.team ? ' bad' : ''}`} data-testid="tile-city-fire">{fire.text}</div>}
       {lockWarning && <div className="tilecard-warn" role="alert" data-testid="occupation-lock-warning">{lockWarning}</div>}
       {productionWarning && <div className="tilecard-row production-warning"><Amounts text={productionWarning} /></div>}
       {city?.constantinople_walls && <div className="tilecard-row tilecard-goal-city" data-testid="tile-constantinople-walls"><Icon name="building-wallsofconstantinople" size={14} /> <Amounts text={constantinopleWallsLine(view, city)} /></div>}
