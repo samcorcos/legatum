@@ -100,6 +100,9 @@ export default function MobileShell() {
   useLayoutEffect(() => {
     const game = root.current?.closest<HTMLElement>('.game');
     if (!game) return;
+    // When each notice (by its words) first showed, so the newest can be told from the DOM order (#2131).
+    const seen = new WeakMap<Element, { text: string; at: number }>();
+    let clock = 0;
     const publish = () => {
       const hint = game.querySelector<HTMLElement>('.advisor-card:not(.welcome, .in-dialog, .in-placement)')?.getBoundingClientRect().height ?? 0;
       game.style.setProperty('--m-hint', `${Math.ceil(hint)}px`);
@@ -117,14 +120,20 @@ export default function MobileShell() {
       const roof = Math.max(52, ...[...game.querySelectorAll<HTMLElement>('.m-top, .m-alarm')].map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.bottom));
       const surface = under.length ? Math.min(...under) : window.innerHeight - foot;
       // When the stack is taller than the room between the top row and the surface (two long notices over a tall Why
-      // sheet at 320), only the newest notice shows (#2131). The attribute is outside the watched list, so setting it
-      // does not measure again.
+      // sheet at 320), only the newest notice shows (#2131); of two that came together, the refusal (role alert). The
+      // attribute is outside the watched list, so setting it does not measure again.
       const notes = game.querySelector<HTMLElement>('.m-notes');
       notes?.removeAttribute('data-newest-only');
       const shown = notes ? [...notes.children].filter((el) => el.getBoundingClientRect().height) : [];
-      for (const el of shown) el.removeAttribute('data-newest');
+      clock++;
+      for (const el of shown) {
+        el.removeAttribute('data-newest');
+        const text = el.textContent ?? '';
+        if (seen.get(el)?.text !== text) seen.set(el, { text, at: clock });
+      }
       if (notes && shown.length > 1 && notes.getBoundingClientRect().height > surface - 8 - (roof + 6)) {
-        shown[shown.length - 1].setAttribute('data-newest', '');
+        const rank = (el: Element) => seen.get(el)!.at * 2 + (el.getAttribute('role') === 'alert' ? 1 : 0);
+        shown.reduce((a, b) => (rank(b) >= rank(a) ? b : a)).setAttribute('data-newest', '');
         notes.setAttribute('data-newest-only', '');
       }
       const ceiling = roof + 6 + (notes?.getBoundingClientRect().height ?? 0);

@@ -313,10 +313,10 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}�
       await page.screenshot({ path: info.outputPath(`refusal-${i}-${size.width}.png`) });
     }
     await expect(error.locator('.m-note-text')).toHaveText('Every city already has a wild camp or no free tile for one');
-    // One of the longest engine refusals with long empire names (#2131 shortened them to about 12 words): it keeps the
-    // line cap, is never cut, and stays clear over the city tray and This turn.
+    // One of the longest engine refusals, a shared faction named with its player (#2131 cut them to about 12 words):
+    // it keeps the line cap, is never cut, and stays clear over the city tray and This turn.
     await page.evaluate((error) => (window as unknown as GameWindow).legatum.getState().set({ error }),
-      "The Kingdom of the Zulus can't join the war on Switzerland · AI 2: their Peace holds through turn 140");
+      "Byzantium · AI 2 can't join the war on Switzerland: their Peace holds through turn 140");
     const long = async (what: string) => {
       await expect(error.locator('.m-note-text')).toContainText('their Peace holds through turn 140');
       const text = error.locator('.m-note-text');
