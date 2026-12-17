@@ -121,6 +121,13 @@ impl Planner<'_> {
         }) {
             return true;
         }
+        if u.level >= 2
+            && legatum_core::goals::known_colonia_open(v)
+            && data::unit_class(u.kind) == Some(UnitClass::Melee)
+            && u.hp < 70
+        {
+            return false;
+        }
         match self.rome_founder_kept(u) {
             // Gene `rome_opening_finish`: the opening's siege rests its wounded on the spot.
             Some(Kept::Siege) => u.hp >= SIEGE_MIN_HP || self.rome_finish_holds(u),
@@ -228,7 +235,7 @@ impl Planner<'_> {
             .iter()
             .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
             .count();
-        veterans.sort_by_key(|u| u.id);
+        veterans.sort_by_key(|u| (u.level, u.id));
         let gap = v.rule_experiments.min_city_gap(v.faction_of(v.me));
         let min_score = if own_cities >= 3 { 15 } else { 0 };
         // Every tile the rules, as far as we know them, let us found on, away from active
@@ -255,6 +262,20 @@ impl Planner<'_> {
             .collect();
         let mut colonia_claimed = false;
         let colonia_open = legatum_core::goals::known_colonia_open(v);
+        let colonia_hopeful: Option<UnitId> = if colonia_open && own_cities >= 3 {
+            self.ctx
+                .own_units
+                .iter()
+                .filter(|u| {
+                    data::unit_class(u.kind) == Some(UnitClass::Melee)
+                        && u.level >= 2
+                        && !legatum_core::goals::known_colonia_founder(v, u)
+                })
+                .max_by_key(|u| (u.level, u.xp, std::cmp::Reverse(u.id)))
+                .map(|u| u.id)
+        } else {
+            None
+        };
         let colonia_sites: Vec<bool> = if colonia_open && has_colonia_founder {
             (0..v.tiles.len())
                 .map(|i| {
@@ -279,8 +300,10 @@ impl Planner<'_> {
         let mut planned_cities = own_cities;
         for u in veterans {
             let is_colonia = !colonia_claimed && legatum_core::goals::known_colonia_founder(v, u);
-            let ordinary_ok =
-                wants_ordinary && planned_cities < 10 && !(v.turn > 160 && planned_cities >= 8);
+            let ordinary_ok = wants_ordinary
+                && planned_cities < 10
+                && !(v.turn > 160 && planned_cities >= 8)
+                && colonia_hopeful != Some(u.id);
             if !ordinary_ok && !is_colonia {
                 continue;
             }

@@ -1006,6 +1006,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "conquest_min_cities", 0),
     (Faction::Rome, "conquest_walled_forecast", 1),
     (Faction::Rome, "army_hard_extra", 4),
+    (Faction::Rome, "army_war_extra", 2),
     (Faction::Rome, "campaign_commit", 600),
     (Faction::Rome, "strike_eagerness", 25),
     (Faction::Rome, "early_campaign_value", 160),
