@@ -1046,6 +1046,37 @@ mod sparta_wound_tests {
     }
 
     #[test]
+    fn another_empire_at_the_city_joins_the_siege_forecast() {
+        let v = ViewBuilder::new(20, 12)
+            .faction(Faction::India)
+            .city(1, ME, off(3, 5), 3)
+            .city(2, crate::fixture::ENEMY, off(10, 5), 3)
+            .unit(1, ME, UnitKind::Spearman, off(9, 5))
+            .unit(2, legatum_core::PlayerId(3), UnitKind::Spearman, off(10, 4))
+            .unit(3, legatum_core::PlayerId(3), UnitKind::Spearman, off(11, 5))
+            .build();
+        let city = v.cities.iter().find(|c| c.owner != ME).unwrap();
+        let force: Vec<_> = v
+            .units
+            .iter()
+            .filter(|u| u.owner == ME)
+            .map(|u| (u, u.pos, 0))
+            .collect();
+        let forecast = |gene: i32| {
+            let mut p = crate::fixture::planner(&v, 7);
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.decisions.joint_siege = gene;
+            p.forecast_siege(&v, city, &force).map(|s| s.turns)
+        };
+        let (alone, joint) = (forecast(0), forecast(1));
+        let joint = joint.expect("three Spearmen take the city");
+        assert!(
+            alone.is_none_or(|t| joint < t),
+            "the other empire's two Spearmen must shorten the siege: {alone:?} vs {joint}"
+        );
+    }
+
+    #[test]
     fn three_non_spartan_attackers_share_one_city_counterattack() {
         let v = ViewBuilder::new(20, 12)
             .faction(Faction::India)
