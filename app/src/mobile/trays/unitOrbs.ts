@@ -60,7 +60,7 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
     // City fire destroys it before anyone moves: only what can still matter is offered.
     if (m.upgradeSavesIt && m.upgrade) orbs.push({ key: 'upgrade', label: 'Upgrade', icon: 'ui-trend-up', onClick: upgradeSelected, on: pending?.type === 'UpgradeUnit',
       primary: !m.upgrade.blocker && !pending, disabled: !!m.upgrade.blocker && pending?.type !== 'UpgradeUnit', why: m.upgrade.blocker ? shortBlocker(m.upgrade.blocker) : null });
-    if (m.lastShot) orbs.push({ key: 'ranged', label: 'Shoot', icon: 'unit-archer', onClick: toggleRangedMode, on: pending?.type === 'RangedAttack',
+    if (m.lastShot) orbs.push({ key: 'ranged', label: 'Ranged Attack', icon: 'unit-archer', onClick: toggleRangedMode, on: pending?.type === 'RangedAttack',
       primary: !pending && !(m.upgradeSavesIt && m.upgrade && !m.upgrade.blocker) });
   } else if (m.campaignCity !== null) {
     // A campaign member takes its orders from the campaign; a waiting promotion is a free choice and stays.
@@ -71,7 +71,7 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
     const siegeQueued = pending?.type === 'UpgradeSiege';
     const inOwnCity = view.cities.some((c) => c.owner === view.me && hexEq(c.pos, unit.pos));
     if (m.lead === 'promote') orbs.push({ key: 'promote', label: 'Promote', icon: 'effect-insight', onClick: openPromotion });
-    if (m.canShoot && !pending) orbs.push({ key: 'ranged', label: 'Shoot', icon: 'unit-archer', onClick: toggleRangedMode });
+    if (m.canShoot && !pending) orbs.push({ key: 'ranged', label: 'Ranged Attack', icon: 'unit-archer', onClick: toggleRangedMode });
     if (upgrade && (!upgrade.blocker || upgradeQueued)) orbs.push({ key: 'upgrade', label: 'Upgrade', icon: 'ui-trend-up', onClick: upgradeSelected, on: upgradeQueued,
       sub: upgrade.cost ? `${upgrade.cost} Gold` : undefined });
     if (unit.siege_offer && (!m.siegeBlocked || siegeQueued)) orbs.push({ key: 'siege', label: 'Siege', icon: 'ui-siege', onClick: siegeSelected, on: siegeQueued,

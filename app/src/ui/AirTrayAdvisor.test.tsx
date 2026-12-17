@@ -1,0 +1,73 @@
+// @vitest-environment happy-dom
+// The air tray (issue 2112): the advisor's air lessons ring its orbs (ui/Advisor.tsx::targetElement), the status line says
+// Ready without repeating the target count, and its list tag is a kit class of its own (not the pregame pager's `.m-tag`).
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath, URL as NodeURL } from 'node:url';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WasmClient } from '../wasmClient';
+import { useGame } from '../store';
+import { coreFixture } from '../test/coreFixture';
+import { siegeFixture } from '../test/siegeFixture';
+import { targetElement } from './Advisor';
+import { AirTray } from '../mobile/trays/AirTray';
+
+const available = existsSync(fileURLToPath(new NodeURL('../wasm-pkg/legatum.js', import.meta.url)));
+let client: WasmClient;
+let container: HTMLDivElement;
+let root: Root;
+
+describe.skipIf(!available)('the air tray', () => {
+  beforeAll(async () => {
+    const path = '../wasm-pkg/legatum.js';
+    const mod = await import(/* @vite-ignore */ path);
+    await mod.default({ module_or_path: readFileSync(fileURLToPath(new NodeURL('../wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+    client = new WasmClient(mod.Game);
+  });
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    useGame.setState(useGame.getInitialState(), true);
+    container = document.body.appendChild(document.createElement('div'));
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
+
+  function render(planeId: number, quiet = false) {
+    const s = siegeFixture({ fresh: true });
+    const aircraft = JSON.stringify([{ id: 900, kind: 'Bomber', city: s.own, hp: 100 }, { id: 901, kind: 'Fighter', city: s.own, hp: 60 }]);
+    const save = coreFixture(s.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":901');
+    client.load(save.replace(/^\{/, `{"aircraft":${aircraft},`));
+    const view = client.view(0);
+    if (quiet) { view.units = view.units.filter((u) => u.owner === 0); view.cities = view.cities.filter((c) => c.owner === 0); }
+    useGame.setState({ client, humans: [0], views: [view], seat: 0, orders: [[]], errors: [[]], ready: [false], air: { plane: null, what: null, hover: null }, airHeld: {}, selection: { kind: 'air', id: planeId } });
+    const plane = view.aircraft!.find((a) => a.id === planeId)!;
+    act(() => root.render(<div className="m-shell"><AirTray plane={plane} view={view} /></div>));
+    return view;
+  }
+
+  it("rings its Recon and Heal orbs for the advisor's air lessons", () => {
+    render(901, true);
+    const tray = container.querySelector('[data-testid="air-tray"]')!;
+    expect(tray.hasAttribute('data-advisor-actions')).toBe(true);
+    const heal = targetElement({ kind: 'control', name: 'heal' });
+    expect(heal?.dataset.advisorAction).toBe('heal');
+    expect(tray.contains(heal)).toBe(true);
+    // Recon is an orb when it fits the first four, else More holds it.
+    const recon = targetElement({ kind: 'control', name: 'airRecon' });
+    expect(['recon', 'more']).toContain(recon?.dataset.advisorAction);
+    expect(tray.contains(recon)).toBe(true);
+  });
+
+  it('says Ready once: the Strike orb carries the target count', () => {
+    render(900);
+    const row = container.querySelector('[data-testid="air-row-900"] small')!;
+    expect(row.textContent).toBe('Ready');
+    const strike = container.querySelector<HTMLElement>('[data-advisor-action="strike"]')!;
+    expect(strike.textContent).toMatch(/Strike\d+ targets?/);
+  });
+});

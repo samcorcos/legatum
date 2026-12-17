@@ -21,7 +21,7 @@ import { shotBlockReason } from '../los';
 import { planTurns, previewPath } from '../path';
 import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
 import { perkMovementBonus } from '../promotion';
-import type { PartnerForecast } from '../ui/ForecastCard';
+import type { PartnerForecast } from '../forecastModel';
 
 export interface BattlePreview {
   /** Why a ranged shot at the target is blocked (line of sight), in ranged mode. */
