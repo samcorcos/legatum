@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { PlayerView, TechId } from '../types';
 import { TechTree } from './TechTree';
+import { queueSchedule, queueThrough } from './eraResearch';
 
 let view: PlayerView;
 beforeEach(async () => {
@@ -33,6 +34,28 @@ it('a goal past the last turn at today’s Science says so instead of naming a t
   view.turn_limit = 1_000_000;
   tree(far);
   expect(screen.getByTestId('tree-goal').textContent).toMatch(/About turn \d+/);
+});
+
+it('a queued technology that lands after the last turn says the game ends first, on the card, the detail line and the order list (#2133)', () => {
+  const queue = queueThrough(view.research, [], view.research.catalog.find((o) => o.era === 1)!.tech);
+  const show = (limit: number) => {
+    view.turn_limit = limit;
+    const schedule = queueSchedule(view.research, queue, view.economy.science_per_turn.total, view.turn, null);
+    render(<TechTree view={view} faction={view.players.find((p) => p.id === view.me)!.faction} queue={queue} schedule={schedule}
+      goal={null} locked={false} onResearchNow={() => {}} onReplace={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} />);
+    return { last: schedule.at(-1)!.arrivalTurn!, card: document.querySelector(`.tree-node[data-tech="${queue.at(-1)}"] .tn-meta`)!.textContent,
+      head: document.querySelector('.tree-detail-head p')!.textContent!, plan: [...document.querySelectorAll('.tree-plan li small')].map((el) => el.textContent) };
+  };
+  const roomy = show(1_000_000);
+  expect(roomy.card).toBe(`Done turn ${roomy.last}`);
+  expect(roomy.plan.at(-1)).toBe(`Done turn ${roomy.last}`);
+  cleanup();
+  // The game now ends before the first technology in the queue lands.
+  const short = show(view.turn);
+  expect(short.card).toBe('After the game ends');
+  expect(short.head).toContain('after the game ends');
+  expect(short.head).not.toMatch(/done.turn/);
+  expect(short.plan).toEqual(queue.map(() => 'After the game ends'));
 });
 
 it('each era header shows a pip per technology, filled for the known ones, with the count as its name', () => {

@@ -320,6 +320,7 @@ pub trait Brain: Send {
         );
         self.add_air_orders(&view, &mut orders);
         let mut orders = supply::within_budget(&view, orders);
+        route_around_own_locked_cities(&view, &mut orders);
         drop_stays_in_allied_cities(&view, &mut orders);
         drop_leaving_orders_of_locked_units(&view, &mut orders);
         drop_purchases_in_frozen_cities(&view, &mut orders);
@@ -359,6 +360,109 @@ pub(crate) fn drop_stays_in_allied_cities(view: &PlayerView, orders: &mut Vec<Or
         Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } => !ally_city_at(*to),
         _ => true,
     });
+}
+
+/// Occupation lock: a military unit that ends a move in one of our captured cities still at War
+/// with its old owner is held there until Peace (rules 31, `rules::occupation::lock`), and the
+/// engine's route ignores that. A unit bound elsewhere must not cross one: a strike stopped there
+/// by fire is trapped for the rest of the war (issue 2104). A move whose route crosses one of
+/// them gets an explicit route around them, or, with none, a Skip (clearing any stored
+/// destination that would cross it next turn). Moves that end in such a city (a garrison) and
+/// units already inside one are left alone.
+pub(crate) fn route_around_own_locked_cities(view: &PlayerView, orders: &mut [Order]) {
+    let locked: std::collections::BTreeSet<legatum_core::Hex> = view
+        .cities
+        .iter()
+        .filter(|c| c.owner == view.me && c.occupation_lock.is_some())
+        .map(|c| c.pos)
+        .collect();
+    if locked.is_empty() {
+        return;
+    }
+    for o in orders.iter_mut() {
+        let (unit, to, given) = match o {
+            Order::MoveUnit { unit, to } => (*unit, *to, None),
+            Order::MoveUnitPath { unit, to, path, .. } => (*unit, *to, Some(path.clone())),
+            _ => continue,
+        };
+        let Some(u) = view.units.iter().find(|u| {
+            u.id == unit
+                && u.owner == view.me
+                && u.military
+                && !legatum_core::data::is_aircraft(u.kind)
+        }) else {
+            continue;
+        };
+        if locked.contains(&to) || locked.contains(&u.pos) || to == u.pos {
+            continue;
+        }
+        let Some(route) = given.or_else(|| view.movement_path(view.me, u.kind, u.pos, to)) else {
+            continue;
+        };
+        let crosses = route
+            .iter()
+            .take(route.len().saturating_sub(1))
+            .any(|h| locked.contains(h));
+        if !crosses {
+            continue;
+        }
+        *o = match path_avoiding(view, u.kind, u.pos, to, &locked) {
+            Some(path) => Order::MoveUnitPath {
+                unit,
+                to,
+                path,
+                // Keep the detour when blocked: the engine's own reroute may cross the city.
+                stop_on_block: true,
+            },
+            None => Order::SkipUnit { unit },
+        };
+    }
+}
+
+/// A route `MoveUnitPath` validation accepts (explored passable tiles, open borders, no known
+/// enemy before the destination) that never enters `avoid`.
+fn path_avoiding(
+    view: &PlayerView,
+    kind: legatum_core::UnitKind,
+    from: legatum_core::Hex,
+    to: legatum_core::Hex,
+    avoid: &std::collections::BTreeSet<legatum_core::Hex>,
+) -> Option<Vec<legatum_core::Hex>> {
+    let map = view.tiles.terrain_map(view.width, view.height);
+    let to_idx = map.index(to)?;
+    let entry = view.entry_table(view.me, kind);
+    let open_idx = |i: usize| entry.can_enter(view, view.tiles[i].owner);
+    let exits = (!open_idx(map.index(from)?))
+        .then(|| view.exit_distances_for(map, view.me, |h| view.index(h).is_some_and(open_idx)));
+    let can_embark = view.can_embark_coast(view.me);
+    let coast = |i: usize| map.tiles[i].terrain == legatum_core::Terrain::Coast;
+    let enemy_at = |h: legatum_core::Hex| {
+        view.units
+            .iter()
+            .any(|u| u.pos == h && view.at_war(view.me, u.owner))
+            || view
+                .cities
+                .iter()
+                .any(|c| c.pos == h && view.at_war(view.me, c.owner))
+    };
+    let path = legatum_core::path::find_path_by_index(map, from, to, |ai, bi| {
+        let b = map.hex_at(bi);
+        if bi != to_idx && (avoid.contains(&b) || enemy_at(b)) {
+            return None;
+        }
+        view.tile_move_cost_for(view.me, b)?;
+        let border_ok =
+            open_idx(bi) || (!open_idx(ai) && exits.as_deref().is_some_and(|d| d[bi] < d[ai]));
+        if !border_ok {
+            return None;
+        }
+        // The step costs of `PlayerView::movement_path_with`.
+        if (can_embark && coast(bi)) || coast(ai) {
+            return Some(1);
+        }
+        map.step_cost_at(ai, bi)
+    })?;
+    (!path.is_empty()).then_some(path)
 }
 
 /// Occupation lock: a locked unit cannot leave its city, disband, or shoot out of it,
@@ -418,6 +522,117 @@ mod spend_hoard_tests;
 mod occupation_lock_tests {
     use super::*;
     use legatum_core::{Hex, UnitId, UnitKind};
+
+    /// Issue 2104: our Knight at (2,5) charges an enemy Arquebusier at (6,5); the straight route
+    /// runs through our captured city at (4,5), still locked against its old owner.
+    fn charge_through_locked_city() -> (PlayerView, Hex, Hex) {
+        use crate::fixture::{ENEMY, ME, off};
+        let city = off(4, 5);
+        let target = off(6, 5);
+        let mut view = crate::fixture::ViewBuilder::new(12, 12)
+            .city(1, ME, city, 3)
+            .unit(10, ME, UnitKind::Knight, off(2, 5))
+            .unit(20, ENEMY, UnitKind::Arquebusier, target)
+            .build();
+        view.cities[0].occupation_lock = Some(ENEMY);
+        (view, city, target)
+    }
+
+    fn charge(to: Hex) -> Vec<Order> {
+        vec![Order::MoveUnit {
+            unit: UnitId(10),
+            to,
+        }]
+    }
+
+    #[test]
+    fn a_strike_is_routed_around_our_own_locked_city() {
+        let (view, city, target) = charge_through_locked_city();
+        let plain = view
+            .movement_path(view.me, UnitKind::Knight, crate::fixture::off(2, 5), target)
+            .expect("route");
+        assert!(plain.contains(&city), "the engine's route crosses the city");
+        let mut orders = charge(target);
+        route_around_own_locked_cities(&view, &mut orders);
+        let [
+            Order::MoveUnitPath {
+                unit,
+                to,
+                path,
+                stop_on_block: true,
+            },
+        ] = orders.as_slice()
+        else {
+            panic!("expected a held detour, got {orders:?}");
+        };
+        assert_eq!((*unit, *to), (UnitId(10), target));
+        assert!(!path.contains(&city), "detour avoids the city: {path:?}");
+        assert_eq!(path.last(), Some(&target));
+        let mut prev = crate::fixture::off(2, 5);
+        for h in path {
+            assert_eq!(prev.distance(*h), 1, "adjacent steps: {path:?}");
+            prev = *h;
+        }
+        assert!(path.len() <= plain.len() + 2, "a short detour: {path:?}");
+        crate::fixture::assert_valid(&view, &orders);
+
+        // A given route through the city is replaced the same way.
+        let mut given = vec![Order::MoveUnitPath {
+            unit: UnitId(10),
+            to: target,
+            path: plain.clone(),
+            stop_on_block: false,
+        }];
+        route_around_own_locked_cities(&view, &mut given);
+        assert!(
+            matches!(&given[..], [Order::MoveUnitPath { path, .. }] if !path.contains(&city)),
+            "{given:?}"
+        );
+    }
+
+    #[test]
+    fn a_strike_with_no_way_around_is_skipped() {
+        let (view, _, target) = charge_through_locked_city();
+        let mut b = crate::fixture::ViewBuilder { view };
+        for row in 0..12 {
+            if row != 5 {
+                b = b.terrain(
+                    crate::fixture::off(4, row),
+                    legatum_core::Terrain::Mountains,
+                );
+            }
+        }
+        let view = b.build();
+        let mut orders = charge(target);
+        route_around_own_locked_cities(&view, &mut orders);
+        assert_eq!(orders, vec![Order::SkipUnit { unit: UnitId(10) }]);
+    }
+
+    #[test]
+    fn garrisons_civilians_clear_routes_and_open_cities_are_untouched() {
+        let (mut view, city, target) = charge_through_locked_city();
+        // Moving into the locked city is a garrison order: kept.
+        let mut garrison = charge(city);
+        route_around_own_locked_cities(&view, &mut garrison);
+        assert_eq!(garrison, charge(city));
+        // A route that does not cross it: kept.
+        let beside = crate::fixture::off(3, 3);
+        let mut clear = charge(beside);
+        route_around_own_locked_cities(&view, &mut clear);
+        assert_eq!(clear, charge(beside));
+        // A civilian is never locked: kept.
+        view.units[0].kind = UnitKind::Settler;
+        view.units[0].military = false;
+        let mut civilian = charge(target);
+        route_around_own_locked_cities(&view, &mut civilian);
+        assert_eq!(civilian, charge(target));
+        // No lock on the city (Peace, or never captured): kept.
+        let (mut view, _, _) = charge_through_locked_city();
+        view.cities[0].occupation_lock = None;
+        let mut open = charge(target);
+        route_around_own_locked_cities(&view, &mut open);
+        assert_eq!(open, charge(target));
+    }
 
     #[test]
     fn locked_units_get_no_leaving_orders() {
