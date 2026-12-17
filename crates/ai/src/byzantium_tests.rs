@@ -326,17 +326,17 @@ fn hard_byzantium_defers_slow_walls_of_constantinople_early_and_scales_when_read
         .build();
     v.turn = 60;
     let p_early = planner(&v);
-    // 35 turns at T60 (> 24 turns and < T95): defer so Constantinople snowballs first.
+    // 35 turns at T60 (> 12 turns and < T150): defer so Constantinople snowballs first.
     assert_eq!(p_early.constantinople_walls_value(&v.cities[0], 35), 0);
-    // Once build time drops to <= 24 turns, it scores strongly with duration scaling.
+    // Once build time drops to <= 12 turns, it scores strongly with duration scaling.
     assert_eq!(
-        p_early.constantinople_walls_value(&v.cities[0], 20),
-        375 * 20
+        p_early.constantinople_walls_value(&v.cities[0], 10),
+        375 * 10
     );
 
-    // At T95+, even a >24-turn build is no longer deferred.
+    // At T150+, even a >12-turn build is no longer deferred.
     let mut v_late = v.clone();
-    v_late.turn = 95;
+    v_late.turn = 150;
     let p_late = planner(&v_late);
     assert!(p_late.constantinople_walls_value(&v_late.cities[0], 28) > 0);
 }
@@ -373,7 +373,7 @@ fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_st
         .build();
     v.turn = 60;
     let d = v.cities[0].detail.as_mut().unwrap();
-    // Sole option: deferred unstarted >24-turn WallsOfConstantinople before T95 must score 0
+    // Sole option: deferred unstarted >12-turn WallsOfConstantinople before T150 must score 0
     // on Hard and NOT be selected even with no competing option.
     d.options = vec![opt(
         ProductionItem::Building {
@@ -390,7 +390,7 @@ fn hard_byzantium_production_chooser_enforces_walls_start_threshold_and_keeps_st
     });
     assert_eq!(
         chosen, None,
-        "Hard Byzantium must not select unstarted >24-turn WallsOfConstantinople before T95 even as sole option"
+        "Hard Byzantium must not select unstarted >12-turn WallsOfConstantinople before T150 even as sole option"
     );
 
     // Easy/Normal preserve the original fallback (`+ k.military * 2`) when helper returns 0.
