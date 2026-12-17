@@ -603,9 +603,32 @@ impl Planner<'_> {
                 sim.aircraft.push(plane.clone());
             }
         }
-        let ids: Vec<UnitId> = force.iter().map(|(u, _, _)| u.id).collect();
+        let mut ids: Vec<UnitId> = force.iter().map(|(u, _, _)| u.id).collect();
         sim.units
             .retain(|u| u.owner != sim.me || ids.contains(&u.id));
+        // Gene `joint_siege`: other teams at War with the city's owner whose units already
+        // stand within 3 tiles of the city fight it too. They join the forecast as part of
+        // the force, in place from the first round; their losses are not ours.
+        let mut joined: Vec<UnitId> = Vec::new();
+        if self.decisions.joint_siege > 0 && self.hard_defense() {
+            let (me, team, target) = (sim.me, sim.team, sim.team_of(city.owner));
+            let theirs: Vec<UnitId> = sim
+                .units
+                .iter()
+                .filter(|u| u.military && u.kind != UnitKind::Scout && !u.owner.is_barbarian())
+                .filter(|u| {
+                    let t = sim.team_of(u.owner);
+                    t != team && t != target && sim.teams_at_war(t, target)
+                })
+                .filter(|u| u.pos != city.pos && u.pos.distance(city.pos) <= 3)
+                .map(|u| u.id)
+                .collect();
+            for u in sim.units.iter_mut().filter(|u| theirs.contains(&u.id)) {
+                u.owner = me;
+            }
+            joined = theirs;
+            ids.extend(&joined);
+        }
         for (u, to, _) in force {
             if let Some(s) = sim.units.iter_mut().find(|s| s.id == u.id) {
                 if s.pos != *to {
@@ -648,7 +671,11 @@ impl Planner<'_> {
         // A unit that needs `t` turns to reach its tile acts from round t + 1; the enemy
         // shoots at every unit of the force from round 1, approach included (rush-offense
         // replays: an Archer two turns out was shot to 15 HP before it could fire).
-        let arrives: BTreeMap<UnitId, i32> = force.iter().map(|(u, _, t)| (u.id, *t)).collect();
+        let arrives: BTreeMap<UnitId, i32> = force
+            .iter()
+            .map(|(u, _, t)| (u.id, *t))
+            .chain(joined.iter().map(|id| (*id, 0)))
+            .collect();
         let ready = |id: &UnitId, round: i32| arrives.get(id).is_some_and(|t| *t < round);
         let start_hp: BTreeMap<UnitId, i32> = force.iter().map(|(u, _, _)| (u.id, u.hp)).collect();
         let me = sim.me;
