@@ -3,8 +3,9 @@
 // doing), and the selected aircraft's answers as orbs. Strike aims on the map: every target in reach is tagged, the
 // tray shrinks to one line with a List button for targets off screen, a tap on a target shows the forecast strip, and a
 // second tap (or Strike) orders it. What it can be told and which answer leads is the desktop card's own rule
-// (airWing.ts::airChoices). More opens the older full card for the upgrade, Disband, the name and the record.
-import { useMemo, useState } from 'react';
+// (airWing.ts::airChoices). More opens the air wing page (pages/AirWingPage.tsx): the base's aircraft, range and strength,
+// rebase, the upgrade, the name, the record and Disband.
+import { useCallback, useMemo, useState } from 'react';
 import { airChoices, aircraftAsUnit, strikeTargets, type StrikeTarget } from '../../airWing';
 import { distance, hexEq } from '../../hex';
 import { RULES, itemName } from '../../data';
@@ -21,8 +22,10 @@ import type { AirPick, AircraftView, CityView, Hex, PlayerView } from '../../typ
 import { unitCardUrl, unitThumbUrl } from '../../unitArt';
 import { bombardText } from '../../ui/forecastWarnings';
 import { Icon } from '../../ui/index';
-import { LegacyAirCard, LegacyForecastBreakdown } from '../legacy';
+import { forecastWhy } from '../../forecastWhy';
+import { AirWingPage } from '../pages/AirWingPage';
 import { StripView } from './ForecastStrip';
+import { WhySheet } from './WhySheet';
 import { OrbButton } from './UnitTray';
 import type { Orb } from './unitOrbs';
 
@@ -107,6 +110,8 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
   const shownOrbs = orbs.slice(0, 4);
   shownOrbs.push({ key: 'more', label: 'More', icon: 'ui-chevron-up', onClick: () => { setMore(true); feel.select(); } });
 
+  // The page takes the tray's place (one bottom surface), as the unit page does for a unit.
+  if (more) return <AirWingPage plane={plane} city={city} view={view} onClose={() => setMore(false)} />;
   return <>
     <section className="m-fl m-tray m-air" data-testid="air-tray" data-advisor-actions aria-label={`${city.name} aircraft`} data-plane={plane.id} data-air-state={c.state.kind}>
       <ul className="m-rows m-hangar" aria-label={`Aircraft based in ${city.name}`}>
@@ -135,7 +140,6 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
       {plane.unsupplied && <p className="m-line warn" data-testid="air-unsupplied">No {plane.unsupplied}: half strength</p>}
       <div className="m-orbs">{shownOrbs.map((o) => <OrbButton key={o.key} o={o} finished={view.finished} />)}</div>
     </section>
-    {more && <LegacyAirCard plane={plane} city={city} view={view} onClose={() => setMore(false)} />}
   </>;
 }
 
@@ -145,6 +149,7 @@ function AirStrikeStrip({ plane, city, view: planning, target }: { plane: Aircra
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const tick = useGame((s) => s.forecastTick);
   const [why, setWhy] = useState(false);
+  const closeWhy = useCallback(() => setWhy(false), []);
   const unit = useMemo(() => aircraftAsUnit(plane, city), [plane, city]);
   // A War declared this turn opens before the strike lands (#2099): forecast and read it with that War in force.
   const { f, view } = useMemo(() => {
@@ -158,7 +163,7 @@ function AirStrikeStrip({ plane, city, view: planning, target }: { plane: Aircra
   if (!f) return (
     <section className="m-fl m-tray m-air-aim" data-testid="air-strike-strip" aria-label="Strike">
       <div className="m-aim">
-        <p>Strike here<small>It strikes once the war begins · tap again</small></p>
+        <p>Strike here<small>Strikes when the War begins · tap again</small></p>
         <button type="button" className="m-btn pri" data-primary-action data-testid="strip-order" onClick={() => pickerClick(target)}>Strike</button>
         <button type="button" className="m-x" aria-label="Close forecast" onClick={back}><Icon name="ui-cross" size={16} /></button>
       </div>
@@ -167,10 +172,9 @@ function AirStrikeStrip({ plane, city, view: planning, target }: { plane: Aircra
   const m = forecastModel(f, true, view, unit, target, orders);
   const targetCity = view.cities.find((c) => hexEq(c.pos, target));
   const s = forecastStrip(f, m, { ranged: true, air: true, bombard: bombardText(f, targetCity?.name ?? null, true) });
-  const aim = { target, unit, forecast: f, ranged: true, assault: null, combined: null, partners: null, reachTurns: undefined, doomed: false, shot: null, blocked: null, routeWarning: null, bowNote: null, confirm: () => {}, cancel: back };
   return <>
     <StripView s={s} testid="air-strike-strip" warn={m.rebelWarning ?? null} blocked={null} canOrder onOrder={() => pickerClick(target)} onClose={back} onWhy={() => setWhy(true)} />
-    {why && <LegacyForecastBreakdown aim={aim} view={view} onClose={() => setWhy(false)} />}
+    {why && <WhySheet why={forecastWhy(f, m, view, unit, target, { ranged: true })} onClose={closeWhy} />}
   </>;
 }
 
@@ -200,7 +204,7 @@ function AirTargetSheet({ plane, city, view, reach, onClose }: { plane: Aircraft
             const [what, owner] = t.name.split(' · ');
             const relation = t.peace ? relationKindOf(view, t.spot.owner) ?? 'Peace' : 'War';
             const tag = t.forecast ? targetTag(t.forecast, (() => { try { return forecastModel(t.forecast!, true, warView, unit, t.at, orders); } catch { return null; } })()) : null;
-            const result = t.peace ? 'Declare War first' : !t.forecast ? 'Once the war begins' : t.forecast.air_defence ? 'Air Defence stops it' : strikeOutcome(t.forecast, t.spot.city);
+            const result = t.peace ? 'Declare War first' : !t.forecast ? 'When the War begins' : t.forecast.air_defence ? 'Air Defence stops it' : strikeOutcome(t.forecast, t.spot.city);
             return <li key={`${t.at.q},${t.at.r}`}>
               <button type="button" className="m-row" data-testid="air-target-row" data-relation={relation} onClick={() => aimAt(t)}>
                 <span className="m-row-text">

@@ -3,10 +3,10 @@ import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
 import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '../celebrate/mapEffect';
 import { visibleTilePoint } from '../celebrate/visibleTile';
-import { itemName } from '../data';
+import { attacksInMelee, itemName } from '../data';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
-import type { Hex, PlayerView } from '../types';
+import type { Hex, Order, PlayerView, UnitView } from '../types';
 import { distance, hexEq, hexToPixel, pixelToHex, tileIndex, within } from '../hex';
 import { cityFireIsLethal, routeCityFireText, upgradeSaves } from '../cityFire';
 import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
@@ -124,6 +124,19 @@ export function fullMotionEnding(hadFullMotion: boolean, fullMotion: boolean): b
 
 interface Hover {
   hex: Hex;
+}
+
+
+/** A tap with your military unit on a unit or city of an empire at Peace (no War queued on it): the phone shell opens
+ * the war plate for it at once. `shot`: a unit that fights only at range, with the target in range (or aiming a shot);
+ * `attack`: any other. A War declared this turn already counts as War. */
+function peaceTapAsksWar(v: PlayerView, orders: Order[], unit: UnitView, hex: Hex, aiming: boolean): 'shot' | 'attack' | null {
+  const wv = withQueuedWars(v, queuedWarTeams(v, orders));
+  const inRange = unit.ranged > 0 && distance(unit.pos, hex) <= unit.range && !rangedEnemyAt(wv, hex);
+  const shoots = aiming || (inRange && !attacksInMelee(unit.kind));
+  const peace = shoots ? (inRange ? peacefulRangedAt(wv, hex) : null) : peacefulAt(wv, hex);
+  if (!peace || warQueuedLater(v, orders, peace.team)) return null;
+  return shoots ? 'shot' : 'attack';
 }
 
 export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
@@ -1634,6 +1647,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     setHover(null);
     if (result.action !== 'select') {
       lastTap.current = null;
+      // The phone shell: a tap on an empire at Peace asks about War at once, with the war plate (what it costs, who
+      // joins), never a tile card; the attack goes in with the declaration (02-spec.md, "Attack and the forecast").
+      const war = result.action === 'preview' && !context && mobileShellOn() && unit?.military ? peaceTapAsksWar(v, s.orders[s.seat] ?? [], unit, hex, s.mode === 'ranged') : null;
+      if (war) {
+        clearTouch();
+        // A unit that fights only at range shoots, as it would once the War is on (moveSelected's shootsOnTap rule).
+        if (war === 'shot') rangedSelected(hex); else confirmOrder(result.order);
+        return;
+      }
       if (result.action === 'confirm' && !context) confirmOrder(result.order);
       else {
         if (!context) feel.preview();

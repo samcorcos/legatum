@@ -46,6 +46,8 @@ Target tags and the forecast strip (pure forecast model moved out of `ForecastCa
 
 **Built so far (3b, 2026-12-16, issue 2112):** target tags (`map/targetTags.ts`), the forecast strip (`mobile/trays/ForecastStrip.tsx`) on a pure model both layouts import (`forecastModel.ts`), `AirTray` with strike aim and the target list (`mobile/trays/AirTray.tsx`, its choices shared with desktop in `airWing.ts::airChoices`), and aircraft promotion on `PromotionTray`; the shell no longer mounts `PromotionModal`, and the shell's forecast no longer uses the map's tile card. Still on older screens: `Why?` (the desktop card in a sheet), the air tray's More (the desktop `AirWing` card), targets at Peace (the tile card). The phone forecast sheet stays for the phone layout without `?mobile=1`.
 
+**Built (3b leftovers, 2026-12-17, issue 2142):** `Why?` is the phone Why sheet (`mobile/trays/WhySheet.tsx` on `forecastWhy.ts`), More is the air wing page (`mobile/pages/AirWingPage.tsx`), and a target at Peace opens the race page's war plate; campaigns are native (This turn's rows, the offer and dispatch plates, the unit page's section, `mobile/campaigns/`), so the old card is gone from the shell, and `legacy.tsx` exports no forecast, air or unit card. Also: the advisor's War odds use `warForecast`, the air wording `Strikes when the War begins`, a one-line occupation warning, and the strip names sides by unit.
+
 **Shows:** `targets`, `forecast`, `siege`, `air`, `strike`, `promote`.
 
 ### 4. Bicycle: the turn

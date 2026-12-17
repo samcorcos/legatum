@@ -1,7 +1,7 @@
 import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import { aircraftNeedingOrders, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
+import { aircraftNeedingOrders, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
@@ -444,5 +444,21 @@ describe('airRestingHeal', () => {
   it('ignores the other perk, and a Ground Crew order the aircraft is not offered', () => {
     expect(airRestingHeal(plane(), [{ type: 'PromoteUnit', unit: 7, perk: 'PrecisionBombing' }])?.total).toBe(20);
     expect(airRestingHeal(plane({ promotion_choices: null }), crew)?.total).toBe(20);
+  });
+});
+
+describe('an aircraft upgrade, shared by the desktop card and the phone air wing page (issue 2142)', () => {
+  it('one row per line it can take, priced in Gold, with why it cannot be bought now', () => {
+    const { v, bomber } = wing();
+    v.economy.gold = 100;
+    const plane = { ...bomber, kind: 'Biplane' as const, upgrade_options: [{ via: 'Fighter' as const, to: 'Fighter' as const, cost: 80 }, { via: 'Bomber' as const, to: 'Bomber' as const, cost: 140 }] };
+    const ready = { kind: 'ready' } as Parameters<typeof airUpgrades>[2];
+    const { options, gold } = airUpgrades(v, plane, ready, [], []);
+    expect(gold).toBe(100);
+    expect(options.map((o) => [o.name, o.cost])).toEqual([['Fighter', 80], ['Bomber', 140]]);
+    expect(options[1]!.blocker).toMatch(/^Not enough Gold: the upgrade costs 140 and you have 100\.$/);
+    // An aircraft with an order this turn takes no upgrade.
+    expect(airUpgrades(v, plane, { kind: 'ordered' } as Parameters<typeof airUpgrades>[2], [], []).options).toEqual([]);
+    expect(upgradeEffect('Bomber')).toMatch(/^Strikes \d+ tiles away, \+\d+ against city health$/);
   });
 });

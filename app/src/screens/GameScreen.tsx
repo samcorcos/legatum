@@ -342,8 +342,9 @@ export function GameScreen() {
       {!observerActive && <AgePayDialog />}
       {!observerActive && <MemoFreeTechPicker />}
       {!observerActive && <MemoDecisionNotice />}
-      {!observerActive && <CampaignLaunch />}
-      {!observerActive && <CampaignDispatch />}
+      {/* The phone shell offers and reports campaigns on its own plates (mobile/campaigns/Campaigns.tsx). */}
+      {!observerActive && !mobile && <CampaignLaunch />}
+      {!observerActive && !mobile && <CampaignDispatch />}
       <MemoSaveNotice />
       <MemoTurnFailureDialog />
       <MemoEraNotice />

@@ -1,7 +1,7 @@
 // The unit page: what the unit tray's More opens (docs/design/phone-native/02-spec.md, section 7). The unit's record,
 // its name with Rename, and its rules text; its orders live on the tray. Only what did not fit the tray's five orbs
 // sits here, with Move (never a tray orb: there the tiles are the control), and Disband, armed by a second tap,
-// which is never an orb beside the others.
+// which is never an orb beside the others. A campaign member's page carries its campaign: army, city and Call off.
 import { useEffect, useRef, useState } from 'react';
 import { ownerName } from '../../barbarians';
 import { cancelSelected, disbandSelected, renameUnit } from '../../commands';
@@ -20,7 +20,7 @@ import { Icon, Tip } from '../../ui/index';
 import { occupationNote } from '../../ui/forecastWarnings';
 import { RecordTally } from '../../ui/TallyMarks';
 import { useUnitCard } from '../../ui/unitCardModel';
-import { LegacyUnitCard } from '../legacy';
+import { CampaignSection } from '../campaigns/Campaigns';
 import { OrbButton } from '../trays/UnitTray';
 import { moveOrb, splitOrbs, unitOrbs } from '../trays/unitOrbs';
 import { classWords, rankLine, statTiles } from './unitFacts';
@@ -30,14 +30,10 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
   const [armed, setArmed] = useState(false);
-  const [campaign, setCampaign] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const disarm = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(disarm.current), []);
   useEffect(() => { if (editing) { input.current?.focus(); input.current?.select(); } }, [editing]);
-
-  // A campaign's army, its track and Call off are still the older card's (the war increment gives them a page).
-  if (campaign) return <LegacyUnitCard unit={unit} view={view} onClose={() => setCampaign(false)} />;
 
   const art = unitCardUrl(unit.kind as UnitKind, m.madeBy);
   const name = m.veteranName ?? m.fromLabel;
@@ -140,19 +136,16 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
             {fought && <p data-testid="unit-battle-record"><RecordTally record={unit.record} size={15} /></p>}
           </div>;
         })()}
-        {(m.cityHere || m.campaignCity !== null) && <ul className="m-rows">
+        {m.cityHere && <ul className="m-rows">
           {m.cityHere && <li data-testid="unit-open-city"><button type="button" className="m-row" data-advisor-target="openCity"
             onClick={() => { useGame.getState().select({ kind: 'city', id: m.cityHere!.id }); feel.select(); }}>
             <span className="m-row-art m-emblem"><Icon name="city" size={20} /></span>
             <span className="m-row-text"><span className="m-row-line">In <b>{m.cityHere.name}</b></span><small>Open the city</small></span>
             <Icon name="ui-chevron-down" size={14} className="m-chev" />
           </button></li>}
-          {m.campaignCity !== null && <li><button type="button" className="m-row" data-testid="unit-campaign" onClick={() => setCampaign(true)}>
-            <span className="m-row-art m-emblem"><Icon name="mark-campaign" size={20} /></span>
-            <span className="m-row-text"><span className="m-row-line">Campaign of <b>{m.campaignName}</b></span><small>Its army, or call it off</small></span>
-            <Icon name="ui-chevron-down" size={14} className="m-chev" />
-          </button></li>}
         </ul>}
+        {/* A campaign member: its army, the city it besieges and Call off (mobile/campaigns/Campaigns.tsx). */}
+        {m.campaignCity !== null && <CampaignSection view={view} unit={unit} onClose={onClose} />}
         <p className="m-unit-rules" data-testid="unit-rules">{notes.join(' ')}</p>
         {rest.length > 0 && <div className="m-orbs m-unit-orbs" data-advisor-actions data-testid="unit-more-orders">
           {rest.map((o) => <OrbButton key={`${o.key}-${o.label}`} o={o} finished={view.finished} />)}

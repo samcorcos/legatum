@@ -1,0 +1,23 @@
+/* Campaigns on the phone (issue 2142): This turn's rows, the unit page's campaign section and the offer and dispatch
+   plates. Tokens only; no width media queries. */
+.m-camp { margin-top: 8px; }
+.m-camp-head { display: flex; align-items: center; gap: 6px; }
+.m-camp-head > span:first-of-type { flex: 1 1 auto; min-width: 0; color: var(--ink); }
+.m-camp-head .m-mut { font-weight: 500; }
+.m-camp-track { list-style: none; display: flex; gap: 4px; margin: 6px 0 0; padding: 0; }
+.m-camp-track li { flex: 1 1 0; min-width: 0; padding-top: 4px; border-top: 3px solid var(--rule-2); font: 500 12px/1.2 var(--sans); color: var(--ink-2); text-align: center; }
+.m-camp-track li.done { border-top-color: var(--ink); color: var(--ink); }
+.m-camp-track li.now { border-top-color: var(--accent); color: var(--accent); font-weight: 700; }
+.m-camp .m-rows { margin-top: 8px; border-top: 1px solid var(--rule); }
+.m-camp .m-rows > li.on .m-row-art { box-shadow: 0 0 0 2px var(--ink); }
+.m-camp .m-row-val, .m-camp-plate .m-row-val { flex: none; display: flex; align-items: center; gap: 6px; font: 600 13px/1.2 var(--sans); }
+.m-camp .m-row-val b, .m-camp-plate .m-row-val b { font: 700 15px/1 var(--sans); font-variant-numeric: lining-nums tabular-nums; }
+.m-camp .m-meter { width: 44px; }
+.m-camp-warn { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.m-camp-plate-head { align-items: center; gap: 10px; }
+.m-camp-plate-head .m-row-art { color: var(--accent); }
+.m-camp-plate-title { display: flex; flex-direction: column; min-width: 0; }
+.m-camp-plate-title small { font-size: 12px; }
+.m-camp-plate-title h2 { margin: 0; font: 600 24px/1.1 var(--display); color: var(--ink); }
+.m-camp-plate .m-rows { margin-top: 6px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.m-camp-stop { margin: 6px 0 2px; color: var(--ink-2); }
