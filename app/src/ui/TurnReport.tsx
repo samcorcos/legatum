@@ -105,6 +105,11 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
     if (!requested) set({ reportTurn: null, reportArrow: null });
   }, [requested, set]);
   useEffect(() => { setExpanded(null); }, [report]);
+  // An opened line's detail is brought into view (#2174: near the bottom at 1000x600 it opened below the fold).
+  // 'nearest' leaves the list where it is when the detail is already fully visible.
+  useEffect(() => {
+    if (expanded !== null) document.getElementById(`report-details-${expanded}`)?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+  }, [expanded]);
   useEffect(() => {
     if (!open || !report) return;
     // The report is a non-modal drawer: it opens after most turns without taking focus, so arrows

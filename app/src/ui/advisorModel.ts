@@ -171,8 +171,10 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       return `You have ${units} military ${units === 1 ? 'unit' : 'units'} for ${cities} ${cities === 1 ? 'city' : 'cities'}.`;
     }
     // No Walls work finishes while the city is under attack (core `walls_work_blocked`).
-    if (item.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'Walls') && city.detail?.walls_blocked) return `Walls can't be finished while ${city.name} is under attack. Production waits.`;
-    if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `${city.name}'s Walls are damaged. This build restores them right away.` : `Upgrade Walls adds +10% to ${city.name}'s Walls.`;
+    // The faction's own Walls name, as on the build button ("Alpine Redoubt", "Castrum"; #2174), worded with no verb to agree.
+    const walls = itemName({ kind: 'Building', building: 'Walls' }, factionOf(view));
+    if (item.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'Walls') && city.detail?.walls_blocked) return `${walls} can't be finished while ${city.name} is under attack. Production waits.`;
+    if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds +10% to ${city.name}'s ${walls}.`;
     if (item.kind === 'Building') {
       const yields = buildingStatsFor(factionOf(view), item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);

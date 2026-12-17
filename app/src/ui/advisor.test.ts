@@ -504,7 +504,7 @@ describe('one decision at a time', () => {
     // Breakable Walls: a damaged bar below max fortification (+50%) still upgrades, and the build restores it.
     const damaged = { ...walled, walls_hp: 60, walls_max_hp: 100 };
     view.cities = view.cities.map((c) => (c.id === city.id ? damaged : c));
-    expect(advisorWhy(upgrade, view, damaged)).toBe(`${city.name}'s Walls are damaged. This build restores them right away.`);
+    expect(advisorWhy(upgrade, view, damaged)).toBe(`This build repairs ${city.name}'s damaged Walls right away.`);
     expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (+30%) in ${city.name}`);
     // At max fortification (+50%) the same build is Repair Walls.
     const capped = { ...damaged, walls_upgrades: 5 };
@@ -691,6 +691,25 @@ describe('one decision at a time', () => {
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 population in ${city.name}. Walking in captures it instead.`);
     view.cities[view.cities.length - 1].population = 1;
     expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in captures it instead.`);
+  });
+
+  it("names the faction's own Walls in the Walls lines, with no verb to agree (#2174)", async () => {
+    const { view, city } = await opening();
+    const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
+    const damaged = { ...city, walls: true, walls_level: 2, walls_upgrades: 2, walls_hp: 60, walls_max_hp: 100 };
+    const besieged = { ...damaged, detail: { ...damaged.detail!, walls_blocked: true } };
+    const me = view.players.find((p) => p.id === view.me)!;
+    const lines = () => [advisorWhy(upgrade, view, { ...damaged, walls_hp: 100 }), advisorWhy(upgrade, view, damaged), advisorWhy(upgrade, view, besieged)];
+    me.faction = 'Switzerland';
+    expect(lines()).toEqual([
+      `Upgrade Alpine Redoubt adds +10% to ${city.name}'s Alpine Redoubt.`,
+      `This build repairs ${city.name}'s damaged Alpine Redoubt right away.`,
+      `Alpine Redoubt can't be finished while ${city.name} is under attack. Production waits.`,
+    ]);
+    me.faction = 'Rome';
+    expect(lines()[1]).toBe(`This build repairs ${city.name}'s damaged Castrum right away.`);
+    me.faction = 'Athens';
+    expect(lines()[1]).toBe(`This build repairs ${city.name}'s damaged Walls right away.`);
   });
 
   it('says why to move into your own undefended city at 0 health', async () => {
