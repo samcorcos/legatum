@@ -13,6 +13,7 @@ import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { tilePurchasePreview } from '../ui/productionPurchases';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
+import { queuedWarTeams } from '../diplomacy';
 import type { ImproveOverlay } from './render';
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -114,7 +115,13 @@ export function useAirPicker(client: Pick<GameClient, 'forecast'> | null | undef
     // A queued air promotion fights in this turn's strike, so the forecast includes it.
     const promote = orders?.find((o) => o.type === 'PromoteUnit' && o.unit === airShot.plane.id);
     const pending = promote?.type === 'PromoteUnit' ? [{ unit: promote.unit, perk: promote.perk }] : undefined;
-    try { return client.forecast(view.me, airShot.plane.id, hover, 'Ranged', pending); } catch { return null; }
+    // A War declared this turn opens before the strike lands (#2099).
+    const wars = queuedWarTeams(view, orders ?? []);
+    try {
+      return wars.length > 0
+        ? client.forecast(view.me, airShot.plane.id, hover, 'Ranged', pending, wars)
+        : client.forecast(view.me, airShot.plane.id, hover, 'Ranged', pending);
+    } catch { return null; }
   }, [client, view, airShot, hover, forecastTick, pingMode, orders]); // eslint-disable-line react-hooks/exhaustive-deps
   return { airOverlay, airShot, airForecast };
 }

@@ -41,7 +41,7 @@ export function dealVerdict(view: PlayerView, team: TeamId, kind: TreatyKind, go
   if (!q.acceptable) return q.reason ? { tone: 'no', strong: `${name} refuses ${treaty} right now.`, text: q.reason } : { tone: 'no', text: `${name} won’t agree to ${treaty} at any price right now.` };
   const price = q.gold > 0 ? `you pay ${q.gold} Gold` : q.gold < 0 ? `they pay you up to ${-q.gold} Gold` : 'no Gold either way';
   const withTerms = hasResources ? ', with the terms on the table' : gpt !== 0 ? ', with the Gold a turn on the table' : '';
-  if (acceptsAt(q, gold)) return { tone: 'yes', strong: `${name} accepts these terms.`, text: `Their price: ${price}${withTerms}.` };
+  if (acceptsAt(q, gold)) return { tone: 'yes', strong: `${name} would accept these terms now.`, text: `Their price: ${price}${withTerms}.` };
   return { tone: 'no', strong: `${name} wants more.`, text: `They accept if ${price}${withTerms}.` };
 }
 
