@@ -59,6 +59,8 @@ export function forecastHeadline(p: {
   intercepted?: boolean;
   /** A Celtic capture: the city burns for Gold (the core sends `sack_gold`). */
   sacked?: boolean;
+  /** The Walls and health figures are the whole pooled assault on the city, not this attack alone (#2114 review). */
+  pooled?: boolean;
 }): ForecastHeadline {
   const action = winAction(p.winLabel, p.defName, p.cityName, p.sacked);
   const target = p.cityName && /capture|0 health/.test(p.winLabel) ? p.cityName : `the ${p.defName}`;
@@ -67,7 +69,11 @@ export function forecastHeadline(p: {
   const tradeTone: ForecastHeadline['tone'] = p.youLose > theyTotal ? 'bad' : theyTotal > p.youLose ? 'good' : 'even';
   // A walled city's loss names its Walls: "Berlin loses 9 Walls" (and its health, once a hit gets past them).
   const theirs = walls > 0 ? `${target} loses ${walls} Walls${p.theyLose > 0 ? ` and ${p.theyLose} city health` : ''}` : null;
-  const detail = walls > 0
+  const pooledTake = [walls > 0 ? `${walls} Walls` : null, p.theyLose > 0 ? `${p.theyLose} city health` : null].filter(Boolean).join(' and ');
+  const detail = p.pooled && pooledTake
+    // Your unit's own loss is in its column and the city-fire line: the headline says what the whole assault does (#2114 review).
+    ? `Your attacks take ${pooledTake}.`
+    : walls > 0
     ? p.youLose > theyTotal
       ? `You take more damage: you lose ${p.youLose} health, ${theirs}.`
       : `You deal more damage: ${theirs}; you lose ${p.youLose} health.`
@@ -92,7 +98,8 @@ export function forecastHeadline(p: {
     // The loss line gives only what the target takes: an HP left would read as surviving.
     // Never a green "you deal more damage" under a red headline: the unit is lost either way.
     const Target = `${target.charAt(0).toUpperCase()}${target.slice(1)}`;
-    const lossDetail = walls > 0 && theirs ? `${theirs.charAt(0).toUpperCase()}${theirs.slice(1)}.`
+    const lossDetail = p.pooled && pooledTake ? `Your attacks take ${pooledTake}.`
+      : walls > 0 && theirs ? `${theirs.charAt(0).toUpperCase()}${theirs.slice(1)}.`
       : p.youLose > p.theyLose ? `${Target} loses only ${p.theyLose} health.` : `${Target} loses ${p.theyLose} health.`;
     return { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: lossDetail, title: `Your ${p.unitLabel} will be destroyed` };
   }
@@ -241,10 +248,13 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
           ? `This attack deals ${dealt} damage, you none.`
           : `This attack deals ${dealt} damage; you lose ${youLose} health.`
     : null;
+  // The city's Walls and health bars pool every attack queued on it this turn: the words say so (#2114 review).
+  const pooledCity = !!assault && !!city && !defUnit?.military && assault.attacks > 1;
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
     wallsLose: wallsLoss, intercepted: !!intercept, sacked: f.sack_gold != null,
+    pooled: pooledCity,
   });
   const combinedTradeTone: ForecastHeadline['tradeTone'] = loss >= 100
     ? 'bad'
@@ -321,6 +331,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
               : null
             : `${preContactDamage > 0 ? `Enemy city fire deals −${preContactDamage} health before contact. ` : ''}${combinedReplyingCount - 1} other unit${combinedReplyingCount - 1 === 1 ? '' : 's'} also make${combinedReplyingCount - 1 === 1 ? 's' : ''} contact in this round, so you share the counterattack. ${combinedMe.damage_to_attacker >= fullCounter ? `You lose ${Math.min(combinedMe.damage_to_attacker, hpBeforeReply)} health to it.` : `You lose ${Math.min(combinedMe.damage_to_attacker, hpBeforeReply)} health, not ${fullCounter}.`}`
     : attackers === 1 ? null
+      // None of the counterattack reaches you: no line, or "you lose 0 health" reads against a headline loss from city fire (#2114 review).
+      : sharedCounter === 0 ? null
       : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so you share the counterattack. ${sharedCounter === null
         ? 'Until your share is known, this card shows this attack alone.'
         : sharedCounter >= fullCounter ? `You lose ${Math.min(sharedCounter, f.attacker_hp)} health to it.`
@@ -333,7 +345,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
     counterText,
     ownerName: ownerNameOf(view, defOwner),
-    defMax, defAfter, combinedDefDelta, interceptedWithCombined, wallsLoss, headline,
+    defMax, defAfter, pooledCity, sharedCounter, combinedDefDelta, interceptedWithCombined, wallsLoss, headline,
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
     hpAfter, aftermath, lockWarning, rebelWarning,
@@ -347,6 +359,19 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     // Only walled cities fire: say so when attacking one that can't, so no shot is expected.
     quiet: !!city && !city.walls && cityFireStatus(view, city) !== null,
   };
+}
+
+/**
+ * Your unit's health loss split into what fires before the fight and what the fight itself costs ("−27 city fire, −13 attack").
+ * The two always sum to the loss in your column: the attack part is that loss less the fire, so a shared counterattack shows your
+ * share, never the unshared counter (UI review of #2114). Null when nothing fires first; the card shows the line only when
+ * the attack part is above 0.
+ */
+export function healthSplit(f: BattleForecast, m: ReturnType<typeof forecastModel>): { fire: number; attack: number } | null {
+  const before = m.fire?.fire ?? (m.preContactDamage > 0 ? m.preContactDamage : null);
+  if (before === null) return null;
+  const fire = Math.min(before, f.attacker_hp);
+  return { fire, attack: Math.max(0, f.attacker_hp - m.hpAfter - fire) };
 }
 
 /** The assault block's words for this model (null when the target is not a city with a pooled assault). `home`: a city you

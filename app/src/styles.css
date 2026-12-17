@@ -3109,6 +3109,13 @@ dialog.settings-modal {
 .forecast-assault-hp { font: 400 13px/1.4 var(--num-font); white-space: nowrap; }
 .forecast-assault-hp em { font: italic 400 12px/1.4 var(--display); color: var(--bad); }
 .forecast-assault-hp em.carry { color: var(--ink-2); }
+/* Each attack (#2106): every pooled attack that does something, its share of the Walls, health and defenders; the rest share one
+   "Not needed" line. Always shown (a hover card cannot be clicked), so it runs as one paragraph to stay short (#2114 review). */
+.forecast-assault-shares { margin-top: 4px; font-size: 12px; line-height: 1.3; }
+.forecast-assault-shares > .forecast-assault-name::after { content: ' — '; font-weight: 400; }
+.forecast-assault-shares ul { display: inline; margin: 0; padding: 0; list-style: none; font-family: var(--num-font); color: var(--ink-2); }
+.forecast-assault-shares li { display: inline; }
+.forecast-assault-shares li + li::before { content: ' · '; }
 .forecast-assault-capture { margin-top: 4px; font-weight: 600; font-size: 13px; line-height: 1.3; }
 .forecast-assault-capture.good { color: var(--good); }
 .forecast-assault-capture.bad { color: var(--bad); }
@@ -3180,6 +3187,15 @@ dialog.settings-modal {
   .forecast-assault-title { margin-bottom: 2px; }
   .forecast-assault-row { line-height: 1.25; }
   .forecast-assault-capture { margin-top: 2px; font-size: 12px; line-height: 1.2; }
+  /* Each attack (#2114 review): always shown, since a hover card cannot be clicked; on a short window it runs as one paragraph
+     under the rows at the card's 12 px, its heading implied by the "Unit: damage" items. */
+  .forecast-assault-shares { margin-top: 2px; font-size: 12px; line-height: 1.2; }
+  .forecast-assault-shares > .forecast-assault-name { display: none; }
+  /* Facts about this decision stay (the "N attacks this turn" heading, the "Not needed" item: units wasting their moves); generic
+     rules text gives way first (UI review of #2114). The defender's "−N health" gives way too: its "12 → 0" says it. */
+  .forecast:has(.forecast-assault-shares) .fside.right .fside-delta { display: none; }
+  /* Keeping those facts costs the "N attacks" heading's line: the strength totals give way, as on a hold card (they show above the bars). */
+  .forecast:has(.forecast-assault-shares) .forecast-bd .bd-total { display: none; }
   /* The aftermath and fortification lines are headline-level, so they stay; they buy their room with width and tighter margins. */
   .forecast { width: 368px; }
   .forecast-aftermath.severe, .forecast-fortify { margin-top: 4px; }
