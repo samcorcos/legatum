@@ -54,11 +54,10 @@ export function WherePage({ item, here, view, onClose }: { item: ProductionItem;
         <ul className="m-rows" aria-label={`Where to build ${name}`}>
           {w.sites.map((s) => {
             const can = w.researched && !view.finished && (s.state === 'ready' || s.state === 'queued');
-            const fastest = !!w.fastest && s.turns === w.fastest.turns && ['ready', 'building', 'queued', 'later'].includes(s.state);
             return <li key={s.cityId} data-testid="where-row" data-city={s.cityId} data-state={s.state}><div className={`m-row${can ? '' : ' quiet'}`}>
               <button type="button" className="m-where-city" aria-label={`Go to ${s.name}`} onClick={() => goTo(s)}>
                 <span className="m-row-art m-emblem"><Icon name="city" size={18} /></span>
-                <span className="m-row-text"><span className="m-row-line"><b>{s.cityId === here ? `${s.name} (here)` : s.name}</b>{fastest && <span className="m-where-tag"> · Fastest</span>}</span><small>{siteLine(s, w.cost)}</small></span>
+                <span className="m-row-text"><span className="m-row-line"><b>{s.name}</b></span><small>{siteLine(s, w.cost)}</small></span>
               </button>
               {can && (tile
                 ? <button type="button" className="m-btn" aria-label={`Choose the tile in ${s.name}`} onClick={() => goTo(s)}>Tile</button>

@@ -203,3 +203,14 @@ describe('kept progress', () => {
     expect(switched.banked.map((b) => b.name)).toEqual(['Settler']);
   });
 });
+
+describe('a Settler\'s city upkeep', () => {
+  it('adds the next city\'s upkeep as a tile, and none when cities cost nothing or the empire has no Gold', async () => {
+    const { detailFacts } = await import('./cityCards');
+    const city = cityWith({ options: [opt(settler, 80, 10)] });
+    const view = { ...viewWith(city), added_city_upkeep: 3 } as PlayerView;
+    const card = buildCards({ view, city, orders: [] }, null).find((c) => c.key === 'u:Settler')!;
+    expect(detailFacts(card, view, city).tiles.find((t) => t.key === 'city-upkeep')).toMatchObject({ value: '−3', word: 'city upkeep', bad: true, tip: 'Your 2nd city would cost 3 Gold a turn in upkeep.' });
+    expect(detailFacts(card, viewWith(city), city).tiles.some((t) => t.key === 'city-upkeep')).toBe(false);
+  });
+});

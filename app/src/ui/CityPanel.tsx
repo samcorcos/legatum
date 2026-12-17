@@ -348,7 +348,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
         {fire && !tuckedFire && <Tip content={CITY_STRIKE_RULE}>
           <span className={`cp-fire ${fire.fires ? 'fires' : 'quiet'}`} data-testid="city-fire">{fire.text}</span>
         </Tip>}
-        {bounty !== null && tuckedBounty === null && <Tip content="A Switzerland city pays its captor treasury × this city's share of the empire's population, doubled for a capital, at most the whole treasury.">
+        {bounty !== null && tuckedBounty === null && <Tip content="A Swiss city pays its captor treasury × this city's share of the empire's population, doubled for a capital, at most the whole treasury.">
           {/* From the viewer's side: a prize to take from a rival, a loss to defend at home. */}
           <span className={`cp-bounty ${owner?.team === view.team ? 'risk' : 'gain'}`}>
             <span aria-hidden="true"><ToneIcon tone={owner?.team === view.team ? 'bad' : 'good'} /> </span>Capture bounty ~<Amount n={bounty} unit="Gold" />

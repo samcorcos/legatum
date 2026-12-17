@@ -71,7 +71,8 @@ function ArmyRowView({ row, faction, finished, onGo, onUpgrade, onCancel }: { ro
         <b className="m-lname">{row.name}</b>{row.named && <span className="m-lnamed">{row.named}</span>}
         <span className="m-lfig on m-lhp"><span className={`m-meter${row.hp < 35 ? ' low' : row.hp < 70 ? ' mid' : ''}`} role="img" aria-label={`Health ${row.hp}`}><i style={{ width: `${row.hp}%` }} /></span>{row.hp}</span>
       </span>
-      <small><span className={idle ? 'm-lidle' : undefined}>{row.status}</span>{row.where ? ` · ${row.where}` : ''}</small>
+      {/* An upgradable unit names what it becomes in place of where it stands, so the price on its button reads as a buy. */}
+      <small><span className={idle ? 'm-lidle' : undefined}>{row.status}</span>{up ? <> · To <b data-testid="list-upgrade-to">{up.to}</b></> : row.where ? ` · ${row.where}` : ''}</small>
     </span>
   </button>
   {/* The mark that it can upgrade is the action itself: one tap queues it. Queued, it reads as a ready line with its own

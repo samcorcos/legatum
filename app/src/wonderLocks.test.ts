@@ -14,7 +14,7 @@ describe('locked world wonders', () => {
   it('lists each wonder the city cannot start with why: a technology, a building here, or no tile', () => {
     const c = city(1);
     const locked = lockedWonders(view([c], { known: ['Masonry', 'Philosophy'] }), c);
-    expect(locked.find((w) => w.building === 'MaribDam')).toMatchObject({ cost: 360, blocker: 'No eligible owned land tile within 3 tiles of this city.' });
+    expect(locked.find((w) => w.building === 'MaribDam')).toMatchObject({ cost: 360, blocker: 'No land tile of yours within 3 tiles can hold it.' });
     expect(locked.find((w) => w.building === 'GreatLibrary')!.blocker).toBe('Build Library in this city first.');
     expect(lockedWonders(view([c]), c).find((w) => w.building === 'MaribDam')!.blocker).toMatch(/^Needs /);
   });
@@ -42,7 +42,7 @@ describe('the Yam Relay Station line', () => {
     expect(yamRelayHint(view([here, there], { faction: 'Mongols', halls: [{ of: 0, holder: 4, city: 2 }] }), here)).toBe('The Yam Relay Station stands in C2; retake the city instead.');
     const building = city(2, { producing: { kind: 'Wonder', building: 'YamRelayStation', tile: { q: 0, r: 0 } } });
     expect(yamRelayHint(view([here, building], { faction: 'Mongols' }), here)).toBe('The Yam Relay Station is already being built in C2.');
-    expect(yamRelayHint(view([here], { faction: 'Mongols' }), here)).toBe('No eligible tile is available for the Yam Relay Station here.');
+    expect(yamRelayHint(view([here], { faction: 'Mongols' }), here)).toBe('No tile here can hold the Yam Relay Station.');
     const offers = city(1, { options: [{ item: { kind: 'Wonder', building: 'YamRelayStation', tile: { q: 1, r: 0 } } }] });
     expect(yamRelayHint(view([offers], { faction: 'Mongols' }), offers)).toBeNull();
     expect(yamRelayHint(view([here]), here)).toBeNull();

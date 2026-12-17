@@ -9,6 +9,9 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from './fixtures';
+import { coreFixture } from '../src/test/coreFixture';
+import { buyCityState } from '../src/test/buyCityState';
+import { goalCitiesFixture } from '../src/test/goalCitiesFixture';
 import type { GameWindow } from './tour/helpers';
 
 const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const;
@@ -46,18 +49,85 @@ async function tapClear(page: Page, testid: string, within = page.locator('body'
   await el.tap();
 }
 
-async function openLate(page: Page, name = 'p892-race-panel-t203', turn = '203') {
-  await page.addInitScript((save) => {
+/** Every lesson the advisor knows, seen: `except` stays to be taught (phone-race.spec.ts's list). */
+const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
+  'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
+  'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'];
+/** The advisor's saved state: off, or on with every lesson seen but `except`; `tips` marks strategy tips as shown this turn,
+ * so the one under test wins the rationing (advisorTips.ts::strategyTip). */
+const hintsFor = (except: string | null, tips: Record<string, number> = {}) => except === null ? { enabled: false, seen: [] } : { enabled: true, seen: LESSONS.filter((l) => l !== except), tips };
+
+async function openLate(page: Page, name = 'p892-race-panel-t203', turn = '203', advisor: string | null = null, tips: Record<string, number> = {}) {
+  await page.addInitScript(({ save, hints }) => {
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, save(name));
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints));
+  }, { save: save(name), hints: hintsFor(advisor, tips) });
   await page.goto('/?client=wasm&mobile=1');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
   await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return String(s.views?.[s.seat]?.turn ?? ''); }), { timeout: 90_000 }).toBe(turn);
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
   await expect(page.locator('.loading-screen')).toHaveCount(0);
+}
+
+/** A built game (src/test fixtures) in the phone shell, with the advisor teaching `advisor` (null: advisor off). */
+async function openFixture(page: Page, game: string, turn: number, advisor: string | null, tips: Record<string, number> = {}) {
+  await page.addInitScript(({ game, turn, hints }) => {
+    if (!location.protocol.startsWith('http')) return;
+    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints));
+  }, { game, turn, hints: hintsFor(advisor, tips) });
+  await page.goto('/?client=wasm&mobile=1');
+  await page.getByRole('button', { name: /^Continue/ }).tap();
+  await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
+  await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; }), { timeout: 90_000 }).toBe(turn);
+  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
+}
+
+/** Your cities no enemy military unit is within 6 tiles of (the advisor teaches only there: advisorDiscovery.ts `safe`). */
+const safeCities = (page: Page) => page.evaluate(() => {
+  const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+  const teamOf = (o: number) => v.players.find((p) => p.id === o)?.team;
+  const hostile = (o: number) => { const t = teamOf(o); if (t === undefined) return true; return v.diplomacy?.relations.find((r) => (r.a === v.team && r.b === t) || (r.b === v.team && r.a === t))?.state === 'War'; };
+  const dist = (a: { q: number; r: number }, b: { q: number; r: number }) => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
+  return v.cities.filter((c) => c.owner === v.me && !v.units.some((u) => u.military && hostile(u.owner) && dist(u.pos, c.pos) <= 6)).map((c) => c.id);
+});
+
+/** The save opens on "Answer this first" (Lucerne under attack): set it aside for the turn so the lesson under test can show. */
+async function skipAnswers(page: Page) {
+  const card = page.getByTestId('advisor');
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  for (let i = 0; i < 4 && ((await card.getAttribute('data-advisor-id')) ?? '').startsWith('answer:'); i++) {
+    const id = await card.getAttribute('data-advisor-id');
+    await card.getByRole('button', { name: 'Not now' }).tap();
+    await expect.poll(async () => (await card.count()) ? card.getAttribute('data-advisor-id') : null).not.toBe(id);
+  }
+}
+
+/** Take back this turn's build orders and automation for a city, so a lesson that waits for an undecided city can show. */
+const freeCity = (page: Page, id: number) => page.evaluate((id) => {
+  const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = s.views!.slice(), v = views[s.seat]!;
+  views[s.seat] = { ...v, cities: v.cities.map((c) => (c.id === id ? { ...c, detail: { ...c.detail!, build_automation: null } } : c)) } as typeof v;
+  const orders = s.orders.slice();
+  orders[s.seat] = (orders[s.seat] ?? []).filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue' || o.type === 'SetCityAutomation') && o.city === id));
+  store.setState({ views, orders });
+}, id);
+
+/** The advisor's ring sits on `target`: its centre inside the target, and nothing covers the target there. */
+async function ringedOn(page: Page, target: ReturnType<Page['locator']>) {
+  const ring = page.getByTestId('advisor-ring');
+  await expect(ring).toBeVisible({ timeout: 20_000 });
+  await expect.poll(async () => {
+    const r = await ring.boundingBox(), t = await target.boundingBox();
+    if (!r || !t) return false;
+    const x = r.x + r.width / 2, y = r.y + r.height / 2;
+    return x >= t.x - 1 && x <= t.x + t.width + 1 && y >= t.y - 1 && y <= t.y + t.height + 1;
+  }, { message: 'the ring centres on the target', timeout: 10_000 }).toBe(true);
+  const box = (await target.boundingBox())!;
+  expect(await target.evaluate((el, { x, y }) => { const top = document.elementFromPoint(x, y); return !!top && (el === top || el.contains(top)); },
+    { x: box.x + box.width / 2, y: box.y + box.height / 2 }), 'nothing covers the ringed control').toBe(true);
 }
 
 const shot = (page: Page, info: TestInfo, size: { width: number }, name: string) => page.screenshot({ path: info.outputPath(`${size.width}-${name}.png`) });
@@ -87,16 +157,9 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
   test('a rival\'s city opens a short native tray: portrait, name, whose, numbers, Diplomacy; an ally\'s says War is off in a line', async ({ page }, info) => {
     test.setTimeout(150_000);
     await openLate(page);
-    // Munich as a Switzerland city would read: what taking it pays sits beside the attack.
     const munich = await cityId(page, 'Munich');
-    await page.evaluate((id) => {
-      const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = s.views!.slice(), v = views[s.seat]!;
-      views[s.seat] = { ...v, cities: v.cities.map((c) => (c.id === id ? { ...c, capture_bounty: 240 } : c)) };
-      store.setState({ views });
-    }, munich);
     await select(page, munich);
     const tray = page.getByTestId('city-look');
-    await expect(tray.getByTestId('look-bounty')).toHaveText('+240 if taken');
     await expect(tray).toBeVisible();
     await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'look');
     // Not the old sheet: no phone-sheet, no dialog box.
@@ -118,7 +181,10 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
 
     await select(page, await cityId(page, 'Lausanne'));
     await expect(tray.getByTestId('city-look-title')).toHaveText('Lausanne');
-    await expect(tray.getByTestId('look-no-war')).toHaveText('Allies: no War while in the Alliance');
+    await expect(tray.getByTestId('look-no-war')).toHaveText(/^You can't declare War on an ally\.\s*Why ›$/);
+    // No War with an ally: no "move it closer", and no captor's take.
+    await expect(tray.getByTestId('look-too-far')).toHaveCount(0);
+    await expect(tray.getByTestId('look-bounty')).toHaveCount(0);
     // The owner line is whole at 320 (it wraps rather than cut off).
     expect(await tray.locator('.m-look-owner > span').first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await expect(tray.locator('.m-look-owner')).toContainText('Switzerland · AI 2');
@@ -129,20 +195,56 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await expect(tray).toHaveCount(0);
   });
 
+  test('a rival\'s city where War is open: the captor\'s take, then its race facts, an original capital\'s 1 VP a tap from the rule', async ({ page }, info) => {
+    test.setTimeout(150_000);
+    await openLate(page);
+    // A rival city of an empire you are at War with (or could declare War on), as a Swiss city reads, and made an
+    // original capital in the view the UI draws.
+    const id = await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = s.views!.slice(), v = views[s.seat]!;
+      const teamOf = (owner: number) => v.players.find((p) => p.id === owner)?.team;
+      const state = (team: number | undefined) => v.diplomacy?.relations.find((r) => (r.a === v.team && r.b === team) || (r.b === v.team && r.a === team))?.state;
+      const rival = v.cities.find((c) => c.visible && c.owner !== v.me && c.owner >= 0 && teamOf(c.owner) !== v.team && state(teamOf(c.owner)) === 'War')!;
+      views[s.seat] = { ...v, cities: v.cities.map((c) => (c.id === rival.id ? { ...c, capture_bounty: 240, original_capital: true, original_capital_of: c.owner } : c)) };
+      store.setState({ views });
+      return rival.id;
+    });
+    await select(page, id);
+    const tray = page.getByTestId('city-look');
+    await expect(tray).toBeVisible();
+    await expect(tray.getByTestId('look-bounty')).toHaveText('+240 if taken');
+    // The one line: an original capital's VP, its full rule a tap away.
+    const capital = tray.getByTestId('look-capital');
+    await expect(capital).toContainText('Original capital: hold it for 1 VP');
+    await capital.locator('.m-look-why').tap();
+    await expect(page.locator('.tip-bubble:visible').filter({ hasText: /VP/ }).first()).toBeVisible();
+    expect(await fits(page, '[data-testid="city-look"]')).toEqual([]);
+    expect(await small(page, '[data-testid="city-look"]')).toEqual([]);
+    await shot(page, info, size, 'rival-capital');
+  });
+
   test('the city page razes a captured city after a confirm that lists its losses, and an original capital says it can\'t be razed', async ({ page }, info) => {
     test.setTimeout(150_000);
     await openLate(page);
     const basel = await cityId(page, 'Basel');
     await captured(page, basel);
     await select(page, basel);
-    await tapClear(page, 'city-tray-page');
+    // The tray says what is waiting: keep or raze, on its page.
+    await expect(page.getByTestId('city-captured-status')).toHaveText('Captured: keep or raze on its page ›');
+    await page.getByTestId('city-captured-status').getByRole('button').tap();
     const sheet = page.getByTestId('city-page');
     await expect(sheet).toBeVisible();
+    // No heading over the single Raze row; its row says how long and what it pays.
+    await expect(sheet.locator('h3', { hasText: /^Raze$/ })).toHaveCount(0);
+    await expect(sheet.getByTestId('city-raze-row')).toContainText(/Gone in \d+ turns? · \+\d+ Gold a turn/);
     await tapClear(page, 'city-raze-row', sheet);
     const ask = sheet.getByTestId('raze-confirm');
     await expect(ask).toBeVisible();
     await expect(sheet.getByTestId('raze-keep')).toBeFocused();
-    await expect(ask).toContainText('Gold');
+    // One consequence line, then one line of numbers.
+    await expect(ask.locator('.m-raze-q')).toHaveText(/^Raze Basel\? (It loses 1 population a turn and is destroyed in \d+ turns?|It is destroyed at the end of this turn)\.$/);
+    await expect(ask.locator('.m-raze-loses')).toHaveText(/\+\d+ Gold in all\.$/);
+    await expect(ask).not.toContainText('Turning Raze off');
     expect(await filled(page)).toBeLessThanOrEqual(1);
     expect(await fits(page, '[data-testid="city-page"]')).toEqual([]);
     await shot(page, info, size, 'raze-confirm');
@@ -159,6 +261,7 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await select(page, lucerne);
     await tapClear(page, 'city-tray-page');
     await expect(sheet.getByTestId('city-raze')).toContainText('Can\'t be razed');
+    await expect(sheet.getByTestId('city-raze-never')).toContainText('An original capital is never razed or burnt.');
     await expect(sheet.getByTestId('city-raze-row')).toHaveCount(0);
   });
 
@@ -183,9 +286,16 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await page.getByTestId('build-detail-back').tap();
     await tapClear(page, 'city-tray-page');
     const sheet = page.getByTestId('city-page');
-    await expect(sheet.getByTestId('city-banked')).toContainText(/Library 20 of \d+/);
+    await expect(sheet.getByTestId('city-banked')).toContainText(/Library: 20 of \d+ kept/);
+    // A standing fact, so quiet: alarm is for a city under attack.
     await expect(sheet.getByTestId('city-bounty')).toContainText('A captor takes about 180 Gold');
-    // Locked wonders fold into one row; a tap lists each with what it needs.
+    await expect(sheet.getByTestId('city-bounty').locator('.m-row')).not.toHaveClass(/alarm/);
+    await expect(sheet.getByTestId('city-bounty')).toContainText(/Its share of your treasury|Doubled: it is your capital/);
+    // No "One per empire" section: the locked wonders close the World wonders group, folded into one row; a tap lists
+    // each with what it needs.
+    await expect(sheet.getByTestId('city-page-once')).toHaveCount(0);
+    const wonders = sheet.locator('section[aria-label="World wonders"]');
+    await expect(wonders.getByTestId('city-page-locked')).toHaveCount(1);
     await tapClear(page, 'city-page-locked', sheet);
     await expect(sheet.getByTestId('wonder-locked').first()).toBeVisible();
     expect(await sheet.getByTestId('wonder-locked').count()).toBeGreaterThan(0);
@@ -193,7 +303,8 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     expect(await small(page, '[data-testid="city-page"]')).toEqual([]);
     await sheet.getByTestId('wonder-locked').first().scrollIntoViewIfNeeded();
     await shot(page, info, size, 'locked-wonders');
-    // Compare cities opens the Cities list.
+    // Cities › (under Built) opens the Cities list.
+    await expect(sheet.getByTestId('city-page-compare')).toHaveText('Cities ›');
     await tapClear(page, 'city-page-compare', sheet);
     await expect(page.getByTestId('empire-list')).toBeVisible();
     await expect(sheet).toHaveCount(0);
@@ -316,6 +427,10 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     }
     await expect(up.first()).toBeVisible();
     await expect(list.getByTestId('list-can-upgrade')).toContainText('can upgrade');
+    // Its row names what it becomes, so the price on its button reads as a buy.
+    const row = list.locator('li:has([data-testid="list-upgrade"]:not(:disabled))').first();
+    await expect(row.getByTestId('list-upgrade-to')).not.toHaveText('');
+    await expect(row.locator('.m-row-text small')).toContainText(/ · To \S/);
     expect(await fits(page, '[data-testid="empire-list"]')).toEqual([]);
     expect(await small(page, '[data-testid="empire-list"]')).toEqual([]);
     await shot(page, info, size, 'army-upgrade');
@@ -331,5 +446,140 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await tapClear(page, 'list-upgrade-cancel', list);
     await expect.poll(async () => (await orders(page)).filter((o) => o.type === 'UpgradeUnit' || o.type === 'UpgradeAircraft').length).toBe(before);
     await expect(list.getByTestId('list-upgrade-queued')).toHaveCount(0);
+  });
+
+  test('with the advisor on, Improve your tiles walks a Farm through its tile aim: Build, the marked tile, then Build', async ({ page }, info) => {
+    test.setTimeout(180_000);
+    await openLate(page, 'p892-race-panel-t203', '203', 'tileImprovements');
+    await skipAnswers(page);
+    // A city the advisor teaches in (no enemy near) with at least two free Farm tiles.
+    const safe = await safeCities(page);
+    const thun = await page.evaluate((safe) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+      return v.cities.find((c) => safe.includes(c.id) && (c.detail?.options.filter((o) => o.item.kind === 'Improvement' && o.item.improvement === 'Farm' && o.improvement && !o.improvement.resource && !o.improvement.repair).length ?? 0) >= 2)?.id ?? null;
+    }, safe);
+    expect(thun, 'a safe city with two free Farm tiles').not.toBeNull();
+    await freeCity(page, thun!);
+    // Thun has nothing to build, and its nearest free Farm tile is the first improvement it offers (the lesson's pick).
+    await page.evaluate((id) => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = s.views!.slice(), v = views[s.seat]!;
+      const dist = (a: { q: number; r: number }, b: { q: number; r: number }) => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
+      views[s.seat] = { ...v, cities: v.cities.map((c) => {
+        if (c.id !== id) return c;
+        const farm = (o: NonNullable<typeof c.detail>["options"][number]) => o.item.kind === 'Improvement' && o.item.improvement === 'Farm' && !!o.improvement && !o.improvement.resource && !o.improvement.repair;
+        const farms = c.detail!.options.filter(farm).sort((a, b) => dist(c.pos, (a.item as { tile: { q: number; r: number } }).tile) - dist(c.pos, (b.item as { tile: { q: number; r: number } }).tile));
+        const rest = c.detail!.options.filter((o) => !farms.includes(o)).map((o) => (o.item.kind === 'Improvement' ? { ...o, turns: -1 } : o));
+        return { ...c, detail: { ...c.detail!, producing: null, production_queue: [], options: [...farms, ...rest] } };
+      }) };
+      store.setState({ views });
+    }, thun);
+    await select(page, thun!);
+    const card = page.locator('[data-testid="advisor"][data-advisor-id="tileImprovements"]');
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(card).toContainText(/Step 1 of 2\s*Tap Farm/);
+    const farmCard = page.getByTestId('city-tray').locator('[data-testid="build-card"][data-item^="i:Farm"]');
+    await ringedOn(page, farmCard);
+    await farmCard.tap();
+    const detail = page.getByTestId('build-detail');
+    await ringedOn(page, detail.locator('[data-advisor-action="build"]'));
+    await detail.locator('[data-advisor-action="build"]').tap();
+    // The tile aim is open: the lesson stays, on its marked tile.
+    const aim = page.getByTestId('city-placement');
+    await expect(aim).toBeVisible();
+    await expect(card).toContainText('Tap the marked tile.');
+    await expect(page.locator('.advisor-ring.map-target')).toBeVisible({ timeout: 10_000 });
+    await page.waitForTimeout(800);
+    const at = await page.evaluate((id) => {
+      const w = window as unknown as GameWindow, s = w.legatum.getState(), v = s.views![s.seat];
+      const b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+      const o = v.cities.find((c) => c.id === id)!.detail!.options[0]!;
+      const p = w.legatumMap.toScreen((o.item as { tile: { q: number; r: number } }).tile);
+      return { x: Math.round(p.x + b.left), y: Math.round(p.y + b.top), tile: (o.item as { tile: { q: number; r: number } }).tile };
+    }, thun);
+    // The ring is on that tile.
+    const ring = (await page.locator('.advisor-ring.map-target').boundingBox())!;
+    expect(Math.abs(ring.x + ring.width / 2 - at.x)).toBeLessThan(ring.width / 2);
+    expect(Math.abs(ring.y + ring.height / 2 - at.y)).toBeLessThan(ring.height / 2);
+    await shot(page, info, size, 'advisor-improvement-tile');
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(card).toContainText('Tap Build.');
+    await ringedOn(page, aim.getByTestId('aim-confirm'));
+    await shot(page, info, size, 'advisor-improvement-build');
+    await aim.getByTestId('aim-confirm').tap();
+    await expect(aim).toHaveCount(0);
+    await expect.poll(async () => (await orders(page)).find((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === thun))
+      .toMatchObject({ city: thun });
+  });
+
+  test('with the advisor on, Byzantium\'s Buy a city rings Buy in the rival city tray, with no sheet opened', async ({ page }, info) => {
+    test.setTimeout(150_000);
+    const fx = buyCityState('buyer');
+    await openFixture(page, coreFixture(fx.state), fx.turn, 'none', { buy: fx.turn });
+    await select(page, fx.pylos);
+    const look = page.locator('.m-look');
+    await expect(look).toBeVisible();
+    await expect(page.locator('[data-testid="advisor"][data-advisor-id="tip:buy"]')).toBeVisible({ timeout: 20_000 });
+    await ringedOn(page, look.locator('[data-testid="buy-city-offer"]'));
+    await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'look');
+    await expect(page.locator('.phone-sheet, [data-testid="city-page"]')).toHaveCount(0);
+    await shot(page, info, size, 'advisor-buy-city');
+  });
+
+  test('with the advisor on, Automate is rung on the city page it opens', async ({ page }) => {
+    test.setTimeout(180_000);
+    // A mature empire's city of 4 or more.
+    await openLate(page, 'p892-race-panel-t203', '203', 'cityAutomation');
+    await skipAnswers(page);
+    const safe = await safeCities(page);
+    const big = await page.evaluate((safe) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+      return v.cities.find((c) => safe.includes(c.id) && c.population >= 4 && c.detail && c.detail.resistance === 0 && c.occupation_lock == null)?.id ?? null;
+    }, safe);
+    expect(big, 'a safe city of 4 or more').not.toBeNull();
+    await freeCity(page, big!);
+    await select(page, big!);
+    await expect(page.locator('[data-testid="advisor"][data-advisor-id="cityAutomation"]')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('city-page')).toBeVisible({ timeout: 10_000 });
+    await ringedOn(page, page.getByTestId('city-page').locator('[data-advisor-target="automate"]'));
+  });
+
+  test('with the advisor on, Buy a tile is rung on the city page it opens', async ({ page }) => {
+    test.setTimeout(180_000);
+    await openLate(page, 'p892-race-panel-t203', '203', 'none', { 'resource:Iron': 203 });
+    await skipAnswers(page);
+    // The empire is short of Iron and a city can buy an Iron tile (phone-tile-aim.spec.ts's way).
+    const id = await page.evaluate(() => {
+      const g = (window as unknown as GameWindow).legatum, s = g.getState(), v = structuredClone(s.views![s.seat]);
+      const city = v.cities.find((c) => c.owner === v.me && (c.detail?.buyable_tiles?.length ?? 0) > 0 && !c.detail?.buy_tile_blocker)!;
+      const t = city.detail!.buyable_tiles[0]!;
+      const r = t.tile.r, idx = r * v.width + (t.tile.q + Math.floor(r / 2));
+      v.tiles[idx] = { ...v.tiles[idx]!, resource: 'Iron', owner: null };
+      v.economy = { ...v.economy, gold: Math.max(v.economy.gold, t.price + 100) };
+      v.supply = [{ resource: 'Iron', revealed_by: 'BronzeWorking', revealed: true, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, spare: 0 } as unknown as NonNullable<typeof v.supply>[number]];
+      city.detail = { ...city.detail!, buyable_tiles: [t] };
+      for (const c of v.cities) if (c.id !== city.id && c.detail) c.detail = { ...c.detail, buyable_tiles: [] };
+      v.tiles[idx] = { ...v.tiles[idx]!, explored: true } as typeof v.tiles[number];
+      const orders = s.orders.slice();
+      orders[s.seat] = (orders[s.seat] ?? []).filter((o) => !((o.type === 'BuyTile' || o.type === 'BuyItem') && o.city === city.id));
+      g.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)), orders });
+      return city.id;
+    });
+    await select(page, id);
+    const card = page.locator('[data-testid="advisor"][data-advisor-id="tip:resource:Iron"]');
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('city-page')).toBeVisible({ timeout: 10_000 });
+    await ringedOn(page, page.getByTestId('city-page').locator('[data-advisor-target="buyTile"]'));
+  });
+
+  test('with the advisor on, Egypt\'s Grow instead is rung on the city page it opens', async ({ page }) => {
+    test.setTimeout(150_000);
+    const f = goalCitiesFixture('egyptIdle');
+    const c = f.fixture.cities.find((x) => x.id === f.c)!;
+    c.population = 2;
+    await openFixture(page, coreFixture(f.fixture), f.fixture.turn, 'egyptGrow');
+    await select(page, f.c);
+    await expect(page.locator('[data-testid="advisor"][data-advisor-id="egyptGrow"]')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('city-page')).toBeVisible({ timeout: 10_000 });
+    await ringedOn(page, page.getByTestId('city-page').locator('[data-advisor-target="egyptGrow"]'));
   });
 });

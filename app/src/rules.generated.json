@@ -12036,6 +12036,7 @@
   },
   "railwayMoves": 2,
   "railwaysTambosRange": 14,
+  "razeGoldPerPopulation": 10,
   "reconRadius": 2,
   "resources": {
     "Cattle": {

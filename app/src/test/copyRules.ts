@@ -20,6 +20,8 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /\b(?:Switzerland|Germany|Egypt|Greece|Rome|India|Japan|China|Russia|England|France|Spain|Persia|Celts|Mongols|Sparta|Byzantium|Inca|Aztecs|Carthage|Mali) city\b/, reason: 'a country name is not an adjective (city review, 2026-12-17, issue 2138)', instead: '"a Swiss city"', source: true },
+  { pattern: /\bNo eligible\b/, reason: 'eligible is form language (plain-language review, 2026-12-17, issue 2138)', instead: '"No land tile of yours within 3 tiles can hold it."', source: true },
   { pattern: /\bcards? ready\b/i, reason: 'say the VP you can score, not a count of cards (Russia playtest, 2026-12-16, issue 2107)', instead: '"+2 VP available"' },
   { pattern: /\bpoints? ready\b/i, reason: 'say the VP you can score in one form everywhere (plain-language review, issue 2107)', instead: '"+1 VP available"' },
   { pattern: /\bHow to play\b/, reason: 'the rulebook is named How to Play; one thing, one name (plain-language review, 2026-12-16)', instead: '"How to Play"', source: true },

@@ -3,7 +3,7 @@
 // purchase is blocked. No JSX and no store, so it is tested on its own (cityCards.test.ts). The rules follow the old
 // city panel (ui/CityPanel.tsx), which the old phone layout still shows.
 import { bearing } from '../../empires';
-import { CLASS_NAME, costInFactionYield, costYield, buildingFamily, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
+import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, buildingFamily, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
 import { growthProgress, projectRate } from '../../cityProgress';
 import { tombWorking } from '../../goalCities';
 import { tileIndex } from '../../hex';
@@ -369,6 +369,8 @@ export function queueAfterStop(city: CityView, queue: ProductionItem[]): Product
 /** Whether a world wonder card is for the great works (only one empire completes it, and it cannot be bought). */
 export const greatWork = (item: ProductionItem) => item.kind === 'Wonder' && isGreatWork(item.building);
 
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`;
+
 /** A build detail's facts: the class in words, icon-and-number tiles (each with its one-line rule) and one line of effect. */
 export interface DetailTile { key: string; icon: string; yieldIcon?: 'food' | 'production' | 'gold' | 'science'; value: string; word: string; tip: string; bad?: boolean }
 export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): { classLine: string; tiles: DetailTile[]; effect: string } {
@@ -386,6 +388,12 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
   if (o?.upkeep) tiles.push(o.upkeep.free
     ? { key: 'upkeep', icon: 'gold', yieldIcon: 'gold', value: 'Free', word: 'upkeep', tip: `No upkeep: ${o.upkeep.free_slots_left === 1 ? '1 more free unit' : `${o.upkeep.free_slots_left} more free units`} before units cost Gold.` }
     : { key: 'upkeep', icon: 'gold', yieldIcon: 'gold', value: `−${o.upkeep.rate}`, word: 'a turn', bad: true, tip: `Costs ${o.upkeep.rate} Gold a turn. Your income would then be ${o.upkeep.gold_per_turn_after > 0 ? '+' : ''}${o.upkeep.gold_per_turn_after} Gold a turn.` });
+  // A Settler's city costs upkeep once founded (the old panel's Settler line, ui/cityUpkeepForecast.ts).
+  const cityUpkeep = view.added_city_upkeep ?? 0;
+  if (item.kind === 'Unit' && item.unit === 'Settler' && cityUpkeep > 0 && !isNoGoldPlayer(view)) {
+    const nth = view.cities.filter((c) => c.owner === view.me).length + 1;
+    tiles.push({ key: 'city-upkeep', icon: 'city', yieldIcon: 'gold', value: `−${cityUpkeep}`, word: 'city upkeep', bad: true, tip: `Your ${ordinal(nth)} city would cost ${cityUpkeep} Gold a turn in upkeep.` });
+  }
   let classLine = KIND_WORD[card.kind].replace(/s$/, '');
   if (item.kind === 'Unit') {
     const stats = unitStatsFor(faction ?? 'India', item.unit);

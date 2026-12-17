@@ -111,7 +111,6 @@
 .m-where-city { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .m-where .m-row { gap: 6px; }
 .m-where .m-row .m-btn { flex: none; padding: 0 12px; }
-.m-where-tag { color: var(--good); font-weight: 600; }
 .m-row.m-row-older { padding-left: 24px; }
 
 /* The aim tray (trays/TileAim.tsx): one short tray while a tile is chosen on the map. The tile's name on one line
@@ -136,6 +135,8 @@
 .m-look-stats { margin-top: 6px; }
 .m-look-stats .m-meter { width: 40px; }
 .m-look-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.m-look-acts .m-btn.grow { flex: 1 1 0; min-width: max-content; padding: 0 12px; }
+/* The shell gives every button a 44 px floor; a label here is never cut, the row wraps instead. */
+:root .m-look .m-look-acts .m-btn.grow { flex: 1 1 0; min-width: max-content; padding: 0 12px; }
+.m-look-why { text-decoration: underline dotted; text-underline-offset: 3px; }
 .m-look-bounty { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 3px; font: 600 13px var(--sans); color: var(--ink); }
 .m-city-page .m-city-compare { display: block; margin: -6px 0 0 auto; }

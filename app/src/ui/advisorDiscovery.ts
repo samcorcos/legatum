@@ -12,6 +12,7 @@ import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, tileIndex } from '../hex';
 import { reachTiles } from '../map/reach';
+import { aimSteps } from './advisorAim';
 import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
@@ -225,12 +226,14 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
     const d = city.detail;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
-    if (available('tileImprovements') && !d.producing && improvement && improvement.item.kind === 'Improvement' && !ctx.placingBuild) {
+    // On the phone a terrain improvement with several free tiles opens the tile aim: the lesson then walks the tile too.
+    const aim = improvement ? aimSteps(ctx, city, improvement.item, ctx.orders) : null;
+    if (available('tileImprovements') && !d.producing && improvement && improvement.item.kind === 'Improvement' && (!ctx.placingBuild || aim?.placing)) {
       const verb = improvement.improvement?.repair ? 'Repair' : 'Build';
       return lesson('tileImprovements', 'Improve your tiles',
         'Improving a tile adds +1 to its yields. A bonus resource gives more.',
-        [{ instruction: `${click} ${verb} ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) }],
-        0);
+        [{ instruction: `${click} ${verb} ${itemName(improvement.item, faction)}.`, target: control('build', itemKey(improvement.item)) }, ...aim!.steps],
+        aim!.previewed ? 2 : aim!.placing ? 1 : 0);
     }
     if (ctx.placingBuild) return null;
     const goldProject = d.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Gold');

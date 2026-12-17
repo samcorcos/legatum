@@ -42,7 +42,7 @@ export function lockedWonders(view: PlayerView, city: CityView, options: readonl
       const count = view.cities.filter((c) => c.owner === view.me && c.detail?.buildings.includes(required[0])).length;
       if (count < required[1]) return `Needs ${required[1]} cities with ${name}; you have ${count}.`;
     }
-    return 'No eligible owned land tile within 3 tiles of this city.';
+    return 'No land tile of yours within 3 tiles can hold it.';
   };
   return GREAT_WORKS.filter((b) => !view.great_works?.some((w) => w.completed === b)
     && !options.some((o) => o.item.kind === 'Wonder' && o.item.building === b))
@@ -61,5 +61,5 @@ export function yamRelayHint(view: PlayerView, city: CityView): string | null {
   if (hall) return hall.holder === city.owner ? `The Yam Relay Station already stands in ${nameOf(hall.city, 'your city')}.`
     : `The Yam Relay Station stands in ${nameOf(hall.city, 'a rival city')}; retake the city instead.`;
   const building = view.cities.find((c) => c.owner === city.owner && c.id !== city.id && c.detail && madeIn(c).some((i) => i?.kind === 'Wonder' && i.building === 'YamRelayStation'));
-  return building ? `The Yam Relay Station is already being built in ${building.name}.` : 'No eligible tile is available for the Yam Relay Station here.';
+  return building ? `The Yam Relay Station is already being built in ${building.name}.` : 'No tile here can hold the Yam Relay Station.';
 }

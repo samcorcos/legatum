@@ -1,5 +1,6 @@
 /** The advisor explains one decision from a Hard plan made from this seat's own view. */
 import { create } from 'zustand';
+import { aimSteps } from './advisorAim';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, effectiveTurnLimit, EMBARK_TECH, improvementName, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
@@ -21,7 +22,7 @@ import type { LockLog } from './advisorTips';
 import { occupiedCityName } from './forecastWarnings';
 import { perkName } from '../promotion';
 import { reachesThisTurn } from '../map/battlePreview';
-import type { BattleForecast, BuildingKind, CityView, Event, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, UnitView } from '../types';
+import type { BattleForecast, BuildingKind, CityView, ImprovementKind, Event, Hex, Order, OrderError, PlayerView, TeamId, TechId, UnitView } from '../types';
 import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
@@ -70,8 +71,8 @@ export interface AdvisorContext {
   turnLabel?: string;
   /** The city whose Buy a tile placement is open, if any: the advisor guides the last click there. */
   placingTile?: number | null;
-  /** Active map placement for a world wonder, if any. */
-  placingBuild?: { city: number; building: BuildingKind | null; intent: 'build' | 'queue' | 'buy' } | null;
+  /** Active map placement for a world wonder, or on the phone shell a terrain improvement (`improvement`), if any. */
+  placingBuild?: { city: number; building: BuildingKind | null; intent: 'build' | 'queue' | 'buy'; improvement?: ImprovementKind | null } | null;
   /** The phone shell's previewed tile while placing (its aim tray then offers the one filled button), if any. */
   placePreview?: Hex | null;
   /** The latest resolved turn finished a technology and left no next technology. */
@@ -278,19 +279,12 @@ function advisorUnitLabel(v: PlayerView, u: UnitView): string {
 }
 const selected = (ctx: AdvisorContext, kind: string, id: number) => ctx.selection?.kind === kind && ctx.selection.id === id;
 
-function placingMatchesItem(place: AdvisorContext['placingBuild'], cityId: number, item: ProductionItem | undefined): boolean {
-  if (!place || !item || place.city !== cityId) return false;
-  if (item.kind === 'Wonder') return place.building === item.building;
-  return false;
-}
-
 function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>): Suggestion {
   const item = order?.type === 'SetProduction' ? order.item : order?.queue[0];
   const name = item && (item.kind === 'Building' && item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, factionOf(ctx.view)), wallsRepairing(city, ctx.view.players.find((p) => p.id === city.owner)?.era ?? 1)) : itemName(item, factionOf(ctx.view)));
   const opt = item ? city.detail?.options.find((o) => itemKey(o.item) === itemKey(item)) : undefined;
   const isRepair = item?.kind === 'Improvement' && !!opt?.improvement?.repair;
-  const needsPlace = item?.kind === 'Wonder';
-  const placingThis = needsPlace && placingMatchesItem(ctx.placingBuild, city.id, item);
+  const aim = aimSteps(ctx, city, item, ctx.orders);
   const grow = item?.kind === 'Project' && item.project === 'Grow';
   const verb = isRepair ? 'Repair' : 'Build';
   const press = ctx.touch ? 'Tap' : 'Click';
@@ -298,17 +292,13 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   const steps: AdvisorStep[] = [
     { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
     { instruction: name ? `${press} ${action}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
-    ...(needsPlace
-      ? [{ instruction: `${press} the marked tile.`, target: tile(item.tile) }]
-      : []),
+    // A wonder, or on the phone a terrain improvement with several free tiles, then goes on the marked tile
+    // (advisorAim.ts); once the phone previews it, the aim tray's button.
+    ...aim.steps,
   ];
-  // The phone previews the tile first: once the advised tile is previewed, the last step is the aim tray's button,
-  // named as the tray names it.
-  const previewed = placingThis && item?.kind === 'Wonder' && !!ctx.placePreview && hexEq(ctx.placePreview, item.tile);
-  if (previewed) steps.push({ instruction: `Tap ${ctx.placingBuild!.intent === 'queue' ? 'Queue' : ctx.placingBuild!.intent === 'buy' ? 'Buy' : 'Build'}.`, target: control('buyConfirm') });
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
     why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs a build to use its Production.`,
-    current: previewed ? 3 : placingThis ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
+    current: aim.previewed ? 3 : aim.placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }
 function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>): Suggestion {

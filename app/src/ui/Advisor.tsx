@@ -551,7 +551,7 @@ export function Advisor() {
   }, []);
   const place = useGame((s) => s.place);
   const placingTile = place?.intent === 'tile' ? place.city : null;
-  const placingBuild = place && place.intent !== 'tile' ? { city: place.city, building: place.building, intent: place.intent } : null;
+  const placingBuild = place && place.intent !== 'tile' ? { city: place.city, building: place.building, intent: place.intent, improvement: place.improvement ?? null } : null;
   const guideOpen = useGuide((s) => s.open);
   const { active: celebration, holding } = useCelebration();
   const { enabled, seen, skipped, skippedTurn, practice, tips, locks, discoveryTurn, markSeen, skip, setEnabled, noteTip, observeLocks } = useAdvisor();
@@ -589,7 +589,7 @@ export function Advisor() {
   const suggestion = placingTile !== null
     ? (advice?.tip && advice.current >= 2 && placeStep(advice) ? advice : null)
     : placingBuild !== null
-      ? (advice && advice.id === `city:${placingBuild.city}` && placeStep(advice) ? advice : null)
+      ? (advice && (advice.id === `city:${placingBuild.city}` || advice.id === 'tileImprovements') && placeStep(advice) ? advice : null)
       : advice;
   const activeStep = suggestion?.steps[suggestion.current];
   const stepTargetKey = activeStep?.target?.kind === 'control' ? `${activeStep.target.name}:${activeStep.target.value ?? ''}` : activeStep?.target?.kind === 'tile' ? `${activeStep.target.hex.q},${activeStep.target.hex.r}` : '';
