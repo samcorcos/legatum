@@ -779,10 +779,22 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
     }
     return line(cat, `${atk} ${verb} ${def} ${where}${from && `,${from}`}: ${losses}${left}.${next}`, { ...base, hp });
   }
-  const outcome = e.defender_hp_after <= 0
-    ? d.kind === 'City' ? 'The city fell to 0 health.' : 'The defender was destroyed.'
-    : 'The attacker was destroyed.';
-  const body = losses ? `: ${losses}. ${outcome}` : `. ${outcome}`;
+  // When a UnitDestroyed line follows for the same unit (a named veteran or a rival unit), it carries the death so
+  // the battle line does not say it twice (#2153).
+  const dyingUnit = e.defender_hp_after <= 0
+    ? (d.kind === 'Unit' ? d.unit : null)
+    : (typeof e.attacker === 'number' ? e.attacker : null);
+  const destroyedFollows = dyingUnit !== null && (ctx.events ?? []).some(
+    (x) => x.type === 'UnitDestroyed' && x.unit === dyingUnit && (!mine(x.owner) || !!x.unit_name),
+  );
+  const outcome = destroyedFollows
+    ? ''
+    : e.defender_hp_after <= 0
+      ? d.kind === 'City' ? 'The city fell to 0 health.' : 'The defender was destroyed.'
+      : 'The attacker was destroyed.';
+  const body = losses
+    ? (outcome ? `: ${losses}. ${outcome}` : `: ${losses}.`)
+    : (outcome ? `. ${outcome}` : '.');
   return line(cat, `${atk} ${verb} ${def} ${where}${from && `,${from}`}${body}`, {
     ...base, ...(hp.length ? { hp } : {}),
   });
@@ -1397,9 +1409,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         ? `${e.unit_name} (${baseLabel.replace(/^Your /, 'your ')})`
         : baseLabel;
       const verb = e.unit_name ? 'fell' : 'was destroyed';
+      // When a battle line precedes this loss, name the battle tile so both lines give the same place (#2153).
+      const placeAt = fight ? fight.at : e.at;
       // Your own units lost lead the report under Losses (#2097): never only a line among the fighting.
-      return line(mine(e.owner) ? 'losses' : 'combat', `${subject} ${verb} ${at(ctx, e.at)}${by}`, {
-        at: e.at,
+      return line(mine(e.owner) ? 'losses' : 'combat', `${subject} ${verb} ${at(ctx, placeAt)}${by}`, {
+        at: placeAt,
         from: killer ? (killer.attacker_at ?? null) : null,
         players: [e.owner],
         weight: mine(e.owner) ? 2 : 1,
