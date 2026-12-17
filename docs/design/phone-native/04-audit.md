@@ -36,8 +36,8 @@ Severity: **blocker** (the user would stop using it), **major** (reads as deskto
 | Unit tray | Matches the spec (miniature, health, pips, strength, four orbs, the advisor line inside). Keep | — | — | 1 (done) |
 | Unit card (More) | Desktop `UnitPanel` in a sheet under a grey grip: a framed portrait, `You · Ranged ·` caption, `Not promoted` with an empty bar, `Needs orders` in tracked red, label-left number-right stat table with wide gaps | 2, 4 | major | 3 |
 | Promotion | A boxed modal over the map and over the alarm chip: `VETERAN PROMOTION · TIER 1` tracked kicker, two beige boxes, `Later` word. It also blocks every other tap until answered | 4, 5 | major | 3 (promotion tray) |
-| Aircraft (tap an airbase) | Old phone sheet with the desktop `AirWing` | 4 | major | 3 |
-| Combat forecast | The map's tile card, re-skinned as a tray; text-heavy | 2 | minor | 3 |
+| Aircraft (tap an airbase) | Old phone sheet with the desktop `AirWing` | 4 | major | 3 (built 2026-12-16, issue 2112: `AirTray`) |
+| Combat forecast | The map's tile card, re-skinned as a tray; text-heavy | 2 | minor | 3 (built 2026-12-16, issue 2112: forecast strip and target tags) |
 | Alarm chip and turn plaque | Clear: `Lucerne under attack` chip; `may fall in about 4 turns / Lucerne` plaque. Keep | — | — | 1 (done) |
 | Lens and Map medallions | `Lens: Default` set in 9 px inside a medallion: unreadable, and says nothing a player chose | 2 | minor | 1 follow-up |
 | Moments (treaty ended) | Full-screen desktop card: banner ribbon, title, a quote, `WHAT IT MEANS NOW` and `COMING NEXT · 1 MOMENT` in tracked capitals, two full-width buttons | 1, 4 | major | 7 |
@@ -58,10 +58,10 @@ Severity: **blocker** (the user would stop using it), **major** (reads as deskto
 Ordered by how often a player meets the screen, each its own issue and pull request:
 
 1. **Menu sheet** (increment 4, rest; built 2026-12-16, issue 2047, `app/src/mobile/sheets/MenuSheet.tsx`): spec section 13, replacing the popover; Cities is a row with a count. It opened the desktop cities panel (`citiesOpen`) until the phone Cities and Army list was built (2026-12-16, issue 2111, `app/src/mobile/pages/EmpireListPage.tsx`).
-2. **Promotion tray and unit page** (increment 3; land units built 2026-12-16, issue 2053, `mobile/trays/PromotionTray.tsx`, `mobile/pages/UnitPage.tsx`): the promotion choice as a tray, never a modal over the map; More as a phone unit page of icon-and-number stats. Aircraft promotion, the air tray, target tags and the forecast strip are left to 3b, so `PromotionModal` still serves aircraft in the shell.
+2. **Promotion tray and unit page** (increment 3; land units built 2026-12-16, issue 2053, `mobile/trays/PromotionTray.tsx`, `mobile/pages/UnitPage.tsx`): the promotion choice as a tray, never a modal over the map; More as a phone unit page of icon-and-number stats. Aircraft promotion, the air tray, target tags and the forecast strip followed in 3b (issue 2112), and `PromotionModal` no longer mounts in the shell.
 3. **City tray and city page** (increment 2; built 2026-12-16, issues 2060 and 2111, with the aim tray for buying a tile or placing a wonder, `app/src/mobile/trays/TileAim.tsx`).
-4. **Research page** (increment 5): one header line, no `+` boxes, the queue as the dock.
-5. **Race, ledger and diplomacy pages** (increment 6): no tracked capitals, no empty banners, one empire per screen.
+4. **Research page** (increment 5; built 2026-12-16, issue 2082, `mobile/pages/research/ResearchPage.tsx`): one header line, no `+` boxes, the queue as the dock.
+5. **Race, ledger and diplomacy pages** (increment 6; built 2026-12-16, issue 2083, `mobile/pages/race/`): no tracked capitals, no empty banners, one empire per screen.
 6. **Moments and the end** (increment 7; built 2026-12-16, issue 2084, `app/src/mobile/moments/`): painting, kicker, title, three lines, one filled button. The alarm plates (a treaty ended, war declared) are the war and peace plate of increment 6.
 7. **Settings, guide, picker and multiplayer** (increment 8).
 

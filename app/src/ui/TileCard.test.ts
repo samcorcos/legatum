@@ -403,3 +403,13 @@ it('omits the Celts sack warning on a rival original capital, and keeps it on no
   city.original_capital = false;
   expect(await render(v)).toContain('Celts sack this city when they capture it.');
 });
+
+it('shows the padlock line on a rival unit held in a city it took from you (#2104)', async () => {
+  const { view } = cardWithCity(1, null);
+  view.cities[0].name = 'Yaroslavl';
+  view.units = [{ id: 7, owner: 1, kind: 'Knight', military: true, pos: { q: 1, r: 1 }, hp: 60, strength: 48, fortify: 0, level: 0, occupation_lock: 0 } as never];
+  const text = await render(view);
+  expect(text).toContain('Garrison of Yaroslavl · held here until Peace with you');
+  view.units = [{ ...view.units[0], occupation_lock: null }];
+  expect(await render(view)).not.toContain('held here');
+});

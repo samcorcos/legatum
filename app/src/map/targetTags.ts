@@ -1,0 +1,164 @@
+// Target tags on the phone's map (docs/design/phone-native/02-spec.md, "Attack and the forecast" and "Air wing"; issue
+// 2112): while a unit of yours is selected, each enemy a tap would attack carries a small tag with the expected result,
+// the damage as a number and a mark (✕ destroyed, ▼ your unit is lost). An aircraft aiming a strike tags what it can
+// hit. The words and numbers come from the shared forecast model (forecastModel.ts), so a tag never disagrees with the
+// forecast strip a tap opens. Tags are worked out once per selection and order change, never per frame.
+import { aircraftAsUnit, spotsIn, strikeRange, hasUnlimitedAirRange } from '../airWing';
+import { attacksInMelee } from '../data';
+import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
+import type { GameClient } from '../client';
+import { forecastModel, targetTag, type TargetTag } from '../forecastModel';
+import { distance, hexEq, tileIndex } from '../hex';
+import { emptyCampAt, shootsOnTap } from '../rangedTargets';
+import type { AttackMode, BattleForecast, Hex, Order, PendingPromotion, PlayerView, UnitView } from '../types';
+import { reachTiles } from './reach';
+
+export interface DrawnTag extends TargetTag { hex: Hex }
+
+/** More than this many tags would bury the map; the nearest are kept. */
+export const MAX_TAGS = 12;
+
+export type Forecast = (unit: number, at: Hex, mode: AttackMode, pending?: PendingPromotion[]) => BattleForecast | null;
+
+/** What every phone combat surface forecasts with (the tags, the air tray, its target list): this turn's queued surprise
+ * wars count as War (#2099), in the core's forecast (`pendingWars`) and in the view the model and the target search read,
+ * as the map's hover and the desktop cards do. Without it a target of a War declared this turn has no forecast. */
+export function warForecast(client: Pick<GameClient, 'forecast'>, view: PlayerView, orders: readonly Order[]): { view: PlayerView; forecast: Forecast } {
+  const wars = queuedWarTeams(view, orders);
+  return {
+    view: withQueuedWars(view, wars),
+    forecast: (unit, at, mode, pending) => (wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending)),
+  };
+}
+
+const pendingPromotions = (orders: readonly Order[]): PendingPromotion[] =>
+  orders.flatMap((o) => (o.type === 'PromoteUnit' ? [{ unit: o.unit, perk: o.perk }] : []));
+
+/** What a tap on each tile would attack this turn, and how: a unit that fights only at range shoots what it can see
+ * in range with a clear line (`shootsOnTap`); any other military unit charges what it can reach (`reachTiles`). */
+export function landTargets(view: PlayerView, unit: UnitView): { at: Hex; mode: AttackMode }[] {
+  if (unit.owner !== view.me || !unit.military || unit.occupation_lock != null || view.finished) return [];
+  const spots: Hex[] = [];
+  const add = (h: Hex) => { if (!spots.some((s) => hexEq(s, h))) spots.push(h); };
+  for (const u of view.units) if (u.military && u.owner !== view.me && atWar(view, u.owner)) add(u.pos);
+  for (const c of view.cities) if (c.owner !== view.me && atWar(view, c.owner)) add(c.pos);
+  const rangedOnly = unit.ranged > 0 && !attacksInMelee(unit.kind);
+  if (rangedOnly) {
+    for (const c of view.barbarian_camps ?? []) if (emptyCampAt(view, c.pos)) add(c.pos);
+    return spots.filter((h) => shootsOnTap(view, unit, h)).map((at) => ({ at, mode: 'Ranged' as const }));
+  }
+  const reach = reachTiles(view, unit);
+  return spots.filter((h) => reach.has(tileIndex(h, view.width, view.height))).map((at) => ({ at, mode: 'Melee' as const }));
+}
+
+/** The nearest `MAX_TAGS` targets, each with its tag; a target core cannot forecast (it would refuse the attack) gets none. */
+function tagsFrom(view: PlayerView, unit: UnitView, targets: { at: Hex; mode: AttackMode }[], orders: Order[], forecast: Forecast): DrawnTag[] {
+  const pending = pendingPromotions(orders);
+  const out: DrawnTag[] = [];
+  for (const t of [...targets].sort((a, b) => distance(unit.pos, a.at) - distance(unit.pos, b.at)).slice(0, MAX_TAGS)) {
+    let f: BattleForecast | null = null;
+    try { f = forecast(unit.id, t.at, t.mode, pending.length ? pending : undefined); } catch { f = null; }
+    if (!f) continue;
+    let m: ReturnType<typeof forecastModel> | null = null;
+    try { m = forecastModel(f, t.mode === 'Ranged', view, unit, t.at, orders); } catch { m = null; }
+    out.push({ hex: t.at, ...targetTag(f, m) });
+  }
+  return out;
+}
+
+/** Tags for the selected land unit. */
+export function unitTags(view: PlayerView, unit: UnitView, orders: Order[], forecast: Forecast): DrawnTag[] {
+  return tagsFrom(view, unit, landTargets(view, unit), orders, forecast);
+}
+
+/** Tags for an aircraft aiming a strike: what it can hit at War (a target at Peace carries no damage, 02-spec.md). */
+export function strikeTags(view: PlayerView, planeId: number, orders: Order[], forecast: Forecast): DrawnTag[] {
+  const plane = view.aircraft?.find((a) => a.id === planeId && a.owner === view.me);
+  const city = plane && view.cities.find((c) => c.id === plane.city);
+  if (!plane || !city || view.finished) return [];
+  const range = hasUnlimitedAirRange(plane.kind) ? Infinity : strikeRange(plane.kind);
+  const targets = spotsIn(view, city, range, orders).hostile.filter((s) => !s.surprise).map((s) => ({ at: s.at, mode: 'Ranged' as const }));
+  return tagsFrom(view, aircraftAsUnit(plane, city), targets, orders, forecast);
+}
+
+/** The colours a tag is drawn in (all `tokens.css` values, from the map's style). */
+export interface TagInk { bad: string; ink: string; paper: string }
+
+/** A box on screen (CSS px, the map canvas's own coordinates). */
+export interface TagBox { left: number; top: number; right: number; bottom: number }
+
+/** Where a tag may not sit: each city's banner (by the city's hex) and the shell's floating chrome (medallions, trays). */
+export interface TagRoom { banners: readonly { hex: Hex; box: TagBox }[]; keepOut: readonly TagBox[] }
+
+const overlaps = (a: TagBox, b: TagBox) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** Where each tag goes: above its hex, or above a city's banner so the city's name stays readable; when that spot is
+ * under the shell's chrome, another banner or a tag already placed, below the hex, then beside it, then just above or
+ * below any banner one of those spots hit (a target beside a city). Pure, for tests. */
+export function placeTags(tags: readonly { hex: Hex; w: number }[], at: (h: Hex) => { x: number; y: number }, hexPx: number, room: TagRoom, hgt = 20): ({ x: number; y: number } | null)[] {
+  const placed: TagBox[] = [];
+  const box = (x: number, y: number, w: number): TagBox => ({ left: x - w / 2, right: x + w / 2, top: y - hgt / 2, bottom: y + hgt / 2 });
+  return tags.map((t) => {
+    const p = at(t.hex);
+    const banner = room.banners.find((b) => hexEq(b.hex, t.hex));
+    const above = banner ? { x: p.x, y: banner.box.top - hgt / 2 - 2 } : { x: p.x, y: p.y - Math.max(14, hexPx * 0.92) };
+    const spots = [above, { x: p.x, y: p.y + Math.max(14, hexPx * 0.62) }, { x: p.x + hexPx * 0.95 + t.w / 2, y: p.y }, { x: p.x - hexPx * 0.95 - t.w / 2, y: p.y }];
+    const underChrome = (b: TagBox) => room.keepOut.some((k) => overlaps(b, k));
+    const onBanner = (b: TagBox) => room.banners.some((k) => overlaps(b, k.box));
+    // A spot on a neighbouring city's banner gets two more: just above that banner and just below it.
+    for (const s of spots.slice()) {
+      for (const k of room.banners) {
+        if (overlaps(box(s.x, s.y, t.w), k.box)) spots.push({ x: s.x, y: k.box.top - hgt / 2 - 2 }, { x: s.x, y: k.box.bottom + hgt / 2 + 2 });
+      }
+    }
+    const clear = (s: { x: number; y: number }) => {
+      const b = box(s.x, s.y, t.w);
+      return !underChrome(b) && !onBanner(b) && !placed.some((k) => overlaps(b, k));
+    };
+    // Crowded: a tag may overlap another tag, then a banner, before it goes under the chrome (where no one would see it).
+    const spot = spots.find(clear)
+      ?? spots.find((s) => { const b = box(s.x, s.y, t.w); return !underChrome(b) && !onBanner(b); })
+      ?? spots.find((s) => !underChrome(box(s.x, s.y, t.w)))
+      ?? null;
+    if (spot) placed.push(box(spot.x, spot.y, t.w));
+    return spot;
+  });
+}
+
+/**
+ * Draw each tag above its hex (above a city's banner): a small rounded slip, the number in 12 px bold. Damage is red, a
+ * kill is ink with ✕, a fight your unit loses is paper with a red ▼, a strike an Air Defence stops is paper with ink. A
+ * tag with nowhere clear of the chrome is not drawn (the target list and the tap still give it). Static: nothing here
+ * animates, so Map animations off changes nothing.
+ */
+export function drawTargetTags(ctx: CanvasRenderingContext2D, tags: readonly DrawnTag[], at: (h: Hex) => { x: number; y: number }, hexPx: number, font: string, ink: TagInk, bounds: { w: number; h: number }, room: TagRoom = { banners: [], keepOut: [] }) {
+  if (!tags.length) return;
+  ctx.save();
+  ctx.font = `700 12px ${font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  const hgt = 20;
+  const texts = tags.map((t) => (t.tone === 'loss' ? `▼ ${t.text}` : t.text));
+  const widths = texts.map((text) => Math.ceil(ctx.measureText(text).width) + 12);
+  const spots = placeTags(tags.map((t, i) => ({ hex: t.hex, w: widths[i] })), at, hexPx, room, hgt);
+  tags.forEach((t, i) => {
+    const spot = spots[i], w = widths[i];
+    if (!spot) return;
+    const { x, y } = spot;
+    if (x < -w || x > bounds.w + w || y < -hgt || y > bounds.h + hgt) return;
+    const paper = t.tone === 'loss' || t.tone === 'stopped';
+    const bg = t.tone === 'kill' ? ink.ink : paper ? ink.paper : ink.bad;
+    const fg = t.tone === 'loss' ? ink.bad : t.tone === 'stopped' ? ink.ink : ink.paper;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - hgt / 2, w, hgt, hgt / 2);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = t.tone === 'loss' ? ink.bad : t.tone === 'stopped' ? ink.ink : ink.paper;
+    ctx.stroke();
+    ctx.fillStyle = fg;
+    ctx.fillText(texts[i], x, y + 0.5);
+  });
+  ctx.restore();
+}

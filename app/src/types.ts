@@ -425,7 +425,8 @@ export interface UnitView {
   record?: BattleRecord | null;
   /** Own ground combat units only: binary A/B specializations ready to pick via `PromoteUnit`. */
   promotion_choices?: [VeteranPerk, VeteranPerk] | null;
-  /** Own units only, occupation lock: the civ this unit is locked in its city against. */
+  /** Occupation lock: the civ this unit is locked in its city against, until Peace with it. Filled for every unit
+   * in the view, yours or a rival's, except an enemy seen only by its attack, out of sight (2104). */
   occupation_lock?: PlayerId | null;
   /** Gold to upgrade now, if possible. */
   upgrade_cost: number | null;

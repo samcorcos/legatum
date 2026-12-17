@@ -357,7 +357,7 @@ Used by `rules/battle.rs::ranged_target`, the melee step classification in
 attack on this city tile damage" for AI scoring. Client display uses `app/src/combat.ts::cityTileDefender`; WASM behavior checks in `app/src/test/cityStrike.wasm.test.ts`. UI: the forecast headline says "The city absorbs
 damage first. The hit that empties its health carries on to the garrison with the part of its damage the city did not absorb; later hits strike the garrison in full" (`app/src/ui/forecastWarnings.ts::garrisonHeadline`),
 the win line says what a win does (`forecastWinLabel`), and the Guide's combat entry explains it.
-Split counterattack and overflow in the UI (`app/src/ui/ForecastCard.tsx::forecastModel`): with
+Split counterattack and overflow in the UI (`app/src/forecastModel.ts::forecastModel`): with
 other friendly melee orders on the same defender this turn, the forecast says "2 other units also
 attack, so you share the counterattack. You lose 7 health, not 21." (or "You lose N health to it." when the pooled share is not smaller) and counts the share in HP, loss and risk.
 A queued partner shares the counterattack, and counts in the whole-fight block, only when it reaches the target
@@ -441,7 +441,7 @@ capture... that explanation in the rules is too complicated"), and raises a warb
 nearest (`barbarians::raise_sack_camp`). A sack takes no technology (the 2026-10-23 steal was removed 2026-11-03: it
 fired in 0 of 2 sacks in the designer's 8.9.25 game and 12% of AI Celtic sacks). The 60 Gold value doubles the previous fixed sack payout (designer review, 2026-11-06).
 `CityRazed` carries `sack_gold` and `camp`, both public: `forecast.rs::forecast_attack_mode` shows the exact amount
-(`ForecastCard`: "Sack: +N Gold (60 per population)"), and `event_visibility.rs` no longer strips `sack_gold` (the
+(`BattleForecast::sack_gold`, `Some(0)` with `CeltsSack` off; `app/src/forecastModel.ts` turns it into the win line "You will sack X" and the phone strip's "The city burns: +N Gold.", and drops the occupation-lock warning, since a burnt city keeps no garrison), and `event_visibility.rs` no longer strips `sack_gold` (the
 ordered Raze's 10 per population is public math too); there is no optional sack order. Capture through a garrison uses the same path, so the sack, Swiss bounty and resistance all apply unchanged. A
 Sparta capture fully heals its melee infantry (`UnitClass::Melee`) within two hexes (`crates/core/src/rules/battle.rs::capture_city`).
 
