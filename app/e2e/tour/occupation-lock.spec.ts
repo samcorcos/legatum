@@ -39,8 +39,8 @@ for (const size of SIZES) test.describe(`occupation lock ${size.name}`, () => {
     await page.mouse.move(at.x, at.y);
     const warning = page.getByTestId('forecast-occupation-lock');
     await expect(warning).toBeVisible();
-    await expect(warning).toContainText('Occupied until Peace: ');
-    await expect(warning).toContainText(' builds and buys nothing.');
+    await expect(warning).toContainText("'s garrison until Peace.");
+    await expect(warning).not.toContainText('builds and buys nothing');
     await shot(page, size, 'a1-capture-forecast-lock-warning');
   });
 

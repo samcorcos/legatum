@@ -365,6 +365,8 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
           <span><RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact />{m.defName}: health <b>{f.defender_hp} → {m.defAfter}</b></span>
         )}
       </div>
+      {/* This turn's cost to your unit, before the capture and occupation lines (UI review of #2114: it fell below the fold). */}
+      {m.fire && m.city && <div className="forecast-summary-fire bad">City fire: {m.city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health</div>}
       <div className={`forecast-summary-line forecast-outcome ${m.headline.tradeTone}`}>{tradeMark(m.headline.tradeTone)}{m.headline.detail}</div>
       {combined && combinedText && <div className={`forecast-summary-shield forecast-assault-capture ${combinedText.tone}`} data-testid="forecast-combined-summary">{combinedText.title}: health {combined.defender_hp} → <b>{combined.hp_after}</b> · {combinedText.outcome}</div>}
       {m.aftermath && <div className={`forecast-summary-shield forecast-aftermath${m.aftermath.severe ? ' severe' : ''}`} data-testid="forecast-aftermath" data-risk={m.aftermath.risk}>{m.aftermath.line}</div>}
@@ -379,7 +381,6 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       {/* The touch card has no room to spare: it names the walls only when Siege changes the fight; the numbers above already show the halving. */}
       {m.city && !f.air_defence && f.walls && f.walls.covered > 0 && <div className="forecast-summary-shield" data-testid="forecast-walls">{wallsLine(f, m.city.name, m.unitLabel, siegeTier(view.research.known))!.text}</div>}
       {m.counterText && <div className="forecast-summary-shield">{m.counterText}</div>}
-      {m.fire && m.city && <div className="forecast-summary-fire bad">City fire: {m.city.name} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health</div>}
       {spartaKill && <div className="forecast-summary-line" data-testid="forecast-sparta-kill-heal">A kill restores up to 100 health, shared by your surviving melee infantry that hit the target.</div>}
     </div>
   );
@@ -476,7 +477,8 @@ function Side({
         <span className="fside-hp-word">Health</span> {omitEndingHealth ? <b>{hp}</b> : <>{hp} → {lost ? <b className="fside-lost">lost</b> : <b>{after}</b>}</>}
       </div>
       {!omitEndingHealth && !lost && hp > after && <div className="fside-lost fside-delta">{deltaText ?? `−${hp - after} health`}</div>}
-      {fire !== undefined && <div className="fside-split">−{fire} city fire{attack ? `, −${attack} attack` : ''}</div>}
+      {/* Only a real split: with no attack part the health line above already says it (UI review of #2114: "−27" three times). */}
+      {fire !== undefined && !!attack && <div className="fside-split">−{fire} city fire, −{attack} attack</div>}
     </div>
   );
 }

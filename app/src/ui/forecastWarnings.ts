@@ -34,11 +34,15 @@ export function civilianCaptureRace(view: PlayerView, mover: UnitView, target: H
   return `Reaches the ${civilian.kind} in ${steps} steps: ${labels.join(' and ')} ${rivals.length === 1 ? 'is' : 'are'} already next to it and may capture it first.`;
 }
 
-/** Occupation lock: warns before a military unit enters a captured city, or captures one, that it will stay as its garrison. */
-export function occupationLockWarning(_view: PlayerView, mover: UnitView | undefined, city: CityView | undefined): string | null {
+/**
+ * Occupation lock: warns before a military unit enters a captured city (`entering`, the tile card), or captures one, that it will
+ * stay as its garrison. Only the consequence for the unit you are ordering (UI review of #2114): the city's freeze has its own status
+ * line, and who the Peace is with is in the Guide.
+ */
+export function occupationLockWarning(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined, entering = false): string | null {
   if (!mover?.military || !city || city.occupation_lock == null || hexEq(mover.pos, city.pos)) return null;
-  // The board-game rule only (UI review of #2114): the garrison that stays, and who the Peace is with, are in the Guide.
-  return `Occupied until Peace: ${city.name} builds and buys nothing.`;
+  const name = itemName({ kind: 'Unit', unit: mover.kind }, view.players.find((p) => p.id === mover.owner)?.faction);
+  return `${entering ? 'Ending here: your' : 'Your'} ${name} stays as ${city.name}'s garrison until Peace.`;
 }
 
 /** Rules 134: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */

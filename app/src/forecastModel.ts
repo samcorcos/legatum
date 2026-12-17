@@ -364,7 +364,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
 /**
  * Your unit's health loss split into what fires before the fight and what the fight itself costs ("−27 city fire, −13 attack").
  * The two always sum to the loss in your column: the attack part is that loss less the fire, so a shared counterattack shows your
- * share, never the unshared counter (UI review of #2114). Null when nothing fires first.
+ * share, never the unshared counter (UI review of #2114). Null when nothing fires first; the card shows the line only when
+ * the attack part is above 0.
  */
 export function healthSplit(f: BattleForecast, m: ReturnType<typeof forecastModel>): { fire: number; attack: number } | null {
   const before = m.fire?.fire ?? (m.preContactDamage > 0 ? m.preContactDamage : null);

@@ -614,7 +614,8 @@ describe('occupation lock experiment', () => {
     const away = { ...mover, pos: { q: city.pos.q + 3, r: city.pos.r } };
     expect(occupationLockWarning(view, away, city)).toBeNull();
     city.occupation_lock = rival.id;
-    expect(occupationLockWarning(view, away, city)).toBe(`Occupied until Peace: ${city.name} builds and buys nothing.`);
+    expect(occupationLockWarning(view, away, city)).toBe(`Your ${itemName({ kind: 'Unit', unit: away.kind }, view.players.find((p) => p.id === away.owner)?.faction)} stays as ${city.name}'s garrison until Peace.`);
+    expect(occupationLockWarning(view, away, city, true)).toMatch(new RegExp(`^Ending here: your .+ stays as ${city.name}'s garrison until Peace\\.$`));
     expect(occupationLockWarning(view, { ...away, military: false }, city)).toBeNull();
     expect(occupationLockWarning(view, { ...away, pos: city.pos }, city)).toBeNull();
     const held = { ...mover, pos: city.pos, occupation_lock: rival.id };
@@ -657,7 +658,7 @@ describe('occupation lock experiment', () => {
       win_chance: 100, loss_chance: 0, expected_damage_to_attacker: 0, expected_damage_to_defender: 0, attacker_hp: 100, defender_hp: 0, ranged: false };
     const taken = { attacks: 1, city_hp: 0, city_hp_after: 0, capture_chance: 100, can_capture: true };
     expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBe(occupationLockWarning(view, attacker, enemy));
-    expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBe('Occupied until Peace: Tessitura builds and buys nothing.');
+    expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toMatch(/^Your .+ stays as Tessitura's garrison until Peace\.$/);
     expect(forecastModel(f, false, view, attacker, target, [], { ...taken, capture_chance: 0 }).lockWarning).toBeNull();
     expect(forecastModel(f, false, view, attacker, target, [], { ...taken, can_capture: false }).lockWarning).toBeNull();
     expect(forecastModel(f, false, view, attacker, target, []).lockWarning).toBeNull();
