@@ -65,11 +65,12 @@ export function forecastHeadline(p: {
   attackerHealsTo?: number;
   /** The Walls and health figures are the whole pooled assault on the city, not this attack alone (#2114 review). */
   pooled?: boolean;
-  /** The city is at 0 health, so the hit lands on the garrison inside it: the damage line names that unit, not the city (#2167). */
+  /** The city is at 0 health, so the hit lands on the garrison inside it: the damage line names that unit, not the city (#2167).
+   *  Written with the city's name ("Thessalonica's Spearman"), never "its": one title this line sits under names your own unit. */
   garrisonHit?: boolean;
 }): ForecastHeadline {
   const action = winAction(p.winLabel, p.defName, p.cityName, p.sacked);
-  const target = p.garrisonHit && p.cityName ? `its ${p.defName}` : p.cityName && /capture|0 health/.test(p.winLabel) ? p.cityName : `the ${p.defName}`;
+  const target = p.garrisonHit && p.cityName ? `${p.cityName}'s ${p.defName}` : p.cityName && /capture|0 health/.test(p.winLabel) ? p.cityName : `the ${p.defName}`;
   const walls = p.wallsLose ?? 0;
   const theyTotal = p.theyLose + walls;
   const tradeTone: ForecastHeadline['tone'] = p.youLose > theyTotal ? 'bad' : theyTotal > p.youLose ? 'good' : 'even';

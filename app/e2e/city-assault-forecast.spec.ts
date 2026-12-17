@@ -181,8 +181,13 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       await page.mouse.move(at.x, at.y, { steps: 3 });
       return page.getByTestId('forecast-outcome').isVisible();
     }, { intervals: [500, 1000, 1000, 2000], timeout: 40_000 }).toBe(true);
-    await expect(page.getByTestId('forecast-outcome')).toContainText(/its Spearman/i);
+    await expect(page.getByTestId('forecast-outcome')).toContainText("Thessalonica's Spearman");
     await expect(page.getByTestId('forecast-outcome')).not.toContainText('Thessalonica loses');
+    await page.waitForTimeout(200);
+    const card = page.locator('.forecast');
+    const box = (await card.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
     await page.screenshot({ path: path.join(shots, `assault-fallen-${width}.png`) });
   });
 }
