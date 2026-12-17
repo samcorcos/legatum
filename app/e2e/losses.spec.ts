@@ -86,3 +86,26 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(card).toHaveCount(0);
   });
 }
+
+// A 320 px phone (UI review of #2116): the one-line notice and its close button stay inside the window.
+test('320: the phone notice and its × fit the window', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.addInitScript(() => {
+    if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
+  });
+  await page.goto('/?client=wasm&mobile=1');
+  await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
+  await mkdir(art, { recursive: true });
+  await inject(page);
+  await expect(page.locator('[data-game-map]')).toBeVisible({ timeout: 60_000 });
+  await inject(page);
+  const toast = page.getByTestId('losses-toast');
+  await expect(toast).toBeVisible({ timeout: 30_000 });
+  const x = await page.getByRole('button', { name: 'Dismiss losses' }).boundingBox();
+  expect(x!.x).toBeGreaterThanOrEqual(0);
+  expect(x!.x + x!.width).toBeLessThanOrEqual(320);
+  const box = await toast.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+  await page.screenshot({ path: `${art}/320x568-toast.png` });
+});

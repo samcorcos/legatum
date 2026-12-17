@@ -682,8 +682,8 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
 
   if (e.ranged) {
     if (lostDefender) {
-      // "Switzerland's air strike destroyed your Scout 1 tile W of Agra (−100 health)".
-      return line(cat, `${atk} destroyed ${def} ${where}${from && `,${from}`}${omitDefDebit ? '' : ` (${defLossText})`}`, { ...base, ...(defMarks.length ? { hp: defMarks } : {}) });
+      // "Switzerland's air strike destroyed your Scout 1 tile W of Agra (from out of sight)." No health on a destroyed line (UI review of #2116).
+      return line(cat, `${atk} destroyed ${def} ${where}${from ? ` (${from.trim()})` : ''}.`, base);
     }
     if (omitDefDebit) {
       return line('combat', `${atk} bombarded ${def} ${where}${from && `,${from}`}: destroyed`, base);
