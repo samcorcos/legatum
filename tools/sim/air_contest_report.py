@@ -45,6 +45,21 @@ def agg(rows: list[dict[str, Any]]) -> dict[str, float]:
     landed = float(sum(r["air"][0] for r in rows))
     intercepted = float(sum(r["air"][1] for r in rows))
     air_turns = max(total("air_turns"), 1.0)
+    # Air Power timing: the seat's turn, and each other seat's lag behind it (run by run).
+    seat_ap = [x["seat_air_power_turn"] for x in c if x.get("seat_air_power_turn")]
+    lags: list[int] = []
+    never = 0
+    others = 0
+    for r, x in zip(rows, c):
+        got = x.get("ai_air_power_turn") or {}
+        # The other seats that count: those holding a city at the end, or that learned it.
+        # (The recorded games' human seat is seat 0; `cities` is indexed by seat.)
+        alive = {str(i) for i, n in enumerate(r.get("cities", [])) if i > 0 and n > 0}
+        others += len(alive | set(got))
+        never += len(alive - set(got))
+        if x.get("seat_air_power_turn"):
+            lags.extend(int(t) - int(x["seat_air_power_turn"]) for t in got.values())
+    lags.sort()
     player_turns = max(total("ai_player_turns"), 1.0)
     return {
         "n": float(len(rows)),
@@ -66,6 +81,9 @@ def agg(rows: list[dict[str, Any]]) -> dict[str, float]:
         "fighters_lost": total("ai_fighters_lost") / n,
         "oil_supplied": total("ai_oil_supplied") / player_turns,
         "oil_spare": total("ai_oil_spare") / player_turns,
+        "seat_air_power": sum(seat_ap) / max(len(seat_ap), 1),
+        "air_power_lag": float(lags[len(lags) // 2]) if lags else float("nan"),
+        "air_power_never_pct": 100.0 * never / max(others, 1),
     }
 
 
@@ -137,6 +155,18 @@ def render(summary: dict[str, Any], title: str) -> str:
             lines.append(row(f"`{g['id']}`", name, g["arms"][name]))
     for name in ordered_arms(summary["pooled"]):
         lines.append(row("**Pooled**", name, summary["pooled"][name]))
+    lines += [
+        "",
+        "| Fixture | Arm | Seat knows Air Power (turn) | Other seats' median lag (turns) | Other seats that never learn it |",
+        "|---|---|---:|---:|---:|",
+    ]
+    for g in summary["games"]:
+        for name in ordered_arms(g["arms"]):
+            a = g["arms"][name]
+            lines.append(
+                f"| `{g['id']}` | {name} | {a['seat_air_power']:.0f} | {a['air_power_lag']:+.0f} | "
+                f"{a['air_power_never_pct']:.0f}% |"
+            )
     lines.append("")
     for name in ordered_arms(summary["pooled"]):
         a = summary["pooled"][name]

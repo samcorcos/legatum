@@ -19,6 +19,7 @@ def _row(arm: str, salt: int, won: bool, *, landed: int, inter: int, lost: int, 
         "salt": salt,
         "seat_won": won,
         "seat_cities": 5,
+        "cities": [5, 3, 3, 0],
         "air": [landed, inter, 0, 0, fighters, fighters],
         "air_contest": {
             "seat_air_power_turn": 150,
@@ -36,6 +37,7 @@ def _row(arm: str, salt: int, won: bool, *, landed: int, inter: int, lost: int, 
             "ai_oil_supplied": 100,
             "ai_oil_spare": 20,
             "ai_player_turns": 50,
+            "ai_air_power_turn": {"1": 160},
         },
     }
 
@@ -57,6 +59,8 @@ class AirContestReportTests(unittest.TestCase):
         self.assertAlmostEqual(guard["intercept_pct"], 50.0)
         self.assertAlmostEqual(guard["fighters_avg"], 6.0)
         self.assertAlmostEqual(guard["duel_taken"], 100.0)
+        self.assertAlmostEqual(guard["air_power_lag"], 10.0)
+        self.assertAlmostEqual(guard["air_power_never_pct"], 50.0)
         self.assertAlmostEqual(s["pooled"]["control"]["wr"], 100.0)
         self.assertIn("**Pooled**", acr.render(s, "t"))
 
