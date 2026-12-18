@@ -1571,8 +1571,11 @@ impl Planner<'_> {
             return false;
         }
         let v = self.view();
+        // `bomber_force`: the Oil is kept from Flight on, for that many Bombers.
+        let force = self.decisions.bomber_force;
         let air_ready = v.research.known.contains(&legatum_core::TechId::AirPower)
-            || v.research.current == Some(legatum_core::TechId::AirPower);
+            || v.research.current == Some(legatum_core::TechId::AirPower)
+            || (force > 0 && v.research.known.contains(&legatum_core::TechId::Flight));
         if !air_ready {
             return false;
         }
@@ -1581,7 +1584,7 @@ impl Planner<'_> {
             .iter()
             .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
             .count() as i32;
-        let want = (3 - own_bombers).max(0);
+        let want = (if force > 0 { force } else { 3 } - own_bombers).max(0);
         want > 0 && self.remaining_spare_oil() <= want
     }
 

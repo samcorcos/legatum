@@ -1277,6 +1277,7 @@ impl ScriptedBrain {
             } else {
                 Vec::new()
             },
+            escort: hard && self.decisions.bomber_escort != 0,
             rest_full: hard && self.decisions.bomber_rest_full != 0 && lately,
             by_era: self.decisions.air_front_era != 0,
             rebase: hard && self.decisions.air_front_rebase != 0,

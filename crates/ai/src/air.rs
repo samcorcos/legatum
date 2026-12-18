@@ -90,12 +90,12 @@ impl AirMemory {
         self.strikes = Some((view.turn, strikes));
     }
 
-    /// Where a strike was intercepted in the last `turns` turns.
-    pub(crate) fn covered(&self, now: u32, turns: u32) -> Vec<legatum_core::Hex> {
+    /// Where a strike was intercepted in the last `turns` turns, with the turn it was learned.
+    pub(crate) fn covered(&self, now: u32, turns: u32) -> Vec<(legatum_core::Hex, u32)> {
         self.covered
             .iter()
             .filter(|(_, t)| t + turns >= now)
-            .map(|(h, _)| *h)
+            .copied()
             .collect()
     }
 }
@@ -105,7 +105,10 @@ impl AirMemory {
 pub(crate) struct FrontPolicy {
     /// `bomber_avoid_cover`: targets where a strike was intercepted lately; nothing strikes
     /// within a Fighter's guard radius of one.
-    pub avoid: Vec<legatum_core::Hex>,
+    pub avoid: Vec<(legatum_core::Hex, u32)>,
+    /// `bomber_escort`: Fighters strike into that cover to draw the interceptions, and a Bomber
+    /// follows once as many go ahead of it as Fighters were met there in one turn.
+    pub escort: bool,
     /// `bomber_rest_full`: a damaged aircraft rests until it can survive a Fighter.
     pub rest_full: bool,
     /// `air_front_era`: a rival in Air Power's era counts as basing aircraft unseen.
@@ -175,9 +178,25 @@ fn besieges(view: &PlayerView, pos: legatum_core::Hex) -> bool {
 
 /// Whether `pos` lies within a Fighter's guard radius of a target where a strike of ours was
 /// intercepted (`bomber_avoid_cover`).
-pub(crate) fn covered(avoid: &[legatum_core::Hex], pos: legatum_core::Hex) -> bool {
-    avoid.iter().any(|x| x.distance(pos) <= data::FIGHTER_RANGE)
+pub(crate) fn covered(avoid: &[(legatum_core::Hex, u32)], pos: legatum_core::Hex) -> bool {
+    avoid
+        .iter()
+        .any(|(x, _)| x.distance(pos) <= data::FIGHTER_RANGE)
 }
+
+/// The most strikes of ours intercepted in one turn around `pos`: the Fighters known to guard it.
+fn guards_met(avoid: &[(legatum_core::Hex, u32)], pos: legatum_core::Hex) -> usize {
+    let near = |x: &legatum_core::Hex| x.distance(pos) <= data::FIGHTER_RANGE;
+    avoid
+        .iter()
+        .filter(|(x, _)| near(x))
+        .map(|(_, turn)| avoid.iter().filter(|(x, t)| t == turn && near(x)).count())
+        .max()
+        .unwrap_or(0)
+}
+
+/// `bomber_escort`: an escort below this health rests instead of drawing another interception.
+const ESCORT_MIN_HP: i32 = 60;
 
 /// A strike that kills one population of a fallen, empty enemy city (rules 141), and one that
 /// destroys it: below a typical strike on a unit, so planes hit armies first.
@@ -415,6 +434,8 @@ pub(crate) fn air_orders_with_offense(
     } else {
         REST_BELOW_HP
     };
+    // `bomber_escort`: this turn's Fighter strikes into known cover, lowest id first.
+    let mut escorts: Vec<legatum_core::Hex> = Vec::new();
     for plane in planes {
         let base_city = view.cities.iter().find(|c| c.id == plane.city);
         let threatened_by_air = rival_air_evidence
@@ -471,7 +492,19 @@ pub(crate) fn air_orders_with_offense(
                 return;
             }
             if covered(&policy.avoid, pos) {
-                return;
+                let drawn = escorts
+                    .iter()
+                    .filter(|e| e.distance(pos) <= data::FIGHTER_RANGE)
+                    .count();
+                let enters = policy.escort
+                    && if data::is_fighter(plane.kind) {
+                        plane.hp >= ESCORT_MIN_HP
+                    } else {
+                        drawn >= guards_met(&policy.avoid, pos)
+                    };
+                if !enters {
+                    return;
+                }
             }
             if let Some(f) = forecast_attack_mode(view, plane.id, pos, AttackMode::Ranged) {
                 // A fallen enemy city with nobody in it (rules 141): the strike kills population
@@ -600,6 +633,9 @@ pub(crate) fn air_orders_with_offense(
                     plane: plane.id,
                     target,
                 });
+                if data::is_fighter(plane.kind) && covered(&policy.avoid, target) {
+                    escorts.push(target);
+                }
                 *committed.entry(target).or_default() += damage;
                 if spills {
                     *spilled.entry(target).or_default() += 1;
