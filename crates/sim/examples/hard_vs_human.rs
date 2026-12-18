@@ -1955,12 +1955,13 @@ mod tests {
         // Hard Mongols Keshig Horsemanship push & survival fixes (#957, #1263) keep 2/3/3 cities
         // and 1 VP at T100 (0 VP at T60), no win.
         // Hard Switzerland zero-base (#1866) leaves 2/3/2 cities and 1 VP at T100 (0 VP at T60), no win.
+        // Mapgen faction start-location biases (rules 163, #2212) shift this fixed start to 1/3/4 cities and 0/1 VP at T60/T100, no win.
         assert_eq!(
             first_map_game(true),
             json!({
-                "cities_t30": 2,
+                "cities_t30": 1,
                 "cities_t50": 3,
-                "cities_t62": 2,
+                "cities_t62": 4,
                 "vp_t100": 1,
                 "vp_t60": 0,
                 "win": false,
@@ -2030,13 +2031,14 @@ mod tests {
         // Hard Switzerland zero-base (#1866) holds the seat to 2/3/4 cities and 0 VP at T60/T100, no win.
         // Generalized Hard AI foundation (#2199) lifts the seat to 2/4/4 cities and 0 VP at T60/T100, no win.
         // Hard Switzerland decision-diff (#2207) lifts the seat to 2/4/4 cities and 0/1 VP at T60/T100, no win.
+        // Mapgen faction start-location biases (rules 163, #2212) shift this fixed start to 1/3/4 cities and 0/2 VP at T60/T100, no win.
         assert_eq!(
             first_map_game(false),
             json!({
-                "cities_t30": 2,
-                "cities_t50": 4,
+                "cities_t30": 1,
+                "cities_t50": 3,
                 "cities_t62": 4,
-                "vp_t100": 1,
+                "vp_t100": 2,
                 "vp_t60": 0,
                 "win": false,
                 "win_turn": null,
