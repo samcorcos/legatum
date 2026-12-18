@@ -823,9 +823,6 @@ impl Planner<'_> {
             return;
         }
         let v = self.view();
-        if v.faction_goal.as_ref().is_some_and(|g| g.done) {
-            return;
-        }
         let at_war_rival = v
             .players
             .iter()
@@ -887,7 +884,13 @@ impl Planner<'_> {
                             && self.ctx.reachable(u.pos, pos)
                     })
                     .collect();
-                combat.sort_by_key(|u| (u.pos.distance(pos), u.id));
+                combat.sort_by_key(|u| {
+                    (
+                        crate::composition::shooter_only(u.kind, u.ranged) && !visible,
+                        u.pos.distance(pos),
+                        u.id,
+                    )
+                });
                 if guard.is_none() {
                     if let Some(u) = combat.first().copied() {
                         if u.pos.distance(pos) <= u.max_moves.max(1)
@@ -911,26 +914,41 @@ impl Planner<'_> {
                         }
                     }
                 } else if visible {
-                    // Guarded legal camp: attack if adjacent & favourable, else stage up to 2 units.
+                    // Guarded legal camp: ranged units shoot from range; melee/mounted attack
+                    // immediately whenever the trade is favourable (not only on 1-hit kills),
+                    // or stage adjacent up to 2 units.
                     let mut sent = 0usize;
                     for u in combat {
                         if sent >= 2 {
                             break;
                         }
+                        if crate::composition::shooter_only(u.kind, u.ranged) {
+                            let before = self.orders.len();
+                            self.strike(u, pos, false);
+                            if self.orders.len() > before {
+                                sent += 1;
+                            }
+                            continue;
+                        }
                         if u.pos.distance(pos) <= u.max_moves.max(1)
                             && self.reaches_this_turn(u, pos)
-                            && let Some(f) = self.melee_forecast(u, pos)
-                            && f.win_chance >= 60
-                            && f.loss_chance <= 15
                         {
-                            self.unit_order(
-                                u.id,
-                                Order::MoveUnit {
-                                    unit: u.id,
-                                    to: pos,
-                                },
-                            );
-                            sent += 1;
+                            if let Some(f) = self.melee_forecast(u, pos)
+                                && f.loss_chance <= 15
+                                && u.hp - f.expected_damage_to_attacker >= 25
+                                && (f.win_chance >= 60
+                                    || f.expected_damage_to_defender
+                                        > f.expected_damage_to_attacker)
+                            {
+                                self.unit_order(
+                                    u.id,
+                                    Order::MoveUnit {
+                                        unit: u.id,
+                                        to: pos,
+                                    },
+                                );
+                                sent += 1;
+                            }
                             continue;
                         }
                         if let Some(to) = self.campaign_staging_spot(u, pos, 1)
@@ -945,6 +963,9 @@ impl Planner<'_> {
                     }
                 }
             }
+        }
+        if v.faction_goal.as_ref().is_some_and(|g| g.done) {
+            return;
         }
         let mut candidates: Vec<&UnitView> = self
             .free(army)
@@ -1276,9 +1297,6 @@ impl Planner<'_> {
             return;
         }
         let v = self.view();
-        if v.faction_goal.as_ref().is_some_and(|g| g.done) {
-            return;
-        }
         let at_war_rival = v
             .players
             .iter()
