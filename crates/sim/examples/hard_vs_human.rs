@@ -2028,11 +2028,12 @@ mod tests {
         // Retreating exposed scouts before sentry duty (#1724) keeps 2/4/5 cities, 0 VP at T60,
         // 1 VP at T100, and no win on this fixed tape.
         // Hard Switzerland zero-base (#1866) holds the seat to 2/3/4 cities and 0 VP at T60/T100, no win.
+        // Generalized Hard AI foundation (#2199) lifts the seat to 2/4/4 cities and 0 VP at T60/T100, no win.
         assert_eq!(
             first_map_game(false),
             json!({
                 "cities_t30": 2,
-                "cities_t50": 3,
+                "cities_t50": 4,
                 "cities_t62": 4,
                 "vp_t100": 0,
                 "vp_t60": 0,
