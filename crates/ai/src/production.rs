@@ -1634,16 +1634,6 @@ impl Planner<'_> {
         (want - (based + building + bought) as i32).max(0)
     }
 
-    /// Whether a ground threat stops own city `ci` from starting or keeping a guard Fighter:
-    /// any threat, or with `air_guard_firm` only an enemy unit beside the city.
-    fn guard_city_threatened(&self, ci: usize) -> bool {
-        if self.decisions.air_guard_firm != 0 {
-            crate::air::front::about_to_fall(self.view(), self.ctx.own_cities[ci])
-        } else {
-            self.ctx.threat[ci] > 0
-        }
-    }
-
     /// `air_guard_fighters`: put the missing guard Fighters into production.
     /// One may be bought a turn, in the guard base nearest the threat with hangar room; the
     /// rest are set as production where a ground unit under way already holds the Oil (the
@@ -1700,7 +1690,7 @@ impl Planner<'_> {
                     || matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_aircraft(unit));
                 if busy
                     || d.resistance > 0
-                    || self.guard_city_threatened(ci)
+                    || self.ctx.threat[ci] > 0
                     || has_order(&self.orders, c.id)
                     || !crate::air::city_has_hangar_space(v, c)
                 {
@@ -1737,7 +1727,7 @@ impl Planner<'_> {
             .iter()
             .enumerate()
             .filter(|(ci, c)| {
-                !self.guard_city_threatened(*ci)
+                self.ctx.threat[*ci] <= 0
                     && c.detail.as_ref().is_some_and(|d| {
                         matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_fighter(unit))
                     })
@@ -10233,20 +10223,6 @@ mod obsolete_and_thrashing_tests {
         }];
         p.keep_guard_builds();
         assert!(p.orders.is_empty(), "the Fighter under way is finished");
-
-        // A ground threat with no enemy beside the city: only `air_guard_firm` keeps the build.
-        for (firm, kept) in [(0, false), (1, true)] {
-            let mut p = hard_planner(&v);
-            p.decisions.air_guard_fighters = 2;
-            p.decisions.air_guard_firm = firm;
-            p.ctx.threat[0] = 100;
-            p.orders = vec![Order::SetProduction {
-                city,
-                item: early_tank,
-            }];
-            p.keep_guard_builds();
-            assert_eq!(p.orders.is_empty(), kept, "air_guard_firm {firm}");
-        }
     }
 
     /// `air_oil`: a top-scored aircraft may take the Oil a ground unit under way holds (the
