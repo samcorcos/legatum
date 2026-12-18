@@ -10,6 +10,11 @@ import { ageCards, cardStatus, priceLabel, scoresByItself, type AgeCardState } f
 import { empireOfPlayer, UNKNOWN_EMPIRE, unmetTeam } from '../empires';
 import { distance } from '../hex';
 import { roman } from '../brand/roman';
+import { isScoreGame } from '../score';
+import { RULES } from '../data';
+
+/** The points one VP adds in a score game (Blitz); undefined in a standard game. */
+export const scoreVpOf = (view: Pick<PlayerView, 'players'>): number | undefined => (isScoreGame(view) ? RULES.blitz.score.Vp : undefined);
 import { playerColor } from '../theme';
 
 /** How a box on your sheet is filled: kept for good, held (lost with its city or item), new this Age, open, or an Age still to come. */
@@ -49,6 +54,8 @@ export interface ScoreCheckCard {
   target: number;
   /** The last turn: the most VP then wins. */
   turnLimit: number;
+  /** A score game (Blitz): the points one VP adds. Absent in a standard game, where VP decide. */
+  scoreVp?: number;
   /** Spaces 0..target; a team past its target stands on the last space. */
   track: TrackSpace[];
   /** "You: 3 VP, tied 2nd with Celts and Switzerland." */
@@ -157,7 +164,7 @@ export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, be
   const replay = mode === 'replay';
   const cards = ageCards(view);
   const newest = replay ? Math.max(era, ...cards.map((c) => c.era)) : era;
-  return { era, name, replay, numeral: roman(era), turn: view.turn, opener, target, turnLimit: effectiveTurnLimit(view.turn_limit), track, standing, leader, hold, lines: sheetLines(view, newest), board: ageBoard(view, newest, before, cards) };
+  return { era, name, replay, numeral: roman(era), turn: view.turn, opener, target, turnLimit: effectiveTurnLimit(view.turn_limit), scoreVp: scoreVpOf(view), track, standing, leader, hold, lines: sheetLines(view, newest), board: ageBoard(view, newest, before, cards) };
 }
 
 /** The Age cards on the table when Age `era` begins (or, on a replay, as they stand now). */

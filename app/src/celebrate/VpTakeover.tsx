@@ -65,7 +65,7 @@ export function VpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): voi
                 <i>+{card.amount}</i>
               </span>
               <div className="vp-told">
-                <b className="vp-total" data-testid="vp-total">{card.total} of {card.target}<span> to win</span></b>
+                <b className="vp-total" data-testid="vp-total">{card.scoreVp ? <>+{card.scoreVp}<span> score</span></> : <>{card.total} of {card.target}<span> to win</span></>}</b>
                 <p className="vp-how" data-testid="vp-how">{card.how}</p>
                 {card.keep && <p className="vp-keep">{card.keep}</p>}
                 {card.hold && <p className="vp-hold" role="alert">{card.hold}</p>}
