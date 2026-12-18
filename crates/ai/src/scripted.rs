@@ -1705,8 +1705,9 @@ pub(crate) struct Planner<'a> {
     /// Gold kept for Biplane-to-Fighter upgrades against known enemy aircraft
     /// (`air_guard_upgrade`), worked out once a turn.
     pub(crate) air_guard_savings: std::cell::OnceCell<i32>,
-    /// Whether a guard front exists this turn (`air::front`), worked out once.
-    pub(crate) air_front_known: std::cell::OnceCell<bool>,
+    /// This turn's guard bases (`air::front`), nearest the threat first; none without known
+    /// enemy aircraft. Worked out once.
+    pub(crate) air_front_known: std::cell::OnceCell<Option<Vec<legatum_core::CityId>>>,
     /// Byzantium: Gold banked toward its best city offer (`byzantium.rs`).
     pub city_buy_savings: i32,
     /// Gold kept toward an open Tribute card (`age_cards.rs`).
@@ -2101,9 +2102,14 @@ impl<'a> Planner<'a> {
 
     /// Whether enemy aircraft are known to threaten us this turn (`air::front`).
     pub(crate) fn air_front(&self) -> bool {
-        *self
-            .air_front_known
-            .get_or_init(|| crate::air::front::front(self.view()).is_some())
+        self.air_front_bases().is_some()
+    }
+
+    /// This turn's guard bases, nearest the known air threat first (`air::front`).
+    pub(crate) fn air_front_bases(&self) -> Option<&[legatum_core::CityId]> {
+        self.air_front_known
+            .get_or_init(|| crate::air::front::front(self.view()).map(|f| f.bases))
+            .as_deref()
     }
 
     /// `air_guard_upgrade`: the Gold our Biplanes need to become Fighters, held back from other

@@ -119,6 +119,21 @@ pub(crate) fn front(view: &PlayerView) -> Option<Front> {
         .filter_map(|c| Some((near(c.pos)?.0, c.id)))
         .collect();
     bases.sort();
+    if std::env::var("AIR_FRONT_TRACE").is_ok() {
+        eprintln!(
+            "AFT T{} P{} threats={:?} struck={} bases={:?} sight={} contacts={:?}",
+            view.turn,
+            view.me.0,
+            threats,
+            struck.len(),
+            bases,
+            view.air_sightings.len(),
+            view.air_contacts
+                .iter()
+                .map(|a| (a.owner.0, a.turn, a.kind))
+                .collect::<Vec<_>>()
+        );
+    }
     (!bases.is_empty()).then(|| Front {
         bases: bases.into_iter().map(|b| b.1).collect(),
     })

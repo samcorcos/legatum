@@ -1803,7 +1803,9 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
                 let memory = b.opponent_memory().expect("scripted brain memory");
                 eprintln!("HILL_SCIENCE {}", science_trace_line(&view, &memory, &o));
             }
-            if *id != seat && std::env::var("HS_AIR").is_ok_and(|v| v == salt.to_string()) {
+            if (*id != seat || std::env::var("HS_AIR_SEAT").is_ok())
+                && std::env::var("HS_AIR").is_ok_and(|v| v == salt.to_string())
+            {
                 let pl = state.player(*id);
                 let mut kinds: BTreeMap<String, u32> = BTreeMap::new();
                 for a in state
@@ -1845,8 +1847,28 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
                     })
                     .map(|x| format!("{x:?}").chars().take(22).collect())
                     .collect();
+                if std::env::var("HS_AIR_P").is_ok_and(|v| v == id.0.to_string()) {
+                    let prod: Vec<String> = state
+                        .cities_of(*id)
+                        .map(|c| format!("{}:{:?}@{}", c.id.0, c.producing, c.production_stored))
+                        .collect();
+                    let sets: Vec<String> = o
+                        .iter()
+                        .filter(|x| {
+                            matches!(
+                                x,
+                                Order::SetProduction { .. }
+                                    | Order::BuyItem { .. }
+                                    | Order::SetProductionQueue { .. }
+                            )
+                        })
+                        .map(|x| format!("{x:?}"))
+                        .collect();
+                    eprintln!("HSP {} T{turn} prod={prod:?} sets={sets:?}", arm.0);
+                }
                 eprintln!(
-                    "HSA T{turn} P{} war={} gold={} fl={} ap={} oil={} cities={} air={:?} building={:?} orders={:?} res={:?}",
+                    "HSA {} T{turn} P{} war={} gold={} fl={} ap={} oil={} cities={} air={:?} building={:?} orders={:?} res={:?}",
+                    arm.0,
                     id.0,
                     state.at_war(*id, seat),
                     pl.gold,
