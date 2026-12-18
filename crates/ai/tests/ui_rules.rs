@@ -451,6 +451,18 @@ fn ui_rules_match_core() {
         "cityHp": data::CITY_HP,
         "cityHeal": data::CITY_HEAL,
         "defaultTurnLimit": data::DEFAULT_TURN_LIMIT,
+        "blitz": {
+            "turnLimit": legatum_core::blitz::TURN_LIMIT,
+            "startSettlers": legatum_core::blitz::START_SETTLERS,
+            "techCostPercent": legatum_core::blitz::TECH_COST_PERCENT,
+            "score": {
+                "Cities": legatum_core::scoring::SCORE_PER_CITY,
+                "Buildings": legatum_core::scoring::SCORE_PER_BUILDING,
+                "Technologies": legatum_core::scoring::SCORE_PER_TECH,
+                "Citizens": legatum_core::scoring::SCORE_PER_CITIZEN,
+                "Vp": legatum_core::scoring::SCORE_PER_VP,
+            },
+        },
         "maxWallTier": data::MAX_WALL_TIER,
         "wallsBaseHp": legatum_core::combat::WALLS_BASE_HP,
         "wallsHpPerLevel": legatum_core::combat::WALLS_HP_PER_LEVEL,
