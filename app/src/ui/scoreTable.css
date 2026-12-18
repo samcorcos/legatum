@@ -1,0 +1,18 @@
+/* The Blitz Score table (ScoreTable.tsx): rows on paper, yours with a gold edge, an eliminated team greyed. */
+.score-table { padding: 8px 0 10px; color: var(--ink); }
+.st-head { margin: 0; font: 600 18px/1.1 var(--display); }
+.st-note { margin: 3px 0 8px; font: 500 13px/1.3 var(--sans); color: var(--ink-2); }
+.st-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.st-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: "rank who total" ". parts parts"; align-items: center; column-gap: 8px; row-gap: 2px; padding: 8px 8px 8px 6px; border-bottom: 1px solid var(--rule); }
+.st-row.mine { background: var(--panel-2); box-shadow: inset 3px 0 0 var(--y-gold); }
+.st-row.out { opacity: .55; }
+.st-rank { grid-area: rank; font: 600 16px/1 var(--display); text-align: center; font-variant-numeric: lining-nums tabular-nums; }
+.st-who { grid-area: who; min-width: 0; display: flex; align-items: center; gap: 6px; }
+.st-faces { display: inline-flex; gap: 2px; flex: none; }
+.st-name { min-width: 0; font: 600 15px/1.1 var(--sans); overflow-wrap: anywhere; }
+.st-out { color: var(--ink-2); font: 500 12px/1 var(--sans); }
+.st-total { grid-area: total; font: 600 20px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.st-parts { grid-area: parts; font: 500 12px/1.35 var(--sans); color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
+.st-parts > span { white-space: nowrap; }
+.st-parts > span:not(:last-child) { margin-right: 0; }
+.st-dot { font-style: normal; }

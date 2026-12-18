@@ -9,6 +9,8 @@ import { buildVpModel, type VpRow } from '../vpModel';
 import { feel } from '../feel';
 import { HoldStrips, rowRelation, type RowRelation } from './VpHoldings';
 import { RivalsTable } from './RivalsTable';
+import { ScoreTable } from './ScoreTable';
+import { isScoreGame } from '../score';
 import { LeaderRibbon } from './LeaderRibbon';
 import { SidebarAgeCards } from './EraObjectives';
 import { SidebarFactionGoal } from './FactionGoalProgress';
@@ -153,6 +155,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
               <button type="button" className="lr-popover-close" aria-label="Close Rivals table" onClick={() => { setRivalsOpen(false); restoreOpenerFocus(); }}>×</button>
             </div>
           </header>
+          {isScoreGame(view) && <ScoreTable view={view} neutral={observer.active} />}
           {!victoryClosed && model!.holds.length > 0 && (
             <div className="race-headline">
               <HoldStrips view={view} model={model!} named />

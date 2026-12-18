@@ -25,6 +25,7 @@ import { empireOfPlayer } from '../empires';
 import './eraChip.css';
 import { PointReadyChip } from './ageCard/PointReadyChip';
 import { counted } from '../plural';
+import { isScoreGame } from '../score';
 
 /**
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
@@ -120,7 +121,7 @@ export function TopBar() {
   const continued = !!view.continued_after_victory;
   const turnTip = continued
     ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
-    : `${counted(Math.max(0, lastTurn - view.turn), 'turn')} until turn ${lastTurn}, when the team with the most VP wins. ${CALENDAR_NOTE}`;
+    : `${counted(Math.max(0, lastTurn - view.turn), 'turn')} until turn ${lastTurn}, when the team with the ${isScoreGame(view) ? 'highest score' : 'most VP'} wins. ${CALENDAR_NOTE}`;
   return (
     <header ref={bar} className="topbar" data-overlay-slot="top-bar">
       <div className="brand">

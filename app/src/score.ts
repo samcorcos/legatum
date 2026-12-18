@@ -2,6 +2,7 @@
 // [part, how many, points], an empire's score is the sum of the points, a team's the sum over its members. Presentation
 // only: the engine decides every number. A game is a score game exactly when the view carries the lists.
 import { RULES } from './data';
+import { unmetTeam } from './empires';
 import type { PlayerPublic, PlayerView, ScorePart } from './types';
 import { buildTracks, type TeamTrack } from './vp';
 
@@ -28,6 +29,8 @@ export interface ScoreRow {
   members: PlayerPublic[];
   isMine: boolean;
   alive: boolean;
+  /** A rival this seat has not met: its numbers are public, its name and faces are not. */
+  unmet: boolean;
   score: number;
   vp: number;
   citizens: number;
@@ -50,12 +53,12 @@ export function scoreLines(members: Pick<PlayerPublic, 'score'>[]): ScoreLine[] 
  * Teams ranked best first by score (the engine's tie-break: more VP, then more citizens); an eliminated team is last.
  * Team grouping, names and "mine" come from the VP tracks.
  */
-export function teamScores(view: Pick<PlayerView, 'standings' | 'players' | 'team'>, opts: { neutral?: boolean; tracks?: TeamTrack[] } = {}): ScoreRow[] {
+export function teamScores(view: Pick<PlayerView, 'standings' | 'players' | 'team' | 'diplomacy'>, opts: { neutral?: boolean; tracks?: TeamTrack[] } = {}): ScoreRow[] {
   const tracks = opts.tracks ?? buildTracks(view, { neutral: opts.neutral });
   const rows: ScoreRow[] = tracks.map((t) => {
     const lines = scoreLines(t.members);
     const at = (part: ScorePart) => lines.find((l) => l.part === part)!.count;
-    return { team: t.team, label: t.label, members: t.members, isMine: t.isMine, alive: t.alive,
+    return { team: t.team, label: t.label, members: t.members, isMine: t.isMine, alive: t.alive, unmet: !opts.neutral && unmetTeam(view, t.team),
       score: lines.reduce((s, l) => s + l.points, 0), vp: t.vp, citizens: at('Citizens'), rank: 0, lines };
   });
   rows.sort((a, b) => Number(b.alive) - Number(a.alive) || b.score - a.score || b.vp - a.vp || b.citizens - a.citizens || a.team - b.team);

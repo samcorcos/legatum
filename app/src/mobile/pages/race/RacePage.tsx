@@ -21,6 +21,8 @@ import { coalitionMove, openDeclareWar, openJoinCoalition, useCoalitionAllies } 
 import { useTradeRows } from '../../../ui/dealQuotes';
 import { useAgePay } from '../../../ui/ageCard/payDialog';
 import { Icon } from '../../../ui/index';
+import { ScoreTable } from '../../../ui/ScoreTable';
+import { isScoreGame } from '../../../score';
 import { GoldDelta, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
 import { ledgerEmpires, ledgerRows, priceTag, quickDealSections, raceItems, type DealSection } from './raceRows';
 
@@ -57,6 +59,7 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
           <button key={id} type="button" role="tab" aria-selected={current === id} className={current === id ? 'on' : undefined} data-testid={`race-tab-${id}`} data-advisor-target={id === 'deals' ? 'quick-deals' : undefined}
             onClick={() => { onTab(id); feel.select(); }}>{label}</button>)}
       </div>
+      {current === 'race' && isScoreGame(view) && <ScoreTable view={view} />}
       {current === 'race' && <RaceList view={view} model={model} onLedger={(i) => { setLedgerAt(i); onTab('ledger'); }} />}
       {current === 'ledger' && <Ledger model={model} at={ledgerAt} onAt={setLedgerAt} />}
       {current === 'deals' && <QuickDeals view={view} onAnswer={onAnswer} />}

@@ -28,6 +28,8 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-treasury.held:not(.warn) { border-color: var(--good); box-shadow: 0 0 0 1px var(--good), var(--m-float); }
 .m-treasury.held .m-hoard-line { background: var(--good); }
 .m-reserve-rule { margin: 4px 0 2px; font: 500 13px/1.35 var(--sans); color: var(--ink); }
+.m-turn { cursor: default; }
+.m-turn .m-of { color: var(--ink-2); font-weight: 500; }
 .m-race { gap: 6px; }
 .m-race .m-of { color: var(--ink-2); font-weight: 500; }
 .m-race .m-sep { width: 1px; height: 18px; background: var(--rule); margin: 0 2px; }
