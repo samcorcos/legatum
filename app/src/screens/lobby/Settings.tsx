@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { offeredLevels, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { gameLine, offeredLevels, setBlitz, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
 
@@ -64,6 +64,12 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
       <div className="lobby-card-head">
         <h3>Game settings</h3>
       </div>
+      {/* Blitz is offered in solo games only: the online room does not carry it yet. */}
+      {onChange && lobby.mode === 'solo' && <>
+        <Segmented label="Game" value={lobby.blitz ? 'Blitz' : 'Standard'} options={[{ id: 'Standard', label: 'Standard' }, { id: 'Blitz', label: 'Blitz' }]}
+          onChange={(g: 'Standard' | 'Blitz') => onChange(setBlitz(lobby, g === 'Blitz'))} />
+        <div className="muted lobby-level-note" data-testid="game-line">{gameLine(lobby)}</div>
+      </>}
       <Segmented label="Map size" value={typeof lobby.mapSize === 'string' ? lobby.mapSize : 'Custom'} options={sizes}
         onChange={onChange && ((mapSize: MapSizeId | 'Custom') => { if (mapSize !== 'Custom') onChange(setMapSize(lobby, mapSize)); })} />
       {lobby.mode === 'host' && <div className="lobby-field">

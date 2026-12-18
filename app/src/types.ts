@@ -662,6 +662,9 @@ export type VpSource = { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoa
 /** Core `goals::GoalRule`: which rule a goal follows (the Aztecs use the Swarm rule for the New Fire). */
 export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb' | 'ScorchedEarth';
 
+/** The parts of a Blitz score, in the engine's order. */
+export type ScorePart = 'Cities' | 'Buildings' | 'Technologies' | 'Citizens' | 'Vp';
+
 export interface PlayerPublic {
   id: PlayerId;
   name: string;
@@ -673,6 +676,8 @@ export interface PlayerPublic {
   is_human: boolean;
   alive: boolean;
   vp: number;
+  /** Blitz only: [part, how many, points] per part. Absent or empty in a standard game. */
+  score?: [ScorePart, number, number][];
   /** What the VP are made of, by id: era objectives, captured capitals, Great Works and faction goals. */
   vp_sources: [VpSource, number][];
   capitals_taken?: [CityId, string][];
@@ -1791,6 +1796,8 @@ export interface GameSetup {
   ai_alliances?: boolean;
   /** Deals (rules 61): Gold in offers, gifts to any met empire not at War, Open Borders. Omitted when off. */
   deals?: boolean;
+  /** Blitz (decision 2026-12/18): the engine sets the 40-turn limit and the Blitz rules itself. Omitted for a standard game. */
+  blitz?: boolean;
   /** Core rule experiments (only the switches the app reads); omitted when all default. */
   rule_experiments?: RuleSwitches;
 }
@@ -1800,7 +1807,6 @@ export interface RuleSwitches {
   faction_rules_off?: string[];
   start_met?: boolean;
   start_settlers?: number;
-  tech_cost_percent?: number;
   walls_cost?: number;
   decadence_slope?: number; vp_target?: number;
   /** Experiment: a city can't buy a military unit while an enemy unit at War is within 2 tiles. */

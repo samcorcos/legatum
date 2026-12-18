@@ -1,0 +1,91 @@
+// Blitz scoring as the view reports it (docs/design/decisions/2026-12/18-blitz-mode.md): every empire carries a list of
+// [part, how many, points], an empire's score is the sum of the points, a team's the sum over its members. Presentation
+// only: the engine decides every number. A game is a score game exactly when the view carries the lists.
+import { RULES } from './data';
+import type { PlayerPublic, PlayerView, ScorePart } from './types';
+import { buildTracks, type TeamTrack } from './vp';
+
+export const SCORE_PARTS: readonly ScorePart[] = ['Cities', 'Buildings', 'Technologies', 'Citizens', 'Vp'];
+
+export const isScoreGame = (view: Pick<PlayerView, 'players'>): boolean => view.players.some((p) => !!p.score?.length);
+
+export const playerScore = (p: Pick<PlayerPublic, 'score'>): number => (p.score ?? []).reduce((sum, [, , points]) => sum + points, 0);
+
+/** The turn the game ends on in a score game (a Blitz game's limit, from the rules file). */
+export const scoreTurnLimit = (): number => RULES.blitz.turnLimit;
+
+const WORDS: Record<ScorePart, [string, string]> = {
+  Cities: ['city', 'cities'], Buildings: ['building', 'buildings'], Technologies: ['technology', 'technologies'],
+  Citizens: ['citizen', 'citizens'], Vp: ['VP', 'VP'],
+};
+/** "4 cities", "1 building", "19 citizens", "1 VP". */
+export const partLabel = (part: ScorePart, n: number): string => `${n} ${WORDS[part][n === 1 ? 0 : 1]}`;
+
+export interface ScoreLine { part: ScorePart; count: number; points: number; label: string }
+export interface ScoreRow {
+  team: number;
+  label: string;
+  members: PlayerPublic[];
+  isMine: boolean;
+  alive: boolean;
+  score: number;
+  vp: number;
+  citizens: number;
+  /** 1-based, ties share a rank. */
+  rank: number;
+  /** The five parts summed over the team, in the engine's order. */
+  lines: ScoreLine[];
+}
+
+/** One line per part for a set of empires (a team's members are summed). */
+export function scoreLines(members: Pick<PlayerPublic, 'score'>[]): ScoreLine[] {
+  return SCORE_PARTS.map((part) => {
+    let count = 0, points = 0;
+    for (const m of members) for (const [p, n, pts] of m.score ?? []) if (p === part) { count += n; points += pts; }
+    return { part, count, points, label: partLabel(part, count) };
+  });
+}
+
+/**
+ * Teams ranked best first by score (the engine's tie-break: more VP, then more citizens); an eliminated team is last.
+ * Team grouping, names and "mine" come from the VP tracks.
+ */
+export function teamScores(view: Pick<PlayerView, 'standings' | 'players' | 'team'>, opts: { neutral?: boolean; tracks?: TeamTrack[] } = {}): ScoreRow[] {
+  const tracks = opts.tracks ?? buildTracks(view, { neutral: opts.neutral });
+  const rows: ScoreRow[] = tracks.map((t) => {
+    const lines = scoreLines(t.members);
+    const at = (part: ScorePart) => lines.find((l) => l.part === part)!.count;
+    return { team: t.team, label: t.label, members: t.members, isMine: t.isMine, alive: t.alive,
+      score: lines.reduce((s, l) => s + l.points, 0), vp: t.vp, citizens: at('Citizens'), rank: 0, lines };
+  });
+  rows.sort((a, b) => Number(b.alive) - Number(a.alive) || b.score - a.score || b.vp - a.vp || b.citizens - a.citizens || a.team - b.team);
+  let rank = 0;
+  rows.forEach((r, i) => {
+    const prev = rows[i - 1];
+    if (!prev || prev.alive !== r.alive || prev.score !== r.score || prev.vp !== r.vp || prev.citizens !== r.citizens) rank = i + 1;
+    r.rank = rank;
+  });
+  return rows;
+}
+
+export const myScoreRow = (rows: ScoreRow[]): ScoreRow | undefined => rows.find((r) => r.isMine);
+
+const ORDINALS = ['th', 'st', 'nd', 'rd'];
+export const ordinal = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ORDINALS[n % 10] ?? 'th'}`;
+export const thousands = (n: number): string => n.toLocaleString('en-US');
+
+/** "1,240 · 2nd" for the chip. */
+export const scoreChip = (row: Pick<ScoreRow, 'score' | 'rank'>): string => `${thousands(row.score)} · ${ordinal(row.rank)}`;
+
+/** The four sentences that say how Blitz works (the lobby's Victory card, the phone lobby, the Guide). Every number is from the rules file. */
+export function blitzRuleLines(): string[] {
+  const b = RULES.blitz;
+  const s = b.score;
+  const research = b.techCostPercent === 50 ? 'half' : `${b.techCostPercent}% of the price`;
+  return [
+    `The game ends after turn ${b.turnLimit}. The team with the highest score wins.`,
+    `Score: ${s.Cities} a city, ${s.Buildings} a building, ${s.Technologies} a technology, ${s.Citizens} a citizen, ${s.Vp} a VP.`,
+    `Every empire starts with ${b.startSettlers} extra Settlers. Research costs ${research}.`,
+    'Taking every rival capital still wins at once.',
+  ];
+}

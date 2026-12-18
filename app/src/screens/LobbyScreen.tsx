@@ -9,8 +9,8 @@ import { Tip } from '../ui/Tip';
 import { HexBackdrop } from './HexBackdrop';
 import { activeCount, mapSizeLabel, slotColorFactions, teams, type Lobby, type LobbyMode } from '../lobby';
 import { useLobbyFlow } from '../lobbyFlow';
-import { BLITZ, blitzOn } from '../blitz';
 import { RULES } from '../data';
+import { blitzRuleLines } from '../score';
 import { HOLD_TURNS, turnsWord } from '../victoryHold';
 import { Amount } from '../ui/Amounts';
 import { SeatsTable } from './lobby/SeatsTable';
@@ -113,7 +113,13 @@ export function Victory({ lobby }: { lobby: Lobby }) {
   const colored = slotColorFactions(lobby);
   const firstTeam = ts[0];
   const uniform = !!firstTeam && ts.every((t) => t.target === firstTeam.target);
-  const lastTurn = blitzOn() ? BLITZ.turnLimit : RULES.defaultTurnLimit;
+  if (lobby.blitz) return (
+    <section className="lobby-card">
+      <div className="lobby-card-head"><h3>Victory</h3></div>
+      {blitzRuleLines().map((line) => <p key={line} className="lobby-victory-lede">{line}</p>)}
+    </section>
+  );
+  const lastTurn = RULES.defaultTurnLimit;
   return (
     <section className="lobby-card">
       <div className="lobby-card-head">

@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { newLobby, buildSetup } from '../lobby';
+import { newLobby, buildSetup, removeSlot, setBlitz, setMapSize } from '../lobby';
 import { Settings } from './lobby/Settings';
 import { RULES } from '../data';
 import { Victory } from './LobbyScreen';
@@ -15,16 +15,47 @@ describe('game settings', () => {
     expect(renderToStaticMarkup(createElement(Victory, { lobby }))).toContain(`the most VP at turn ${RULES.defaultTurnLimit} wins.`);
   });
 
-  it('starts a short test game only with the blitz switch (issue 2188)', () => {
+  it('sends a standard setup unchanged and a Blitz setup as only blitz: true on a Small map (issue 2188)', () => {
     const plain = buildSetup(newLobby('solo', '42'));
     expect(plain.turn_limit).toBeNull();
+    expect(plain).not.toHaveProperty('blitz');
     expect(plain).not.toHaveProperty('rule_experiments');
-    const lobby = newLobby('solo', '42', true);
+    const lobby = setBlitz(newLobby('solo', '42'), true);
     expect(lobby.mapSize).toBe('Small');
-    const setup = buildSetup(lobby, undefined, true);
-    expect(setup).toMatchObject({ width: 40, height: 26, turn_limit: 40, rule_experiments: { start_settlers: 3, tech_cost_percent: 33 } });
+    const setup = buildSetup(lobby);
+    expect(setup).toMatchObject({ width: 40, height: 26, turn_limit: null, blitz: true });
+    expect(setup).not.toHaveProperty('rule_experiments');
     expect(setup.players).toHaveLength(4);
-    expect({ ...setup, turn_limit: null, rule_experiments: undefined }).toEqual({ ...buildSetup(lobby, undefined, false), rule_experiments: undefined });
+    const { blitz: _blitz, ...rest } = setup;
+    expect(rest).toEqual(buildSetup({ ...lobby, blitz: false }));
+  });
+
+  it('trims a big lobby when Blitz is picked, and puts Standard back only if nothing was changed', () => {
+    const start = newLobby('solo', '42');
+    expect(start.slots).toHaveLength(6);
+    const blitz = setBlitz(start, true);
+    expect(blitz.slots.length).toBeLessThanOrEqual(4);
+    const back = setBlitz(blitz, false);
+    expect(back.mapSize).toBe('Standard');
+    expect(back.slots).toHaveLength(6);
+    expect(back.blitz).toBe(false);
+    // The player changed the map afterwards: Standard leaves it alone.
+    const changed = setBlitz(setMapSize(blitz, 'Large'), false);
+    expect(changed.mapSize).toBe('Large');
+    // The player removed an empire: Standard leaves the count alone.
+    const fewer = setBlitz(removeSlot(blitz, blitz.slots.length - 1), false);
+    expect(fewer.mapSize).toBe('Small');
+    expect(fewer.slots).toHaveLength(blitz.slots.length - 1);
+  });
+
+  it('reads the Blitz victory card from the rules file', () => {
+    const html = renderToStaticMarkup(createElement(Victory, { lobby: setBlitz(newLobby('solo', '42'), true) }));
+    const b = RULES.blitz;
+    expect(html).toContain(`The game ends after turn ${b.turnLimit}. The team with the highest score wins.`);
+    expect(html).toContain(`Score: ${b.score.Cities} a city, ${b.score.Buildings} a building, ${b.score.Technologies} a technology, ${b.score.Citizens} a citizen, ${b.score.Vp} a VP.`);
+    expect(html).toContain(`Every empire starts with ${b.startSettlers} extra Settlers. Research costs half.`);
+    expect(html).toContain('Taking every rival capital still wins at once.');
+    expect(html).not.toContain('reaching');
   });
 
   it('keeps live game feedback and the map seed in a closed Advanced section', () => {

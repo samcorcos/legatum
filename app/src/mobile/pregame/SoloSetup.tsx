@@ -9,9 +9,10 @@ import { touchHaptic } from '../../feel/haptics';
 import { FACTION_SHEETS } from '../../factionSheets';
 import { MAX_PLAYERS } from '../../gameSetup';
 import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
-import { activeCount, addSlot, DIFFICULTY_INFO, LEVEL_LABEL, levelOf, lockedFor, MAP_SIZES, mapSizeLabel, MIN_SEATS, notes, offeredLevels, removeSlot, setDifficulty, setMapSize, setSlot, type AiLevel, type FactionChoice, type Lobby, type MapSizeId } from '../../lobby';
+import { activeCount, addSlot, DIFFICULTY_INFO, gameLine, LEVEL_LABEL, levelOf, lockedFor, MAP_SIZES, mapSizeLabel, MIN_SEATS, notes, offeredLevels, removeSlot, setBlitz, setDifficulty, setMapSize, setSlot, type AiLevel, type FactionChoice, type Lobby, type MapSizeId } from '../../lobby';
 import { randomSeed, useLobbyFlow } from '../../lobbyFlow';
 import { seatLabel, seatName, sharedTeams, teamCount, teamLabels, watchingAll } from '../../lobbySeats';
+import { blitzRuleLines } from '../../score';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { LIVE_FEEDBACK_CONSENT_TEXT } from '../../useLiveFeedback';
 import { Icon } from '../../ui/index';
@@ -29,6 +30,7 @@ export function SoloSetup() {
   const [picking, setPicking] = useState<number | null>(null);
   const [teamFor, setTeamFor] = useState<number | null>(null);
   const [more, setMore] = useState(false);
+  const [howBlitz, setHowBlitz] = useState(false);
   const [teamsOn, setTeamsOn] = useState(() => !!lobby && sharedTeams(lobby));
   // Teams can't be switched off while two empires share one: that would hide a choice that still applies.
   useEffect(() => { if (lobby && sharedTeams(lobby)) setTeamsOn(true); }, [lobby]);
@@ -99,6 +101,18 @@ export function SoloSetup() {
         </button>
       </>}>
       {error && <p className="m-alert" role="alert">{error}</p>}
+      <div className="m-sec">Game<small>{gameLine(lobby)}</small></div>
+      <div className="m-seg" role="radiogroup" aria-label="Game">
+        {(['Standard', 'Blitz'] as const).map((g) => <button key={g} type="button" role="radio" aria-checked={!!lobby.blitz === (g === 'Blitz')} className={!!lobby.blitz === (g === 'Blitz') ? 'on' : ''}
+          onClick={() => { touchHaptic('select'); setLobby(setBlitz(lobby, g === 'Blitz')); }}>{g}</button>)}
+      </div>
+      {lobby.blitz && <ul className="m-rows m-setup-more">
+        <li><button type="button" className="m-row quiet" aria-expanded={howBlitz} onClick={() => { touchHaptic('select'); setHowBlitz(!howBlitz); }} data-testid="setup-how-blitz">
+          <span className="m-row-text"><span className="m-row-line">How Blitz works</span></span>
+          <Icon name={howBlitz ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />
+        </button></li>
+      </ul>}
+      {lobby.blitz && howBlitz && blitzRuleLines().map((line) => <p key={line} className="m-hint">{line}</p>)}
       <div className="m-sec" id="m-rivals">
         {watching ? 'Other empires' : 'Opponents'}
         <span className="m-grow" />
