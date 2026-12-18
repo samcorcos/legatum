@@ -5,12 +5,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { calendarLabel, factionName } from '../../data';
 import { feel } from '../../feel';
+import { speechRecognitionSupported } from '../../liveFeedback';
 import { hostedRoomId } from '../../net/hosting';
 import { listedRoomName } from '../../net/roomName';
 import { accountsEnabled, useAccount } from '../../platform/accounts';
 import { exportRetainedHistories } from '../../platform/archive';
 import { listCampaignTurns } from '../../platform/autosaveStore';
-import { currentCampaign, useGame } from '../../store';
+import { currentCampaign, isReadOnlyObserver, useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { LineIcon, type LineIconName } from '../kit/lineIcons';
 import { openGuide, pickSaveFile, saveGameToFile, saveHostedGameToFile } from '../shared';
@@ -50,6 +51,9 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
   const hostHere = useGame((s) => !!s.net?.status.is_local);
   // God view hides the Research medallion's own tree, so the menu is its way in (as on desktop).
   const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
+  const readOnly = useGame(isReadOnlyObserver);
+  const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
+  const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
   const hash = useGame((s) => s.lastHash);
   const { session, syncState } = useAccount();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -81,7 +85,10 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
   const room = kind === 'remote' && hostHere ? hostedRoomId() : null;
   const listed = room ? listedRoomName(room) : null;
   const signedIn = !!session && accountsEnabled();
-  const { rows, more } = menuRows({ kind, hostHere, turn: view.turn, godView, accounts: accountsEnabled(), listed: !!listed, hash: !!hash });
+  const { rows, more } = menuRows({
+    kind, hostHere, turn: view.turn, godView, accounts: accountsEnabled(), listed: !!listed, hash: !!hash,
+    liveFeedback: !readOnly && kind !== 'remote' && speechRecognitionSupported(),
+  });
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const portrait = faction ? leaderPortraitUrl(faction, true) : null;
   const large = faction ? leaderPortraitUrl(faction) : null;
@@ -95,6 +102,9 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
   const row = (id: MenuRowId): ReactNode => {
     switch (id) {
       case 'settings': return <Row key={id} testid="menu-settings" icon={line('settings')} label="Settings" sub="Sound, advisor, display" onTap={dialog('settings')} />;
+      case 'liveFeedback': return <Row key={id} testid="menu-live-feedback" icon={line('mic')} label="Live game feedback"
+        sub="Voice notes saved with this game" value={liveFeedbackEnabled ? 'On' : 'Off'}
+        onTap={go(() => setLiveFeedbackEnabled(!liveFeedbackEnabled))} />;
       case 'account': return <Row key={id} testid="menu-account" icon={line('account')} label={account.label} sub={account.sub} onTap={dialog('account')} />;
       case 'guide': return <Row key={id} testid="menu-guide" icon={line('guide')} label="How to Play" sub="The rulebook" onTap={go(openGuide)} />;
       case 'research': return <Row key={id} icon={<Icon name="milestone-six-techs" size={20} />} label="Research" onTap={go(() => s().set({ techOpen: true }))} />;

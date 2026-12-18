@@ -630,34 +630,13 @@ impl Planner<'_> {
             TechId::Feudalism => d.feudalism_bias,
             TechId::Chivalry => d.chivalry_bias,
             TechId::Writing | TechId::CodeOfLaws | TechId::Philosophy => d.scribe_bias,
-            TechId::Education | TechId::PrintingPress | TechId::Electronics
-                if (self.mongol_horde() && !self.mongol_iron_push())
-                    || (self.faction == Faction::Rome
-                        && self.hard_defense()
-                        && self.view().research.known.contains(&TechId::IronWorking))
-                    || (self.faction == Faction::Inca
-                        && self.difficulty == legatum_core::AiDifficulty::Hard) =>
+            TechId::Education | TechId::PrintingPress | TechId::Electronics | TechId::Flight
+                if self.difficulty == legatum_core::AiDifficulty::Hard
+                    && (!self.mongol_horde() || !self.mongol_iron_push()) =>
             {
                 120
             }
-            TechId::Education | TechId::PrintingPress | TechId::Electronics | TechId::Flight
-                if self.faction == Faction::Athens
-                    && self.difficulty == legatum_core::AiDifficulty::Hard =>
-            {
-                120
-            }
-            TechId::Education | TechId::PrintingPress | TechId::Electronics | TechId::Flight
-                if self.faction == Faction::Byzantium
-                    && self.difficulty == legatum_core::AiDifficulty::Hard
-                    && self.view().research.known.contains(&TechId::IronWorking) =>
-            {
-                100
-            }
-            TechId::Education
-            | TechId::PrintingPress
-            | TechId::Electronics
-            | TechId::Flight
-            | TechId::MilitaryScience
+            TechId::MilitaryScience
                 if self.faction == Faction::Russia
                     && self.hard_defense()
                     && self.view().research.known.contains(&TechId::Feudalism) =>

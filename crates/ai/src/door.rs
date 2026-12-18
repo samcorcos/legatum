@@ -316,8 +316,11 @@ impl Planner<'_> {
                         };
                         if !composition::is_combat(unit)
                             || o.buy_block.is_some()
-                            || (self.faction == legatum_core::Faction::Byzantium
-                                && self.difficulty == legatum_core::AiDifficulty::Hard
+                            || (matches!(
+                                self.faction,
+                                legatum_core::Faction::Byzantium
+                                    | legatum_core::Faction::Switzerland
+                            ) && self.difficulty == legatum_core::AiDifficulty::Hard
                                 && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         {
                             continue;

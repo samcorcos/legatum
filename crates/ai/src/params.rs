@@ -1055,10 +1055,13 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 
 /// Hard Switzerland replacement table (replaces 52 legacy entries; Easy/Normal stay bit-identical).
 const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
+    ("air_tech", 400),
     ("army_banker", 1),
+    ("chain_press", 1),
     ("conquest_bank_goal", 1),
     ("conquest_min_cities", 3),
     ("currency_tech_bonus", 20),
+    ("open_followup", 1),
     ("peace_credibility", 480),
     ("production_building_percent", 120),
     ("research_economy_percent", 115),
@@ -1068,9 +1071,11 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
     ("storm_forecast", 2),
     ("surplus_purchase_percent", 100),
     ("swiss_hoard_any_war", 1),
+    ("swiss_market_priority", 400),
     ("swiss_playbook", 3),
     ("toll_market_bonus", 60),
     ("unit_preservation", 135),
+    ("walled_prize", 1),
     ("walls_near_enemy_bonus", 150),
     ("war_siege", 180),
 ];

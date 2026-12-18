@@ -106,9 +106,8 @@ pub const BARBARIAN_XP_MAX_LEVEL: u8 = 1;
 pub const ROME_FRONTIER_RANGE: i32 = 10;
 /// Spawn-site weight multiplier for valid fogged camp tiles on Rome's frontier.
 const ROME_FRONTIER_WEIGHT: usize = 3;
-/// Bonus XP awarded to a Roman non-Scout military unit that walks in and clears a camp
-/// (scaled by [`cap_barbarian_xp`] above [`BARBARIAN_XP_MAX_LEVEL`]).
-pub const ROME_CAMP_CLEAR_XP: u32 = 10;
+/// Natural barbarian camp target inside each living Roman empire's frontier on the opening wave.
+pub const ROME_FRONTIER_OPENING_CAMPS: usize = 2;
 /// A barbarian below this HP stops raiding and falls back to its camp to heal (or pillages a
 /// Farm or Pasture it stands on, which heals it).
 pub const RETREAT_HP: i32 = 40;
@@ -1393,28 +1392,48 @@ pub fn clear_camps(state: &mut GameState, events: &mut Vec<Event>) {
         return;
     };
     let gold = CAMP_CLEAR_GOLD;
-    let first_promo = super::promotion::threshold(BARBARIAN_XP_MAX_LEVEL).unwrap_or(u32::MAX);
-    let mut xp_awards = Vec::new();
+    let mut found_cities: Vec<(PlayerId, Hex)> = Vec::new();
     let mut kept = Vec::new();
     for camp in std::mem::take(&mut barb.camps) {
         let clearer = state
             .units_at(camp.pos)
             .filter(|u| is_military(u.kind) && !u.owner.is_barbarian())
             .min_by_key(|u| u.id)
-            .map(|u| (u.id, u.owner, u.kind, u.xp));
+            .map(|u| (u.id, u.owner, u.kind));
         match clearer {
-            Some((unit, by, kind, xp_before)) => {
+            Some((unit, by, kind)) => {
                 // The Celts (and their team) get nothing for a camp their own rite raised.
                 let reward = match camp.rite {
                     Some(raiser) if state.team_of(raiser) == state.team_of(by) => 0,
                     _ => gold,
                 };
-                if reward > 0 && kind != UnitKind::Scout && is_rome_frontier(state, by) {
-                    let gained = cap_barbarian_xp(xp_before, ROME_CAMP_CLEAR_XP, first_promo);
-                    if gained > 0 {
-                        xp_awards.push((unit, gained));
-                    }
-                }
+                // Rome turns any legal cleared camp (including a Celtic sack camp on open
+                // ruins, excluding allied rite camps where reward == 0) into a pop-1 city
+                // instead of collecting the Gold payout.
+                let settles_camp = reward > 0
+                    && kind != UnitKind::Scout
+                    && is_rome_frontier(state, by)
+                    && state.map.get(camp.pos).is_some_and(|tile| {
+                        tile.wonder.is_none()
+                            && crate::settlement::legal_site(
+                                by,
+                                state.setup.rule_experiments.min_city_gap(Faction::Rome),
+                                tile.terrain,
+                                tile.owner,
+                                camp.pos,
+                                state
+                                    .cities
+                                    .values()
+                                    .map(|c| c.pos)
+                                    .chain(found_cities.iter().map(|(_, h)| *h)),
+                            )
+                    });
+                let reward = if settles_camp {
+                    found_cities.push((by, camp.pos));
+                    0
+                } else {
+                    reward
+                };
                 // An empire with no Gold (the Inca) takes it as Food in its nearest city.
                 let food = super::gold_as_food_target(state, by, camp.pos, reward);
                 let gold = if crate::data::no_gold_rules(
@@ -1445,8 +1464,8 @@ pub fn clear_camps(state: &mut GameState, events: &mut Vec<Event>) {
     }
     barb.camps = kept;
     state.barbarians = Some(barb);
-    if !xp_awards.is_empty() {
-        super::promotion::grant_xp(state, &xp_awards, events);
+    for (by, pos) in found_cities {
+        super::cities::found_city_at(state, by, pos, false, false, events);
     }
 }
 
@@ -1506,16 +1525,25 @@ fn spawn_camps(state: &mut GameState, barb: &mut BarbarianState, events: &mut Ve
         return;
     }
     let first_wave = barb.last_camp_turn == 0;
+    let wave_due = first_wave || state.turn >= barb.last_camp_turn + CAMP_INTERVAL;
     let target = camp_target(state);
     let want = if first_wave {
         target.div_ceil(3)
-    } else if state.turn >= barb.last_camp_turn + CAMP_INTERVAL {
+    } else if wave_due {
         1
     } else {
         0
     };
     let mut want = want.min(target.saturating_sub(barb.natural_camps()));
-    if want == 0 {
+    let mut rome_players: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
+    if wave_due {
+        for c in state.cities.values() {
+            if is_rome_frontier(state, c.owner) {
+                rome_players.entry(c.owner).or_default().push(c.pos);
+            }
+        }
+    }
+    if want == 0 && rome_players.is_empty() {
         return;
     }
     let mut seen = BitSet::new(state.map.len());
@@ -1524,32 +1552,33 @@ fn spawn_camps(state: &mut GameState, barb: &mut BarbarianState, events: &mut Ve
             seen.set(i);
         }
     }
-    // On the opening camp wave, guarantee each living Roman empire one camp on its frontier
-    // (when a valid fogged site exists and the global cap allows), counting against `want` so
-    // single-Rome maps keep the same first-wave total.
-    if first_wave {
-        let mut rome_players: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
-        for c in state.cities.values() {
-            if is_rome_frontier(state, c.owner) {
-                rome_players.entry(c.owner).or_default().push(c.pos);
-            }
-        }
-        for cities in rome_players.values() {
-            if barb.natural_camps() >= target {
-                break;
-            }
-            let has_near = barb.camps.iter().any(|camp| {
-                camp.rite.is_none()
-                    && cities
-                        .iter()
-                        .any(|rc| rc.distance(camp.pos) <= ROME_FRONTIER_RANGE)
-            });
-            if has_near {
-                continue;
-            }
-            if let Some(pos) = pick_site_in_range(state, barb, &seen, cities, ROME_FRONTIER_RANGE) {
+    // On each camp wave, guarantee each living Roman empire plausible-city frontier camps
+    // (2 on the opening wave, 1 on subsequent waves if empty) even when distant camps already
+    // fill `camp_target`, counting against `want` so normal waves do not double-spawn.
+    if wave_due {
+        let desired = if first_wave {
+            ROME_FRONTIER_OPENING_CAMPS
+        } else {
+            1
+        };
+        for (&owner, cities) in &rome_players {
+            let mut near = barb
+                .camps
+                .iter()
+                .filter(|camp| {
+                    camp.rite.is_none()
+                        && cities
+                            .iter()
+                            .any(|rc| rc.distance(camp.pos) <= ROME_FRONTIER_RANGE)
+                })
+                .count();
+            while near < desired {
+                let Some(pos) = pick_rome_frontier_site(state, barb, &seen, owner, cities) else {
+                    break;
+                };
                 spawn_camp_at(state, barb, pos, events);
                 want = want.saturating_sub(1);
+                near += 1;
             }
         }
     }
@@ -1629,22 +1658,58 @@ fn valid_sites(state: &GameState, barb: &BarbarianState, seen: &BitSet) -> Vec<H
         .collect()
 }
 
-fn pick_site_in_range(
+fn frontier_site_score(state: &GameState, pos: Hex) -> i32 {
+    pos.within(1)
+        .into_iter()
+        .filter_map(|h| state.map.get(h))
+        .map(|t| {
+            let y = data::terrain_yields(Faction::Rome, t.terrain);
+            let res = if t.resource.is_some() { 3 } else { 0 };
+            y.food * 2 + y.production * 2 + y.gold + res
+        })
+        .sum()
+}
+
+fn pick_rome_frontier_site(
     state: &GameState,
     barb: &BarbarianState,
     seen: &BitSet,
+    owner: PlayerId,
     centers: &[Hex],
-    max_dist: i32,
 ) -> Option<Hex> {
-    let sites: Vec<Hex> = valid_sites(state, barb, seen)
+    let gap = state.setup.rule_experiments.min_city_gap(Faction::Rome);
+    let mut sites: Vec<(i32, Hex)> = valid_sites(state, barb, seen)
         .into_iter()
-        .filter(|h| centers.iter().any(|c| c.distance(*h) <= max_dist))
+        .filter(|h| {
+            centers
+                .iter()
+                .any(|c| c.distance(*h) <= ROME_FRONTIER_RANGE)
+        })
+        .filter(|h| {
+            state.map.get(*h).is_some_and(|t| {
+                t.wonder.is_none()
+                    && crate::settlement::legal_site(
+                        owner,
+                        gap,
+                        t.terrain,
+                        t.owner,
+                        *h,
+                        state.cities.values().map(|c| c.pos),
+                    )
+            })
+        })
+        .map(|h| (frontier_site_score(state, h), h))
         .collect();
     if sites.is_empty() {
         return None;
     }
+    sites.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| (a.1.q, a.1.r).cmp(&(b.1.q, b.1.r)))
+    });
+    let pool = sites.len().div_ceil(2).clamp(1, 6);
     let mut r = rng(state, &[3, barb.next_camp_id as u64]);
-    Some(sites[r.range(0, sites.len() as i64 - 1) as usize])
+    Some(sites[r.range(0, pool as i64 - 1) as usize].1)
 }
 
 fn pick_site(state: &GameState, barb: &BarbarianState, seen: &BitSet) -> Option<Hex> {

@@ -25,6 +25,10 @@ fn orders(view: &PlayerView, turn: u32, gene: i32) -> Vec<Order> {
         AiDifficulty::Hard,
         &params,
     );
+    if turn == 150 && gene == 0 {
+        // Keep the legacy 300-turn hoard horizon when asserting modern_army = 0 holds its Gold.
+        brain.decisions.swiss_hoard_any_war = 0;
+    }
     let bytes: &[u8] = match (turn, gene) {
         (141, 0) => include_bytes!("fixtures/modern-army/t141-p5-base.memory.json.gz"),
         (141, 1) => include_bytes!("fixtures/modern-army/t141-p5-new.memory.json.gz"),

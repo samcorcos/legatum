@@ -1,0 +1,290 @@
+/* Phone-native Live Game Feedback chip and transcript sheet (#2210). No width media queries. */
+.m-lf-chip {
+  right: 8px;
+  top: calc(var(--m-top) + 50px);
+  z-index: 20;
+  max-width: min(210px, calc(100% - 104px));
+  height: 32px;
+  border-radius: 16px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 2px 0 0;
+  pointer-events: auto;
+}
+
+.m-shell:has(.m-alarm) .m-lf-chip {
+  top: calc(var(--m-top) + 90px);
+}
+
+.m-lf-chip.attention {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent), var(--m-float);
+}
+
+:root .m-lf-chip button.m-lf-chip-main {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 500 12px/1.2 var(--sans);
+  cursor: pointer;
+}
+
+/* Extend vertical hit target to 44 px without crowding the map (matches .m-alarm::before). */
+.m-lf-chip-main::before,
+.m-lf-chip-act::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+
+.m-lf-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-lf-chip-text.interim {
+  font-style: italic;
+  color: var(--muted);
+}
+
+.m-lf-chip-text.err,
+.m-lf-err {
+  color: var(--accent);
+}
+
+:root .m-lf-chip button.m-lf-chip-act {
+  position: relative;
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  border-radius: 0 14px 14px 0;
+  background: transparent;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.m-lf-chip-act::before {
+  inset: -8px -4px -8px -6px;
+}
+
+.m-lf-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.m-lf-dot.live {
+  background: var(--bad);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bad) 24%, transparent);
+  animation: m-lf-pulse 1.6s ease-in-out infinite;
+}
+
+.m-lf-dot.paused {
+  background: var(--muted);
+  opacity: 0.65;
+}
+
+.m-lf-dot.err {
+  background: var(--accent);
+}
+
+@keyframes m-lf-pulse {
+  0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--bad) 24%, transparent); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--bad) 8%, transparent); }
+}
+
+.m-lf-bars {
+  flex: none;
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+}
+
+.m-lf-bars i {
+  display: block;
+  width: 2px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--muted);
+  opacity: 0.5;
+  transition: height 120ms ease, background-color 120ms ease, opacity 120ms ease;
+}
+
+.m-lf-bars.speaking i {
+  background: var(--bad);
+  opacity: 1;
+  animation: m-lf-bar 0.55s ease-in-out infinite alternate;
+}
+
+.m-lf-bars.speaking i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.m-lf-bars.speaking i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes m-lf-bar {
+  from { height: 3px; }
+  to { height: 11px; }
+}
+
+.m-lf-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 14px 10px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--frame) 65%, transparent);
+}
+
+.m-lf-head-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.m-lf-head-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.m-lf-head-text h2 {
+  margin: 0;
+  font: 700 16px/1.2 var(--serif);
+  color: var(--ink);
+}
+
+.m-lf-head-text .m-mut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.m-lf-head .m-x {
+  flex: none;
+}
+
+.m-lf-body {
+  margin: 0;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.m-lf-consent-text {
+  margin: 0;
+  font: 400 14px/1.45 var(--sans);
+  color: var(--ink);
+}
+
+.m-lf-interim {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel-2, var(--panel)) 85%, var(--ink) 5%);
+  font: italic 13px/1.4 var(--sans);
+  color: var(--muted);
+}
+
+.m-lf-empty {
+  margin: 4px 0;
+  font: 400 13px/1.4 var(--sans);
+  color: var(--muted);
+}
+
+.m-lf-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 36vh;
+  overflow-y: auto;
+}
+
+.m-lf-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font: 400 13.5px/1.4 var(--sans);
+  color: var(--ink);
+}
+
+.m-lf-turn {
+  flex: none;
+  font: 600 11px/1.2 var(--sans);
+  color: var(--muted);
+  min-width: 28px;
+}
+
+.m-lf-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.m-lf-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.m-lf-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--ink);
+  border-radius: 22px;
+  background: var(--m-paper, var(--panel));
+  color: var(--ink);
+  font: 600 13.5px/1.2 var(--sans);
+  cursor: pointer;
+}
+
+.m-lf-btn.primary {
+  flex: 1 1 auto;
+  background: var(--ink);
+  color: var(--m-paper, var(--panel));
+}
+
+.m-lf-btn.quiet {
+  border-color: var(--frame);
+  background: transparent;
+  color: var(--muted);
+  margin-left: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-lf-dot.live,
+  .m-lf-bars.speaking i {
+    animation: none;
+  }
+  .m-lf-bars.speaking i:nth-child(1) { height: 6px; }
+  .m-lf-bars.speaking i:nth-child(2) { height: 11px; }
+  .m-lf-bars.speaking i:nth-child(3) { height: 8px; }
+}

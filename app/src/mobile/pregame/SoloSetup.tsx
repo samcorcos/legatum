@@ -12,6 +12,8 @@ import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../../
 import { activeCount, addSlot, DIFFICULTY_INFO, LEVEL_LABEL, levelOf, lockedFor, MAP_SIZES, mapSizeLabel, MIN_SEATS, notes, offeredLevels, removeSlot, setDifficulty, setMapSize, setSlot, type AiLevel, type FactionChoice, type Lobby, type MapSizeId } from '../../lobby';
 import { randomSeed, useLobbyFlow } from '../../lobbyFlow';
 import { seatLabel, seatName, sharedTeams, teamCount, teamLabels, watchingAll } from '../../lobbySeats';
+import { speechRecognitionSupported } from '../../liveFeedback';
+import { LIVE_FEEDBACK_CONSENT_TEXT } from '../../useLiveFeedback';
 import { Icon } from '../../ui/index';
 import { Page, Portrait, SwitchRow } from '../kit/Page';
 import { FactionPager } from './FactionPager';
@@ -141,7 +143,7 @@ export function SoloSetup() {
 
       <ul className="m-rows m-setup-more">
         <li><button type="button" className="m-row quiet" aria-expanded={more} onClick={() => { touchHaptic('select'); setMore(!more); }} data-testid="setup-more">
-          <span className="m-row-text"><span className="m-row-line">More options</span><small>{watching ? 'Watching every AI' : 'Watch the AI play, map seed'}</small></span>
+          <span className="m-row-text"><span className="m-row-line">More options</span><small>{watching ? 'Watching every AI' : lobby.liveFeedback ? 'Live game feedback on' : 'Watch the AI play, map seed, voice notes'}</small></span>
           <Icon name={more ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />
         </button></li>
       </ul>
@@ -150,10 +152,11 @@ export function SoloSetup() {
   );
 }
 
-/** Rarely needed: who plays the first seat, and the map seed. */
+/** Rarely needed: who plays the first seat, the map seed, and opt-in voice feedback. */
 function MoreOptions({ lobby, onChange }: { lobby: Lobby; onChange: (l: Lobby) => void }) {
   const seedOk = /^\d{1,20}$/.test(lobby.seed);
   const watching = lobby.slots[0]?.kind === 'ai';
+  const speechSupported = speechRecognitionSupported();
   return (
     <div className="m-more-opts" data-testid="setup-more-options">
       {/* Reachable while watching too, so nothing here says "your" (legatum-ui). */}
@@ -162,6 +165,16 @@ function MoreOptions({ lobby, onChange }: { lobby: Lobby; onChange: (l: Lobby) =
         {(['Play', 'Watch'] as const).map((v) => <button key={v} type="button" role="radio" aria-checked={(v === 'Watch') === watching} className={(v === 'Watch') === watching ? 'on' : ''}
           onClick={() => { touchHaptic('select'); onChange(setSlot(lobby, 0, { kind: v === 'Watch' ? 'ai' : 'you' })); }}>{v}</button>)}
       </div>
+      {!watching && <>
+        <ul className="m-rows m-setup-teams">
+          <li><SwitchRow label="Live game feedback" on={Boolean(lobby.liveFeedback && speechSupported)} disabled={!speechSupported} testid="setup-live-feedback"
+            sub={speechSupported ? 'Dictate thoughts as you play' : 'Needs Chrome, Edge, or Safari'}
+            onChange={(on) => onChange({ ...lobby, liveFeedback: on && speechSupported })} /></li>
+        </ul>
+        {lobby.liveFeedback && speechSupported && (
+          <p className="m-hint" data-testid="live-feedback-note">{LIVE_FEEDBACK_CONSENT_TEXT} You can pause anytime.</p>
+        )}
+      </>}
       <div className="m-sec">Map seed</div>
       <div className="m-field">
         <input className="m-input" inputMode="numeric" value={lobby.seed} aria-label="Map seed" aria-invalid={!seedOk} spellCheck={false} autoComplete="off"

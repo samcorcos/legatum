@@ -24,6 +24,7 @@ import { TurnFailurePlate } from './sheets/TurnFailurePlate';
 import { CommandCluster } from './shell/CommandCluster';
 import { PlaybackBar } from './shell/PlaybackBar';
 import { Hud } from './shell/Hud';
+import { LiveFeedbackChip } from './shell/LiveFeedbackChip';
 import { MapTools } from './shell/MapTools';
 import { Notices } from './shell/Notices';
 import { RailReadouts } from './shell/Readouts';
@@ -120,7 +121,7 @@ export default function MobileShell() {
       // under them, over the sheet's top edge.
       const under = [...game.querySelectorAll<HTMLElement>('.m-tray, .m-next, .m-sheet, .m-city-page, .m-vr-dock, .m-plate-acts, .m-rp-dock, .map-touch-card:not(.at-top), .map-lenses[data-open="true"], .advisor-card:not(.welcome, .in-dialog, .in-placement)')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.top);
-      const roof = Math.max(52, ...[...game.querySelectorAll<HTMLElement>('.m-top, .m-alarm')].map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.bottom));
+      const roof = Math.max(52, ...[...game.querySelectorAll<HTMLElement>('.m-top, .m-alarm, .m-lf-chip')].map((el) => el.getBoundingClientRect()).filter((r) => r.height).map((r) => r.bottom));
       const surface = under.length ? Math.min(...under) : window.innerHeight - foot;
       // When the stack is taller than the room between the top row and the surface (two long notices over a tall Why
       // sheet at 320), only the newest notice shows (#2131); of two that came together, the refusal (role alert). The
@@ -202,6 +203,7 @@ export default function MobileShell() {
       <NamePlate view={view} />
       {/* A campaign offer or dispatch, over the map only (never over a page, a sheet or the turn's story). */}
       {!readOnly && !waiting && !research && !menuDialog && (bottom === 'command' || bottom === 'tray' || bottom === 'air' || bottom === 'city') && <CampaignPlates view={view} />}
+      {!watching && !readOnly && <LiveFeedbackChip />}
       <MapTools view={view} />
       <Notices><RivalNotice view={view} /></Notices>
     </div>

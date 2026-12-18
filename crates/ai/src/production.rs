@@ -1747,9 +1747,10 @@ impl Planner<'_> {
         if self.difficulty != AiDifficulty::Hard || (self.decisions.air_offense & 4) == 0 {
             return;
         }
-        // Let `decisive_buy` handle Swiss hoard-saving purchases so routine air buys never break
-        // the 5,000-Gold savings reserve (`spend_hoard_tests`).
-        if self.faction == Faction::Switzerland && self.saving_for_goal() {
+        // Let `decisive_buy` handle Swiss hoard-saving purchases while still saving; once the
+        // 5,000-Gold hoard is held (only surplus above `ordinary_gold_reserve()` is spent), allow
+        // proactive Bomber buys without touching the held 5,000-Gold reserve.
+        if self.faction == Faction::Switzerland && self.saving_for_goal() && !self.hoard_held() {
             return;
         }
         let v = self.view();
@@ -5135,7 +5136,7 @@ impl Planner<'_> {
                         // Air Defence intercepts air strikes on its city (`rules::air`).
                         BuildingKind::AirDefence => self.air_defence_value(c),
                         BuildingKind::Granary => {
-                            if self.faction == Faction::Egypt
+                            let base = if self.faction == Faction::Egypt
                                 && self.difficulty == AiDifficulty::Hard
                                 && self.view().rule_experiments.egypt_nile()
                             {
@@ -5153,42 +5154,41 @@ impl Planner<'_> {
                                 && self.view().rule_experiments.inca_mita()
                             {
                                 // Inca feeds its army and pursues Imperial Granaries (+100 net Food).
-                                let early_cap = i32::from(
-                                    self.difficulty == AiDifficulty::Hard
-                                        && !threatened
-                                        && !self.capital_pressed(c)
-                                        && (c.is_capital || cities < 4),
-                                ) * 2200;
-                                150 + k.economy * 2 + k.expansion + early_cap
-                            } else if self.faction == Faction::Athens
-                                && self.difficulty == AiDifficulty::Hard
-                            {
-                                let early_cap = i32::from(
-                                    !threatened
-                                        && !self.capital_pressed(c)
-                                        && (c.is_capital || cities < 4),
-                                ) * 2200;
-                                100 + k.economy * 2 + k.expansion + early_cap
+                                150 + k.economy * 2 + k.expansion
                             } else {
                                 100 + k.economy * 2 + k.expansion
-                            }
+                            };
+                            let early_cap = i32::from(
+                                self.difficulty == AiDifficulty::Hard
+                                    && !threatened
+                                    && !self.capital_pressed(c)
+                                    && !self.opening_exposed(c)
+                                    && !self.assessed_border_threat(c.pos)
+                                    && !self.funding_front(ci, c)
+                                    && !self.hall_unguarded(c)
+                                    && (c.is_capital || cities < 4),
+                            ) * 2200;
+                            base + early_cap
                         }
                         BuildingKind::Workshop => {
-                            let faction_bonus = if self.faction == Faction::Inca
+                            let mita_bonus = if self.faction == Faction::Inca
                                 && self.view().rule_experiments.inca_mita()
                             {
                                 35
-                            } else if self.faction == Faction::Athens
-                                && self.difficulty == AiDifficulty::Hard
-                                && !threatened
-                                && !self.capital_pressed(c)
-                                && (c.is_capital || cities < 4)
-                            {
-                                1800
                             } else {
                                 0
                             };
-                            100 + k.economy * 2 + k.military + faction_bonus
+                            let early_cap = i32::from(
+                                self.difficulty == AiDifficulty::Hard
+                                    && !threatened
+                                    && !self.capital_pressed(c)
+                                    && !self.opening_exposed(c)
+                                    && !self.assessed_border_threat(c.pos)
+                                    && !self.funding_front(ci, c)
+                                    && !self.hall_unguarded(c)
+                                    && (c.is_capital || cities < 4),
+                            ) * 1800;
+                            100 + k.economy * 2 + k.military + mita_bonus + early_cap
                         }
                         BuildingKind::Market => {
                             let toll = if self.faction == Faction::Switzerland
@@ -5302,9 +5302,6 @@ impl Planner<'_> {
                                 && !threatened
                                 && !(self.mongol_horde() && !c.walls && cities < 2 && t.army < 3)
                                 && !(self.difficulty == AiDifficulty::Hard
-                                    && ((self.faction == Faction::Inca
-                                        && self.view().rule_experiments.inca_mita())
-                                        || self.faction == Faction::Athens)
                                     && cities < 5
                                     && self.view().turn < 80)
                                 && self.missing_great_work() > 0
@@ -6931,6 +6928,9 @@ impl Planner<'_> {
                     };
                     if !is_military_unit(o.item)
                         || o.buy_block.is_some()
+                        || (self.faction == Faction::Switzerland
+                            && self.difficulty == AiDifficulty::Hard
+                            && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || (self.faction == Faction::Russia
                             && self.difficulty == AiDifficulty::Hard
                             && o.consumes_population
@@ -7058,6 +7058,9 @@ impl Planner<'_> {
                         return None;
                     };
                     if !is_military_unit(o.item)
+                        || (self.faction == Faction::Switzerland
+                            && self.difficulty == AiDifficulty::Hard
+                            && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || o.buy_block.is_some_and(|b| {
                             !matches!(b, legatum_core::economy::BuyBlock::NotEnoughGold)
                         })

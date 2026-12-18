@@ -31,6 +31,11 @@ describe('menuRows', () => {
     expect(rows).toContain('research');
     expect(rows).not.toContain('cities');
   });
+
+  it('liveFeedback adds a row directly under Settings when enabled', () => {
+    expect(menuRows({ ...local, liveFeedback: true }).rows.slice(0, 3)).toEqual(['settings', 'liveFeedback', 'guide']);
+    expect(menuRows({ ...local, liveFeedback: false }).rows).not.toContain('liveFeedback');
+  });
 });
 
 describe('head and account lines', () => {

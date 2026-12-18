@@ -1807,8 +1807,13 @@ fn rome_first_wave_guarantees_frontier_camp_and_respects_rule_off() {
 }
 
 #[test]
-fn rome_camp_clear_awards_bonus_xp_with_expected_guards() {
-    let setup = |faction: Faction, kind: UnitKind, xp: u32, rule_off: bool, allied_rite: bool| {
+fn rome_camp_clear_founds_city_on_legal_site_and_falls_back_to_gold() {
+    let run = |faction: Faction,
+               kind: UnitKind,
+               rule_off: bool,
+               rite: Option<PlayerId>,
+               tile_owner: Option<PlayerId>,
+               nearby_city: bool| {
         let mut s = peaceful();
         s.players[0].faction = faction;
         if rule_off {
@@ -1817,50 +1822,149 @@ fn rome_camp_clear_awards_bonus_xp_with_expected_guards() {
                 .faction_rules_off
                 .insert(crate::experiments::FactionRule::RomeBarbarianBonus);
         }
-        let pos = hex(6, 5);
-        let cid = add_camp(&mut s, pos);
-        if allied_rite {
-            s.barbarians
-                .as_mut()
-                .unwrap()
-                .camps
-                .iter_mut()
-                .find(|c| c.id == cid)
-                .unwrap()
-                .rite = Some(PlayerId(0));
+        let pos = hex(6, 4);
+        if let Some(o) = tile_owner {
+            s.map.get_mut(pos).unwrap().owner = Some(o);
         }
+        if nearby_city {
+            city(&mut s, 1, hex(6, 2), 1);
+        }
+        let cid = add_camp(&mut s, pos);
+        s.barbarians
+            .as_mut()
+            .unwrap()
+            .camps
+            .iter_mut()
+            .find(|c| c.id == cid)
+            .unwrap()
+            .rite = rite;
+        let gold_before = s.players[0].gold;
+        let cities_before = s.cities.len();
         let u = unit(&mut s, 0, kind, pos);
-        s.units.get_mut(&u).unwrap().xp = xp;
         let mut events = Vec::new();
         clear_camps(&mut s, &mut events);
-        (s.units[&u].xp, events)
+        (
+            s.cities.len() - cities_before,
+            s.players[0].gold - gold_before,
+            s.units.contains_key(&u),
+            s.units[&u].xp,
+        )
     };
 
-    // Full +10 XP below Level 1; promotes when crossing 16.
-    let (xp, _) = setup(Faction::Rome, UnitKind::Spearman, 0, false, false);
-    assert_eq!(xp, ROME_CAMP_CLEAR_XP);
-    let (xp, events) = setup(Faction::Rome, UnitKind::Spearman, 14, false, false);
-    assert_eq!(xp, 20, "2 full + half of remaining 8 overflow");
-    assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Event::UnitPromoted { level: 1, .. }))
-    );
-    // Already Level 1: halved to +5 XP.
-    let (xp, _) = setup(Faction::Rome, UnitKind::Spearman, 16, false, false);
-    assert_eq!(xp, 21);
-    // Guards: non-Rome, Scout, rule_off, and allied rite camp get 0 bonus XP.
+    // Natural camp on a legal site: converts to a pop-1 city instead of 50 Gold; unit survives, no bonus XP.
     assert_eq!(
-        setup(Faction::Switzerland, UnitKind::Spearman, 0, false, false).0,
-        0
+        run(Faction::Rome, UnitKind::Spearman, false, None, None, false),
+        (1, 0, true, 0)
     );
-    assert_eq!(setup(Faction::Rome, UnitKind::Scout, 0, false, false).0, 0);
+    // Enemy Celtic sack camp on an open unowned tile: also converts to a Roman city.
     assert_eq!(
-        setup(Faction::Rome, UnitKind::Spearman, 0, true, false).0,
-        0
+        run(
+            Faction::Rome,
+            UnitKind::Spearman,
+            false,
+            Some(PlayerId(1)),
+            None,
+            false
+        ),
+        (1, 0, true, 0)
+    );
+    // Rival-owned tile (e.g. Call the Wild inside Celtic borders) or too close to a city: 50 Gold, no city.
+    assert_eq!(
+        run(
+            Faction::Rome,
+            UnitKind::Spearman,
+            false,
+            Some(PlayerId(1)),
+            Some(PlayerId(1)),
+            false
+        ),
+        (0, CAMP_CLEAR_GOLD, true, 0)
     );
     assert_eq!(
-        setup(Faction::Rome, UnitKind::Spearman, 0, false, true).0,
-        0
+        run(Faction::Rome, UnitKind::Spearman, false, None, None, true),
+        (0, CAMP_CLEAR_GOLD, true, 0)
     );
+    // Allied rite camp (reward == 0): 0 Gold, no city.
+    assert_eq!(
+        run(
+            Faction::Rome,
+            UnitKind::Spearman,
+            false,
+            Some(PlayerId(0)),
+            None,
+            false
+        ),
+        (0, 0, true, 0)
+    );
+    // Scout, non-Rome, and rule_off: normal 50 Gold, no city.
+    assert_eq!(
+        run(Faction::Rome, UnitKind::Scout, false, None, None, false),
+        (0, CAMP_CLEAR_GOLD, true, 0)
+    );
+    assert_eq!(
+        run(
+            Faction::Switzerland,
+            UnitKind::Spearman,
+            false,
+            None,
+            None,
+            false
+        ),
+        (0, CAMP_CLEAR_GOLD, true, 0)
+    );
+    assert_eq!(
+        run(Faction::Rome, UnitKind::Spearman, true, None, None, false),
+        (0, CAMP_CLEAR_GOLD, true, 0)
+    );
+}
+
+#[test]
+fn rome_frontier_spawns_two_on_opening_wave_and_refreshes_when_cap_full() {
+    let mut setup = GameSetup::all_ai(0);
+    setup.players.truncate(2);
+    setup.barbarians = true;
+    setup.width = 24;
+    setup.height = 16;
+    let mut s = crate::game::new_game(&setup);
+    s.map = crate::state::Map::new(24, 16, crate::types::Terrain::Grassland);
+    s.cities.clear();
+    s.units.clear();
+    s.players[0].faction = Faction::Rome;
+    s.players[1].faction = Faction::Switzerland;
+    let rc = city(&mut s, 0, hex(0, 0), 1);
+    let oc = city(&mut s, 1, hex(23, 15), 1);
+    s.cities.get_mut(&rc).unwrap().is_capital = true;
+    s.cities.get_mut(&oc).unwrap().is_capital = true;
+    s.turn = FIRST_CAMP_TURN;
+    s.barbarians = Some(BarbarianState::default());
+
+    let mut barb = s.barbarians.take().unwrap();
+    let mut events = Vec::new();
+    spawn_camps(&mut s, &mut barb, &mut events);
+    let near = barb
+        .camps
+        .iter()
+        .filter(|c| c.rite.is_none() && c.pos.distance(hex(0, 0)) <= ROME_FRONTIER_RANGE)
+        .count();
+    assert_eq!(near, ROME_FRONTIER_OPENING_CAMPS);
+
+    // Clear all camps near Rome and fill camp_target with distant camps; on the next wave,
+    // Rome still gets 1 replacement camp on its frontier.
+    barb.camps.clear();
+    s.barbarians = Some(barb);
+    let cap = camp_target(&s);
+    for i in 0..cap {
+        let pos = hex(20 - (i as i32 * 2), 2);
+        add_camp(&mut s, pos);
+    }
+    s.turn = FIRST_CAMP_TURN + CAMP_INTERVAL;
+    let mut barb = s.barbarians.take().unwrap();
+    barb.last_camp_turn = FIRST_CAMP_TURN;
+    spawn_camps(&mut s, &mut barb, &mut events);
+    let near_after = barb
+        .camps
+        .iter()
+        .filter(|c| c.rite.is_none() && c.pos.distance(hex(0, 0)) <= ROME_FRONTIER_RANGE)
+        .count();
+    assert_eq!(near_after, 1);
 }
