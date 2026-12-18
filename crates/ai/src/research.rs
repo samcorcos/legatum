@@ -620,6 +620,15 @@ impl Planner<'_> {
             | TechId::Electronics
             | TechId::Flight
             | TechId::MilitaryScience
+                if self.faction == Faction::Athens && self.hard_defense() =>
+            {
+                160
+            }
+            TechId::Education
+            | TechId::PrintingPress
+            | TechId::Electronics
+            | TechId::Flight
+            | TechId::MilitaryScience
                 if self.faction == Faction::Russia
                     && self.hard_defense()
                     && self.view().research.known.contains(&TechId::Feudalism) =>

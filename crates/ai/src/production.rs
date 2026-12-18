@@ -4834,8 +4834,14 @@ impl Planner<'_> {
                     | B::Factory
                     | B::Library
                     | B::University
-                    | B::ResearchLab => core_factions || (hard && self.faction == Faction::Inca),
-                    B::Market | B::Bank => core_factions,
+                    | B::ResearchLab => {
+                        core_factions
+                            || (hard && matches!(self.faction, Faction::Inca | Faction::Athens))
+                    }
+                    // Athens' Market yields +1 Gold instead of +3, so exclude Market from
+                    // want_core while keeping Bank as core economy once unlocked.
+                    B::Market => core_factions,
+                    B::Bank => core_factions || (hard && self.faction == Faction::Athens),
                     B::Granary | B::Mill | B::Supermarket => {
                         hard && matches!(
                             self.faction,
@@ -4845,6 +4851,7 @@ impl Planner<'_> {
                                 | Faction::Switzerland
                                 | Faction::Russia
                                 | Faction::Germany
+                                | Faction::Athens
                         )
                     }
                     B::Roadworks => hard && self.faction == Faction::Inca,
@@ -4860,11 +4867,18 @@ impl Planner<'_> {
                         && self.view().economy.gold_per_turn.total <= 2,
                 ) * 350;
                 let byz_cap_fortress = self.byz_capital_fortress_bonus(c, building);
+                // Athens' Lyceum (Library slot) yields +5 Science for 70 prod (vs +3 for 80).
+                let athens_lyceum = i32::from(
+                    hard && self.faction == Faction::Athens
+                        && !threatened
+                        && building == B::Library,
+                ) * 150;
                 self.infrastructure_bonus(ci, c, building)
                     + hard_core_infra
                     + rome_market_pivot
                     + rome_castrum_guard
                     + byz_cap_fortress
+                    + athens_lyceum
                     + self.goal_building_bonus(c, building, opt.turns)
                     + if !threatened {
                         self.work_bonus(c.id, building)
