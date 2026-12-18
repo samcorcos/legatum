@@ -1238,6 +1238,18 @@ impl ScriptedBrain {
 
 /// Add the air planner's orders, except for a plane the ground planner already ordered (gene
 /// `breach`), which keeps that order.
+impl ScriptedBrain {
+    /// The guard-front genes, Hard only.
+    fn front_policy(&self) -> crate::air::FrontPolicy {
+        let hard = self.difficulty == AiDifficulty::Hard;
+        crate::air::FrontPolicy {
+            rebase: hard && self.decisions.air_front_rebase != 0,
+            hold: hard && self.decisions.air_front_hold != 0,
+            upgrade: hard && self.decisions.air_guard_upgrade != 0,
+        }
+    }
+}
+
 fn extend_air(orders: &mut Vec<Order>, air: Vec<Order>) {
     let ordered: BTreeSet<UnitId> = orders
         .iter()
@@ -1286,6 +1298,7 @@ impl ScriptedBrain {
                 self.decisions.air_rebase != 0,
                 self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
                 (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
+                self.front_policy(),
             );
             let before = trace.before(&orders);
             extend_air(&mut orders, air);
@@ -1488,6 +1501,7 @@ impl Brain for ScriptedBrain {
             self.decisions.air_rebase != 0,
             self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
             (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
+            self.front_policy(),
         );
         extend_air(orders, air);
     }
@@ -1688,6 +1702,11 @@ pub(crate) struct Planner<'a> {
     pub faction_goal_savings: i32,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
     pub siege_savings: i32,
+    /// Gold kept for Biplane-to-Fighter upgrades against known enemy aircraft
+    /// (`air_guard_upgrade`), worked out once a turn.
+    pub(crate) air_guard_savings: std::cell::OnceCell<i32>,
+    /// Whether a guard front exists this turn (`air::front`), worked out once.
+    pub(crate) air_front_known: std::cell::OnceCell<bool>,
     /// Byzantium: Gold banked toward its best city offer (`byzantium.rs`).
     pub city_buy_savings: i32,
     /// Gold kept toward an open Tribute card (`age_cards.rs`).
@@ -1876,6 +1895,8 @@ impl<'a> Planner<'a> {
             resource_bought_committed: BTreeMap::new(),
             faction_goal_savings: 0,
             siege_savings: 0,
+            air_guard_savings: Default::default(),
+            air_front_known: Default::default(),
             city_buy_savings: 0,
             age_card_savings: 0,
             exposure_memo: Default::default(),
@@ -2075,6 +2096,33 @@ impl<'a> Planner<'a> {
             .max(self.age_card_savings)
             + self.modernization_savings
             + self.operation_reserve()
+            + self.air_guard_upgrade_gold()
+    }
+
+    /// Whether enemy aircraft are known to threaten us this turn (`air::front`).
+    pub(crate) fn air_front(&self) -> bool {
+        *self
+            .air_front_known
+            .get_or_init(|| crate::air::front::front(self.view()).is_some())
+    }
+
+    /// `air_guard_upgrade`: the Gold our Biplanes need to become Fighters, held back from other
+    /// spending while enemy aircraft are known.
+    fn air_guard_upgrade_gold(&self) -> i32 {
+        if self.decisions.air_guard_upgrade == 0 || self.difficulty != AiDifficulty::Hard {
+            return 0;
+        }
+        *self.air_guard_savings.get_or_init(|| {
+            if !self.air_front() {
+                return 0;
+            }
+            let v = self.view();
+            v.aircraft
+                .iter()
+                .filter(|a| a.owner == v.me && a.kind == legatum_core::UnitKind::Biplane)
+                .filter_map(|a| a.upgrade_options.first().map(|o| o.cost))
+                .sum()
+        })
     }
 
     /// Gene `hoard_at_war`: the plan fights a war we are in, and the not-yet-held hoard is not

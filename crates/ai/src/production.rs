@@ -458,6 +458,9 @@ const AZTEC_WAR_EXTRA: i32 = 1;
 /// Production value of a troop the garrison floor still misses (one per city, Hard plus one),
 /// and under gene `swiss_playbook` of the Redoubt that replaces it.
 const GARRISON_FLOOR_VALUE: i32 = 2200;
+/// `air_guard_fighters`: a missing guard Fighter against known enemy aircraft, above the
+/// garrison floor and a Bomber (2400), below a pressed capital.
+const GUARD_FIGHTER_VALUE: i32 = 3500;
 /// A capital a known rival unit can reach (`capital_pressed`): its garrison and Walls outrank
 /// every other city's build, because its fall ends the capitals victory race for us.
 const CAPITAL_PRESSED_VALUE: i32 = 4000;
@@ -1589,7 +1592,70 @@ impl Planner<'_> {
         let new_oil = u.upgrade_to.is_some_and(|to| {
             legatum_core::resources::unit_need(to) == Some(legatum_core::Resource::Oil)
         });
-        new_oil && !old_oil && self.bomber_oil_reserved(Some(legatum_core::Resource::Oil))
+        new_oil
+            && !old_oil
+            && (self.bomber_oil_reserved(Some(legatum_core::Resource::Oil))
+                || self.guard_oil_reserved(Some(legatum_core::Resource::Oil)))
+    }
+
+    /// `air_guard_fighters`: how many guard aircraft are still missing while enemy aircraft are
+    /// known. Fighters, Biplanes (they upgrade) and those being built or bought this turn count.
+    pub(crate) fn guard_fighters_missing(&self) -> i32 {
+        let want = self.decisions.air_guard_fighters;
+        if want <= 0 || self.difficulty != AiDifficulty::Hard || !self.air_front() {
+            return 0;
+        }
+        let v = self.view();
+        let based = v
+            .aircraft
+            .iter()
+            .filter(|a| a.owner == v.me && data::is_fighter(a.kind))
+            .count();
+        let is_fighter_item = |item: &ProductionItem| matches!(item, ProductionItem::Unit { unit } if data::is_fighter(*unit));
+        let building = self
+            .ctx
+            .own_cities
+            .iter()
+            .filter(|c| {
+                self.orders
+                    .iter()
+                    .rev()
+                    .find_map(|o| match o {
+                        Order::SetProduction { city, item } if *city == c.id => Some(*item),
+                        _ => None,
+                    })
+                    .or_else(|| c.detail.as_ref().and_then(|d| d.producing))
+                    .is_some_and(|item| is_fighter_item(&item))
+            })
+            .count();
+        let bought = self
+            .orders
+            .iter()
+            .filter(|o| matches!(o, Order::BuyItem { item, .. } if is_fighter_item(item)))
+            .count();
+        (want - (based + building + bought) as i32).max(0)
+    }
+
+    /// `air_guard_fighters`: this city is one of our most productive third (at least one).
+    fn guard_builder(&self, c: &CityView) -> bool {
+        let production = |c: &CityView| c.detail.as_ref().map_or(0, |d| d.yields.total.production);
+        let mine = production(c);
+        let better = self
+            .ctx
+            .own_cities
+            .iter()
+            .filter(|o| (production(o), std::cmp::Reverse(o.id)) > (mine, std::cmp::Reverse(c.id)))
+            .count();
+        better < self.ctx.own_cities.len().div_ceil(3).max(1)
+    }
+
+    /// `air_guard_oil`: spare Oil is held for the guard Fighters still missing.
+    pub(crate) fn guard_oil_reserved(&self, need: Option<legatum_core::Resource>) -> bool {
+        if need != Some(legatum_core::Resource::Oil) || self.decisions.air_guard_oil == 0 {
+            return false;
+        }
+        let missing = self.guard_fighters_missing();
+        missing > 0 && self.remaining_spare_oil() <= missing
     }
 
     /// Proactive Bomber Gold purchase (`air_offense` bit 4): buy up to 1 Bomber per turn in a
@@ -4449,6 +4515,25 @@ impl Planner<'_> {
                         } else {
                             0
                         };
+                        // `air_guard_fighters`: the newest guard aircraft this city can build,
+                        // while Fighters are missing against known enemy aircraft.
+                        let newest_guard = d
+                            .options
+                            .iter()
+                            .filter_map(|o| match o.item {
+                                ProductionItem::Unit { unit } if data::is_fighter(unit) => {
+                                    Some(unit)
+                                }
+                                _ => None,
+                            })
+                            .max_by_key(|u| data::unit_stats(*u).cost);
+                        if newest_guard == Some(unit)
+                            && crate::air::city_has_hangar_space(self.view(), c)
+                            && self.guard_builder(c)
+                            && self.guard_fighters_missing() > 0
+                        {
+                            return GUARD_FIGHTER_VALUE;
+                        }
                         (air_value + byz_fighter_guard + byz_bomber_push
                             - self.decisions.industry_priority * oil_alternative)
                             .max(0)
@@ -4458,7 +4543,8 @@ impl Planner<'_> {
                     // Reserve spare Oil for Bombers when `air_offense` (bit 2) is active and
                     // Flight/AirPower is known or underway, unless this city is under immediate threat.
                     if !threatened
-                        && self.bomber_oil_reserved(legatum_core::resources::unit_need(unit))
+                        && (self.bomber_oil_reserved(legatum_core::resources::unit_need(unit))
+                            || self.guard_oil_reserved(legatum_core::resources::unit_need(unit)))
                     {
                         return 0;
                     }

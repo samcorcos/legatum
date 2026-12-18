@@ -16,6 +16,8 @@
 //! branches at turn 1, the seat is the recorded human seat, and `--end` stays within the
 //! recording. `--extract` writes such a file from a hash-verified recording (`--end` is the first
 //! turn left out). `--salt-start` shifts the salts (disjoint ranges measure run-to-run noise).
+//! An arm is `NAME=PARAMS.json` or `NAME=@gene:value+gene:value` (shipped params with those
+//! decision genes set for every faction).
 //! `--seat-arm on` gives an AI-played seat (hard, storm, quiet) the arm's params too.
 //! `--air-guard NAME[=CAP]` gives the named arm's other seats the test-only competent air defence
 //! overlay (`legatum_sim::air_guard`, #2195): Air Power research, Biplane upgrades, Fighters held
@@ -241,6 +243,19 @@ fn parse_args() -> Args {
                     .split(',')
                     .map(|s| match s.split_once('=') {
                         None => (s.to_string(), None),
+                        Some((name, genes)) if genes.starts_with('@') => {
+                            let mut p = AiParams::builtin();
+                            p.name = name.to_string();
+                            for g in genes[1..].split('+') {
+                                let (gene, value) = g.split_once(':').expect("gene:value");
+                                assert!(
+                                    p.set_decision_override(gene, value.parse().expect("value")),
+                                    "no decision gene {gene}"
+                                );
+                            }
+                            p.validate().expect("legal params");
+                            (name.to_string(), Some(p))
+                        }
                         Some((name, path)) => {
                             let p: AiParams = serde_json::from_str(
                                 &std::fs::read_to_string(path).expect("read params"),
@@ -1787,6 +1802,68 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
             if science_observer == Some(*id) {
                 let memory = b.opponent_memory().expect("scripted brain memory");
                 eprintln!("HILL_SCIENCE {}", science_trace_line(&view, &memory, &o));
+            }
+            if *id != seat && std::env::var("HS_AIR").is_ok_and(|v| v == salt.to_string()) {
+                let pl = state.player(*id);
+                let mut kinds: BTreeMap<String, u32> = BTreeMap::new();
+                for a in state
+                    .aircraft
+                    .iter()
+                    .filter(|a| state.cities.get(&a.city).is_some_and(|c| c.owner == *id))
+                {
+                    let pos = state.cities[&a.city].pos;
+                    let dist = state
+                        .cities_of(seat)
+                        .map(|c| c.pos.distance(pos))
+                        .min()
+                        .unwrap_or(99);
+                    *kinds
+                        .entry(format!("{:?}@{}hp{}", a.kind, dist, a.hp))
+                        .or_default() += 1;
+                }
+                let building: Vec<String> = state
+                    .cities_of(*id)
+                    .filter_map(|c| match c.producing {
+                        Some(legatum_core::ProductionItem::Unit { unit })
+                            if data::is_aircraft(unit) =>
+                        {
+                            Some(format!("{unit:?}"))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                let air_orders: Vec<String> = o
+                    .iter()
+                    .filter(|x| {
+                        matches!(
+                            x,
+                            Order::AirStrike { .. }
+                                | Order::Rebase { .. }
+                                | Order::UpgradeAircraft { .. }
+                                | Order::AirRecon { .. }
+                        ) || matches!(x, Order::BuyItem { item: legatum_core::ProductionItem::Unit { unit }, .. } if data::is_aircraft(*unit))
+                    })
+                    .map(|x| format!("{x:?}").chars().take(22).collect())
+                    .collect();
+                eprintln!(
+                    "HSA T{turn} P{} war={} gold={} fl={} ap={} oil={} cities={} air={:?} building={:?} orders={:?} res={:?}",
+                    id.0,
+                    state.at_war(*id, seat),
+                    pl.gold,
+                    pl.techs.contains(&legatum_core::TechId::Flight),
+                    pl.techs.contains(&legatum_core::TechId::AirPower),
+                    legatum_core::resources::spare(
+                        &state,
+                        *id,
+                        legatum_core::resources::Resource::Oil,
+                        None
+                    ),
+                    state.cities_of(*id).count(),
+                    kinds,
+                    building,
+                    air_orders,
+                    pl.researching,
+                );
             }
             if *id == seat && args.mode == "quiet" {
                 o.retain(|x| !matches!(x, Order::DeclareWar { .. }));
