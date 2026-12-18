@@ -581,7 +581,7 @@ mod tests {
         // Rules 160: Original capitals cannot be razed by any empire, including the Celts; permanent CapitalSacked VP / capitals_sacked removed (#2044).
         // Rules 161: Rome guaranteed first-wave frontier camp, +10 XP on camp clear (capped above L1), and 16 XP for Roman melee defeating a city (#2197). Save shape unchanged.
         // Rules 162: Rome Camp-to-City & plausible frontier camps; removed rules 161 XP bonuses (#2203). Save shape unchanged.
-        // Rules 163: Mapgen faction start-location biases (India, Rome, Mongols, Inca) (#2212). Save shape unchanged.
+        // Rules 163: Mapgen faction start-location biases (India, Rome, Mongols) (#2212). Save shape unchanged.
         assert_eq!(legatum_core::RULES_VERSION, 163);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;

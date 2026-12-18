@@ -568,25 +568,12 @@ fn faction_start_score(
                 })
                 .count(),
         ),
-        // Hills (Warak'aq +20%) and Forest (1-move rough terrain) for Inca.
-        Faction::Inca => Some(
-            start
-                .within(5)
-                .into_iter()
-                .filter_map(|h| map.get(h))
-                .map(|t| match t.terrain {
-                    Terrain::Hills => 2,
-                    Terrain::Forest => 1,
-                    _ => 0,
-                })
-                .sum(),
-        ),
         _ => None,
     }
 }
 
 /// Reassign only already-picked start locations so factions with mechanic-backed terrain or
-/// frontier needs prefer their best matching site (India, Rome, Mongols, Inca).
+/// frontier needs prefer their best matching site (India, Rome, Mongols).
 /// Keeps the search's quality and ally-spacing guarantees after every seat swap, so this pass
 /// can never cause map generation to fail.
 fn assign_faction_starts(map: &Map, starts: &mut [Hex], setup: &GameSetup, options: StartOptions) {
@@ -594,12 +581,7 @@ fn assign_faction_starts(map: &Map, starts: &mut [Hex], setup: &GameSetup, optio
     let seats: Vec<_> = (0..starts.len()).collect();
     let ruins: Vec<_> = map.hexes().filter(|&h| map.get(h).unwrap().ruin).collect();
     let mut assigned = vec![false; starts.len()];
-    let order = [
-        Faction::India,
-        Faction::Rome,
-        Faction::Mongols,
-        Faction::Inca,
-    ];
+    let order = [Faction::India, Faction::Rome, Faction::Mongols];
     for target_faction in order {
         for player in 0..starts.len() {
             if setup.players[player].faction != target_faction {
@@ -1125,9 +1107,9 @@ mod tests {
     }
 
     #[test]
-    fn rome_mongols_and_inca_score_and_swap_to_matching_starts() {
+    fn rome_and_mongols_score_and_swap_to_matching_starts() {
         use crate::types::Faction;
-        // 40x24 flat map; carve one hilly/forested spot for Inca and one riverside grassland for Egypt.
+        // 40x24 flat map; carve one hilly spot so Mongols prefer the flatland start.
         let mut map = Map::new(40, 24, Terrain::Plains);
         let flat = Hex::from_offset(10, 12);
         let hills = Hex::from_offset(30, 12);
@@ -1140,11 +1122,10 @@ mod tests {
         }
         let mut s = setup(19);
         s.players[0].faction = Faction::Mongols;
-        s.players[1].faction = Faction::Inca;
+        s.players[1].faction = Faction::Switzerland;
         let mut starts = vec![hills, flat];
         assign_faction_starts(&map, &mut starts, &s, StartOptions::default());
         assert_eq!(starts[0], flat, "Mongols should prefer the flatland start");
-        assert_eq!(starts[1], hills, "Inca should prefer the hills start");
 
         // Rome prefers the start with more exclusive 6..=10 frontier tiles (flank vs sandwiched middle).
         let open_map = Map::new(48, 24, Terrain::Grassland);
