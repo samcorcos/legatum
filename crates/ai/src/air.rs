@@ -20,9 +20,94 @@ use std::collections::BTreeMap;
 mod coverage;
 pub(crate) mod front;
 
-/// The guard-front genes (issue 2205), each off at 0.
-#[derive(Clone, Copy, Default)]
+/// One ordered strike: the aircraft, its base, its target, its health when it flew.
+type Strike = (
+    legatum_core::UnitId,
+    legatum_core::CityId,
+    legatum_core::Hex,
+    i32,
+);
+
+/// What this empire remembers of its own air strikes (issue 2205). An air strike takes no
+/// return fire, so an aircraft that struck and came back damaged, or did not come back, met
+/// a Fighter on guard near its target.
+#[derive(Clone, Default)]
+pub(crate) struct AirMemory {
+    /// The strikes ordered on `turn`: aircraft, its base, its target, its health then.
+    strikes: Option<(u32, Vec<Strike>)>,
+    /// Targets where a strike was intercepted, with the turn it was learned.
+    covered: Vec<(legatum_core::Hex, u32)>,
+    /// The turn the last strikes were checked on, so replanning a turn learns nothing twice.
+    checked: u32,
+}
+
+/// Interceptions older than this are forgotten.
+const AIR_MEMORY_TURNS: u32 = 40;
+
+impl AirMemory {
+    /// Learn from last turn's strikes what was intercepted.
+    pub(crate) fn observe(&mut self, view: &PlayerView) {
+        if self.checked == view.turn {
+            return;
+        }
+        self.checked = view.turn;
+        self.covered
+            .retain(|(_, t)| t + AIR_MEMORY_TURNS >= view.turn);
+        let Some((turn, strikes)) = &self.strikes else {
+            return;
+        };
+        if turn + 1 != view.turn {
+            return;
+        }
+        for (plane, base, target, hp) in strikes {
+            // An aircraft lost with its city was not shot down.
+            if !view
+                .cities
+                .iter()
+                .any(|c| c.id == *base && c.owner == view.me)
+            {
+                continue;
+            }
+            let now = view.aircraft.iter().find(|a| a.id == *plane);
+            if now.is_none_or(|a| a.hp < *hp) {
+                self.covered.push((*target, view.turn));
+            }
+        }
+    }
+
+    /// Remember this turn's final strike orders.
+    pub(crate) fn record(&mut self, view: &PlayerView, orders: &[Order]) {
+        let strikes = orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::AirStrike { plane, target } => {
+                    let a = view.aircraft.iter().find(|a| a.id == *plane)?;
+                    Some((a.id, a.city, *target, a.hp))
+                }
+                _ => None,
+            })
+            .collect();
+        self.strikes = Some((view.turn, strikes));
+    }
+
+    /// Where a strike was intercepted in the last `turns` turns.
+    pub(crate) fn covered(&self, now: u32, turns: u32) -> Vec<legatum_core::Hex> {
+        self.covered
+            .iter()
+            .filter(|(_, t)| t + turns >= now)
+            .map(|(h, _)| *h)
+            .collect()
+    }
+}
+
+/// The air genes of issue 2205, each off by default.
+#[derive(Clone, Default)]
 pub(crate) struct FrontPolicy {
+    /// `bomber_avoid_cover`: targets where a strike was intercepted lately; nothing strikes
+    /// within a Fighter's guard radius of one.
+    pub avoid: Vec<legatum_core::Hex>,
+    /// `bomber_rest_full`: a damaged aircraft rests until it can survive a Fighter.
+    pub rest_full: bool,
     /// `air_front_rebase`: Fighters stand in the bases nearest the known air threat.
     pub rebase: bool,
     /// `air_front_hold`: Fighters stay on guard while that threat exists.
@@ -73,6 +158,16 @@ fn bombers_likely(
 /// Below this health an aircraft skips any strike that is not a sure kill and heals instead:
 /// its strike does less (strength falls with health) and an interception could destroy it.
 pub(crate) const REST_BELOW_HP: i32 = 50;
+
+/// `bomber_rest_full`: a Fighter's interception takes 88 from a Bomber at full strength, so an
+/// aircraft below this rests rather than fly into a second one.
+const REST_UNTIL_FIGHTER_PROOF: i32 = 90;
+
+/// Whether `pos` lies within a Fighter's guard radius of a target where a strike of ours was
+/// intercepted (`bomber_avoid_cover`).
+pub(crate) fn covered(avoid: &[legatum_core::Hex], pos: legatum_core::Hex) -> bool {
+    avoid.iter().any(|x| x.distance(pos) <= data::FIGHTER_RANGE)
+}
 
 /// A strike that kills one population of a fallen, empty enemy city (rules 141), and one that
 /// destroys it: below a typical strike on a unit, so planes hit armies first.
@@ -305,6 +400,11 @@ pub(crate) fn air_orders_with_offense(
         .collect();
     // Upgrades resolve in aircraft id order, so they take spare supply in that order.
     planes.sort_by_key(|a| a.id);
+    let rest_below = if policy.rest_full {
+        REST_UNTIL_FIGHTER_PROOF
+    } else {
+        REST_BELOW_HP
+    };
     for plane in planes {
         let base_city = view.cities.iter().find(|c| c.id == plane.city);
         let threatened_by_air = rival_air_evidence
@@ -359,6 +459,9 @@ pub(crate) fn air_orders_with_offense(
             if !data::has_unlimited_air_range(plane.kind) && pos.distance(city.pos) > stats.range {
                 return;
             }
+            if covered(&policy.avoid, pos) {
+                return;
+            }
             if let Some(f) = forecast_attack_mode(view, plane.id, pos, AttackMode::Ranged) {
                 // A fallen enemy city with nobody in it (rules 141): the strike kills population
                 // before the turn's movement, so it never hits a city our own melee can walk
@@ -381,7 +484,7 @@ pub(crate) fn air_orders_with_offense(
                 }
                 // A badly damaged aircraft rests in its hangar to heal (an aircraft with no order
                 // heals there): it considers only strikes that surely destroy their target.
-                if plane.hp < REST_BELOW_HP && f.win_chance < 100 {
+                if plane.hp < rest_below && f.win_chance < 100 {
                     return;
                 }
                 let remaining = if marginal_strikes {
@@ -501,6 +604,7 @@ pub(crate) fn air_orders_with_offense(
             prize_guard,
             forward_rebase,
             front.as_ref().filter(|_| policy.rebase),
+            &policy.avoid,
         );
     }
     orders

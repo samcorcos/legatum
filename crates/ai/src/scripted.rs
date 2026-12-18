@@ -56,6 +56,8 @@ pub struct ScriptedBrain {
         std::sync::Mutex<std::collections::BTreeMap<u64, std::sync::Arc<crate::search::Prior>>>,
     /// Hard+Search Layer 1 strategic win-plan commitment memory (opt-in via `SearchConfig::win_plan`).
     pub(crate) win_plan: crate::search::win_plan::WinPlanMemory,
+    /// What our own air strikes taught us about enemy Fighters (`air::AirMemory`).
+    air_memory: std::sync::Mutex<crate::air::AirMemory>,
 }
 
 #[cfg(test)]
@@ -624,6 +626,7 @@ impl ScriptedBrain {
             oracle: None,
             prior_maps: Default::default(),
             win_plan: Default::default(),
+            air_memory: Default::default(),
         }
     }
 
@@ -679,6 +682,7 @@ impl ScriptedBrain {
             oracle: None,
             prior_maps: Default::default(),
             win_plan: self.win_plan,
+            air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
         }
     }
 
@@ -1107,6 +1111,7 @@ impl ScriptedBrain {
             oracle: self.oracle.clone(),
             prior_maps: Default::default(),
             win_plan: self.win_plan,
+            air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
         }
     }
 
@@ -1240,9 +1245,39 @@ impl ScriptedBrain {
 /// `breach`), which keeps that order.
 impl ScriptedBrain {
     /// The guard-front genes, Hard only.
-    fn front_policy(&self) -> crate::air::FrontPolicy {
+    /// Keep this turn's strike orders, to learn next turn which were intercepted.
+    fn remember_strikes(&self, view: &PlayerView, orders: &[Order]) {
+        if self.difficulty == AiDifficulty::Hard
+            && (self.decisions.bomber_avoid_cover > 0 || self.decisions.bomber_rest_full != 0)
+        {
+            self.air_memory
+                .lock()
+                .expect("air memory")
+                .record(view, orders);
+        }
+    }
+
+    fn front_policy(&self, view: &PlayerView) -> crate::air::FrontPolicy {
         let hard = self.difficulty == AiDifficulty::Hard;
+        let learns =
+            hard && (self.decisions.bomber_avoid_cover > 0 || self.decisions.bomber_rest_full != 0);
+        let (avoid, lately) = if learns {
+            let mut memory = self.air_memory.lock().expect("air memory");
+            memory.observe(view);
+            (
+                memory.covered(view.turn, self.decisions.bomber_avoid_cover.max(0) as u32),
+                !memory.covered(view.turn, 40).is_empty(),
+            )
+        } else {
+            (Vec::new(), false)
+        };
         crate::air::FrontPolicy {
+            avoid: if self.decisions.bomber_avoid_cover > 0 {
+                avoid
+            } else {
+                Vec::new()
+            },
+            rest_full: hard && self.decisions.bomber_rest_full != 0 && lately,
             rebase: hard && self.decisions.air_front_rebase != 0,
             hold: hard && self.decisions.air_front_hold != 0,
             upgrade: hard && self.decisions.air_guard_upgrade != 0,
@@ -1298,12 +1333,13 @@ impl ScriptedBrain {
                 self.decisions.air_rebase != 0,
                 self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
                 (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
-                self.front_policy(),
+                self.front_policy(view),
             );
             let before = trace.before(&orders);
             extend_air(&mut orders, air);
             trace.stage("air", "", before, &orders);
         }
+        self.remember_strikes(view, &orders);
         let before = trace.before(&orders);
         let mut orders = crate::supply::within_budget(&affordable, orders);
         trace.stage(
@@ -1501,9 +1537,10 @@ impl Brain for ScriptedBrain {
             self.decisions.air_rebase != 0,
             self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
             (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
-            self.front_policy(),
+            self.front_policy(view),
         );
         extend_air(orders, air);
+        self.remember_strikes(view, orders);
     }
 
     fn suggest_deal_gold(

@@ -1792,7 +1792,12 @@ impl Planner<'_> {
             .iter()
             .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
             .count();
-        if own_bombers >= 4 {
+        // `bomber_force`: the strike force Gold builds up to (4 unless set).
+        let force = match self.decisions.bomber_force {
+            0 => 4,
+            n => n as usize,
+        };
+        if own_bombers >= force {
             return;
         }
         let any_war = v.players.iter().any(|p| {

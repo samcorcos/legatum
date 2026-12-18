@@ -184,7 +184,7 @@ fn endangered(view: &PlayerView, base: &CityView) -> bool {
         })
 }
 
-fn strike_value(view: &PlayerView, plane: &AircraftView, base: CityId) -> i32 {
+fn strike_value(view: &PlayerView, plane: &AircraftView, base: CityId, avoid: &[Hex]) -> i32 {
     let mut projected = view.clone();
     projected
         .aircraft
@@ -204,6 +204,7 @@ fn strike_value(view: &PlayerView, plane: &AircraftView, base: CityId) -> i32 {
         .map(|c| (c.pos, 120, c.hp));
     units
         .chain(cities)
+        .filter(|(pos, _, _)| !super::covered(avoid, *pos))
         .filter_map(|(pos, worth, hp)| {
             forecast_attack_mode(&projected, plane.id, pos, AttackMode::Ranged)
                 .map(|f| f.expected_damage_to_defender.min(hp.max(0)) * worth / 100)
@@ -225,6 +226,7 @@ pub(super) fn rebase(
     prize_guard: bool,
     forward_rebase: bool,
     front: Option<&super::front::Front>,
+    avoid: &[Hex],
 ) {
     let mut occupancy = std::collections::BTreeMap::<CityId, usize>::new();
     for a in &view.aircraft {
@@ -274,7 +276,7 @@ pub(super) fn rebase(
                 0
             };
             guard.max(if data::is_bomber(plane.kind) || fighters_strike {
-                strike_value(view, plane, base.id)
+                strike_value(view, plane, base.id, avoid)
             } else {
                 0
             })
