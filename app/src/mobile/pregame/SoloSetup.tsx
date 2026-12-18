@@ -12,7 +12,7 @@ import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../../
 import { activeCount, addSlot, DIFFICULTY_INFO, gameLine, LEVEL_LABEL, levelOf, lockedFor, MAP_SIZES, mapSizeLabel, MIN_SEATS, notes, offeredLevels, removeSlot, setBlitz, setDifficulty, setMapSize, setSlot, type AiLevel, type FactionChoice, type Lobby, type MapSizeId } from '../../lobby';
 import { randomSeed, useLobbyFlow } from '../../lobbyFlow';
 import { seatLabel, seatName, sharedTeams, teamCount, teamLabels, watchingAll } from '../../lobbySeats';
-import { blitzRuleLines } from '../../score';
+import { blitzCardLines } from '../../score';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { LIVE_FEEDBACK_CONSENT_TEXT } from '../../useLiveFeedback';
 import { Icon } from '../../ui/index';
@@ -112,7 +112,7 @@ export function SoloSetup() {
           <Icon name={howBlitz ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />
         </button></li>
       </ul>}
-      {lobby.blitz && howBlitz && blitzRuleLines().map((line) => <p key={line} className="m-hint">{line}</p>)}
+      {lobby.blitz && howBlitz && blitzCardLines().map((line) => <p key={line} className="m-hint">{line}</p>)}
       <div className="m-sec" id="m-rivals">
         {watching ? 'Other empires' : 'Opponents'}
         <span className="m-grow" />

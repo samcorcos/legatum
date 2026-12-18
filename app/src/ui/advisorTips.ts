@@ -35,7 +35,7 @@ export { payDanger } from '../payDanger';
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { card: 8, goal: 20, cardRisk: 15, cardSave: 20, ageNear: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0, limit: 0 } as const;
+export const TIP_COOLDOWN = { card: 8, goal: 20, cardRisk: 15, cardSave: 20, ageNear: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0, limit: 4 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -512,13 +512,13 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   return null;
 }
 
-/** Blitz: the last five turns. What is still worth doing is what counts toward the score. */
+/** Blitz: the last five turns. It is last in the list, so a defence or war tip always comes first, and it never holds another tip back. */
 export function limitTip(v: PlayerView): Tip | null {
   if (!isScoreGame(v) || v.finished || v.continued_after_victory) return null;
   const left = (v.turn_limit ?? scoreTurnLimit()) - v.turn + 1;
   if (left < 1 || left > 5) return null;
-  return { key: 'limit', kind: 'limit', title: 'Final turns', steps: [],
-    why: left === 1 ? 'Last turn. Anything you finish this turn still counts.' : `${left} turns left. Anything you build or take still counts.` };
+  return { key: 'limit', kind: 'limit', title: 'Final turns', steps: [{ instruction: 'The Victory race shows the score.', target: { kind: 'control', name: 'race' } }],
+    why: left === 1 ? 'Last turn. Only what finishes this turn scores.' : `${left} turns left. Only what finishes by then scores.` };
 }
 
 function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
@@ -834,7 +834,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   const log: TipLog = Object.entries(saved).some(([k, t]) => !k.startsWith('#') && t > view.turn) ? {} : saved;
   const shownThisTurn = (key: string) => log[key] === view.turn;
   const shown = Object.entries(log).filter(([k]) => !k.startsWith('#'));
-  const lastOther = (key: string) => Math.max(-Infinity, ...shown.filter(([k]) => k !== key).map(([, t]) => t));
+  const lastOther = (key: string) => Math.max(-Infinity, ...shown.filter(([k]) => k !== key && k !== 'limit').map(([, t]) => t));
   const lastOfKind = (kind: TipKind) => Math.max(-Infinity, ...shown.filter(([k]) => tipKind(k) === kind).map(([, t]) => t));
   const ready = (tip: Tip) => {
     if (shownThisTurn(tip.key)) return true;
@@ -849,7 +849,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, events, plan);
-  const tips = [cardTip(view, touch, orders, plan), goalTip(view, touch, orders, shell), limitTip(view), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile, preview), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, shell), allyTip(view, touch, phone, orders, plan, shell), aidTip(view, touch, orders, plan, shell), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
+  const tips = [cardTip(view, touch, orders, plan), goalTip(view, touch, orders, shell), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile, preview), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, shell), allyTip(view, touch, phone, orders, plan, shell), aidTip(view, touch, orders, plan, shell), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan), limitTip(view)].filter((t): t is Tip => !!t);
   const tip = early ?? tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
   return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true, ...(tip.keepClear ? { keepClear: tip.keepClear } : {}) };

@@ -606,7 +606,7 @@ pub fn holds_own_capital(state: &GameState, team: TeamId) -> bool {
 /// Last team standing; else the only team that still holds an original capital of its own; else a
 /// team that has held its VP target for `data::VP_HOLD_TURNS`
 /// turn ends (several complete the same turn: highest VP, then population, exact tie = draw);
-/// else at the turn limit the highest VP (exact tie = draw).
+/// else at the turn limit the highest VP (exact tie = draw), or in a `score_victory` game the highest score (then VP, then population; exact tie = draw).
 fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
     let all_teams = state.teams();
     let alive: Vec<TeamId> = all_teams

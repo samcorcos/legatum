@@ -10,7 +10,7 @@ import { HexBackdrop } from './HexBackdrop';
 import { activeCount, mapSizeLabel, slotColorFactions, teams, type Lobby, type LobbyMode } from '../lobby';
 import { useLobbyFlow } from '../lobbyFlow';
 import { RULES } from '../data';
-import { blitzRuleLines } from '../score';
+import { blitzCardLines } from '../score';
 import { HOLD_TURNS, turnsWord } from '../victoryHold';
 import { Amount } from '../ui/Amounts';
 import { SeatsTable } from './lobby/SeatsTable';
@@ -116,7 +116,8 @@ export function Victory({ lobby }: { lobby: Lobby }) {
   if (lobby.blitz) return (
     <section className="lobby-card">
       <div className="lobby-card-head"><h3>Victory</h3></div>
-      {blitzRuleLines().map((line) => <p key={line} className="lobby-victory-lede">{line}</p>)}
+      <p className="lobby-victory-lede">The highest score after turn {RULES.blitz.turnLimit} wins.</p>
+      {blitzCardLines().map((line) => <p key={line} className="lobby-victory-lede">{line}</p>)}
     </section>
   );
   const lastTurn = RULES.defaultTurnLimit;

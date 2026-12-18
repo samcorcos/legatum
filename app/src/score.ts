@@ -17,9 +17,9 @@ export const scoreTurnLimit = (): number => RULES.blitz.turnLimit;
 
 const WORDS: Record<ScorePart, [string, string]> = {
   Cities: ['city', 'cities'], Buildings: ['building', 'buildings'], Technologies: ['technology', 'technologies'],
-  Citizens: ['citizen', 'citizens'], Vp: ['VP', 'VP'],
+  Citizens: ['population', 'population'], Vp: ['VP', 'VP'],
 };
-/** "4 cities", "1 building", "19 citizens", "1 VP". */
+/** "4 cities", "1 building", "19 population", "1 VP". */
 export const partLabel = (part: ScorePart, n: number): string => `${n} ${WORDS[part][n === 1 ? 0 : 1]}`;
 
 export interface ScoreLine { part: ScorePart; count: number; points: number; label: string }
@@ -80,15 +80,24 @@ export const thousands = (n: number): string => n.toLocaleString('en-US');
 /** "1,240 · 2nd" for the chip. */
 export const scoreChip = (row: Pick<ScoreRow, 'score' | 'rank'>): string => `${thousands(row.score)} · ${ordinal(row.rank)}`;
 
-/** The four sentences that say how Blitz works (the lobby's Victory card, the phone lobby, the Guide). Every number is from the rules file. */
-export function blitzRuleLines(): string[] {
+/** How Blitz works, short enough for a card (the lobby's Victory card, the phone lobby). Every number is from the rules file. */
+export function blitzCardLines(): string[] {
   const b = RULES.blitz;
   const s = b.score;
   const research = b.techCostPercent === 50 ? 'half' : `${b.techCostPercent}% of the price`;
   return [
-    `The game ends after turn ${b.turnLimit}. The team with the highest score wins.`,
-    `Score: ${s.Cities} a city, ${s.Buildings} a building, ${s.Technologies} a technology, ${s.Citizens} a citizen, ${s.Vp} a VP.`,
-    `Every empire starts with ${b.startSettlers} extra Settlers. Research costs ${research}.`,
-    'Taking every rival capital still wins at once.',
+    `Score: ${s.Cities} for each city, ${s.Buildings} for each building, ${s.Technologies} for each technology, ${s.Citizens} for each population and ${s.Vp} for each VP.`,
+    `Every empire starts with ${b.startSettlers} extra Settlers, and research costs ${research}.`,
+  ];
+}
+
+/** The whole Blitz rule, for the Guide. */
+export function blitzRuleLines(): string[] {
+  return [
+    `The game ends after turn ${RULES.blitz.turnLimit}. The team with the highest score wins.`,
+    ...blitzCardLines(),
+    'If scores tie, the team with more VP wins. If that ties too, the team with more population wins.',
+    'Anything you build, found or take on the last turn counts. An empire with no cities scores 0.',
+    'Taking every rival capital wins at once, as in a standard game.',
   ];
 }

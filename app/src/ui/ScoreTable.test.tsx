@@ -50,7 +50,7 @@ it('lists teams best first with the five parts, mine highlighted', () => {
   expect(rows[0]!.classList.contains('mine')).toBe(true);
   // My team has two empires: 4 + 2 cities, 1 + 1 buildings, 2 + 2 technologies, 3 + 3 citizens.
   expect(rows[0]!.querySelector('.st-total')!.textContent).toBe('920');
-  expect(rows[0]!.querySelector('.st-parts')!.textContent).toBe('6 cities 600 · 2 buildings 100 · 4 technologies 160 · 6 citizens 60 · 0 VP 0');
+  expect(rows[0]!.querySelector('.st-parts')!.textContent).toBe('6 cities 600 · 2 buildings 100 · 4 technologies 160 · 6 population 60 · 0 VP 0');
 });
 
 it('greys an eliminated team and puts it last', () => {

@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { CALENDAR_NOTE, calendarLabel, effectiveTurnLimit } from '../data';
 import { counted } from '../plural';
+import { isScoreGame } from '../score';
 import { nextWords } from '../decisionWords';
 import { feel } from '../feel';
 import { useGame } from '../store';
@@ -101,7 +102,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   }
   const left = Math.max(0, last - view.turn);
   const dateTip = view.continued_after_victory ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
-    : `${counted(left, 'turn')} until turn ${last}, when the team with the most VP wins. ${CALENDAR_NOTE}`;
+    : `${counted(left, 'turn')} until turn ${last}, when the team with the ${isScoreGame(view) ? 'highest score' : 'most VP'} wins. ${CALENDAR_NOTE}`;
   const early = !!next && !ready && !view.finished;
   return (
     <div className={`d-turnbox${ready ? ' waiting' : ''}`}>

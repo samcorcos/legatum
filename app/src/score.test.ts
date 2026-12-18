@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RULES } from './data';
-import { blitzRuleLines, isScoreGame, myScoreRow, ordinal, partLabel, playerScore, scoreChip, scoreLines, teamScores } from './score';
+import { blitzCardLines, blitzRuleLines, isScoreGame, myScoreRow, ordinal, partLabel, playerScore, scoreChip, scoreLines, teamScores } from './score';
 import type { PlayerPublic, ScorePart } from './types';
 
 const parts = (c: number, b: number, t: number, z: number, v: number): [ScorePart, number, number][] => {
@@ -26,7 +26,7 @@ describe('score helpers', () => {
     expect(playerScore(player(0, 0, undefined))).toBe(0);
     const lines = scoreLines([player(0, 0, parts(1, 2, 3, 4, 0)), player(1, 0, parts(1, 0, 0, 1, 1))]);
     expect(lines.map((l) => l.count)).toEqual([2, 2, 3, 5, 1]);
-    expect(lines.map((l) => l.label)).toEqual(['2 cities', '2 buildings', '3 technologies', '5 citizens', '1 VP']);
+    expect(lines.map((l) => l.label)).toEqual(['2 cities', '2 buildings', '3 technologies', '5 population', '1 VP']);
   });
 
   it('ranks teams best first with the engine tie-break, a dead team last, and finds mine', () => {
@@ -56,10 +56,12 @@ describe('score helpers', () => {
     expect(scoreChip({ score: 1240, rank: 2 })).toBe('1,240 · 2nd');
   });
 
-  it('writes the four Blitz sentences from the rules file', () => {
+  it('writes the Blitz rule from the rules file, in glossary words', () => {
     const lines = blitzRuleLines();
-    expect(lines).toHaveLength(4);
     expect(lines[0]).toContain(`turn ${RULES.blitz.turnLimit}`);
-    expect(lines[2]).toContain(`${RULES.blitz.startSettlers} extra Settlers`);
+    expect(blitzCardLines()).toHaveLength(2);
+    expect(blitzCardLines()[1]).toContain(`${RULES.blitz.startSettlers} extra Settlers`);
+    const built = [...lines, ...(['Cities', 'Buildings', 'Technologies', 'Citizens', 'Vp'] as const).flatMap((p) => [partLabel(p, 1), partLabel(p, 2)])].join(' ');
+    expect(built).not.toMatch(/\bcitizens?\b|\bpop\b|\d+ a (city|building|technology|VP)\b/);
   });
 });

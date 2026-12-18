@@ -832,14 +832,14 @@ describe('Blitz teaching', () => {
     const ctx = (view: PlayerView) => ({ view, orders: [], selection: null, humans: 1, touch: false, plan: [] });
     const lesson = advisorSuggestion(ctx(v), ['welcome', 'report'], []);
     expect(lesson?.id).toBe('howToWin');
-    expect(lesson?.why).toBe('Blitz: the highest score after turn 40 wins. Cities, buildings, technologies and citizens all score.');
+    expect(lesson?.why).toBe('Blitz: the highest score after turn 40 wins. Cities, buildings, technologies and population all score.');
     const standard = advisorSuggestion(ctx(await game(3)), ['welcome', 'report'], []);
     expect(standard?.why).toContain('victory points');
   });
 
   it('counts the last five turns, and says "Last turn" on the last', async () => {
     expect(strategyTip(await blitz(35), {})?.id).not.toBe('tip:limit');
-    for (const [turn, why] of [[36, '5 turns left. Anything you build or take still counts.'], [39, '2 turns left. Anything you build or take still counts.'], [40, 'Last turn. Anything you finish this turn still counts.']] as const) {
+    for (const [turn, why] of [[36, '5 turns left. Only what finishes by then scores.'], [39, '2 turns left. Only what finishes by then scores.'], [40, 'Last turn. Only what finishes this turn scores.']] as const) {
       const tip = strategyTip(await blitz(turn), {});
       expect(tip?.id).toBe('tip:limit');
       expect(tip?.why).toBe(why);

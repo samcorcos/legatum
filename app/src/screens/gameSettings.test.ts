@@ -51,10 +51,9 @@ describe('game settings', () => {
   it('reads the Blitz victory card from the rules file', () => {
     const html = renderToStaticMarkup(createElement(Victory, { lobby: setBlitz(newLobby('solo', '42'), true) }));
     const b = RULES.blitz;
-    expect(html).toContain(`The game ends after turn ${b.turnLimit}. The team with the highest score wins.`);
-    expect(html).toContain(`Score: ${b.score.Cities} a city, ${b.score.Buildings} a building, ${b.score.Technologies} a technology, ${b.score.Citizens} a citizen, ${b.score.Vp} a VP.`);
-    expect(html).toContain(`Every empire starts with ${b.startSettlers} extra Settlers. Research costs half.`);
-    expect(html).toContain('Taking every rival capital still wins at once.');
+    expect(html).toContain(`The highest score after turn ${b.turnLimit} wins.`);
+    expect(html).toContain(`Score: ${b.score.Cities} for each city, ${b.score.Buildings} for each building, ${b.score.Technologies} for each technology, ${b.score.Citizens} for each population and ${b.score.Vp} for each VP.`);
+    expect(html).toContain(`Every empire starts with ${b.startSettlers} extra Settlers, and research costs half.`);
     expect(html).not.toContain('reaching');
   });
 
