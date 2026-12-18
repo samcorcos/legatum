@@ -57,9 +57,9 @@ describe('faction sheets', () => {
 
   it('shows Rome’s two faction-wide strengths and its unit and building as cards', () => {
     expect(sheetCards('Rome').map((card) => card.name)).toEqual(['Legionary', 'Castrum']);
-    expect(FACTION_SHEETS.Rome.pairs[0].strengthDetail).toBe('A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed. Defeating a city with a Roman melee unit awards enough XP (16) to reach level 1.');
+    expect(FACTION_SHEETS.Rome.pairs[0].strengthDetail).toBe('A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed. Defeating a city with a Roman melee unit awards 16 experience (level 1).');
     expect(FACTION_SHEETS.Rome.pairs[0].price).toBe('Rome cannot train or buy Settlers.');
-    expect(FACTION_SHEETS.Rome.pairs[1].strength).toBe('Roman units gain +50% combat strength when fighting barbarians, and +10 XP when clearing a camp.');
+    expect(FACTION_SHEETS.Rome.pairs[1].strength).toBe('Roman units gain +50% combat strength against barbarians and +10 experience for clearing a camp.');
     expect(FACTION_SHEETS.Rome.pairs[1].onCard).toBeUndefined();
     expect(FACTION_SHEETS.Rome.pairs.slice(2).every((pair) => pair.onCard)).toBe(true);
     expect(FACTION_SHEETS.Rome).not.toHaveProperty('piece');
