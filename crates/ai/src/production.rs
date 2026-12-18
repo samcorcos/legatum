@@ -5012,19 +5012,35 @@ impl Planner<'_> {
                                         && (c.is_capital || cities < 4),
                                 ) * 2200;
                                 150 + k.economy * 2 + k.expansion + early_cap
+                            } else if self.faction == Faction::Athens
+                                && self.difficulty == AiDifficulty::Hard
+                            {
+                                let early_cap = i32::from(
+                                    !threatened
+                                        && !self.capital_pressed(c)
+                                        && (c.is_capital || cities < 4),
+                                ) * 2200;
+                                100 + k.economy * 2 + k.expansion + early_cap
                             } else {
                                 100 + k.economy * 2 + k.expansion
                             }
                         }
                         BuildingKind::Workshop => {
-                            let mita_bonus = if self.faction == Faction::Inca
+                            let faction_bonus = if self.faction == Faction::Inca
                                 && self.view().rule_experiments.inca_mita()
                             {
                                 35
+                            } else if self.faction == Faction::Athens
+                                && self.difficulty == AiDifficulty::Hard
+                                && !threatened
+                                && !self.capital_pressed(c)
+                                && (c.is_capital || cities < 4)
+                            {
+                                1800
                             } else {
                                 0
                             };
-                            100 + k.economy * 2 + k.military + mita_bonus
+                            100 + k.economy * 2 + k.military + faction_bonus
                         }
                         BuildingKind::Market => {
                             let toll = if self.faction == Faction::Switzerland
@@ -5058,7 +5074,17 @@ impl Planner<'_> {
                             } else {
                                 0
                             };
-                            80 + k.economy * 3 + toll + self.swiss_market_priority() + goal
+                            let base = 80 + k.economy * 3;
+                            let base = if self.faction == Faction::Athens
+                                && self.difficulty == AiDifficulty::Hard
+                                && self.rule_on(
+                                    legatum_core::experiments::FactionRule::AthensWeakMarkets,
+                                ) {
+                                base / 3
+                            } else {
+                                base
+                            };
+                            base + toll + self.swiss_market_priority() + goal
                         }
                         BuildingKind::Library => 80 + k.science * 4,
                         BuildingKind::YamRelayStation => self.hall_value(c, opt.turns),
@@ -5128,8 +5154,9 @@ impl Planner<'_> {
                                 && !threatened
                                 && !(self.mongol_horde() && !c.walls && cities < 2 && t.army < 3)
                                 && !(self.difficulty == AiDifficulty::Hard
-                                    && self.faction == Faction::Inca
-                                    && self.view().rule_experiments.inca_mita()
+                                    && ((self.faction == Faction::Inca
+                                        && self.view().rule_experiments.inca_mita())
+                                        || self.faction == Faction::Athens)
                                     && cities < 5
                                     && self.view().turn < 80)
                                 && self.missing_great_work() > 0
@@ -10826,6 +10853,92 @@ mod coastal_fish_tests {
             normal.item_base_value(0, &v.cities[0], &work_opt, &tally) > 0,
             "Normal Inca Great Work scoring must stay unchanged"
         );
+    }
+
+    #[test]
+    fn hard_athens_opening_granary_workshop_weak_market_and_great_work_gate_keep_normal_unchanged()
+    {
+        use crate::Knobs;
+        use crate::fixture::{ME, ViewBuilder, off};
+        use crate::investment::WorkPlan;
+        use crate::production::Tally;
+        use crate::scripted::Planner;
+        use legatum_core::CityId;
+        use std::collections::BTreeSet;
+
+        let mut v = ViewBuilder::new(24, 18)
+            .faction(Faction::Athens)
+            .known_techs(&[
+                legatum_core::TechId::Irrigation,
+                legatum_core::TechId::BronzeWorking,
+                legatum_core::TechId::Currency,
+            ])
+            .city(1, ME, off(6, 6), 3)
+            .build();
+        v.turn = 25;
+
+        let tally = Tally {
+            army: 0,
+            rangers: 0,
+            scouts: 0,
+            settler_pipeline: 0,
+            relay_started: false,
+            sites: 0,
+        };
+
+        let make_planner = |difficulty: AiDifficulty| {
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
+            p.difficulty = difficulty;
+            p.work_plan = Some(WorkPlan {
+                building: BuildingKind::MaribDam,
+                host: CityId(1),
+                steps: vec![(CityId(1), BuildingKind::MaribDam)],
+                research: BTreeSet::new(),
+                turns: 20,
+            });
+            p
+        };
+        let hard = make_planner(AiDifficulty::Hard);
+        let normal = make_planner(AiDifficulty::Normal);
+        let detail = v.cities[0].detail.as_ref().expect("city detail");
+        let opt_for = |building: BuildingKind| {
+            detail
+                .options
+                .iter()
+                .find(|o| o.item == ProductionItem::Building { building })
+                .unwrap_or_else(|| panic!("{building:?} option present"))
+                .clone()
+        };
+
+        let granary = opt_for(BuildingKind::Granary);
+        assert_eq!(
+            hard.item_base_value(0, &v.cities[0], &granary, &tally)
+                - normal.item_base_value(0, &v.cities[0], &granary, &tally),
+            2200
+        );
+
+        let workshop = opt_for(BuildingKind::Workshop);
+        assert_eq!(
+            hard.item_base_value(0, &v.cities[0], &workshop, &tally)
+                - normal.item_base_value(0, &v.cities[0], &workshop, &tally),
+            1800
+        );
+
+        let market = opt_for(BuildingKind::Market);
+        assert!(
+            hard.item_base_value(0, &v.cities[0], &market, &tally)
+                < normal.item_base_value(0, &v.cities[0], &market, &tally),
+            "Hard Athens must discount nerfed +1 Gold Market relative to Normal"
+        );
+
+        let mut work_opt = granary;
+        work_opt.item = ProductionItem::Building {
+            building: BuildingKind::MaribDam,
+        };
+        work_opt.cost = 200;
+        work_opt.turns = 20;
+        assert_eq!(hard.item_base_value(0, &v.cities[0], &work_opt, &tally), 0);
+        assert!(normal.item_base_value(0, &v.cities[0], &work_opt, &tally) > 0);
     }
 }
 

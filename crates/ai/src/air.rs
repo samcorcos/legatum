@@ -776,15 +776,23 @@ pub(crate) fn production_value_with_offense(
         // while researching toward Air Power builds the Bomber fleet on turn 1 of Air Power.
         UnitKind::Biplane
             if bomber_offense
-                && legatum_core::data::no_gold_rules(
+                && (legatum_core::data::no_gold_rules(
                     view.rule_experiments.faction_rules_off,
                     view.faction_of(me),
-                )
+                ) || view.faction_of(me) == legatum_core::Faction::Athens)
                 && !view
                     .research
                     .known
                     .contains(&legatum_core::TechId::AirPower)
-                && own(UnitKind::Biplane) < cities.clamp(1, 4) =>
+                && own(UnitKind::Biplane)
+                    < cities.clamp(
+                        1,
+                        if view.faction_of(me) == legatum_core::Faction::Athens {
+                            3
+                        } else {
+                            4
+                        },
+                    ) =>
         {
             1800
         }
@@ -1955,6 +1963,56 @@ mod tests {
                 true
             ),
             0
+        );
+    }
+
+    #[test]
+    fn athens_prebuilds_biplanes_before_air_power_up_to_three_while_sparta_does_not() {
+        let mut athens = ViewBuilder::new(24, 16)
+            .faction(Faction::Athens)
+            .known_techs(&[legatum_core::TechId::Flight])
+            .city(1, ME, off(5, 8), 6)
+            .city(2, ME, off(5, 12), 6)
+            .city(3, ME, off(8, 8), 6)
+            .city(4, ME, off(8, 12), 6)
+            .city(5, RIVAL, off(20, 8), 5)
+            .build();
+        assert_eq!(
+            production_value_with_offense(
+                &athens,
+                &athens.cities[0],
+                UnitKind::Biplane,
+                100,
+                &[],
+                true,
+                true
+            ),
+            1800
+        );
+        athens = ViewBuilder::new(24, 16)
+            .faction(Faction::Athens)
+            .known_techs(&[legatum_core::TechId::Flight])
+            .city(1, ME, off(5, 8), 6)
+            .city(2, ME, off(5, 12), 6)
+            .city(3, ME, off(8, 8), 6)
+            .city(4, ME, off(8, 12), 6)
+            .city(5, RIVAL, off(20, 8), 5)
+            .aircraft(10, UnitKind::Biplane, 1)
+            .aircraft(11, UnitKind::Biplane, 2)
+            .aircraft(12, UnitKind::Biplane, 3)
+            .build();
+        assert_eq!(
+            production_value_with_offense(
+                &athens,
+                &athens.cities[0],
+                UnitKind::Biplane,
+                100,
+                &[],
+                true,
+                true
+            ),
+            0,
+            "Athens peace Biplane pre-build caps at 3"
         );
     }
 }
