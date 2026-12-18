@@ -110,5 +110,6 @@ After merging master (`91582fb3f`, runs `50340920127` to `50341055983`; master h
 | Switzerland | 1,422 | 13.5% | 13.4% | +88/-89 (1.0) |
 
 - Best and worst: baseline Egypt 23.0% and Rome 11.8% (1.95x); candidate Egypt 20.8% and Rome 11.9% (1.75x). The first 1,600 games alone read 1.84x to 1.53x and the second 2.26x to 2.03x, so one census of 1,600 does not fix the ratio to better than about 0.25.
+- Third census, on the merged head `91582fb3f` against master `b9c6f2037` (1,600 paired games, seeds 916001 to 917600, run `50341244534`, no panics): best and worst go from Egypt 24.3% and Rome 10.0% (2.43x) to Byzantium 20.2% and Rome 10.9% (1.85x). The one move that clears p = 0.05 is Egypt, 24.3% to 18.0% (+43/-89, p < 0.001). Master's Inca had already fallen to 15.4% from other work.
 - Athens, Egypt and Inca, the three factions above 22%, each lose 2 to 4 points; they were the ones winning with Bombers nobody met. Aztecs and Sparta gain 3. Rome, the worst, does not move: closing the band from the bottom is not an air question.
 - Human gate (`tools/sim/human_bench.py`, every game and checkpoint): `Gate: PASS` on `f4d44108b` against `54f51081a` and again on the merged head `91582fb3f` against master `b9c6f2037`. Every recorded-game and checkpoint number is unchanged; the gate's games end before aircraft exist.
