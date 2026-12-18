@@ -1274,6 +1274,7 @@ impl ScriptedBrain {
                 0
             },
             upgrade: hard && self.decisions.air_guard_upgrade != 0,
+            spread: hard && self.decisions.air_front_spread != 0,
         }
     }
 }

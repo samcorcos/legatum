@@ -15,6 +15,53 @@ pub(crate) struct Front {
     /// Own cities a guard may stand in, the one nearest the threat first: each is within a
     /// Fighter's guard radius of an own city the threat can strike.
     pub bases: Vec<CityId>,
+    /// `air_front_spread`: one guard to a base before any base gets a second.
+    pub spread: bool,
+}
+
+impl Front {
+    /// `air_front_spread`: reorder the bases so each next one covers the most own cities the
+    /// threat can strike that the bases before it leave uncovered (ties keep the nearest
+    /// first), and give each one guard before any gets two. A Bomber that avoids covered
+    /// targets then finds fewer uncovered ones.
+    pub(crate) fn spread(&mut self, view: &PlayerView, by_era: bool) {
+        let struck = struck(view, &threats(view, by_era));
+        let pos = |id: CityId| view.cities.iter().find(|c| c.id == id).map(|c| c.pos);
+        let mut left = std::mem::take(&mut self.bases);
+        let mut open = struck;
+        while !left.is_empty() {
+            let covers = |id: CityId| {
+                pos(id).map_or(0, |p| {
+                    open.iter()
+                        .filter(|t| t.distance(p) <= data::FIGHTER_RANGE)
+                        .count()
+                })
+            };
+            let best = (0..left.len())
+                .max_by_key(|i| (covers(left[*i]), std::cmp::Reverse(*i)))
+                .expect("left is not empty");
+            let base = left.remove(best);
+            if let Some(p) = pos(base) {
+                open.retain(|t| t.distance(p) > data::FIGHTER_RANGE);
+            }
+            self.bases.push(base);
+        }
+        self.spread = true;
+    }
+}
+
+/// Own cities a threat's strike aircraft can reach from one of its known cities.
+fn struck(view: &PlayerView, threats: &[PlayerId]) -> Vec<legatum_core::Hex> {
+    view.cities
+        .iter()
+        .filter(|own| own.owner == view.me)
+        .filter(|own| {
+            view.cities.iter().any(|c| {
+                threats.contains(&c.owner) && c.pos.distance(own.pos) <= reach(view, c.owner)
+            })
+        })
+        .map(|c| c.pos)
+        .collect()
 }
 
 /// How far `rival`'s strike aircraft reach from a city, from what is public or was seen.
@@ -132,6 +179,7 @@ pub(crate) fn front(view: &PlayerView, by_era: bool) -> Option<Front> {
     bases.sort();
     (!bases.is_empty()).then(|| Front {
         bases: bases.into_iter().map(|b| b.1).collect(),
+        spread: false,
     })
 }
 
@@ -211,6 +259,36 @@ mod tests {
         };
         assert!(orders(&view, on).contains(&rebase));
         assert!(!orders(&view, FrontPolicy::default()).contains(&rebase));
+    }
+
+    #[test]
+    fn air_front_spread_gives_each_base_a_fighter_before_any_gets_two() {
+        let mut view = builder()
+            .city(4, ME, off(16, 12), 3)
+            .aircraft(30, UnitKind::Fighter, 1)
+            .aircraft(31, UnitKind::Fighter, 1)
+            .build();
+        seen_bomber(&mut view);
+        let bases = |spread: bool| {
+            let mut to: Vec<CityId> = orders(
+                &view,
+                FrontPolicy {
+                    rebase: true,
+                    spread,
+                    ..Default::default()
+                },
+            )
+            .iter()
+            .filter_map(|o| match o {
+                Order::Rebase { to, .. } => Some(*to),
+                _ => None,
+            })
+            .collect();
+            to.sort();
+            to
+        };
+        assert_eq!(bases(false), vec![CityId(2), CityId(2)]);
+        assert_eq!(bases(true), vec![CityId(2), CityId(4)]);
     }
 
     #[test]

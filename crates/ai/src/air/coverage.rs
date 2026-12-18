@@ -397,6 +397,33 @@ fn front_rebase(
                 | Order::Rebase { plane, .. } if *plane == id)
         })
     };
+    if front.spread {
+        // One guard to each base first: a base without one takes a guard from outside the
+        // front, else from a base that holds two. Then spare guards from outside fill up.
+        for second in [false, true] {
+            for base in &front.bases {
+                let here = |at: &std::collections::BTreeMap<UnitId, CityId>, c: CityId| {
+                    at.values().filter(|b| **b == c).count()
+                };
+                if occupancy.get(base).copied().unwrap_or(0) >= cap
+                    || (!second && here(&at, *base) > 0)
+                {
+                    continue;
+                }
+                let donor = at
+                    .iter()
+                    .filter(|(id, c)| !busy(orders, **id) && **c != *base)
+                    .filter(|(_, c)| place(**c) == usize::MAX || (!second && here(&at, **c) > 1))
+                    .max_by_key(|(id, c)| (place(**c), std::cmp::Reverse(**id)))
+                    .map(|(id, _)| *id);
+                let Some(plane) = donor else { continue };
+                at.insert(plane, *base);
+                *occupancy.entry(*base).or_default() += 1;
+                orders.push(Order::Rebase { plane, to: *base });
+            }
+        }
+        return guards.iter().map(|a| a.id).collect();
+    }
     for base in &front.bases {
         loop {
             // Validation does not credit departures, so only a free slot is filled.

@@ -115,6 +115,8 @@ pub(crate) struct FrontPolicy {
     pub hold: u8,
     /// `air_guard_upgrade`: a Biplane becomes a Fighter at once while that threat exists.
     pub upgrade: bool,
+    /// `air_front_spread`: one guard to a base before any gets two, widest cover first.
+    pub spread: bool,
 }
 
 /// What a Fighter on guard is worth while an enemy Bomber could strike near its city, in the same
@@ -341,7 +343,13 @@ pub(crate) fn air_orders_with_offense(
 ) -> Vec<Order> {
     let front = (policy.rebase || policy.hold != 0 || policy.upgrade)
         .then(|| front::front(view, policy.by_era))
-        .flatten();
+        .flatten()
+        .map(|mut f| {
+            if policy.spread {
+                f.spread(view, policy.by_era);
+            }
+            f
+        });
     // Air promotions are free actions (they never use the aircraft's one order): take each one
     // as soon as it is ready, so this turn's strike or interception already has it.
     let mut orders = promotion_orders(view);
