@@ -5014,6 +5014,8 @@ impl Planner<'_> {
                                     && !threatened
                                     && !self.capital_pressed(c)
                                     && !self.opening_exposed(c)
+                                    && !self.assessed_border_threat(c.pos)
+                                    && !self.funding_front(ci, c)
                                     && !self.hall_unguarded(c)
                                     && (c.is_capital || cities < 4),
                             ) * 2200;
@@ -5032,6 +5034,8 @@ impl Planner<'_> {
                                     && !threatened
                                     && !self.capital_pressed(c)
                                     && !self.opening_exposed(c)
+                                    && !self.assessed_border_threat(c.pos)
+                                    && !self.funding_front(ci, c)
                                     && !self.hall_unguarded(c)
                                     && (c.is_capital || cities < 4),
                             ) * 1800;
