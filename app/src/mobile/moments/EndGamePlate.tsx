@@ -76,7 +76,7 @@ export default function EndGamePlate() {
   // A score game ranks by score: the winner first, then the rest as the score table has them; the number is the score.
   const scoreOf = (t: { team: number }): ScoreRow | undefined => scores?.find((r) => r.team === t.team);
   const breakdown = (scores ?? []).filter((r) => r.team === o.winner?.team || r.isMine);
-  const kicker = o.kicker === `Turn ${view.turn}` ? `${o.kicker} · ${calendarLabel(view.turn)}` : o.kicker;
+  const kicker = o.kicker.startsWith('Turn ') ? `${o.kicker} · ${calendarLabel(Math.min(view.turn, view.turn_limit ?? view.turn))}` : o.kicker;
   const toTitle = () => s.exitToTitle();
   const go = (act: () => void) => () => { feel.select(); act(); };
   return <PlateFilm id={filmId} url={film} title={o.title} kicker={o.kicker} testId={`${filmKind ?? 'end'}-cinematic`} onStart={() => filmKind && finishMomentFilm(filmKind)}>

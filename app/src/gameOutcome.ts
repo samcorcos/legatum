@@ -98,7 +98,7 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
           ? `${you} stood ${eliminationRank.tied ? 'tied for ' : ''}${ordinal(eliminationRank.rank)} at elimination.`
           : null)
     : null;
-  const kicker = defeated && eliminationTurn !== undefined ? `Eliminated on turn ${eliminationTurn}` : `Turn ${view.turn}`;
+  const kicker = defeated && eliminationTurn !== undefined ? `Eliminated on turn ${eliminationTurn}` : `Turn ${Math.min(view.turn, view.turn_limit ?? view.turn)}`;
   return { title, ribbon, reason, finish, kicker, tone, hero, winner, mine, won, draw };
 }
 

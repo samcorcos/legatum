@@ -23,6 +23,7 @@ import { useAgePay } from '../../../ui/ageCard/payDialog';
 import { Icon } from '../../../ui/index';
 import { ScoreTable } from '../../../ui/ScoreTable';
 import { isScoreGame } from '../../../score';
+import { RULES } from '../../../data';
 import { GoldDelta, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
 import { ledgerEmpires, ledgerRows, priceTag, quickDealSections, raceItems, type DealSection } from './raceRows';
 
@@ -53,7 +54,9 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
   return <section className="m-rpage" role="dialog" aria-label="Victory race" data-testid="race-page" data-game-overlay="" data-dismissible="victory">
     <PageNav title="Victory race" onBack={onClose} backLabel={under ? `Back to ${under}` : 'Close the Victory race'} />
     <div className="m-vr-body">
-      <p className="m-vr-lede">Hold <b>{target} VP</b> for {HOLD_TURNS} turns to win.</p>
+      {isScoreGame(view)
+        ? <p className="m-vr-lede">Each VP adds <b>{RULES.blitz.score.Vp}</b> to your score.</p>
+        : <p className="m-vr-lede">Hold <b>{target} VP</b> for {HOLD_TURNS} turns to win.</p>}
       <div className="m-seg m-vr-seg" role="tablist" aria-label="Victory race">
         {([['race', 'Race'], ['ledger', 'Score ledger'], ...(showDeals ? [['deals', 'Quick deals']] : [])] as [RaceTab, string][]).map(([id, label]) =>
           <button key={id} type="button" role="tab" aria-selected={current === id} className={current === id ? 'on' : undefined} data-testid={`race-tab-${id}`} data-advisor-target={id === 'deals' ? 'quick-deals' : undefined}
