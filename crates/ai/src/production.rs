@@ -4751,22 +4751,26 @@ impl Planner<'_> {
                             UnitKind::MechanisedInfantry => 700,
                             UnitKind::HunterKiller => 770,
                             UnitKind::EarlyTank
-                                if self.difficulty == legatum_core::AiDifficulty::Hard =>
+                                if self.difficulty == legatum_core::AiDifficulty::Hard
+                                    && self.decisions.armour_priority > 0 =>
                             {
                                 575
                             }
                             UnitKind::Tank
-                                if self.difficulty == legatum_core::AiDifficulty::Hard =>
+                                if self.difficulty == legatum_core::AiDifficulty::Hard
+                                    && self.decisions.armour_priority > 0 =>
                             {
                                 680
                             }
                             UnitKind::MainBattleTank
-                                if self.difficulty == legatum_core::AiDifficulty::Hard =>
+                                if self.difficulty == legatum_core::AiDifficulty::Hard
+                                    && self.decisions.armour_priority > 0 =>
                             {
                                 740
                             }
                             UnitKind::AutonomousArmour
-                                if self.difficulty == legatum_core::AiDifficulty::Hard =>
+                                if self.difficulty == legatum_core::AiDifficulty::Hard
+                                    && self.decisions.armour_priority > 0 =>
                             {
                                 810
                             }
@@ -5651,6 +5655,7 @@ impl Planner<'_> {
                 .ranged,
         );
         let post_triangle = self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.decisions.armour_priority > 0
             && legatum_core::data::unit_era_tier(unit)
                 >= legatum_core::combat::TRIANGLE_END_ERA_TIER;
         let counter = |s: &[i32; 3]| match class {
