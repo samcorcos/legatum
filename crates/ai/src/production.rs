@@ -1652,12 +1652,15 @@ impl Planner<'_> {
         let v = self.view();
         // The newest guard aircraft a city can start now (a Biplane before Air Power).
         // (item, Gold price, why it cannot be bought)
+        let biplanes = self.decisions.air_guard_biplanes != 0;
         let guard_option = |c: &CityView| {
             c.detail.as_ref().and_then(|d| {
                 d.options
                     .iter()
                     .filter(|o| {
-                        matches!(o.item, ProductionItem::Unit { unit } if data::is_fighter(unit))
+                        matches!(o.item, ProductionItem::Unit { unit }
+                            if data::is_fighter(unit)
+                                && (biplanes || crate::air::front::is_guard(unit)))
                     })
                     .max_by_key(|o| o.cost)
                     .map(|o| (o.item, o.buy_cost, o.buy_block.is_some()))
