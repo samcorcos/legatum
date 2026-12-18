@@ -69,6 +69,8 @@ export interface AdvisorContext {
   /** Visible events from the turn just resolved. */
   events?: Event[];
   turnLabel?: string;
+  /** The shell's Turn medallion shows a turn clock (a timed online game) instead of its "Turn" label. */
+  turnClock?: boolean;
   /** The city whose Buy a tile placement is open, if any: the advisor guides the last click there. */
   placingTile?: number | null;
   /** Active map placement for a world wonder, or on the phone shell a terrain improvement (`improvement`), if any. */
@@ -450,7 +452,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (v.turn === 1 && !welcomeSeen) return { id: 'welcome', title: 'Your advisor will guide you', why: `I'll suggest what to do each turn and show you where to ${ctx.touch ? 'tap' : 'click'}.`,
     detail: 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.', steps: [], current: 0, acknowledge: true };
   // It names the map's controls, so it waits while Research covers them; a phone's This Turn names the report's row.
-  if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.shell ? `Tap Turn ${v.turn}, then Last turn.` : ctx.phone ? "Tap This Turn, then Last turn's report." : ctx.touch ? 'Tap This Turn, then Turn report.' : 'Press L to open it.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
+  if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.shell ? `Tap ${ctx.turnClock ? 'the turn medallion' : `Turn ${v.turn}`}, then Last turn.` : ctx.phone ? "Tap This Turn, then Last turn's report." : ctx.touch ? 'Tap This Turn, then Turn report.' : 'Press L to open it.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
   // How to win, early: before the first score check, so a new player knows what VP are for.
   // It targets the Victory race on the map, so it waits while Research covers the screen.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen) return howToWin(v, !!ctx.shell);
@@ -507,7 +509,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       return null;
     }
     // A one-time faction act opens its dialog first, as the advisor's goal tip says ("Click Enact Scorched Earth, then confirm.").
-    const confirmAct = d.kind === 'goal' && (d.action === 'ScorchedEarth' || d.action === 'Swarm' || d.action === 'Broadcast');
+    // The shell's plate names its order on its one filled button, and the toast stays one line at 320 (#2131).
+    const confirmAct = !ctx.shell && d.kind === 'goal' && (d.action === 'ScorchedEarth' || d.action === 'Swarm' || d.action === 'Broadcast');
     const peace = d.kind === 'diplomacy' && v.diplomacy.proposals.some((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace');
     // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.
     return { id, title: peace ? 'Answer the peace talks' : 'Answer this first', why: d.label, current: 0,
@@ -534,7 +537,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   }
   // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
   if (welcomeSeen && !ctx.techOpen && !ctx.placingBuild) {
-    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, !!ctx.phone, ctx.shell ? { team: ctx.diplomacyTeam ?? null } : null, ctx.placePreview ?? null);
+    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, !!ctx.phone, ctx.shell ? { team: ctx.diplomacyTeam ?? null, clock: !!ctx.turnClock } : null, ctx.placePreview ?? null);
     // Clicks on a city the tip rings select its own units and aircraft first: keep the tip up until the city opens.
     // (With one of its units in hand, the step rings that unit card's Open city link instead of the tile.)
     const first = tip?.steps[0]?.target;

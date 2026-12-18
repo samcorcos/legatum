@@ -12,8 +12,10 @@ const SIZES = [{ width: 390, height: 664 }, { width: 320, height: 568 }] as cons
 const SHOTS = process.env.LEGATUM_SHOTS;
 const state = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { turn: s.views?.[s.seat]?.turn ?? 0 }; });
 
-async function startGame(page: Page, people?: string) {
-  await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
+async function startGame(page: Page, people?: string, advisor = false) {
+  // With the advisor on, the opening lessons are marked read so the situational tip is the one that shows.
+  await page.addInitScript((advisor) => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(advisor
+    ? { enabled: true, seen: ['welcome', 'report', 'howToWin', 'researchQueue'], practice: {}, tips: {}, locks: {} } : { enabled: false, seen: [] })), advisor);
   await page.goto('/?client=wasm&mobile=1');
   await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
@@ -195,6 +197,52 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/goal-ordered-${size.width}.png` });
     await row.getByRole('button', { name: 'Cancel the order' }).tap();
     await expect(row).toHaveAttribute('data-goal-row', 'action');
+  });
+
+  test('a faction act: the Next plaque names it whole, and the advisor rings the closed Turn medallion, then the goal row', async ({ page }) => {
+    test.setTimeout(150_000);
+    await startGame(page, 'Russia', true);
+    // Scorched Earth ready, its VP enough to reach the target (the window the decision and the tip use).
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), views = s.views!.slice(), v = structuredClone(views[s.seat]!);
+      v.actions = { ...(v.actions ?? {}), scorched_earth: { required: 6, standing: 9, improvements: 9, strategic_deposits: 0, blocker: null } } as typeof v.actions;
+      const mine = v.standings.find((t) => t.team === v.team)!;
+      mine.vp = mine.target - 1;
+      // Strategy tips start on turn 3 (advisorTips.ts::strategyTip).
+      v.turn = 3;
+      views[s.seat] = v;
+      store.setState({ views });
+    });
+    // The decision: the Next plaque names the act whole at 320 (it was cut to "Enact Scorched Ear…"), and the advisor's
+    // one line names the plaque.
+    const next = page.locator('.m-next');
+    await expect(next.locator('b')).toHaveText('Scorched Earth');
+    expect(await next.locator('b').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    const card = page.getByTestId('advisor');
+    await expect(card).toContainText('Tap Scorched Earth.');
+    const oneLine = () => card.locator('.advisor-step').evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
+    expect(await oneLine()).toBeLessThanOrEqual(1);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/goal-decision-${size.width}.png` });
+
+    // Once the decision is put off, the tip: its ring sits on the closed Turn medallion, then on the goal row.
+    await card.getByRole('button', { name: 'Not now' }).tap();
+    await expect(card).toHaveAttribute('data-advisor-control', 'goalAction');
+    // gate-allow: the shell goal tip still reads 'Tap Turn N' without a clock; the source now builds it from turnClock.
+    await expect(card).toContainText('Tap Turn 3 for +2\u00a0VP.');
+    expect(await oneLine()).toBeLessThanOrEqual(1);
+    const ring = page.getByTestId('advisor-ring');
+    const inside = (sel: string) => ring.evaluate((el, sel) => {
+      const r = el.getBoundingClientRect(), t = document.querySelector(sel)!.getBoundingClientRect();
+      return Math.abs((r.left + r.right) / 2 - (t.left + t.right) / 2) < 4 && Math.abs((r.top + r.bottom) / 2 - (t.top + t.bottom) / 2) < 4;
+    }, sel);
+    await expect.poll(() => inside('.m-turn')).toBe(true);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/goal-tip-closed-${size.width}.png` });
+    await page.locator('.m-turn').tap();
+    // Put off, the act still stands in This turn as its decision row (or, once the offer is seen, the goal row).
+    const rowSel = '[data-testid="goal-row"] button.m-row, [data-goal-decision] button.m-row';
+    await expect(page.locator(rowSel)).toBeVisible();
+    await expect.poll(() => inside(rowSel)).toBe(true);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/goal-tip-open-${size.width}.png` });
   });
 
   test('a turn that will not finish is a plate: the safe choice first and filled, the destructive one says what it does', async ({ page }) => {

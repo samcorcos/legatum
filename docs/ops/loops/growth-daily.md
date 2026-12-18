@@ -1,6 +1,6 @@
 # Growth daily loop
 
-Registry entry: [README.md](README.md#growth-daily). Runs in the separate Legatum Growth project (the game's marketing and business lead), not in the engineering project. Its scheduled task holds only the stub below, so it reads this file from `origin/master` on every run. Its state (scorecard, spend ledger, accounts list, outreach log, community rules) lives in the Growth project's private files, not in this repository. The spend cap and approval rules are in the Growth project's instructions.
+Runs in the separate Legatum Growth project (the game's marketing and business lead), not in the engineering project. Its scheduled task holds only the stub below, so it reads this file from `origin/master` on every run. Its state (scorecard, spend ledger, accounts list, outreach log, community rules) lives in the Growth project's private files, not in this repository. The spend cap and approval rules are in the Growth project's instructions. **Healthy:** the scorecard has yesterday's numbers. **Stop:** pause it in that project's Scheduled tasks, or write "paused" at the top of its scorecard.
 
 ## Stub (the whole scheduled prompt)
 

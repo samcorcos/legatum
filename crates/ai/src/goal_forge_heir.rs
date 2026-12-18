@@ -193,9 +193,9 @@ impl Planner<'_> {
         }
         let base = goals::spec(Faction::Byzantium).vp as i32 * WALLS_BUILD_VALUE_PER_VP;
         // Hard Byzantium: defer the 600-Production Walls of Constantinople until Constantinople
-        // can finish it in <= 24 turns (or turn >= 95) so a 40-turn build at T50-T90 does not
-        // freeze early expansion, Science, and Gold infrastructure; once ready or started, scale
-        // by build duration so short Farms/routine builds do not interrupt it.
+        // can finish it in <= 12 turns (or turn >= 150) so a 24-turn build at T95-T118 does not
+        // freeze midgame expansion, Science, Gold, and army infrastructure; once ready or started,
+        // scale by build duration so short Farms/routine builds do not interrupt it.
         if self.difficulty == AiDifficulty::Hard {
             let already_started = c.detail.as_ref().is_some_and(|d| {
                 d.producing
@@ -206,7 +206,7 @@ impl Planner<'_> {
             if already_started {
                 return base.max(450 * turns.clamp(1, 28));
             }
-            if turns > 24 && self.view().turn < 95 {
+            if turns > 12 && self.view().turn < 150 {
                 return 0;
             }
             return base.max(375 * turns.clamp(1, 24));

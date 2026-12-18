@@ -149,7 +149,7 @@ describe('city production warnings', () => {
     expect(productionStallText({ kind: 'Population', required: 2, available: 1 }, { kind: 'Unit', unit: 'Spearman' }, 'Russia')).toBe(
       'Build stalled: Spearman needs population 2 (1 after growth next turn). Its progress stays banked; grow the city or choose another build.');
     expect(productionStallText({ kind: 'SpawnBlocked' })).toBe(
-      'Build stalled: no room for the new unit in or next to the city. Move a unit out of the way.');
+      'Build stalled: no room for the new unit. Move a unit away from the city.');
     expect(productionStallText(null)).toBeNull();
   });
 
@@ -638,8 +638,8 @@ describe('occupation lock experiment', () => {
     const held = { ...mover, pos: city.pos, occupation_lock: rival.id };
     const heldName = itemName({ kind: 'Unit', unit: held.kind }, view.players.find((p) => p.id === held.owner)?.faction);
     expect(occupationRefusal(view, held)).toBe(`${heldName} is holding ${city.name} down and cannot leave until Peace with ${ownerName(view, rival.id)}`);
-    expect(occupationRangedRefusal(view, held)).toBe(`${heldName} is holding ${city.name} down and cannot shoot until Peace with ${ownerName(view, rival.id)} or their elimination`);
-    expect(occupationSelectionNotice(view, held)).toBe(`${heldName} is occupying ${city.name} while you are at War with ${ownerName(view, rival.id)} and cannot be given orders until Peace or their elimination.`);
+    expect(occupationRangedRefusal(view, held)).toBe(`${heldName} is holding ${city.name} down: no shooting until Peace with ${ownerName(view, rival.id)}`);
+    expect(occupationSelectionNotice(view, held)).toBe(`${heldName} is holding ${city.name} down: no orders until Peace with ${ownerName(view, rival.id)}.`);
     expect(occupationLead(view, held)).toBe(`Garrisoning ${city.name}: holding the city down until Peace with ${ownerName(view, rival.id)}.`);
     expect(occupationNote(view, held)).toContain(`${city.name}'s people will not accept your rule while ${ownerName(view, rival.id)} still fights. This unit cannot leave, shoot, or disband.`);
     expect(occupationTileLine(view, held)).toBe(`Garrison of ${city.name} · held here until Peace with ${ownerName(view, rival.id)}`);

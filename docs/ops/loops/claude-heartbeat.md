@@ -1,6 +1,6 @@
 # Claude heartbeat
 
-Registry entry: [README.md](README.md#claude-heartbeat). The scheduled task holds only the stub below, so it reads this file from `origin/master` on every run: a merged change here is live from the next run. The budget watchdog recreates the heartbeat from the stub if it disappears.
+The scheduled task holds only the stub below, so it reads this file from `origin/master` on every run: a merged change here is live from the next run. The budget watchdog recreates the heartbeat from the stub if it disappears. Fresh cloud session each hour at :05. **Healthy:** a run in the last two hours, and `last_full_run_at` in the budget gate's state no older than the mode allows. **Stop:** pause the heartbeat and the watchdog together, or the watchdog recreates it; if a live session is also running the heartbeat on its own timer, tell it to stop.
 
 ## Stub (the whole scheduled prompt)
 

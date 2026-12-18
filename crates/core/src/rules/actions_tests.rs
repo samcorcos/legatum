@@ -784,10 +784,39 @@ fn a_second_call_fills_only_cities_missing_a_camp() {
     }
     let errs = validate_orders(&tight, A, &[act(Action::CallTheWild)]);
     assert_eq!(errs.len(), 1);
-    assert!(
-        errs[0]
-            .message
-            .contains("No city needs a wild camp or has room")
+    assert_eq!(
+        errs[0].message,
+        "No city has a free tile for a new wild camp"
+    );
+    // Each case says its own reason (#2131): every city camped, or the uncamped ones have no room.
+    let mut full = s.clone();
+    full.turn += goals::WILD_COOLDOWN_TURNS;
+    let errs = validate_orders(&full, A, &[act(Action::CallTheWild)]);
+    assert_eq!(errs[0].message, "Every city already has a wild camp");
+    let camp_of_first = full
+        .barbarians
+        .as_ref()
+        .unwrap()
+        .camps
+        .iter()
+        .find(|c| full.map.get(c.pos).is_some_and(|t| t.city == Some(ids[0])))
+        .unwrap()
+        .pos;
+    full.barbarians
+        .as_mut()
+        .unwrap()
+        .camps
+        .retain(|c| c.pos != camp_of_first);
+    for t in &mut full.map.tiles {
+        if t.city == Some(ids[0]) {
+            t.owner = None;
+            t.city = None;
+        }
+    }
+    let errs = validate_orders(&full, A, &[act(Action::CallTheWild)]);
+    assert_eq!(
+        errs[0].message,
+        "Your cities without a wild camp have no free tile for one"
     );
     // Twice in one turn is flagged; another faction can't.
     let (fresh, _) = celts_game();

@@ -50,9 +50,9 @@ describe('diplomacy planning permissions', () => {
     v.diplomacy.relations[0].guarantee_until = 11;
     v.diplomacy.actions = [
       { order: { type: 'DeclareWar', against: 1, breach: false }, effective_turn: 3, cost: 0, blocked_reason: 'Leave the Alliance first' },
-      { order: { type: 'DeclareWar', against: 1, breach: true }, effective_turn: 3, cost: 0, blocked_reason: 'Peace with Athens is guaranteed through turn 10' },
+      { order: { type: 'DeclareWar', against: 1, breach: true }, effective_turn: 3, cost: 0, blocked_reason: 'Peace with Athens holds through turn 10; earliest War: turn 11' },
     ];
-    expect(warDeclaration(v, 1)).toEqual({ blocked: 'Peace with Athens is guaranteed through turn 10' });
+    expect(warDeclaration(v, 1)).toEqual({ blocked: 'Peace with Athens holds through turn 10; earliest War: turn 11' });
   });
   it('keeps a queued declaration from changing current-turn permissions', () => {
     const v = view();

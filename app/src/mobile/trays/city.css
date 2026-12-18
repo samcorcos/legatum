@@ -145,6 +145,6 @@
 /* A tap tip on the one line keeps the line at text height (no 44 px floor) and gets its 44 px hit area from ::after. */
 :root:root:root .m-look .m-line .tip-trigger { min-height: 0; }
 .m-look .m-look-why { position: relative; }
-.m-look .m-look-why::after { content: ''; position: absolute; inset: -14px -10px; }
+.m-look .m-look-why::after { content: ''; position: absolute; inset: -14px -10px -8px; }
 .m-look-bounty { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 3px; font: 600 13px var(--sans); color: var(--ink); }
 .m-city-page .m-city-compare { display: block; margin: -6px 0 0 auto; }

@@ -155,7 +155,8 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
       o.family = 'Pay'; o.price = { price: 'Veterans', units: 2, level: 2 }; o.text = 'Triumph: Retire 2 units with 2 promotions.'; o.name = 'Triumph';
       const mine = v.units.filter((u) => u.owner === v.me).slice(0, 3);
       // The save has fewer veterans of yours: copies of one stand in (their own ids), enough to choose two of three.
-      for (let i = 0; mine.length < 3; i++) { const c = { ...structuredClone(mine[0]), id: 90000 + i }; v.units.push(c); mine.push(c); }
+      // They are hurt differently, so their rows can be told apart (#2131).
+      for (let i = 0; mine.length < 3; i++) { const c = { ...structuredClone(mine[0]), id: 90000 + i, hp: 60 + i * 15 }; v.units.push(c); mine.push(c); }
       v.objective_progress = (v.objective_progress ?? []).filter((p) => !(p.era === era.era && p.slot === o.slot));
       v.objective_progress.push({ era: era.era, slot: o.slot, ready: true, current: 3, target: 2, veterans: mine.map((u) => u.id) });
       for (const p of v.players) if (p.id === v.me) { p.age_payment = null; p.levy = null; p.treatise = null; p.food_tribute = null; }
@@ -173,6 +174,9 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await expect(pick.locator('input')).toHaveCount(0);
     const rows = pick.getByRole('switch');
     await expect(rows).toHaveCount(3);
+    // Rows that share a name differ in their second line: where each stands and its health (#2131).
+    const subs = await rows.locator('small').allTextContents();
+    expect(new Set(subs).size, subs.join(' | ')).toBe(3);
     await expect(rows.nth(0)).toHaveAttribute('aria-checked', 'true');
     await expect(rows.nth(1)).toHaveAttribute('aria-checked', 'true');
     // Two chosen of two: the third waits until one is put back.

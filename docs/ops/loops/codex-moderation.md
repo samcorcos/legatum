@@ -1,6 +1,6 @@
 # Codex moderation (hourly, maintainer's Mac)
 
-Registry entry: [README.md](README.md#codex-moderation). Runs on the maintainer's Mac from `~/LegatumData/moderation/` (outside the repository), launched by the launchd job `com.legatum.moderation` at minute 27 of every hour. The policy itself is in the repository's Code of Conduct. This loop is the only moderation check (the instant `moderate.yml` Action was deleted on 2026-12-11).
+Runs on the maintainer's Mac from `~/LegatumData/moderation/` (outside the repository), launched by the launchd job `com.legatum.moderation` at minute 27 of every hour. The policy itself is in the repository's Code of Conduct. This loop is the only moderation check (the instant `moderate.yml` Action was deleted on 2026-12-11). **Healthy:** a log line in `~/LegatumData/moderation/log.md` in the last two hours while the Mac is awake. **Stop:** `launchctl unload ~/Library/LaunchAgents/com.legatum.moderation.plist`.
 
 ## Pipeline
 

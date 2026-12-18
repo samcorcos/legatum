@@ -150,7 +150,7 @@ export function productionStallText(
       return `Build stalled: ${subject} needs population ${stall.required} (${stall.available} after growth next turn). Its progress stays banked; grow the city or choose another build.`;
     }
     case 'SpawnBlocked':
-      return 'Build stalled: no room for the new unit in or next to the city. Move a unit out of the way.';
+      return 'Build stalled: no room for the new unit. Move a unit away from the city.';
   }
 }
 

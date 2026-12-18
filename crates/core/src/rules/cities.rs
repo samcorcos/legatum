@@ -3070,14 +3070,12 @@ pub fn buy_tile_check_among<R: crate::economy::Reason>(
         }));
     }
     if state.map.get(tile).is_some_and(|t| t.owner.is_some()) {
-        return Some(R::word(|| {
-            "That tile is already owned: a tile can be bought only once, by one city".into()
-        }));
+        return Some(R::word(|| "That tile already belongs to a city".into()));
     }
     if !candidates().contains(&tile) {
         return Some(R::word(|| {
             format!(
-                "{} can only buy an unowned tile next to its borders, within {CITY_WORK_RADIUS} tiles; farther tiles come only from growth",
+                "{} can buy only unowned tiles next to its borders, within {CITY_WORK_RADIUS} tiles",
                 city.name
             )
         }));

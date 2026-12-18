@@ -281,7 +281,7 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     for (const client of [p.fixtureClient, p.core]) {
       const v = client.view(0);
       expect(v.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && !a.order.breach && a.order.against === 1)?.blocked_reason)
-        .toBe('You are allied with India: leave the Alliance first, or declare war on your ally as a betrayal');
+        .toBe('You are allied with India: leave the Alliance first, or betray it');
       expect(v.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.breach && a.order.against === 1)).toMatchObject({ cost: 0, betrayal: true, effective_turn: v.turn + 1 });
     }
     step(p, { 0: [war(1, true)] });
@@ -456,7 +456,7 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     step(p, { 1: [offer(2)] });
     step(p, { 2: [accept(2)] });
     for (const client of [p.fixtureClient, p.core]) {
-      expect(client.validate(0, [war(2)])).toEqual([{ index: 0, message: expect.stringMatching(/same Alliance/) }]);
+      expect(client.validate(0, [war(2)])).toEqual([{ index: 0, message: expect.stringMatching(/inside your Alliance/) }]);
     }
   });
 

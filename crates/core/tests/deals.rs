@@ -559,7 +559,7 @@ fn gpt_solvency_cap_blocks_excess_offers_and_cumulative_overcommit() {
         ],
     );
     assert_eq!(errs.len(), 1, "{errs:?}");
-    assert!(errs[0].contains("more than your income"), "{errs:?}");
+    assert!(errs[0].contains("your income is"), "{errs:?}");
 
     // Accepting an incoming demand exceeding net GPT is also rejected.
     let (s, _) = step(

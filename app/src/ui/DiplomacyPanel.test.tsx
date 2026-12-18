@@ -200,7 +200,7 @@ it('an active Alliance shows its protected window; leaving early and war on the 
   const view = allied(12, [
     { order: { type: 'BreakTreaty', with: 1, agreement: 'Security' }, cost: 60, betrayal: true },
     { order: { type: 'DeclareWar', against: 1, breach: true }, cost: 60, betrayal: true },
-    { order: { type: 'DeclareWar', against: 1, breach: false }, cost: 0, blocked_reason: 'You are allied with Bo: leave the Alliance first, or declare war on your ally as a betrayal' },
+    { order: { type: 'DeclareWar', against: 1, breach: false }, cost: 0, blocked_reason: 'You are allied with Bo: leave the Alliance first, or betray it' },
   ]);
   useGame.setState({ views: [view], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
@@ -360,7 +360,7 @@ it('opens the War plate for a protected Peace and shows the refusal there', () =
   view.diplomacy.actions = [
     ...view.diplomacy.actions.filter((a) => !(a.order.type === 'DeclareWar' && a.order.against === 1)),
     { order: { type: 'DeclareWar', against: 1, breach: false }, cost: 0,
-      effective_turn: through + 1, blocked_reason: `Peace with ${empireTitle(view, 1)} is guaranteed through turn ${through}` },
+      effective_turn: through + 1, blocked_reason: `Peace with ${empireTitle(view, 1)} holds through turn ${through}; earliest War: turn ${through + 1}` },
   ];
   useGame.setState({ views: [view], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
@@ -378,13 +378,13 @@ it('shows the truce refusal with no Declare War button in the attack takeover', 
   const through = view.turn + 9;
   view.diplomacy.actions = view.diplomacy.actions.filter((a) => !(a.order.type === 'DeclareWar' && a.order.against === 1));
   view.diplomacy.actions.push({ order: { type: 'DeclareWar', against: 1, breach: false }, cost: 0,
-    effective_turn: through + 1, blocked_reason: `Peace with ${empireTitle(view, 1)} is guaranteed through turn ${through}` });
+    effective_turn: through + 1, blocked_reason: `Peace with ${empireTitle(view, 1)} holds through turn ${through}; earliest War: turn ${through + 1}` });
   useGame.setState({ views: [view], warPrompt: { seat: 0, view, unit: null, target: null, team: 1 } });
   act(() => root.render(<DeclareWarPrompt />));
   const dialog = container.querySelector('[data-testid="war-takeover"]')!;
   const war = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Declare War');
   expect(war).toBeUndefined();
-  expect(dialog.textContent).toContain(`guaranteed through turn ${through}`);
+  expect(dialog.textContent).toContain(`holds through turn ${through}`);
 });
 
 it('shows an empire on the map from its known location', () => {

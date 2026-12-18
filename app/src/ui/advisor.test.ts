@@ -46,6 +46,7 @@ describe('welcome', () => {
     expect(advisorSuggestion({ ...ctx(), phone: true }, [], [])).toMatchObject({ id: 'report' });
     // The phone shell's turn medallion reads "Turn N": the lesson names what is on it.
     expect(advisorSuggestion({ ...ctx(), phone: true, shell: true }, [], [])?.steps[0]?.instruction).toBe("Tap Turn 2, then Last turn.");
+    expect(advisorSuggestion({ ...ctx(), phone: true, shell: true, turnClock: true }, [], [])?.steps[0]?.instruction).toBe('Tap the turn medallion, then Last turn.');
   });
 });
 
@@ -437,6 +438,9 @@ describe('one decision at a time', () => {
     mine.vp = mine.target - 2;
     const s = advisorSuggestion({ ...ctx(), turnLabel: 'Enact Scorched Earth' }, ['welcome', 'report'], []);
     expect(s).toMatchObject({ id: 'answer:goal:', steps: [{ instruction: 'Click Enact Scorched Earth, then confirm.', target: { kind: 'control', name: 'turn' } }] });
+    // The shell's Next plaque names the act short, and its plate names the order: one line at 320 (#2131).
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, shell: true, turnLabel: 'Scorched Earth' }, ['welcome', 'report'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Scorched Earth.', target: { kind: 'control', name: 'turn' } });
   });
 
   it('guides to Next: Treasury before selection, hides the navigation prompt once the target opens, and restores it after cancellation', async () => {

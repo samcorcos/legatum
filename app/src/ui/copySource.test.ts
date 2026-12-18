@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { expect, it } from 'vitest';
-import { BANNED, EXCEPTIONS } from '../test/copyRules';
+import { BANNED, EXCEPTIONS, LONG_CORE_STRINGS, MAX_REFUSAL_WORDS } from '../test/copyRules';
 
 const APP_SRC = join(__dirname, '..');
 const CORE_SRC = join(__dirname, '../../../crates/core/src');
@@ -58,5 +58,25 @@ it('no app source string uses banned mechanics-speak', () => {
 it('no core string that reaches the player uses banned mechanics-speak', () => {
   const core = files(CORE_SRC, /\.rs$/, /tests?\.rs$|^tests\/$/);
   const found = hits(core, true);
+  expect(found, found.join('\n')).toEqual([]);
+});
+
+/** Words a player reads in a core string: a `{}` placeholder is one word (a name, a number). */
+const words = (literal: string) => literal.replace(/\{[^}]*\}/g, 'X').split(/\s+/).filter(Boolean).length;
+
+it('no core refusal runs past about 12 words', () => {
+  const core = files(CORE_SRC, /\.rs$/, /tests?\.rs$|^tests\/$/);
+  const found: string[] = [];
+  for (const path of core) {
+    const lines = code(readFileSync(path, 'utf8')).split('\n');
+    lines.forEach((source, i) => {
+      // A refusal is a literal returned as an error or a blocker: `Err(…)`, `Some(…)`, `.into()`, `format!(…)`.
+      if (!/(Some\(|Err\(|return|\.into\(\)|blocker|reason|format!)/.test(lines.slice(Math.max(0, i - 3), i + 1).join(' '))) return;
+      for (const m of source.matchAll(/"((?:[^"\\]|\\.)*)"/g)) {
+        if (words(m[1]) <= MAX_REFUSAL_WORDS || LONG_CORE_STRINGS.some((e) => m[1].includes(e.text))) continue;
+        found.push(`${relative(join(APP_SRC, '../..'), path)}:${i + 1} | ${words(m[1])} words | ${m[1].slice(0, 140)}`);
+      }
+    });
+  }
   expect(found, found.join('\n')).toEqual([]);
 });

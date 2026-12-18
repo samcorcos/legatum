@@ -30,6 +30,7 @@ import { RaidFilm, raidFilmWanted } from './RaidFilm';
 import { settleResearch } from './researchSettled';
 import { LossesCard } from './LossesCard';
 import { FightStrip, useStoryWaits } from './FightStrip';
+import { laneDrop } from './laneDrop';
 import { effectiveResearchQueue } from '../orders';
 import './celebrate.css';
 
@@ -238,11 +239,22 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
   useLayoutEffect(() => {
     const el = lane.current, game = el?.closest<HTMLElement>('.game');
     if (!el || !game) return;
-    const measure = () => game.style.setProperty('--moment-lane-height', `${el.offsetHeight}px`);
+    // A wide leader ribbon (8 empires at 1000 px) reaches over the lane: the card then sits under it (#2167).
+    const ribbon = game.querySelector<HTMLElement>('.leader-ribbon');
+    let drop = 0;
+    const measure = () => {
+      const plain = el.querySelector<HTMLElement>(':scope > .moment-card:not(.unlock)');
+      // Layout boxes, not the card's own rectangle: that one moves while the card's entrance plays.
+      const at = el.getBoundingClientRect(), left = at.left + (plain?.offsetLeft ?? 0);
+      drop = plain && ribbon ? laneDrop({ left, right: left + plain.offsetWidth, top: at.top, bottom: at.bottom }, ribbon.getBoundingClientRect(), drop) : 0;
+      game.style.setProperty('--moment-lane-drop', `${drop}px`);
+      game.style.setProperty('--moment-lane-height', `${el.offsetHeight + drop}px`);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
-    return () => { observer.disconnect(); game.style.removeProperty('--moment-lane-height'); };
+    if (ribbon) observer.observe(ribbon);
+    return () => { observer.disconnect(); game.style.removeProperty('--moment-lane-height'); game.style.removeProperty('--moment-lane-drop'); };
   }, [card, collapsed]);
   return <>
     <div ref={lane} className={`moment-lane ${reduced ? 'reduced' : ''} ${card?.tier === 'legendary' ? 'legendary-lane' : ''}`} data-overlay-slot="story" data-testid="moment-lane">

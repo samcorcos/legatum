@@ -1,6 +1,6 @@
 # Performance supervisor (nightly lean check, weekly lean improvement)
 
-Registry entries: [README.md](README.md#nightly-lean-check) and [README.md](README.md#weekly-lean-improvement). Both scheduled tasks wake the same long-lived session and run on Fable. The method lives in [`.claude/agents/legatum-perf-supervisor.md`](../../../.claude/agents/legatum-perf-supervisor.md); the prompts below only pick the steps and the budget gate. Each task holds only its stub, so it reads this file from `origin/master` on every run: a merged change here is live from the next run.
+Both scheduled tasks wake the same long-lived session and run on Fable. The method lives in [`.claude/agents/legatum-perf-supervisor.md`](../../../.claude/agents/legatum-perf-supervisor.md); the prompts below only pick the steps and the budget gate. Each task holds only its stub, so it reads this file from `origin/master` on every run: a merged change here is live from the next run. **Healthy:** the perf ledger's last row is from the last 26 hours, and most weeks a small PR. **Stop:** pause both tasks in Scheduled.
 
 ## Stubs (the whole scheduled prompts)
 

@@ -117,6 +117,6 @@ it('renders a blocked spawn with an action to clear it', async () => {
   c.prod = 1_000;
   for (const pos of [c.pos, ...neighbors(c.pos)]) spawnUnit(s, 0, 'Spearman', pos, false);
   await renderForecasts();
-  expect(container.querySelector('.city-panel .production-warning')?.textContent).toContain('Move a unit out of the way');
+  expect(container.querySelector('.city-panel .production-warning')?.textContent).toContain('Move a unit away from the city');
   expect(container.querySelector('.tilecard .production-warning')?.textContent).toContain('no room for the new unit');
 });

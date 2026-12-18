@@ -36,7 +36,7 @@ export const BANNED: CopyRule[] = [
   { pattern: /\bcivic buildings?\b/i, reason: 'the sheets and Guide say non-military buildings; one thing, one name (plain-language review, 2026-12-08)', instead: '"non-military buildings"', source: true },
   { pattern: /\bXP\b/, reason: 'gamer abbreviation; the game says experience (2026-12-04)', instead: '"experience" ("12/30 Experience" in a stat)', source: true },
   { pattern: /\bmovement points?\b|\bmove cost\b/i, reason: 'the game counts moves (2026-12-04)', instead: '"moves", "costs 2 moves"', source: true },
-  { pattern: /\bspawn tiles?\b/i, reason: 'engine word: players never see units "spawn" (plain-language review, 2026-12-04)', instead: '"No room for the new unit in or next to the city"', source: true },
+  { pattern: /\bspawn tiles?\b/i, reason: 'engine word: players never see units "spawn" (plain-language review, 2026-12-04)', instead: '"No room for the new unit"', source: true },
   { pattern: /\b(?:no|without|takes? no) retaliation\b/i, reason: 'gamer jargon a new player does not know (plain-language review, 2026-12-04)', instead: '"the target can\'t hit back"', source: true },
   { pattern: /\bcan't hit back and do\b/i, reason: 'wrong subject: the targets do not deal the damage (UI review, 2026-12-04)', instead: 'two sentences, the attacker as subject', source: true },
   { pattern: /\bresolve turn\b|\bresolves after\b/i, reason: 'engine-speak (plain-language review, 2026-12-04)', instead: '"end the turn" / "happens after"', source: true },
@@ -199,6 +199,21 @@ export const GLOSSARY: { canonical: string; meaning: string; synonyms: RegExp[] 
 
 /** A sentence longer than this many words is two sentences. */
 export const MAX_SENTENCE_WORDS = 30;
+
+/**
+ * A refusal says what failed, then what to do, in about 12 words (#2131: a 24-word wild camp refusal ran five lines
+ * on a 320 px phone). The source check counts a `{}` placeholder as one word, so a long empire name still fits.
+ */
+export const MAX_REFUSAL_WORDS = 16;
+
+/** Core strings over `MAX_REFUSAL_WORDS` that are not refusals a player reads in a notice, with the reason. */
+export const LONG_CORE_STRINGS: { text: string; why: string }[] = [
+  { text: 'coalition pressure', why: 'a breakdown line under the race, not a refusal' },
+  { text: 'at least 80% of victory and', why: 'a breakdown line under the race, not a refusal' },
+  { text: 'unknown or out-of-range experiment', why: 'a developer flag error, never shown in a game' },
+  { text: 'mapgen: no valid', why: 'a map generator failure for developers' },
+  { text: 'outer ring at half', why: 'the Settle lens breakdown, not a refusal' },
+];
 
 /** A sentence with this many semicolons stacks too many ideas. */
 export const MAX_SEMICOLONS = 2;

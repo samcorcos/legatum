@@ -24,7 +24,7 @@ import { freeGold } from '../deals';
 import { coalitionLine, coalitionTarget, joinButtonLabel } from '../rivalWin';
 import { ERA_COUNT, RULES, eraName } from '../data';
 import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCardState } from '../celebrate/ageCardText';
-import { availableWords, pointsAvailable, recommendedCard, turnsToScore } from '../pointsAvailable';
+import { availableWords, pointsAvailable, recommendedCard, turnsToScore, vpWords } from '../pointsAvailable';
 import { ageCards as playCards } from '../ageCards';
 import { payDanger, strongerRivalClose, teamArmy } from '../payDanger';
 
@@ -640,14 +640,16 @@ function actCost(v: PlayerView, action: 'Swarm' | 'Broadcast' | 'ScorchedEarth')
  * with its cost, so the points are never missed (issue 2107). It stays available, so the tip does not press for now.
  * Share the Learning waits for the turn its VP would win (`pointsAvailable`), the window the Hard plan uses.
  */
-function goalTip(v: PlayerView, touch: boolean, orders: readonly Order[], shell = false): Tip | null {
+function goalTip(v: PlayerView, touch: boolean, orders: readonly Order[], shell: ShellPage = null): Tip | null {
   const act = pointsAvailable(v, orders).sources.find((s) => s.kind === 'goal');
   if (act?.kind !== 'goal') return null;
   return { key: `goal:${act.action}`, kind: 'goal', title: availableWords(act.vp),
     why: `You can ${act.title.charAt(0).toLowerCase()}${act.title.slice(1)} for ${points(act.vp)}, kept for good. ${actCost(v, act.action)}`,
     detail: 'You can wait: it stays ready.',
-    // The phone shell has no goal button: the act is a row in This turn (mobile/sheets/TurnExtras.tsx::GoalTurnRow).
-    steps: [{ instruction: shell ? `Tap This turn, then tap ${act.title}.` : `${click(touch)} ${act.title}, then confirm.`, target: { kind: 'control', name: 'goalAction' } }] };
+    // The phone shell has no goal button: the act is a row in This turn (mobile/sheets/TurnExtras.tsx::GoalTurnRow), ringed
+    // once the sheet is open. The toast names the points, so it stays one line at 320 with any act and turn (#2131).
+    // A timed game's medallion shows its clock, not "Turn": then it is named by what it is.
+    steps: [{ instruction: shell ? `Tap ${shell.clock ? 'the turn medallion' : `Turn ${v.turn}`} for ${vpWords(act.vp)}.` : `${click(touch)} ${act.title}, then confirm.`, target: { kind: 'control', name: 'goalAction' } }] };
 }
 
 /**
@@ -705,7 +707,9 @@ function raceLeader(v: PlayerView): TeamStanding | null {
 // "Race leader: Mongols" reads right for singular and plural empire names alike.
 const leads = (v: PlayerView, s: TeamStanding) => `Race leader: ${empireTitle(v, s.team)}, ${s.vp} of ${s.target} VP.`;
 /** The phone shell's empire page that is open (`{ team }`, null when none), or null off the shell. */
-type ShellPage = { team: TeamId | null } | null;
+/** The phone shell's page state the tips word their steps by: the open empire, and whether the Turn medallion shows a
+ *  turn clock (a timed online game) in place of its "Turn" label. */
+type ShellPage = { team: TeamId | null; clock?: boolean } | null;
 
 // Off the phone shell, one step, as the deals lesson: the card hides while Diplomacy is open, so a second step there
 // would never show. Layout (`phone`) chooses the route (Victory race vs desktop rivals list); `touch` only the verb.
@@ -837,7 +841,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, events, plan);
-  const tips = [cardTip(view, touch, orders, plan), goalTip(view, touch, orders, !!shell), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile, preview), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, phone, orders, plan, shell), allyTip(view, touch, phone, orders, plan, shell), aidTip(view, touch, phone, orders, plan, shell), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
+  const tips = [cardTip(view, touch, orders, plan), goalTip(view, touch, orders, shell), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile, preview), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, phone, orders, plan, shell), allyTip(view, touch, phone, orders, plan, shell), aidTip(view, touch, phone, orders, plan, shell), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = early ?? tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
   return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true, ...(tip.keepClear ? { keepClear: tip.keepClear } : {}) };
