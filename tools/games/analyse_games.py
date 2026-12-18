@@ -18,6 +18,7 @@ Usage: analyse_games.py poll [--home DIR] [--force] [--only KEY] [--no-review] [
        analyse_games.py phone-funnel --start-date YYYY-MM-DD  (one UTC day, aggregate uploaded-game counts only)
        analyse_games.py workload SAVE_OR_RECORD [SAVE_OR_RECORD ...]  (local files only)
        analyse_games.py perf-report [--hours N] [--limit N] [--json] [--by-build]  (load/turn/frame p50/p90 by kind of device)
+       analyse_games.py meta-report [--hours N] [--limit N] [--min-turns N] [--json] [RECORD ...]  (unit-class and first-tech counts)
        analyse_games.py facts RECORD.json[.gz] [--events events.jsonl] [--narrative n.md]  (facts.md to stdout)
 """
 from __future__ import annotations
@@ -717,6 +718,403 @@ def perf_report(args) -> int:
     return 0
 
 
+# Fixed allowlists for `meta-report`: only our own enum constants and bounded whole numbers survive.
+# Civilian kinds (Scout, Settler, HeirToTheThrone) are omitted from military class counts.
+META_DIFFICULTIES = ("Easy", "Normal", "Hard")
+META_CLASSES = ("Melee", "Ranged", "Mounted", "Air")
+META_SEAT_ROLES = ("human_win", "human_loss", "ai")
+META_MIN_FLAG_GAMES = 15
+META_CLASS_FLAG_PCT = 60
+META_TECH_FLAG_PCT = 80
+META_UNIT_CLASS: dict[str, str] = {
+    **{u: "Melee" for u in (
+        "Spearman", "Phalangite", "Pikeman", "Musketman", "Rifleman",
+        "TrenchInfantry", "Infantry", "MechanisedInfantry", "HunterKiller",
+    )},
+    **{u: "Ranged" for u in (
+        "Archer", "CompositeArcher", "Crossbowman", "Arquebusier", "FieldCannon",
+        "Howitzer", "Artillery", "RocketArtillery", "CombatDrone",
+    )},
+    **{u: "Mounted" for u in (
+        "Horseman", "Cataphract", "Knight", "Cuirassier", "Cavalry",
+        "EarlyTank", "Tank", "MainBattleTank", "AutonomousArmour",
+    )},
+    **{u: "Air" for u in (
+        "Biplane", "Fighter", "Bomber", "JetFighter", "JetBomber",
+        "StealthFighter", "StealthBomber",
+    )},
+}
+META_UNITS = tuple(META_UNIT_CLASS)
+META_AIR_UNITS = ("Biplane", "Fighter", "Bomber", "JetFighter", "JetBomber", "StealthFighter", "StealthBomber")
+META_TECH_ERA: dict[str, int] = {
+    **{t: 0 for t in ("Irrigation", "BronzeWorking", "Masonry", "Sailing", "Currency", "Writing")},
+    **{t: 1 for t in ("Mathematics", "Engineering", "IronWorking", "Horsemanship", "CodeOfLaws", "Philosophy")},
+    **{t: 2 for t in ("Feudalism", "Machinery", "Guilds", "Chivalry", "Education", "CropRotation")},
+    **{t: 3 for t in ("Gunpowder", "Metallurgy", "MilitaryEngineering", "Banking", "PrintingPress")},
+    **{t: 4 for t in ("Rifling", "MilitaryScience", "Cannonry", "Industrialization", "SteamPower", "Railways")},
+    **{t: 5 for t in ("ReplaceableParts", "Combustion", "Steel", "AssemblyLine", "Flight", "Electricity")},
+    **{t: 6 for t in ("MassMobilisation", "Rocketry", "ArmouredWarfare", "AirPower", "Electronics")},
+    **{t: 7 for t in ("MechanisedWarfare", "CompositeArmour", "GuidedMissiles", "JetEngines", "GreenRevolution")},
+    **{t: 8 for t in ("AutonomousSystems", "Robotics", "FusionPower", "StealthTechnology", "RecursiveAi")},
+}
+META_TECHS = tuple(META_TECH_ERA)
+META_SPECIAL_UNIT: dict[str, str] = {
+    "Athens": "CompositeArcher", "Aztecs": "Spearman", "Byzantium": "Pikeman", "Celts": "Phalangite",
+    "Egypt": "Archer", "Germany": "Tank", "Inca": "Archer", "India": "Knight",
+    "Mongols": "Cataphract", "Rome": "Phalangite", "Russia": "Cavalry", "Sparta": "Spearman",
+    "Switzerland": "Pikeman",
+}
+META_FACTIONS = tuple(META_SPECIAL_UNIT)
+
+
+def _unit_from_item(item) -> str | None:
+    if isinstance(item, dict) and item.get("kind") == "Unit":
+        return pick(item.get("unit"), META_UNITS)
+    return None
+
+
+def meta_numbers(record, min_turns: int = 10) -> dict:
+    """Checked military unit-order and first-tech-per-era counts for one finished human game tape.
+
+    Reads submitted orders directly from `record["tape"]` (no engine replay); skips `training` mode,
+    unfinished games (`winner` missing), games with no human seats, and human turns played by `stand_ins`.
+    Every returned key and label is one of our own constants (or a regex-checked engine commit prefix).
+    """
+    if not isinstance(record, dict):
+        return {}
+    meta = record.get("metadata")
+    tape = record.get("tape")
+    if not isinstance(meta, dict) or not isinstance(tape, dict):
+        return {}
+    if meta.get("mode") == "training":
+        return {}
+    turns_count = whole(meta.get("turn_count"), 10_000)
+    if turns_count is None or turns_count < min_turns:
+        return {}
+    raw_seats = meta.get("seats")
+    if not isinstance(raw_seats, list) or not raw_seats:
+        return {}
+    seats: dict[int, dict] = {}
+    ai_diffs: list[str] = []
+    has_human = False
+    for s in raw_seats:
+        if not isinstance(s, dict):
+            continue
+        pid = whole(s.get("player"), 64)
+        team = whole(s.get("team"), 64)
+        human = s.get("human")
+        if pid is None or team is None or type(human) is not bool:
+            continue
+        diff = pick(s.get("difficulty"), META_DIFFICULTIES)
+        faction = pick(s.get("faction"), META_FACTIONS)
+        seats[pid] = {"human": human, "team": team, "diff": diff, "faction": faction}
+        if human:
+            has_human = True
+        elif diff:
+            ai_diffs.append(diff)
+    if not has_human:
+        return {}
+    winner = whole(meta.get("winner"), 64)
+    if winner is None or winner not in seats:
+        return {}
+    winning_team = seats[winner]["team"]
+    difficulty = max(ai_diffs, key=META_DIFFICULTIES.index) if ai_diffs else "unknown"
+    engine_raw = meta.get("engine_commit")
+    build = engine_raw[:10] if isinstance(engine_raw, str) and ENGINE_RE.match(engine_raw) else "unknown"
+
+    stand_ins: set[tuple[int, int]] = set()
+    for entry in record.get("stand_ins") or ():
+        if not isinstance(entry, dict):
+            continue
+        t_num = whole(entry.get("turn"), 10_000)
+        if t_num is None or not isinstance(entry.get("seats"), list):
+            continue
+        for sid in entry["seats"]:
+            p = whole(sid, 64)
+            if p is not None:
+                stand_ins.add((t_num, p))
+
+    seat_role: dict[int, str] = {}
+    for pid, s in seats.items():
+        if s["human"]:
+            seat_role[pid] = "human_win" if s["team"] == winning_team else "human_loss"
+        else:
+            seat_role[pid] = "ai"
+
+    def empty_bucket() -> dict:
+        return {
+            "seats": 0,
+            "classes": {c: 0 for c in META_CLASSES},
+            "unique_units": 0,
+            "units": {},
+            "first_tech": {},  # str(era) -> {tech: count}
+        }
+
+    roles = {r: empty_bucket() for r in META_SEAT_ROLES}
+    for r in seat_role.values():
+        roles[r]["seats"] += 1
+
+    seen_era_tech: dict[tuple[int, int], str] = {}
+    raw_turns = tape.get("turns")
+    if isinstance(raw_turns, list):
+        ordered_turns = [
+            (whole(t.get("turn"), 10_000), t.get("orders"))
+            for t in raw_turns if isinstance(t, dict)
+        ]
+        ordered_turns = [(t, o) for t, o in ordered_turns if t is not None and isinstance(o, dict)]
+        ordered_turns.sort(key=lambda pair: pair[0])
+        for t_num, orders_map in ordered_turns:
+            for pid_str, order_list in orders_map.items():
+                if not isinstance(pid_str, str) or not pid_str.isdigit() or not isinstance(order_list, list):
+                    continue
+                pid = int(pid_str)
+                if pid not in seats:
+                    continue
+                if seats[pid]["human"] and (t_num, pid) in stand_ins:
+                    continue
+                role = roles[seat_role[pid]]
+                special = META_SPECIAL_UNIT.get(seats[pid]["faction"]) if seats[pid]["faction"] else None
+                # Keep the final production pick per city within a single turn so in-turn clicks don't inflate counts.
+                city_prod: dict[int, str] = {}
+                for order in order_list:
+                    if not isinstance(order, dict):
+                        continue
+                    otype = order.get("type")
+                    if otype == "BuyItem":
+                        unit = _unit_from_item(order.get("item"))
+                        if unit:
+                            role["classes"][META_UNIT_CLASS[unit]] += 1
+                            role["units"][unit] = role["units"].get(unit, 0) + 1
+                            if unit == special:
+                                role["unique_units"] += 1
+                    elif otype == "UpgradeAircraft":
+                        to_raw = order.get("to")
+                        unit = pick(to_raw, META_AIR_UNITS) if to_raw is not None else "Fighter"
+                        if unit:
+                            role["classes"]["Air"] += 1
+                            role["units"][unit] = role["units"].get(unit, 0) + 1
+                    elif otype == "SetProduction":
+                        cid = whole(order.get("city"), 10_000)
+                        if cid is not None:
+                            unit = _unit_from_item(order.get("item"))
+                            if unit:
+                                city_prod[cid] = unit
+                            else:
+                                city_prod.pop(cid, None)
+                    elif otype == "SetProductionQueue":
+                        cid = whole(order.get("city"), 10_000)
+                        q = order.get("queue")
+                        if cid is not None and isinstance(q, list):
+                            unit = _unit_from_item(q[0]) if q else None
+                            if unit:
+                                city_prod[cid] = unit
+                            else:
+                                city_prod.pop(cid, None)
+                    elif otype in ("SetResearch", "SetResearchQueue"):
+                        tech_raw = order.get("tech") if otype == "SetResearch" else (
+                            order["techs"][0] if isinstance(order.get("techs"), list) and order["techs"] else None
+                        )
+                        tech = pick(tech_raw, META_TECHS)
+                        if tech is not None:
+                            era = META_TECH_ERA[tech]
+                            if (pid, era) not in seen_era_tech:
+                                seen_era_tech[(pid, era)] = tech
+                                era_key = str(era)
+                                role["first_tech"].setdefault(era_key, {})
+                                role["first_tech"][era_key][tech] = role["first_tech"][era_key].get(tech, 0) + 1
+                for unit in city_prod.values():
+                    role["classes"][META_UNIT_CLASS[unit]] += 1
+                    role["units"][unit] = role["units"].get(unit, 0) + 1
+                    if unit == special:
+                        role["unique_units"] += 1
+
+    return {"difficulty": difficulty, "build": build, "turns": turns_count, "roles": roles}
+
+
+def summarise_meta(rows: list[dict]) -> dict:
+    """Aggregate checked meta rows split by (difficulty, build)."""
+    groups: dict[str, dict] = {}
+    for row in rows:
+        if not row or "roles" not in row:
+            continue
+        key = f"{row['difficulty']} @ {row['build']}"
+        g = groups.get(key)
+        if g is None:
+            g = {
+                "difficulty": row["difficulty"],
+                "build": row["build"],
+                "games": 0,
+                "roles": {
+                    r: {"seats": 0, "classes": {c: 0 for c in META_CLASSES}, "unique_units": 0, "units": {}, "first_tech": {}}
+                    for r in META_SEAT_ROLES
+                },
+            }
+            groups[key] = g
+        g["games"] += 1
+        for r in META_SEAT_ROLES:
+            src = row["roles"][r]
+            dst = g["roles"][r]
+            dst["seats"] += src["seats"]
+            dst["unique_units"] += src["unique_units"]
+            for c in META_CLASSES:
+                dst["classes"][c] += src["classes"][c]
+            for u, cnt in src["units"].items():
+                dst["units"][u] = dst["units"].get(u, 0) + cnt
+            for era_key, techs in src["first_tech"].items():
+                dst_era = dst["first_tech"].setdefault(era_key, {})
+                for t, cnt in techs.items():
+                    dst_era[t] = dst_era.get(t, 0) + cnt
+    return dict(sorted(groups.items(), key=lambda kv: (-kv[1]["games"], kv[0])))
+
+
+def meta_markdown(summary: dict, source_label: str, scanned: int, counted: int) -> str:
+    """Format `summarise_meta` as Markdown. Every line states its sample size; under 15 games prints counts only."""
+    lines = [
+        f"Meta order counts ({source_label}): {scanned} scanned, {counted} finished human games counted "
+        "(submitted tape orders, not replayed kills/damage; stand-in turns excluded).",
+    ]
+    if not summary:
+        lines.append("\nNo matching finished human games.")
+        return "\n".join(lines) + "\n"
+
+    def fmt_cell(cnt: int, total: int, show_pct: bool) -> str:
+        if not show_pct or total <= 0:
+            return f"{cnt}/{total}"
+        return f"{cnt}/{total} ({round(100 * cnt / total)}%)"
+
+    for label, g in summary.items():
+        n_games = g["games"]
+        show_pct = n_games >= META_MIN_FLAG_GAMES
+        note = "" if show_pct else f" — counts only (< {META_MIN_FLAG_GAMES} games, no flags)"
+        lines.extend(["", f"## {label} (n={n_games} games{note})", ""])
+
+        totals = {r: sum(g["roles"][r]["classes"].values()) for r in META_SEAT_ROLES}
+        hw_seats = g["roles"]["human_win"]["seats"]
+        hl_seats = g["roles"]["human_loss"]["seats"]
+        ai_seats = g["roles"]["ai"]["seats"]
+        lines.append(
+            f"| class | human_win (n={hw_seats}) | human_loss (n={hl_seats}) | ai (n={ai_seats}) | flag |"
+        )
+        lines.append("| --- | --- | --- | --- | --- |")
+        for c in META_CLASSES:
+            hw_c = g["roles"]["human_win"]["classes"][c]
+            hl_c = g["roles"]["human_loss"]["classes"][c]
+            ai_c = g["roles"]["ai"]["classes"][c]
+            flag = ""
+            if show_pct and totals["human_win"] > 0 and (100 * hw_c / totals["human_win"]) > META_CLASS_FLAG_PCT:
+                flag = f"FLAG >{META_CLASS_FLAG_PCT}%"
+            lines.append(
+                f"| {c} (games={n_games}) | {fmt_cell(hw_c, totals['human_win'], show_pct)} "
+                f"| {fmt_cell(hl_c, totals['human_loss'], show_pct)} "
+                f"| {fmt_cell(ai_c, totals['ai'], show_pct)} | {flag} |"
+            )
+        hw_u = g["roles"]["human_win"]["unique_units"]
+        hl_u = g["roles"]["human_loss"]["unique_units"]
+        ai_u = g["roles"]["ai"]["unique_units"]
+        lines.append(
+            f"| unique_unit (games={n_games}) | {fmt_cell(hw_u, totals['human_win'], show_pct)} "
+            f"| {fmt_cell(hl_u, totals['human_loss'], show_pct)} "
+            f"| {fmt_cell(ai_u, totals['ai'], show_pct)} | |"
+        )
+
+        eras_present = sorted(
+            {int(e) for r in META_SEAT_ROLES for e in g["roles"][r]["first_tech"].keys()}
+        )
+        if eras_present:
+            lines.extend([
+                "",
+                "| era (top first-tech) | human_win | human_loss | ai | flag |",
+                "| --- | --- | --- | --- | --- |",
+            ])
+            for era in eras_present:
+                ek = str(era)
+                hw_map = g["roles"]["human_win"]["first_tech"].get(ek, {})
+                hl_map = g["roles"]["human_loss"]["first_tech"].get(ek, {})
+                ai_map = g["roles"]["ai"]["first_tech"].get(ek, {})
+                hw_tot, hl_tot, ai_tot = sum(hw_map.values()), sum(hl_map.values()), sum(ai_map.values())
+                top_tech = max(hw_map.items(), key=lambda kv: (kv[1], kv[0]))[0] if hw_map else (
+                    max(ai_map.items(), key=lambda kv: (kv[1], kv[0]))[0] if ai_map else (
+                        max(hl_map.items(), key=lambda kv: (kv[1], kv[0]))[0]
+                    )
+                )
+                hw_t, hl_t, ai_t = hw_map.get(top_tech, 0), hl_map.get(top_tech, 0), ai_map.get(top_tech, 0)
+                flag = ""
+                if show_pct and hw_tot > 0 and (100 * hw_t / hw_tot) > META_TECH_FLAG_PCT:
+                    flag = f"FLAG >{META_TECH_FLAG_PCT}%"
+                lines.append(
+                    f"| Era {era}: {top_tech} (games={n_games}) | {fmt_cell(hw_t, hw_tot, show_pct)} "
+                    f"| {fmt_cell(hl_t, hl_tot, show_pct)} | {fmt_cell(ai_t, ai_tot, show_pct)} | {flag} |"
+                )
+    return "\n".join(lines) + "\n"
+
+
+def meta_report(args) -> int:
+    """On-the-fly unit-class and first-tech counts across recent uploaded (or local) finished human games."""
+    rows: list[dict] = []
+    if args.records:
+        scanned = len(args.records)
+        source_label = f"{scanned} local file(s), min_turns={args.min_turns}"
+        for path_str in args.records:
+            try:
+                raw = Path(path_str).read_bytes()
+                rec = json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
+                n = meta_numbers(rec, min_turns=args.min_turns)
+            except (OSError, ValueError, EOFError, RecursionError, zlib.error):
+                n = {}
+            if n:
+                rows.append(n)
+    else:
+        base = os.environ.get("LEGATUM_GAMES_URL", DEFAULT_URL).rstrip("/")
+        token = read_token()
+        since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=args.hours)
+        keys = []
+        for g in list_games(base, token):
+            if not isinstance(g, dict):
+                continue
+            key = g.get("key")
+            try:
+                uploaded = parse_iso(g.get("uploaded"))
+            except (TypeError, ValueError, AttributeError):
+                uploaded = None
+            if not (isinstance(key, str) and GAME_KEY_RE.match(key) and uploaded and uploaded >= since):
+                continue
+            # Pre-filter with listing metadata when present so we don't fetch in-progress, short, or AI-only uploads.
+            if g.get("outcome") == "in-progress":
+                continue
+            if "seats" in g and "*" not in str(g.get("seats") or ""):
+                continue
+            if "turns" in g:
+                listed_turns = whole(g.get("turns"), 10_000)
+                if listed_turns is not None and listed_turns < args.min_turns:
+                    continue
+            keys.append((uploaded, key))
+        keys.sort(reverse=True)
+        batch = keys[:args.limit]
+        scanned = len(batch)
+        source_label = f"last {args.hours} h, {len(keys)} finished human candidates, min_turns={args.min_turns}"
+        for _, key in batch:
+            try:
+                n = meta_numbers(json_or_gzip(get_patiently(game_url(base, key), token)), min_turns=args.min_turns)
+            except (OSError, ValueError, EOFError, RecursionError, zlib.error):
+                n = {}
+            if n:
+                rows.append(n)
+            time.sleep(0.05)
+    summary = summarise_meta(rows)
+    if args.json:
+        print(json.dumps({
+            "source": source_label,
+            "min_turns": args.min_turns,
+            "scanned": scanned,
+            "counted": len(rows),
+            "min_flag_games": META_MIN_FLAG_GAMES,
+            "groups": summary,
+        }, sort_keys=True))
+    else:
+        sys.stdout.write(meta_markdown(summary, source_label, scanned, len(rows)))
+    return 0
+
+
 # Keys the website adds to the uploaded copy only; the engine's Recording denies unknown fields, so they are
 # stripped before any record goes back to the engine.
 UPLOAD_ONLY_KEYS = ("coach_answers", "live_feedback", "rewinds", "perf")
@@ -1200,6 +1598,12 @@ def main() -> int:
     pr.add_argument("--limit", type=int, default=3000, help="read at most this many games, newest first")
     pr.add_argument("--json", action="store_true", help="one JSON object instead of a Markdown table")
     pr.add_argument("--by-build", action="store_true", help="split each device group by the engine build that played it")
+    mr = sub.add_parser("meta-report", help="unit-class and first-tech counts across finished human games (on the fly)")
+    mr.add_argument("--hours", type=int, default=168, help="games uploaded in the last N hours (ignored with local records)")
+    mr.add_argument("--limit", type=int, default=500, help="read at most this many games, newest first")
+    mr.add_argument("--min-turns", type=int, default=10, help="skip games shorter than this")
+    mr.add_argument("--json", action="store_true", help="one JSON object instead of a Markdown table")
+    mr.add_argument("records", nargs="*", help="optional local RECORD.json[.gz] files instead of polling R2")
     f = sub.add_parser("facts")
     f.add_argument("record")
     f.add_argument("--events")
@@ -1218,6 +1622,8 @@ def main() -> int:
         return phone_funnel(args)
     if args.cmd == "perf-report":
         return perf_report(args)
+    if args.cmd == "meta-report":
+        return meta_report(args)
     raw = Path(args.record).read_bytes()
     record = json.loads(gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw)
     events = [json.loads(line) for line in open(args.events)] if args.events else None

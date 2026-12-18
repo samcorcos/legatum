@@ -56,6 +56,8 @@ pub struct ScriptedBrain {
         std::sync::Mutex<std::collections::BTreeMap<u64, std::sync::Arc<crate::search::Prior>>>,
     /// Hard+Search Layer 1 strategic win-plan commitment memory (opt-in via `SearchConfig::win_plan`).
     pub(crate) win_plan: crate::search::win_plan::WinPlanMemory,
+    /// What our own air strikes taught us about enemy Fighters (`air::AirMemory`).
+    air_memory: std::sync::Mutex<crate::air::AirMemory>,
 }
 
 #[cfg(test)]
@@ -624,6 +626,7 @@ impl ScriptedBrain {
             oracle: None,
             prior_maps: Default::default(),
             win_plan: Default::default(),
+            air_memory: Default::default(),
         }
     }
 
@@ -679,6 +682,7 @@ impl ScriptedBrain {
             oracle: None,
             prior_maps: Default::default(),
             win_plan: self.win_plan,
+            air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
         }
     }
 
@@ -1107,6 +1111,7 @@ impl ScriptedBrain {
             oracle: self.oracle.clone(),
             prior_maps: Default::default(),
             win_plan: self.win_plan,
+            air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
         }
     }
 
@@ -1238,6 +1243,41 @@ impl ScriptedBrain {
 
 /// Add the air planner's orders, except for a plane the ground planner already ordered (gene
 /// `breach`), which keeps that order.
+impl ScriptedBrain {
+    /// Keep this turn's strike orders, to learn next turn which were intercepted.
+    fn remember_strikes(&self, view: &PlayerView, orders: &[Order]) {
+        if self.difficulty == AiDifficulty::Hard && self.decisions.bomber_avoid_cover > 0 {
+            self.air_memory
+                .lock()
+                .expect("air memory")
+                .record(view, orders);
+        }
+    }
+
+    /// The air genes of issue 2205, Hard only.
+    fn front_policy(&self, view: &PlayerView) -> crate::air::FrontPolicy {
+        let hard = self.difficulty == AiDifficulty::Hard;
+        let avoid = if hard && self.decisions.bomber_avoid_cover > 0 {
+            let mut memory = self.air_memory.lock().expect("air memory");
+            memory.observe(view);
+            memory.covered(view.turn, self.decisions.bomber_avoid_cover as u32)
+        } else {
+            Vec::new()
+        };
+        crate::air::FrontPolicy {
+            avoid,
+            by_era: self.decisions.air_front_era != 0,
+            rebase: hard && self.decisions.air_front_rebase != 0,
+            hold: if hard {
+                self.decisions.air_front_hold.clamp(0, 2) as u8
+            } else {
+                0
+            },
+            upgrade: hard && self.decisions.air_guard_upgrade != 0,
+        }
+    }
+}
+
 fn extend_air(orders: &mut Vec<Order>, air: Vec<Order>) {
     let ordered: BTreeSet<UnitId> = orders
         .iter()
@@ -1286,11 +1326,13 @@ impl ScriptedBrain {
                 self.decisions.air_rebase != 0,
                 self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
                 (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
+                self.front_policy(view),
             );
             let before = trace.before(&orders);
             extend_air(&mut orders, air);
             trace.stage("air", "", before, &orders);
         }
+        self.remember_strikes(view, &orders);
         let before = trace.before(&orders);
         let mut orders = crate::supply::within_budget(&affordable, orders);
         trace.stage(
@@ -1488,8 +1530,10 @@ impl Brain for ScriptedBrain {
             self.decisions.air_rebase != 0,
             self.decisions.air_stage_read != 0 && self.difficulty == AiDifficulty::Hard,
             (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
+            self.front_policy(view),
         );
         extend_air(orders, air);
+        self.remember_strikes(view, orders);
     }
 
     fn suggest_deal_gold(
@@ -1688,6 +1732,12 @@ pub(crate) struct Planner<'a> {
     pub faction_goal_savings: i32,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
     pub siege_savings: i32,
+    /// Gold kept for Biplane-to-Fighter upgrades against known enemy aircraft
+    /// (`air_guard_upgrade`), worked out once a turn.
+    pub(crate) air_guard_savings: std::cell::OnceCell<i32>,
+    /// This turn's guard bases (`air::front`), nearest the threat first; none without known
+    /// enemy aircraft. Worked out once.
+    pub(crate) air_front_known: std::cell::OnceCell<Option<Vec<legatum_core::CityId>>>,
     /// Byzantium: Gold banked toward its best city offer (`byzantium.rs`).
     pub city_buy_savings: i32,
     /// Gold kept toward an open Tribute card (`age_cards.rs`).
@@ -1876,6 +1926,8 @@ impl<'a> Planner<'a> {
             resource_bought_committed: BTreeMap::new(),
             faction_goal_savings: 0,
             siege_savings: 0,
+            air_guard_savings: Default::default(),
+            air_front_known: Default::default(),
             city_buy_savings: 0,
             age_card_savings: 0,
             exposure_memo: Default::default(),
@@ -2075,6 +2127,41 @@ impl<'a> Planner<'a> {
             .max(self.age_card_savings)
             + self.modernization_savings
             + self.operation_reserve()
+            + self.air_guard_upgrade_gold()
+    }
+
+    /// Whether enemy aircraft are known to threaten us this turn (`air::front`).
+    pub(crate) fn air_front(&self) -> bool {
+        self.air_front_bases().is_some()
+    }
+
+    /// This turn's guard bases, nearest the known air threat first (`air::front`).
+    pub(crate) fn air_front_bases(&self) -> Option<&[legatum_core::CityId]> {
+        self.air_front_known
+            .get_or_init(|| {
+                crate::air::front::front(self.view(), self.decisions.air_front_era != 0)
+                    .map(|f| f.bases)
+            })
+            .as_deref()
+    }
+
+    /// `air_guard_upgrade`: the Gold our Biplanes need to become Fighters, held back from other
+    /// spending while enemy aircraft are known.
+    fn air_guard_upgrade_gold(&self) -> i32 {
+        if self.decisions.air_guard_upgrade == 0 || self.difficulty != AiDifficulty::Hard {
+            return 0;
+        }
+        *self.air_guard_savings.get_or_init(|| {
+            if !self.air_front() {
+                return 0;
+            }
+            let v = self.view();
+            v.aircraft
+                .iter()
+                .filter(|a| a.owner == v.me && a.kind == legatum_core::UnitKind::Biplane)
+                .filter_map(|a| a.upgrade_options.first().map(|o| o.cost))
+                .sum()
+        })
     }
 
     /// Gene `hoard_at_war`: the plan fights a war we are in, and the not-yet-held hoard is not

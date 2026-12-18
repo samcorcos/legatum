@@ -184,7 +184,7 @@ fn endangered(view: &PlayerView, base: &CityView) -> bool {
         })
 }
 
-fn strike_value(view: &PlayerView, plane: &AircraftView, base: CityId) -> i32 {
+fn strike_value(view: &PlayerView, plane: &AircraftView, base: CityId, avoid: &[Hex]) -> i32 {
     let mut projected = view.clone();
     projected
         .aircraft
@@ -204,6 +204,7 @@ fn strike_value(view: &PlayerView, plane: &AircraftView, base: CityId) -> i32 {
         .map(|c| (c.pos, 120, c.hp));
     units
         .chain(cities)
+        .filter(|(pos, _, _)| !super::covered(avoid, *pos))
         .filter_map(|(pos, worth, hp)| {
             forecast_attack_mode(&projected, plane.id, pos, AttackMode::Ranged)
                 .map(|f| f.expected_damage_to_defender.min(hp.max(0)) * worth / 100)
@@ -215,6 +216,7 @@ fn strike_value(view: &PlayerView, plane: &AircraftView, base: CityId) -> i32 {
 /// One-hop moves only; project occupancy in the engine's aircraft-id order, including allies
 /// in hangars. Validation does not credit departures, so never spend a vacated slot.
 /// Require a strict improvement to avoid shuffling equally useful bases.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn rebase(
     view: &PlayerView,
     orders: &mut Vec<Order>,
@@ -223,11 +225,14 @@ pub(super) fn rebase(
     fighters_strike: bool,
     prize_guard: bool,
     forward_rebase: bool,
+    front: Option<&super::front::Front>,
+    avoid: &[Hex],
 ) {
     let mut occupancy = std::collections::BTreeMap::<CityId, usize>::new();
     for a in &view.aircraft {
         *occupancy.entry(a.city).or_default() += 1;
     }
+    let guards = front.map(|f| front_rebase(view, orders, f, &mut occupancy));
     let mut planes: Vec<_> = view
         .aircraft
         .iter()
@@ -239,6 +244,15 @@ pub(super) fn rebase(
             continue;
         };
         let evacuate = endangered(view, current);
+        // A guard on the front stays where `front_rebase` put it, unless its base must be left.
+        if guards.as_ref().is_some_and(|g| g.contains(&plane.id))
+            && (!evacuate
+                || orders
+                    .iter()
+                    .any(|o| matches!(o, Order::Rebase { plane: id, .. } if *id == plane.id)))
+        {
+            continue;
+        }
         // One order per aircraft a turn: a strike or an upgrade already holds it (the engine
         // refuses a second), unless the base must be left.
         let has_order = |o: &Order| {
@@ -262,7 +276,7 @@ pub(super) fn rebase(
                 0
             };
             guard.max(if data::is_bomber(plane.kind) || fighters_strike {
-                strike_value(view, plane, base.id)
+                strike_value(view, plane, base.id, avoid)
             } else {
                 0
             })
@@ -342,4 +356,63 @@ pub(super) fn rebase(
             *occupancy.entry(to).or_default() += 1;
         }
     }
+}
+
+/// `air_front_rebase`: the Fighters stand in the front's bases, the one nearest the threat filled
+/// first. Each base takes what its hangar has free; a Fighter moves only forward, the one
+/// standing furthest back first, and one with an order this turn (an upgrade) stays. Returns
+/// the Fighters this rule places, moved or not.
+fn front_rebase(
+    view: &PlayerView,
+    orders: &mut Vec<Order>,
+    front: &super::front::Front,
+    occupancy: &mut std::collections::BTreeMap<CityId, usize>,
+) -> std::collections::BTreeSet<UnitId> {
+    let cap = if view
+        .research
+        .known
+        .contains(&legatum_core::TechId::StealthTechnology)
+    {
+        data::STEALTH_AIR_BASE_CAP
+    } else {
+        data::AIR_BASE_CAP
+    };
+    let guards: Vec<&AircraftView> = view
+        .aircraft
+        .iter()
+        .filter(|a| a.owner == view.me && super::front::is_guard(a.kind))
+        .collect();
+    let place = |city: CityId| {
+        front
+            .bases
+            .iter()
+            .position(|b| *b == city)
+            .unwrap_or(usize::MAX)
+    };
+    let mut at: std::collections::BTreeMap<UnitId, CityId> =
+        guards.iter().map(|a| (a.id, a.city)).collect();
+    let busy = |orders: &[Order], id: UnitId| {
+        orders.iter().any(|o| {
+            matches!(o, Order::AirStrike { plane, .. } | Order::UpgradeAircraft { plane, .. }
+                | Order::Rebase { plane, .. } if *plane == id)
+        })
+    };
+    for base in &front.bases {
+        loop {
+            // Validation does not credit departures, so only a free slot is filled.
+            if occupancy.get(base).copied().unwrap_or(0) >= cap {
+                break;
+            }
+            let donor = at
+                .iter()
+                .filter(|(id, c)| !busy(orders, **id) && place(**c) > place(*base))
+                .max_by_key(|(id, c)| (place(**c), std::cmp::Reverse(**id)))
+                .map(|(id, _)| *id);
+            let Some(plane) = donor else { break };
+            at.insert(plane, *base);
+            *occupancy.entry(*base).or_default() += 1;
+            orders.push(Order::Rebase { plane, to: *base });
+        }
+    }
+    guards.iter().map(|a| a.id).collect()
 }

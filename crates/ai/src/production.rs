@@ -1367,6 +1367,9 @@ impl Planner<'_> {
                 .filter(|o| !before_threat.contains(o)),
         );
         if !primitive_buy && self.opening.is_none() {
+            self.pass("air_guard");
+            self.plan_air_guard();
+            self.tag_buys("air_guard");
             self.pass("air_offense_buy");
             self.plan_air_offense_buys();
             self.tag_buys("air_offense_buy");
@@ -1481,6 +1484,7 @@ impl Planner<'_> {
                 });
             }
         }
+        self.keep_guard_builds();
         if self.decisions.air_oil != 0 && self.difficulty == AiDifficulty::Hard {
             self.air_orders_claim_oil_first();
         }
@@ -1590,6 +1594,150 @@ impl Planner<'_> {
             legatum_core::resources::unit_need(to) == Some(legatum_core::Resource::Oil)
         });
         new_oil && !old_oil && self.bomber_oil_reserved(Some(legatum_core::Resource::Oil))
+    }
+
+    /// `air_guard_fighters`: how many guard aircraft are still missing while enemy aircraft are
+    /// known. Fighters, Biplanes (they upgrade) and those being built or bought this turn count.
+    pub(crate) fn guard_fighters_missing(&self) -> i32 {
+        let want = self.decisions.air_guard_fighters;
+        if want <= 0 || self.difficulty != AiDifficulty::Hard || !self.air_front() {
+            return 0;
+        }
+        let v = self.view();
+        let based = v
+            .aircraft
+            .iter()
+            .filter(|a| a.owner == v.me && data::is_fighter(a.kind))
+            .count();
+        let is_fighter_item = |item: &ProductionItem| matches!(item, ProductionItem::Unit { unit } if data::is_fighter(*unit));
+        let building = self
+            .ctx
+            .own_cities
+            .iter()
+            .filter(|c| {
+                self.orders
+                    .iter()
+                    .rev()
+                    .find_map(|o| match o {
+                        Order::SetProduction { city, item } if *city == c.id => Some(*item),
+                        _ => None,
+                    })
+                    .or_else(|| c.detail.as_ref().and_then(|d| d.producing))
+                    .is_some_and(|item| is_fighter_item(&item))
+            })
+            .count();
+        let bought = self
+            .orders
+            .iter()
+            .filter(|o| matches!(o, Order::BuyItem { item, .. } if is_fighter_item(item)))
+            .count();
+        (want - (based + building + bought) as i32).max(0)
+    }
+
+    /// `air_guard_fighters`: put the missing guard Fighters into production.
+    /// One may be bought a turn, in the guard base nearest the threat with hangar room; the
+    /// rest are set as production where a ground unit under way already holds the Oil (the
+    /// swap frees it), then in the most productive cities, in at most a third of our cities.
+    /// A city about to finish its work, building a Great Work or under threat keeps its build.
+    pub(crate) fn plan_air_guard(&mut self) {
+        let missing = self.guard_fighters_missing();
+        if missing == 0 {
+            return;
+        }
+        let v = self.view();
+        // The newest guard aircraft a city can start now (a Biplane before Air Power).
+        // (item, Gold price, why it cannot be bought)
+        let guard_option = |c: &CityView| {
+            c.detail.as_ref().and_then(|d| {
+                d.options
+                    .iter()
+                    .filter(|o| {
+                        matches!(o.item, ProductionItem::Unit { unit } if data::is_fighter(unit))
+                    })
+                    .max_by_key(|o| o.cost)
+                    .map(|o| o.item)
+            })
+        };
+        let has_order = |orders: &[Order], id: legatum_core::CityId| {
+            orders.iter().any(|o| {
+                matches!(o, Order::SetProduction { city, .. }
+                    | Order::SetProductionQueue { city, .. }
+                    | Order::BuyItem { city, .. } if *city == id)
+            })
+        };
+        let oil = Some(legatum_core::Resource::Oil);
+        let building = self
+            .ctx
+            .own_cities
+            .iter()
+            .filter(|c| {
+                c.detail.as_ref().is_some_and(|d| {
+                    matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_fighter(unit))
+                })
+            })
+            .count();
+        let room = (self.ctx.own_cities.len().div_ceil(3).max(1)).saturating_sub(building);
+        let mut candidates: Vec<(bool, i32, legatum_core::CityId, ProductionItem)> = self
+            .ctx
+            .own_cities
+            .iter()
+            .enumerate()
+            .filter_map(|(ci, c)| {
+                let d = c.detail.as_ref()?;
+                let item = guard_option(c)?;
+                let busy = d.turns_to_complete.is_some_and(|t| t > 0 && t <= 2)
+                    || d.producing.is_some_and(data::is_great_work_item)
+                    || matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_aircraft(unit));
+                if busy
+                    || d.resistance > 0
+                    || self.ctx.threat[ci] > 0
+                    || has_order(&self.orders, c.id)
+                    || !crate::air::city_has_hangar_space(v, c)
+                {
+                    return None;
+                }
+                let holds_oil = d
+                    .producing
+                    .is_some_and(|i| crate::supply::item_need_for_view(v, i) == oil);
+                Some((!holds_oil, -d.yields.total.production, c.id, item))
+            })
+            .collect();
+        candidates.sort();
+        for (_, _, city, item) in candidates
+            .into_iter()
+            .take(room.min(missing.max(0) as usize))
+        {
+            self.orders.push(Order::SetProduction { city, item });
+        }
+    }
+
+    /// `air_guard_fighters`: a guard Fighter under way is finished while enemy aircraft are
+    /// known. Every pass's order to build something else in its city this turn is dropped,
+    /// unless an enemy army threatens that city.
+    fn keep_guard_builds(&mut self) {
+        if self.decisions.air_guard_fighters <= 0
+            || self.difficulty != AiDifficulty::Hard
+            || !self.air_front()
+        {
+            return;
+        }
+        let kept: Vec<legatum_core::CityId> = self
+            .ctx
+            .own_cities
+            .iter()
+            .enumerate()
+            .filter(|(ci, c)| {
+                self.ctx.threat[*ci] <= 0
+                    && c.detail.as_ref().is_some_and(|d| {
+                        matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_fighter(unit))
+                    })
+            })
+            .map(|(_, c)| c.id)
+            .collect();
+        self.orders.retain(|o| {
+            !matches!(o, Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. }
+                if kept.contains(city))
+        });
     }
 
     /// Proactive Bomber Gold purchase (`air_offense` bit 4): buy up to 1 Bomber per turn in a
@@ -10015,6 +10163,66 @@ mod obsolete_and_thrashing_tests {
             !p.keeps_unit_build(v.cities[0].detail.as_ref().unwrap(), rifleman),
             "slow obsolete Archer (5 turns left, era lag >= 2) must still be replaceable by Rifleman"
         );
+    }
+
+    /// `air_guard_fighters`: with enemy aircraft known, a missing guard Fighter is put into
+    /// production (first where a build holds Oil), and once under way no other pass's order
+    /// replaces it.
+    #[test]
+    fn air_guard_fighters_starts_a_fighter_and_keeps_it_under_way() {
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+        let fighter = ProductionItem::Unit {
+            unit: UnitKind::Fighter,
+        };
+        let mut v = sparta_industrial_view(
+            off(8, 8),
+            &[(UnitKind::EarlyTank, 300, 6), (UnitKind::Fighter, 400, 8)],
+        );
+        v.units.retain(|u| u.owner == ME);
+        let mut rival = v.cities[0].clone();
+        rival.id = legatum_core::CityId(9);
+        rival.owner = ENEMY;
+        rival.pos = off(13, 8);
+        rival.detail = None;
+        v.cities.push(rival);
+        v.air_sightings.push(legatum_core::view::AirSighting {
+            owner: ENEMY,
+            kind: UnitKind::Bomber,
+            city: legatum_core::CityId(9),
+        });
+        {
+            let detail = v.cities[0].detail.as_mut().unwrap();
+            detail.producing = Some(early_tank);
+            detail.production_stored = 60;
+            detail.turns_to_complete = Some(6);
+        }
+        let city = legatum_core::CityId(1);
+        let mut off_gene = hard_planner(&v);
+        off_gene.decisions.air_guard_fighters = 0;
+        off_gene.plan_air_guard();
+        assert!(off_gene.orders.is_empty());
+        let mut p = hard_planner(&v);
+        p.decisions.air_guard_fighters = 2;
+        p.plan_air_guard();
+        assert_eq!(
+            p.orders,
+            vec![Order::SetProduction {
+                city,
+                item: fighter
+            }]
+        );
+
+        v.cities[0].detail.as_mut().unwrap().producing = Some(fighter);
+        let mut p = hard_planner(&v);
+        p.decisions.air_guard_fighters = 2;
+        p.orders = vec![Order::SetProduction {
+            city,
+            item: early_tank,
+        }];
+        p.keep_guard_builds();
+        assert!(p.orders.is_empty(), "the Fighter under way is finished");
     }
 
     /// `air_oil`: a top-scored aircraft may take the Oil a ground unit under way holds (the

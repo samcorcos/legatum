@@ -16,10 +16,14 @@
 //! branches at turn 1, the seat is the recorded human seat, and `--end` stays within the
 //! recording. `--extract` writes such a file from a hash-verified recording (`--end` is the first
 //! turn left out). `--salt-start` shifts the salts (disjoint ranges measure run-to-run noise).
+//! An arm is `NAME=PARAMS.json` or `NAME=@gene:value+gene:value` (shipped params with those
+//! decision genes set for every faction).
 //! `--seat-arm on` gives an AI-played seat (hard, storm, quiet) the arm's params too.
 //! `--air-guard NAME[=CAP]` gives the named arm's other seats the test-only competent air defence
 //! overlay (`legatum_sim::air_guard`, #2195): Air Power research, Biplane upgrades, Fighters held
-//! on guard at the front. Off unless named.
+//! on guard at the front. Off unless named. `NAME=CAP:LETTERS` keeps only the listed behaviours
+//! (`r` research, `u` upgrades, `b` Gold buys, `p` production, `g` hold on guard, `m` rebase to
+//! the front, `o` Oil held back), to measure which of them does the work.
 //!
 //! `--states` is `audit_states` output (every recorded hash checked). `--accept-rules 49` reads states
 //! written by a rules-49 engine through `legatum_wasm::json::upgrade_value_from_49`, and
@@ -143,7 +147,7 @@ struct Args {
     /// `--air-guard NAME[=CAP],...`: arms whose non-seat players get the test-only competent
     /// air defence overlay (`legatum_sim::air_guard`, #2195); CAP limits a defender's guard
     /// aircraft (0 or omitted: its guard bases' hangars). Default: no arm, nothing changes.
-    air_guard: BTreeMap<String, usize>,
+    air_guard: BTreeMap<String, (usize, legatum_sim::air_guard::Parts)>,
 }
 
 fn parse_args() -> Args {
@@ -221,8 +225,16 @@ fn parse_args() -> Args {
                 a.air_guard = v
                     .split(',')
                     .map(|s| match s.split_once('=') {
-                        None => (s.to_string(), 0),
-                        Some((name, cap)) => (name.to_string(), cap.parse().expect("cap")),
+                        None => (s.to_string(), (0, legatum_sim::air_guard::Parts::ALL)),
+                        Some((name, v)) => {
+                            let (cap, parts) = match v.split_once(':') {
+                                None => (v, legatum_sim::air_guard::Parts::ALL),
+                                Some((cap, letters)) => {
+                                    (cap, legatum_sim::air_guard::Parts::parse(letters))
+                                }
+                            };
+                            (name.to_string(), (cap.parse().expect("cap"), parts))
+                        }
                     })
                     .collect()
             }
@@ -231,6 +243,19 @@ fn parse_args() -> Args {
                     .split(',')
                     .map(|s| match s.split_once('=') {
                         None => (s.to_string(), None),
+                        Some((name, genes)) if genes.starts_with('@') => {
+                            let mut p = AiParams::builtin();
+                            p.name = name.to_string();
+                            for g in genes[1..].split('+') {
+                                let (gene, value) = g.split_once(':').expect("gene:value");
+                                assert!(
+                                    p.set_decision_override(gene, value.parse().expect("value")),
+                                    "no decision gene {gene}"
+                                );
+                            }
+                            p.validate().expect("legal params");
+                            (name.to_string(), Some(p))
+                        }
                         Some((name, path)) => {
                             let p: AiParams = serde_json::from_str(
                                 &std::fs::read_to_string(path).expect("read params"),
@@ -1646,10 +1671,11 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
             p.difficulty = AiDifficulty::Hard;
         }
     }
-    let mut guard = args
-        .air_guard
-        .get(&arm.0)
-        .map(|cap| legatum_sim::air_guard::AirGuard::new(*cap));
+    let mut guard = args.air_guard.get(&arm.0).map(|(cap, parts)| {
+        let mut g = legatum_sim::air_guard::AirGuard::new(*cap);
+        g.parts = *parts;
+        g
+    });
     let mut contest = AirContest::default();
     let rusher = (args.mode == "storm").then(|| legatum_wasm::rusher::Rusher {
         player: seat,

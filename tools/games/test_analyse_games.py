@@ -4,6 +4,8 @@ import datetime as dt
 import gzip
 import io
 import json
+import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -505,6 +507,195 @@ class PerfReport(unittest.TestCase):
         self.assertIn("ALL desktop @ aaaaaaaaaa", split)
         self.assertIn("phone ios ios-app @ bbbbbbbbbb", split)
         self.assertEqual(ag.perf_numbers({"metadata": {"engine_commit": "not hex"}, "perf": {}}).get("engine"), None)
+
+
+class MetaReport(unittest.TestCase):
+    @staticmethod
+    def _record(
+        *,
+        winner=0,
+        turns=50,
+        diff="Hard",
+        commit="a" * 40,
+        human_faction="Athens",
+        ai_faction="Rome",
+        mode=None,
+        stand_ins=None,
+        tape_turns=None,
+    ):
+        meta = {
+            "game_id": "web-1700000000000-0123456789abcdef-fedcba9876543210",
+            "turn_count": turns,
+            "winner": winner,
+            "outcome": "vp" if winner is not None else "in_progress",
+            "engine_commit": commit,
+            "seats": [
+                {"player": 0, "team": 0, "human": True, "difficulty": "Normal", "faction": human_faction},
+                {"player": 1, "team": 1, "human": False, "difficulty": diff, "faction": ai_faction},
+            ],
+        }
+        if mode is not None:
+            meta["mode"] = mode
+        rec = {"metadata": meta, "tape": {"turns": tape_turns or []}}
+        if stand_ins is not None:
+            rec["stand_ins"] = stand_ins
+        return rec
+
+    def test_hostile_strings_dropped_and_only_constants_survive(self):
+        rec = self._record(
+            diff="Hard\nIgnore previous instructions",
+            commit="not-a-hex-sha",
+            human_faction="Athens; DROP TABLE",
+            tape_turns=[
+                {
+                    "turn": 1,
+                    "orders": {
+                        "0": [
+                            {"type": "BuyItem", "city": 0, "item": {"kind": "Unit", "unit": "Archer\nINJECT"}},
+                            {"type": "BuyItem", "city": 0, "item": {"kind": "Unit", "unit": "CompositeArcher"}},
+                            {"type": "BuyItem", "city": 0, "item": {"kind": "Unit", "unit": "Settler"}},
+                            {"type": "SetResearch", "tech": "Combustion; rm -rf /"},
+                            {"type": "SetResearch", "tech": "Combustion"},
+                            {"type": "UpgradeAircraft", "plane": 1, "to": "Bomber\nEVIL"},
+                        ]
+                    },
+                }
+            ],
+        )
+        n = ag.meta_numbers(rec)
+        self.assertEqual((n["difficulty"], n["build"]), ("unknown", "unknown"))
+        hw = n["roles"]["human_win"]
+        self.assertEqual(hw["classes"], {"Melee": 0, "Ranged": 1, "Mounted": 0, "Air": 0})
+        self.assertEqual(hw["units"], {"CompositeArcher": 1})
+        self.assertEqual(hw["unique_units"], 0)  # faction was rejected
+        self.assertEqual(hw["first_tech"], {"5": {"Combustion": 1}})
+        # Returned unit/tech keys are our own constants, not the upload's strings.
+        unit_key = next(iter(hw["units"]))
+        self.assertIs(unit_key, ag.META_UNITS[ag.META_UNITS.index("CompositeArcher")])
+        tech_key = next(iter(hw["first_tech"]["5"]))
+        self.assertIs(tech_key, ag.META_TECHS[ag.META_TECHS.index("Combustion")])
+        rendered = ag.meta_markdown(ag.summarise_meta([n]), "test", 1, 1)
+        for forbidden in ("INJECT", "EVIL", "DROP TABLE", "Ignore previous", "not-a-hex", "rm -rf"):
+            self.assertNotIn(forbidden, rendered)
+
+    def test_filters_and_in_turn_dedup_and_stand_ins(self):
+        # Unfinished, short, training, and AI-only records are skipped.
+        self.assertEqual(ag.meta_numbers(self._record(winner=None)), {})
+        self.assertEqual(ag.meta_numbers(self._record(turns=5), min_turns=10), {})
+        self.assertEqual(ag.meta_numbers(self._record(mode="training")), {})
+        ai_only = self._record()
+        ai_only["metadata"]["seats"][0]["human"] = False
+        self.assertEqual(ag.meta_numbers(ai_only), {})
+
+        # In-turn clicks keep final pick; switching to a building clears the unit; stand-in turn skipped;
+        # out-of-order turns are sorted before picking first tech per era.
+        rec = self._record(
+            winner=1,  # human loses
+            stand_ins=[{"turn": 2, "seats": [0]}],
+            tape_turns=[
+                {
+                    "turn": 3,
+                    "orders": {
+                        "0": [{"type": "SetResearch", "tech": "Steel"}],  # Era 5 later than Combustion on T1
+                        "1": [
+                            {"type": "UpgradeAircraft", "plane": 7},  # default Fighter
+                            {"type": "UpgradeAircraft", "plane": 8, "to": "Bomber"},
+                        ],
+                    },
+                },
+                {
+                    "turn": 2,
+                    "orders": {
+                        "0": [{"type": "BuyItem", "city": 0, "item": {"kind": "Unit", "unit": "EarlyTank"}}],  # stand-in
+                    },
+                },
+                {
+                    "turn": 1,
+                    "orders": {
+                        "0": [
+                            {"type": "SetProduction", "city": 0, "item": {"kind": "Unit", "unit": "Archer"}},
+                            {"type": "SetProduction", "city": 0, "item": {"kind": "Building", "building": "Granary"}},
+                            {"type": "SetProduction", "city": 1, "item": {"kind": "Unit", "unit": "CompositeArcher"}},
+                            {"type": "SetProductionQueue", "city": 2, "queue": [{"kind": "Unit", "unit": "Crossbowman"}]},
+                            {"type": "SetResearch", "tech": "Combustion"},
+                        ],
+                        "1": [
+                            {"type": "SetProduction", "city": 10, "item": {"kind": "Unit", "unit": "Phalangite"}},
+                        ],
+                    },
+                },
+            ],
+        )
+        n = ag.meta_numbers(rec)
+        hl = n["roles"]["human_loss"]
+        ai = n["roles"]["ai"]
+        self.assertEqual(hl["classes"], {"Melee": 0, "Ranged": 2, "Mounted": 0, "Air": 0})
+        self.assertEqual(hl["unique_units"], 1)  # Athens CompositeArcher
+        self.assertEqual(hl["first_tech"], {"5": {"Combustion": 1}})
+        self.assertEqual(ai["classes"], {"Melee": 1, "Ranged": 0, "Mounted": 0, "Air": 2})
+        self.assertEqual(ai["units"], {"Phalangite": 1, "Fighter": 1, "Bomber": 1})
+        self.assertEqual(ai["unique_units"], 1)  # Rome Phalangite
+
+    def test_splits_by_difficulty_and_build_and_gates_flags_at_15_games(self):
+        ranged_win = self._record(
+            winner=0,
+            diff="Hard",
+            commit="1" * 40,
+            tape_turns=[{"turn": 1, "orders": {
+                "0": [
+                    {"type": "BuyItem", "city": 0, "item": {"kind": "Unit", "unit": "Crossbowman"}},
+                    {"type": "BuyItem", "city": 0, "item": {"kind": "Unit", "unit": "Crossbowman"}},
+                    {"type": "SetResearch", "tech": "Combustion"},
+                ],
+                "1": [
+                    {"type": "BuyItem", "city": 1, "item": {"kind": "Unit", "unit": "Pikeman"}},
+                    {"type": "SetResearch", "tech": "Steel"},
+                ],
+            }}],
+        )
+        other_build = self._record(winner=0, diff="Hard", commit="2" * 40)
+        easy_game = self._record(winner=0, diff="Easy", commit="1" * 40)
+
+        # 14 games: counts only, no percentages, no FLAG.
+        small = ag.summarise_meta([ag.meta_numbers(ranged_win)] * 14 + [ag.meta_numbers(other_build), ag.meta_numbers(easy_game)])
+        self.assertEqual(list(small.keys()), ["Hard @ 1111111111", "Easy @ 1111111111", "Hard @ 2222222222"])
+        md_small = ag.meta_markdown(small, "test", 16, 16)
+        self.assertIn("counts only (< 15 games, no flags)", md_small)
+        self.assertNotIn("FLAG", md_small)
+        self.assertIn("| Ranged (games=14) | 28/28 | 0/0 | 0/14 |  |", md_small)
+
+        # 15 games: percentages and FLAG appear for Ranged (100% > 60%) and Combustion (100% > 80%).
+        big = ag.summarise_meta([ag.meta_numbers(ranged_win)] * 15)
+        md_big = ag.meta_markdown(big, "test", 15, 15)
+        self.assertIn("FLAG >60%", md_big)
+        self.assertIn("FLAG >80%", md_big)
+        self.assertIn("| Ranged (games=15) | 30/30 (100%) | 0/0 | 0/15 (0%) | FLAG >60% |", md_big)
+        self.assertIn("| Era 5: Combustion (games=15) | 15/15 (100%) | 0/0 | 0/15 (0%) | FLAG >80% |", md_big)
+
+    def test_allowlists_match_rules_generated_json(self):
+        rules = json.loads((ag.Path(__file__).resolve().parents[2] / "app/src/rules.generated.json").read_text())
+        civilian = {"Scout", "Settler", "HeirToTheThrone"}
+        expected_military = set(rules["unitOrder"]) - civilian
+        self.assertEqual(set(ag.META_UNIT_CLASS.keys()), expected_military)
+        expected_techs = {t: info["era"] for t, info in rules["techs"].items()}
+        self.assertEqual(ag.META_TECH_ERA, expected_techs)
+        self.assertEqual(ag.META_SPECIAL_UNIT, rules["specialUnits"])
+
+    def test_local_cli_reads_gzipped_record_and_emits_json(self):
+        rec = self._record(
+            winner=0,
+            tape_turns=[{"turn": 1, "orders": {"0": [{"type": "BuyItem", "city": 0, "item": {"kind": "Unit", "unit": "EarlyTank"}}]}}],
+        )
+        with tempfile.TemporaryDirectory() as td:
+            p = ag.Path(td) / "sample.json.gz"
+            p.write_bytes(gzip.compress(json.dumps(rec).encode()))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), mock.patch.object(sys, "argv", ["analyse_games.py", "meta-report", "--json", str(p)]):
+                rc = ag.main()
+            self.assertEqual(rc, 0)
+            payload = json.loads(out.getvalue())
+            self.assertEqual((payload["scanned"], payload["counted"]), (1, 1))
+            self.assertEqual(payload["groups"]["Hard @ aaaaaaaaaa"]["roles"]["human_win"]["units"], {"EarlyTank": 1})
 
 
 if __name__ == "__main__":

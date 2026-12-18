@@ -45,9 +45,61 @@ pub struct Stats {
     pub refused: u32,
 }
 
+/// Which of the overlay's behaviours are on (`--air-guard NAME=CAP:LETTERS`), so a benchmark
+/// can ask which of them does the work. All on by default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Parts {
+    /// `r`: steer research to Air Power.
+    pub research: bool,
+    /// `u`: upgrade Biplanes and Fighters.
+    pub upgrade: bool,
+    /// `b`: buy Fighters with Gold.
+    pub buy: bool,
+    /// `p`: set Fighter production.
+    pub produce: bool,
+    /// `g`: hold guards on guard (drop the AI's flight orders for them).
+    pub hold: bool,
+    /// `m`: move (rebase) guards to the front.
+    pub rebase: bool,
+    /// `o`: keep Oil back for the Fighters still missing.
+    pub oil: bool,
+}
+
+impl Parts {
+    pub const ALL: Parts = Parts {
+        research: true,
+        upgrade: true,
+        buy: true,
+        produce: true,
+        hold: true,
+        rebase: true,
+        oil: true,
+    };
+
+    pub fn parse(letters: &str) -> Parts {
+        for c in letters.chars() {
+            assert!(
+                "rubpgmo".contains(c),
+                "--air-guard part {c}: one of rubpgmo"
+            );
+        }
+        let on = |c: char| letters.contains(c);
+        Parts {
+            research: on('r'),
+            upgrade: on('u'),
+            buy: on('b'),
+            produce: on('p'),
+            hold: on('g'),
+            rebase: on('m'),
+            oil: on('o'),
+        }
+    }
+}
+
 pub struct AirGuard {
     /// The most guard aircraft one defender keeps; 0 for no limit beyond its hangars.
     pub cap: usize,
+    pub parts: Parts,
     triggered: BTreeSet<PlayerId>,
     pub stats: Stats,
 }
@@ -90,6 +142,7 @@ impl AirGuard {
     pub fn new(cap: usize) -> Self {
         Self {
             cap,
+            parts: Parts::ALL,
             triggered: BTreeSet::new(),
             stats: Stats::default(),
         }
@@ -150,7 +203,9 @@ impl AirGuard {
 
         // 1. Research.
         let mut hold_research = false;
-        if let Some(pick) = next_toward(&player.techs, TechId::AirPower) {
+        if self.parts.research
+            && let Some(pick) = next_toward(&player.techs, TechId::AirPower)
+        {
             hold_research = true;
             let on_path = player
                 .researching
@@ -216,7 +271,7 @@ impl AirGuard {
         };
         let mut gold = player.gold;
         let mut ordered: BTreeSet<UnitId> = BTreeSet::new();
-        if knows_air_power {
+        if knows_air_power && self.parts.upgrade {
             for a in guards.iter().filter(|a| a.kind == UnitKind::Biplane) {
                 if let Ok((to, price)) =
                     legatum_core::rules::air::upgrade_price(state, d, a.id, Some(UnitKind::Fighter))
@@ -235,7 +290,10 @@ impl AirGuard {
         }
 
         // Fighters move on to their newest form too (a Jet Fighter downs a Bomber in one meeting).
-        for a in guards.iter().filter(|a| a.kind != UnitKind::Biplane) {
+        for a in guards
+            .iter()
+            .filter(|a| self.parts.upgrade && a.kind != UnitKind::Biplane)
+        {
             if let Ok((to, price)) = legatum_core::rules::air::upgrade_price(state, d, a.id, None)
                 && price <= gold
                 && can_supply(a.kind, to)
@@ -278,7 +336,8 @@ impl AirGuard {
             && have < wanted
         {
             let item = ProductionItem::Unit { unit: kind };
-            if kind != UnitKind::Biplane
+            if self.parts.buy
+                && kind != UnitKind::Biplane
                 && oil_left > 0
                 && let Some(city) = bases
                     .iter()
@@ -297,7 +356,11 @@ impl AirGuard {
             // Builders: a city whose ground build already holds the Oil first (the swap is
             // Oil-neutral), then the most productive.
             let n_cities = state.cities_of(d).count();
-            let max_builders = n_cities.div_ceil(3).max(1);
+            let max_builders = if self.parts.produce {
+                n_cities.div_ceil(3).max(1)
+            } else {
+                0
+            };
             let mut candidates: Vec<(bool, i32, CityId)> = state
                 .cities_of(d)
                 .filter(|c| !building_guard(c) && hangar_count(c.id) < cap)
@@ -345,7 +408,7 @@ impl AirGuard {
         // 4. Rebase guards toward the front: the base nearest the bomber seat fills first.
         let place = |city: CityId| rank.get(&city).copied().unwrap_or(usize::MAX);
         let mut at: BTreeMap<UnitId, CityId> = guards.iter().map(|a| (a.id, a.city)).collect();
-        for (_, base) in &bases {
+        for (_, base) in bases.iter().filter(|_| self.parts.rebase) {
             loop {
                 let here = at.values().filter(|c| *c == base).count();
                 if here >= slots[base] {
@@ -377,7 +440,7 @@ impl AirGuard {
                 | Order::AirRecon { plane, .. }
                 | Order::Rebase { plane, .. }
                 | Order::UpgradeAircraft { plane, .. }
-                    if guard_ids.contains(plane) =>
+                    if self.parts.hold && guard_ids.contains(plane) =>
                 {
                     self.stats.flights_held += 1;
                     true
@@ -390,14 +453,16 @@ impl AirGuard {
                     true
                 }
                 Order::SetProduction { item, .. } | Order::BuyItem { item, .. }
-                    if oil.is_some()
+                    if self.parts.oil
+                        && oil.is_some()
                         && resources::item_need_for(player, *item) == oil
                         && !matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(*unit)) =>
                 {
                     take_oil(&mut oil_left, short, &mut self.stats)
                 }
                 Order::SetProductionQueue { queue, .. }
-                    if oil.is_some()
+                    if self.parts.oil
+                        && oil.is_some()
                         && queue.first().is_some_and(|item| {
                             resources::item_need_for(player, *item) == oil
                                 && !matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(*unit))
@@ -406,7 +471,8 @@ impl AirGuard {
                     take_oil(&mut oil_left, short, &mut self.stats)
                 }
                 Order::UpgradeUnit { unit }
-                    if oil.is_some()
+                    if self.parts.oil
+                        && oil.is_some()
                         && state
                             .units
                             .get(unit)
