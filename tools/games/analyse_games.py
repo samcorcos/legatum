@@ -1069,17 +1069,30 @@ def meta_report(args) -> int:
         since = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=args.hours)
         keys = []
         for g in list_games(base, token):
-            key = g.get("key") if isinstance(g, dict) else None
+            if not isinstance(g, dict):
+                continue
+            key = g.get("key")
             try:
                 uploaded = parse_iso(g.get("uploaded"))
             except (TypeError, ValueError, AttributeError):
                 uploaded = None
-            if isinstance(key, str) and GAME_KEY_RE.match(key) and uploaded and uploaded >= since:
-                keys.append((uploaded, key))
+            if not (isinstance(key, str) and GAME_KEY_RE.match(key) and uploaded and uploaded >= since):
+                continue
+            # Pre-filter with listing metadata when present so we don't fetch in-progress, short, or AI-only uploads.
+            if g.get("outcome") == "in-progress":
+                continue
+            if "seats" in g and "*" not in str(g.get("seats") or ""):
+                continue
+            if "turns" in g:
+                listed_turns = whole(g.get("turns"), 10_000)
+                if listed_turns is not None and listed_turns < args.min_turns:
+                    continue
+            keys.append((uploaded, key))
         keys.sort(reverse=True)
-        scanned = len(keys)
-        source_label = f"last {args.hours} h, min_turns={args.min_turns}"
-        for _, key in keys[:args.limit]:
+        batch = keys[:args.limit]
+        scanned = len(batch)
+        source_label = f"last {args.hours} h, {len(keys)} finished human candidates, min_turns={args.min_turns}"
+        for _, key in batch:
             try:
                 n = meta_numbers(json_or_gzip(get_patiently(game_url(base, key), token)), min_turns=args.min_turns)
             except (OSError, ValueError, EOFError, RecursionError, zlib.error):
