@@ -568,6 +568,7 @@ impl Room {
             ai_alliances: self.config.ai_alliances,
             rule_experiments: legatum_core::experiments::RuleExperiments::default(),
             deals: self.config.deals,
+            blitz: false,
         }
     }
 }

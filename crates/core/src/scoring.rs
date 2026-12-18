@@ -251,6 +251,67 @@ fn check_capitals(
     }
 }
 
+/// What a score counts (`score_parts`). Serialized by name for the app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ScorePart {
+    Cities,
+    Buildings,
+    Technologies,
+    Citizens,
+    Vp,
+}
+
+/// Score points for one city, one building, one technology, one citizen and one VP. Chosen on
+/// 1,300 Hard Blitz games (`docs/sim-results/blitz/README.md`): VP at 300 let the two factions
+/// whose goal lands by turn 40 win 65% of their games, and counting buildings pays the builders.
+pub const SCORE_PER_CITY: u32 = 100;
+pub const SCORE_PER_BUILDING: u32 = 50;
+pub const SCORE_PER_TECH: u32 = 40;
+pub const SCORE_PER_CITIZEN: u32 = 10;
+pub const SCORE_PER_VP: u32 = 100;
+
+/// An empire's score as `(part, how many, points)`: every city, building (world wonders
+/// included), technology, citizen and VP it holds now. A dead empire scores nothing. Public,
+/// like the VP race it replaces at the turn limit of a game with
+/// `RuleExperiments::score_victory`.
+pub fn score_parts(state: &GameState, p: PlayerId) -> Vec<(ScorePart, u32, u32)> {
+    let player = state.player(p);
+    let counts = if player.alive {
+        [
+            state.cities_of(p).count() as u32,
+            state.cities_of(p).map(|c| c.buildings.len() as u32).sum(),
+            player.techs.len() as u32,
+            state.cities_of(p).map(|c| c.population.max(0) as u32).sum(),
+            vp_total(state, p),
+        ]
+    } else {
+        [0; 5]
+    };
+    [
+        (ScorePart::Cities, SCORE_PER_CITY),
+        (ScorePart::Buildings, SCORE_PER_BUILDING),
+        (ScorePart::Technologies, SCORE_PER_TECH),
+        (ScorePart::Citizens, SCORE_PER_CITIZEN),
+        (ScorePart::Vp, SCORE_PER_VP),
+    ]
+    .into_iter()
+    .zip(counts)
+    .map(|((part, each), n)| (part, n, n * each))
+    .collect()
+}
+
+pub fn score_total(state: &GameState, p: PlayerId) -> u32 {
+    score_parts(state, p).iter().map(|(_, _, points)| points).sum()
+}
+
+pub fn team_score(state: &GameState, team: TeamId) -> u32 {
+    state
+        .team_members(team)
+        .into_iter()
+        .map(|p| score_total(state, p))
+        .sum()
+}
+
 pub fn vp_total(state: &GameState, p: PlayerId) -> u32 {
     vp(state, p).iter().map(|(_, v)| v).sum()
 }
@@ -627,6 +688,29 @@ fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
             .unwrap_or(crate::data::DEFAULT_TURN_LIMIT)
         && let Some(&(team, vp, _)) = ranked.first()
     {
+        if state.setup.rule_experiments.score_victory {
+            // (team, score, vp, population): the higher score wins, then VP, then population.
+            let mut scores: Vec<(TeamId, u32, u32, i32)> = ranked
+                .iter()
+                .map(|&(t, vp, pop)| (t, team_score(state, t), vp, pop))
+                .collect();
+            scores.sort_by(|a, b| (b.1, b.2, b.3).cmp(&(a.1, a.2, a.3)).then(a.0.cmp(&b.0)));
+            let (team, score, vp, pop) = scores[0];
+            if scores
+                .get(1)
+                .is_some_and(|s| (s.1, s.2, s.3) == (score, vp, pop))
+            {
+                let reason = format!("Draw at the turn limit: tied on a score of {score}");
+                finish(state, None, reason, events);
+            } else {
+                let reason = format!(
+                    "{} has the highest score ({score}) at the turn limit",
+                    team_label(state, team)
+                );
+                finish(state, Some(team), reason, events);
+            }
+            return;
+        }
         if ranked.get(1).is_some_and(|r| r.1 == vp) {
             let reason = format!("Draw at the turn limit: tied on {vp} VP");
             finish(state, None, reason, events);
@@ -1092,5 +1176,97 @@ mod continue_after_victory_tests {
         s.players[0].alive = false;
         assert!(!s.can_continue_after_victory());
         assert!(s.continue_after_victory().is_err());
+    }
+}
+
+#[cfg(test)]
+mod score_victory_tests {
+    use super::*;
+    use crate::rules::resolve_turn;
+    use crate::rules::test_support::{city, game, hex, no_orders};
+
+    fn at_the_limit() -> GameState {
+        let mut s = game(&[0, 1]);
+        s.setup.turn_limit = Some(5);
+        s.turn = 5;
+        s.setup.rule_experiments.score_victory = true;
+        s
+    }
+
+    #[test]
+    fn a_score_counts_cities_buildings_technologies_citizens_and_vp() {
+        let mut s = at_the_limit();
+        let id = city(&mut s, 0, hex(2, 5), 3);
+        s.cities
+            .get_mut(&id)
+            .unwrap()
+            .buildings
+            .insert(BuildingKind::Granary);
+        s.players[0].techs.clear();
+        s.players[0].techs.insert(TechId::BronzeWorking);
+        assert_eq!(
+            score_parts(&s, PlayerId(0)),
+            vec![
+                (ScorePart::Cities, 1, 100),
+                (ScorePart::Buildings, 1, 50),
+                (ScorePart::Technologies, 1, 40),
+                (ScorePart::Citizens, 3, 30),
+                (ScorePart::Vp, 0, 0),
+            ]
+        );
+        assert_eq!(score_total(&s, PlayerId(0)), 220);
+        s.players[0].alive = false;
+        assert_eq!(score_total(&s, PlayerId(0)), 0);
+    }
+
+    #[test]
+    fn the_highest_score_wins_at_the_turn_limit_even_with_fewer_vp() {
+        let mut s = at_the_limit();
+        city(&mut s, 0, hex(2, 5), 3);
+        city(&mut s, 1, hex(8, 5), 3);
+        city(&mut s, 1, hex(8, 9), 3);
+        // Seat 0 holds 2 VP (its goal) and one city; seat 1 holds no VP and two cities.
+        s.players[0].faction = Faction::Sparta;
+        s.setup.players[0].faction = Faction::Sparta;
+        s.players[0].faction_goal_done = true;
+        s.players[1].techs = s.players[0].techs.clone();
+        assert!(team_vp(&s, TeamId(0)) > team_vp(&s, TeamId(1)));
+        assert!(team_score(&s, TeamId(1)) < team_score(&s, TeamId(0)));
+        let (won, _) = resolve_turn(&s, &no_orders());
+        assert_eq!((won.finished, won.winner), (true, Some(TeamId(0))));
+
+        // A third city puts seat 1 ahead on score, and score decides, not VP.
+        city(&mut s, 1, hex(12, 5), 9);
+        city(&mut s, 1, hex(12, 9), 9);
+        assert!(team_score(&s, TeamId(1)) > team_score(&s, TeamId(0)));
+        let (won, events) = resolve_turn(&s, &no_orders());
+        assert_eq!((won.finished, won.winner), (true, Some(TeamId(1))));
+        assert!(events.iter().any(|e| matches!(e, Event::GameWon { reason, .. } if reason.contains("highest score"))));
+    }
+
+    #[test]
+    fn a_tied_score_goes_to_the_team_with_more_vp_and_a_standard_game_ignores_score() {
+        let mut s = at_the_limit();
+        city(&mut s, 0, hex(2, 5), 3);
+        city(&mut s, 1, hex(8, 5), 13);
+        s.players[1].techs = s.players[0].techs.clone();
+        s.players[0].faction = Faction::Sparta;
+        s.setup.players[0].faction = Faction::Sparta;
+        s.players[0].faction_goal_done = true;
+        // 2 VP (200) against ten more citizens (100) and... make them level with two buildings.
+        let id = *s.cities.iter().find(|(_, c)| c.owner == PlayerId(1)).unwrap().0;
+        let c = s.cities.get_mut(&id).unwrap();
+        c.buildings.insert(BuildingKind::Granary);
+        c.buildings.insert(BuildingKind::Walls);
+        assert_eq!(team_score(&s, TeamId(0)), team_score(&s, TeamId(1)));
+        let (won, _) = resolve_turn(&s, &no_orders());
+        assert_eq!(won.winner, Some(TeamId(0)));
+
+        // Without the rule the same position is decided on VP alone, and no score is published.
+        s.setup.rule_experiments.score_victory = false;
+        let (won, events) = resolve_turn(&s, &no_orders());
+        assert_eq!(won.winner, Some(TeamId(0)));
+        assert!(events.iter().any(|e| matches!(e, Event::GameWon { reason, .. } if reason.contains("most VP"))));
+        assert!(crate::view::player_view(&s, PlayerId(0)).players.iter().all(|p| p.score.is_empty()));
     }
 }

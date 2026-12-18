@@ -90,6 +90,10 @@ struct Cli {
     /// Play each requested seed twice, reversing policies on the same map/factions.
     #[arg(long, conflicts_with_all = ["proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
     mirror: bool,
+    /// Play Blitz (`legatum_core::blitz`): its rules, and its turn limit unless `--turn-limit`
+    /// is given. Pair it with `--map-size small --players 4`, the lobby's Blitz game.
+    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    blitz: bool,
     /// Optional design levers, saved in setups and tapes.
     #[arg(long = "rules-experiment", value_delimiter = ',',
         value_parser = parse_experiment,
@@ -632,6 +636,9 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     for rule in &cli.rule_off {
         rule_experiments.faction_rules_off.insert(*rule);
     }
+    if cli.blitz {
+        legatum_core::blitz::rules(&mut rule_experiments);
+    }
     rule_experiments.hard_v2_ai |= cli.hard_v2;
     let label = sanitize(&cli.label);
     let started_secs = clock::unix_secs();
@@ -648,7 +655,9 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         lobby,
         barbarians: cli.barbarians.unwrap_or(cli.proxy.is_none()),
         safety_cap: cli.safety_cap,
-        turn_limit: cli.turn_limit,
+        turn_limit: cli
+            .turn_limit
+            .or(cli.blitz.then_some(legatum_core::blitz::TURN_LIMIT)),
         brain: cli.brain,
         proxy: cli.proxy.map(|seat| proxy_benchmark::Config {
             seat,
@@ -869,7 +878,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         strategy_matchups: cli.strategy_matchups,
         all_factions: cli.all_factions,
         safety_cap: opts.safety_cap(),
-        turn_limit: cli.turn_limit,
+        turn_limit: opts.turn_limit,
         determinism: cli.determinism,
         wall_ms,
         source,

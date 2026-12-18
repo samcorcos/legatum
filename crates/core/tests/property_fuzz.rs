@@ -212,6 +212,7 @@ fn arena(seed: u64, teams: &[u8]) -> GameState {
             })
             .collect(),
         deals: false,
+        blitz: false,
     };
     let mut state = blank_game(
         &setup,

@@ -7,6 +7,7 @@
 
 pub mod army;
 pub mod bitset;
+pub mod blitz;
 pub mod buy_city;
 pub mod calendar;
 pub mod campaigns;

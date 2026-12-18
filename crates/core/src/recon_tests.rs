@@ -293,6 +293,7 @@ mod recon {
                 barbarians: false,
                 rule_experiments: Default::default(),
                 deals: false,
+                blitz: false,
             };
             let mut s =
                 crate::game::blank_game(&setup, crate::state::Map::new(28, 10, Terrain::Grassland));

@@ -42,6 +42,7 @@ fn war_game(factions: &[Faction]) -> GameState {
         legacy_all_war: false,
         ai_alliances: false,
         deals: false,
+        blitz: false,
         barbarians: false,
         rule_experiments: Default::default(),
     };

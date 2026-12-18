@@ -75,6 +75,7 @@ pub(crate) fn setup_for(view: &PlayerView, seed: u64) -> GameSetup {
         // Lobby settings aren't in the view; barbarian camps are on in every current game.
         barbarians: !view.diplomacy.legacy,
         deals: false,
+        blitz: false,
     }
 }
 

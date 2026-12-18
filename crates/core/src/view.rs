@@ -1062,6 +1062,10 @@ pub struct PlayerPublic {
     pub vp: u32,
     /// Every VP this empire scores, by typed source (`VpSource`).
     pub vp_sources: Vec<(VpSource, u32)>,
+    /// This empire's score as `(part, how many, points)`, in a game the highest score wins at
+    /// the turn limit (`scoring::score_parts`); empty in every other game. Public.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub score: Vec<(scoring::ScorePart, u32, u32)>,
     /// Public: the rival original capitals this empire holds now, each worth 1 VP while held
     /// (`scoring::capitals_held`). A capital retaken or razed leaves the list.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2067,6 +2071,11 @@ pub fn public_view(state: &GameState) -> PublicView {
             alive: p.alive,
             vp: scoring::vp_total(state, p.id),
             vp_sources: scoring::vp(state, p.id),
+            score: if state.setup.rule_experiments.score_victory {
+                scoring::score_parts(state, p.id)
+            } else {
+                Vec::new()
+            },
             capitals_taken: scoring::capitals_held(state, p.id),
             capital_stands: scoring::capital_stands(state, p.id),
             cities: state.cities_of(p.id).count() as u32,
@@ -2284,6 +2293,7 @@ pub(crate) fn order_check_view(state: &GameState, me: PlayerId) -> PlayerView {
                 alive: p.alive,
                 vp: 0,
                 vp_sources: Vec::new(),
+                score: Vec::new(),
                 capitals_taken: Vec::new(),
                 capital_stands: true,
                 cities: 0,
