@@ -37,6 +37,8 @@ Avoid shows in the counts on five fixtures: Germany 51.1 to 76.2 strikes landed 
 | old defence and the test guard of 2 | 67/192 (p = 0.067, +22/-37) | 39.6 | 2.6 | 0.066 |
 | shipped defence | 62/192 (p = 0.019, +23/-43) | 40.0 | 3.3 | 0.083 |
 
+After merging master (`91582fb3f`, runs `50341082722` to `50341217600`): old defence 84/192 (70.2 strikes landed, 0.017 lost per strike), old defence and the guard of 2 70/192 (p = 0.070, +19/-33; 38.1; 0.075), shipped defence 63/192 (p = 0.014, +23/-44; 33.5; 0.116).
+
 - The seat wins 82 against the old defence where old Hard won 63: its own Fighter guard keeps the other five empires' Bombers off it. So the new seat beats the bar's number against the guard (67 against 63, or the 55 measured on 2026-12-18) while Fighters still cost it 15 wins (p = 0.067).
 - Germany is where Bombers decide: 25/32 against the old defence, 16/32 against the guard, 15/32 against the shipped defence.
 

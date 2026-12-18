@@ -85,7 +85,30 @@ Commits and runs: singles and first combinations `96483d686` (`50302056348` to `
 
 Here Hard also flies the seat's aircraft with the new strike rule (`18-bomber-cover-memory.md`), in both arms, so the seat is a harder opponent than the one the bar was set against: against the old defence it lands 163.3 strikes a game (144.2 before) and wins 25/192; against the shipped defence 75.4 and 8/192 (p = 0.0023, +6/-23). Germany 293.3 to 132.1, Byzantium 193.5 to 59.5, Mongols 14/32 to 4/32.
 
+After merging master (`91582fb3f`, runs `50340920127` to `50341055983`; master had changed Hard's Gold and Bomber buying in #2208): old defence 27/192 and 133.5 strikes landed, shipped defence 9/192 (p = 0.0009, +5/-23) and 67.7. Interceptions 3.7 to 9.0, Bombers shot down 1.6 to 5.2, defenders' Fighters 1.9 to 6.5. Germany 5/32 to 0/32 (295.1 to 148.4), Mongols 12/32 to 6/32 (106.6 to 29.2), Egypt 7/32 to 3/32 (124.0 to 27.4).
+
 ### No harm (bar C)
 
-- Six-player Hard census, 1,600 paired games, random lobbies from all 13 factions, seeds 912001 to 913600, baseline `54f51081a` (`ai-bench.yml` run `50330644493`). Best and worst faction by wins per seat: baseline Inca 23.6% and India 12.8% (1.84x); candidate Russia 20.4% and Rome 13.3% (1.53x). The moves that clear p = 0.05: Inca 23.6% to 18.8% (p = 0.002), Aztecs 13.2% to 17.0% (p = 0.007). Inca was the faction winning with unanswered Bombers. No panics.
-- Human gate (`tools/sim/human_bench.py`, all games and checkpoints, baseline `54f51081a`): `Gate: PASS`. Every recorded-game and checkpoint number is unchanged; the gate's games end before aircraft exist.
+**The pillar 8 band (best faction at most 1.5x the worst) is not met, before or after: 1.95x on the baseline, 1.75x with the change.** The change narrows it and takes most from the three factions at the top.
+
+- Six-player Hard census, 3,200 paired games, random lobbies from all 13 factions, seeds 912001 to 913600 and 914001 to 915600, baseline `54f51081a`, candidates `87e21b628` and `f4d44108b` (same behaviour; `ai-bench.yml` runs `50330644493` and `50337018552`). No panics.
+
+| Faction | Seats | Baseline | Candidate | Flips (exact McNemar p) |
+|---|---:|---:|---:|---|
+| Athens | 1,447 | 22.3% | 19.4% | +104/-145 (0.011) |
+| Aztecs | 1,470 | 13.1% | 16.3% | +120/-73 (0.001) |
+| Byzantium | 1,503 | 16.3% | 18.4% | +141/-109 (0.050) |
+| Celts | 1,485 | 14.1% | 13.3% | +99/-111 (0.45) |
+| Egypt | 1,478 | 23.0% | 20.8% | +112/-145 (0.046) |
+| Germany | 1,456 | 16.7% | 17.4% | +122/-112 (0.56) |
+| Inca | 1,489 | 22.8% | 18.9% | +88/-147 (< 0.001) |
+| India | 1,532 | 13.4% | 14.0% | +82/-73 (0.52) |
+| Mongols | 1,461 | 15.4% | 15.1% | +73/-78 (0.75) |
+| Rome | 1,491 | 11.8% | 11.9% | +77/-76 (1.0) |
+| Russia | 1,505 | 18.1% | 19.0% | +131/-117 (0.41) |
+| Sparta | 1,461 | 15.9% | 18.8% | +141/-99 (0.008) |
+| Switzerland | 1,422 | 13.5% | 13.4% | +88/-89 (1.0) |
+
+- Best and worst: baseline Egypt 23.0% and Rome 11.8% (1.95x); candidate Egypt 20.8% and Rome 11.9% (1.75x). The first 1,600 games alone read 1.84x to 1.53x and the second 2.26x to 2.03x, so one census of 1,600 does not fix the ratio to better than about 0.25.
+- Athens, Egypt and Inca, the three factions above 22%, each lose 2 to 4 points; they were the ones winning with Bombers nobody met. Aztecs and Sparta gain 3. Rome, the worst, does not move: closing the band from the bottom is not an air question.
+- Human gate (`tools/sim/human_bench.py`, every game and checkpoint): `Gate: PASS` on `f4d44108b` against `54f51081a` and again on the merged head `91582fb3f` against master `b9c6f2037`. Every recorded-game and checkpoint number is unchanged; the gate's games end before aircraft exist.
