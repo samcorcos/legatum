@@ -1,6 +1,6 @@
 # Codex supervisor and Mac housekeeping (maintainer's Mac)
 
-Registry entries: [README.md](README.md#codex-supervisor) and [README.md](README.md#mac-housekeeping). Both run on the maintainer's Mac from `~/LegatumData/` (outside the repository).
+Both run on the maintainer's Mac from `~/LegatumData/` (outside the repository).
 
 ## Codex supervisor
 
@@ -16,4 +16,4 @@ The prompt's standing rules, in short (the task list itself changes and is not c
 
 ## Mac housekeeping
 
-`~/LegatumData/ops/housekeeping.sh`, run daily at 03:15 by its own launchd job `com.legatum.housekeeping` (until 2026-12-12 the supervisor called it), self-limited to 02:00-06:59 local time and once per 20 hours. It deletes regenerable build output and stale clean clones, flags long-running processes and low disk, and writes `~/LegatumData/ops/housekeeping/latest.md`, whose first line is `PROBLEMS: none` or a count followed by the list. It never deletes source, uncommitted or unpushed work, anything under `~/LegatumData`, or anything a running process uses.
+`~/LegatumData/ops/housekeeping.sh`, run daily at 03:15 by its own launchd job `com.legatum.housekeeping` (until 2026-12-12 the supervisor called it), self-limited to 02:00-06:59 local time and once per 20 hours. It deletes regenerable build output and stale clean clones, flags long-running processes and low disk, and writes `~/LegatumData/ops/housekeeping/latest.md`, whose first line is `PROBLEMS: none` or a count followed by the list. It never deletes source, uncommitted or unpushed work, anything under `~/LegatumData`, or anything a running process uses. **Healthy:** `~/LegatumData/ops/housekeeping/latest.md` is from the last 26 hours and its first line is `PROBLEMS: none`. **Stop:** `launchctl bootout gui/$(id -u)/com.legatum.housekeeping`.
