@@ -1,0 +1,464 @@
+//! Test-only "competent air defence" overlay for replay benchmarks (#2195).
+//!
+//! Not an AI and not shipped: `hill_suite --air-guard <arm>` rewrites the orders of the seats
+//! that face the bomber seat, so a benchmark can ask what happens when the defenders use the
+//! counter the rules already give them. It forces what a sensible human defender does once a
+//! rival bases aircraft and is at War with it or has a city within strike range of one of its
+//! cities:
+//!
+//! 1. research the shortest way to Air Power;
+//! 2. upgrade every Biplane to a Fighter;
+//! 3. add Fighters (Gold first, then the most productive cities) until every guard base holds
+//!    its hangar's worth, keeping Oil back for them;
+//! 4. hold every Fighter on guard (no strikes, no recon) and rebase it to the guard base nearest
+//!    the bomber seat that has room.
+//!
+//! A guard base is one of the defender's cities within a Fighter's guard radius of one of its
+//! cities the bomber seat can strike. The overlay pays the game's real prices (Gold, Production,
+//! Oil, hangar slots) and every order it adds passes `validate_orders`, so it cannot do anything
+//! a player could not.
+
+use legatum_core::{
+    CityId, GameState, Order, PlayerId, ProductionItem, TechId, UnitId, UnitKind, data, economy,
+    eras, resources, validate_orders,
+};
+use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// What the overlay did in one run (summed over the defenders).
+#[derive(Default, Serialize, Clone, Debug)]
+pub struct Stats {
+    /// Defender -> the turn the overlay switched on for it.
+    pub triggered: BTreeMap<u8, u32>,
+    pub research_steered: u32,
+    pub upgrades: u32,
+    pub buys: u32,
+    pub builds_set: u32,
+    pub rebases: u32,
+    /// AI flight orders (strike, recon, rebase, upgrade) dropped to keep a Fighter on guard.
+    pub flights_held: u32,
+    /// AI orders dropped because they would take Oil the missing Fighters need.
+    pub oil_held: u32,
+    /// Defender turns that wanted another Fighter and had no Oil for it.
+    pub oil_starved_turns: u32,
+    /// Overlay orders the engine refused (dropped before the turn resolved).
+    pub refused: u32,
+}
+
+pub struct AirGuard {
+    /// The most guard aircraft one defender keeps; 0 for no limit beyond its hangars.
+    pub cap: usize,
+    triggered: BTreeSet<PlayerId>,
+    pub stats: Stats,
+}
+
+fn is_true_fighter(kind: UnitKind) -> bool {
+    data::is_fighter(kind) && kind != UnitKind::Biplane
+}
+
+/// The unknown technologies `goal` still needs: itself, its direct and indirect prerequisites,
+/// and the earlier-era technologies the foundation rule demands.
+fn needed(known: &BTreeSet<TechId>, goal: TechId) -> BTreeSet<TechId> {
+    let mut needed: BTreeSet<TechId> = BTreeSet::new();
+    let mut frontier = vec![goal];
+    while let Some(t) = frontier.pop() {
+        if known.contains(&t) || !needed.insert(t) {
+            continue;
+        }
+        frontier.extend(eras::prerequisites(t).iter().copied());
+        if let Some(foundation) = eras::foundation_era(t) {
+            frontier.extend(
+                eras::TECHS
+                    .iter()
+                    .filter(|d| d.era <= foundation)
+                    .map(|d| d.id),
+            );
+        }
+    }
+    needed
+}
+
+/// The cheapest technology researchable now that `goal` still needs.
+pub fn next_toward(known: &BTreeSet<TechId>, goal: TechId) -> Option<TechId> {
+    needed(known, goal)
+        .into_iter()
+        .filter(|t| eras::researchable_with(known, *t))
+        .min_by_key(|t| (eras::tech_def(*t).cost, *t))
+}
+
+impl AirGuard {
+    pub fn new(cap: usize) -> Self {
+        Self {
+            cap,
+            triggered: BTreeSet::new(),
+            stats: Stats::default(),
+        }
+    }
+
+    /// `ai`: the orders the defender's own AI chose this turn. Returns the orders to play.
+    pub fn orders(
+        &mut self,
+        state: &GameState,
+        seat: PlayerId,
+        d: PlayerId,
+        ai: Vec<Order>,
+    ) -> Vec<Order> {
+        if state.team_of(d) == state.team_of(seat) || !state.player(seat).alive {
+            return ai;
+        }
+        let owner = |a: &legatum_core::state::Aircraft| state.cities.get(&a.city).map(|c| c.owner);
+        // How far the bomber seat's aircraft reach from its cities (a Bomber's range at least:
+        // any of its aircraft can become one).
+        let seat_planes: Vec<UnitKind> = state
+            .aircraft
+            .iter()
+            .filter(|a| owner(a) == Some(seat))
+            .map(|a| a.kind)
+            .collect();
+        let reach = seat_planes
+            .iter()
+            .map(|k| {
+                if data::has_unlimited_air_range(*k) {
+                    i32::MAX / 4
+                } else {
+                    data::unit_stats(*k).range
+                }
+            })
+            .max()
+            .unwrap_or(0)
+            .max(data::BOMBER_RANGE);
+        let seat_cities: Vec<_> = state.cities_of(seat).map(|c| c.pos).collect();
+        let front = |pos: legatum_core::Hex| {
+            seat_cities
+                .iter()
+                .map(|s| s.distance(pos))
+                .min()
+                .unwrap_or(i32::MAX)
+        };
+        if !self.triggered.contains(&d) {
+            let near = state.cities_of(d).any(|c| front(c.pos) <= reach);
+            if seat_planes.is_empty() || !(near || state.at_war(d, seat)) {
+                return ai;
+            }
+            self.triggered.insert(d);
+            self.stats.triggered.insert(d.0, state.turn);
+        }
+        let player = state.player(d);
+        let knows_air_power = player.techs.contains(&TechId::AirPower);
+        let cap = data::air_base_cap(&player.techs);
+        let mut mine: Vec<Order> = Vec::new();
+
+        // 1. Research.
+        let mut hold_research = false;
+        if let Some(pick) = next_toward(&player.techs, TechId::AirPower) {
+            hold_research = true;
+            let on_path = player
+                .researching
+                .is_some_and(|r| needed(&player.techs, TechId::AirPower).contains(&r));
+            if !on_path {
+                mine.push(Order::SetResearch { tech: pick });
+                self.stats.research_steered += 1;
+            }
+        }
+
+        // The defender's guard aircraft and where they may stand.
+        let own: Vec<&legatum_core::state::Aircraft> = state
+            .aircraft
+            .iter()
+            .filter(|a| owner(a) == Some(d))
+            .collect();
+        let guards: Vec<&legatum_core::state::Aircraft> = own
+            .iter()
+            .copied()
+            .filter(|a| data::is_fighter(a.kind))
+            .collect();
+        let guard_ids: BTreeSet<UnitId> = guards.iter().map(|a| a.id).collect();
+        let threatened: Vec<legatum_core::Hex> = state
+            .cities_of(d)
+            .filter(|c| front(c.pos) <= reach)
+            .map(|c| c.pos)
+            .collect();
+        let mut bases: Vec<(i32, CityId)> = state
+            .cities_of(d)
+            .filter(|c| {
+                threatened
+                    .iter()
+                    .any(|t| t.distance(c.pos) <= data::FIGHTER_RANGE)
+            })
+            .map(|c| (front(c.pos), c.id))
+            .collect();
+        bases.sort();
+        let rank: BTreeMap<CityId, usize> =
+            bases.iter().enumerate().map(|(i, b)| (b.1, i)).collect();
+        let others_in = |city: CityId| {
+            own.iter()
+                .filter(|a| a.city == city && !guard_ids.contains(&a.id))
+                .count()
+        };
+        let slots: BTreeMap<CityId, usize> = bases
+            .iter()
+            .map(|b| (b.1, cap.saturating_sub(others_in(b.1))))
+            .collect();
+        let mut wanted: usize = slots.values().sum();
+        if self.cap > 0 {
+            wanted = wanted.min(self.cap);
+        }
+        let building_guard = |c: &legatum_core::state::City| matches!(c.producing, Some(ProductionItem::Unit { unit }) if data::is_fighter(unit));
+        let in_build = state.cities_of(d).filter(|c| building_guard(c)).count();
+        let mut have = guards.len() + in_build;
+
+        // 2. Upgrades.
+        let mut gold = player.gold;
+        let mut ordered: BTreeSet<UnitId> = BTreeSet::new();
+        if knows_air_power {
+            for a in guards.iter().filter(|a| a.kind == UnitKind::Biplane) {
+                if let Ok((_, price)) =
+                    legatum_core::rules::air::upgrade_price(state, d, a.id, Some(UnitKind::Fighter))
+                    && price <= gold
+                {
+                    gold -= price;
+                    ordered.insert(a.id);
+                    mine.push(Order::UpgradeAircraft {
+                        plane: a.id,
+                        to: Some(UnitKind::Fighter),
+                    });
+                    self.stats.upgrades += 1;
+                }
+            }
+        }
+
+        // 3. More Fighters: one bought a turn, the rest built.
+        let new_kind = if knows_air_power {
+            Some(UnitKind::Fighter)
+        } else if player.techs.contains(&TechId::Flight) {
+            Some(UnitKind::Biplane)
+        } else {
+            None
+        };
+        let oil = new_kind.and_then(resources::unit_need);
+        let mut oil_left = oil.map_or(i32::MAX / 4, |r| resources::spare(state, d, r, None));
+        let mut my_cities: BTreeSet<CityId> = BTreeSet::new();
+        let hangar_count = |city: CityId| own.iter().filter(|a| a.city == city).count();
+        if let Some(kind) = new_kind
+            && have < wanted
+        {
+            let item = ProductionItem::Unit { unit: kind };
+            if kind == UnitKind::Fighter
+                && oil_left > 0
+                && let Some(city) = bases
+                    .iter()
+                    .filter_map(|b| state.cities.get(&b.1))
+                    .filter(|c| {
+                        hangar_count(c.id) < cap && c.last_purchase_turn != Some(state.turn)
+                    })
+                    .find(|c| economy::buy_cost_for(state, c, item).is_some_and(|p| p <= gold))
+                    .map(|c| c.id)
+            {
+                oil_left -= 1;
+                have += 1;
+                mine.push(Order::BuyItem { city, item });
+                self.stats.buys += 1;
+            }
+            // Builders: a city whose ground build already holds the Oil first (the swap is
+            // Oil-neutral), then the most productive.
+            let n_cities = state.cities_of(d).count();
+            let max_builders = n_cities.div_ceil(3).max(1);
+            let mut candidates: Vec<(bool, i32, CityId)> = state
+                .cities_of(d)
+                .filter(|c| !building_guard(c) && hangar_count(c.id) < cap)
+                .filter(|c| {
+                    !matches!(c.producing, Some(ProductionItem::Unit { unit }) if data::is_aircraft(unit))
+                })
+                .filter(|c| economy::can_produce(state, c, item))
+                .map(|c| {
+                    let holds_oil = oil.is_some()
+                        && c.producing
+                            .and_then(|i| resources::item_need_for(player, i))
+                            == oil;
+                    (
+                        !holds_oil,
+                        -economy::city_yields(state, c).total.production,
+                        c.id,
+                    )
+                })
+                .collect();
+            candidates.sort();
+            let mut builders = in_build;
+            let mut starved = false;
+            for (needs_spare, _, city) in candidates {
+                if have >= wanted || builders >= max_builders {
+                    break;
+                }
+                if needs_spare {
+                    if oil_left <= 0 {
+                        starved = true;
+                        continue;
+                    }
+                    oil_left -= 1;
+                }
+                have += 1;
+                builders += 1;
+                my_cities.insert(city);
+                mine.push(Order::SetProduction { city, item });
+                self.stats.builds_set += 1;
+            }
+            if starved || (oil_left <= 0 && have < wanted) {
+                self.stats.oil_starved_turns += 1;
+            }
+        }
+
+        // 4. Rebase guards toward the front: the base nearest the bomber seat fills first.
+        let place = |city: CityId| rank.get(&city).copied().unwrap_or(usize::MAX);
+        let mut at: BTreeMap<UnitId, CityId> = guards.iter().map(|a| (a.id, a.city)).collect();
+        for (_, base) in &bases {
+            loop {
+                let here = at.values().filter(|c| *c == base).count();
+                if here >= slots[base] {
+                    break;
+                }
+                // Pull the guard standing furthest back, if it stands behind this base.
+                let donor = at
+                    .iter()
+                    .filter(|(id, c)| !ordered.contains(id) && place(**c) > place(*base))
+                    .max_by_key(|(id, c)| (place(**c), std::cmp::Reverse(**id)))
+                    .map(|(id, _)| *id);
+                let Some(plane) = donor else { break };
+                at.insert(plane, *base);
+                ordered.insert(plane);
+                mine.push(Order::Rebase { plane, to: *base });
+                self.stats.rebases += 1;
+            }
+        }
+
+        // The AI's own orders, minus what would undo the above.
+        let short = wanted.saturating_sub(have) as i32;
+        let mut kept: Vec<Order> = Vec::with_capacity(ai.len());
+        for o in ai {
+            let drop = match &o {
+                Order::SetResearch { .. }
+                | Order::SetResearchQueue { .. }
+                | Order::SetResearchGoal { .. } => hold_research,
+                Order::AirStrike { plane, .. }
+                | Order::AirRecon { plane, .. }
+                | Order::Rebase { plane, .. }
+                | Order::UpgradeAircraft { plane, .. }
+                    if guard_ids.contains(plane) =>
+                {
+                    self.stats.flights_held += 1;
+                    true
+                }
+                Order::DisbandUnit { unit } if guard_ids.contains(unit) => true,
+                Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. }
+                    if my_cities.contains(city)
+                        || state.cities.get(city).is_some_and(building_guard) =>
+                {
+                    true
+                }
+                Order::SetProduction { item, .. } | Order::BuyItem { item, .. }
+                    if oil.is_some()
+                        && resources::item_need_for(player, *item) == oil
+                        && !matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(*unit)) =>
+                {
+                    take_oil(&mut oil_left, short, &mut self.stats)
+                }
+                Order::SetProductionQueue { queue, .. }
+                    if oil.is_some()
+                        && queue.first().is_some_and(|item| {
+                            resources::item_need_for(player, *item) == oil
+                                && !matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(*unit))
+                        }) =>
+                {
+                    take_oil(&mut oil_left, short, &mut self.stats)
+                }
+                Order::UpgradeUnit { unit }
+                    if oil.is_some()
+                        && state
+                            .units
+                            .get(unit)
+                            .is_some_and(|u| resources::upgrade_need(u.kind) == oil) =>
+                {
+                    take_oil(&mut oil_left, short, &mut self.stats)
+                }
+                _ => false,
+            };
+            if !drop {
+                kept.push(o);
+            }
+        }
+
+        // Only orders the engine accepts: ours go first in the list, and any it refuses are
+        // dropped before the turn resolves.
+        let n = mine.len();
+        mine.extend(kept);
+        let bad: BTreeSet<usize> = validate_orders(state, d, &mine)
+            .into_iter()
+            .map(|e| e.index)
+            .filter(|i| *i < n)
+            .collect();
+        self.stats.refused += bad.len() as u32;
+        let mut i = 0;
+        mine.retain(|_| {
+            i += 1;
+            !bad.contains(&(i - 1))
+        });
+        mine
+    }
+}
+
+/// An AI order that takes one Oil: let it through while Oil is left beyond what the missing
+/// Fighters need, else drop it (true).
+fn take_oil(oil_left: &mut i32, short: i32, stats: &mut Stats) -> bool {
+    if *oil_left > short {
+        *oil_left -= 1;
+        false
+    } else {
+        stats.oil_held += 1;
+        true
+    }
+}
+
+/// True Fighters (not Biplanes) based in cities of anyone but `seat`.
+pub fn defender_fighters(state: &GameState, seat: PlayerId) -> u32 {
+    state
+        .aircraft
+        .iter()
+        .filter(|a| is_true_fighter(a.kind))
+        .filter(|a| state.cities.get(&a.city).is_some_and(|c| c.owner != seat))
+        .count() as u32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn next_toward_walks_foundation_then_prerequisites_then_goal() {
+        let mut known: BTreeSet<TechId> = BTreeSet::new();
+        let mut steps = 0;
+        while let Some(t) = next_toward(&known, TechId::AirPower) {
+            assert!(eras::researchable_with(&known, t), "{t:?} not researchable");
+            known.insert(t);
+            steps += 1;
+            assert!(steps < 200);
+        }
+        assert!(known.contains(&TechId::AirPower));
+        assert!(known.contains(&TechId::Flight));
+        // Nothing past Air Power's own era is taken on the way.
+        let air_era = eras::era_of_tech(TechId::AirPower);
+        assert!(known.iter().all(|t| eras::era_of_tech(*t) <= air_era));
+        // Every earlier-era technology is: Air Power's foundation rule needs them all.
+        let foundation = eras::foundation_era(TechId::AirPower).unwrap();
+        assert!(
+            eras::TECHS
+                .iter()
+                .filter(|d| d.era <= foundation)
+                .all(|d| known.contains(&d.id))
+        );
+    }
+
+    #[test]
+    fn next_toward_is_done_once_the_goal_is_known() {
+        let known: BTreeSet<TechId> = eras::TECHS.iter().map(|d| d.id).collect();
+        assert_eq!(next_toward(&known, TechId::AirPower), None);
+    }
+}

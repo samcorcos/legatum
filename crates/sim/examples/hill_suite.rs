@@ -17,6 +17,9 @@
 //! recording. `--extract` writes such a file from a hash-verified recording (`--end` is the first
 //! turn left out). `--salt-start` shifts the salts (disjoint ranges measure run-to-run noise).
 //! `--seat-arm on` gives an AI-played seat (hard, storm, quiet) the arm's params too.
+//! `--air-guard NAME[=CAP]` gives the named arm's other seats the test-only competent air defence
+//! overlay (`legatum_sim::air_guard`, #2195): Air Power research, Biplane upgrades, Fighters held
+//! on guard at the front. Off unless named.
 //!
 //! `--states` is `audit_states` output (every recorded hash checked). `--accept-rules 49` reads states
 //! written by a rules-49 engine through `legatum_wasm::json::upgrade_value_from_49`, and
@@ -137,6 +140,10 @@ struct Args {
     /// Read older recorded states through the upgrade (`--accept-rules 49`, `50`, `51`, `52`, `53` or `54`).
     accept: Option<u32>,
     science_trace: Option<(u64, String, PlayerId)>,
+    /// `--air-guard NAME[=CAP],...`: arms whose non-seat players get the test-only competent
+    /// air defence overlay (`legatum_sim::air_guard`, #2195); CAP limits a defender's guard
+    /// aircraft (0 or omitted: its guard bases' hangars). Default: no arm, nothing changes.
+    air_guard: BTreeMap<String, usize>,
 }
 
 fn parse_args() -> Args {
@@ -162,6 +169,7 @@ fn parse_args() -> Args {
         hybrid_defend: true,
         accept: None,
         science_trace: None,
+        air_guard: BTreeMap::new(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -208,6 +216,15 @@ fn parse_args() -> Args {
                     .num_threads(v.parse().unwrap())
                     .build_global()
                     .unwrap();
+            }
+            "--air-guard" => {
+                a.air_guard = v
+                    .split(',')
+                    .map(|s| match s.split_once('=') {
+                        None => (s.to_string(), 0),
+                        Some((name, cap)) => (name.to_string(), cap.parse().expect("cap")),
+                    })
+                    .collect()
             }
             "--arms" => {
                 a.arms = v
@@ -263,6 +280,12 @@ fn parse_args() -> Args {
     }
     if a.mode == "storm" {
         assert!(a.victim.is_some(), "--mode storm needs --victim");
+    }
+    for name in a.air_guard.keys() {
+        assert!(
+            a.arms.iter().any(|(arm, _)| arm == name),
+            "--air-guard names an arm --arms does not list: {name}"
+        );
     }
     if let Some((salt, arm, observer)) = &a.science_trace {
         assert!(*salt < a.salts, "science trace salt exceeds run count");
@@ -1462,6 +1485,136 @@ impl AirBuildCounts {
     }
 }
 
+/// The contested-air measurements (#2195): what the bomber seat ordered and lost, and what the
+/// other seats held against it.
+#[derive(Default)]
+struct AirContest {
+    /// The first turn played on which the seat knew Air Power.
+    seat_air_power_turn: Option<u32>,
+    seat_strikes_ordered: u32,
+    /// The most Bombers the seat based at once.
+    seat_bombers_max: u32,
+    /// Bombers the seat lost in all, and those of them lost with a city that fell that turn
+    /// (the rest were shot down).
+    seat_bombers_lost: u32,
+    seat_bombers_lost_with_city: u32,
+    seat_cities: BTreeMap<legatum_core::CityId, Hex>,
+    /// Damage in the duels that met the seat's strikes: to its aircraft, and to the interceptor.
+    seat_duel_damage_taken: i64,
+    seat_duel_damage_dealt: i64,
+    ai_fighters_lost: u32,
+    /// True Fighters (not Biplanes) in the other seats' hangars: most at once, at the end, and
+    /// summed over the turns since the seat knew Air Power.
+    ai_fighters_max: u32,
+    ai_fighters_end: u32,
+    ai_fighter_turns: u32,
+    air_turns: u32,
+    /// Oil supplied to, and left spare by, the other living seats, summed over those turns.
+    ai_oil_supplied: i64,
+    ai_oil_spare: i64,
+    ai_player_turns: u32,
+}
+
+impl AirContest {
+    fn before(&mut self, state: &GameState, seat: PlayerId, seat_orders: &[Order]) {
+        if self.seat_air_power_turn.is_none()
+            && state.player(seat).techs.contains(&TechId::AirPower)
+        {
+            self.seat_air_power_turn = Some(state.turn);
+        }
+        self.seat_cities = state.cities_of(seat).map(|c| (c.id, c.pos)).collect();
+        self.seat_strikes_ordered += seat_orders
+            .iter()
+            .filter(|o| matches!(o, Order::AirStrike { .. }))
+            .count() as u32;
+    }
+
+    fn after(&mut self, next: &GameState, seat: PlayerId, events: &[Event]) {
+        for e in events {
+            if let Event::Battle {
+                attacker_owner,
+                air_strike: true,
+                ranged: false,
+                damage_to_attacker,
+                damage_to_defender,
+                ..
+            } = e
+                && *attacker_owner == seat
+            {
+                self.seat_duel_damage_taken += i64::from(*damage_to_attacker);
+                self.seat_duel_damage_dealt += i64::from(*damage_to_defender);
+            }
+            if let Event::UnitDestroyed {
+                owner,
+                unit_kind,
+                at,
+                ..
+            } = e
+            {
+                if *owner == seat && data::is_bomber(*unit_kind) {
+                    self.seat_bombers_lost += 1;
+                    let fell = self.seat_cities.iter().any(|(id, pos)| {
+                        pos == at && next.cities.get(id).is_none_or(|c| c.owner != seat)
+                    });
+                    self.seat_bombers_lost_with_city += u32::from(fell);
+                } else if *owner != seat
+                    && data::is_fighter(*unit_kind)
+                    && *unit_kind != UnitKind::Biplane
+                {
+                    self.ai_fighters_lost += 1;
+                }
+            }
+        }
+        let bombers = next
+            .aircraft
+            .iter()
+            .filter(|a| data::is_bomber(a.kind))
+            .filter(|a| next.cities.get(&a.city).is_some_and(|c| c.owner == seat))
+            .count() as u32;
+        self.seat_bombers_max = self.seat_bombers_max.max(bombers);
+        let fighters = legatum_sim::air_guard::defender_fighters(next, seat);
+        self.ai_fighters_max = self.ai_fighters_max.max(fighters);
+        self.ai_fighters_end = fighters;
+        if self.seat_air_power_turn.is_none() {
+            return;
+        }
+        self.ai_fighter_turns += fighters;
+        self.air_turns += 1;
+        for p in next.players.iter().filter(|p| p.alive && p.id != seat) {
+            let oil = legatum_core::Resource::Oil;
+            self.ai_oil_supplied += i64::from(legatum_core::resources::supplied(next, p.id, oil));
+            self.ai_oil_spare += i64::from(legatum_core::resources::spare(next, p.id, oil, None));
+            self.ai_player_turns += 1;
+        }
+    }
+
+    fn report(&self, captures: &[Value]) -> Value {
+        let since = self.seat_air_power_turn;
+        let captured_after = since.map(|t| {
+            captures
+                .iter()
+                .filter(|c| c[0].as_u64().is_some_and(|turn| turn >= u64::from(t)))
+                .count()
+        });
+        json!({"seat_air_power_turn": since,
+            "seat_strikes_ordered": self.seat_strikes_ordered,
+            "seat_bombers_max": self.seat_bombers_max,
+            "seat_bombers_lost": self.seat_bombers_lost,
+            "seat_bombers_lost_with_city": self.seat_bombers_lost_with_city,
+            "seat_duel_damage_taken": self.seat_duel_damage_taken,
+            "seat_duel_damage_dealt": self.seat_duel_damage_dealt,
+            "seat_captures_after_air_power": captured_after,
+            "ai_fighters_lost": self.ai_fighters_lost,
+            "ai_fighters_max": self.ai_fighters_max,
+            "ai_fighters_end": self.ai_fighters_end,
+            "ai_fighter_turns": self.ai_fighter_turns,
+            "air_turns": self.air_turns,
+            "ai_oil_supplied": self.ai_oil_supplied,
+            "ai_oil_spare": self.ai_oil_spare,
+            "ai_player_turns": self.ai_player_turns})
+    }
+}
+
 fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u64) -> Value {
     let mut state = snap.state.clone();
     let seat = args.seat;
@@ -1485,6 +1638,11 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
             p.difficulty = AiDifficulty::Hard;
         }
     }
+    let mut guard = args
+        .air_guard
+        .get(&arm.0)
+        .map(|cap| legatum_sim::air_guard::AirGuard::new(*cap));
+    let mut contest = AirContest::default();
     let rusher = (args.mode == "storm").then(|| legatum_wasm::rusher::Rusher {
         player: seat,
         wars: vec![legatum_wasm::rusher::RusherWar {
@@ -1618,6 +1776,11 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
                 hard_seat = o;
                 continue;
             }
+            if *id != seat
+                && let Some(g) = guard.as_mut()
+            {
+                o = g.orders(&state, seat, *id, o);
+            }
             orders.insert(*id, o);
         }
         if state.player(seat).alive && !seat_ai {
@@ -1704,7 +1867,9 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
                 );
             }
         }
+        contest.before(&state, seat, orders.get(&seat).map_or(&[], Vec::as_slice));
         let (next, events) = resolve_turn(&state, &orders);
+        contest.after(&next, seat, &events);
         let name = |c: &legatum_core::CityId| next.cities.get(c).map(|c| c.name.clone());
         let ai_planes = next
             .aircraft
@@ -1780,6 +1945,8 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
             "seat_air_upgraded": air_builds.seat_air_upgraded,
             "ai_air_upgraded": air_builds.ai_air_upgraded,
         },
+        "air_contest": contest.report(&captures),
+        "air_guard": guard.map(|g| json!(g.stats)),
         "seat_policy": seat_policy,
         "other_policy": other_policy,
         "hybrid": hybrid.then(|| hy.report()),
