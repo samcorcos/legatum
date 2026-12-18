@@ -42,8 +42,10 @@ fn hostile(view: &PlayerView, p: PlayerId) -> bool {
     !p.is_barbarian() && !view.same_team(view.me, p) && !view.allied(view.me, p)
 }
 
-/// The rivals known to base aircraft that threaten us (see the module comment).
-fn threats(view: &PlayerView) -> Vec<PlayerId> {
+/// The rivals known to base aircraft that threaten us (see the module comment). With
+/// `by_era` (`air_front_era`) a rival whose public era is Air Power's or later counts as
+/// basing aircraft without having been seen to.
+fn threats(view: &PlayerView, by_era: bool) -> Vec<PlayerId> {
     let mut seen: BTreeSet<PlayerId> = view.air_sightings.iter().map(|a| a.owner).collect();
     seen.extend(
         view.air_contacts
@@ -51,6 +53,15 @@ fn threats(view: &PlayerView) -> Vec<PlayerId> {
             .filter(|a| a.turn + EVIDENCE_TURNS >= view.turn)
             .map(|a| a.owner),
     );
+    if by_era {
+        let air_power = eras::era_of_tech(TechId::AirPower);
+        seen.extend(
+            view.players
+                .iter()
+                .filter(|p| p.alive && view.era_of(p.id) >= air_power)
+                .map(|p| p.id),
+        );
+    }
     seen.retain(|p| hostile(view, *p));
     let at_war: Vec<PlayerId> = seen
         .iter()
@@ -84,8 +95,8 @@ fn about_to_fall(view: &PlayerView, city: &CityView) -> bool {
 }
 
 /// The guard front, or none without evidence of threatening aircraft.
-pub(crate) fn front(view: &PlayerView) -> Option<Front> {
-    let threats = threats(view);
+pub(crate) fn front(view: &PlayerView, by_era: bool) -> Option<Front> {
+    let threats = threats(view, by_era);
     if threats.is_empty() {
         return None;
     }

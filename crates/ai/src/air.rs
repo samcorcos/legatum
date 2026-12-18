@@ -108,6 +108,8 @@ pub(crate) struct FrontPolicy {
     pub avoid: Vec<legatum_core::Hex>,
     /// `bomber_rest_full`: a damaged aircraft rests until it can survive a Fighter.
     pub rest_full: bool,
+    /// `air_front_era`: a rival in Air Power's era counts as basing aircraft unseen.
+    pub by_era: bool,
     /// `air_front_rebase`: Fighters stand in the bases nearest the known air threat.
     pub rebase: bool,
     /// `air_front_hold`: Fighters stay on guard while that threat exists.
@@ -336,7 +338,7 @@ pub(crate) fn air_orders_with_offense(
     policy: FrontPolicy,
 ) -> Vec<Order> {
     let front = (policy.rebase || policy.hold || policy.upgrade)
-        .then(|| front::front(view))
+        .then(|| front::front(view, policy.by_era))
         .flatten();
     // Air promotions are free actions (they never use the aircraft's one order): take each one
     // as soon as it is ready, so this turn's strike or interception already has it.

@@ -1278,6 +1278,7 @@ impl ScriptedBrain {
                 Vec::new()
             },
             rest_full: hard && self.decisions.bomber_rest_full != 0 && lately,
+            by_era: self.decisions.air_front_era != 0,
             rebase: hard && self.decisions.air_front_rebase != 0,
             hold: hard && self.decisions.air_front_hold != 0,
             upgrade: hard && self.decisions.air_guard_upgrade != 0,
@@ -2145,7 +2146,10 @@ impl<'a> Planner<'a> {
     /// This turn's guard bases, nearest the known air threat first (`air::front`).
     pub(crate) fn air_front_bases(&self) -> Option<&[legatum_core::CityId]> {
         self.air_front_known
-            .get_or_init(|| crate::air::front::front(self.view()).map(|f| f.bases))
+            .get_or_init(|| {
+                crate::air::front::front(self.view(), self.decisions.air_front_era != 0)
+                    .map(|f| f.bases)
+            })
             .as_deref()
     }
 
