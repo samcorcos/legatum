@@ -1581,12 +1581,7 @@ impl Planner<'_> {
             .iter()
             .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
             .count() as i32;
-        // `bomber_force`: the Oil is kept for that many Bombers (3 unless set).
-        let force = match self.decisions.bomber_force {
-            0 => 3,
-            n => n,
-        };
-        let want = (force - own_bombers).max(0);
+        let want = (3 - own_bombers).max(0);
         want > 0 && self.remaining_spare_oil() <= want
     }
 
@@ -1766,12 +1761,7 @@ impl Planner<'_> {
             .iter()
             .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
             .count();
-        // `bomber_force`: the strike force Gold builds up to (4 unless set).
-        let force = match self.decisions.bomber_force {
-            0 => 4,
-            n => n as usize,
-        };
-        if own_bombers >= force {
+        if own_bombers >= 4 {
             return;
         }
         let any_war = v.players.iter().any(|p| {
