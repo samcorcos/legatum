@@ -605,21 +605,7 @@ pub(crate) fn combat_xp(
             Target::City(c) => {
                 let hp = state.cities[&c].hp;
                 let after = hp - city_damage[&c];
-                let attacker = &state.units[&f.attacker];
-                let mut xp = city_attack_xp(hp, after);
-                if hp > 0
-                    && after <= 0
-                    && !attacker.owner.is_barbarian()
-                    && state.player(attacker.owner).faction == Faction::Rome
-                    && !state
-                        .setup
-                        .rule_experiments
-                        .rule_off(crate::experiments::FactionRule::RomeVeteranCities)
-                    && data::unit_class(attacker.kind) == Some(crate::UnitClass::Melee)
-                {
-                    xp = data::PROMOTION_XP[0] as u32;
-                }
-                raw.push((f.attacker, xp, false));
+                raw.push((f.attacker, city_attack_xp(hp, after), false));
             }
         }
     }
@@ -869,58 +855,6 @@ mod tests {
         s.cities.get_mut(&c).unwrap().hp = 0;
         let (next, _) = resolve_units(&s, &shoot);
         assert_eq!(xp_of(&next, r), 0, "a defeated city gives nothing");
-    }
-
-    #[test]
-    fn roman_melee_defeating_a_city_earns_level_one_xp() {
-        let defeat_xp = |faction: Faction, kind: UnitKind, rule_off: bool| {
-            let mut s = game(&[0, 1]);
-            s.players[0].faction = faction;
-            if rule_off {
-                s.setup
-                    .rule_experiments
-                    .faction_rules_off
-                    .insert(crate::experiments::FactionRule::RomeVeteranCities);
-            }
-            let pos = if kind == UnitKind::Archer {
-                hex(3, 3)
-            } else {
-                hex(4, 3)
-            };
-            let a = unit(&mut s, 0, kind, pos);
-            let c = city(&mut s, 1, hex(5, 3), 1);
-            s.cities.get_mut(&c).unwrap().hp = 5;
-            let ord = if kind == UnitKind::Archer {
-                Order::RangedAttack {
-                    unit: a,
-                    target: hex(5, 3),
-                }
-            } else {
-                Order::MoveUnit {
-                    unit: a,
-                    to: hex(5, 3),
-                }
-            };
-            let (next, _) = resolve_units(&s, &orders(0, vec![ord]));
-            xp_of(&next, a)
-        };
-
-        assert_eq!(
-            defeat_xp(Faction::Rome, UnitKind::Spearman, false),
-            data::PROMOTION_XP[0] as u32
-        );
-        assert_eq!(
-            defeat_xp(Faction::Switzerland, UnitKind::Spearman, false),
-            data::XP_CITY_DEFEATED as u32
-        );
-        assert_eq!(
-            defeat_xp(Faction::Rome, UnitKind::Archer, false),
-            data::XP_CITY_DEFEATED as u32
-        );
-        assert_eq!(
-            defeat_xp(Faction::Rome, UnitKind::Spearman, true),
-            data::XP_CITY_DEFEATED as u32
-        );
     }
 
     #[test]

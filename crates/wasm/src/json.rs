@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-160 saved state as a current (rules-161) one, for analysis that starts from
+/// Read a rules-49 to rules-161 saved state as a current (rules-162) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 160) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 161) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -207,7 +207,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(139) | Some(140) | Some(141) | Some(142) | Some(143) | Some(144) | Some(145)
         | Some(146) | Some(147) | Some(148) | Some(149) | Some(150) | Some(151) | Some(152)
         | Some(153) | Some(154) | Some(155) | Some(156) | Some(157) | Some(158) | Some(159)
-        | Some(160) => upgrade_value_from_50(v),
+        | Some(160) | Some(161) => upgrade_value_from_50(v),
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -406,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_161_saves_round_trip_and_a_version_160_save_is_refused() {
+    fn rules_162_saves_round_trip_and_a_version_161_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
@@ -580,7 +580,8 @@ mod tests {
         // Rules 159: Russia's starting capital begins at population 2 (#2080). Save shape unchanged.
         // Rules 160: Original capitals cannot be razed by any empire, including the Celts; permanent CapitalSacked VP / capitals_sacked removed (#2044).
         // Rules 161: Rome guaranteed first-wave frontier camp, +10 XP on camp clear (capped above L1), and 16 XP for Roman melee defeating a city (#2197). Save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 161);
+        // Rules 162: Rome Camp-to-City & plausible frontier camps; removed rules 161 XP bonuses (#2203). Save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 162);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);
@@ -603,7 +604,7 @@ mod tests {
         );
         assert_eq!(state.cities[&city].producing, Some(grow), "{events:?}");
         let save = state_to_json(&state);
-        assert!(save.contains("\"save_version\":161"));
+        assert!(save.contains("\"save_version\":162"));
         assert!(!save.contains("capitals_taken"));
         assert!(
             state
@@ -614,12 +615,12 @@ mod tests {
         assert!(save.contains("\"Grow\""));
         assert_eq!(parse_state(&save).unwrap(), state);
         let mut old: Value = serde_json::from_str(&save).unwrap();
-        old["save_version"] = Value::from(160);
+        old["save_version"] = Value::from(161);
         assert!(
             parse_state(&old.to_string())
                 .unwrap_err()
                 .contains(&format!(
-                    "incompatible rules version: saved Some(160), current {}",
+                    "incompatible rules version: saved Some(161), current {}",
                     legatum_core::RULES_VERSION
                 ))
         );
