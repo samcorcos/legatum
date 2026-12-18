@@ -1599,9 +1599,10 @@ impl Planner<'_> {
         if self.difficulty != AiDifficulty::Hard || (self.decisions.air_offense & 4) == 0 {
             return;
         }
-        // Let `decisive_buy` handle Swiss hoard-saving purchases so routine air buys never break
-        // the 5,000-Gold savings reserve (`spend_hoard_tests`).
-        if self.faction == Faction::Switzerland && self.saving_for_goal() {
+        // Let `decisive_buy` handle Swiss hoard-saving purchases while still saving; once the
+        // 5,000-Gold hoard is held (only surplus above `ordinary_gold_reserve()` is spent), allow
+        // proactive Bomber buys without touching the held 5,000-Gold reserve.
+        if self.faction == Faction::Switzerland && self.saving_for_goal() && !self.hoard_held() {
             return;
         }
         let v = self.view();
@@ -6779,6 +6780,9 @@ impl Planner<'_> {
                     };
                     if !is_military_unit(o.item)
                         || o.buy_block.is_some()
+                        || (self.faction == Faction::Switzerland
+                            && self.difficulty == AiDifficulty::Hard
+                            && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || (self.faction == Faction::Russia
                             && self.difficulty == AiDifficulty::Hard
                             && o.consumes_population
@@ -6906,6 +6910,9 @@ impl Planner<'_> {
                         return None;
                     };
                     if !is_military_unit(o.item)
+                        || (self.faction == Faction::Switzerland
+                            && self.difficulty == AiDifficulty::Hard
+                            && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || o.buy_block.is_some_and(|b| {
                             !matches!(b, legatum_core::economy::BuyBlock::NotEnoughGold)
                         })
