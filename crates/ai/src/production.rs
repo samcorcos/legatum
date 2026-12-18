@@ -10172,6 +10172,66 @@ mod obsolete_and_thrashing_tests {
         );
     }
 
+    /// `air_guard_fighters`: with enemy aircraft known, a missing guard Fighter is put into
+    /// production (first where a build holds Oil), and once under way no other pass's order
+    /// replaces it.
+    #[test]
+    fn air_guard_fighters_starts_a_fighter_and_keeps_it_under_way() {
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+        let fighter = ProductionItem::Unit {
+            unit: UnitKind::Fighter,
+        };
+        let mut v = sparta_industrial_view(
+            off(8, 8),
+            &[(UnitKind::EarlyTank, 300, 6), (UnitKind::Fighter, 400, 8)],
+        );
+        v.units.retain(|u| u.owner == ME);
+        let mut rival = v.cities[0].clone();
+        rival.id = legatum_core::CityId(9);
+        rival.owner = ENEMY;
+        rival.pos = off(13, 8);
+        rival.detail = None;
+        v.cities.push(rival);
+        v.air_sightings.push(legatum_core::view::AirSighting {
+            owner: ENEMY,
+            kind: UnitKind::Bomber,
+            city: legatum_core::CityId(9),
+        });
+        {
+            let detail = v.cities[0].detail.as_mut().unwrap();
+            detail.producing = Some(early_tank);
+            detail.production_stored = 60;
+            detail.turns_to_complete = Some(6);
+        }
+        let city = legatum_core::CityId(1);
+        let mut off_gene = hard_planner(&v);
+        off_gene.decisions.air_guard_fighters = 0;
+        off_gene.plan_air_guard();
+        assert!(off_gene.orders.is_empty());
+        let mut p = hard_planner(&v);
+        p.decisions.air_guard_fighters = 2;
+        p.plan_air_guard();
+        assert_eq!(
+            p.orders,
+            vec![Order::SetProduction {
+                city,
+                item: fighter
+            }]
+        );
+
+        v.cities[0].detail.as_mut().unwrap().producing = Some(fighter);
+        let mut p = hard_planner(&v);
+        p.decisions.air_guard_fighters = 2;
+        p.orders = vec![Order::SetProduction {
+            city,
+            item: early_tank,
+        }];
+        p.keep_guard_builds();
+        assert!(p.orders.is_empty(), "the Fighter under way is finished");
+    }
+
     /// `air_oil`: a top-scored aircraft may take the Oil a ground unit under way holds (the
     /// turn-234 Inca game: Hard picked a Biplane over its Early Tank every turn for 25 turns
     /// and kept the Early Tank), and this turn's aircraft orders claim spare Oil first.
