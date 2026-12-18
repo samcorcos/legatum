@@ -3,7 +3,7 @@
 // The queue rules are the research screens' own (`ui/eraResearch.ts`), so every screen queues the same way.
 import { TECH_NAME } from '../../../data';
 import type { ResearchView, TechId } from '../../../types';
-import { eraName, eraNumeral, legalQueue, queueSchedule, queueThrough, researchCatalog, type QueueSlot } from '../../../ui/eraResearch';
+import { arrivalText, eraName, eraNumeral, legalQueue, queueSchedule, queueThrough, researchCatalog, type QueueSlot } from '../../../ui/eraResearch';
 
 export type CardState = 'known' | 'researching' | 'queued' | 'available' | 'locked';
 
@@ -79,7 +79,7 @@ export function dockLines(queue: readonly TechId[], schedule: readonly QueueSlot
   if (!queue.length) return { head: complete ? 'Every technology is known' : 'Nothing queued', names: '' };
   const last = schedule[queue.length - 1]?.arrivalTurn;
   // A turn after the last one is never named (legatum-ui, issue 2133).
-  return { head: `${queue.length} queued${!last ? '' : last > lastTurn ? ' · after the game ends' : ` · until turn ${last}`}`, names: queue.map((t) => TECH_NAME[t]).join(', ') };
+  return { head: `${queue.length} queued${!last ? '' : ` · ${arrivalText(last, lastTurn)}`}`, names: queue.map((t) => TECH_NAME[t]).join(', ') };
 }
 
 /** The ordinal a queued card's open view says (`Queued second`). */

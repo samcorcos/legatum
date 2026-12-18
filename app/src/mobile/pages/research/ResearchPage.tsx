@@ -201,7 +201,7 @@ function Page({ view }: { view: PlayerView }) {
         <b>{nowCard.name}</b>
         <span className="m-rp-meter" role="progressbar" aria-label={`${nowCard.name} research progress`} aria-valuemin={0} aria-valuemax={nowCost} aria-valuenow={banked}><i style={{ width: `${nowCost ? (banked / nowCost) * 100 : 0}%` }} /></span>
         <small>{pause ? (pause.resumes ? `Resumes turn ${pause.resumes}` : 'Waits for your Treatise')
-          : schedule[0]?.turns == null || schedule[0].arrivalTurn == null ? 'No Science yet' : schedule[0].arrivalTurn > lastTurn ? arrivalText(schedule[0].arrivalTurn, lastTurn, { capital: true })
+          : schedule[0]?.turns == null || schedule[0].arrivalTurn == null ? 'No Science yet' : schedule[0].arrivalTurn > lastTurn ? <b>{arrivalText(schedule[0].arrivalTurn, lastTurn, { capital: true })}</b>
           : <><b>{turnsText(schedule[0].turns)}</b> · {arrivalText(schedule[0].arrivalTurn, lastTurn)}</>}</small>
       </span>
     </button> : <div className="m-rp-now-card empty">

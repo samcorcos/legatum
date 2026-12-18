@@ -183,7 +183,7 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
       // While an unqueued card is open its Research is the one filled button; Done steps back.
       expect(await filled(page)).toBe(1);
       await expect(rp.locator(`[data-research-now="${tech}"]`)).toHaveClass(/pri/);
-      expect(await uncovered(page, `[data-queue-tech="${tech}"]`)).toBe(true);
+      await expect.poll(() => uncovered(page, `[data-queue-tech="${tech}"]`)).toBe(true);
       await add.tap();
       await page.mouse.move(2, 2);
       added++;
@@ -197,7 +197,7 @@ for (const size of SIZES) test.describe(`Research page at ${size.width}×${size.
     // The engine takes every queue the page sends.
     expect(await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return (s.errors[s.seat] ?? []).map((e) => JSON.stringify(e)); })).toEqual([]);
     const full = await queue(page);
-    await expect(rp.locator('.m-rp-q b')).toHaveText(new RegExp(`^${full.length} queued · until turn \\d+`));
+    await expect(rp.locator('.m-rp-q b')).toHaveText(new RegExp(`^${full.length} queued · done turn \\d+`));
     // Every queued card names its arrival turn (an open card's header keeps only its name; its label still says it).
     for (const t of full) await expect(rp.locator(`.m-tc[data-tech="${t}"] .m-tc-hd`)).toHaveAttribute('aria-label', /turn \d+/);
     await phoneRules(page);

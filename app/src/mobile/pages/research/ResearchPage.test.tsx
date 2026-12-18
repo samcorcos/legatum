@@ -36,6 +36,8 @@ function texts(limit: number) {
   const free = view.research.catalog.find((o) => o.researchable && !queue.includes(o.tech))!.tech;
   return {
     now: document.querySelector('.m-rp-now-card small:last-child')!.textContent!,
+    nowBold: document.querySelector('.m-rp-now-card small:last-child b')?.textContent ?? null,
+    dock: document.querySelector('.m-rp-q b')!.textContent!,
     label: card(queue.at(-1)!).querySelector('.m-tc-hd')!.getAttribute('aria-label')!,
     first: facts(queue[0]), last: facts(queue.at(-1)!), free: facts(free),
   };
@@ -44,6 +46,7 @@ function texts(limit: number) {
 it('every date on the phone Research page says "done turn N" (#2133)', () => {
   const t = texts(1_000_000);
   expect(t.now).toMatch(/^\d+ turns? · done turn \d+$/);
+  expect(t.dock).toMatch(/^\d+ queued · done turn \d+$/);
   expect(t.label).toMatch(/, done turn \d+\.$/);
   expect(t.first).toMatch(/· \d+ turns? · done turn \d+$/);
   expect(t.last).toMatch(/· done turn \d+$/);
@@ -53,6 +56,8 @@ it('every date on the phone Research page says "done turn N" (#2133)', () => {
 it('a date after the last turn says only "after the game ends", with no length and no turn beside it (#2133)', () => {
   const t = texts(view.turn);
   expect(t.now).toBe('After the game ends');
+  expect(t.nowBold).toBe('After the game ends');
+  expect(t.dock).toMatch(/^\d+ queued · after the game ends$/);
   expect(t.label).toMatch(/, after the game ends\.$/);
   for (const line of [t.first, t.last, t.free]) {
     expect(line).toMatch(/· after the game ends$/);
