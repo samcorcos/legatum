@@ -832,6 +832,120 @@ impl Planner<'_> {
             .any(|p| p.id != v.me && p.alive && !p.id.is_barbarian() && v.at_war(v.me, p.id));
         let homes: Vec<Hex> = self.ctx.own_cities.iter().map(|c| c.pos).collect();
         let home_distance = |h: Hex| homes.iter().map(|c| c.distance(h)).min().unwrap_or(0);
+        let mut taken: Vec<Hex> = Vec::new();
+        // Pass 0 (Rules 162, #2228): Camp-to-City expansion — any non-Scout Roman combat unit
+        // converts a legal barbarian camp into a pop-1 Roman city without being consumed.
+        if self.rome_camp_cities_on() && self.ctx.own_cities.len() < 8 {
+            let max_home = if at_war_rival {
+                8
+            } else if self.ctx.own_cities.len() < 4 {
+                14
+            } else {
+                10
+            };
+            let max_walk = if at_war_rival {
+                5
+            } else if self.ctx.own_cities.len() < 4 {
+                12
+            } else {
+                8
+            };
+            let mut legal_camps: Vec<(i32, Hex, bool)> = v
+                .barbarian_camps
+                .iter()
+                .filter(|c| home_distance(c.pos) <= max_home && self.rome_legal_camp_site(c.pos))
+                .map(|c| (home_distance(c.pos), c.pos, c.visible))
+                .collect();
+            legal_camps.sort_by_key(|&(d, h, _)| (d, h));
+            for (_, pos, visible) in legal_camps {
+                let guard = self
+                    .ctx
+                    .enemy_units
+                    .iter()
+                    .find(|e| e.pos == pos && e.military)
+                    .copied();
+                let mut combat: Vec<&UnitView> = self
+                    .free(army)
+                    .into_iter()
+                    .filter(|u| {
+                        u.kind != UnitKind::Scout
+                            && u.hp >= if guard.is_none() { 40 } else { 60 }
+                            && u.pos.distance(pos) <= max_walk
+                            && self.roman_unit_can_leave(u)
+                            && !self.defending(u.pos)
+                            && !self.ctx.enemy_cities.iter().any(|c| {
+                                !c.owner.is_barbarian()
+                                    && v.at_war(v.me, c.owner)
+                                    && c.pos.distance(u.pos) <= 4
+                            })
+                            && !self.ctx.enemy_units.iter().any(|e| {
+                                e.military
+                                    && !e.owner.is_barbarian()
+                                    && v.at_war(v.me, e.owner)
+                                    && e.pos.distance(u.pos) <= 4
+                            })
+                            && self.ctx.reachable(u.pos, pos)
+                    })
+                    .collect();
+                combat.sort_by_key(|u| (u.pos.distance(pos), u.id));
+                if guard.is_none() {
+                    if let Some(u) = combat.first().copied() {
+                        if u.pos.distance(pos) <= u.max_moves.max(1)
+                            && self.reaches_this_turn(u, pos)
+                        {
+                            self.unit_order(
+                                u.id,
+                                Order::MoveUnit {
+                                    unit: u.id,
+                                    to: pos,
+                                },
+                            );
+                            self.mil_dest.insert(pos);
+                            taken.push(pos);
+                        } else if let Some(step) = self.campaign_approach(u, pos)
+                            && !self.mil_dest.contains(&step)
+                        {
+                            self.go_to(u, step);
+                            self.mil_dest.insert(pos);
+                            taken.push(pos);
+                        }
+                    }
+                } else if visible {
+                    // Guarded legal camp: attack if adjacent & favourable, else stage up to 2 units.
+                    let mut sent = 0usize;
+                    for u in combat {
+                        if sent >= 2 {
+                            break;
+                        }
+                        if u.pos.distance(pos) <= u.max_moves.max(1)
+                            && self.reaches_this_turn(u, pos)
+                            && let Some(f) = self.melee_forecast(u, pos)
+                            && f.win_chance >= 60
+                            && f.loss_chance <= 15
+                        {
+                            self.unit_order(
+                                u.id,
+                                Order::MoveUnit {
+                                    unit: u.id,
+                                    to: pos,
+                                },
+                            );
+                            sent += 1;
+                            continue;
+                        }
+                        if let Some(to) = self.campaign_staging_spot(u, pos, 1)
+                            && !self.mil_dest.contains(&to)
+                        {
+                            self.go_to(u, to);
+                            sent += 1;
+                        }
+                    }
+                    if sent > 0 {
+                        taken.push(pos);
+                    }
+                }
+            }
+        }
         let mut candidates: Vec<&UnitView> = self
             .free(army)
             .into_iter()
@@ -854,7 +968,6 @@ impl Planner<'_> {
             })
             .collect();
         candidates.sort_by_key(|u| (std::cmp::Reverse(u.xp.unwrap_or(0)), u.id));
-        let mut taken: Vec<Hex> = Vec::new();
         let mut hunters = 0usize;
         for u in candidates {
             // Pass A: immediate 1-turn Barbarian kill or empty-camp clear (safe with +50% bonus).
