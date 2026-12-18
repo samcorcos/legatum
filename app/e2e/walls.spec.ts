@@ -229,8 +229,8 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
     await page.waitForTimeout(400);
     await expect(page.locator('.map-touch-card')).toContainText('destroys this unit before anyone moves');
     await expect(page.locator('.map-touch-card')).not.toContainText('turn path');
-    // No order saves it: Confirm is not the primary action, and no detour or arrival line is promised (#1632).
-    await expect(page.locator('.map-touch-card .confirm-order')).not.toHaveClass(/\bprimary\b/);
+    // No order saves it: the map omits the Confirm button (#1632 item 19), and no detour or arrival line is promised (#1632).
+    await expect(page.locator('.map-touch-card .confirm-order')).toHaveCount(0);
     await expect(page.locator('.map-touch-card')).not.toContainText(/tap this tile again|longer route|waits behind/);
     await page.screenshot({ path: path.join(shots, `lethal-preview-${name}.png`) });
     await page.mouse.move(5, height - 5);
@@ -320,8 +320,8 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       await page.touchscreen.tap(at.x, at.y);
       const card = page.locator('.map-touch-card');
       await expect(card).toContainText('No attack this turn');
-      // No attack happens this turn, so the button confirms an order, not an attack (#1632 item 12).
-      await expect(card.locator('.confirm-order')).toHaveText('Confirm order');
+      // A unit city fire destroys before anyone moves gets no Confirm button (#1632 item 19).
+      await expect(card.locator('.confirm-order')).toHaveCount(0);
       // ...and the title promises no attack either (#1632 item 17).
       await expect(card.locator('.map-touch-head b')).toHaveText('Move toward Berea');
       await expect(card).not.toContainText(/reaches|attacks then|turn path/);
