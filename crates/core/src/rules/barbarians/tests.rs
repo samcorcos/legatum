@@ -1742,3 +1742,125 @@ fn rome_frontier_pick_site_weights_once_and_respects_rule_off() {
         );
     }
 }
+
+#[test]
+fn rome_first_wave_guarantees_frontier_camp_and_respects_rule_off() {
+    // 24x16 map gives plenty of fogged tiles far outside ROME_FRONTIER_RANGE (10) of Rome at (0, 0).
+    let mut setup = GameSetup::all_ai(0);
+    setup.players.truncate(2);
+    setup.barbarians = true;
+    setup.width = 24;
+    setup.height = 16;
+    let mut base = crate::game::new_game(&setup);
+    base.map = crate::state::Map::new(24, 16, crate::types::Terrain::Grassland);
+    base.cities.clear();
+    base.units.clear();
+    base.setup.barbarians = true;
+    base.barbarians = Some(BarbarianState::default());
+    base.players[0].faction = Faction::Rome;
+    base.players[1].faction = Faction::Switzerland;
+    let rc = city(&mut base, 0, hex(0, 0), 1);
+    let oc = city(&mut base, 1, hex(23, 15), 1);
+    base.cities.get_mut(&rc).unwrap().is_capital = true;
+    base.cities.get_mut(&oc).unwrap().is_capital = true;
+    base.turn = FIRST_CAMP_TURN;
+
+    for seed in 0..25u64 {
+        let mut s = base.clone();
+        s.setup.seed = seed;
+        let mut barb = s.barbarians.take().unwrap();
+        let mut events = Vec::new();
+        spawn_camps(&mut s, &mut barb, &mut events);
+        assert!(
+            barb.camps
+                .iter()
+                .any(|c| c.rite.is_none() && c.pos.distance(hex(0, 0)) <= ROME_FRONTIER_RANGE),
+            "seed {seed}: Rome must get a guaranteed first-wave frontier camp"
+        );
+    }
+
+    // With RomeBarbarianBonus off, at least one seed spawns outside Rome's frontier.
+    let mut any_outside = false;
+    for seed in 0..40u64 {
+        let mut s = base.clone();
+        s.setup.seed = seed;
+        s.setup
+            .rule_experiments
+            .faction_rules_off
+            .insert(crate::experiments::FactionRule::RomeBarbarianBonus);
+        let mut barb = s.barbarians.take().unwrap();
+        let mut events = Vec::new();
+        spawn_camps(&mut s, &mut barb, &mut events);
+        if barb
+            .camps
+            .iter()
+            .all(|c| c.pos.distance(hex(0, 0)) > ROME_FRONTIER_RANGE)
+        {
+            any_outside = true;
+            break;
+        }
+    }
+    assert!(
+        any_outside,
+        "rule_off should disable the first-wave guarantee"
+    );
+}
+
+#[test]
+fn rome_camp_clear_awards_bonus_xp_with_expected_guards() {
+    let setup = |faction: Faction, kind: UnitKind, xp: u32, rule_off: bool, allied_rite: bool| {
+        let mut s = peaceful();
+        s.players[0].faction = faction;
+        if rule_off {
+            s.setup
+                .rule_experiments
+                .faction_rules_off
+                .insert(crate::experiments::FactionRule::RomeBarbarianBonus);
+        }
+        let pos = hex(6, 5);
+        let cid = add_camp(&mut s, pos);
+        if allied_rite {
+            s.barbarians
+                .as_mut()
+                .unwrap()
+                .camps
+                .iter_mut()
+                .find(|c| c.id == cid)
+                .unwrap()
+                .rite = Some(PlayerId(0));
+        }
+        let u = unit(&mut s, 0, kind, pos);
+        s.units.get_mut(&u).unwrap().xp = xp;
+        let mut events = Vec::new();
+        clear_camps(&mut s, &mut events);
+        (s.units[&u].xp, events)
+    };
+
+    // Full +10 XP below Level 1; promotes when crossing 16.
+    let (xp, _) = setup(Faction::Rome, UnitKind::Spearman, 0, false, false);
+    assert_eq!(xp, ROME_CAMP_CLEAR_XP);
+    let (xp, events) = setup(Faction::Rome, UnitKind::Spearman, 14, false, false);
+    assert_eq!(xp, 20, "2 full + half of remaining 8 overflow");
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::UnitPromoted { level: 1, .. }))
+    );
+    // Already Level 1: halved to +5 XP.
+    let (xp, _) = setup(Faction::Rome, UnitKind::Spearman, 16, false, false);
+    assert_eq!(xp, 21);
+    // Guards: non-Rome, Scout, rule_off, and allied rite camp get 0 bonus XP.
+    assert_eq!(
+        setup(Faction::Switzerland, UnitKind::Spearman, 0, false, false).0,
+        0
+    );
+    assert_eq!(setup(Faction::Rome, UnitKind::Scout, 0, false, false).0, 0);
+    assert_eq!(
+        setup(Faction::Rome, UnitKind::Spearman, 0, true, false).0,
+        0
+    );
+    assert_eq!(
+        setup(Faction::Rome, UnitKind::Spearman, 0, false, true).0,
+        0
+    );
+}

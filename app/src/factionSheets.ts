@@ -126,8 +126,8 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Roman veterans received land after military service. In play, each new city costs a seasoned soldier, leaving fewer defenders in the field.',
     ratings: { aggression: 5, economy: 2, complexity: 5 },
     pairs: [
-      { strength: 'A melee veteran at full health can found a city.', strengthDetail: 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', price: 'Rome cannot train or buy Settlers.', strengthIcon: 'faction-rome', priceIcon: 'unit-settler' },
-      { strength: `Roman units gain +${RULES.romeBarbarianBonusPercent}% combat strength when fighting barbarians.`, price: 'Barbarians spawn more often near Rome and prefer raiding Roman cities.', strengthIcon: 'ui-camp', priceIcon: 'ui-camp' },
+      { strength: 'A melee veteran at full health can found a city.', strengthDetail: 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed. Defeating a city with a Roman melee unit awards enough XP (16) to reach level 1.', price: 'Rome cannot train or buy Settlers.', strengthIcon: 'faction-rome', priceIcon: 'unit-settler' },
+      { strength: `Roman units gain +${RULES.romeBarbarianBonusPercent}% combat strength when fighting barbarians, and +10 XP when clearing a camp.`, price: 'Barbarians guarantee a camp near Rome on the opening wave, spawn more often nearby, and prefer raiding Roman cities.', strengthIcon: 'ui-camp', priceIcon: 'ui-camp' },
       specialRow('Rome', 'unit-legionary'),
       { strength: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health.', strengthDetail: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health, up to full health, once per upgrade order.', strengthIcon: 'building-castrum', onCard: true },
     ],
