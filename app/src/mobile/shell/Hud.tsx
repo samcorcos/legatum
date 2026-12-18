@@ -108,7 +108,7 @@ function Race({ view }: { view: PlayerView }) {
 function TurnCounter({ view }: { view: PlayerView }) {
   const limit = view.turn_limit ?? scoreTurnLimit();
   const last = view.turn > limit - 5;
-  return <span className={`m-fl m-plq m-turn${last ? ' warn' : ''}`} role="img" aria-label={`Turn ${view.turn} of ${limit}`} data-testid="turn-counter">
+  return <span className={`m-fl m-plq m-limit${last ? ' warn' : ''}`} role="img" aria-label={`Turn ${view.turn} of ${limit}`} data-testid="turn-counter">
     <b aria-hidden="true">{view.turn}<span className="m-of">/{limit}</span></b>
   </span>;
 }

@@ -24,14 +24,14 @@ export function ScoreTable({ view, neutral = false }: { view: PlayerView; neutra
             <span className="st-rank" aria-hidden="true">{r.alive ? r.rank : '–'}</span>
             <span className="st-who" aria-hidden="true">
               <span className="st-faces">
-                {r.unmet ? <PortraitRoundel faction="Random" size={26} /> : r.members.slice(0, 2).map((m) => <PortraitRoundel key={m.id} faction={m.faction} size={26} fallen={!m.alive} />)}
+                {r.unmet ? <span className="st-unknown">?</span> : r.members.slice(0, 2).map((m) => <PortraitRoundel key={m.id} faction={m.faction} size={26} fallen={!m.alive} />)}
               </span>
               <span className="st-name">{rowName(r)}</span>
               {!r.alive && <small className="st-out">Eliminated</small>}
             </span>
             <b className="st-total" aria-hidden="true">{thousands(r.score)}</b>
             <span className="st-parts" aria-hidden="true">
-              {r.lines.map((l, i) => <span key={l.part}>{i > 0 && <i className="st-dot"> · </i>}{l.label} {thousands(l.points)}</span>)}
+              {r.lines.map((l, i) => <span key={l.part}>{i > 0 && ' · '}<span className="st-part">{l.label} {thousands(l.points)}</span></span>)}
             </span>
           </li>
         ))}

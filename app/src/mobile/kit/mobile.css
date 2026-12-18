@@ -28,8 +28,8 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-treasury.held:not(.warn) { border-color: var(--good); box-shadow: 0 0 0 1px var(--good), var(--m-float); }
 .m-treasury.held .m-hoard-line { background: var(--good); }
 .m-reserve-rule { margin: 4px 0 2px; font: 500 13px/1.35 var(--sans); color: var(--ink); }
-.m-turn { cursor: default; }
-.m-turn .m-of { color: var(--ink-2); font-weight: 500; }
+.m-limit { cursor: default; }
+.m-limit .m-of { color: var(--ink-2); font-weight: 500; }
 .m-race { gap: 6px; }
 .m-race .m-of { color: var(--ink-2); font-weight: 500; }
 .m-race .m-sep { width: 1px; height: 18px; background: var(--rule); margin: 0 2px; }
@@ -54,6 +54,10 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 /* At 375 a rival's hold ("wins in 4 turns") still needs the room: the /5k steps back while the hold lasts. */
 @container (max-width: 360px) {
   .m-top:has(.m-race.hold) .m-treasury .m-of { display: none; }
+}
+/* Blitz adds the turn counter: at 375 the Reserve's /5k gives way so the score never covers the treasury. */
+@container (max-width: 380px) {
+  .m-top:has(.m-limit) .m-treasury .m-of { display: none; }
 }
 @container (max-width: 330px) {
   .m-plq { padding: 0 8px; }

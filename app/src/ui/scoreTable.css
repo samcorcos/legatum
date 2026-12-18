@@ -13,6 +13,6 @@
 .st-out { color: var(--ink-2); font: 500 12px/1 var(--sans); }
 .st-total { grid-area: total; font: 600 20px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .st-parts { grid-area: parts; font: 500 12px/1.35 var(--sans); color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
-.st-parts > span { white-space: nowrap; }
-.st-parts > span:not(:last-child) { margin-right: 0; }
-.st-dot { font-style: normal; }
+.st-part { white-space: nowrap; }
+.lr-popover .score-table { padding-inline: 12px; }
+.st-unknown { display: inline-grid; place-items: center; width: 26px; height: 26px; box-sizing: border-box; border-radius: 50%; border: 1.5px dashed var(--rule-2); color: var(--ink-2); font: 600 13px/1 var(--display); }
