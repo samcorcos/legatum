@@ -507,6 +507,14 @@ describe('siege tip', () => {
     return { v, unit, walled, city };
   }
 
+  it('names a Swiss target\'s Walls its own way, and says "it" for a single fort', async () => {
+    const { v, walled } = await besieging();
+    v.players = v.players.map((p) => p.id === walled.owner ? { ...p, faction: 'Switzerland' } : p);
+    expect(strategyTip(v, {})!.why).toBe('Walledton has Alpine Redoubt II. Mathematics lets you equip Siege, which does more damage to Alpine Redoubt.');
+    v.players = v.players.map((p) => p.id === walled.owner ? { ...p, faction: 'Rome' } : p);
+    expect(strategyTip(v, {})!.why).not.toMatch(/Alpine/);
+  });
+
   it('points at Mathematics first, then at the Siege button, and stops once a unit has Siege', async () => {
     const { v, unit, walled } = await besieging();
     v.research.current = null; v.research.queue = [];

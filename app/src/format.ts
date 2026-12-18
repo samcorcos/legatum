@@ -481,13 +481,13 @@ export function cityStrengthRule(city: Pick<CityView, 'walls'>, faction?: Factio
 const wallsStrength = (faction?: Faction): number => (faction === 'Switzerland' ? 15 : 10);
 /**
  * The phone city page's defence tip, board-game short (#2183): the Walls bar under its owner's name, where hits land,
- * strength and healing. "Alpine Redoubt 100 of 100. Hits land on it first. Strength 37. Heals 20 a turn when not
+ * strength and healing. "Hits land on the Alpine Redoubt first. The city heals 20 a turn when not
  * attacked." The strength sum, the Walls level and the carry-over to the garrison are in the Guide.
  */
 export function cityDefenceTip(city: CityView, faction?: Faction): string {
   const walls = itemName({ kind: 'Building', building: 'Walls' }, faction);
-  const bar = (city.walls_max_hp ?? 0) > 0 ? `${walls} ${city.walls_hp ?? 0} of ${city.walls_max_hp}. Hits land on ${walls === 'Walls' ? 'them' : 'it'} first. ` : '';
-  return `${bar}Strength ${city.strength}. Heals ${CITY_HEAL} a turn when not attacked.`;
+  const bar = (city.walls_max_hp ?? 0) > 0 ? `Hits land on the ${walls} first. ` : '';
+  return `${bar}The city heals ${CITY_HEAL} a turn when not attacked.`;
 }
 
 export const CITY_HEAL_RULE = `A city regains ${CITY_HEAL} health at the end of each turn, unless it took damage that turn or an enemy military unit is next to it. Empty to full takes ${CITY_HP / CITY_HEAL} turns.`;

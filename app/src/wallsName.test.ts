@@ -33,8 +33,8 @@ describe.each(OWN)('%s names its Walls %s on every surface', (faction, name) => 
     for (const t of texts) {
       expect(t, t).not.toMatch(generic);
     }
-    expect(cityDefenceTip(city, faction)).toBe(`${name} ${city.walls_hp} of ${city.walls_max_hp}. Hits land on it first. Strength ${city.strength}. Heals 20 a turn when not attacked.`);
-    expect(cityDefenceTip(city, 'Athens')).toBe(`Walls ${city.walls_hp} of ${city.walls_max_hp}. Hits land on them first. Strength ${city.strength}. Heals 20 a turn when not attacked.`);
+    expect(cityDefenceTip(city, faction)).toBe(`Hits land on the ${name} first. The city heals 20 a turn when not attacked.`);
+    expect(cityDefenceTip(city, 'Athens')).toBe(`Hits land on the Walls first. The city heals 20 a turn when not attacked.`);
   });
 
   it('the siege forecast, the siege card and the turn report', () => {
