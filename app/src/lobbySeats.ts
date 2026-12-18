@@ -1,5 +1,4 @@
-// How the Single Player setup names its seats and numbers its teams, shared by the old phone seats
-// (screens/lobby/PhoneSoloSeats.tsx) and the phone-native setup (mobile/pregame/SoloSetup.tsx). No JSX.
+// How the phone's Single Player setup (mobile/pregame/SoloSetup.tsx) names its seats and numbers its teams. No JSX.
 import { FACTION_INFO } from './data';
 import { MAX_PLAYERS } from './gameSetup';
 import type { Lobby } from './lobby';

@@ -16,7 +16,6 @@ import { PEACE_OFFER, WAR_REPLY } from './greetings';
 import './peaceTalks.css';
 import { DealTable } from './DealTable';
 import { keepNameTogether } from '../ui/nameWrap';
-import { usePhoneLayout } from '../ui/usePhoneLayout';
 
 function focusables(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(
@@ -162,9 +161,8 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   const orders = useGame((s) => s.orders[s.seat] ?? []);
   const terms = warPlateTerms(view, team, { attackText, allies, orders });
   const { action, lines, launch, armyTeams } = terms;
-  const phone = usePhoneLayout();
   const keep = useRef<HTMLButtonElement>(null);
-  useEffect(() => { keep.current?.focus({ preventScroll: true }); }, [team, phone]);
+  useEffect(() => { keep.current?.focus({ preventScroll: true }); }, [team]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
@@ -177,8 +175,6 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   }, [onClose]);
   const lead = empireMembers(view, team)[0];
   const armies = armyLine(view, team, armyTeams);
-  // Phone: the army points are rows, not one long sentence of names and numbers.
-  const rows = phone ? armyRows(view, team, armyTeams) : null;
   const title = keepNameTogether(empireTitle(view, team));
   const cut = title.search(/\s·\s/);
   const actions = <div className="pt-actions">{action && !action.blocked_reason && <button className="btn primary" onClick={onConfirm}>{confirmLabel}</button>}
@@ -192,14 +188,12 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
         {launch && <p className="pt-war-bad" data-testid="war-coalition-launch"><ToneIcon tone="bad" size={11} /> {launch}</p>}
         {terms.offers.map((l) => <p key={l.text} data-testid="war-alliance-offer">{l.text}{l.cost ? <>: <span className="pt-cost">{l.cost}</span>.</> : '.'}</p>)}
         {terms.pledge && <p data-testid="war-coalition-pledge">{terms.pledge}</p>}
-        {rows ? <dl className="pt-army-rows"><dt>Army points</dt>{rows.map((r) => <dd key={r.name} className={r.you ? 'you' : ''}><span>{r.name}</span><b>{r.points.toLocaleString('en-US')}</b></dd>)}</dl>
-          : armies && <p className="pt-army">{armies}</p>}
+        {armies && <p className="pt-army">{armies}</p>}
       </section>
       {action?.blocked_reason && <p className="pt-blocked">{action.blocked_reason}</p>}
       {!action && <p className="pt-blocked">War is unavailable now.</p>}
-      {!phone && actions}
+      {actions}
     </div></main>
-    {phone && actions}
   </Plate>;
 }
 

@@ -42,7 +42,7 @@ import { useAdvisor } from '../../ui/advisorModel';
 import { useGuide } from '../../ui/guideState';
 import { Amounts } from '../../ui/Amounts';
 import { Icon } from '../../ui/index';
-import { Cinematic } from '../legacy';
+import { Cinematic } from '../shared';
 import { RecordTally } from '../../ui/TallyMarks';
 import { eraPic, Plate, PlateButton, PlateFilm, PlateLink, type Pic } from './Plate';
 import { eraBrings, eraProgress, eraTitle, naturalWonderLines, unitLines, vpBoxes, wonderKicker } from './plateText';

@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Crest } from '../brand/ornaments';
 import { FACTION_INFO, factionName } from '../data';
 import { empireMembers, empireTitle, unmetTeam } from '../empires';
-import { hexEq } from '../hex';
 import { EmpireCrest } from '../ui/vpParts';
 import { useGame } from '../store';
 import { playerColor, playerInk } from '../theme';
@@ -15,7 +14,6 @@ import { eraArt, worldEra } from './eraArt';
 import { PlayerBadge } from '../ui/PlayerBadge';
 import { closeTips } from '../ui/Tip';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
-import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { useCombatFx } from '../feel';
 import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, holdSubline, threatFrom, type Alarm } from './alarms';
@@ -35,7 +33,6 @@ const ALARM_ARM_MS = 600;
  */
 export function AlarmScreen() {
   const { alarms, pending, view } = useAlarmQueue();
-  const phone = usePhoneLayout();
   const reducedMotion = useReducedMotion();
   const animationsOn = useCombatFx((s) => s.enabled);
   const motionOff = reducedMotion || !animationsOn;
@@ -112,8 +109,6 @@ export function AlarmScreen() {
   if (!up || !view || !top) return null;
   // Wars, and teams starting their win countdown, each lead as a group; anything else leads alone.
   const lead = [top, ...(top.coalition ?? [])];
-  // On phones the pinned map button replaces only its own destination. Queued alarms lead with Continue.
-  const footerFocus = phone && top.kind === 'war' && pending.length === 1 ? alarmFocus(view, lead) : null;
   const rest = alarms.filter((a) => !lead.includes(a));
   const isHold = top.kind === 'victoryHold';
   const isNear = top.kind === 'victoryNear';
@@ -123,7 +118,7 @@ export function AlarmScreen() {
   const variant = top.kind === 'war' ? 'war' : isRace ? `hold hold-${stance}` : ['peace', 'alliance', 'callJoined'].includes(top.kind) ? 'ally' : 'loss';
   const leadTeams = lead.map((a) => a.team);
   const members = leadTeams.flatMap((t) => empireMembers(view, t));
-  const crest = phone ? (members.length > 2 ? 64 : members.length > 1 ? 84 : 108) : members.length > 2 ? 84 : members.length > 1 ? 112 : 164;
+  const crest = members.length > 2 ? 84 : members.length > 1 ? 112 : 164;
   const portraits = members.length <= 2;
   const single = leadTeams.length === 1 && members.length === 1 ? members[0] : null;
   // An empire you haven't met (only a race alarm can be about one): a "?" disc, no portrait, people or motto.
@@ -132,7 +127,7 @@ export function AlarmScreen() {
   const diplomacyTeam = alarmDiplomacyTeam(top);
 
   const art = eraArt(worldEra(view, single?.era ?? members[0]?.era ?? 1));
-  return <div className={`alarm-screen ${variant}${phone ? ' phone' : ''}${motionOff ? ' reduced' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby={title}
+  return <div className={`alarm-screen ${variant}${motionOff ? ' reduced' : ''}`} role="alertdialog" aria-modal="true" aria-labelledby={title}
     data-game-overlay data-testid="alarm-screen" data-armed={armed ? '' : undefined} data-alarm={top.kind}>
     {art && <div className="alarm-art" aria-hidden="true"><img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" /></div>}
     <div className="alarm-sheet">
@@ -177,7 +172,7 @@ export function AlarmScreen() {
         {isNear ? <NearDetail alarm={top} view={view} />
           : isHold
           ? lead.map((a) => <HoldDetail key={a.team} alarm={a} view={view} named={lead.length > 1} />)
-          : lead.map((a, i) => <AlarmDetail key={`${a.kind}:${a.team}`} alarm={a} view={view} named={lead.length > 1} shared={i > 0 && !!top.coalition} footerFocus={footerFocus} onShow={close} />)}
+          : lead.map((a, i) => <AlarmDetail key={`${a.kind}:${a.team}`} alarm={a} view={view} named={lead.length > 1} shared={i > 0 && !!top.coalition} onShow={close} />)}
         {rest.length > 0 && <section className="alarm-also" aria-label="Also this turn">
           <h2>Coming next · {rest.length} moment{rest.length === 1 ? '' : 's'}</h2>
           <ul>{rest.map((a) => <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
@@ -192,7 +187,7 @@ export function AlarmScreen() {
 }
 
 /** What it means now, and where they are. `shared`: a coalition member after the first, whose War facts the first block already states. */
-function AlarmDetail({ alarm: a, view, named, shared = false, footerFocus, onShow }: { alarm: Alarm; view: PlayerView; named: boolean; shared?: boolean; footerFocus: Hex | null; onShow: (to: Hex) => void }) {
+function AlarmDetail({ alarm: a, view, named, shared = false, onShow }: { alarm: Alarm; view: PlayerView; named: boolean; shared?: boolean; onShow: (to: Hex) => void }) {
   const threat = threatFrom(view, a.team);
   const name = (t: TeamId) => empireTitle(view, t);
   const facts = alarmFacts(view, a, shared);
@@ -211,10 +206,10 @@ function AlarmDetail({ alarm: a, view, named, shared = false, footerFocus, onSho
             <button className="link alarm-show" onClick={() => onShow(a.city!.pos)}>Show on map</button></dd></>}
           <dt>Forces in sight</dt>
           <dd>{threat.summary ? <span><b>{threat.summary}</b>{threat.nearest && <small>{threat.nearest.text}</small>}</span> : <span>None in sight</span>}
-            {threat.nearest && !hexEq(threat.nearest.at, footerFocus) && <button className="link alarm-show" onClick={() => onShow(threat.nearest!.at)}>Show on map</button>}</dd>
+            {threat.nearest && <button className="link alarm-show" onClick={() => onShow(threat.nearest!.at)}>Show on map</button>}</dd>
           <dt>Nearest city</dt>
           <dd>{threat.city ? <span>{threat.city.text}</span> : <span>Not found yet</span>}
-            {threat.city && !hexEq(threat.city.at, footerFocus) && <button className="link alarm-show" onClick={() => onShow(threat.city!.at)}>Show on map</button>}</dd>
+            {threat.city && <button className="link alarm-show" onClick={() => onShow(threat.city!.at)}>Show on map</button>}</dd>
         </dl>
       </div>}
     </div>

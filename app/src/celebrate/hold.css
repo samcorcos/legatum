@@ -44,20 +44,3 @@
   .alarm-hold-sub { font-size: 17px; margin-top: 4px; }
   .hold-count b { font-size: 32px; }
 }
-@media (max-width: 700px) {
-  .hold-cols { grid-template-columns: minmax(0, 1fr); }
-  .hold-ribbon { justify-self: center; }
-  .alarm-screen.hold-rival .alarm-crests.portraits.solo { --pw: 72px; --ph: 90px; }
-  .hold-rival .alarm-title h1 { font-size: 27px; }
-  .hold-rival .alarm-hold-sub { font-size: 17px; margin-top: 4px; }
-  .hold-rival .hold-meter { margin-bottom: 10px; }
-  .hold-rival .alarm-actions:has(.hostile) { grid-template-columns: minmax(0, 1fr) auto; }
-  .hold-rival .alarm-actions .btn { padding-inline: 10px; min-height: 48px; }
-  .hold-rival .alarm-primary { white-space: normal; overflow-wrap: anywhere; }
-  .hold-rival .alarm-actions > :nth-child(3) { grid-column: 1 / -1; }
-}
-
-@media (max-width: 700px) and (max-height: 740px) {
-  /* The subheading and meter already give the duration. Keep the status and ledger in reach. */
-  .hold-rival .hold-ribbon { display: none; }
-}

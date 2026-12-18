@@ -147,29 +147,27 @@
 }
 @media (max-width: 720px) { .sc-board { grid-template-columns: minmax(0, 1fr); } }
 
-@media (max-width: 699px) {
-  /* Scroll the whole score, including the lesson, above a reserved strip for Continue.
-     The shared era footer would pin the lesson over the cards and the score sheet. */
-  html .score-check { --sc-bottom: max(14px, env(safe-area-inset-bottom, 0px)); overflow: hidden; }
-  .sc-body { height: calc(100% - 72px - var(--sc-bottom)); overflow-y: auto; overscroll-behavior: contain;
-    padding-block: max(16px, env(safe-area-inset-top, 0px)) 10px; animation: none; }
-  .sc-body > * { flex: none; }
-  html .sc-foot { display: contents; }
-  .score-check .sc-foot .btn.primary { position: fixed; bottom: var(--sc-bottom); left: 16px; right: 16px; min-height: 48px; }
-  .sc-foot .kbd, .sc-foot > span, .sc-cols { display: none; }
-  .sc-head, .sc-standing { flex-direction: column; align-items: stretch; gap: 6px; }
-  .sc-title { font-size: 30px; text-wrap: balance; }
-  .sc-rule { text-align: left; }
-  .sc-older-row { gap: 6px; grid-template-columns: 1fr 1fr 1fr; }
-  .sc-older-name { flex-direction: column; white-space: normal; }
-  .sc-older-name small { overflow: visible; }
-  .sc-track { padding: 12px 8px; }
-  .sc-track ol { gap: 2px; }
-  .sc-track li { grid-template-columns: minmax(0, 1fr); }
-  .sc-pieces { zoom: .7; }
-  .sc-space { white-space: normal; min-height: 38px; }
-  .sc-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 10px 12px; }
-  .sc-open { grid-area: 1 / 2; }
-  .sc-boxes, .sc-how { grid-column: 1 / -1; }
-  .sc-how small, .score-check .sc-board .sc-newcard p { -webkit-line-clamp: unset; }
-}
+/* Scroll the whole score, including the lesson, above a reserved strip for Continue.
+   The shared era footer would pin the lesson over the cards and the score sheet. */
+html :where(.mobile-game) .score-check { --sc-bottom: max(14px, env(safe-area-inset-bottom, 0px)); overflow: hidden; }
+:where(.mobile-game) .sc-body { height: calc(100% - 72px - var(--sc-bottom)); overflow-y: auto; overscroll-behavior: contain;
+  padding-block: max(16px, env(safe-area-inset-top, 0px)) 10px; animation: none; }
+:where(.mobile-game) .sc-body > * { flex: none; }
+html :where(.mobile-game) .sc-foot { display: contents; }
+:where(.mobile-game) .score-check .sc-foot .btn.primary { position: fixed; bottom: var(--sc-bottom); left: 16px; right: 16px; min-height: 48px; }
+:where(.mobile-game) .sc-foot .kbd, :where(.mobile-game) .sc-foot > span, :where(.mobile-game) .sc-cols { display: none; }
+:where(.mobile-game) .sc-head, :where(.mobile-game) .sc-standing { flex-direction: column; align-items: stretch; gap: 6px; }
+:where(.mobile-game) .sc-title { font-size: 30px; text-wrap: balance; }
+:where(.mobile-game) .sc-rule { text-align: left; }
+:where(.mobile-game) .sc-older-row { gap: 6px; grid-template-columns: 1fr 1fr 1fr; }
+:where(.mobile-game) .sc-older-name { flex-direction: column; white-space: normal; }
+:where(.mobile-game) .sc-older-name small { overflow: visible; }
+:where(.mobile-game) .sc-track { padding: 12px 8px; }
+:where(.mobile-game) .sc-track ol { gap: 2px; }
+:where(.mobile-game) .sc-track li { grid-template-columns: minmax(0, 1fr); }
+:where(.mobile-game) .sc-pieces { zoom: .7; }
+:where(.mobile-game) .sc-space { white-space: normal; min-height: 38px; }
+:where(.mobile-game) .sc-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 10px 12px; }
+:where(.mobile-game) .sc-open { grid-area: 1 / 2; }
+:where(.mobile-game) .sc-boxes, :where(.mobile-game) .sc-how { grid-column: 1 / -1; }
+:where(.mobile-game) .sc-how small, :where(.mobile-game) .score-check .sc-board .sc-newcard p { -webkit-line-clamp: unset; }

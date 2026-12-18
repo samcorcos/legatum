@@ -99,7 +99,6 @@ it('an Age scored with a card no longer drawn shows a token beside "scored", nev
   expect(era2.querySelector('.sl-socket[aria-label^="You"]')).toBeNull();
 });
 
-
 it('hides an empire you have not met: only its rank and VP show, no name, crest, goal, Gold or AI level', async () => {
   const view = useGame.getState().views![0];
   const rival = view.players.find((p) => p.team !== view.team)!;
@@ -221,11 +220,10 @@ it('distinguishes taking the last point from reducing a margin and hides unknown
   expect(holdSources(view, rival.team)).toBeNull();
 });
 
-it('shows the phone countdown and hides it after continuing a finished game', () => {
+it('shows the countdown and hides it after continuing a finished game', () => {
   const { view } = rivalHold();
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), addEventListener() {}, removeEventListener() {} }));
   act(() => root.render(<ObjectiveSheet />));
-  expect(sheet().querySelector('.slp-body .sl-countdown')?.textContent).toContain('wins in 5 turns');
+  expect(sheet().querySelector('.sl-countdown')?.textContent).toContain('wins in 5 turns');
   act(() => useGame.setState({ views: [{ ...view, continued_after_victory: true }] }));
   expect(sheet().querySelector('.sl-countdown')).toBeNull();
   expect(sheet().querySelector('.rv-coalition')).toBeNull();
@@ -259,46 +257,3 @@ it('agrees with the ledger on whether a hold can be reset', () => {
   expect(host.querySelector('.vhc-reset')?.textContent).toContain('Below 10 VP to reset');
 });
 
-it('shows a quiet Diplomacy button per met living rival on phone and hides it for unmet, observer and finished games', () => {
-  const view = useGame.getState().views![0];
-  const rival = view.players.find((p) => p.team !== view.team && p.alive)!;
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width'), addEventListener() {}, removeEventListener() {} }));
-
-  // Unmet rival: no Diplomacy button.
-  view.diplomacy = { ...view.diplomacy, met: [view.team], proposals: [] };
-  act(() => useGame.setState({ views: [{ ...view }], vpExpanded: true, diplomacyOpen: false, diplomacyTeam: null }));
-  act(() => root.render(<ObjectiveSheet />));
-  expect(sheet().querySelector(`[data-testid="ledger-diplomacy-${rival.team}"]`)).toBeNull();
-
-  // Met living rival with an incoming offer: button shows relation + offer count, closes ledger and opens Diplomacy for that team.
-  view.diplomacy = {
-    ...view.diplomacy,
-    met: [view.team, rival.team],
-    relations: [{ ...(view.diplomacy.relations[0] ?? { effective_turn: 1, version: 0, war_id: 0, declarers: [] }), a: Math.min(view.team, rival.team), b: Math.max(view.team, rival.team), state: 'Peace', security: null, guarantee_until: 0 }],
-    proposals: [{ id: 77, from: rival.team, to: view.team, proposer: rival.id, kind: 'OpenBorders', made_on_turn: view.turn, expires: view.turn + 3, from_gold: 0, to_gold: 0, from_gpt: 0, to_gpt: 0, from_resources: [], to_resources: [], from_cities: [], to_cities: [] } as unknown as typeof view.diplomacy.proposals[number]],
-  };
-  act(() => useGame.setState({ views: [{ ...view }], vpExpanded: true, diplomacyOpen: false, diplomacyTeam: null }));
-  const btn = sheet().querySelector<HTMLButtonElement>(`[data-testid="ledger-diplomacy-${rival.team}"]`);
-  expect(btn).not.toBeNull();
-  expect(btn!.textContent).toContain('Diplomacy · Peace · 1 offer');
-  expect(btn!.className).not.toContain('primary');
-  act(() => btn!.click());
-  expect(useGame.getState()).toMatchObject({ vpExpanded: false, diplomacyOpen: true, diplomacyTeam: rival.team });
-
-  // Hidden for read-only observer.
-  act(() => useGame.setState({
-    views: [{ ...view }],
-    vpExpanded: true,
-    diplomacyOpen: false,
-    observer: { ...useGame.getState().observer, active: true, perspective: 'god' },
-  }));
-  expect(sheet().querySelector(`[data-testid="ledger-diplomacy-${rival.team}"]`)).toBeNull();
-
-  // Hidden after game ends.
-  act(() => useGame.setState({
-    views: [{ ...view, finished: true }],
-    vpExpanded: true,
-    observer: { ...useGame.getState().observer, active: false },
-  }));
-  expect(sheet().querySelector(`[data-testid="ledger-diplomacy-${rival.team}"]`)).toBeNull();
-});

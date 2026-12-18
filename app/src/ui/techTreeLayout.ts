@@ -11,9 +11,8 @@ const ROWS_SHOWN = 5, ROW_GAP = 10, MIN_STEP = 72, MAX_STEP = 124;
 export interface TreeMetrics { top: number; rowStep: number; cardHeight: number }
 /** Rows sized so five fit the tree's visible height: the tree never scrolls vertically, it only gets
  * denser (down to a floor where text would stop being readable). No height known (tests): defaults. */
-export function treeMetrics(visibleHeight: number, phone = false): TreeMetrics {
-  // A phone stacks the details under the tree and scrolls it: its cards keep the default size.
-  if (!visibleHeight || phone) return { top: TREE_TOP, rowStep: TREE_CARD_HEIGHT + 24, cardHeight: TREE_CARD_HEIGHT };
+export function treeMetrics(visibleHeight: number): TreeMetrics {
+  if (!visibleHeight) return { top: TREE_TOP, rowStep: TREE_CARD_HEIGHT + 24, cardHeight: TREE_CARD_HEIGHT };
   const rowStep = Math.max(MIN_STEP, Math.min(MAX_STEP, Math.floor((visibleHeight - TREE_TOP - 4) / ROWS_SHOWN)));
   return { top: TREE_TOP, rowStep, cardHeight: rowStep - ROW_GAP };
 }

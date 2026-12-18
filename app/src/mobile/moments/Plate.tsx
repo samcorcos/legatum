@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { eraArt } from '../../celebrate/eraArt';
 import { FILM_SETTLE_MS } from '../../celebrate/momentActions';
-import { Cinematic } from '../legacy';
+import { Cinematic } from '../shared';
 
 /**
  * A picture: the 1x file and a sharper one for dense screens, by pixel density; or, for a painting across the screen

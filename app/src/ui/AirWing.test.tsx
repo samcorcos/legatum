@@ -38,7 +38,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     vi.unstubAllGlobals();
   });
 
-  function render(shape?: (view: ReturnType<WasmClient['view']>) => void, planeId = 900, peek = false) {
+  function render(shape?: (view: ReturnType<WasmClient['view']>) => void, planeId = 900) {
     const s = siegeFixture({ fresh: true });
     const aircraft = JSON.stringify([{ id: 900, kind: 'Bomber', city: s.own, hp: 100 }, { id: 901, kind: 'Fighter', city: s.own, hp: 80 }]);
     const save = coreFixture(s.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":901');
@@ -47,68 +47,13 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     shape?.(view);
     const city = view.cities.find((c) => c.id === s.own)!;
     useGame.setState({ client, humans: [0], views: [view], seat: 0, orders: [[]], errors: [[]], ready: [false], air: { plane: null, what: null, hover: null }, airHeld: {} });
-    act(() => root.render(<AirWing city={city} view={view} planeId={planeId} peek={peek} />));
+    act(() => root.render(<AirWing city={city} view={view} planeId={planeId} />));
     return { view, city };
   }
   const button = (text: RegExp, within: ParentNode = container) => [...within.querySelectorAll<HTMLButtonElement>('button')].find((b) => text.test(b.textContent ?? ''))!;
   const card = (plane: number) => container.querySelector<HTMLElement>(`[data-plane="${plane}"]`)!;
   /** Nobody to strike: the fixture's enemy Spearmen and cities are removed from the view. */
   const quiet = (view: { units: { owner: number }[]; cities: { owner: number }[] }) => { (view as { units: unknown[] }).units = view.units.filter((u) => u.owner === 0); (view as { cities: unknown[] }).cities = view.cities.filter((c) => c.owner === 0); };
-
-  it('keeps each phone picker cancellable without deselecting the Fighter', () => {
-    render((v) => { v.cities.push({ ...v.cities.find((c) => c.owner === 0)!, id: 77, name: 'Basel' }); }, 901, true);
-    act(() => useGame.getState().select({ kind: 'air', id: 901 }));
-    expect(container.querySelector('.up-stats')).toBeNull();
-    expect(container.querySelector('.primary')?.textContent).toBe('Strike…');
-    for (const what of ['strike', 'recon', 'rebase'] as const) {
-      act(() => button(new RegExp('^' + what, 'i')).click());
-      expect(useGame.getState().air).toMatchObject({ plane: 901, what });
-      expect(container.querySelectorAll('button')).toHaveLength(1);
-      act(() => button(/^Cancel targeting$/).click());
-      expect(useGame.getState().air).toEqual({ plane: null, what: null, hover: null });
-      expect(useGame.getState().selection).toEqual({ kind: 'air', id: 901 });
-    }
-    act(() => button(/^Stay on guard/).click());
-    expect(container.querySelector('.primary')).toBeNull();
-    expect(button(/^Cancel order/)).toBeUndefined();
-  });
-
-  it('distinguishes waiting and healing from a queued order in the peek', () => {
-    render(quiet, 900, true);
-    expect(container.querySelector('.primary')?.textContent).toBe('Wait for target');
-    act(() => button(/^Wait for target/).click());
-    expect(button(/^Wake/)).toBeDefined();
-    expect(button(/^Cancel order/)).toBeUndefined();
-    render(quiet, 901, true);
-    expect(container.querySelector('.primary')?.textContent).toBe('Heal');
-    act(() => button(/^Heal/).click());
-    expect(container.textContent).toContain('Healing on guard');
-    expect(container.querySelector('.primary')).toBeNull();
-  });
-
-  it('shows accepted and refused orders with one escape and no competing primary', () => {
-    const { city } = render(undefined, 900, true);
-    act(() => useGame.setState({ orders: [[{ type: 'AirRecon', plane: 900, target: city.pos }]] }));
-    expect(container.querySelector('.phone-order-status')?.textContent).toContain('Scouting this turn');
-    expect(container.querySelector('.primary')).toBeNull();
-    act(() => button(/^Cancel order/).click());
-    expect(useGame.getState().orders[0]).toEqual([]);
-    act(() => useGame.setState({ orders: [[{ type: 'Rebase', plane: 900, to: 77 }]], errors: [[{ index: 0, message: 'Hangar full' }]] }));
-    expect(container.textContent).toContain('Hangar full');
-    expect(container.querySelectorAll('button')).toHaveLength(1);
-    act(() => button(/^Cancel order/).click());
-    expect(useGame.getState().orders[0]).toEqual([]);
-  });
-
-  it('prompts promotion first and keeps an observer read-only', () => {
-    render((v) => { v.aircraft![0].promotion_choices = ['PrecisionBombing', 'GroundCrew']; }, 900, true);
-    expect([...container.querySelectorAll('.primary')].map((b) => b.textContent)).toEqual(['Promote']);
-    act(() => button(/^Promote/).click());
-    expect(useGame.getState().promotionModalOpen).toBe(true);
-    act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: true } })));
-    expect(container.textContent).toContain('Based in');
-    expect(container.querySelector('button')).toBeNull();
-  });
 
   it('shows one selected aircraft in the side card and nothing for a city without it', () => {
     render();

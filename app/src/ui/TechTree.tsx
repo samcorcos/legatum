@@ -9,7 +9,6 @@ import { Icon } from './bits';
 import { Pips } from './vpParts';
 import { Tip } from './Tip';
 import { useCoarsePointer } from './useCoarsePointer';
-import { usePhoneLayout } from './usePhoneLayout';
 import { BenefitLedger } from './BenefitLedger';
 import { Amount, Amounts } from './Amounts';
 import type { AmountUnit } from './amountParts';
@@ -46,8 +45,6 @@ interface Props {
   onQueue(t: TechId): void;
   onRemove(t: TechId): void;
   onClearQueue?(): void;
-  /** A phone closes Research with Done at the foot, its one primary. */
-  onClose?(): void;
   onGoal(t: TechId | null): void;
 }
 
@@ -70,7 +67,7 @@ function CardBenefit({ entry, faction }: { entry: TechCardUnlock; faction: Facti
 const DETAILS_KEY = 'legatum.tech-tree-details.v1';
 const readDetailsHidden = () => { try { return localStorage.getItem(DETAILS_KEY) === 'hidden'; } catch { return false; } };
 
-export function TechTree({ view, faction, queue, schedule, goal, locked, open = true, pending = false, onResearchNow, onReplace, onQueue, onRemove, onClearQueue, onGoal, onClose }: Props) {
+export function TechTree({ view, faction, queue, schedule, goal, locked, open = true, pending = false, onResearchNow, onReplace, onQueue, onRemove, onClearQueue, onGoal }: Props) {
   const r = view.research;
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -81,9 +78,6 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const [hoverAppend, setHoverAppend] = useState(false);
   const [shiftHeld, setShiftHeld] = useState(false);
   const touch = useCoarsePointer();
-  // A phone lists each era's technologies one under another, with the selected one in a peek at the thumb.
-  const phone = usePhoneLayout();
-  const [peekOpen, setPeekOpen] = useState(false);
   // The side panel can be put away so another era fits; the choice is remembered.
   const [detailsHidden, setDetailsHidden] = useState(readDetailsHidden);
   const toggleDetails = () => setDetailsHidden((was) => { try { localStorage.setItem(DETAILS_KEY, was ? 'shown' : 'hidden'); } catch { /* storage blocked */ } return !was; });
@@ -100,13 +94,13 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setVisibleHeight(innerWidth <= 700 ? -1 : el.clientHeight);
+    const measure = () => setVisibleHeight(el.clientHeight);
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const metrics = treeMetrics(Math.max(0, visibleHeight), visibleHeight < 0);
+  const metrics = treeMetrics(visibleHeight);
   const layout = useMemo(() => techTreeLayout(researchCatalog(r), metrics), [r.catalog, r.skipped, metrics.rowStep]);
   const { positions: pos, bands, links, width, height: total, cardHeight: H } = layout;
   const columns = bands.map(b => b.techs);
@@ -114,29 +108,21 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   const focusEra = (era: number) => {
     const el = scroller.current;
     if (!el) return;
-    if (phone) { const head = el.querySelector<HTMLElement>(`.tree-list-era[data-era="${era}"]`); el.scrollTop = head ? head.offsetTop : 0; return; }
     el.scrollLeft = bands.find(b => b.era === era)?.x ?? 0;
   };
   const choice = selected && r.catalog.some((t) => t.tech === selected) ? selected : queue[0] ?? r.catalog.find((t) => t.researchable && !r.known.includes(t.tech))?.tech ?? r.catalog[0]?.tech;
   useLayoutEffect(() => {
-    if (!open) { select(null); setPeekOpen(false); return; }
+    if (!open) { select(null); return; }
     const frame = requestAnimationFrame(() => {
       const el = scroller.current;
       if (!el) return;
-      if (phone) {
-        // The list opens on the technology the peek describes, just under its era's pinned heading.
-        const card = choice ? el.querySelector<HTMLElement>(`.tree-node[data-tech="${choice}"]`) : null;
-        const head = el.querySelector<HTMLElement>(`.tree-list-era[data-era="${r.era}"]`);
-        el.scrollTop = card ? card.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - 64 : head?.offsetTop ?? 0;
-        return;
-      }
       el.scrollLeft = bands.find(b => b.era === r.era)?.x ?? 0; el.scrollTop = 0;
       // The card the side panel describes is always in view, never behind the panel or past the edge.
       const at = choice ? pos.get(choice) : undefined;
       if (at && at.x + W + 24 > el.scrollLeft + el.clientWidth) el.scrollLeft = at.x + W + 24 - el.clientWidth;
     });
     return () => cancelAnimationFrame(frame);
-  }, [open, r.era, layout, phone]);
+  }, [open, r.era, layout]);
   // A name keeps one line beside its date: a long one steps down in size first (two lines of the smallest name are
   // over 30 px tall). Then every benefit stays on its card: a card whose list does not fit steps down to denser type.
   useLayoutEffect(() => {
@@ -213,9 +199,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
     const would = preview.get(t);
     const showAdd = !locked && !done && n < 0 && queue.length > 0;
     const showPreview = would !== undefined && would !== n + 1;
-    // A phone has no prerequisite lines: a card that can't start yet names what it waits for.
-    const needs = (opt.missing_prerequisites ?? []).filter((x) => !r.known.includes(x));
-    return <div key={t} className={`tree-node-wrap${showAdd ? ' can-add' : ''}`} style={phone ? undefined : { left: at.x, top: at.y, width: W, height: H } satisfies CSSProperties}
+    return <div key={t} className={`tree-node-wrap${showAdd ? ' can-add' : ''}`} style={{ left: at.x, top: at.y, width: W, height: H } satisfies CSSProperties}
       onPointerEnter={(e) => { if (e.pointerType === 'mouse') hover(t); }}
       onPointerLeave={() => { hover((was) => was === t ? null : was); setHoverAppend(false); }}>
       <button type="button" className={`tree-node ${state}${choice === t ? ' selected' : ''}${would ? ' previewed' : ''}`} data-tech={t} data-state={state} data-enter-activates tabIndex={choice === t ? 0 : -1} aria-pressed={choice === t}
@@ -234,7 +218,6 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
         {showPreview && <span className={`tn-badge preview${showAdd && hovered === t ? ' offset-add' : ''}`} data-testid="tree-preview-badge" aria-hidden="true">{would}</span>}
         <span className="tn-head"><b>{TECH_NAME[t]}</b><span className="tn-meta" data-late={n >= 0 && (schedule[n]?.arrivalTurn ?? 0) > lastTurn || undefined}>{done && <Icon name="ui-check" size={14} />}{meta}</span></span>
         <span className="tn-benefits">{benefits.length ? benefits.map((b, i) => <CardBenefit key={i} entry={b} faction={faction} />) : <span className="tn-chip">No new unlocks</span>}</span>
-        {phone && !done && !opt.researchable && !!needs.length && <span className="tn-needs">Needs {needs.map((x) => TECH_NAME[x]).join(', ')}</span>}
         {n === 0 && <span className="tn-bar" role="progressbar" aria-label={`${TECH_NAME[t]} research progress`} aria-valuemin={0} aria-valuemax={opt.cost.total} aria-valuenow={progress}><i style={{ width: `${opt.cost.total ? progress / opt.cost.total * 100 : 0}%` }} /></span>}
       </button>
       {showAdd && (
@@ -273,19 +256,10 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
   };
   return <div className="tech-tree" data-testid="tech-tree">
     <div className="tree-toolbar">
-      {/* A phone's peek at the foot already says what is being researched: no second strip at the top. */}
-      {phone && !status && !notice && queue[0] ? <span className="tree-status-gap" /> : <span data-testid="tree-status">{status ?? (notice ? <>{notice}{pending ? ' · Pending Ready' : ''}</> : queue[0] ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : touch ? 'Tap a technology to research it.' : 'Click a technology to research it.')}</span>}
-      {phone ? <button className="btn quiet" onClick={() => focusEra(r.era)}>Your era</button> : <nav aria-label="Browse eras"><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: -TREE_COLUMN_STEP })} aria-label="Earlier eras">←</button><button className="btn quiet" onClick={() => focusEra(r.era)}>Your era</button><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: TREE_COLUMN_STEP })} aria-label="Later eras">→</button></nav>}{!phone && <button className="btn quiet tree-details-toggle" data-testid="tree-details-toggle" onClick={toggleDetails}>{detailsHidden ? 'Show details' : 'Hide details'}</button>}
+      <span data-testid="tree-status">{status ?? (notice ? <>{notice}{pending ? ' · Pending Ready' : ''}</> : queue[0] ? <><b>Researching {TECH_NAME[queue[0]]}</b>{schedule[0]?.turns != null ? ` · ${turnsText(schedule[0].turns)}` : ''}{queue.length > 1 ? ` · ${queue.length - 1} more queued` : ''}{pending ? ' · Pending Ready' : ''}</> : touch ? 'Tap a technology to research it.' : 'Click a technology to research it.')}</span>
+      <nav aria-label="Browse eras"><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: -TREE_COLUMN_STEP })} aria-label="Earlier eras">←</button><button className="btn quiet" onClick={() => focusEra(r.era)}>Your era</button><button className="btn quiet" onClick={() => scroller.current?.scrollBy({ left: TREE_COLUMN_STEP })} aria-label="Later eras">→</button></nav><button className="btn quiet tree-details-toggle" data-testid="tree-details-toggle" onClick={toggleDetails}>{detailsHidden ? 'Show details' : 'Hide details'}</button>
     </div>
     <div className={`tree-workspace${detailsHidden ? ' details-hidden' : ''}`}>
-      {phone ? <div className="tree-scroll tree-list" ref={scroller} aria-label="Technologies by era">
-        <div ref={canvas}>
-          {bands.map(({ techs: col, era }) => <section key={era} className={`tree-list-era ${era === r.era ? 'current' : 'future'}`} data-era={era}>
-            {eraHead(era, col, branching && era >= 2 ? `Needs all ${eraName(era - 2)}` : era > r.era && !branching ? `After all ${eraName(era - 1)}` : '')}
-            {col.map(renderCard)}
-          </section>)}
-        </div>
-      </div> :
       <div className="tree-scroll" ref={scroller} tabIndex={0} aria-label="Technology tree, scroll horizontally to browse eras">
         <div className="tree-canvas" ref={canvas} data-size={H >= 110 ? 'roomy' : undefined} style={{ width, height: total }}>
           {bands.map(({ techs: col, era, x, width: eraWidth }) => <section key={era} className={`tree-era ${era === r.era ? 'current' : 'future'}`} data-era={era} style={{ left: x, width: eraWidth, height: total }}>
@@ -294,20 +268,11 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
           <svg className={`tree-links${choice ? ' tracing' : ''}`} width={width} height={total} aria-hidden="true">{links.map(k => <path key={`${k.from}-${k.to}`} className={highlighted.has(k.from) && highlighted.has(k.to) ? 'selected-path' : ''} d={k.path} />)}</svg>
           {columns.flat().map(renderCard)}
         </div>
-      </div>}
-      {choice && option && (phone || !detailsHidden) && <aside className="tree-inspector" aria-label="Selected technology" data-tech={choice} data-open={phone ? peekOpen || undefined : undefined}>
-        {phone ? <button type="button" className="tree-peek-toggle" aria-expanded={peekOpen} onClick={() => setPeekOpen((was) => !was)}>
-          <span className="tree-peek-text">
-            <span className="tree-peek-eyebrow">{eyebrow}</span>
-            <b className="tree-peek-name">{TECH_NAME[choice]}</b>
-            {/* A technology the game ends before has no useful length: the closed peek says only that, on one line. */}
-            {!known && <span className="tree-peek-meta">{slot?.arrivalTurn && slot.arrivalTurn > lastTurn ? arrivalText(slot.arrivalTurn, lastTurn, { capital: true }) : <>{duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}{slot?.arrivalTurn ? ` · ${arrivalText(slot.arrivalTurn, lastTurn, { tight: true })}` : ''}</>}</span>}
-          </span>
-          <span className="tree-peek-more">{peekOpen ? 'Less' : 'Details'}<Icon name={peekOpen ? 'ui-chevron-down' : 'ui-chevron-up'} size={12} /></span>
-        </button> : <div className="tree-detail-head"><span>{eyebrow}</span><h3>{TECH_NAME[choice]}</h3>
+      </div>
+      {choice && option && !detailsHidden && <aside className="tree-inspector" aria-label="Selected technology" data-tech={choice}>
+        <div className="tree-detail-head"><span>{eyebrow}</span><h3>{TECH_NAME[choice]}</h3>
           {!known && <p>{costLine}</p>}
-        </div>}
-        {phone && peekOpen && !known && <p className="tree-peek-cost">{costLine}</p>}
+        </div>
         <div className="tree-detail-scroll">
           <h4>What you gain</h4><BenefitLedger entries={entries} faction={faction} />
           {!!directMissing.length && <section className="tree-requirements"><h4>Needs these technologies</h4><p>{directMissing.map(t => TECH_NAME[t]).join(', ')}</p></section>}
@@ -318,34 +283,19 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
           {goal && forecast && <div data-testid="tree-goal">Goal: {TECH_NAME[goal]}. {forecast.arrival === null ? 'Needs Science.' : forecast.arrival > lastTurn ? 'The game ends before you get there at your current Science.' : `About turn ${forecast.arrival}`}<button disabled={locked} className="btn quiet" onClick={() => onGoal(null)}>Clear goal</button></div>}
         </div>
         <div className="tree-action" aria-live="polite" data-enter-activates>
-          {phone ? <>
-            {/* On phones, Done becomes the primary action once a technology is queued; with an empty queue it stays
-                quiet as Close so the ringed card in the tree is the single call to action. */}
-            {peekOpen && !locked && !known && <div className="tree-peek-options">
-              {index > 0 && option.researchable && <button type="button" className="link" data-tech={choice} data-testid="research-now" onClick={() => onResearchNow(choice)}>Research first</button>}
-              {index < 0 && option.researchable && <button type="button" className="link" data-tech={choice} onClick={() => pick(choice)}>Research</button>}
-              {index < 0 && queue.length > 0 && <button type="button" className="link tree-queue" onClick={() => pick(choice, true)}>Add to queue</button>}
-              {index >= 0 && <button type="button" className="link tree-remove" onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove</button>}
-              {queue.length > 1 && onClearQueue && <button type="button" className="link tree-clear" aria-label="Clear research queue" onClick={onClearQueue}>Clear queue</button>}
-            </div>}
-            {onClose && <button type="button" className={`btn ${queue.length > 0 ? 'primary' : 'quiet'} tree-done`} data-testid="research-done" onClick={onClose}>{queue.length > 0 ? 'Done' : 'Close'}</button>}
-          </> : <>
+          <>
             {locked ? <p>Viewing only</p> : known ? <p>Already researched.</p> : index === 0 ? <><b>Researching · {duration(slot ? slot.turns : solo(choice))}</b><button className="btn quiet tree-remove" title={queueRemovalHint(r, queue, choice)} onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove from queue</button></>
               : index > 0 ? <>
-                {option.researchable ? <button type="button" className="btn primary" data-primary-action data-tech={choice} data-testid="research-now" onClick={() => onResearchNow(choice)}>{phone ? 'Research now' : `Research ${TECH_NAME[choice]} now`}</button> : <b>Queued · {index + 1}</b>}
+                {option.researchable ? <button type="button" className="btn primary" data-primary-action data-tech={choice} data-testid="research-now" onClick={() => onResearchNow(choice)}>{`Research ${TECH_NAME[choice]} now`}</button> : <b>Queued · {index + 1}</b>}
                 <button className="btn quiet tree-remove" title={queueRemovalHint(r, queue, choice)} onClick={() => onRemove(choice)} aria-label={`Remove ${TECH_NAME[choice]} from the queue`}>Remove from queue</button>
               </>
-              : phone ? <>
-                <button type="button" className="btn primary" data-primary-action data-tech={choice} onClick={() => pick(choice)}>Research</button>
-                {queue.length > 0 && <button type="button" className="btn tree-queue" onClick={() => pick(choice, true)}>+ Queue</button>}
-              </>
               : null}
-          </>}
+          </>
         </div>
       </aside>}
     </div>
-    {!phone && <div className="tree-note">{touch
+    <div className="tree-note">{touch
       ? (branching ? 'Tap to switch path · + adds to the queue · Lines show prerequisites.' : 'Tap to switch path · + adds to the queue · Finish every technology in an era to advance.')
-      : branching ? 'Click to switch path · Shift+click or + to add to queue · Lines show prerequisites.' : 'Click to switch path · Shift+click or + to add to queue · Complete every technology in an era to advance.'}</div>}
+      : branching ? 'Click to switch path · Shift+click or + to add to queue · Lines show prerequisites.' : 'Click to switch path · Shift+click or + to add to queue · Complete every technology in an era to advance.'}</div>
   </div>;
 }

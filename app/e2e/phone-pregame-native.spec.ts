@@ -1,4 +1,4 @@
-// Before the map in the phone-native layer (`?mobile=1`; docs/design/phone-native/02-spec.md, sections 13 and 14;
+// Before the map in the phone-native layer (docs/design/phone-native/02-spec.md, sections 13 and 14;
 // issue 2085): the title's rows, Single Player setup on one screen, the faction pager, Multiplayer, the game room,
 // Settings and How to Play as pages. Each screen fits the width, has at most one filled button, nothing under 12 px,
 // and 16 px text fields. Set PREGAME_SHOTS=<folder> to keep a screenshot of every state.
@@ -52,7 +52,7 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
   test('title, Single Player setup, the faction pager and Start take you into the game', async ({ page }) => {
     test.setTimeout(150_000);
     await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
-    await page.goto('/?client=wasm&mobile=1');
+    await page.goto('/?client=wasm');
     // The title keeps its design with the spec's changes: New game, Multiplayer, Load game and How to Play as rows in
     // today's order, no account button over the painting (sign-in is in Settings), Settings as the corner gear.
     const newGame = page.getByRole('button', { name: /^New game/ });
@@ -188,7 +188,7 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
   test('Settings from the title and from the menu sheet, and How to Play from both', async ({ page }) => {
     test.setTimeout(150_000);
     await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
-    await page.goto('/?client=wasm&mobile=1');
+    await page.goto('/?client=wasm');
     await page.getByRole('button', { name: 'Settings' }).tap();
     const settings = page.getByTestId('settings-page');
     await expect(settings).toBeVisible();
@@ -255,7 +255,7 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await page.route(`${E2E_RELAY}/lobby`, (route) => route.fulfill(fail
       ? { status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"error":"down"}' }
       : { status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ rooms }) }));
-    await page.goto('/?client=wasm&mobile=1');
+    await page.goto('/?client=wasm');
     const mine = await page.evaluate(() => { const o = (window as unknown as GameWindow).legatum.getState().online!; return { build: o.build, rules_version: o.rules_version, protocol: o.protocol }; });
     const room = (over: Record<string, unknown>) => ({ room: 'room-aaaaaaaa', name: 'Amber Harbour 07', ...mine, players: 4, humans: 2, open_seats: 2, phase: 'staging', turn: 0, updated_ms: 1, locked: false, ...over });
     rooms = [room({}), room({ room: 'room-bbbbbbbb', name: 'Quiet Ridge 12', open_seats: 0, locked: true }), room({ room: 'room-cccccccc', name: 'Cedar Forum 31', phase: 'playing', turn: 40 })];
@@ -285,7 +285,7 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
   });
 
   testWithFailingRequests('the game room: seats as rows with a ready check, the settings in one line, one filled button', async ({ page }) => {
-    await page.goto('/?client=wasm&mobile=1');
+    await page.goto('/?client=wasm');
     await expect(page.getByRole('button', { name: /^New game/ })).toBeVisible();
     // A guest's room, as the relay describes it (the store's staging state).
     await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ screen: 'staging' }));

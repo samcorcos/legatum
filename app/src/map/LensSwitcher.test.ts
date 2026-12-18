@@ -56,7 +56,7 @@ it.each([false, true])('keeps the settle legend visible and recommendations scor
   const root = createRoot(host), inspect = vi.fn();
   const sites: SettlementScore[] = [1, 2, 3].map((rank) => ({ pos: { q: rank, r: 0 }, rank, score: 160 - rank, quality: 160 - rank, band: 'Good' as const, border_risk: false, travel_turns: rank }));
   try {
-    act(() => root.render(createElement(LensSwitcher, { lens: 'settle', onChange: () => {}, sites, onInspect: inspect, settlerId: 7, players: [] })));
+    act(() => root.render(createElement(LensSwitcher, { lens: 'settle', onChange: () => {}, sites, onInspect: inspect, settlerId: 7, players: [], shell: phone })));
     const legend = host.querySelector('.settle-legend')!;
     expect(legend.textContent).toContain(`Better places to found a city are darker green. ${phone ? 'Tap' : 'Hover'} a tile for why. No tint: not a site.`);
     expect(legend.querySelector('.settle-pips, [data-testid="settle-floor"]')).toBeNull();

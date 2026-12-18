@@ -132,10 +132,9 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await crowdedTopBar(page, size.touch);
-    const phone = size.width < 700;
-    if (!phone) await expect(page.locator('.research-chip b')).toHaveText('Choose a technology');
+    await expect(page.locator('.research-chip b')).toHaveText('Choose a technology');
     await expect.poll(() => topBarProblems(page)).toEqual([]);
-    if (!phone) await expect.poll(() => researchTruncated(page)).toBe(false);
+    await expect.poll(() => researchTruncated(page)).toBe(false);
     if (size.width === 1000) {
       expect(await page.getByTestId('supply-Iron').evaluate((el) => getComputedStyle(el).fontSize)).toBe('0px');
       await page.locator('.supply-iron').hover();
@@ -158,15 +157,9 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     }
 
     await stageTreasuryWarning(page);
-    if (phone) {
-      // No room for a warning cell: the Gold cell carries the alarm, its tip the details.
-      await expect(page.locator('.topbar .gold-stat .gold-warn-mark')).toBeVisible();
-      await expect(page.locator('.topbar .gold-warning')).toHaveCount(0);
-    } else {
-      await expect(page.locator('.topbar .gold-warning')).toContainText('Treasury −12 Gold');
-    }
+    await expect(page.locator('.topbar .gold-warning')).toContainText('Treasury −12 Gold');
     await expect.poll(() => topBarProblems(page)).toEqual([]);
-    if (!phone) await expect.poll(() => researchTruncated(page)).toBe(false);
+    await expect.poll(() => researchTruncated(page)).toBe(false);
     // At 1440 the resource names and research label survive even with the warning showing.
     if (size.width === 1440) {
       await expect(page.locator('.topbar .supply-name').first()).toBeVisible();

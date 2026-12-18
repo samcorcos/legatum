@@ -11,7 +11,7 @@ const turn = (page: Page) => page.evaluate(() => { const s = (window as unknown 
 
 async function startTurnOne(page: Page) {
   await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).tap();
@@ -39,7 +39,7 @@ for (const size of SIZES) test.describe(`Menu sheet at ${size.width}×${size.hei
     await expect(page.locator('.menu-pop')).toHaveCount(0);
     await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'menu');
     expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).toBeNull();
-    await expect(page.locator('.m-shell > .phone-sheet, .m-tray, .m-turn')).toHaveCount(0);
+    await expect(page.locator('.m-tray, .m-turn')).toHaveCount(0);
 
     // Head: your people, the turn and year, how the game is kept.
     await expect(sheet.locator('h2')).not.toBeEmpty();
@@ -86,7 +86,8 @@ for (const size of SIZES) test.describe(`Menu sheet at ${size.width}×${size.hei
     await expect(page.locator('.m-turn')).toBeVisible();
     await page.getByTestId('menu-medallion').tap();
     await expect(sheet).toBeVisible();
-    await page.locator('.m-dim').tap({ position: { x: size.width / 2, y: 30 } });
+    // Just above the sheet: the top row stands over the dim since #2150 (one tap reaches the race pill or a medallion).
+    await page.locator('.m-dim').tap({ position: { x: size.width / 2, y: (await sheet.boundingBox())!.y - 12 } });
     await expect(sheet).toHaveCount(0);
   });
 });

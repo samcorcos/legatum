@@ -289,45 +289,6 @@
     max-width: 170px;
   }
 }
-
-@media (max-width: 699px) {
-  /* One fixed row between the safe-area-aware dock and both map tools. */
-  .game:has(.spectator-bar) {
-    --spectator-height: 54px;
-  }
-  .game:has(.phone-sheet) .spectator-bar {
-    display: none;
-  }
-  .game:has(.spectator-bar):not(:has(.phone-sheet)) {
-    --lens-bottom: calc(var(--phone-dock-h) + 8px + var(--spectator-height) + 8px);
-  }
-  .game:has(.spectator-bar) .minimap-button {
-    bottom: var(--lens-bottom);
-  }
-  .game .spectator-bar {
-    bottom: calc(var(--phone-dock-h) + 8px);
-    height: var(--spectator-height);
-    box-sizing: border-box;
-    padding: 4px 6px;
-    flex-wrap: nowrap;
-    gap: 4px;
-  }
-  .spectator-bar .obs-view-wrap {
-    min-width: 0;
-    flex: 1;
-  }
-  .spectator-bar .spec-perspective {
-    width: 100%;
-    max-width: none;
-    min-width: 0;
-    height: 44px;
-  }
-  .spectator-bar .obs-btn {
-    height: 44px;
-    flex: none;
-  }
-}
-
 @media (max-width: 359px) {
   /* The header already identifies spectator mode. Leave room for the selected view. */
   .spectator-bar .spec-label,

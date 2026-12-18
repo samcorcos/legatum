@@ -271,7 +271,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
           : 'Open Diplomacy to check relations, offer Peace or an Alliance, trade Gold or Open Borders, or declare War.')
       : 'Open Diplomacy to check relations, offer Peace or an Alliance, or declare War.';
     const instruction = ctx.phone
-      ? `Tap the Victory race, then Diplomacy on ${rivalName}.`
+      ? `Tap the Victory race, then ${rivalName}.`
       : ctx.touch
         ? `Tap ${rivalName} in the leader ribbon to open Diplomacy.`
         : `Click ${rivalName} in the leader ribbon to open Diplomacy.`;
@@ -292,7 +292,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);
       const noGold = isNoGoldPlayer(v) || teamHasNoGold(dealRival);
       const instruction = ctx.phone
-        ? `Tap the Victory race, Diplomacy on ${rivalName}, then Make a deal.`
+        ? `Tap the Victory race, ${rivalName}, then Make a deal.`
         : ctx.touch
           ? `Tap ${rivalName} in the leader ribbon, then Make a deal.`
           : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
@@ -318,7 +318,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     });
     if (aiDealRivals.length >= 2) {
       const instruction = ctx.phone
-        ? 'Tap the Victory race, Diplomacy on any empire, then Quick deals.'
+        ? 'Tap the Victory race, then Quick deals.'
         : ctx.touch
           ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
           : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';

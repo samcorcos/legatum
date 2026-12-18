@@ -25,7 +25,7 @@ async function boot(page: Page, autosave: string, hints: { enabled: boolean; see
     localStorage.setItem('legatum.autosave.v1', autosave);
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints));
   }, { autosave, hints });
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
   await expect(page.locator('.loading-screen')).toHaveCount(0);

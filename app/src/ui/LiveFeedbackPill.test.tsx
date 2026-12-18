@@ -66,20 +66,10 @@ describe('LiveFeedbackPill', () => {
     delete (window as unknown as Record<string, unknown>).SpeechRecognition;
   });
 
-  it('renders nothing when disabled or on phone layout', () => {
+  // A phone never mounts the pill: the shell has no live feedback (GameScreen.tsx).
+  it('renders nothing when disabled', () => {
     const { container } = render(<LiveFeedbackPill />);
     expect(container.firstChild).toBeNull();
-
-    window.matchMedia = vi.fn().mockReturnValue({
-      matches: true,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-    });
-    useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
-    const phoneRender = render(<LiveFeedbackPill />);
-    expect(phoneRender.container.firstChild).toBeNull();
   });
 
   it('shows plain-English consent prompt on mid-game opt-in and only starts mic after Start listening', () => {

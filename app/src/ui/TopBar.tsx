@@ -7,13 +7,11 @@ import { firstScienceForecast } from '../research';
 import { eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
 import { signed } from './bits';
-import { PhoneRace } from './VpTrack';
 import { GameMenu } from './GameMenu';
 import { SupplyChips } from './SupplyChips';
 import { Wordmark } from '../brand/ornaments';
 import { itemName } from '../data';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from './forecastWarnings';
-import { usePhoneLayout } from './usePhoneLayout';
 import { ScienceHoverSummary } from './ScienceHover';
 import { Amount, Amounts, Quantity } from './Amounts';
 import { CitiesButton } from './CitiesOverview';
@@ -24,7 +22,6 @@ import { TrainingLine, TrainingTip } from './Training';
 import { hostedRoomId } from '../net/hosting';
 import { listedRoomName } from '../net/roomName';
 import { empireOfPlayer } from '../empires';
-import { shortNumber } from './RivalsTable';
 import './eraChip.css';
 import { PointReadyChip } from './ageCard/PointReadyChip';
 import { counted } from '../plural';
@@ -46,13 +43,12 @@ function fitsTopBar(bar: HTMLElement) {
   return [...bar.querySelectorAll<HTMLElement>('.research-chip b, .research-chip-plan > span')].every((e) => e.scrollWidth <= e.clientWidth);
 }
 
-function useTopBarCompaction(ref: RefObject<HTMLElement | null>, phone: boolean) {
+function useTopBarCompaction(ref: RefObject<HTMLElement | null>) {
   // After every render: the content decides how much room is needed.
   useLayoutEffect(() => {
     const bar = ref.current;
     if (!bar) return;
     const fit = () => {
-      if (phone) { delete bar.dataset.compact; return; }
       let steps = 0;
       bar.dataset.compact = '';
       while (!fitsTopBar(bar) && steps < TOP_BAR_COMPACTION.length) bar.dataset.compact = TOP_BAR_COMPACTION.slice(0, ++steps).join(' ');
@@ -85,9 +81,8 @@ export function TopBar() {
   const errors = useGame((s) => s.errors[s.seat]);
   const set = useGame((s) => s.set);
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
-  const phone = usePhoneLayout();
   const bar = useRef<HTMLElement>(null);
-  useTopBarCompaction(bar, phone);
+  useTopBarCompaction(bar);
   if (!view) return null;
   const spectatorFullMap = !observer.active && spectator.unlocked && spectator.perspective === 'god';
   const spectatorEmpire = !observer.active && spectator.unlocked && spectator.perspective !== 'god';
@@ -107,14 +102,11 @@ export function TopBar() {
   // While a Treatise takes all Science, the chip shows the pause in place of the progress bar.
   const pause = treatisePause(forecastView);
   const forecasts = queueSchedule(forecastView.research, queue, e.science_per_turn.total, view.turn, unpaidTreatise(forecastView));
-  const phoneResearch = researching ? TECH_NAME[researching] : readOnly ? 'Idle' : 'Choose a technology';
-  const turns = forecasts[0]?.turns;
   const mePublic = view.players.find((p) => p.id === view.me);
   const decadence = decadenceRules(view.rule_experiments).decadenceSlope > 0 ? mePublic?.decadence_percent ?? 0 : 0;
   const queued = e.gold - gold;
   const goldNotes = <>
     {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {e.gold} · queued this turn −{queued} · left to spend {gold}</div>}
-    {phone && gold >= 1000 && queued <= 0 && <div className="bd-note" data-testid="treasury-note">Treasury <Amount n={gold.toLocaleString('en-US')} unit="Gold" /></div>}
     {decadence > 0 && mePublic && <DecadenceNote percent={decadence} lead={mePublic.lead_percent ?? 0} />}
     <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
   </>;
@@ -151,19 +143,15 @@ export function TopBar() {
           <span className="obs-seat-badge" data-testid="obs-team-fog-badge">Observing · Team vision</span>
         )}
         {view.players.find((p) => p.id === view.me)?.faction !== 'Inca' && (
-          <Tip content={<>{phone && warning}<BreakdownTable b={e.gold_per_turn} title="Gold per turn" />{goldNotes}</>} summary={goldSummary ? `Gold per turn: ${e.gold_per_turn.total} · ${goldSummary}` : undefined} className={`stat gold-stat${phone && warning ? ' gold-stat-warn' : ''}`}>
-            {/* Phones have no room for the warning cell: the Gold cell carries the alarm and its tip the details. */}
-            {phone && warning && <span className="gold-warn-mark" role="img" aria-label="Treasury warning"><Icon name="ui-alert" size={14} /></span>}
+          <Tip content={<><BreakdownTable b={e.gold_per_turn} title="Gold per turn" />{goldNotes}</>} summary={goldSummary ? `Gold per turn: ${e.gold_per_turn.total} · ${goldSummary}` : undefined} className="stat gold-stat">
             <YieldIcon k="gold" size={16} />
-            {/* Phones group the figure ("1,234", "12k" from 10,000); under 360 px beside Egypt's tomb cell it shortens
-                from 1,000 ("1.2k"). The exact figure is in the tap tip. */}
-            <b data-celebration-counter="gold">{phone ? <><span className="gold-full">{shortNumber(gold)}</span><span className="gold-tiny">{tinyGold(gold)}</span></> : gold}<CounterDelta counter="gold" /></b>
+            <b data-celebration-counter="gold">{gold}<CounterDelta counter="gold" /></b>
             <HoardReadout view={view} gold={gold} />
             <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>({signed(e.gold_per_turn.total)})</span>
           </Tip>
         )}
-        <TombReadout view={view} short={phone} />
-        {!phone && warning && e.bankruptcy && (
+        <TombReadout view={view} />
+        {warning && e.bankruptcy && (
           <Tip className="gold-warning" content={warning}>
             <span className="gold-warning-text"><b><Icon name="ui-alert" size={13} className="ui-mark" /> Treasury <Quantity value={e.bankruptcy.gold.total} unit="Gold" /><span className="gw-long"> next turn</span></b><span className="gw-long"> {e.bankruptcy.disband ? `${itemName({ kind: 'Unit', unit: e.bankruptcy.disband.kind }, view.players.find((p) => p.id === view.me)?.faction)} will be disbanded` : 'treasury resets to 0'}</span></span>
           </Tip>
@@ -186,7 +174,7 @@ export function TopBar() {
         </Tip>
         <SupplyChips view={view} />
         <Tip hoverOnly content="Total population in your cities"><span className="population-counter" data-celebration-counter="population"><Icon name="title-most-populous" size={12} className="count-icon ui-mark" label="Population" /><span className="count-label">Pop. </span><b>{view.cities.filter((c) => c.owner === view.me && c.detail).reduce((n, c) => n + c.population, 0)}</b><CounterDelta counter="population" /></span></Tip>
-        {!phone && <Tip content={<>
+        <Tip content={<>
           <div className="bd-title">{eraName(r.era)} era</div>
           <div>{r.era_known} of {r.era_total} {eraName(r.era)} technologies known. Finishing all technologies in this era enters the next era.</div>
         </>} summary={`${eraName(r.era)} era: ${r.era_known} of ${r.era_total} technologies known`} className="era-chip-tip">
@@ -195,15 +183,11 @@ export function TopBar() {
             <span className="era-chip-name">{eraName(r.era)}</span>
             <small className="era-chip-count">{r.era_known}/{r.era_total}</small>
           </span>
-        </Tip>}
+        </Tip>
         <div className="research-slot">
           <button className={`research-chip ${researching ? '' : 'needs'}`}
-            aria-label={phone ? `Research: ${phoneResearch}` : undefined} title={notice ?? undefined} onClick={() => set({ techOpen: true })}>
+            title={notice ?? undefined} onClick={() => set({ techOpen: true })}>
             <span className="research-label">Research</span>
-            {phone && <span className="research-short"><Icon name="milestone-six-techs" size={16} />
-              {researching ? turns == null ? '—' : `${turns}t` : readOnly ? 'Idle' : 'Pick'}
-            </span>}
-            {researching && <span className="research-phone-tech">{TECH_NAME[researching]}</span>}
             {researching ? <span className="research-chip-plan">
               {pause && <span className="research-chip-pause" data-testid="research-chip-pause">Treatise <small>{pause.resumes === null ? noScience ? 'No Science yet' : 'Needs Science' : `until T${pause.resumes}`}</small></span>}
               {forecasts.slice(0, pause ? 1 : 2).map((f, i, shown) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {TECH_NAME[f.tech]} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === shown.length - 1 && queue.length > shown.length && ` +${queue.length - shown.length}`}</span>)}
@@ -217,7 +201,6 @@ export function TopBar() {
         </div>
         </>}
       </div>
-      {phone && <PhoneRace />}
       <div className="tb-right">
         {net && (
           <Tip content={net.status.is_local ? hostTip(hostedRoomId()) : net.conn === 'open' ? 'Connected to the host' : 'Connection lost: reconnecting automatically'} className={`net ${net.conn}`}>
@@ -226,7 +209,7 @@ export function TopBar() {
 
           </Tip>
         )}
-        {!godView && !readOnly && !phone && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}
+        {!godView && !readOnly && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}
         <Tip content={<>{turnTip}<TrainingTip /></>} className="turn">
           <b className="turn-year" data-testid="turn-year">{calendarLabel(view.turn)}</b>
           <span className="turn-meta">
@@ -245,9 +228,3 @@ export function TopBar() {
   );
 }
 
-/** The phone Gold figure at its narrowest (under 360 px beside Egypt's tomb cell): "1.2k" from 1,000, "12k" from 10,000.
- * Rounds down below 10,000 so 9,999 reads "9.9k", never "10.0k". */
-export function tinyGold(n: number): string {
-  if (Math.abs(n) < 1000 || Math.abs(n) >= 10_000) return shortNumber(n);
-  return `${Math.trunc(n / 100) / 10}k`;
-}

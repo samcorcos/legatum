@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 /** Open the lobby's Advanced settings (closed by default) the way a player does. On the phone-native setup
- * (`?mobile=1`, mobile/pregame/SoloSetup.tsx) the seed is under More options instead. */
+ * (mobile/pregame/SoloSetup.tsx, every phone) the seed is under More options instead. */
 export async function openAdvanced(page: Page): Promise<void> {
   const phone = page.getByTestId('solo-setup');
   await page.locator('details.lobby-advanced, [data-testid="solo-setup"]').first().waitFor();

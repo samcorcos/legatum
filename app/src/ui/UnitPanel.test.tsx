@@ -11,9 +11,6 @@ import type { PlayerView, UnitView } from '../types';
 import { unitsNeedingOrders } from '../orders';
 import { foundCitySelected, healBlocker, healForecast, upgradeSelected } from '../commands';
 
-const shell = vi.hoisted(() => ({ on: false }));
-vi.mock('../mobile/flag', () => ({ mobileShellOn: () => shell.on }));
-
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
@@ -509,27 +506,19 @@ async function settlerNearCapital(offset: { q: number; r: number }) {
   return { view, unit, capital };
 }
 
-it('keeps only the city reason in the phone peek and the full advice in the expanded sheet', async () => {
+it('gives the full city advice on the card', async () => {
   const { view, unit, capital } = await settlerNearCapital({ q: 0, r: 0 });
   capital.name = 'St. Louis';
-  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  const found = container.querySelector<HTMLButtonElement>('button[aria-describedby="phone-found-blocked"]')!;
-  expect(found.disabled).toBe(true);
-  expect(document.getElementById('phone-found-blocked')?.textContent).toBe('St. Louis already stands here');
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   expect(container.textContent).toContain('St. Louis already stands here. Move it to a tile at least 3 tiles away. The Best spot is a good choice.');
 });
 
-it('keeps the Roman melee promotion blocker short in the phone peek and full in the expanded sheet', async () => {
+it('gives the Roman melee promotion blocker in full on the card', async () => {
   const { view, unit } = await settlerNearCapital({ q: 3, r: 0 });
   const me = view.players.find((p) => p.id === view.me)!;
   me.faction = 'Rome';
   unit.kind = 'Spearman';
   unit.level = 0;
-  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  const found = container.querySelector<HTMLButtonElement>('button[aria-describedby="phone-found-blocked"]')!;
-  expect(found.disabled).toBe(true);
-  expect(document.getElementById('phone-found-blocked')?.textContent).toBe('Needs promotion');
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   expect(container.textContent).toContain('Fight until this melee unit earns its first promotion.');
 });
@@ -545,11 +534,6 @@ it('disables Found City where a known city is too close, says why beside the but
   foundCitySelected();
   expect(useGame.getState().orders[0]).toEqual([]);
   expect(useGame.getState().error).toBe(`Too close to ${capital.name}: cities must be at least 3 tiles apart.`);
-  // The phone's pinned action row carries the same reason.
-  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  const phone = [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.startsWith('Found City'))!;
-  expect(phone.disabled).toBe(true);
-  expect(document.getElementById(phone.getAttribute('aria-describedby')!)!.textContent).toBe(`Too close to ${capital.name}`);
 });
 
 it('disables Found City at an explored site blocked only by an unseen city, without naming it', async () => {
@@ -602,27 +586,20 @@ it('hides the city upkeep on Roman melee units that cannot settle yet (#1873)', 
   view.cities.push(...Array.from({ length: 5 }, (_, i) => ({ ...capital, id: 100 + i })));
   view.added_city_upkeep = 7;
 
-  // Unpromoted Roman melee: cannot settle, so city upkeep is hidden on desktop and phone peek.
+  // Unpromoted Roman melee: cannot settle, so city upkeep is hidden.
   unit.kind = 'Spearman'; unit.military = true; unit.level = 0; unit.hp = 100;
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   expect(container.querySelector('[data-testid="found-city-upkeep"]')).toBeNull();
-  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  expect(container.querySelector('.prod-upkeep')).toBeNull();
 
   // Promoted but wounded: still cannot settle, so city upkeep stays hidden.
   unit.level = 1; unit.hp = 80;
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   expect(container.querySelector('[data-testid="found-city-upkeep"]')).toBeNull();
-  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  expect(container.querySelector('.prod-upkeep')).toBeNull();
 
   // Promoted and at full health: ready to settle, so city upkeep appears.
   unit.hp = 100;
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   expect(container.querySelector('[data-testid="found-city-upkeep"]')?.textContent)
-    .toBe('City upkeep: −7 Gold a turn (7th city)');
-  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  expect(container.querySelector('.prod-upkeep')?.textContent)
     .toBe('City upkeep: −7 Gold a turn (7th city)');
 });
 
@@ -653,7 +630,6 @@ it('after the game ends the panel shows the unit but awaits no orders and offers
   expect(container.querySelector('.actions')).toBeNull();
   expect(container.textContent).toContain('Strength');
 });
-
 
 it.each(['upgrade', 'siege', 'move'] as const)('emphasizes exactly one useful action: %s', async (choice) => {
   const { view, unit, client } = await spearman({ tech: choice === 'upgrade', owned: true, gold: 500 });
@@ -828,7 +804,7 @@ it('counts normalized Unicode scalar values in the rename editor so supplementar
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RenameUnit', unit: unit.id, name: astralName });
 });
 
-it('names one primary order for both the phone peek and the full card', () => {
+it('names one primary order for the card', () => {
   const base = { leads: true, scout: false, roleAction: false, canFound: false, coloniaHere: false, improvePrimary: null, movePrimary: true, canExplore: true, locked: false } as const;
   expect(unitLead(base)).toBe('move');
   expect(unitLead({ ...base, leads: false })).toBeNull();
@@ -842,115 +818,6 @@ it('names one primary order for both the phone peek and the full card', () => {
   // A promotion waiting to be chosen leads both (it is free), ahead of an upgrade or a move.
   expect(unitLead({ ...base, promote: true, improvePrimary: 'upgrade' })).toBe('promote');
   expect(unitLead({ ...base, promote: true, leads: false })).toBe('promote');
-});
-
-it('phone peek surfaces Disband and Cancel order for the bankruptcy-targeted unit without changing ordinary turns', async () => {
-  vi.useFakeTimers();
-  try {
-    const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 0 });
-    const other = { ...unit, id: unit.id + 50 };
-    view.units = [...view.units, other];
-    useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
-    const btn = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === label);
-    // Ordinary turn: no Disband in the short peek sheet.
-    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-    expect(btn('Disband')).toBeUndefined();
-    expect(container.querySelector('[data-testid="phone-bankruptcy"]')).toBeNull();
-    // Bankruptcy targeting a different unit still leaves this unit's peek unchanged.
-    view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] }, disband: { unit: other.id, kind: other.kind, pos: other.pos, city: null } };
-    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-    expect(btn('Disband')).toBeUndefined();
-    // Bankruptcy targeting this unit surfaces the warning and Disband without scrolling.
-    view.economy.bankruptcy = { gold: { total: -3, parts: [['Unit upkeep', -3]] }, disband: { unit: unit.id, kind: unit.kind, pos: unit.pos, city: null } };
-    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-    expect(container.querySelector('[data-testid="phone-bankruptcy"]')?.textContent).toBe('Next turn −3 Gold: this unit will be disbanded.');
-    expect(btn('Disband')?.getAttribute('aria-pressed')).toBe('false');
-    expect(btn('Cancel order')).toBeUndefined();
-    // Queuing a valid disband on another paid unit clears the forced-disband promise here; undoing restores it.
-    act(() => useGame.getState().editOrders(() => [{ type: 'DisbandUnit', unit: other.id }]));
-    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-    expect(container.querySelector('[data-testid="phone-bankruptcy"]')).toBeNull();
-    expect(btn('Disband')).toBeUndefined();
-    act(() => useGame.getState().editOrders(() => []));
-    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-    expect(btn('Disband')).toBeDefined();
-    // Tapping Disband queues DisbandUnit and keeps selection on this unit past the 120ms auto-advance window.
-    act(() => btn('Disband')!.click());
-    act(() => vi.advanceTimersByTime(250));
-    expect(useGame.getState().selection).toEqual({ kind: 'unit', id: unit.id });
-    expect(useGame.getState().orders[0]).toEqual([{ type: 'DisbandUnit', unit: unit.id }]);
-    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-    expect(btn('Disband')?.getAttribute('aria-pressed')).toBe('true');
-    expect(btn('Cancel order')).toBeDefined();
-    expect(container.querySelector('.btn.primary')).toBeNull();
-    // Cancelling removes DisbandUnit and restores the treasury warning.
-    act(() => btn('Cancel order')!.click());
-    expect(useGame.getState().orders[0]).toEqual([]);
-    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-    expect(container.querySelector('[data-testid="phone-bankruptcy"]')?.textContent).toBe('Next turn −3 Gold: this unit will be disbanded.');
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
-it('shows queued order status + Cancel order and drops primary Move on phone peek for Move, RangedAttack, and Fortify', async () => {
-  const { view, unit, client } = await spearman({ tech: false, owned: true, gold: 0 });
-  const targetHex = { q: unit.pos.q + 1, r: unit.pos.r };
-  const cases: Array<{ label: string; order: import('../types').Order }> = [
-    { label: 'Move', order: { type: 'MoveUnit', unit: unit.id, to: targetHex } },
-    { label: 'RangedAttack', order: { type: 'RangedAttack', unit: unit.id, target: targetHex } },
-    { label: 'Fortify', order: { type: 'SleepUnit', unit: unit.id, until_healed: false } },
-  ];
-
-  for (const { order } of cases) {
-    useGame.setState({ client, views: [view], humans: [0], orders: [[order]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
-    // Read full card status for parity check.
-    act(() => root.render(<UnitPanel unit={unit} view={view} />));
-    const fullStatus = container.querySelector('.up-status')?.textContent?.trim();
-    expect(fullStatus).toBeTruthy();
-
-    // Phone peek: zero primary buttons, status line matches full card, quiet Cancel order button present.
-    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-    expect(container.querySelector('.phone-primary-actions .btn.primary')).toBeNull();
-    expect(container.querySelector('.phone-primary-actions [data-primary-action]')).toBeNull();
-    const statusRow = container.querySelector('[data-testid="phone-order-status"]');
-    expect(statusRow).not.toBeNull();
-    expect(statusRow!.textContent).toContain(fullStatus!);
-    const cancelBtn = statusRow!.querySelector<HTMLButtonElement>('button.link');
-    expect(cancelBtn?.textContent?.trim()).toBe('Cancel order');
-
-    // Tapping Cancel order removes the order and restores the Move primary button.
-    act(() => cancelBtn!.click());
-    expect(useGame.getState().orders[0]).toEqual([]);
-    act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-    expect(container.querySelector('[data-testid="phone-order-status"]')).toBeNull();
-    expect(container.querySelector('.phone-primary-actions .btn.primary')?.textContent?.trim()).toBe('Move or attack');
-  }
-
-  // DisbandUnit keeps its own disband row without duplicating phone-order-status or adding a Move button.
-  useGame.setState({ client, views: [view], humans: [0], orders: [[{ type: 'DisbandUnit', unit: unit.id }]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
-  act(() => root.render(<UnitPanel unit={unit} view={view} peek />));
-  expect(container.querySelector('[data-testid="phone-order-status"]')).toBeNull();
-  expect(container.querySelector('.phone-disband-row')).not.toBeNull();
-  expect([...container.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Move or attack')).toBe(false);
-
-  // An affordable Upgrade stays available as a quiet replacement after Fortify and replaces the order on tap.
-  const up = await spearman({ tech: true, owned: true, gold: 500 });
-  useGame.setState({ client: up.client, views: [up.view], humans: [0], orders: [[{ type: 'SleepUnit', unit: up.unit.id, until_healed: false }]], errors: [[]], seat: 0, selection: { kind: 'unit', id: up.unit.id } });
-  act(() => root.render(<UnitPanel unit={up.unit} view={up.view} peek />));
-  expect(container.querySelector('.phone-primary-actions .btn.primary')).toBeNull();
-  const upgradeBtn = [...container.querySelectorAll<HTMLButtonElement>('.phone-primary-actions button')].find((b) => b.textContent?.startsWith('Upgrade to '));
-  expect(upgradeBtn).toBeDefined();
-  expect(upgradeBtn!.className).not.toContain('primary');
-  act(() => upgradeBtn!.click());
-  expect(useGame.getState().orders[0]).toEqual([{ type: 'UpgradeUnit', unit: up.unit.id }]);
-
-  // A pending promotion choice still leads even when an order is queued.
-  const promoUnit = { ...unit, promotion_choices: [{ id: 'ShieldWall', name: 'Shield Wall', description: '+15% defense' }] } as unknown as typeof unit;
-  useGame.setState({ client, views: [view], humans: [0], orders: [[{ type: 'MoveUnit', unit: unit.id, to: targetHex }]], errors: [[]], seat: 0, selection: { kind: 'unit', id: unit.id } });
-  act(() => root.render(<UnitPanel unit={promoUnit} view={view} peek />));
-  expect(container.querySelector('.phone-primary-actions .btn.primary')?.textContent?.trim()).toBe('Promote');
-  expect(container.querySelector('[data-testid="phone-order-status"]')).not.toBeNull();
 });
 
 it('shows Inca Hills/Forest 1-move tooltip with river caveat for Scout and Settler, and reverts when ablated', async () => {
@@ -979,19 +846,3 @@ it('shows Inca Hills/Forest 1-move tooltip with river caveat for Scout and Settl
   }
 });
 
-it("offers Move on the phone shell's full card even when an upgrade leads (the tray has no Move orb)", async () => {
-  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 60 });
-  const moveButton = () => [...container.querySelectorAll('.unit-panel button')].find((b) => /^Move/.test(b.textContent ?? ''));
-  const show = () => act(() => {
-    useGame.setState({ client, views: [view], seat: 0, humans: [view.me], orders: [[]], errors: [[]], ready: [false], selection: { kind: 'unit', id: unit.id } });
-    root.render(<UnitPanel unit={unit} view={view} />);
-  });
-  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
-  show();
-  expect(moveButton()).toBeUndefined();
-  shell.on = true;
-  act(() => root.render(<></>));
-  show();
-  expect(moveButton()?.textContent).toMatch(/^Move or attack/);
-  shell.on = false;
-});

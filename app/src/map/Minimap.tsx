@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../store';
 import type { PlayerView } from '../types';
 import { playerColor } from '../theme';
-import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { centerOnWorld, mapViewport, onMapCamera } from './camera';
 import { MAP_STYLES, mapPlayerColor } from './style';
 import { pingsFor } from '../teamPing';
@@ -11,10 +10,8 @@ import { useCityAlarms } from '../ui/useCityAlarms';
 import { cityNear, drawMinimapBase, drawMinimapOverlay, minimapLayout, miniToWorld, type MinimapInk } from './minimapView';
 
 // Civ-style minimap: the whole map at small scale, from the viewer's knowledge only. Desktop and
-// tablet get a corner panel under the turn dock (or beside it where the bottom row is free);
-// phones get a Map button that opens a larger overview. See map/minimap.ts for what is drawn.
-
-const MAP_ICON = <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4.5l5-2 6 2 5-2v13l-5 2-6-2-5 2z M7 2.5v13 M13 4.5v13" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>;
+// tablet get a corner panel under the turn dock (or beside it where the bottom row is free); the
+// phone shell draws the same map in its world map sheet. See map/minimap.ts for what is drawn.
 
 const COLLAPSED_KEY = 'legatum.minimap.collapsed';
 
@@ -60,7 +57,7 @@ function isMinimapBaseBlank(c: HTMLCanvasElement): boolean {
 
 const MAX_BASE_RETRIES = 2;
 
-/** The minimap's drawing and its tap and drag: the desktop panel, the old phone overview and the phone shell's world
+/** The minimap's drawing and its tap and drag: the desktop panel and the phone shell's world
  * map sheet (mobile/shell/MapTools.tsx) all draw with this one. */
 export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -257,15 +254,10 @@ function useBudget(el: React.RefObject<HTMLElement | null>, fallback: { w: numbe
 }
 
 export function Minimap({ lenses }: { lenses?: React.ReactNode } = {}) {
-  const phone = usePhoneLayout();
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const [collapsed, setCollapsed] = useState(readCollapsed);
-  const [open, setOpen] = useState(false);
   const panel = useRef<HTMLElement>(null);
-  const overview = useRef<HTMLDivElement>(null);
-  const opener = useRef<HTMLButtonElement>(null);
   const budget = useBudget(panel, { w: 260, h: 136 });
-  const [overviewBudget, setOverviewBudget] = useState({ w: 358, h: 360 });
 
   // Publish the bottom-left minimap+lens dock height so top-left advisor cards stop cleanly above it.
   useLayoutEffect(() => {
@@ -284,44 +276,11 @@ export function Minimap({ lenses }: { lenses?: React.ReactNode } = {}) {
       game.style.removeProperty('--minimap-height');
       if (lenses) game.style.removeProperty('--lens-height');
     };
-  }, [phone, !!view, !!lenses, collapsed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!view, !!lenses, collapsed]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    const size = () => setOverviewBudget({ w: Math.min(innerWidth - 48, 640), h: Math.max(160, innerHeight * 0.55) });
-    size();
-    overview.current?.querySelector<HTMLElement>('.minimap-close')?.focus({ preventScroll: true });
-    addEventListener('resize', size);
-    return () => removeEventListener('resize', size);
-  }, [open]);
-  useEffect(() => { if (!phone) setOpen(false); }, [phone]);
 
   if (!view) return null;
   const label = 'Minimap of the known world. Click to move the map there; drag to pan.';
-
-  if (phone) {
-    const close = () => { setOpen(false); opener.current?.focus({ preventScroll: true }); };
-    return <>
-      <button ref={opener} type="button" className="minimap-button" data-overlay-slot="map-overview" aria-label="World map overview" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-        {MAP_ICON}
-        <span>Map</span>
-      </button>
-      {open && <div className="minimap-overview-scrim" data-game-overlay onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-        <div ref={overview} className="minimap-overview" role="dialog" aria-modal="true" aria-label="World map" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }}>
-          <div className="minimap-overview-head">
-            <b>World map</b>
-            <button type="button" className="btn quiet minimap-close" onClick={close}>Close</button>
-          </div>
-          <p className="minimap-overview-note">Tap a spot to go there.</p>
-          <MinimapCanvas view={view} maxW={overviewBudget.w} maxH={overviewBudget.h} label="Map of the known world. Tap to move the map there." onPick={(x, y, done, smooth) => {
-            centerOnWorld(x, y, smooth);
-            if (done) close();
-          }} />
-          <MinimapLegend />
-        </div>
-      </div>}
-    </>;
-  }
 
   const toggle = () => { const next = !collapsed; setCollapsed(next); writeCollapsed(next); };
   return (

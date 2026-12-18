@@ -40,7 +40,13 @@ for (const size of SIZES) test(`multiplayer turn timer ${size.name}`, async ({ p
     await expect(guest.getByTestId('turn-number')).toHaveText('2');
     await expect(host.getByRole('timer')).toContainText('Turn ends in 0:');
     await host.setViewportSize({ width: 390, height: 844 });
-    await expect(host.locator('.phone-turn-dock')).toBeVisible();
+    // A phone gets the shell: the clock sits on the turn medallion, shown with nothing selected and no plate up.
+    for (let i = 0; i < 4 && await host.locator('.m-plate .m-plate-go').first().isVisible(); i++) {
+      await host.locator('.m-plate .m-plate-go').first().click();
+      await host.waitForTimeout(300);
+    }
+    await host.evaluate(() => (window as unknown as { legatum: { getState(): { select(s: null): void } } }).legatum.getState().select(null));
+    await expect(host.locator('.m-shell .m-turn [role="timer"]')).toBeVisible();
     await host.waitForTimeout(400);
     await host.screenshot({ path: `test-results/turn-timer-phone-${size.name}.png` });
     await expect(host.getByRole('timer').first()).toBeVisible();

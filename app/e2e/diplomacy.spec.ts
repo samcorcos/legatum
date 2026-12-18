@@ -318,7 +318,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
 });
 
 // #1814: Answering the second call used to silently undo the first, trapping Next: Offer.
-for (const size of [{ width: 390, height: 664 }, { width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`two calls ${size.width}×${size.height}`, () => {
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`two calls ${size.width}×${size.height}`, () => {
   test.use({ viewport: size });
   test('answers both calls from one ally without skipping a decision', async ({ page }, testInfo) => {
     await loadSave(page, callToArmsCoreSave(true), 16);
@@ -334,5 +334,36 @@ for (const size of [{ width: 390, height: 664 }, { width: 1000, height: 600 }, {
     await join.click();
     await expect(page.getByRole('dialog', { name: 'Diplomacy', exact: true })).toHaveCount(0);
     await expect(answer).toHaveCount(0);
+  });
+});
+
+// The same two calls on a phone, in the shell: the ally's empire page lists both, each answered on the offer sheet.
+test.describe('two calls 390×664', () => {
+  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+  test('answers both calls from one ally on its empire page without skipping a decision', async ({ page }, testInfo) => {
+    await loadSave(page, callToArmsCoreSave(true), 16);
+    await expect(page.locator('.m-shell')).toBeVisible();
+    const ally = await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { views: { diplomacy: { calls: { ally: number }[] } }[]; seat: number; select(x: null): void } } }).legatum.getState();
+      s.select(null);
+      return s.views[s.seat].diplomacy.calls[0].ally;
+    });
+    await page.locator('.m-race').tap();
+    await page.getByTestId('race-page').locator(`button.m-vr-row[data-rival-team="${ally}"]`).tap();
+    const offers = page.getByTestId('empire-offer');
+    await expect(offers).toHaveCount(2);
+    await offers.first().getByTestId('empire-answer').tap();
+    await page.getByTestId('offer-decline').tap();
+    await expect(page.getByTestId('offer-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('empire-answered')).toHaveCount(1);
+    await page.getByTestId('empire-answer').tap();
+    const join = page.getByTestId('offer-accept');
+    await expect(join).toHaveText('Join the war');
+    await expect(join).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath('second-call-phone.png') });
+    await join.tap();
+    // Answering the second kept the first: both answers stand, and nothing is left to answer.
+    await expect(page.getByTestId('empire-answered')).toHaveCount(2);
+    await expect(page.getByTestId('empire-answer')).toHaveCount(0);
   });
 });

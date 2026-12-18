@@ -14,7 +14,6 @@ import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { tilePurchasePreview } from '../ui/productionPurchases';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
-import { mobileShellOn } from '../mobile/flag';
 import { queuedWarTeams } from '../diplomacy';
 import type { ImproveOverlay } from './render';
 import type { ConfirmMark } from './confirmMark';
@@ -170,7 +169,8 @@ export function pickerOpen(): boolean {
  * A click on the map while a picker is open, or on a selected city's direct-row improvable tile. Returns true when the click
  * was the pick; false lets the map act as usual (a click off the lit tiles has already closed a placement).
  */
-export function pickerClick(h: Hex): boolean {
+/** `shell`: the click came from the phone-native shell, which aims a strike before ordering it. */
+export function pickerClick(h: Hex, shell = false): boolean {
   const s = useGame.getState();
   const v = s.views?.[s.seat];
   if (!v) return false;
@@ -216,7 +216,7 @@ export function pickerClick(h: Hex): boolean {
     }
     // The phone shell aims a strike before ordering it: the first tap shows its forecast strip (mobile/trays/AirTray.tsx),
     // a second tap on the same target (or the strip's Strike) orders it.
-    if (plane && pick && !v.finished && s.air.what === 'strike' && mobileShellOn() && !(s.air.hover && hexEq(s.air.hover, h))) {
+    if (plane && pick && !v.finished && s.air.what === 'strike' && shell && !(s.air.hover && hexEq(s.air.hover, h))) {
       s.set({ air: { ...s.air, hover: h } });
       feel.select();
       return true;
@@ -225,7 +225,7 @@ export function pickerClick(h: Hex): boolean {
       s.editOrders((ord) => setAirOrder(ord, s.air.what === 'strike' ? { type: 'AirStrike', plane: plane.id, target: h } : s.air.what === 'recon' ? { type: 'AirRecon', plane: plane.id, target: h } : { type: 'Rebase', plane: plane.id, to: pick.city!.id }), 'commit');
       s.set({ air: { plane: null, what: null, hover: null } });
       // The phone shell stays in the hangar: another aircraft there with its order still free is next.
-      if (mobileShellOn()) {
+      if (shell) {
         const g = useGame.getState(), next = aircraftNeedingOrders(v, g.orders[g.seat] ?? [], g.airHeld[v.me])
           .find((a) => a.plane.id !== plane.id && a.plane.city === plane.city);
         if (next) { g.select({ kind: 'air', id: next.plane.id }, true); return true; }

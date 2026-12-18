@@ -14,7 +14,7 @@ import { pingsFor } from '../../teamPing';
 import { cardText } from '../../training';
 import { Icon } from '../../ui/index';
 import { LineIcon } from '../kit/lineIcons';
-import { saveGameToFile } from '../legacy';
+import { saveGameToFile } from '../shared';
 
 const Close = ({ label, onClose, testid }: { label: string; onClose: () => void; testid?: string }) => (
   <button type="button" className="m-x m-note-x" aria-label={label} data-testid={testid} onClick={() => { feel.select(); onClose(); }}><Icon name="ui-cross" size={14} /></button>
@@ -55,7 +55,7 @@ function TeammatePings() {
   })}</>;
 }
 
-/** G17's line steps back (legacy.css) while your city's tray is the bottom surface: its status line carries it and Undo. */
+/** G17's line steps back (shell/shared.css) while your city's tray is the bottom surface: its status line carries it and Undo. */
 export function Notices({ children }: { children?: ReactNode }) {
   const error = useGame((s) => s.error);
   const notice = useGame((s) => s.notice);

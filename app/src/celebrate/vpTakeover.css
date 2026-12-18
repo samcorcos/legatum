@@ -401,31 +401,29 @@
 
 /* Give Continue its own row. Long awards scroll above it, clear of the shared era footer. */
 .vp-content { display: contents; }
-@media (max-width: 699px) {
-  .vp-body { justify-content: safe center; padding: 0; gap: 0; }
-  .vp-content {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    overflow-y: auto;
-    padding: max(16px, env(safe-area-inset-top)) 16px 12px;
-  }
-  .vp-takeover .vp-foot { flex: none; position: static; background: transparent; padding: 4px 16px max(12px, env(safe-area-inset-bottom)); }
+:where(.mobile-game) .vp-body { justify-content: safe center; padding: 0; gap: 0; }
+:where(.mobile-game) .vp-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding: max(16px, env(safe-area-inset-top)) 16px 12px;
 }
+:where(.mobile-game) .vp-takeover .vp-foot { flex: none; position: static; background: transparent; padding: 4px 16px max(12px, env(safe-area-inset-bottom)); }
 
 /* A first point can stack seven rivals at zero. Keep every crest at full size. */
-@media (max-width: 699px) and (max-height: 760px) {
-  .vp-stage, .vp-content { gap: 10px; }
-  .vp-title { margin-top: 2px; font-size: 36px; }
-  .vp-rule { display: none; }
-  .vp-count { margin-top: 8px; gap: 14px; }
-  .vp-seal { width: 72px; height: 72px; }
-  .vp-seal i { font-size: 34px; }
-  .vp-total { font-size: 21px; }
-  .vp-how { margin-top: 4px; font-size: 17px; line-height: 1.2; }
-  .vp-keep { margin-top: 4px; }
-  .vp-next { padding: 8px 12px; }
-  .vp-next-head { padding-bottom: 4px; }
-  .vp-next-body { padding: 5px 0 0; gap: 2px; }
-  .vp-next-body h3 { font-size: 20px; }
+@media (max-height: 760px) {
+  :where(.mobile-game) .vp-stage, :where(.mobile-game) .vp-content { gap: 10px; }
+  :where(.mobile-game) .vp-title { margin-top: 2px; font-size: 36px; }
+  :where(.mobile-game) .vp-rule { display: none; }
+  :where(.mobile-game) .vp-count { margin-top: 8px; gap: 14px; }
+  :where(.mobile-game) .vp-seal { width: 72px; height: 72px; }
+  :where(.mobile-game) .vp-seal i { font-size: 34px; }
+  :where(.mobile-game) .vp-total { font-size: 21px; }
+  :where(.mobile-game) .vp-how { margin-top: 4px; font-size: 17px; line-height: 1.2; }
+  :where(.mobile-game) .vp-keep { margin-top: 4px; }
+  :where(.mobile-game) .vp-next { padding: 8px 12px; }
+  :where(.mobile-game) .vp-next-head { padding-bottom: 4px; }
+  :where(.mobile-game) .vp-next-body { padding: 5px 0 0; gap: 2px; }
+  :where(.mobile-game) .vp-next-body h3 { font-size: 20px; }
 }

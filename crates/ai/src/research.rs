@@ -641,6 +641,12 @@ impl Planner<'_> {
                 120
             }
             TechId::Education | TechId::PrintingPress | TechId::Electronics | TechId::Flight
+                if self.faction == Faction::Athens
+                    && self.difficulty == legatum_core::AiDifficulty::Hard =>
+            {
+                120
+            }
+            TechId::Education | TechId::PrintingPress | TechId::Electronics | TechId::Flight
                 if self.faction == Faction::Byzantium
                     && self.difficulty == legatum_core::AiDifficulty::Hard
                     && self.view().research.known.contains(&TechId::IronWorking) =>
@@ -1419,6 +1425,43 @@ mod tests {
                 hard.tech_base_value(tech, &signals) - normal.tech_base_value(tech, &signals),
                 120,
                 "Hard Inca should add +120 science-line priority to {tech:?} over Normal"
+            );
+        }
+    }
+
+    #[test]
+    fn hard_athens_receives_education_to_flight_bonus_while_normal_unchanged() {
+        use legatum_core::AiDifficulty::{Hard, Normal};
+
+        let known: Vec<TechId> = TechId::ALL
+            .into_iter()
+            .filter(|t| eras::era_of_tech(*t) <= 3)
+            .collect();
+        let v = ViewBuilder::new(20, 14)
+            .faction(Faction::Athens)
+            .known_techs(&known)
+            .city(1, ME, off(5, 5), 4)
+            .build();
+
+        let mut hard = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
+        hard.difficulty = Hard;
+        hard.decisions = crate::DecisionParams::default();
+
+        let mut normal = Planner::new(&v, Knobs::for_faction(Faction::Athens), Faction::Athens, 7);
+        normal.difficulty = Normal;
+        normal.decisions = hard.decisions;
+
+        let signals = hard.research_signals();
+        for tech in [
+            TechId::Education,
+            TechId::PrintingPress,
+            TechId::Electronics,
+            TechId::Flight,
+        ] {
+            assert_eq!(
+                hard.tech_base_value(tech, &signals) - normal.tech_base_value(tech, &signals),
+                120,
+                "Hard Athens should add +120 science/air-line priority to {tech:?} over Normal"
             );
         }
     }

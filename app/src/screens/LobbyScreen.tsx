@@ -13,7 +13,6 @@ import { RULES } from '../data';
 import { HOLD_TURNS, turnsWord } from '../victoryHold';
 import { Amount } from '../ui/Amounts';
 import { SeatsTable } from './lobby/SeatsTable';
-import { PhoneSoloSeats } from './lobby/PhoneSoloSeats';
 import { Settings } from './lobby/Settings';
 import { HOST_AWAY } from '../platform/relayLobby';
 import { hostedJoinCode, hostedRoomId } from '../net/hosting';
@@ -22,8 +21,8 @@ import '../lobby.css';
 
 const TITLES: Record<LobbyMode, string> = { solo: 'Single Player', host: 'Game room' };
 
-/** `phone`: the window is phone-sized (App.tsx asks once, for every screen before the map). */
-export function LobbyScreen({ phone = false }: { phone?: boolean }) {
+/** The desktop setup and game room (a phone has its own: mobile/pregame/, chosen in App.tsx). */
+export function LobbyScreen() {
   const { mode, lobby, setLobby, shown, staging, room, blockers, busy, error, back, start, replacing, confirmReplace, cancelReplace } = useLobbyFlow();
 
   if (!lobby || !shown) {
@@ -67,9 +66,7 @@ export function LobbyScreen({ phone = false }: { phone?: boolean }) {
       {/* Once the host's room is open, the first thing under the title is how friends find it, at every window size. */}
       {invite && <InviteCard room={invite} code={hostedJoinCode()} />}
       <div className="lobby-body">
-        {phone && mode === 'solo'
-          ? <PhoneSoloSeats lobby={lobby} onChange={setLobby} />
-          : <SeatsTable lobby={lobby} shown={shown} onChange={setLobby} room={staging ? { state: staging, guest: false } : undefined} />}
+        <SeatsTable lobby={lobby} shown={shown} onChange={setLobby} room={staging ? { state: staging, guest: false } : undefined} />
         <aside className="lobby-side">
           <Settings lobby={lobby} onChange={setLobby} />
           <Victory lobby={shown} />

@@ -60,7 +60,8 @@ test('current wonder media decode independently of completion events', async ({ 
     await page.locator('video').evaluate((video: HTMLVideoElement) => { video.pause(); video.remove(); });
   }
 });
-for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }, { width: 390, height: 844 }]) {
+// A phone's introductions and end are the shell's plates (phone-moments).
+for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }]) {
   test.describe(`${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
     test.beforeEach(async ({ page }) => {

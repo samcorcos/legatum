@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { expectGameTurn } from './tour/helpers';
 import { openRivals } from './rivalsDrawer';
 import { endPlanning } from './turnActions';
 import { warDeclaredCoreSave } from '../src/test/warDeclaredFixture';
@@ -19,7 +20,7 @@ async function load(page: Page) {
   }, { game: warDeclaredCoreSave(), names: ['Ada'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('1');
+  await expectGameTurn(page, 1);
 }
 
 // Sparta is first met on the same turn: its first-contact plate follows the alarm. The specs keep it (instead of the
@@ -123,22 +124,4 @@ test('War declared on you: Esc closes it where it is; Open diplomacy opens Spart
   await expect(other.getByTestId('alarm-screen')).toHaveCount(0);
   await expect(other.getByRole('dialog', { name: 'Diplomacy', exact: true })).toBeVisible();
   await other.close();
-});
-
-test.describe('Phone declaration of war', () => {
-  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
-
-  test('the footer shows the nearest force and the separate city stays reachable', async ({ page }) => {
-    await load(page);
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().toggleReady());
-    const screen = alarm(page);
-    const where = screen.locator('.alarm-where');
-    await expect(where).toContainText('Pikeman');
-    await expect(where.getByRole('button', { name: 'Show on map' })).toHaveCount(1);
-    await expect(where.locator('dd', { hasText: 'Oathhold' }).getByRole('button')).toBeVisible();
-    await expect(screen).toHaveAttribute('data-armed', '');
-    await screen.locator('.alarm-primary').tap();
-    await expect(screen).toHaveCount(0);
-    await expectThreatFocus(page);
-  });
 });

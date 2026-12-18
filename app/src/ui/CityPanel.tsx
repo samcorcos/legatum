@@ -43,7 +43,6 @@ import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { RESOURCE_INFO, isStrategic, needText, nileYields, supplyPerMine, supplyRuleText } from '../resources';
 import { CostChip } from './CostChip';
-import './phoneBuildTray.css';
 import { Amount, Amounts, Quantity } from './Amounts';
 import { ResourceReason, openResourceChip } from './ResourceReason';
 import type { AmountUnit } from './amountParts';
@@ -54,11 +53,10 @@ import { CityBorders } from './CityBorders';
 import { airHeadline, airState } from '../airWing';
 import { ProgressBar } from './ProgressBar';
 import { claimSummary, growthProgress, projectRate as projectRateText, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
-import { revealBelowStickyHead, revealIdleProductionPicker, revealPhoneChoice } from './cityPanelScroll';
+import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelScroll';
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
-import { usePhoneLayout } from './usePhoneLayout';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -81,7 +79,7 @@ const unlockReason = (item: ProductionItem, name: string, population: number): s
       : `${name} needs a city of population ${population} or more to build.`;
 
 
-export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerView; peek?: () => void }) {
+export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) {
   const [razeConfirm, setRazeConfirm] = useState(false);
   useEffect(() => {
     if (!razeConfirm) return;
@@ -89,7 +87,6 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [razeConfirm]);
-  const [phoneChoice, setPhoneChoice] = useState('');
   const [unavailableWondersCity, setUnavailableWondersCity] = useState<number | null>(null);
   const unavailableWondersOpen = unavailableWondersCity === city.id;
   const wonderWhere = (tile: CityView['pos']) => { const n = distance(city.pos, tile); return `${n} tile${n === 1 ? '' : 's'} ${bearing(city.pos, tile)}`; };
@@ -167,12 +164,6 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
   const bounty = captureBounty(view, city);
-  // A phone's sheet keeps the build list close: your own city's warnings that only say what it lacks ("No Walls: can't
-  // fire", what a captor would take) move into the Strength tip, and the sheet shows the decision instead.
-  const phone = usePhoneLayout();
-  const tuckWarnings = phone && city.owner === view.me;
-  const tuckedFire = tuckWarnings && fire && !fire.fires ? fire.text : null;
-  const tuckedBounty = tuckWarnings && bounty !== null ? bounty : null;
   const col = playerInk(city.owner);
   const d = city.detail;
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
@@ -189,7 +180,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
   /** The Queue button just pressed says "Queued #2" for a moment, in place (no layout change). */
   const [flash, setFlash] = useState<{ city: number; key: string; label: string } | null>(null);
   // Shift+click Build queues with a mouse; a device with a touch screen (even beside a trackpad) keeps a + Queue button per card.
-  const touch = useCoarsePointer(true) || phone;
+  const touch = useCoarsePointer(true);
   // Words follow the main pointer: a finger taps, a mouse clicks.
   const tap = useCoarsePointer();
   const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -231,24 +222,6 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
     const scroller = panel.current, dd = city.detail;
     if (city.owner !== view.me || !scroller || !dd || dd.producing || dd.production_queue?.length) return;
     if (orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id)) return;
-    // A phone's sheet scrolls as a whole: the heading of the choice opens just under the pinned head, so the first
-    // option is on screen without a lesson pointing at it.
-    const sheet = phone ? scroller.closest<HTMLElement>('.phone-sheet-body') : null;
-    if (sheet) {
-      // Card art and fonts settle over the first frames and change the heights: place it again until the player
-      // touches the sheet.
-      // A lesson on screen scrolls to what it rings: the sheet leaves that to it.
-      const lesson = () => !!document.querySelector('.advisor-card, .advisor-ring');
-      if (!lesson()) revealPhoneChoice(sheet);
-      let touched = false;
-      const stop = () => { touched = true; };
-      sheet.addEventListener('pointerdown', stop);
-      sheet.addEventListener('wheel', stop);
-      const again = () => { if (!touched && sheet.isConnected && !lesson()) revealPhoneChoice(sheet); };
-      const frame = requestAnimationFrame(again);
-      const timers = [150, 400, 800].map((ms) => setTimeout(again, ms));
-      return () => { cancelAnimationFrame(frame); timers.forEach(clearTimeout); sheet.removeEventListener('pointerdown', stop); sheet.removeEventListener('wheel', stop); };
-    }
     revealIdleProductionPicker(scroller);
   }, [city.id, city.owner, view.me]);
   // A production warning that appears while the panel is scrolled to the build list (Ready with an automated
@@ -289,8 +262,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
           <span className="cp-population" title={`${city.population} population`}>
             <span className="cp-pop">{city.population}</span> population
           </span>
-          <Tip content={[cityStrengthRule(city, owner?.faction, owner ? owner.era - 1 : 0), tuckedFire && `${tuckedFire}.`,
-            tuckedBounty !== null && `If captured, the rival gains about ${tuckedBounty} Gold.`].filter(Boolean).join(' ')}>
+          <Tip content={cityStrengthRule(city, owner?.faction, owner ? owner.era - 1 : 0)}>
             <span className="lbl">Strength</span>
             <b>{city.strength}</b>
           </Tip>
@@ -347,16 +319,16 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
       {/* Your own city: an offer running on it, or what a Byzantium would pay for it now. */}
       {city.owner === view.me && <CityBuy view={view} city={city} />}
       {exposed && <Tip as="div" className="cp-status cp-exposed" content={BOMBARD_RULE}><span data-testid="city-exposed">{exposed}</span></Tip>}
-      {((fire && !tuckedFire) || heal || (bounty !== null && tuckedBounty === null) || city.greece_captive_at_risk) && <div className="cp-status">
+      {(fire || heal || bounty !== null || city.greece_captive_at_risk) && <div className="cp-status">
         {heal && <Tip as="div" className="cp-healing-wrap" content={CITY_HEAL_RULE}>
           <ProgressBar className="cp-healing" testId="city-heal" name="City healing"
             label={heal.blocked ? 'Healing' : `Healing · ${heal.text.replace(/^Heals /, '')}`} color={healthColor(city.max_hp > 0 ? city.hp / city.max_hp : 1)} tone={heal.blocked ? 'paused' : 'good'}
             value={city.hp} max={city.max_hp} turns={heal.blocked ? heal.text : undefined} />
         </Tip>}
-        {fire && !tuckedFire && <Tip content={CITY_STRIKE_RULE}>
+        {fire && <Tip content={CITY_STRIKE_RULE}>
           <span className={`cp-fire ${fire.fires ? 'fires' : 'quiet'}`} data-testid="city-fire">{fire.text}</span>
         </Tip>}
-        {bounty !== null && tuckedBounty === null && <Tip content="A Swiss city pays its captor treasury × this city's share of the empire's population, doubled for a capital, at most the whole treasury.">
+        {bounty !== null && <Tip content="A Swiss city pays its captor treasury × this city's share of the empire's population, doubled for a capital, at most the whole treasury.">
           {/* From the viewer's side: a prize to take from a rival, a loss to defend at home. */}
           <span className={`cp-bounty ${owner?.team === view.team ? 'risk' : 'gain'}`}>
             <span aria-hidden="true"><ToneIcon tone={owner?.team === view.team ? 'bad' : 'good'} /> </span>Capture bounty ~<Amount n={bounty} unit="Gold" />
@@ -369,7 +341,6 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
 
   if (!d) {
     const teammate = owner?.team === view.team;
-    if (peek) return <p className="phone-selection-note">{city.name} · {teammate ? `Managed by ${owner?.name}` : empireOfPlayer(view, city.owner)}</p>;
     return (
       <div className="panel city-panel" style={{ ['--pc' as string]: col }}>
         {head}
@@ -703,20 +674,6 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
   </div>;
   const industryFood = (item: ProductionItem) =>
     owner?.faction === 'Germany' && (item.kind === 'Building' || item.kind === 'Wonder') && isProductionBuilding(item.building);
-  // A phone tap inspects a choice. Only the actions in the open card place orders.
-  const pickerRow = (item: ProductionItem, name: string, status: string, choice: ReactNode) =>
-    <details key={itemKey(item)} name={`production-${city.id}`} className="prod-picker-row"
-      onToggle={(event) => {
-        const row = event.currentTarget;
-        const sheet = row.closest<HTMLElement>('.phone-sheet-body');
-        if (row.open && sheet) revealBelowStickyHead(sheet, row);
-      }}>
-      <summary className="prod-disclosure" aria-label={`${name}, ${status}`}>
-        <ItemArt item={item} faction={owner?.faction} size={28} />
-        <span>{name}</span><span className="prod-status">{status}</span><Icon name="ui-chevron-down" size={14} />
-      </summary>
-      {choice}
-    </details>;
   const renderOption = (o: ProductionOption, keeps?: string) => {
     // A tile-chosen build not yet placed stands for every eligible tile, so it goes by its plain name.
     const name = o.item.kind === 'Building' && o.item.building === 'UpgradeWalls' ? wallsUpgradeName(city.walls_upgrades ?? 0, itemName({ kind: 'Building', building: 'Walls' }, owner?.faction), wallsRepairing(city, owner?.era ?? 1)) : o.item.kind === 'Wonder' && !siteChosen(o) ? baseItemName(o.item, owner?.faction) : itemName(o.item, owner?.faction);
@@ -863,7 +820,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
     const hasSecondary = touch || hasBuy || !!queueAll;
     const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
-      {phone || imp || site ? <div className="tip-trigger">{card}</div> : <Tip as="div" placement="right" summary={description} content={<><p><Amounts text={`${detail} Build time if started now, at current yields; queued items may change it.`} /></p>{o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') && <p>Mass Conscription: requires population 2+ and consumes 1 population on completion or purchase.</p>}{o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence"><Amounts text={classSentence(o.item.unit)!} /></p>}{vs && <p><Amounts text={comparisonSentence(vs)} /></p>}{upkeepLine && <p><Amounts text={upkeepLine} /></p>}{after && o.item.kind === 'Building' && <><YieldsAfter now={d.yields.total} after={after.yields_after} /><p>Food left over after feeding the population: {after.food_surplus_after}.</p></>}</>}>{card}</Tip>}
+      {imp || site ? <div className="tip-trigger">{card}</div> : <Tip as="div" placement="right" summary={description} content={<><p><Amounts text={`${detail} Build time if started now, at current yields; queued items may change it.`} /></p>{o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') && <p>Mass Conscription: requires population 2+ and consumes 1 population on completion or purchase.</p>}{o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence"><Amounts text={classSentence(o.item.unit)!} /></p>}{vs && <p><Amounts text={comparisonSentence(vs)} /></p>}{upkeepLine && <p><Amounts text={upkeepLine} /></p>}{after && o.item.kind === 'Building' && <><YieldsAfter now={d.yields.total} after={after.yields_after} /><p>Food left over after feeding the population: {after.food_surplus_after}.</p></>}</>}>{card}</Tip>}
       {hasSecondary && <div className="production-secondary">
         {touch && <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title={duplicate ? isUpgradeWalls(o.item) ? 'Every upgrade left is in the queue' : 'Already in the queue' : resourceBlocked && headOnly ? 'Queue it behind another build: it starts once the resource is there' : 'Add to the end of the production queue'} disabled={view.finished || duplicate || queue.length >= 50 || (resourceBlocked && headOnly)} onClick={(event) => unplaced ? openPlace('queue') : append(o.item, event.currentTarget)}>
           {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}
@@ -877,9 +834,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
             aria-describedby={`purchase-status-${city.id}`}
             disabled={view.finished || (!selectedBuy && !!reason)} onClick={() => unplaced && !selectedBuy ? openPlace('buy') : selectedBuy ? editOrders((ord) => toggleBuy(ord, city.id, o.item)) : buy(o.item, price)}>
             {/* G16: the price is a spend chip; a chosen buy keeps it, with ✓ (clicking again cancels). */}
-            {/* A phone reads it as a plain price ("Buy 120 Gold"); the spend chip with its minus is the desktop's. */}
-            {phone && !selectedBuy ? <>Buy{price !== null && !(resourceBlocked && !selectedBuy) && <span className="buy-price"><Amount n={price} unit="Gold" /></span>}</>
-              : <>{selectedBuy ? <Icon name="ui-check" size={13} className="ui-mark" label="Buying" /> : 'Buy'} {price === null ? '—' : resourceBlocked && !selectedBuy ? null : <CostChip spends={[selectedBuy ? { unit: 'Gold', amount: price, from: purchase.gold, to: purchase.gold - price } : { unit: 'Gold', amount: price }]} />}</>}
+            <>{selectedBuy ? <Icon name="ui-check" size={13} className="ui-mark" label="Buying" /> : 'Buy'} {price === null ? '—' : resourceBlocked && !selectedBuy ? null : <CostChip spends={[selectedBuy ? { unit: 'Gold', amount: price, from: purchase.gold, to: purchase.gold - price } : { unit: 'Gold', amount: price }]} />}</>
           </button>
         </Tip>
         </> : null}
@@ -894,8 +849,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
       {flash?.key === key && flash.city === city.id && <span className="sr-only" role="status">{flash.label.startsWith('Queued') ? `${name}: ${flash.label} in the queue` : `${name}: ${flash.label}`}</span>}
       {allFlash && <span className="sr-only" role="status">{allFlash.startsWith('Queued') ? `${allFlash} in the queue` : allFlash}</span>}
     </div>;
-    if (peek || !phone || imp || site || resourceBlocked || active || selectedBuy) return choice;
-    return pickerRow(o.item, name, turns, choice);
+    return choice;
   };
   /** The newer unit of a line that its strategic resource holds back: one line under the unit the city can build now. */
   const renderBetter = (o: ProductionOption) => {
@@ -922,8 +876,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
     const buyReason = wallsOnly ? "Walls must be built with Production; they can't be bought." : `Can't buy ${name} yet: ${lowerFirst(why.short)}.`;
     const key = itemKey(u.item);
     const hasBuy = !noGold && !(u.item.kind === 'Wonder' && isGreatWork(u.item.building));
-    // A phone shows a card it can't build yet as one quiet row: tapping it says why, so no greyed + Queue or Buy.
-    const hasSecondary = !phone && (touch || hasBuy);
+    const hasSecondary = touch || hasBuy;
     const choice = <div className={`production-choice unavailable${hasSecondary ? '' : ' no-secondary'}`} key={key} data-item={key} data-unavailable="true">
       <Tip as="div" placement="right" summary={why.full} content={<><p><Amounts text={`${why.full} ${descriptionOf(u.item, faction)}`} /></p>{u.item.kind === 'Unit' && classSentence(u.item.unit) && <p className="class-sentence"><Amounts text={classSentence(u.item.unit)!} /></p>}</>}>
         <button className="prod" aria-label={`Build ${name}`} aria-disabled="true" aria-description={why.line} disabled={view.finished} onClick={() => refuse(u)}>
@@ -948,7 +901,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
       {!noGold && wallsOnly && <div className="production-refusal"><Amounts text={buyReason} /></div>}
       {u.item.kind === 'Building' && <WhereToBuild item={u.item} here={city.id} onEdit={keepInPlace} hideNone />}
     </div>;
-    return phone && !peek && u.item.kind === 'Unit' ? pickerRow(u.item, name, 'Not yet', choice) : choice;
+    return choice;
   };
 
   const queueUpgrade = (node: BuildingLineNode, ancestors: ProductionItem[]) => {
@@ -1142,68 +1095,6 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
       disabled={view.finished} onClick={() => changeQueue(after)}><Icon name="ui-cross" size={12} /></button></Tip>;
   })();
 
-  if (peek) {
-    const head = producing ?? queue[0];
-    const extra = queue.length - 1;
-    const turns = buildChanged ? option?.turns : d.turns_to_complete;
-    const pace = tombStopped ? 'Waiting for the tomb' : wallsBlocked ? 'Blocked' : !buildChanged && d.production_stall ? 'Stalled'
-      : turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : 'No output';
-    const status = head ? <span className="build-status">
-      <b>{meterName(head)}</b>{extra > 0 && <span>+{extra} queued</span>}
-      <small>{waitingQueue ? 'Waiting in queue' : head.kind === 'Project' ? projectRate(head, yields)
-        : `${storedProduction}/${option?.cost ?? d.production_cost ?? '—'} · ${pace}`}</small>
-    </span> : <span>Choose what {city.name} builds</span>;
-    if (occupiedLine || observerActive || city.owner !== view.me) return <div className="phone-selection-note">
-      {occupiedLine ?? <>{city.name}{head ? status : ' · Idle'}</>}
-    </div>;
-
-    // Reuse the full panel's cards, including placement, refusal and purchase rules.
-    const selected = listOptions.find((o) => itemKey(o.item) === phoneChoice);
-    const locked = listUnavailable.find((o) => itemKey(o.item) === phoneChoice);
-    if (selected || locked) return <div className="city-panel build-detail">
-      <button className="link" onClick={() => setPhoneChoice('')}>‹ Back to {city.name}</button>
-      {selected ? renderOption(selected) : renderUnavailable(locked!)}
-      {!noGold && <div id={`purchase-status-${city.id}`}><Amount n={purchases.gold} unit="Gold" /> to spend</div>}
-    </div>;
-
-    const card = (o: ProductionOption | UnavailableOption) => {
-      const { item } = o;
-      const key = itemKey(item);
-      const active = sameItem(item, producing);
-      const blocked = 'reason' in o || (!!o.resource_blocker && !active);
-      const name = item.kind === 'Wonder' ? baseItemName(item, faction) : meterName(item);
-      const role = item.kind === 'Unit' ? classWord(item.unit) : null;
-      return <div key={key} className="production-choice" data-item={key} data-unavailable={blocked || undefined}>
-        <button className="build-card" aria-label={`Inspect ${name}`} aria-current={active || undefined}
-          onClick={() => { setPhoneChoice(key); feel.select(); }}>
-          <ItemArt item={item} faction={faction} size={40} />
-          <b>{name}</b>
-          {role && <small>({role})</small>}
-          <span>{blocked ? 'Not yet' : item.kind === 'Project' ? <Amounts text={projectRate(item, o.yields)} />
-            : <><Amount n={costInFactionYield(faction ?? 'India', o.cost)} unit={costYield(faction ?? 'India')} /> · {o.turns > 0 ? `${o.turns}t` : '—'}</>}</span>
-        </button>
-      </div>;
-    };
-    const alternatives = listOptions.filter((o) => o !== option && (o.item.kind === 'Wonder' ? siteCard(o.item.building) === o
-      : o.item.kind !== 'Improvement' || directImprovementOptions.includes(o) || terrainPlaceCards.includes(o)));
-    return <div className="city-panel build-tray">
-      <div className="build-city">
-        <b>{city.name}</b>
-        <Amount n={signed(surplus)} unit="Food" />
-        {faction === 'Egypt' ? <span>Builds {egyptBuilding ? egyptProgress : 0}</span> : <Amount n={yields.total.production} unit="Production" />}
-        {!noGold && <Amount n={yields.total.gold} unit="Gold" />}
-        <Amount n={yields.total.science} unit="Science" />
-      </div>
-      <div className="build-now">{status}{stopBuild}<button className="link" onClick={peek}>{noGold ? 'All builds' : 'All builds & Buy'} <span aria-hidden="true">→</span></button></div>
-      <div className="build-cards">
-        {option && card(option)}
-        {alternatives.filter((o) => !o.resource_blocker).map(card)}
-        {alternatives.filter((o) => o.resource_blocker).map(card)}
-        {listUnavailable.filter((u) => !isPermanentlyUnavailable(u, faction) && !u.reason.startsWith('Already built') && !hallStands(u.reason)).map(card)}
-      </div>
-    </div>;
-  }
-
   const buyline = <div className="cp-buyline">
     {!noGold && <div className="purchase-status" id={`purchase-status-${city.id}`} role="status">
       <Tip content={`Gold available for purchases this turn. Gold/turn: ${signed(view.economy.gold_per_turn.total)}.`}><span><Amount n={purchases.gold} unit="Gold" /> to spend</span></Tip>
@@ -1212,14 +1103,10 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
       {autoSelect}
     </div>}
   </div>;
-  // On a phone a building city says what it builds right under its yields, so the short sheet shows it.
-  const phoneNowFirst = phone && !idleChoice && !observerActive && city.owner === view.me;
-  // An idle phone city with nothing stored goes straight to its choice: an empty meter and "Queue: Empty" only repeat it.
-  const phoneIdleQuiet = phone && idleChoice && storedProduction === 0;
   const nowBlock = <>
-      <div className={`cp-block${phoneIdleQuiet ? ' cp-idle-quiet' : ''}`}>
+      <div className="cp-block">
         {/* The active item shares this row, keeping at least five choices visible at 1280x800. */}
-        {!phoneIdleQuiet && <ProgressBar className="cp-production" testId="city-production" name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production} tone={wallsBlocked && !tombStopped ? 'paused' : undefined}
+        <ProgressBar className="cp-production" testId="city-production" name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production} tone={wallsBlocked && !tombStopped ? 'paused' : undefined}
           label={<span className="cp-now-line"><span className="lbl">{tombStopped ? 'Waiting for the tomb' : 'Now producing'}</span>{producing ? <>
             <span className="cp-now-item"><ItemArt item={producing} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(producing)}</span></span>
           </> : raceLost ? <>
@@ -1243,7 +1130,7 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
                 : waitingCap !== null ? `${d.production_stored}/${waitingCap} held` : `${d.production_stored}/${d.idle_production_cap} stored`}
             </>}
           </span>}
-          value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />}
+          value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />
 
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
 
@@ -1278,7 +1165,6 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
         ))}
       </div>
       </>)}
-      {phoneNowFirst && nowBlock}
       {status}
       {!idleChoice && automationRow}
       {city.owner === view.me && based.length > 0 && <div className="city-hangar" aria-label={`City hangar: ${based.length} of ${hangarCap} slots used`} data-testid="city-hangar">
@@ -1339,12 +1225,12 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
             </Tip>
           </div>
         </details>
-        {city.owner === view.me && !phone && <button className="link cp-compare" onClick={() => useGame.getState().set({ citiesOpen: true })}>Compare cities <kbd>C</kbd></button>}
+        {city.owner === view.me && <button className="link cp-compare" onClick={() => useGame.getState().set({ citiesOpen: true })}>Compare cities <kbd>C</kbd></button>}
       </div>
       {/* A building city has its picker far below the fold, so the tile purchase sits right under the tile count (an idle city keeps it in the picker's head). */}
       {!idleChoice && !occupiedLine && buyTile('territory')}
 
-      {!phoneNowFirst && nowBlock}
+      {nowBlock}
 
       {!observerActive && <>
       {/* The production queue: its own section under "Now producing", never hidden, with visible reorder and remove controls. */}
@@ -1355,9 +1241,9 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
           ? <div data-testid="wonder-lost-queue"><p className="queue-empty"><span className="lbl">Queue</span> {queue.map((item) => itemName(item, owner?.faction)).join(' → ')} · waits for your choice</p>
             <div className="cp-resume"><button className="btn" disabled={view.finished} onClick={() => changeQueue(queue)}>Resume {itemName(queue[0], owner?.faction)}</button></div></div>
           : queue.length === 0
-          ? phoneIdleQuiet ? null : <p className="queue-empty"><span className="lbl">Queue</span> Empty{!occupiedLine && ' · add from the list below'}</p>
+          ? <p className="queue-empty"><span className="lbl">Queue</span> Empty{!occupiedLine && ' · add from the list below'}</p>
           : queue.length === 1
-            ? phone ? null : <p className="queue-empty"><span className="lbl">Queue</span> Nothing after this{!occupiedLine && ' · add from the list below'}</p>
+            ? <p className="queue-empty"><span className="lbl">Queue</span> Nothing after this{!occupiedLine && ' · add from the list below'}</p>
           : <>
             <div className="queue-head"><span className="lbl">Next in queue</span><span className="queue-count-note">{queue.length - 1} item{queue.length === 2 ? '' : 's'} · builds in this order</span></div>
             <ol aria-label="Production queue" start={2}>
@@ -1405,10 +1291,10 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
         {!touch && !autoHeading && !tombStopped && <span className="cp-queue-hint" data-testid="queue-hint">Shift+click to queue</span>}
       </div>
       {tombStopped && <p className="hint" data-testid="city-tomb-picker">You can still buy with Gold.</p>}
-      {!phone && buyline}
-      {idleChoice && !phone && buyTile('row')}
+      {buyline}
+      {idleChoice && buyTile('row')}
       {growOption && <><div className="cp-sub">Growth</div><div className="prod-list">{renderOption(growOption)}</div></>}
-      <div className="cp-sub"><span>Units</span>{idleChoice && !phone && buyTile('inline')}</div>
+      <div className="cp-sub"><span>Units</span>{idleChoice && buyTile('inline')}</div>
       <div className={`prod-list ${producing ? '' : 'choosing'}`}>
         {withUnavailable(unitLines(listOptions, owner?.faction ?? 'India'), (line) => line.main.item, listUnavailable.filter((u) => u.item.kind === 'Unit' && !isPermanentlyUnavailable(u, faction))).map((r) => r.row ? <div key={itemKey(r.row.main.item)}>
           {renderOption(r.row.main, r.row.keeps)}
@@ -1441,8 +1327,6 @@ export function CityPanel({ city, view, peek }: { city: CityView; view: PlayerVi
       </section>
       {/* Projects come last, as in Civ 6: the fallback when nothing else is worth building (Sam, 2026-11-22). */}
       {d.options.some((o) => o.item.kind === 'Project' && !isGrow(o.item)) && <><div className="cp-sub">Projects</div><div className="prod-list">{d.options.filter((o) => o.item.kind === 'Project' && !isGrow(o.item)).map((o) => renderOption(o))}</div></>}
-      {/* A phone's sheet opens on the build list: Gold, Automate and Buy a tile follow it instead of pushing it down. */}
-      {phone && <div className="cp-phone-after" data-testid="city-after-builds">{buyline}{idleChoice && buyTile('territory')}</div>}
 
       </>}
       </>}

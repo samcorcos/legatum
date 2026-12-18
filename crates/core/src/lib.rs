@@ -155,7 +155,8 @@ pub mod rules;
 /// 158: Upgrade lines follow the tech tree (#1996): Gunpowder also requires Feudalism, Metallurgy Chivalry, Combustion Military Science, Steel Ballistics, Heavy Ordnance Steel, and Autonomous Systems Composite Armour, so every unit's technology requires the technology of the unit it upgrades from (`eras_tests::upgrade_lines_follow_the_tech_tree`). Save shape is unchanged.
 /// 159: Russia's starting capital begins at population 2, its second tile claimed as growth claims it (`game::starts_at_population_2` in `game::try_new_game`, ablation `FactionRule::RussiaStartPopulation`; #2080), so Mass Conscription's population-2 gate allows a land military unit on turn 1. Cities founded later still start at 1. Save shape is unchanged.
 /// 160: Original capitals cannot be razed by any empire, including the Celts (`rules::cities::validate_city_order`, `rules::battle::capture_city`); Celts keep captured original capitals (normal capture, no sack Gold) and permanent `CapitalSacked` VP / `Player::capitals_sacked` are removed (#2044).
-pub const RULES_VERSION: u32 = 160;
+/// 161: Rome early-game floor (#2197): on the opening camp wave (`FIRST_CAMP_TURN`), each living Roman empire with `RomeBarbarianBonus` enabled is guaranteed 1 natural barbarian camp within `ROME_FRONTIER_RANGE` (10) hexes when a valid fogged site exists and the global cap allows (counting toward the first-wave quota); clearing a non-allied-rite camp by walking in awards `ROME_CAMP_CLEAR_XP` (10) XP to the clearing Roman non-Scout military unit (scaled by `cap_barbarian_xp` above Level 1); and defeating a city awards `PROMOTION_XP[0]` (16 XP) instead of `XP_CITY_DEFEATED` (10) to Roman melee attackers (gated on `RomeVeteranCities`). Save shape is unchanged.
+pub const RULES_VERSION: u32 = 161;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

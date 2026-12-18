@@ -1007,10 +1007,11 @@ dialog.settings-modal {
   background: var(--seat);
   z-index: 6;
 }
+/* The top bar grows by the notch's inset in a full-screen window, so the rule follows the bar's real height. */
+.game .seat-frame { top: var(--hud-height, 52px); }
 
 .game .topbar { height: var(--hud-height); padding-top: env(safe-area-inset-top, 0px); }
 /* Top bar */
-.research-phone-tech { display: none; }
 .population-counter { display: inline-flex; align-items: center; gap: 4px; font: 12px var(--sans); white-space: nowrap; }
 
 .topbar {
@@ -2128,7 +2129,6 @@ dialog.settings-modal {
 .prod-effect.prod-blocked { color: var(--bad); }
 .prod[aria-disabled="true"] .prod-go { color: var(--muted, inherit); }
 .prod-supply-need { display: inline-block; margin-left: 8px; white-space: nowrap; color: var(--ink); font-weight: 600; }
-.phone-build-choice .phone-action-why.prod-blocked { grid-column: 1 / -1; color: var(--bad); font: 600 12px/1.3 var(--sans); }
 .prod-effect {
   font-style: normal;
   font-family: var(--sans);
@@ -4317,11 +4317,6 @@ dialog.gameover::backdrop {
   .production-secondary button:hover:not(:disabled) {
     background: var(--panel-2);
   }
-}
-@media (max-width: 700px) {
-  .left-dock:has(.city-panel) { bottom: calc(30dvh + 32px + env(safe-area-inset-bottom)); width: calc(100vw - 32px); }
-  body:has(.city-panel) .seatbar { max-height: 30dvh; overflow: auto; bottom: max(16px, env(safe-area-inset-bottom)); }
-  .production-secondary button { min-height: 44px; }
 }
 .unit-line summary { cursor: pointer; padding: 8px 10px; border: 1px solid var(--rule-2); color: var(--accent); background: var(--field); }
 .unit-line .production-choice { margin-left: 10px; }

@@ -39,7 +39,7 @@ const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: '
 /** What a strike that lands does (shared with the phone's target list: forecastModel.ts). */
 export { strikeOutcome };
 
-export function AirWing({ city, view, planeId, peek = false }: { city: CityView; view: PlayerView; planeId: number; peek?: boolean }) {
+export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerView; planeId: number }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [planeId, scroll]);
   const observerActive = useGame(isReadOnlyObserver);
@@ -103,35 +103,6 @@ export function AirWing({ city, view, planeId, peek = false }: { city: CityView;
         : (asleep ? (unlimited ? 'Waiting: it wakes when an enemy is visible.' : `Waiting: it wakes when an enemy is within ${range} tiles.`) : heldNow ? 'Holding this turn.' : `${noTarget} Wait for a target, ${canRebase ? 'rebase it, ' : ''}or skip this turn.`);
   const togglePick = (what: AirPick) => shown === what ? setAir(null, null) : setAir(plane.id, what);
   const toggleHold = () => holdSleeps ? sleepAir(plane.id) : holdAir(plane.id);
-  if (peek) {
-    const promote = !!plane.promotion_choices && !pendingPromote;
-    const queued = state.kind === 'ordered' || !!refused;
-    const action = (label: string, click: () => void, primary = false, pressed?: boolean) =>
-      <button type="button" className={primary ? 'btn primary' : 'btn'} data-primary-action={primary || undefined}
-        aria-pressed={pressed} onClick={click}>{label}</button>;
-    return <div className="phone-primary-actions air-peek" aria-label={`${name} actions`} data-testid="air-peek"
-      data-plane={plane.id} data-air-state={state.kind}>
-      {observerActive || view.finished ? <p className="hint">{status}</p>
-        : shown ? <p className="hint warn phone-targeting" data-testid="phone-targeting">
-          {coarsePointer() ? 'Tap' : 'Click'} {shown === 'strike' ? 'a target to strike.' : shown === 'recon' ? 'a tile to scout.' : 'a city to rebase.'}
-          <button type="button" className="link" onClick={() => setAir(null, null)}>Cancel targeting</button>
-        </p> : <>
-          {queued ? <p className="hint phone-order-status" data-testid="phone-order-status">
-            <span>{status}{why.length > 0 && <span className="bad">. {why[0]}</span>}</span>
-            <button type="button" className="link" onClick={() => cancel(plane.id)}>Cancel order</button>
-          </p> : <p className="hint">{status}</p>}
-          {promote && action('Promote', () => useGame.getState().set({ promotionModalOpen: true }), true)}
-          {!queued && <>
-            {inReach > 0 && action('Strike…', () => togglePick('strike'), !promote && strikePrimary)}
-            {healOffered && action('Heal', () => healAir(plane.id), !promote && healPrimary, healing)}
-            {showHold && action(holdLabel, toggleHold, !promote && holdPrimary, answered)}
-            {!reconWhy && action('Recon…', () => togglePick('recon'))}
-            {canRebase && action('Rebase…', () => togglePick('rebase'))}
-            {showSkip && action('Skip this turn', () => holdAir(plane.id), false, answered)}
-          </>}
-        </>}
-    </div>;
-  }
   const stats = unitStatsFor(faction ?? 'India', plane.kind);
   // One row per line it can upgrade along (airWing.ts::airUpgrades, shared with the phone's air wing page).
   const { options: upgrades, gold: goldBefore } = airUpgrades(view, plane, state, orders, errors);

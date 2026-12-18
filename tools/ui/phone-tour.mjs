@@ -1,4 +1,4 @@
-// Phone tour: every phone state on the ?mobile=1 shell (what the iPhone app runs), at 390x664 and 320x568, one PNG per
+// Phone tour: every phone state in the phone shell (what every phone gets, the iPhone app included), at 390x664 and 320x568, one PNG per
 // state in OUT/<size>/<name>.png. Used for docs/design/phone-native/04-audit.md and by legatum-ui-reviewer.
 // Needs app/dist (scripts/build-web.sh --skip-wasm). Usage: node tools/ui/phone-tour.mjs [390x664|320x568]
 // Env: OUT (default app/test-results/phone-tour), PHASES (new,late,air,mid,pre), CHROMIUM (default /opt/pw-browsers/chromium
@@ -30,7 +30,7 @@ const state = (page) => S(page, () => { const s = window.legatum.getState(); con
 async function ctxFor(size, init) {
   const context = await browser.newContext({ baseURL: server.url, viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   await context.addInitScript(() => {
-    try { localStorage.setItem('legatum.intro.v1', 'off'); localStorage.setItem('legatum.mobile-shell', '1'); } catch {}
+    try { localStorage.setItem('legatum.intro.v1', 'off'); } catch {}
     // First contact: skip its film and close its plate (the desktop takeover, or the shell's plate).
     setInterval(() => {
       for (const b of document.querySelectorAll('[data-testid="moment-film"] .et-skip')) b.click();
@@ -62,7 +62,7 @@ async function escape(page) { await page.keyboard.press('Escape').catch(() => {}
 async function loadSave(size, file, turn) {
   const save = gunzipSync(readFileSync(`${SAVES}/${file}.current.legatum.gz`)).toString();
   const { context, page } = await ctxFor(size, { fn: (save) => { localStorage.setItem('legatum.autosave.v1', save); localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })); }, arg: save });
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   // Read the turn from the store, not the turn button: a save opens with a unit selected, and its tray stands in the
   // button's place until the selection is put away.
@@ -88,7 +88,7 @@ async function endTurn(page) {
 for (const size of SIZES) {
   if (PHASES.includes('new')) await step(size, 'new game', async () => {
     const { context, page } = await ctxFor(size, { fn: () => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen: [] })) });
-    await page.goto('/?client=wasm&mobile=1');
+    await page.goto('/?client=wasm');
     await shot(page, size, '00-title');
     // The phone-native setup (mobile/pregame/SoloSetup.tsx): New game on the title, the seed under More options.
     await page.getByRole('button', { name: /^New game/ }).tap();
@@ -221,7 +221,7 @@ for (const size of SIZES) {
 
   if (PHASES.includes('pre')) await step(size, 'pregame', async () => {
     const { context, page } = await ctxFor(size);
-    await page.goto('/?client=wasm&mobile=1');
+    await page.goto('/?client=wasm');
     await step(size, 'mp', async () => { await page.getByRole('button', { name: /^Multiplayer/ }).tap({ timeout: 5000 }); await page.waitForTimeout(900); await shot(page, size, '80-multiplayer'); await page.getByTestId('page-back').tap(); });
     await step(size, 'title settings', async () => { await page.getByRole('button', { name: 'Settings' }).tap({ timeout: 5000 }); await page.waitForTimeout(600); await shot(page, size, '81-settings'); await page.getByTestId('page-back').tap(); });
     await step(size, 'title guide', async () => { await page.getByRole('button', { name: 'How to Play' }).tap({ timeout: 5000 }); await page.waitForTimeout(900); await shot(page, size, '82-guide'); await page.getByTestId('page-back').tap(); });

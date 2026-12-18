@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
+import { expectGameTurn } from './tour/helpers';
 import { ALARM_TURN, alarmCoreSave } from '../src/test/alarmFixture';
 import { holdBroken, holdStarted, stageHoldReport } from './holdFixture';
 
@@ -21,7 +22,7 @@ async function load(page: Page) {
   }, { game: alarmCoreSave(), turn: ALARM_TURN });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText(String(ALARM_TURN));
+  await expectGameTurn(page, ALARM_TURN);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
 }
 
@@ -130,30 +131,6 @@ for (const size of SIZES) {
       const mine = report(page).locator('.rline', { hasText: /Your hold on 10 VP was broken after 6 of 10 turns/ });
       await expect(mine).toHaveAttribute('data-tone', 'bad');
       await expect(mine.locator('.rm.bad .rm-sign')).toHaveCount(1);
-    });
-  });
-}
-
-for (const viewport of [{ width: 390, height: 664 }, { width: 375, height: 667 }]) {
-  test.describe(`phone ${viewport.width}`, () => {
-    test.use({ viewport, hasTouch: true });
-
-    test('a rival hold can be dismissed without declaring war', async ({ page }) => {
-      await load(page);
-      await stageHoldReport(page, [holdStarted(3)], { holding: { team: 3, held: 1, needed: 10 } });
-      const screen = alarm(page);
-      await expect(screen).toHaveAttribute('data-armed', '');
-      await expect(screen.getByRole('button', { name: /^Declare War on the Swiss/ })).toBeInViewport();
-      await shot(page, 'hold-rival');
-      const dismiss = screen.getByRole('button', { name: 'Continue', exact: true });
-      await expect(dismiss).toBeInViewport({ ratio: 1 });
-      const status = await screen.locator('.rival-win-line:not(.muted)').boundingBox();
-      const actions = await screen.locator('.alarm-actions').boundingBox();
-      expect(actions!.y - status!.y - status!.height).toBeGreaterThanOrEqual(8);
-      await dismiss.tap();
-      expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().warPrompt)).toBeNull();
-      await expect(screen).toHaveCount(0);
-      await expect(page.getByRole('dialog')).toHaveCount(0);
     });
   });
 }

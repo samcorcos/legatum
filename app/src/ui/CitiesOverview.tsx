@@ -17,7 +17,6 @@ import { growThenText } from '../cityProgress';
 import { TOMB_CITY_NOTE, tombOnAfterOrders, tombShort } from '../goalCities';
 import './citiesOverview.css';
 import { ArmyOverview } from './ArmyOverview';
-import { usePhoneLayout } from './usePhoneLayout';
 
 const SORT_KEY = 'legatum.cities-sort.v1';
 const KEYS: CitySortKey[] = ['name', 'population', 'food', 'production', 'gold', 'science', 'defence', 'build'];
@@ -43,13 +42,6 @@ const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'production' 
   { key: 'defence', label: 'Strength', hint: "Sort by city strength. Its Walls are named under it" },
   { key: 'build', label: 'Building', hint: 'Sort by what needs you most: idle cities first, then the nearest to finishing' },
 ];
-
-/** The phone's sort order button, in words. */
-function sortOrderWord(sort: CitySort) {
-  if (sort.key === 'name') return sort.dir === 'asc' ? 'A–Z' : 'Z–A';
-  if (sort.key === 'build') return sort.dir === 'asc' ? 'Idle first' : 'Idle last';
-  return sort.dir === 'asc' ? 'Lowest first' : 'Highest first';
-}
 
 function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; tomb?: boolean }) {
   // Egypt's Royal Tomb work stops every city: the row says so rather than "Idle".
@@ -96,7 +88,6 @@ export function CitiesOverview() {
   const open = useGame((s) => s.citiesOpen);
   const set = useGame((s) => s.set);
   const [tab, setTab] = useState<'cities' | 'army'>('cities');
-  const phone = usePhoneLayout();
   const errors = useGame((s) => s.errors[s.seat]);
   const humans = useGame((s) => s.humans);
   const [sort, setSort] = useState<CitySort>(loadSort);
@@ -153,7 +144,7 @@ export function CitiesOverview() {
       }}>
       <header className="co-head">
         <div className="co-brand">
-          <span className="co-kick"><Star size={8} /> Your empire{phone ? '' : ` · turn ${view.turn}`}</span>
+          <span className="co-kick"><Star size={8} /> Your empire · turn {view.turn}</span>
           <h2 id="co-title">{tab === 'cities' ? 'Cities' : 'Army'}</h2>
         </div>
         <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombShort({ working: true, turns: tombNow.turns, target: tombNow.target, left: tombNow.target - tombNow.turns })}: no city builds or grows</span></>}</p>
@@ -170,19 +161,6 @@ export function CitiesOverview() {
         <button type="button" className="btn" disabled={readOnly || !chosen.length} onClick={() => apply(null)}>Stop automating</button>
         <p className="co-help">Click a heading to sort · Click a city to go to it</p>
       </div>
-      {/* A phone sorts with one control (the column heads are gone: each city is a card). */}
-      {phone && rows.length > 0 && <div className="co-phone-sort" data-testid="cities-phone-sort">
-        <label className="co-check co-all"><input type="checkbox" disabled={readOnly} aria-label="Select every city" checked={chosen.length === rows.length} onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])} /></label>
-        <label className="co-sort-pick"><span>Sort by</span>
-          <select value={effectiveSort.key} onChange={(e) => sortBy(e.target.value as CitySortKey)}>
-            {visibleColumns.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-          </select>
-        </label>
-        <button type="button" className="btn quiet co-sort-dir" onClick={() => sortBy(effectiveSort.key)} aria-label={`${sortOrderWord(effectiveSort)}. Tap to reverse.`} title={sortOrderWord(effectiveSort)}>
-          {/* An arrow, not a chevron: the select already draws one, and this button reverses the order. */}
-          <span className="co-sort-arrow" aria-hidden="true">{effectiveSort.dir === 'asc' ? '↑' : '↓'}</span>
-        </button>
-      </div>}
       <div className="co-scroll" tabIndex={-1}>
         {rows.length === 0 ? <p className="co-empty">You have no cities yet. Found one with a Settler.</p> : (
           <table className="co-table">

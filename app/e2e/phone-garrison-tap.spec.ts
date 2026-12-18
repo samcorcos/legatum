@@ -5,6 +5,7 @@ import { devices } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
+import { expectGameTurn } from './tour/helpers';
 import { fromOffset, within } from '../src/hex';
 import { coreFixture } from '../src/test/coreFixture';
 import { createState, idxOf, makeStandardSetup, refreshVision, spawnUnit } from '../src/test/fixtureEngine';
@@ -43,7 +44,7 @@ async function start(page: Page) {
   }, garrisonSave());
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
-  await expect(page.getByTestId('turn-number')).toHaveText('1');
+  await expectGameTurn(page, 1);
   await page.evaluate((city) => {
     const s = (window as unknown as GameWindow).legatum.getState();
     s.set({ techOpen: false });

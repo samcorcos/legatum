@@ -118,7 +118,6 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     const city = await ironScenario(page);
-    const phone = size.width < 700;
 
     // Top bar: the Iron chip shows what the buildings and units want over what the deposit supplies; the tooltip names the deposit.
     const chip = page.locator('.supply-stat.supply-iron');
@@ -128,7 +127,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     expect(bar!.width).toBeLessThanOrEqual(size.width);
     const overflow = await page.locator('.topbar').evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
-    if (phone) await chip.tap(); else await chip.click();
+    await chip.click();
     const tip = page.locator('.supply-tip');
     await expect(tip).toBeVisible();
     await expect(tip).toContainText('0 of 2 Iron at work');
@@ -141,19 +140,11 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
       const { useGame } = await import('/src/store.ts' as string) as typeof import('../src/store');
       useGame.getState().select({ kind: 'city', id }, true);
     }, city);
-    if (phone) {
-      const select = page.getByRole('combobox', { name: /^Production for / });
-      await expect(select).toBeVisible();
-      const options = select.locator('option', { hasText: 'Uses 1 Iron' });
-      expect(await options.count()).toBeGreaterThan(0);
-      for (const option of await options.all()) await expect(option).toBeEnabled();
-    } else {
-      const ironUnits = page.locator('.production-choice').filter({ hasText: 'Uses 1 Iron' });
-      expect(await ironUnits.count()).toBeGreaterThan(0);
-      for (const card of await ironUnits.all()) await expect(card.getByRole('button', { name: /^Build / })).toBeEnabled();
-      await expect(ironUnits.first().locator('.prod-supply-need')).toContainText('Uses 1 Iron');
-      await ironUnits.first().scrollIntoViewIfNeeded();
-    }
+    const ironUnits = page.locator('.production-choice').filter({ hasText: 'Uses 1 Iron' });
+    expect(await ironUnits.count()).toBeGreaterThan(0);
+    for (const card of await ironUnits.all()) await expect(card.getByRole('button', { name: /^Build / })).toBeEnabled();
+    await expect(ironUnits.first().locator('.prod-supply-need')).toContainText('Uses 1 Iron');
+    await ironUnits.first().scrollIntoViewIfNeeded();
     await shot(page, `pikeman-uses-iron-${look}-${size.name}`);
 
     expect(errors).toEqual([]);
@@ -185,42 +176,35 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     const city = await ironScenario(page, { deposit: false });
-    const phone = size.width < 700;
     await expect(page.getByTestId('supply-Iron')).toHaveText('0/0');
     await page.evaluate(async (id) => {
       const { useGame } = await import('/src/store.ts' as string) as typeof import('../src/store');
       useGame.getState().select({ kind: 'city', id }, true);
     }, city);
     const reason = 'Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.';
-    if (phone) {
-      const select = page.getByRole('combobox', { name: /^Production for / });
-      await expect(select).toBeVisible();
-      await expect(select.locator('option', { hasText: reason }).first()).toBeDisabled();
-    } else {
-      // A unit line leads with the newest unit the city can start; the newer one short of Iron is one quiet line beneath it
-      // ("Pikeman needs Iron"), never a full card of its own, and the city never shows it as buildable.
-      const better = page.locator('.city-panel .unit-better').filter({ hasText: /needs Iron/ });
-      expect(await better.count()).toBeGreaterThan(0);
-      for (const line of await better.all()) {
-        const item = (await line.getAttribute('data-better'))!;
-        await expect(page.locator(`.city-panel .production-choice[data-item="${item}"]`)).toHaveCount(0);
-        await expect(line.locator('xpath=preceding-sibling::*[1]')).toHaveClass(/production-choice/);
-        await expect(line.locator('xpath=preceding-sibling::*[1]')).not.toHaveClass(/supply-blocked/);
-        // Nothing is queued in this city, so there is nothing for it to wait behind: Queue is off.
-        await expect(line.getByRole('button', { name: /^Queue / })).toBeDisabled();
-      }
-      const first = better.first();
-      await first.scrollIntoViewIfNeeded();
-      // The core's reason is one hover away.
-      await first.locator('.upgrade-detail').hover();
-      await expect(page.locator('.tip-bubble:visible').first()).toContainText(reason);
-      await page.mouse.move(2, 2);
-      // "Iron" opens the Iron supply, which says why there is none.
-      await first.getByRole('button', { name: 'Open Iron supply' }).click();
-      await expect(page.locator('.supply-tip')).toBeVisible();
-      await expect(page.locator('.supply-tip')).toContainText('No Iron deposit inside your borders yet');
-      await page.keyboard.press('Escape');
+    // A unit line leads with the newest unit the city can start; the newer one short of Iron is one quiet line beneath it
+    // ("Pikeman needs Iron"), never a full card of its own, and the city never shows it as buildable.
+    const better = page.locator('.city-panel .unit-better').filter({ hasText: /needs Iron/ });
+    expect(await better.count()).toBeGreaterThan(0);
+    for (const line of await better.all()) {
+      const item = (await line.getAttribute('data-better'))!;
+      await expect(page.locator(`.city-panel .production-choice[data-item="${item}"]`)).toHaveCount(0);
+      await expect(line.locator('xpath=preceding-sibling::*[1]')).toHaveClass(/production-choice/);
+      await expect(line.locator('xpath=preceding-sibling::*[1]')).not.toHaveClass(/supply-blocked/);
+      // Nothing is queued in this city, so there is nothing for it to wait behind: Queue is off.
+      await expect(line.getByRole('button', { name: /^Queue / })).toBeDisabled();
     }
+    const first = better.first();
+    await first.scrollIntoViewIfNeeded();
+    // The core's reason is one hover away.
+    await first.locator('.upgrade-detail').hover();
+    await expect(page.locator('.tip-bubble:visible').first()).toContainText(reason);
+    await page.mouse.move(2, 2);
+    // "Iron" opens the Iron supply, which says why there is none.
+    await first.getByRole('button', { name: 'Open Iron supply' }).click();
+    await expect(page.locator('.supply-tip')).toBeVisible();
+    await expect(page.locator('.supply-tip')).toContainText('No Iron deposit inside your borders yet');
+    await page.keyboard.press('Escape');
     await shot(page, `blocked-pikeman-${look}-${size.name}`);
     expect(errors).toEqual([]);
   });

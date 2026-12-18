@@ -12,7 +12,7 @@ import { useGame } from '../../store';
 import type { Faction, PlayerView } from '../../types';
 import { eraNumeral } from '../../ui/eraResearch';
 import { Icon } from '../../ui/index';
-import { useCelebration } from '../legacy';
+import { useCelebration } from '../shared';
 import './moments.css';
 
 /** How long a rival's point and a rival's era stay up (the desktop banner's own times). */

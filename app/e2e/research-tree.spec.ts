@@ -11,7 +11,7 @@ import type { useGame } from '../src/store';
 import type { TechId } from '../src/types';
 
 type GameWindow = Window & { legatum: typeof useGame };
-const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }];
+const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }];
 const out = fileURLToPath(new URL('../test-results/research-tree/', import.meta.url));
 const KNOWN: TechId[] = ['Irrigation', 'BronzeWorking', 'Masonry', 'Currency', 'Writing', 'Mathematics', 'Engineering', 'IronWorking', 'CodeOfLaws', 'Philosophy', 'Feudalism', 'Education', 'CropRotation'];
 
@@ -68,14 +68,11 @@ for (const size of SIZES) {
     await expect.poll(() => cards.evaluateAll((nodes) => nodes.map((el) => el.getAttribute('data-tech')).sort()))
       .toEqual([...TECHS].sort());
     const node = (id: string) => tree.locator(`.tree-node[data-tech="${id}"]`);
-    // A phone keeps the chosen technology in a peek: Remove from queue is in its details.
-    const details = async () => { if (size.width < 700 && await page.locator('.tree-inspector:not([data-open])').count()) await page.locator('.tree-peek-toggle').click(); };
     await expect(node('Irrigation')).toBeInViewport({ ratio: .98 });
     // Five rows always fit: the tree never scrolls vertically, and every card shows all its benefits.
     const scroller = page.locator('.tree-scroll');
-    // A phone stacks the details under the tree, so only there may rows hit their readable floor and scroll.
-    if (size.width >= 1000) expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-    if (size.width >= 1000) await expect(node('Writing')).toBeInViewport({ ratio: .98 });
+    expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    await expect(node('Writing')).toBeInViewport({ ratio: .98 });
     await expect(tree).not.toContainText('more benefit');
     await expect(node('Masonry')).toContainText('Alpine Redoubt'); // Switzerland's Walls
     for (const card of await cards.all()) {
@@ -106,24 +103,19 @@ for (const size of SIZES) {
     await shot(page, size, '03-far-path-queued');
     // Back to the two-technology queue for the steps below.
     await node('Feudalism').click();
-    await details();
     await page.getByRole('button', { name: 'Remove Feudalism from the queue' }).click();
-    // The open details cover most of the list on a phone: close them before tapping the cards under them.
-    if (size.width < 700 && await page.locator('.tree-inspector[data-open]').count()) await page.locator('.tree-peek-toggle').click();
     await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.editOrders((o) => o.map((x) => x.type === 'SetResearchQueue' ? { ...x, techs: ['Masonry', 'Writing'] } : x)); });
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
     // A mouse hover previews switching the path, and hovering the + button previews appending.
-    if (size.width >= 1000) {
-      await node('Engineering').hover();
-      await expect(node('Engineering').getByTestId('tree-preview-badge')).toBeVisible();
-      await expect(page.getByTestId('tree-status')).toContainText(/Click to switch to Engineering \(\d+ technologies\) \(done turn \d+\)/); // gate-allow: the status text is unchanged; eraResearch.ts::arrivalText writes the date now.
-      expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
-      await shot(page, size, '04a-hover-preview', true);
-      const addBtn = tree.locator('[data-tech-add="Engineering"]');
-      await addBtn.hover();
-      await expect(page.getByTestId('tree-status')).toContainText(/Click to add \d+ technologies to queue \(done turn \d+\)/); // gate-allow: the status text is unchanged; eraResearch.ts::arrivalText writes the date now.
-      await shot(page, size, '04a2-hover-add-queue', true);
-    }
+    await node('Engineering').hover();
+    await expect(node('Engineering').getByTestId('tree-preview-badge')).toBeVisible();
+    await expect(page.getByTestId('tree-status')).toContainText(/Click to switch to Engineering \(\d+ technologies\) \(done turn \d+\)/); // gate-allow: the status text is unchanged; eraResearch.ts::arrivalText writes the date now.
+    expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
+    await shot(page, size, '04a-hover-preview', true);
+    const addBtn = tree.locator('[data-tech-add="Engineering"]');
+    await addBtn.hover();
+    await expect(page.getByTestId('tree-status')).toContainText(/Click to add \d+ technologies to queue \(done turn \d+\)/); // gate-allow: the status text is unchanged; eraResearch.ts::arrivalText writes the date now.
+    await shot(page, size, '04a2-hover-add-queue', true);
     // One era ahead: Shift+click (or + button) appends the whole path behind the current queue.
     await node('Engineering').click({ modifiers: ['Shift'] });
     const queued = (await plan(page)).queue;
@@ -136,17 +128,14 @@ for (const size of SIZES) {
     await node('Engineering').click({ modifiers: ['Shift'] });
     expect((await plan(page)).queue).toEqual(queued);
     // Hide details: the tree takes the whole width and a third era fits; the choice survives reopening.
-    if (size.width >= 1000) {
-      const before = await scroller.evaluate((el) => el.clientWidth);
-      await page.getByTestId('tree-details-toggle').click();
-      await expect(page.locator('.tree-inspector')).toHaveCount(0);
-      expect(await scroller.evaluate((el) => el.clientWidth)).toBeGreaterThan(before + 250);
-      await shot(page, size, '04b-details-hidden');
-      await page.getByTestId('tree-details-toggle').click();
-      await expect(page.locator('.tree-inspector')).toBeVisible();
-    }
+    const before = await scroller.evaluate((el) => el.clientWidth);
+    await page.getByTestId('tree-details-toggle').click();
+    await expect(page.locator('.tree-inspector')).toHaveCount(0);
+    expect(await scroller.evaluate((el) => el.clientWidth)).toBeGreaterThan(before + 250);
+    await shot(page, size, '04b-details-hidden');
+    await page.getByTestId('tree-details-toggle').click();
+    await expect(page.locator('.tree-inspector')).toBeVisible();
     await node('Writing').click();
-    await details();
     await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();
     expect((await plan(page)).queue).not.toContain('Engineering');
     await page.keyboard.press('Escape');
@@ -155,14 +144,13 @@ for (const size of SIZES) {
     await page.locator('.topbar .research-chip').click();
     await expect(node('Irrigation')).toBeInViewport();
     await page.keyboard.press('Escape');
-    if (size.width < 700) return; // The shared turn helper targets desktop controls; all takeover assertions above also run on mobile.
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('3', { timeout: 20_000 });
     await dismissInterstitials(page);
   });
 }
 
-for (const size of SIZES.filter((s) => s.width >= 1000)) {
+for (const size of SIZES) {
   test(`strategic screens occupy the full viewport at ${size.width}`, async ({ page }) => {
     await page.setViewportSize(size); await load(page); await page.keyboard.press('Escape');
     for (const [state, selector, name] of [['citiesOpen', 'dialog.co-sheet', 'cities'], ['vpExpanded', 'dialog.vh-sheet', 'victory'], ['diplomacyOpen', 'dialog.diplomacy-takeover', 'diplomacy']] as const) {
@@ -175,7 +163,7 @@ for (const size of SIZES.filter((s) => s.width >= 1000)) {
   });
 }
 
-for (const size of SIZES.filter((s) => s.width >= 1000)) {
+for (const size of SIZES) {
   test(`a queued card keeps its name on one line beside its date at ${size.width} (#2133)`, async ({ page }) => {
     await page.setViewportSize(size); await load(page, []);
     const tree = page.getByTestId('tech-tree');

@@ -256,52 +256,6 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   });
 }
 
-test(`${look} look: faction sheet cards stay readable without horizontal spill on tall phones (390x844)`, async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openTitle(page);
-  await page.getByRole('button', { name: /^Single Player/ }).click();
-  await page.getByRole('button', { name: /^Your faction:/ }).click();
-  const stage = page.locator('dialog[data-testid="faction-stage"][open]');
-  await expect(stage).toBeVisible();
-  await stage.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-  const sheet = stage.getByTestId('faction-sheet');
-  await stage.locator('[role="option"][data-faction="Random"]').click();
-  await expect(sheet.locator('.fs-sheet-name')).toHaveText('Random');
-  await page.evaluate(() => document.fonts.ready);
-  const candidates = sheet.getByRole('region', { name: 'Possible factions' });
-  const labels = await candidates.locator('.fs-random-seal b').evaluateAll((names) =>
-    names.map((name) => {
-      const text = document.createRange();
-      text.selectNodeContents(name);
-      return { name: name.textContent, spill: text.getBoundingClientRect().right - name.getBoundingClientRect().right };
-    }),
-  );
-  expect(labels.length).toBeGreaterThan(0);
-  for (const label of labels) expect(label.spill, `${label.name}: Random candidate text spills on a phone`).toBeLessThanOrEqual(1);
-
-  for (const faction of ['Switzerland', 'Byzantium', 'Mongols'] as const) {
-    const name = FACTION_INFO[faction].name;
-    await page.getByRole('option', { name }).click();
-    await expect(sheet.locator('.fs-sheet-name')).toContainText(name);
-    const check = await sheet.evaluate((el) => {
-      const sheetOverX = el.scrollWidth - el.clientWidth;
-      const cards = [...el.querySelectorAll<HTMLElement>('.pc')].map((pc) => {
-        const body = pc.querySelector<HTMLElement>('.pc-body')!;
-        return {
-          cardOverX: pc.scrollWidth - pc.clientWidth,
-          bodyWidth: body.getBoundingClientRect().width,
-        };
-      });
-      return { sheetOverX, cards };
-    });
-    expect(check.sheetOverX, `${faction}: horizontal overflow at 390x844`).toBeLessThanOrEqual(1);
-    for (const c of check.cards) {
-      expect(c.cardOverX, `${faction}: card text spills horizontally at 390x844`).toBeLessThanOrEqual(1);
-      expect(c.bodyWidth, `${faction}: card text column collapsed at 390x844`).toBeGreaterThanOrEqual(120);
-    }
-  }
-});
-
 // The era chip and research screen fit with an AI teammate as well as rival empires.
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test(`${size.width}×${size.height} with an AI teammate: the era chip and the research screen fit`, async ({ page }) => {

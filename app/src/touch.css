@@ -160,60 +160,6 @@
 @media (pointer: coarse) and (min-width: 1281px) {
   .game .vp .vp-foot { flex-wrap: wrap; gap: 8px; padding-bottom: 8px; }
 }
-
-/* Phone HUD: five bounded controls, never competing flex children. Extra totals live in tips. */
-@media (max-width: 700px) {
-  .topbar .brand, .topbar .tb-nav, .topbar .turn-of,
-  .topbar .population-counter { display: none; }
-  .topbar .tb-stats { display: flex; flex: 1; min-width: 0; }
-  .topbar .gold-stat { flex: 1 1 auto; }
-  .topbar .science-stat { flex: 0 0 44px; }
-  .topbar .research-slot { flex: 0 1 92px; }
-  .topbar .gold-hoard-readout { display: none; }
-  /* Egypt's tomb count ("6/15", short form via TombReadout's `short`) keeps its own width between Gold and Science. */
-  .topbar .tomb-stat { flex: none; padding: 0 4px; }
-  .topbar .tomb-stat .tomb-readout { gap: 3px; }
-  .topbar .tomb-stat .tomb-readout.is-short .tomb-short { font-size: 13px; }
-  /* Under 360 px (iPhone SE) the count would squeeze Research: the icon and its progress underline stay, the
-     count is in the tap tip. */
-  @media (max-width: 359px) { .topbar .tomb-stat .tomb-readout.is-short .tomb-short { display: none; } }
-  /* The phone Gold figure: grouped ("1,234", "12k"); under 360 px with the tomb cell on, the short "1.2k" (#1585). */
-  .topbar .gold-stat .gold-tiny { display: none; }
-  @media (max-width: 359px) {
-    .topbar:has(.tomb-stat) .gold-stat .gold-full { display: none; }
-    .topbar:has(.tomb-stat) .gold-stat .gold-tiny { display: inline; }
-  }
-  /* Every resource keeps its own 44 px tap target in a second top-bar row. */
-  .topbar .supplies { position: absolute; top: 52px; left: 0; right: 0; height: 44px; overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--rule); background: var(--topbar-bg); }
-  .topbar .supplies .supply-stat { height: 44px; min-width: 44px; padding: 0 7px; border-left: 1px solid var(--rule); flex: none; flex-wrap: nowrap; }
-  .topbar .supplies .supply-stat b { font-size: 0; }
-  .topbar .supplies .supply-stat b::after { content: attr(data-spare); font-size: 13px; }
-  .topbar .supply-stat > .pos, .topbar .supply-stat > .muted, .topbar .supply-stat > .supply-idle { display: none; }
-  .topbar .gold-warn-mark { font-size: 11px; color: var(--bad); }
-  .topbar .gold-stat-warn b { color: var(--bad); }
-  .topbar .stat { padding: 0 5px; gap: 4px; min-width: 0; flex-wrap: wrap; align-content: center; justify-content: center; }
-  .topbar .stat b { font-size: 13px; }
-  .topbar .stat > span { font-size: 11px; }
-  .topbar .gold-stat > .pos, .topbar .gold-stat > .neg { display: none; }
-  .topbar .gold-warning { position: absolute; top: var(--hud-height, 52px); left: 8px; z-index: 10; font-size: 10px; }
-  .topbar .research-slot { min-width: 0; width: 100%; }
-  .topbar .research-chip { width: 100%; padding: 0 6px; gap: 2px; justify-content: center; flex-wrap: nowrap; flex-direction: column; }
-  .topbar .research-chip b, .topbar .research-chip-plan, .topbar .research-chip.needs::after { display: none; }
-  .topbar .research-label { font-size: 9px; letter-spacing: .05em; }
-  .topbar .research-phone-tech { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 600 11px/1.2 var(--sans); color: var(--ink); }
-  .topbar .research-chip.needs .research-label { color: var(--accent); }
-  .topbar .tb-right { flex: 0 0 auto; min-width: 0; }
-  .topbar .turn { padding: 0 6px; gap: 2px; flex-direction: column; align-items: center; justify-content: center; min-width: 58px; height: 100%; }
-  .topbar .turn-year { font: 600 14px/1 var(--display); }
-  .topbar .turn-sep { display: none; }
-  .topbar .turn-meta { gap: 3px; }
-  .topbar .turn-label { font-size: 9px; letter-spacing: .04em; }
-  .topbar .turn-number { font-size: 10px; }
-  .topbar .menu { padding: 0 4px; }
-  .topbar .menu > button { padding: 4px 6px; min-width: 48px; letter-spacing: .04em; }
-  .topbar .net { position: absolute; right: 8px; top: var(--hud-height, 52px); font-size: 10px; }
-}
-
 /* Compact game overlay reservations, independent of celebration component styling. */
 @media (max-width: 1280px) { .game { --story-left: 352px; } }
 @media (max-width: 960px) {
@@ -229,8 +175,3 @@
 .map-context-actions .map-context-why { flex-basis: 100%; margin: 0; }
 
 .touch-card-content { display: contents; }
-/* The action has its own row so no forecast text scrolls behind it. */
-.game .map-touch-card:has(> .phone-forecast-body) { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
-.phone-forecast-body { overflow-y: auto; overscroll-behavior: contain; }
-:root .game .map-touch-card > .phone-forecast-body + .confirm-order { position: static; flex: none; box-shadow: none; }
-.game:has(.phone-forecast-body) .advisor-ring.map-target { z-index: 5; }

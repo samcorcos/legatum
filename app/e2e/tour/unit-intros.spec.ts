@@ -3,7 +3,8 @@ import { wallsFixture } from '../../src/test/wallsFixture';
 import { coreFixture } from '../../src/test/coreFixture';
 import { loadFixture, type GameWindow } from './helpers';
 
-for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 375, height: 812 }]) {
+// A phone's unit introduction is the shell's plate (phone-moments).
+for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test.describe(`unit intros ${viewport.width}`, () => {
     test.use({ viewport });
     test('representative held cards fit and remain keyboard dismissible with reduced motion', async ({ page }, info) => {

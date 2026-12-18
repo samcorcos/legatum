@@ -1,0 +1,374 @@
+/* Before the map on a phone: the screens that are not phone pages of their own (the title, a seat in a running online
+   game, the hosted games list, the loading screen, the crash card, "Replace your saved game?") and the Guide's text in
+   How to Play. Scoped to :root.m-phone, which platform/phone.ts keeps on <html> from the same answer App.tsx passes down
+   (docs/design/decisions/2026-12/17-every-phone-gets-the-shell.md), never to a width media query. The page uses
+   viewport-fit=cover, so full-screen surfaces keep clear of the notch and the home indicator with env(safe-area-inset-*).
+   Touch targets are at least 44px, text at least 12px, and text fields 16px (smaller text makes iOS zoom the page on
+   focus). Moved here from the old phone stylesheets (phonePregame, phoneWebkit, phonePolishPregame, phoneTitle). */
+/* No key names on a phone (takeovers included). */
+:root.m-phone body kbd,
+:root.m-phone body .kbd { display: none; }
+/* ---------- Shared controls ---------- */
+:root.m-phone :is(.title-screen, .setup-screen, .crash-screen, .replace-game) .btn:not(.big) {
+  min-height: 44px;
+  padding-inline: 16px;
+}
+/* Low specificity, so a button with its own type (Copy invite link) keeps it. */
+:where(:root.m-phone) :where(.title-screen, .setup-screen, .crash-screen, .replace-game) .btn { font-size: 12px; }
+:root.m-phone :is(.title-screen, .setup-screen) .btn-sub { font-size: 12px; }
+:root.m-phone :is(.title-screen, .setup-screen) input:not([type='checkbox'], [type='radio'], [type='range']) {
+  height: 44px;
+  font-size: 16px;
+}
+:root.m-phone :is(.setup-screen) .lbl {
+  font-size: 12px;
+  letter-spacing: 0.1em;
+}
+/* ---------- Title ---------- */
+/* The menu scrolls in the band above the footer, so the footer never sits on a button or a field. */
+:root.m-phone .title-inner {
+  position: absolute;
+  inset: 0 0 calc(env(safe-area-inset-bottom, 0px) + 64px);
+  height: auto;
+  padding: calc(env(safe-area-inset-top, 0px) + 16px) 0 16px;
+  overscroll-behavior: contain;
+}
+:root.m-phone .title-inner::before { flex-basis: clamp(8px, 5vh, 56px); min-height: 8px; }
+:root.m-phone .title-inner > .fan { display: block; width: 64px; height: auto; margin-bottom: 6px; }
+:root.m-phone .title-logo .wordmark {
+  width: min(calc(100vw - 80px), 300px) !important; /* the Wordmark component sizes itself inline */
+  height: auto !important;
+  aspect-ratio: 236 / 50;
+}
+:root.m-phone .title-menu {
+  margin-top: clamp(14px, 3vh, 28px);
+  box-sizing: border-box;
+  width: calc(100vw - 32px);
+  max-width: 400px;
+  padding: 12px 14px 6px;
+}
+:root.m-phone .title-menu .title-actions { width: 100%; gap: 2px; }
+:root.m-phone .title-actions .btn.big,
+:root.m-phone .title-actions .btn.big.primary,
+:root.m-phone .title-actions .btn.big:not(.primary) { width: 100%; min-width: 0; box-sizing: border-box; }
+:root.m-phone .title-actions .btn.big.primary {
+  min-height: 64px;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  gap: 6px;
+  font-size: 27px;
+  white-space: normal;
+}
+:root.m-phone .title-actions .btn.big.primary .btn-sub { line-height: 1.35; letter-spacing: 0.12em; text-wrap: balance; }
+:root.m-phone .title-actions .btn.big:not(.primary) {
+  min-height: 46px;
+  padding: 6px 8px 4px;
+  font-size: 14px;
+  letter-spacing: 0.3em;
+}
+:root.m-phone .title-actions .btn.big:not(.primary) .btn-sub { font-size: 14px; }
+:root.m-phone .title-settings { min-width: 0; width: 100%; margin-top: 4px; padding-top: 4px; }
+:root.m-phone .title-notice { width: 100%; margin-bottom: 10px; font-size: 14px; }
+:root.m-phone .title-foot {
+  left: 24px;
+  right: 24px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+  justify-content: center;
+  gap: 4px 12px;
+  font-size: 12px;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-transform: none;
+}
+:root.m-phone .title-foot span { white-space: normal; }
+:root.m-phone .title-foot-note { margin-left: 0; }
+/* ---------- Setup screens (Single Player, the game room, hosted games, rejoin) ---------- */
+:root.m-phone .setup-inner {
+  padding: calc(env(safe-area-inset-top, 0px) + 8px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px);
+  overscroll-behavior: contain;
+}
+:root.m-phone .setup-top { gap: 4px; padding-bottom: 8px; }
+:root.m-phone .setup-top > .btn:first-child { margin-left: -12px; }
+:root.m-phone .setup-top h2 { font-size: 26px; }
+:root.m-phone .setup-lede { margin: 12px 0 16px; font-size: 16px; text-align: left; }
+:root.m-phone .join-seats { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+:root.m-phone .join-seat { padding: 14px 16px; }
+:root.m-phone .join-cta { font-size: 12px; }
+:root.m-phone .online-room { padding: 12px 14px; }
+:root.m-phone .online-room-name { font-size: 22px; }
+:root.m-phone .online-join { min-height: 44px; }
+:root.m-phone .guide-page { padding: 20px 20px calc(env(safe-area-inset-bottom, 0px) + 32px); }
+:root.m-phone .guide-page p,
+:root.m-phone .guide-page ul,
+:root.m-phone .guide-note,
+:root.m-phone .guide-definitions,
+:root.m-phone .guide-ladder { font-size: 15px; }
+:root.m-phone .guide-label,
+:root.m-phone .guide-heir .guide-label,
+:root.m-phone .guide-targets span,
+:root.m-phone .guide-resource-art small { font-size: 12px; }
+:root.m-phone .guide-unlock-art figcaption,
+:root.m-phone .guide-resource-art > span { font-size: 12px; }
+:root.m-phone .guide-targets { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+:root.m-phone .guide-era-table { display: block; overflow-x: auto; }
+/* ---------- Loading screen ---------- */
+:root.m-phone .loading-screen::before { inset: calc(env(safe-area-inset-top, 0px) + 8px) calc(env(safe-area-inset-right, 0px) + 8px) calc(env(safe-area-inset-bottom, 0px) + 8px) calc(env(safe-area-inset-left, 0px) + 8px); }
+:root.m-phone .loading-rose { width: 150vw; height: 150vw; }
+:root.m-phone .loading-inner { width: calc(100vw - 64px); max-width: none; }
+:root.m-phone .loading-inner .wordmark {
+  width: min(calc(100vw - 96px), 280px) !important; /* the Wordmark component sizes itself inline */
+  height: auto !important;
+  aspect-ratio: 236 / 50;
+}
+:root.m-phone .loading-rule { width: min(240px, 70vw); }
+:root.m-phone .loading-task { font-size: 12px; letter-spacing: 0.24em; line-height: 1.4; }
+:root.m-phone .loading-tip { margin-top: 28px; font-size: 18px; text-wrap: balance; }
+/* ---------- Crash card ---------- */
+:root.m-phone .crash-screen { padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px); }
+:root.m-phone .crash-card,
+:root.m-phone .crash-card.wide { padding: 24px 20px 20px; }
+:root.m-phone .crash-card h1 { font-size: 28px; }
+:root.m-phone .crash-text { font-size: 16px; }
+:root.m-phone .crash-actions { flex-direction: column; align-items: stretch; }
+:root.m-phone .crash-actions .btn,
+:root.m-phone .crash-actions .crash-reload { min-height: 48px; }
+:root.m-phone .crash-more .btn.quiet { min-height: 44px; }
+:root.m-phone .crash-note { font-size: 14px; }
+:root.m-phone .crash-details { font-size: 13px; }
+/* ---------- Replace your saved game? (from Load Game or a new game) ---------- */
+:root.m-phone .title-screen .replace-game .btn,
+:root.m-phone .setup-screen .replace-game .btn { min-height: 48px; }
+
+@media (hover: none) and (pointer: coarse) {
+  :root:root.m-phone :is(button, a, summary, select, [role='button'], [role='tab']):focus-visible { outline: none; }
+}
+/* Single Player, the game room and hosted games scroll as one page: a band of paper under the status bar keeps the
+     clock and battery off the settings scrolling beneath them. */
+:root.m-phone body:has(.setup-screen)::before {
+  content: ''; position: fixed; top: 0; left: 0; right: 0; z-index: 50; height: env(safe-area-inset-top, 0px);
+  background: var(--bg); box-shadow: 0 1px 0 var(--rule-2), 0 2px 8px rgb(24 18 8 / .12); pointer-events: none;
+}
+/* The same band, in the takeovers' night colour, over "You lead …" and the era takeovers once their page scrolls. */
+:root.m-phone body:has(.era-takeover)::before {
+  content: ''; position: fixed; top: 0; left: 0; right: 0; z-index: 2147483000; height: env(safe-area-inset-top, 0px);
+  background: rgb(21 15 8); pointer-events: none;
+}
+/* Title and Multiplayer: the menu scrolls in its band above the footer; its edges fade instead of cutting a line of
+     text in half against the status bar or the version line. */
+:root.m-phone .title-inner {
+  -webkit-mask-image: linear-gradient(180deg, transparent env(safe-area-inset-top, 0px), #000 calc(env(safe-area-inset-top, 0px) + 12px), #000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(180deg, transparent env(safe-area-inset-top, 0px), #000 calc(env(safe-area-inset-top, 0px) + 12px), #000 calc(100% - 20px), transparent);
+}
+/* "You lead …": Begin's row is solid, so the goal scrolling under it never shows through behind the buttons. */
+:root.m-phone .people-intro .pi-foot { background: linear-gradient(180deg, rgb(21 15 8 / 0), rgb(21 15 8) 16px); }
+
+@media (hover: none) and (pointer: coarse) {
+  :root.m-phone body :focus-visible { outline: none !important; }
+}
+/* "Replace your saved game?": a bottom sheet with full-width buttons, the primary last, at the thumb. */
+:root.m-phone dialog.replace-game {
+  position: fixed; inset: auto 0 0 0; width: 100vw; max-width: none; max-height: 88dvh; margin: 0; box-sizing: border-box;
+  padding: 22px 18px calc(env(safe-area-inset-bottom, 0px) + 14px); border: 0; border-top: 1px solid var(--rule-2); border-radius: 0;
+  box-shadow: 0 -16px 32px -18px rgb(21 15 8 / .55); overflow-y: auto;
+}
+:root.m-phone dialog.replace-game h2 { font-size: 24px; }
+:root.m-phone dialog.replace-game .end-turn-actions { flex-direction: column-reverse; flex-wrap: nowrap; gap: 10px; margin-top: 16px; }
+:root.m-phone dialog.replace-game .end-turn-actions .btn { width: 100%; min-height: 48px; justify-content: center; text-align: center; }
+/* Credits: every link is a 44 px target (the padding reaches above and below the line without moving it). */
+:root.m-phone .guide-page a { padding-block: 12px; -webkit-tap-highlight-color: rgb(43 36 25 / .12); }
+:root.m-phone .guide-page li { padding-block: 3px; }
+:root.m-phone .guide-page details > summary { display: flex; align-items: center; min-height: 44px; }
+:root.m-phone .title-inner > .title-foot.in-flow { position: static; left: auto; right: auto; bottom: auto; width: min(calc(100vw - 48px), 400px); margin: 14px auto 0; }
+
+:root.m-phone .title-frame { display: none; }
+/* ---------- The painting ---------- */
+/* The painting at full height, as wide as its 16:9 shape makes it; the pan keeps the sun (79% across) in view. */
+:root.m-phone .title-art { --horizon: 38%; background: #cdbf9f; }
+:root.m-phone .title-art-drift {
+  inset: 0 auto 0 0;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  min-width: 100%;
+  /* Translation percentages use the painting's width. Never pan past its right edge. */
+  --pan-limit: calc(100vw - 100%);
+  transition: none;
+  --sun-x: 79.4%;
+  --sun-y: 34%;
+  animation: title-pan 64s ease-in-out infinite alternate;
+}
+:root.m-phone .title-art-drift img {
+  object-position: 50% 50%;
+  transform-origin: 79% 36%;
+  animation: title-art-in-phone 1.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+:root.m-phone .title-art-sun { width: 90vw; height: 90vw; }
+/* Light at the top for the wordmark; a parchment scrim rising from the foot behind the menu. */
+:root.m-phone .title-art-wash {
+  background:
+  radial-gradient(ellipse 80% 16% at 50% calc(env(safe-area-inset-top, 0px) + 14%), rgba(247, 241, 227, 0.4), transparent),
+  linear-gradient(to top, rgba(234, 225, 204, 0.97), rgba(234, 225, 204, 0.92) 30%, rgba(234, 225, 204, 0.6) 40%, rgba(234, 225, 204, 0) 52%);
+}
+/* Multiplayer keeps its card over the painting: the scrim covers the whole screen there. */
+:root.m-phone .title-screen:not(.title-main) .title-art-wash { background: linear-gradient(rgba(234, 225, 204, 0.55), rgba(234, 225, 204, 0.75)); }
+/* ---------- Layout: wordmark in the sky, menu at the foot ---------- */
+:root.m-phone .title-main .title-inner {
+  inset: 0;
+  padding: calc(env(safe-area-inset-top, 0px) + clamp(28px, 7vh, 64px)) 0 max(env(safe-area-inset-bottom, 0px), 16px);
+  animation: none;
+}
+:root.m-phone .title-main .title-inner::before { display: none; }
+:root.m-phone .title-main .title-inner > .fan { width: 72px; margin-bottom: 10px; color: var(--accent); }
+:root.m-phone .title-main .title-logo .wordmark { width: min(calc(100vw - 72px), 320px) !important; }
+:root.m-phone .title-main .title-menu {
+  margin-top: auto;
+  width: 100%;
+  max-width: 440px;
+  padding: 24px 24px 4px;
+  background: none;
+  border: 0;
+  border-image: none;
+  animation: none;
+}
+:root.m-phone .title-main .title-actions { gap: 0; }
+/* The primary action: one ink button, a single rule, the sub-line in sentence case. */
+:root.m-phone .title-main .title-actions .btn.big.primary {
+  min-height: 64px;
+  margin: 0 0 10px;
+  padding: 10px 16px;
+  gap: 4px;
+  font-size: 25px;
+  border: 1px solid var(--primary-bg);
+  box-shadow: none;
+  outline: none;
+}
+:root.m-phone .title-main .title-actions .btn.big.primary::before,
+:root.m-phone .title-main .title-actions .btn.big.primary::after { display: none; }
+:root.m-phone .title-main .title-actions .btn.big.primary .btn-sub {
+  font: italic 400 15px/1.25 var(--display);
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 0.82;
+}
+/* The other items: quiet rows, name over its line, a chevron, hairlines between. */
+:root.m-phone .title-main .title-actions .btn.big:not(.primary) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+  column-gap: 12px;
+  row-gap: 2px;
+  min-height: 56px;
+  padding: 8px 6px;
+  text-align: left;
+  font: 500 20px/1.15 var(--display);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 0;
+  transform-origin: 50% 50%;
+}
+:root.m-phone .title-main .title-actions .btn.big.primary + .btn.big:not(.primary) { border-top-color: transparent; }
+:root.m-phone .title-main .title-actions .btn.big:not(.primary)::after {
+  content: '';
+  grid-column: 2;
+  grid-row: 1;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-top: 1.5px solid var(--ink-2);
+  border-right: 1.5px solid var(--ink-2);
+  transform: rotate(45deg);
+}
+:root.m-phone .title-main .title-actions .btn.big:not(.primary):has(> .btn-sub)::after { grid-row: 1 / span 2; }
+:root.m-phone .title-main .title-actions .btn.big:not(.primary) .btn-sub {
+  grid-column: 1;
+  font: italic 400 14px/1.25 var(--display);
+  color: var(--ink-2);
+}
+:root.m-phone .title-main .title-actions .btn.big:not(.primary):disabled::after { opacity: 0.3; }
+/* Pressed: a faint ink fill on a row, within a frame of the touch (pressFeedback.css adds the scale). */
+:root.m-phone .title-main .title-actions .btn.big:not(.primary):active:not(:disabled),
+:root.m-phone .title-main .title-actions .btn.big:not(.primary)[data-touch-pressed='true'] {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  scale: 0.99;
+}
+/* No saved game at all: Continue would be a dead row. */
+:root.m-phone .title-main .title-actions .btn.big.title-no-save { display: none; }
+:root.m-phone .title-main .title-upload-note { margin: 10px 0 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+/* Settings: a gear in the top corner. */
+:root.m-phone .title-gear {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 4px);
+  right: calc(env(safe-area-inset-right, 0px) + 8px);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  animation: title-fade 0.4s 0.7s both;
+}
+:root.m-phone .title-gear:active { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+/* ---------- First arrival ---------- */
+:root.m-phone .title-first .fan line { stroke-dasharray: 20; animation: title-ray 0.5s 0.15s cubic-bezier(0.3, 0.6, 0.2, 1) both; }
+:root.m-phone .title-first .fan path:first-of-type { stroke-dasharray: 24; animation: title-ray 0.5s 0.15s cubic-bezier(0.3, 0.6, 0.2, 1) both; }
+:root.m-phone .title-first .fan path:last-of-type { animation: title-fade 0.4s 0.4s both; }
+:root.m-phone .title-first.title-main .title-logo { animation: title-rise 0.42s 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+:root.m-phone .title-first.title-main .title-actions > * { animation: title-rise 0.24s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+:root.m-phone .title-first.title-main .title-actions > :nth-child(1) { animation-delay: 0.6s; }
+:root.m-phone .title-first.title-main .title-actions > :nth-child(2) { animation-delay: 0.64s; }
+:root.m-phone .title-first.title-main .title-actions > :nth-child(3) { animation-delay: 0.68s; }
+:root.m-phone .title-first.title-main .title-actions > :nth-child(4) { animation-delay: 0.72s; }
+:root.m-phone .title-first.title-main .title-actions > :nth-child(5) { animation-delay: 0.76s; }
+:root.m-phone .title-first.title-main .title-actions > :nth-child(6) { animation-delay: 0.8s; }
+/* Coming back from another screen: a plain fade, no replay. */
+:root.m-phone .title-screen:not(.title-first) .title-inner { animation: title-fade 0.2s both; }
+:root.m-phone .title-screen:not(.title-first) .title-art-drift img { animation: none; }
+@media (max-height: 460px) {
+  :root.m-phone .title-main .title-inner { padding-top: calc(env(safe-area-inset-top, 0px) + 12px); }
+  :root.m-phone .title-main .title-inner > .fan { display: none; }
+  :root.m-phone .title-main .title-logo .wordmark { width: min(68vw, 68svh) !important; }
+  :root.m-phone .title-main .title-menu { padding-top: 8px; }
+  :root.m-phone .title-main .title-actions .btn.big:not(.primary) { min-height: 44px; padding-block: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root.m-phone .title-art-drift { animation: none; transform: translate3d(max(var(--pan-limit), 50vw - 74%), 0, 0); }
+  :root.m-phone .title-art-drift img { animation: title-fade 0.2s both; transform: none; }
+  :root.m-phone .title-first .fan line,
+  :root.m-phone .title-first .fan path,
+  :root.m-phone .title-first.title-main .title-logo,
+  :root.m-phone .title-first.title-main .title-actions > * { animation: title-fade 0.2s both; }
+}
+:root.m-phone .title-actions .btn.quiet:not(.big) {
+  font: 500 17px/1.2 var(--display);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+@keyframes title-pan {
+  from { transform: translate3d(max(var(--pan-limit), 50vw - 70%), 0, 0); }
+  to { transform: translate3d(max(var(--pan-limit), 50vw - 78%), 0, 0); }
+}
+@keyframes title-art-in-phone {
+  from { opacity: 0; transform: scale(1.06); }
+  30% { opacity: 1; }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes title-ray {
+  from { stroke-dashoffset: 20; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes title-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes title-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

@@ -24,7 +24,7 @@ export function TileAim({ city, view }: { city: CityView; view: PlayerView }) {
   const aim = tileAim(view, city, place, orders, errors);
   const confirm = () => {
     const at = useGame.getState().place?.preview;
-    if (at) pickerClick(at);
+    if (at) pickerClick(at, true);
   };
   return (
     <section className="m-fl m-tray m-aim-tray" data-testid="city-placement" data-previewed={aim.confirm ? '' : undefined} aria-label={aim.title}>

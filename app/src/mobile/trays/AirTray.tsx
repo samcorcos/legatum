@@ -177,7 +177,7 @@ function AirStrikeStrip({ plane, city, view: planning, target }: { plane: Aircra
     <section className="m-fl m-tray m-air-aim" data-testid="air-strike-strip" aria-label="Strike">
       <div className="m-aim">
         <p>Strike here<small>Strikes when the War begins · tap again</small></p>
-        <button type="button" className="m-btn pri" data-primary-action data-testid="strip-order" onClick={() => pickerClick(target)}>Strike</button>
+        <button type="button" className="m-btn pri" data-primary-action data-testid="strip-order" onClick={() => pickerClick(target, true)}>Strike</button>
         <button type="button" className="m-x" aria-label="Close forecast" onClick={back}><Icon name="ui-cross" size={16} /></button>
       </div>
     </section>
@@ -186,7 +186,7 @@ function AirStrikeStrip({ plane, city, view: planning, target }: { plane: Aircra
   const targetCity = view.cities.find((c) => hexEq(c.pos, target));
   const s = forecastStrip(f, m, { ranged: true, air: true, bombard: bombardText(f, targetCity?.name ?? null, true) });
   return <>
-    <StripView s={s} testid="air-strike-strip" warn={m.rebelWarning ?? null} blocked={null} canOrder onOrder={() => pickerClick(target)} onClose={back} onWhy={() => setWhy(true)} />
+    <StripView s={s} testid="air-strike-strip" warn={m.rebelWarning ?? null} blocked={null} canOrder onOrder={() => pickerClick(target, true)} onClose={back} onWhy={() => setWhy(true)} />
     {why && <WhySheet why={forecastWhy(f, m, view, unit, target, { ranged: true })} onClose={closeWhy} />}
   </>;
 }

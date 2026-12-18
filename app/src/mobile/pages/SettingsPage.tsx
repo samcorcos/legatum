@@ -12,7 +12,7 @@ import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDi
 import { useAdvisor } from '../../ui/advisorModel';
 import { Icon } from '../../ui/index';
 import { useReducedMotion } from '../../ui/useReducedMotion';
-import { inNativeApp } from '../flag';
+import { inNativeApp } from '../../platform/phone';
 import { LineIcon } from '../kit/lineIcons';
 import { Page, SliderRow, SwitchRow } from '../kit/Page';
 

@@ -106,6 +106,9 @@ pub const BARBARIAN_XP_MAX_LEVEL: u8 = 1;
 pub const ROME_FRONTIER_RANGE: i32 = 10;
 /// Spawn-site weight multiplier for valid fogged camp tiles on Rome's frontier.
 const ROME_FRONTIER_WEIGHT: usize = 3;
+/// Bonus XP awarded to a Roman non-Scout military unit that walks in and clears a camp
+/// (scaled by [`cap_barbarian_xp`] above [`BARBARIAN_XP_MAX_LEVEL`]).
+pub const ROME_CAMP_CLEAR_XP: u32 = 10;
 /// A barbarian below this HP stops raiding and falls back to its camp to heal (or pillages a
 /// Farm or Pasture it stands on, which heals it).
 pub const RETREAT_HP: i32 = 40;
@@ -1390,20 +1393,28 @@ pub fn clear_camps(state: &mut GameState, events: &mut Vec<Event>) {
         return;
     };
     let gold = CAMP_CLEAR_GOLD;
+    let first_promo = super::promotion::threshold(BARBARIAN_XP_MAX_LEVEL).unwrap_or(u32::MAX);
+    let mut xp_awards = Vec::new();
     let mut kept = Vec::new();
     for camp in std::mem::take(&mut barb.camps) {
         let clearer = state
             .units_at(camp.pos)
             .filter(|u| is_military(u.kind) && !u.owner.is_barbarian())
             .min_by_key(|u| u.id)
-            .map(|u| (u.id, u.owner));
+            .map(|u| (u.id, u.owner, u.kind, u.xp));
         match clearer {
-            Some((unit, by)) => {
+            Some((unit, by, kind, xp_before)) => {
                 // The Celts (and their team) get nothing for a camp their own rite raised.
                 let reward = match camp.rite {
                     Some(raiser) if state.team_of(raiser) == state.team_of(by) => 0,
                     _ => gold,
                 };
+                if reward > 0 && kind != UnitKind::Scout && is_rome_frontier(state, by) {
+                    let gained = cap_barbarian_xp(xp_before, ROME_CAMP_CLEAR_XP, first_promo);
+                    if gained > 0 {
+                        xp_awards.push((unit, gained));
+                    }
+                }
                 // An empire with no Gold (the Inca) takes it as Food in its nearest city.
                 let food = super::gold_as_food_target(state, by, camp.pos, reward);
                 let gold = if crate::data::no_gold_rules(
@@ -1434,6 +1445,9 @@ pub fn clear_camps(state: &mut GameState, events: &mut Vec<Event>) {
     }
     barb.camps = kept;
     state.barbarians = Some(barb);
+    if !xp_awards.is_empty() {
+        super::promotion::grant_xp(state, &xp_awards, events);
+    }
 }
 
 /// End of turn, after the last sight update: report newly seen camps, disperse camps under
@@ -1491,15 +1505,16 @@ fn spawn_camps(state: &mut GameState, barb: &mut BarbarianState, events: &mut Ve
     if !state.setup.barbarians || state.turn < FIRST_CAMP_TURN {
         return;
     }
+    let first_wave = barb.last_camp_turn == 0;
     let target = camp_target(state);
-    let want = if barb.last_camp_turn == 0 {
+    let want = if first_wave {
         target.div_ceil(3)
     } else if state.turn >= barb.last_camp_turn + CAMP_INTERVAL {
         1
     } else {
         0
     };
-    let want = want.min(target.saturating_sub(barb.natural_camps()));
+    let mut want = want.min(target.saturating_sub(barb.natural_camps()));
     if want == 0 {
         return;
     }
@@ -1509,35 +1524,73 @@ fn spawn_camps(state: &mut GameState, barb: &mut BarbarianState, events: &mut Ve
             seen.set(i);
         }
     }
+    // On the opening camp wave, guarantee each living Roman empire one camp on its frontier
+    // (when a valid fogged site exists and the global cap allows), counting against `want` so
+    // single-Rome maps keep the same first-wave total.
+    if first_wave {
+        let mut rome_players: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
+        for c in state.cities.values() {
+            if is_rome_frontier(state, c.owner) {
+                rome_players.entry(c.owner).or_default().push(c.pos);
+            }
+        }
+        for cities in rome_players.values() {
+            if barb.natural_camps() >= target {
+                break;
+            }
+            let has_near = barb.camps.iter().any(|camp| {
+                camp.rite.is_none()
+                    && cities
+                        .iter()
+                        .any(|rc| rc.distance(camp.pos) <= ROME_FRONTIER_RANGE)
+            });
+            if has_near {
+                continue;
+            }
+            if let Some(pos) = pick_site_in_range(state, barb, &seen, cities, ROME_FRONTIER_RANGE) {
+                spawn_camp_at(state, barb, pos, events);
+                want = want.saturating_sub(1);
+            }
+        }
+    }
     for _ in 0..want {
         let Some(pos) = pick_site(state, barb, &seen) else {
             break;
         };
-        let id = barb.next_camp_id;
-        barb.next_camp_id += 1;
-        barb.last_camp_turn = state.turn;
-        let (melee, _) = unit_kinds(state);
-        let guard = spawn(state, melee, pos);
-        let scout = place_near(state, pos, true).map(|h| spawn(state, UnitKind::Scout, h));
-        barb.camps.push(Camp {
-            id,
-            pos,
-            founded_turn: state.turn,
-            guard: Some(guard),
-            scout,
-            raiders: Vec::new(),
-            scout_report: None,
-            raid: None,
-            next_raid_turn: 0,
-            next_spawn_turn: state.turn + CAMP_SPAWN_INTERVAL,
-            rite: None,
-            plunder: 0,
-        });
-        events.push(Event::BarbarianCampSpawned { camp: id, at: pos });
+        spawn_camp_at(state, barb, pos, events);
     }
 }
 
-fn pick_site(state: &GameState, barb: &BarbarianState, seen: &BitSet) -> Option<Hex> {
+fn spawn_camp_at(
+    state: &mut GameState,
+    barb: &mut BarbarianState,
+    pos: Hex,
+    events: &mut Vec<Event>,
+) {
+    let id = barb.next_camp_id;
+    barb.next_camp_id += 1;
+    barb.last_camp_turn = state.turn;
+    let (melee, _) = unit_kinds(state);
+    let guard = spawn(state, melee, pos);
+    let scout = place_near(state, pos, true).map(|h| spawn(state, UnitKind::Scout, h));
+    barb.camps.push(Camp {
+        id,
+        pos,
+        founded_turn: state.turn,
+        guard: Some(guard),
+        scout,
+        raiders: Vec::new(),
+        scout_report: None,
+        raid: None,
+        next_raid_turn: 0,
+        next_spawn_turn: state.turn + CAMP_SPAWN_INTERVAL,
+        rite: None,
+        plunder: 0,
+    });
+    events.push(Event::BarbarianCampSpawned { camp: id, at: pos });
+}
+
+fn valid_sites(state: &GameState, barb: &BarbarianState, seen: &BitSet) -> Vec<Hex> {
     let cities: Vec<Hex> = state.cities.values().map(|c| c.pos).collect();
     let units: Vec<Hex> = state
         .units
@@ -1545,7 +1598,7 @@ fn pick_site(state: &GameState, barb: &BarbarianState, seen: &BitSet) -> Option<
         .filter(|u| !u.owner.is_barbarian())
         .map(|u| u.pos)
         .collect();
-    let sites: Vec<Hex> = (0..state.map.len())
+    (0..state.map.len())
         .filter(|&i| !seen.get(i))
         .filter_map(|i| {
             let t = &state.map.tiles[i];
@@ -1573,7 +1626,29 @@ fn pick_site(state: &GameState, barb: &BarbarianState, seen: &BitSet) -> Option<
                 .all(|c| c.pos.distance(*h) >= CAMP_MIN_CAMP_DISTANCE)
         })
         .filter(|h| h.neighbors().iter().any(|n| passable(state, *n)))
+        .collect()
+}
+
+fn pick_site_in_range(
+    state: &GameState,
+    barb: &BarbarianState,
+    seen: &BitSet,
+    centers: &[Hex],
+    max_dist: i32,
+) -> Option<Hex> {
+    let sites: Vec<Hex> = valid_sites(state, barb, seen)
+        .into_iter()
+        .filter(|h| centers.iter().any(|c| c.distance(*h) <= max_dist))
         .collect();
+    if sites.is_empty() {
+        return None;
+    }
+    let mut r = rng(state, &[3, barb.next_camp_id as u64]);
+    Some(sites[r.range(0, sites.len() as i64 - 1) as usize])
+}
+
+fn pick_site(state: &GameState, barb: &BarbarianState, seen: &BitSet) -> Option<Hex> {
+    let sites = valid_sites(state, barb, seen);
     if sites.is_empty() {
         return None;
     }

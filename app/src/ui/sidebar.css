@@ -338,12 +338,3 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   .right-sidebar .turn-action-dock { width: 224px; }
   .right-sidebar .turn-details { width: 248px; }
 }
-
-/* Phone (<= 699px): keep phone controls interactive inside the right-sidebar overlay */
-@media (max-width: 699px) {
-  .right-sidebar .phone-vp-strip,
-  .right-sidebar .phone-turn-dock,
-  .right-sidebar .minimap-button {
-    pointer-events: auto;
-  }
-}

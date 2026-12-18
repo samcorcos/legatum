@@ -53,7 +53,8 @@ async function expectFilmFraming(film: Locator, viewport: { width: number; heigh
   await title.evaluate((el, t) => { el.textContent = t; }, original);
 }
 
-for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+// A phone's end and introduction are the shell's plates (phone-moments); its film framing is checked at 320×568 below.
+for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test.describe(`cinematics ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
     for (const kind of ['opening', 'victory', 'defeat'] as const) test(`${kind}: real playback, skip, focus and settled card`, async ({ page }, info) => {

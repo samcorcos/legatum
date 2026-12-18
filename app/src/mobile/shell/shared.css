@@ -1,16 +1,22 @@
-/* Bridge styles for the older phone parts the shell still shows (legacy.tsx, and the map's and advisor's own cards).
-   Each block names its part and the increment of docs/design/phone-native/03-plan.md that deletes it. */
+/* The shell's styles for the parts it shares with the desktop UI: the map's Lens and tile card, the advisor's card
+   drawn as a one-line toast, and the moment lane. Scoped to .mobile-game, so the desktop never sees them. */
 .m-shell { display: contents; }
-/* The old layout's variables, re-aimed: nothing is docked at the foot any more, and the top row is 52 px. */
-:root:root .game.mobile-game { --phone-dock-h: env(safe-area-inset-bottom, 0px); --story-top: calc(var(--m-top) + 50px); --m-surface: 64px; --m-hint: 0px; --m-above: 10px; }
+/* Shared variables, aimed at the shell: nothing is docked at the foot, and the top row is 52 px. */
+:root:root .game.mobile-game { --story-top: calc(var(--m-top) + 50px); --m-surface: 64px; --m-hint: 0px; --m-above: 10px; }
 /* The map tools stand above the advisor's line however tall it is (MobileShell publishes --m-hint). */
 .game.mobile-game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) { --m-above: calc(var(--m-hint) + 18px); }
 .mobile-game .seat-frame { display: none; }
+/* One voice with the shell's own surfaces on the desktop parts it still shows (the tile card, the advisor, a moment card):
+   sentence case, no tracked capitals. */
+:root:where(.m-phone) :is(.mobile-game, dialog[data-game-overlay]) :is(.btn, .btn-buy, .act, .lbl, .class-label, .cp-kicker, .up-status, .queue-add, .queue-all, .more-toggle) { text-transform: none; letter-spacing: 0; }
+:root:where(.m-phone) :is(.mobile-game, dialog[data-game-overlay]) .btn { font-size: 14px; font-weight: 600; }
 
 /* Map tools: the map's Lens as a medallion on the right edge, above the shell's own tools (shell/MapTools.tsx). */
 :root:root .mobile-game .map-lenses:not([data-open='true']) { left: auto; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + var(--m-above) + 52px); width: 44px; max-width: calc(100vw - 16px); z-index: 19; }
 /* The shell's always-shown Settle key is the bar and "Tap a tile for why": a short slip over the map (PR 2150 review). */
 .mobile-game .settle-persistent-legend .settle-why-more { display: none; }
+.mobile-game .settle-persistent-legend .settle-scale span { min-width: max-content; }
+.mobile-game .settle-persistent-legend .settle-scale em { padding-inline: 2px; }
 /* With Settle on, its key is a slip of its own above the medallion, as wide as the screen allows (never past its left edge). */
 :root:root .mobile-game .map-lenses:not([data-open='true']) .settle-persistent-legend { position: absolute; right: 0; bottom: 52px; box-sizing: border-box; width: min(472px, calc(100vw - 16px)); margin: 0; }
 :root:root .mobile-game .map-lenses:not([data-open='true']) .lens-toggle { position: relative; width: 44px; height: 44px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid var(--ink); background: var(--tip-bg); color: var(--ink);
@@ -24,6 +30,29 @@
 :root:root .mobile-game:has(.m-tools > :nth-child(2)) .map-lenses:not([data-open='true']) { bottom: calc(var(--m-foot) + var(--m-surface) + var(--m-above) + 104px); }
 /* A lens other than Default, or Yields, is on: an accent dot on the medallion. */
 .mobile-game .map-lenses:not([data-open='true']):is(:not([data-lens='default']), [data-overlays]) .lens-toggle::after { content: ''; position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--tip-bg); }
+/* The Lens, open: a short sheet across the screen's width above the command cluster: its name and ×, one row of choices
+   (Default | Settle | Yields) and a one-line note. The medallion hides while it is open. */
+:root:root .mobile-game .map-lenses[data-open='true'] {
+  left: 0; right: 0; width: auto; max-width: none; bottom: calc(var(--m-foot) + var(--m-surface)); box-sizing: border-box;
+  max-height: calc(100dvh - var(--m-foot) - var(--m-surface) - var(--story-top)); overflow-y: auto; overscroll-behavior: contain;
+  padding: 4px 12px 12px; border: 0; border-top: 3px solid var(--gilt); border-radius: 12px 12px 0 0;
+  background: var(--panel); box-shadow: 0 -6px 24px rgba(24, 18, 8, .25); }
+:root:root .mobile-game .map-lenses[data-open='true'] .lens-toggle { display: none; }
+:root:root .mobile-game .map-lenses .lens-sheet-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 13px; }
+:root:root .mobile-game .map-lenses .lens-sheet-head b { font: 600 17px/1.2 var(--display); }
+:root:root .mobile-game .map-lenses .lens-sheet-close { width: 44px; height: 44px; margin-right: -10px; padding: 0; border: 0; background: none; color: var(--ink-2); font: 400 26px/1 var(--sans); cursor: pointer; }
+:root:root .mobile-game .map-lenses .lens-bar { display: flex; gap: 0; align-items: stretch; width: 100%; }
+:root:root .mobile-game .map-lenses .lens-options { display: flex; flex: 2 1 0; gap: 0; min-width: 0; }
+:root:root .mobile-game .map-lenses :is(.lens-options button, .overlay-toggle) {
+  flex: 1 1 0; min-width: 0; min-height: 44px; height: 44px; margin: 0; padding: 0 6px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  font: 600 13px/1 var(--sans); letter-spacing: .02em; border: 1px solid var(--rule); border-radius: 0; white-space: nowrap; }
+:root:root .mobile-game .map-lenses .lens-options button + button { border-left: 0; }
+:root:root .mobile-game .map-lenses .overlay-toggle { width: auto; border-left: 0; color: var(--ink); background: var(--field); }
+:root:root .mobile-game .map-lenses .overlay-toggle[aria-checked='true'] { color: var(--primary-ink); background: var(--primary-bg); border-color: var(--primary-bg); }
+:root:root .mobile-game .map-lenses .overlay-toggle[aria-checked='true'] .overlay-box { border-color: var(--primary-ink); background: transparent; }
+:root:root .mobile-game .map-lenses .overlay-toggle[aria-checked='true'] .overlay-box path { stroke: var(--primary-ink); }
+:root:root .mobile-game .map-lenses .lens-note { margin: 8px 0 0; color: var(--ink-2); font: 500 12px/1.35 var(--sans); }
+:root:root .mobile-game .map-lenses :is(.lens-legend, .lens-legend p, .settle-scale em) { font-size: 12px; }
 /* One bottom surface: the Lens steps aside for a tray or a sheet unless its lesson names it (the other tools: kit/mobile.css). */
 .mobile-game .m-shell:not([data-bottom='command']) ~ * .map-lenses:not([data-open='true']),
 .mobile-game:has(.m-shell:not([data-bottom='command'])):not(:has(.advisor-card[data-advisor-id='mapYields'])) .map-lenses:not([data-open='true']),
@@ -32,10 +61,16 @@
 /* The map's own tile card (an attack's forecast is now the forecast strip, trays/ForecastStrip.tsx; a move, a tile
    inspection and a target at Peace still use this card): it is the bottom surface while it is up, so the tray and the
    command cluster step back. */
-:root:root .mobile-game .map-touch-card:not(.at-top) { left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); border-radius: 18px; border: 1px solid var(--ink); z-index: 22; max-height: 46%; }
+:root:root .mobile-game .map-touch-card { left: 8px; right: 8px; width: auto; border-radius: 12px; transform: none; box-sizing: border-box; overscroll-behavior: contain; box-shadow: 0 6px 24px rgba(24, 18, 8, .28); }
+:root:root .mobile-game .map-touch-card:not(.at-top) { bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); border-radius: 18px; border: 1px solid var(--ink); z-index: 22; max-height: 46%; }
+/* A card about a tile low on the screen stands under the top row instead. */
+:root:root .mobile-game .map-touch-card.at-top { top: var(--story-top); bottom: auto; z-index: 22; max-height: max(180px, calc(50% - var(--story-top) - 28px)); }
+:root:root .mobile-game .map-touch-card .map-touch-head .btn { min-height: 44px; }
+/* Confirm stays in thumb reach at the card's foot while the forecast scrolls under it. */
+:root:root .mobile-game .map-touch-card .confirm-order { position: sticky; bottom: 0; z-index: 2; width: 100%; min-height: 48px; box-shadow: 0 -8px 12px -4px var(--tip-bg, var(--panel)); }
 .mobile-game:has(.map-touch-card) :is(.m-tray, .m-turn, .m-next) { display: none; }
 
-/* The advisor (its phone toast replaces this card when the advisor's logic is split from its card): one line above
+/* The advisor: one line above
    the bottom surface, the instruction only. Lessons with nothing to tap keep their sentence. */
 :root:root:root .game.mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) {
   position: absolute; top: auto !important; left: 8px !important; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + 10px); width: auto; max-width: none; z-index: 18;
@@ -70,3 +105,10 @@
 /* G17 (a build replaced, a purchase): while your city's tray is the bottom surface, what happened and Undo sit in the
    tray's status line (trays/CityTray.tsx); the shell's notice (shell/Notices.tsx) steps back. */
 .mobile-game:has(.m-city-host > .m-tray) .m-note.done { display: none; }
+
+/* A ringed control at the screen's edge (End turn) keeps its whole ring on screen: the pulse glows, it does not grow. */
+.mobile-game .advisor-ring:not(.map-target):not(.still) { animation-name: m-advisor-ring; }
+@keyframes m-advisor-ring {
+  0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--gilt) 45%, transparent), 0 0 10px 2px color-mix(in srgb, var(--gilt) 50%, transparent); }
+  50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--gilt) 25%, transparent), 0 0 18px 6px color-mix(in srgb, var(--gilt) 30%, transparent); }
+}

@@ -31,7 +31,7 @@ async function openLate(page: Page, lesson?: string) {
     localStorage.setItem('legatum.autosave.v1', save);
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints));
   }, { save: save(), hints });
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
   await expect(page.getByTestId('turn-number')).toHaveText('203', { timeout: 90_000 });
@@ -185,7 +185,6 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
     await page.getByTestId('mobile-unit-tray').locator('[data-advisor-action="more"]').tap();
     const sheet = page.getByTestId('unit-page');
     await expect(sheet).toBeVisible();
-    await expect(page.locator('.phone-sheet')).toHaveCount(0);
     await expect(sheet.locator('h2')).not.toBeEmpty();
     // Stats are icon-and-number tiles, the record is words, the rules a paragraph; never "Not promoted".
     const tiles = sheet.locator('.m-tile');
@@ -207,7 +206,8 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
     await disband.tap();
     await expect(disband).toHaveText('Tap again to disband');
     expect((await state(page)).orders.some((o) => o.type === 'DisbandUnit')).toBe(false);
-    await page.locator('.m-dim').tap({ position: { x: 20, y: 40 } });
+    // Just above the page: the top row stands over the dim since #2150.
+    await page.locator('.m-dim').tap({ position: { x: 20, y: (await sheet.boundingBox())!.y - 12 } });
     await expect(sheet).toHaveCount(0);
     await expect(page.getByTestId('mobile-unit-tray')).toBeVisible();
   });

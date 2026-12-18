@@ -669,7 +669,7 @@ describe('AI-vs-AI Observer Mode', () => {
       },
     });
 
-    render(<GameScreen />);
+    render(<GameScreen phone={false} />);
     const bar = screen.getByTestId('observer-bar');
     expect(bar.querySelectorAll('svg.obs-icon').length).toBe(3);
     expect(document.querySelector('[data-advisor-id]')).toBeNull();

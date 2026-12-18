@@ -16,7 +16,7 @@ async function startGame(page: Page, people?: string, advisor = false) {
   // With the advisor on, the opening lessons are marked read so the situational tip is the one that shows.
   await page.addInitScript((advisor) => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(advisor
     ? { enabled: true, seen: ['welcome', 'report', 'howToWin', 'researchQueue'], practice: {}, tips: {}, locks: {} } : { enabled: false, seen: [] })), advisor);
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
   if (people) {
@@ -304,7 +304,6 @@ async function clearDecisions(page: Page) {
 
 async function startOnline(host: Page, guest: Page) {
   await host.addInitScript(() => {
-    localStorage.setItem('legatum.mobile-shell', '1');
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
   });
   await host.goto('/?client=wasm');

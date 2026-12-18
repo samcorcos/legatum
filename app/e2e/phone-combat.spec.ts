@@ -31,7 +31,7 @@ async function open(page: Page, save: string, turn: number) {
     localStorage.setItem('legatum.autosave.v1', save);
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
   }, { save: load(save) });
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
   await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; }), { timeout: 90_000 }).toBe(turn);
@@ -47,7 +47,7 @@ async function openFixture(page: Page, game: string, turn: number) {
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Ada'], savedAt: new Date().toISOString(), game }));
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
   }, game);
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
   await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; }), { timeout: 90_000 }).toBe(turn);
@@ -266,7 +266,6 @@ for (const size of SIZES) test.describe(`Phone combat at ${size.width}×${size.h
     // The city's aircraft as rows, health as a number; no old card, no dialog.
     await expect(tray.getByTestId(`air-row-${plane}`)).toHaveAttribute('aria-pressed', 'true');
     await expect(tray.getByTestId(`air-row-${plane}`).locator('.m-num')).toHaveText(/^\d+$/);
-    await expect(page.locator('.phone-sheet')).toHaveCount(0);
     await expect(page.locator('dialog[open]')).toHaveCount(0);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

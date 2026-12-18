@@ -94,7 +94,7 @@ const selectCity = (page: Page, nth = 0) => page.evaluate((nth) => {
 
 async function startTurnOne(page: Page, advisor = false) {
   await page.addInitScript((advisor) => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: advisor, seen: advisor ? ['welcome'] : [] })), advisor);
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).tap();
@@ -108,7 +108,7 @@ async function openLate(page: Page) {
     localStorage.setItem('legatum.autosave.v1', save);
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
   }, save());
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
   await expect(page.getByTestId('turn-number')).toHaveText('203', { timeout: 90_000 });
@@ -129,7 +129,6 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     // Nothing competes with the one question.
     await expect(page.getByTestId('city-tray-title')).toHaveText(/^Choose what \S.* builds$/);
     await expect(page.getByTestId('city-now')).toHaveCount(0);
-    await expect(tray).not.toContainText('Waiting in queue');
     await expect(tray.getByTestId('city-stat-food')).toBeVisible();
     await expect(tray.getByTestId('city-stat-production')).toBeVisible();
     // A tray, not a dialog; the map keeps at least half the screen.
@@ -227,7 +226,6 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     expect(await sideways(page, '[data-testid="city-tray"]')).toEqual([]);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     expect(await untracked(page, '[data-testid="city-tray"]')).toEqual([]);
-    await expect(tray).not.toContainText('Waiting in queue');
 
     await page.getByTestId('city-tray-page').tap();
     const sheet = page.getByTestId('city-page');

@@ -69,7 +69,7 @@ async function openLate(page: Page, name = 'p892-race-panel-t203', turn = '203')
     localStorage.setItem('legatum.autosave.v1', save);
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
   }, save(name));
-  await page.goto('/?client=wasm&mobile=1');
+  await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).tap();
   await expect(page.locator('.m-shell')).toBeAttached({ timeout: 90_000 });
   // A save whose unit waits on a perk opens with its promotion tray in place of the turn medallion: read the turn from the game.
@@ -290,7 +290,7 @@ for (const size of SIZES) test.describe(`Tile aim and the Cities list at ${size.
     test.setTimeout(180_000);
     const known = { enabled: true, seen: ['welcome', 'report', 'howToWin'], practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 } };
     await page.addInitScript((k) => { if (!sessionStorage.getItem('seeded')) { localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(k)); sessionStorage.setItem('seeded', '1'); } }, known);
-    await page.goto('/?client=wasm&mobile=1');
+    await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
     await setMapSeed(page, '424242');
     await page.getByRole('button', { name: /^Start game/ }).tap();

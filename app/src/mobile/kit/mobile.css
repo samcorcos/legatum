@@ -107,6 +107,16 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-next.quiet small { color: var(--ink-2); }
 .m-next:disabled { opacity: 1; background: var(--panel-3); color: var(--ink-2); border-color: var(--rule-2); }
 .m-next:disabled small { color: var(--ink-2); }
+/* Watching a game: the playback capsule takes the plaque's place, Play or Pause filled (shell/PlaybackBar.tsx). */
+.m-play { right: 8px; bottom: var(--m-foot); left: 70px; height: 52px; border-radius: 26px; display: flex; align-items: center; justify-content: space-between; gap: 2px; padding: 0 4px; }
+.m-play-btn { position: relative; width: 44px; height: 44px; flex: none; border-radius: 50%; border: 0; background: none; color: var(--ink); display: grid; place-items: center; padding: 0; cursor: pointer;
+  font: 600 15px/1 var(--sans); font-variant-numeric: lining-nums tabular-nums; }
+.m-play-btn:disabled { color: var(--ink-3, var(--ink-2)); opacity: .45; cursor: default; }
+.m-play-main { background: var(--primary-bg); color: var(--primary-ink); }
+.m-play-main:disabled { background: var(--panel-3); color: var(--ink-2); }
+.m-play-who img, .m-persp img { border-radius: 50%; }
+.m-play-all { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-3); color: var(--ink); flex: none; }
+.m-persp { left: 8px; bottom: calc(var(--m-foot) + 62px); width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; padding: 0; cursor: pointer; }
 
 /* Trays: the one bottom surface */
 .m-tray { left: 8px; right: 8px; bottom: calc(env(safe-area-inset-bottom, 0px) + 8px); border-radius: 18px; padding: 10px 12px 12px; background: var(--panel); }
@@ -225,12 +235,6 @@ div.m-row { cursor: default; }
 .m-order-list li + li { border-top: 1px solid var(--rule); }
 .m-order-list li > span { flex: 1 1 auto; min-width: 0; }
 .m-order-list .m-x { flex: none; margin: 0; }
-
-/* Bridged rows (goal, campaign, online seats) sit in the sheet's list rhythm until their own rows land. */
-.m-legacy-extras:empty { display: none; }
-.m-legacy-extras { margin: 4px 0; border-top: 1px solid var(--rule); font-size: 14px; }
-.m-legacy-extras ul { list-style: none; margin: 0; padding: 0; }
-.m-legacy-extras button { min-height: 44px; }
 
 /* Menu sheet: your people at its head, then rows. No filled button; leaving is a quiet row last. */
 .m-sheet.m-menu-sheet { max-height: 88%; }
@@ -361,7 +365,7 @@ div.m-row { cursor: default; }
 .m-ftag.stopped { background: var(--tip-bg); border-color: var(--ink); color: var(--ink); }
 
 /* Map tools (shell/MapTools.tsx): a column of medallions on the right edge above the bottom surface, the world map at
-   its foot, then Ping and a teammate's ping; the Lens stands on top (legacy.css). They step aside for a tray or a
+   its foot, then Ping and a teammate's ping; the Lens stands on top (shell/shared.css). They step aside for a tray or a
    sheet, except Ping while the advisor teaches it. Notices stop short of the column (.m-notes). */
 .m-tools { position: absolute; z-index: 19; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + var(--m-above)); display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; pointer-events: none; }
 .m-tools > * { pointer-events: auto; }

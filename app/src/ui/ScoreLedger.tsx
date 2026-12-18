@@ -7,11 +7,7 @@
 import { GREAT_WORK_VP, ageName } from '../data';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { holdBreakdown, lossToReset } from '../holdSources';
-import { coalitionTarget, pactAgainstYouLine } from '../rivalWin';
-import { CoalitionStrip } from './RivalWin';
-import { pendingDecisions } from '../turnFlow';
-import { isReadOnlyObserver, useGame } from '../store';
-import { feel } from '../feel';
+import { useGame } from '../store';
 import { Icon } from './bits';
 import { Tip } from './Tip';
 import { Amount } from './Amounts';
@@ -19,10 +15,9 @@ import { Glyph } from './ringMedallion';
 import { CrestMedallion, Star, roman } from '../brand/ornaments';
 import { PortraitRoundel } from './premium';
 import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpPips, VpSeal, empireVars } from './vpParts';
-import { holdWords, ledgerLines, rowRelation } from '../raceView';
+import { holdWords } from '../raceView';
 import { TWO_VP_AGE } from '../ageCards';
-import { usePhoneLayout } from './usePhoneLayout';
-import { unmetFolds, type Source, type VpEmpire, type VpModel, type VpRow } from '../vpModel';
+import { type Source, type VpEmpire, type VpModel, type VpRow } from '../vpModel';
 import type { ObjectiveFamily, PlayerView } from '../types';
 import './scoreLedger.css';
 
@@ -209,62 +204,6 @@ function ColumnHead({ row, e, span, showDecadence }: { row: VpRow; e: VpEmpire; 
   </th>;
 }
 
-const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th'];
-
-/** Phone: one empire's card in the race — who, its VP against the target, then each way it scores, in words. */
-function PhoneEmpireCard({ model, row, e, showDecadence, ranked, diplomacy }: {
-  model: VpModel; row: VpRow; e: VpEmpire; showDecadence: boolean; ranked: boolean;
-  diplomacy?: { relation: string; incoming: number; onOpen: () => void } | null;
-}) {
-  const who = e.isMe ? 'You' : e.unmet ? 'Unknown empire' : e.name;
-  const team = row.members.length > 1;
-  const first = row.members[0]?.id === e.id;
-  const line = (key: string, icon: string, label: string, value: ReactNode, vp: number, extra?: ReactNode) => <li key={key} className={`slp-line${vp ? ' scored' : ''}`}>
-    <span className="slp-line-icon" aria-hidden="true"><Glyph name={icon} size={16} /></span>
-    <span className="slp-line-text"><b>{label}</b><span>{value}</span>{extra}</span>
-    {vp > 0 && <VpSeal vp={vp} className="inline sl-seal" />}
-  </li>;
-  // The lines are the phone Race page's too (`raceView.ts::ledgerLines`).
-  const lines: ReactNode[] = ledgerLines(model, e).map((l) => line(l.key, l.icon, l.label, l.value, l.vp, l.progress ? <Meter p={l.progress} color={e.ink} /> : null));
-  return <li className={`slp-card${e.isMe ? ' mine' : ''}${e.unmet ? ' unmet' : ''}`} style={e.unmet ? undefined : empireVars(e)} aria-label={`${who}: ${row.vp} of ${row.target} VP`}>
-    <div className="slp-card-head">
-      {e.unmet ? <EmpireCrest e={e} size={40} /> : <PortraitRoundel faction={e.faction} size={40} color={e.ink} eager />}
-      <span className="slp-who">
-        <b>{who}</b>
-        <small>{[ranked ? ORDINAL[row.rank - 1] ?? `#${row.rank}` : null, team ? (row.isMine ? 'your team' : 'team') : null, e.unmet ? 'not met yet' : e.aiLevel ? `AI ${e.aiLevel}` : null].filter(Boolean).join(' · ')}</small>
-      </span>
-      <span className="slp-vp"><b>{row.vp}</b><small>/ {row.target} VP</small></span>
-    </div>
-    <VpPips className="slp-pips" vp={row.vp} target={row.target} perRow={10} mine={row.isMine} />
-    {first && row.hold && <p className={`slp-hold${row.isMine ? ' mine' : ''}`}>{row.isMine ? (team ? 'Your team wins in' : 'You win in') : 'Wins in'} {row.hold.left}</p>}
-    {showDecadence && !e.unmet && e.decadence > 0 && <p className="slp-note">Decadence −{e.decadence}%: slower growth and less Production, Gold and Science.</p>}
-    {!e.unmet && <ul className="slp-lines">{lines}</ul>}
-    {!e.unmet && <p className="slp-gold"><Amount n={e.gold} unit="Gold" /> in the treasury</p>}
-    {diplomacy && <div className="slp-actions">
-      <button
-        type="button"
-        className="btn slp-diplomacy"
-        data-testid={`ledger-diplomacy-${row.team}`}
-        data-rival-team={String(row.team)}
-        onClick={diplomacy.onOpen}
-      >
-        <span>Diplomacy · {diplomacy.relation}{diplomacy.incoming > 0 ? ` · ${diplomacy.incoming} ${diplomacy.incoming === 1 ? 'offer' : 'offers'}` : ''}</span>
-      </button>
-    </div>}
-  </li>;
-}
-
-/** Phone: two or more unmet empires at 0 VP with the same target, as one card (the Rivals table's fold). */
-function PhoneUnmetFold({ count, target }: { count: number; target: number }) {
-  return <li className="slp-card unmet slp-unmet-fold" data-testid="ledger-unmet-fold" aria-label={`${count} empires not met yet: 0 of ${target} VP each`}>
-    <div className="slp-card-head">
-      <span className="vh-unknown" style={{ ['--us' as string]: '40px' }} aria-hidden="true">?</span>
-      <span className="slp-who"><b>{count} empires</b><small>not met yet</small></span>
-      <span className="slp-vp"><b>0</b><small>/ {target} VP</small></span>
-    </div>
-  </li>;
-}
-
 function HoldDetails({ view, row, close }: { view: PlayerView; row: VpRow; close: () => void }) {
   const { sources, exposed, known, permanent } = holdBreakdown(view, row);
   const needed = lossToReset(row);
@@ -291,41 +230,10 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   const current = [...model.eras].reverse().find((s) => !s.era!.myScored);
   const [open, setOpen] = useState<string | null>(() => current?.id ?? null);
   const toggle = (id: string) => setOpen((o) => (o === id ? null : id));
-  const phone = usePhoneLayout();
   const body = useRef<HTMLDivElement>(null);
   const view = useGame((s) => s.views?.[s.seat]);
-  const seat = useGame((s) => s.seat);
-  const orders = useGame((s) => s.orders);
-  const errors = useGame((s) => s.errors);
-  const humans = useGame((s) => s.humans);
-  const readOnly = useGame(isReadOnlyObserver);
   const live = view && !view.finished && !view.continued_after_victory;
   const countdowns = live && model.holds.map((row) => <HoldDetails key={row.team} view={view} row={row} close={close} />);
-  const diplomacy = phone && live && !readOnly;
-  const rival = diplomacy && coalitionTarget(view);
-  const pact = diplomacy && view.diplomacy?.pact && pactAgainstYouLine(view, view.diplomacy.pact);
-  const incomingByTeam = diplomacy
-    ? pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors })
-      .filter((d): d is Extract<ReturnType<typeof pendingDecisions>[number], { kind: 'diplomacy' }> => d.kind === 'diplomacy')
-      .reduce((acc, d) => acc.set(d.team, (acc.get(d.team) ?? 0) + 1), new Map<number, number>())
-    : null;
-  const seatOrders = orders[seat] ?? [];
-  const seatErrors = errors[seat] ?? [];
-  const newWars = useGame((s) => s.report?.alarms?.[s.seat]);
-  const phoneDiplomacyFor = (row: VpRow, e: VpEmpire) => {
-    if (!diplomacy || !view || e.isMe || e.unmet || row.team === view.team) return null;
-    if (!view.players.some((p) => p.id === e.id && p.alive)) return null;
-    const rel = rowRelation(view, row, seatOrders, seatErrors, newWars);
-    if (!rel) return null;
-    return {
-      relation: rel.text,
-      incoming: incomingByTeam?.get(row.team) ?? 0,
-      onOpen: () => {
-        feel.select();
-        useGame.getState().set({ vpExpanded: false, diplomacyOpen: true, diplomacyTeam: row.team });
-      },
-    };
-  };
   // The ledger opens on the open Age, so its cards and claims are in view, not below the held rows.
   useEffect(() => {
     if (!current || (live && model.holds.length)) return;
@@ -383,63 +291,13 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   };
   const head = <header className="sl-head">
     <div>
-      {/* A phone's top bar already names the turn. */}
-      <span className="sl-kick"><Star size={8} /> Victory points{phone ? '' : ` · turn ${turn}`}</span>
+      <span className="sl-kick"><Star size={8} /> Victory points · turn {turn}</span>
       <h2 id="vh-sheet-title">Score ledger</h2>
     </div>
     <p className="sl-win">The first team to hold <b>{target} VP</b> for 10 turns wins. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>
     <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label="Close score ledger">Close <kbd className="kbd">Esc</kbd></button>
   </header>;
 
-  if (phone) {
-    const wayRow = (r: Row) => {
-      const isOpen = open === r.id;
-      return <li key={r.id} className={`slp-way k-${r.kind}${isOpen ? ' open' : ''}${r.dim ? ' dim' : ''}`} data-way={r.id}>
-        <button type="button" className="slp-way-btn" aria-expanded={isOpen} aria-controls={`sl-detail-${r.id}`} onClick={() => toggle(r.id)}>
-          <span className="sl-chev" aria-hidden="true"><i className="sl-chev-fallback" /></span>
-          {r.numeral && <span className="sl-numeral">{r.numeral}</span>}
-          <span className="slp-way-text">
-            <span className="slp-way-name">{r.name} <VpSeal vp={r.vp} className="inline sl-seal" /></span>
-            {(r.status || r.rule) && <span className="slp-way-rule">{r.status ?? r.rule}</span>}
-          </span>
-        </button>
-        {isOpen && <div id={`sl-detail-${r.id}`}><RowDetail model={model} s={r.s} kind={r.kind} /></div>}
-      </li>;
-    };
-    const waySection = (title: string, sub: string, rows: Row[]) => rows.length ? <section className="slp-ways-group">
-      <h4>{title}</h4><p>{sub}</p>
-      <ul>{rows.map(wayRow)}</ul>
-    </section> : null;
-    // Yours first, then the race in rank order. Unmet empires at 0 VP fold into one card; a rank means nothing while
-    // the VP it ranks are tied at 0.
-    const cards = [...columns].sort((a, b) => Number(b.e.isMe) - Number(a.e.isMe));
-    const foldOf = unmetFolds(model.rows);
-    const tiedAtZero = (row: VpRow) => row.vp === 0 && model.rows.filter((r) => r.vp === 0).length > 1;
-    // On a phone the two "Faction goals" rows say which is which in their names.
-    const named = (r: Row): Row => r.kind === 'goal' ? { ...r, name: 'Goals you keep once scored', rule: '' } : r.kind === 'heldGoal' ? { ...r, name: 'Goals you must keep holding', rule: '' } : r;
-    return <>
-      {head}
-      <div className="sl-body slp-body" ref={body}>
-        {countdowns}
-        {rival && <CoalitionStrip view={view} rival={rival} />}
-        {pact && <div className="rv-coalition" role="status">{pact.head} {pact.detail}</div>}
-        <ol className="slp-cards" aria-label="The race">
-          {cards.map(({ row, e }) => {
-            const folded = foldOf(row);
-            if (folded) {
-              if (row !== folded[0] || e !== row.members[0]) return null;
-              return <PhoneUnmetFold key={`unmet-fold-${row.target}`} count={folded.reduce((n, r) => n + r.members.length, 0)} target={row.target} />;
-            }
-            return <PhoneEmpireCard key={e.id} model={model} row={row} e={e} showDecadence={model.raceRules.rules.decadenceSlope > 0} ranked={!tiedAtZero(row)} diplomacy={phoneDiplomacyFor(row, e)} />;
-          })}
-        </ol>
-        <h3 className="slp-ways-title">How to score</h3>
-        {waySection('Kept for good', subs.kept, kept.map(named))}
-        {waySection('Held', subs.held, held.map(named))}
-        {waySection('Ages', subs.eras, eras)}
-      </div>
-    </>;
-  }
 
   const section = (title: string, sub: string, icon: string) => <tr className="sl-section"><th scope="colgroup" colSpan={n + 1}><span className="sl-sec"><Icon name={icon} size={11} />{title}<span className="sl-sec-sub">{sub}</span></span><span className="sl-sec-rule" /></th></tr>;
 

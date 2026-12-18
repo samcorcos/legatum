@@ -61,7 +61,6 @@ import { COMPASS_CLIMB, placeCompass as compassPlace, type CompassObstacle, type
 import { observeHudLayout } from './hudObserver';
 import { gameplayFocusAllowed, gameplayKeyAllowed } from '../gameplayKeys';
 import { useReducedMotion } from '../ui/useReducedMotion';
-import { usePhoneLayout } from '../ui/usePhoneLayout';
 import { motionStill } from '../ui/motion';
 import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
@@ -74,7 +73,6 @@ import { atWar, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } f
 
 import { emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
 import { retapsPreview, sameOrderContext, tapOrder, type PreviewTap, type TapOrder } from './tapOrders';
-import { mobileShellOn } from '../mobile/flag';
 import { deskShellOn } from '../desktop/flag';
 import { pendingRenameOrder, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
@@ -140,8 +138,10 @@ function peaceTapAsksWar(v: PlayerView, orders: Order[], unit: UnitView, hex: He
   return shoots ? 'shot' : 'attack';
 }
 
-export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
-  const phone = usePhoneLayout();
+/** `shell`: drawn under the phone-native shell (GameScreen passes it; every phone gets the shell). */
+export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: Hex | null; shell?: boolean }) {
+  // Every phone draws the shell, so a phone's map rules and the shell's are one.
+  const phone = shell;
   // The desktop-native frame (GameScreen chooses it the same way): the lens is one label on the minimap.
   const desk = !useGame((st) => isReadOnlyObserver(st) || st.spectator.unlocked) && !phone && deskShellOn();
   const reducedMotion = useReducedMotion();
@@ -665,17 +665,16 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick, orderErrors);
   // The phone shell: tags on what the selected unit (or an aircraft aiming a strike) can hit, worked out once per
   // selection and order change (map/targetTags.ts); and the attack a tap aimed goes to the shell's forecast strip.
-  const shellMap = mobileShellOn();
   const airPick = useGame((s) => s.air);
   const targetTags = useMemo((): DrawnTag[] | null => {
-    if (!shellMap || !client || !view || pingMode || view.finished) return null;
+    if (!shell || !client || !view || pingMode || view.finished) return null;
     // A War declared this turn opens before the attacks resolve, so its targets are tagged too (#2099).
     const w = warForecast(client, view, orders ?? []);
     const tags = selection?.kind === 'air' && airPick.what === 'strike' && airPick.plane === selection.id ? strikeTags(w.view, selection.id, orders, w.forecast)
       : ownSel && mode !== 'move' ? unitTags(w.view, ownSel, orders, w.forecast) : [];
     return tags.length ? tags : null;
-  }, [shellMap, client, view, ownSel, selection, airPick.what, airPick.plane, orders, mode, pingMode, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shellForecast = shellMap && !!activePreview && !previewPeace && !!forecast && !!ownSel && !!touchInfo && !touchInfo.context;
+  }, [shell, client, view, ownSel, selection, airPick.what, airPick.plane, orders, mode, pingMode, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shellForecast = shell && !!activePreview && !previewPeace && !!forecast && !!ownSel && !!touchInfo && !touchInfo.context;
   // The open touch preview's note: its path line already says "N turn path." for this tile.
   const previewReinforcement = touchInfo && activePreview && !previewPeace && hexEq(activePreview.target, touchInfo.hex) && !blockedShot && aim !== 'ranged' && !pathInfo?.unreachable && pathInfo?.steps
     ? reinforcementAt(touchInfo.hex, true) : undefined;
@@ -735,8 +734,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const r = canvas.getBoundingClientRect();
     // The docked Settle legend floats above the minimap, outside the dock's bounds.
     // A pinned breakdown (the supply chip's Show on map) stays open over the map: what it shows lands beside it.
-    // On a phone: the race strip, the turn bar, the sheet and the advisor's card, which stays in its slot there.
-    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar, .minimap, .minimap .lens-legend, .map-lenses, .phone-vp-strip, .phone-turn-dock, .right-sidebar > .phone-sheet, .m-fl, .m-menu-slot, .m-shell > .phone-sheet, .m-city-host > .phone-sheet'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .right-sidebar > .ping-row, .game .toast' : '.tip-bubble.tip-pinned')]
+    // In the phone shell: its floating parts (.m-fl) and the advisor's line, which stays in its slot there.
+    return [...game.querySelectorAll('.moment-lane, .report, .vp, .topbar, .d-chrome, .left-dock > *, .seatbar, .minimap, .minimap .lens-legend, .map-lenses, .m-fl, .m-menu-slot'), ...document.querySelectorAll(phone ? '.tip-bubble.tip-pinned, .advisor-card, .game .toast' : '.tip-bubble.tip-pinned')]
       .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height)
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
@@ -847,7 +846,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const schedule = () => { clearTimeout(timer); timer = setTimeout(reveal, 420); };
     const observer = new ResizeObserver(schedule);
     observer.observe(canvas);
-    for (const el of game.querySelectorAll('.left-dock, .unit-panel, .minimap, .map-lenses, .phone-sheet, .m-tray')) observer.observe(el);
+    for (const el of game.querySelectorAll('.left-dock, .unit-panel, .minimap, .map-lenses, .m-tray')) observer.observe(el);
     // The phone shell swaps its bottom surface for the same selection (the unit tray for the taller promotion tray,
     // later the forecast strip): watch the new tray too, and reveal again once it is in place.
     const shell = game.querySelector('.m-shell');
@@ -926,7 +925,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const frameId = requestAnimationFrame(() => {
       const canvas = canvasRef.current, game = canvas?.closest('.game'), card = inspectorRef.current;
       // The phone shell shows an aimed attack on its forecast strip, not this card: the strip is among the HUD's obstacles.
-      if (!canvas || !game || (!card && !mobileShellOn())) return;
+      if (!canvas || !game) return;
       const r = canvas.getBoundingClientRect(), b = card?.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const start = { ...cam.current };
@@ -1610,7 +1609,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       return;
     }
     // Placing a wonder or buying a tile, an aircraft's target, a selected city's improvable tile.
-    if (pickerClick(h)) return;
+    if (pickerClick(h, shell)) return;
     const here = v.units.filter((u) => hexEq(u.pos, h));
     const lockedOwn = here.find((u) => u.owner === v.me && u.occupation_lock != null);
     // Cycle: selectable own units on the tile, then the city (a foreign city's card before its garrison), then other units.
@@ -1645,7 +1644,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
 
   const touchHex = (point: Point, context: boolean) => {
     // The phone shell: tapping the same spot again confirms the preview even after the map glided under the finger.
-    const again = !context && mobileShellOn() && tapPreview && retapsPreview(previewTap.current, point, cam.current);
+    const again = !context && shell && tapPreview && retapsPreview(previewTap.current, point, cam.current);
     const hex = again ? tapPreview.target : targetAtScreen(point.x, point.y);
     const s = useGame.getState();
     const v = s.views?.[s.seat];
@@ -1661,7 +1660,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       lastTap.current = null;
       // The phone shell: a tap on an empire at Peace asks about War at once, with the war plate (what it costs, who
       // joins), never a tile card; the attack goes in with the declaration (02-spec.md, "Attack and the forecast").
-      const war = result.action === 'preview' && !context && mobileShellOn() && unit?.military ? peaceTapAsksWar(v, s.orders[s.seat] ?? [], unit, hex, s.mode === 'ranged') : null;
+      const war = result.action === 'preview' && !context && shell && unit?.military ? peaceTapAsksWar(v, s.orders[s.seat] ?? [], unit, hex, s.mode === 'ranged') : null;
       if (war) {
         clearTouch();
         // A unit that fights only at range shoots, as it would once the War is on (moveSelected's shootsOnTap rule).
@@ -1895,9 +1894,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   }, [shellForecast, activePreview, forecast, ownSel, assault, combined, partners, attackView, previewDoomed, shotForecast, blockedShot, shotWhy, pathInfo, aim]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => useForecastAim.setState({ aim: null }), []);
 
-  // Keep the action outside the phone forecast's scrolling text. A later-turn attack only confirms an order;
-  // a unit city fire destroys before anyone moves gets no Confirm button (#1632 item 19).
-  const phoneForecast = phone && activePreview && !previewPeace && forecast;
+  // A later-turn attack only confirms an order; a unit city fire destroys before anyone moves gets no Confirm button (#1632 item 19).
   const confirmVerb = aim === 'ranged' ? 'attack' : pathAttack && activePreview ? ((reachTurnsAt(activePreview.target) ?? 1) > 1 ? 'order' : 'attack') : 'move';
   const confirmButton = activePreview && !previewPeace && !previewDoomed && (
     <button className="btn primary confirm-order" disabled={!!blockedShot} title={blockedShot ?? undefined} onClick={() => confirmOrder(activePreview)}>Confirm {confirmVerb}</button>
@@ -1929,7 +1926,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       <canvas ref={flightRef} className="counter-flight-layer" data-overlay-slot="counter-flight" aria-hidden="true" />
       <CompassRose ref={compassRef} />
       {(() => {
-        const lensEl = <LensSwitcher players={view?.players ?? []} me={view?.me} lens={lens} collapsed={!!selection || desk} docked={!phone && !desk} onChange={(next) => { clearTouch(); setLens(next); }} sites={sites} settlerId={settleUnit?.id ?? null} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined} onInspect={(hex) => {
+        const lensEl = <LensSwitcher players={view?.players ?? []} me={view?.me} lens={lens} collapsed={!!selection || desk} docked={!phone && !desk} shell={phone} onChange={(next) => { clearTouch(); setLens(next); }} sites={sites} settlerId={settleUnit?.id ?? null} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined} onInspect={(hex) => {
           useGame.getState().jumpTo(hex);
           setHover(null);
           setTapPreview(null);
@@ -1939,7 +1936,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       })()}
       {touchInfo && view && !shellForecast && (
         <section ref={inspectorRef} className={`map-touch-card at-${touchInfo.placement}`} data-settlement={!!inspectedSite} data-overlay-slot="map-preview" aria-label={touchInfo.context ? 'Tile actions' : 'Destination preview'}>
-          <div className={phoneForecast ? "phone-forecast-body" : "touch-card-content"}>
+          <div className="touch-card-content">
           <div className="map-touch-head">
             {/* Attacks name their target ("Attack Sunken India"), never raw coordinates. */}
             <b>{inspectedSite && !activePreview ? 'Place for a city' : (() => {
@@ -1979,7 +1976,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
             {previewReinforcement && (previewReinforcement.late
               ? <p className="route-warning" role="status" data-testid="reinforcement-note"><Icon name="ui-alert" size={13} className="ui-mark" /> <Amounts text={previewReinforcement.text} /></p>
               : <p className="reinforce-good" role="status" data-testid="reinforcement-note"><Amounts text={previewReinforcement.text} /></p>)}
-            {!phoneForecast && confirmButton}
+            {confirmButton}
             {!blockedShot && !previewDoomed && <p className="muted">{lastPointerType.current === 'mouse' ? (confirmVerb === 'order' ? 'Or right-click to give this order here.' : `Or right-click to ${confirmVerb} here.`) : 'Or tap this tile again to confirm.'}</p>}
           </>}
           {forecast && activePreview && ownSel && <ForecastCard forecast={forecast} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={activePreview.target} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} touch={lastPointerType.current !== 'mouse'} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(activePreview.target)} doomed={previewDoomed} />}
@@ -2005,7 +2002,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
             </>}
           </div>}
           </div>
-          {phoneForecast && confirmButton}
         </section>
       )}
       {!touchInfo && peaceHere && <PeaceHint anchor={cardAnchor!} team={empireTitle(view!, peaceHere.team)} mouse={lastPointerType.current === 'mouse'} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} later={warQueuedLater(view!, orders ?? [], peaceHere.team)} />}

@@ -47,10 +47,10 @@ const SettingsPage = lazy(() => import('../mobile/pages/SettingsPage').then((m) 
 const AccountPage = lazy(() => import('../mobile/pages/AccountPage').then((m) => ({ default: m.AccountPage })));
 const MultiplayerHome = lazy(() => import('../mobile/pregame/MultiplayerHome').then((m) => ({ default: m.MultiplayerHome })));
 
-/** Main menu: Single Player, online Multiplayer, Continue, Load Game. `phone`: a phone-sized window (App.tsx asks).
- * `native`: the phone-native layer is on (mobile/flag.ts): the same title with the spec's changes (02-spec.md,
- * section 14): New game, Multiplayer, Load game and How to Play as rows, sign-in in Settings, and the phone pages behind them. */
-export function TitleScreen({ phone = false, native = false }: { phone?: boolean; native?: boolean }) {
+/** Main menu: Single Player, online Multiplayer, Continue, Load Game. `phone`: a phone-sized window (App.tsx asks): the
+ * same title with the phone spec's changes (02-spec.md, section 14): New game, Multiplayer, Load game and How to Play as
+ * rows, sign-in in Settings, and the phone pages (mobile/) behind them. */
+export function TitleScreen({ phone = false }: { phone?: boolean }) {
   const [menu, setMenu] = useState<'main' | 'multi'>(() => {
     const launch = pageLaunch();
     return launch?.kind === 'menu' && launch.menu === 'multi' ? 'multi' : 'main';
@@ -69,7 +69,7 @@ export function TitleScreen({ phone = false, native = false }: { phone?: boolean
     {!phone && <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>}
     {note && <span className="title-foot-note" data-testid="browser-note">{note}</span>}
   </div>;
-  if (native && menu === 'multi') {
+  if (phone && menu === 'multi') {
     return <Suspense fallback={null}><MultiplayerHome hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} pickSave={(onSave, onError) => void pickSaveFile(onSave, onError)} /></Suspense>;
   }
   return (
@@ -92,15 +92,15 @@ export function TitleScreen({ phone = false, native = false }: { phone?: boolean
         </h1>
         <div className="title-menu">
           {menu === 'main'
-            ? <MainMenu phone={phone} native={native} onMultiplayer={() => setMenu('multi')} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />
-            : <MultiplayerMenu phone={phone} hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} />}
+            ? <MainMenu phone={phone} onMultiplayer={() => setMenu('multi')} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />
+            : <MultiplayerMenu hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} />}
         </div>
         {footInFlow && foot}
       </div>
       {!footInFlow && foot}
       {/* Sign-in lives in Settings on the phone-native title (02-spec.md, decision 5). */}
-      {menu === 'main' && accountsEnabled() && !native && <AccountButton phone={phone} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />}
-      {phone && menu === 'main' && <Settings gear native={native} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />}
+      {menu === 'main' && accountsEnabled() && !phone && <AccountButton onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />}
+      {phone && menu === 'main' && <Settings gear onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />}
     </div>
   );
 }
@@ -142,7 +142,7 @@ function ResumeButton() {
   );
 }
 
-function MainMenu({ phone, native, onMultiplayer, onHostSave }: { phone: boolean; native: boolean; onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
+function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
   const online = useGame((s) => s.online);
   const openSetup = useGame((s) => s.openSetup);
   const loadSave = useGame((s) => s.loadSave);
@@ -328,17 +328,17 @@ function MainMenu({ phone, native, onMultiplayer, onHostSave }: { phone: boolean
         {continuePrimary && continueButton}
         {/* Phone-native: the doors are serif rows with no second line; a line stays only where it says something new. */}
         <button className={`btn big ${newGamePrimary ? 'primary' : ''}`} onClick={startSolo}>
-          {native ? 'New game' : 'Single Player'}
-          {(!native || behind) && <span className="btn-sub">{behind ? 'New games start on the newest version' : `You against ${MIN_SEATS - 1} to ${MAX_PLAYERS - 1} AI empires`}</span>}
+          {phone ? 'New game' : 'Single Player'}
+          {(!phone || behind) && <span className="btn-sub">{behind ? 'New games start on the newest version' : `You against ${MIN_SEATS - 1} to ${MAX_PLAYERS - 1} AI empires`}</span>}
         </button>
         <button className="btn big" disabled={!online?.relay} onClick={openMultiplayer}>
           Multiplayer
-          {(!native || !online?.relay) && <span className="btn-sub">{online?.relay ? 'Host or join a game online' : 'Online play is unavailable in this version'}</span>}
+          {(!phone || !online?.relay) && <span className="btn-sub">{online?.relay ? 'Host or join a game online' : 'Online play is unavailable in this version'}</span>}
         </button>
         {!continuePrimary && continueButton}
         {/* Phone-native keeps Load Game: a phone player with a saved file has no other way to open it. */}
         <button className="btn big quiet" onClick={() => pickSaveFile(askThenLoad, (m) => set({ error: m }))}>
-          {native ? 'Load game' : 'Load Game…'}
+          {phone ? 'Load game' : 'Load Game…'}
         </button>
         <button className="btn big quiet" onClick={openGuide}>How to Play</button>
         {!phone && <Settings />}
@@ -353,7 +353,7 @@ function MainMenu({ phone, native, onMultiplayer, onHostSave }: { phone: boolean
   );
 }
 
-function MultiplayerMenu({ phone, hostSave, onBack }: { phone: boolean; hostSave: SaveFile | null; onBack: () => void }) {
+function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBack: () => void }) {
   const views = useGame((s) => s.views);
   const goto = useGame((s) => s.goto);
   const error = useGame((s) => s.error);
@@ -372,7 +372,6 @@ function MultiplayerMenu({ phone, hostSave, onBack }: { phone: boolean; hostSave
   // How many games the Join door's list found, so its button can say how many more there are.
   const [openGames, setOpenGames] = useState<number | null>(null);
   // How many of the games it shows can be joined from here (not full, same version).
-  const [joinable, setJoinable] = useState(0);
   // After a refusal that pressing Host Game again cannot fix, Host Game is not the next action: Join Game is.
   const hostCannotRetry = hosting === 'failed' && !!refusal && retryWouldFail(refusal.kind);
   const hostPrimary = hosting === 'failed' && !views && !hostCannotRetry;
@@ -380,13 +379,7 @@ function MultiplayerMenu({ phone, hostSave, onBack }: { phone: boolean; hostSave
   const savePrimary = !views && (!!hostSave || resuming === 'failed') && !hostPrimary;
   // The doors are equal until the game knows which one this player needs: after a refusal Host Game cannot fix,
   // Join is the way on.
-  // A phone shows one door above the other, so it always marks one: the first listed game's own Join when one can be
-  // joined, else Host. With games listed, the door's own button is a quiet "See all hosted games" link.
-  const phoneDefault = phone && !views && !busy && !savePrimary && !hostPrimary && !hostCannotRetry && !hostSave;
   const joinPrimary = !views && !busy && !savePrimary && hostCannotRetry;
-  const leadJoin = phoneDefault && joinable > 0;
-  const hostDefault = phoneDefault && !leadJoin;
-  const seeAllLink = phone && !joinPrimary && !!openGames;
   const hostOnline = async () => {
     if (codeNote) return;
     const who = name.trim().slice(0, MAX_PLAYER_NAME) || DEFAULT_PLAYER_NAME;
@@ -480,7 +473,7 @@ function MultiplayerMenu({ phone, hostSave, onBack }: { phone: boolean; hostSave
                     </span>
                   </button>
                 ) : (
-                  <button className={`btn big mp-door-main ${hostPrimary || hostDefault ? 'primary' : ''}`} disabled={busy || !!codeNote} onClick={hostOnline}>
+                  <button className={`btn big mp-door-main ${hostPrimary ? 'primary' : ''}`} disabled={busy || !!codeNote} onClick={hostOnline}>
                     Host Game
                     <span className="btn-sub">
                       {hosting === 'starting' ? <><span className="spinner" /> Opening your game…</>
@@ -504,19 +497,13 @@ function MultiplayerMenu({ phone, hostSave, onBack }: { phone: boolean; hostSave
                 <DoorHead id="mp-join-head" kind="join" title="Join" lede="Take a seat in a friend's game." />
                 <div className="mp-field">
                   <span className="mp-label">Hosted games</span>
-                  <OpenGamesList limit={JOIN_DOOR_GAMES} onCount={setOpenGames} onJoinable={setJoinable} leadJoin={leadJoin} />
+                  <OpenGamesList limit={JOIN_DOOR_GAMES} onCount={setOpenGames} />
                 </div>
                 <div className="mp-door-fill" />
-                {seeAllLink ? (
-                  <button className="mp-door-link mp-see-all" disabled={busy} onClick={() => goto('online')}>
-                    {openGames! > JOIN_DOOR_GAMES ? `See all ${openGames} hosted games` : 'See all hosted games'} <span aria-hidden="true">›</span>
-                  </button>
-                ) : (
-                  <button className={`btn big mp-door-main ${joinPrimary ? 'primary' : ''}`} disabled={busy} onClick={() => goto('online')}>
-                    Join Game
-                    <span className="btn-sub">{openGames !== null && openGames > JOIN_DOOR_GAMES ? `See all ${openGames} hosted games` : 'Pick a game and a seat'}</span>
-                  </button>
-                )}
+                <button className={`btn big mp-door-main ${joinPrimary ? 'primary' : ''}`} disabled={busy} onClick={() => goto('online')}>
+                  Join Game
+                  <span className="btn-sub">{openGames !== null && openGames > JOIN_DOOR_GAMES ? `See all ${openGames} hosted games` : 'Pick a game and a seat'}</span>
+                </button>
                 <p className="mp-door-foot">Got an invite link? Just open it.</p>
               </section>
             </div>
@@ -554,7 +541,7 @@ function DoorHead({ id, kind, title, lede }: { id: string; kind: 'host' | 'join'
 
 /** Settings open in a modal over the title, so the menu never changes size. On a phone the trigger is a gear in the
  * top corner, clear of the menu. */
-function Settings({ gear = false, native = false, onHostSave }: { gear?: boolean; native?: boolean; onHostSave?: (save: SaveFile) => void }) {
+function Settings({ gear = false, onHostSave }: { gear?: boolean; onHostSave?: (save: SaveFile) => void }) {
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -568,13 +555,10 @@ function Settings({ gear = false, native = false, onHostSave }: { gear?: boolean
         <button ref={trigger} className="title-gear" style={open ? { visibility: 'hidden' } : undefined} onClick={() => setOpen(true)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
           <GearIcon />
         </button>
-        {open && !native && <SettingsDialog onClose={close} />}
         {/* The phone-native Settings page: sign-in is a row in it (02-spec.md, section 13). */}
-        {open && native && <Suspense fallback={null}><SettingsPage onClose={close} onAccount={() => setAccount(true)} /></Suspense>}
+        {open && <Suspense fallback={null}><SettingsPage onClose={close} onAccount={() => setAccount(true)} /></Suspense>}
         {/* Its Account row opens the phone Account page over it, Back returns to Settings. */}
-        {account && (native
-          ? <Suspense fallback={null}><AccountPage onClose={() => setAccount(false)} onHostSave={(save) => { setAccount(false); setOpen(false); onHostSave?.(save); }} /></Suspense>
-          : <AccountDialog onClose={() => setAccount(false)} onHostSave={(save) => { setAccount(false); setOpen(false); onHostSave?.(save); }} />)}
+        {account && <Suspense fallback={null}><AccountPage onClose={() => setAccount(false)} onHostSave={(save) => { setAccount(false); setOpen(false); onHostSave?.(save); }} /></Suspense>}
       </>
     );
   }
@@ -589,7 +573,7 @@ function Settings({ gear = false, native = false, onHostSave }: { gear?: boolean
 }
 
 /** Account trigger in the top corner of the title screen: sign in or manage synced games without crowding the menu. */
-function AccountButton({ phone, onHostSave }: { phone: boolean; onHostSave: (save: SaveFile) => void }) {
+function AccountButton({ onHostSave }: { onHostSave: (save: SaveFile) => void }) {
   const { session, syncState } = useAccount();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -601,7 +585,7 @@ function AccountButton({ phone, onHostSave }: { phone: boolean; onHostSave: (sav
     <>
       <button
         ref={trigger}
-        className={`title-account-trigger${phone ? ' phone' : ''}`}
+        className="title-account-trigger"
         data-testid="title-account-btn"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"

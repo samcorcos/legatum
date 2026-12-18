@@ -9,7 +9,6 @@ import {
 } from '../liveFeedback';
 import { useGame } from '../store';
 import { feel } from '../feel';
-import { usePhoneLayout } from './usePhoneLayout';
 import './liveFeedback.css';
 
 function currentFocus(): LiveFeedbackFocus | undefined {
@@ -58,7 +57,6 @@ export function gapWords(ms: number): string {
  * onspeechstart/onspeechend; buttons never steal keyboard focus or hotkeys.
  */
 export function LiveFeedbackPill() {
-  const phone = usePhoneLayout();
   const enabled = useGame((s) => s.liveFeedbackEnabled);
   const consented = useGame((s) => s.liveFeedbackConsented);
   const entries = useGame((s) => s.liveFeedback);
@@ -85,7 +83,7 @@ export function LiveFeedbackPill() {
     });
 
   useEffect(() => {
-    if (phone || !enabled || !consented) {
+    if (!enabled || !consented) {
       ctrlRef.current?.stop();
       ctrlRef.current = null;
       setSnap(INITIAL_LIVE_FEEDBACK_SNAPSHOT);
@@ -122,7 +120,7 @@ export function LiveFeedbackPill() {
       ctrl.stop();
       if (ctrlRef.current === ctrl) ctrlRef.current = null;
     };
-  }, [phone, enabled, consented, addEntry]);
+  }, [enabled, consented, addEntry]);
 
   // Heard as well as seen: the player narrates while looking at the map, so a stopped mic must make a sound.
   const offlineSince = snap.status === 'paused' || snap.status === 'error' ? null : snap.offlineSince;
@@ -143,7 +141,7 @@ export function LiveFeedbackPill() {
     };
   }, [offlineSince]);
 
-  if (phone || !enabled) return null;
+  if (!enabled) return null;
 
   if (!consented) {
     const startWithGesture = () => {

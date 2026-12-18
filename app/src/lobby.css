@@ -63,18 +63,13 @@
   }
 }
 
-/* Staging panels on shared paper/vellum tokens (mobile phonePregame.css strips border/bg/padding cleanly). */
+/* Staging panels on shared paper/vellum tokens. */
 .lobby-card {
   padding: 18px 22px 22px;
   color: var(--ink);
   background: var(--panel);
   border: 1px solid var(--rule-2);
   border-radius: 6px;
-}
-@media (max-width: 699px) {
-  .lobby-card {
-    border-radius: 0;
-  }
 }
 .lobby-card-head {
   display: flex;

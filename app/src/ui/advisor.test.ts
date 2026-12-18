@@ -45,8 +45,10 @@ describe('welcome', () => {
     view.turn = 2;
     expect(advisorSuggestion({ ...ctx(), phone: true }, [], [])).toMatchObject({ id: 'report' });
     // The phone shell's turn medallion reads "Turn N": the lesson names what is on it.
-    expect(advisorSuggestion({ ...ctx(), phone: true, shell: true }, [], [])?.steps[0]?.instruction).toBe("Tap Turn 2, then Last turn.");
-    expect(advisorSuggestion({ ...ctx(), phone: true, shell: true, turnClock: true }, [], [])?.steps[0]?.instruction).toBe('Tap the turn medallion, then Last turn.');
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, shell: true }, [], [])?.steps[0]?.instruction).toBe("Tap Turn 2, then Last turn.");
+    // A narrow window with a mouse gets the shell too: the verb follows the pointer, not the width.
+    expect(advisorSuggestion({ ...ctx(), touch: false, phone: true, shell: true }, [], [])?.steps[0]?.instruction).toBe("Click Turn 2, then Last turn.");
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, shell: true, turnClock: true }, [], [])?.steps[0]?.instruction).toBe('Tap the turn medallion, then Last turn.');
   });
 });
 
@@ -408,8 +410,8 @@ describe('one decision at a time', () => {
     view.turn = 2;
     expect(advisorSuggestion(ctx(), ['welcome'], [])?.steps[0]).toMatchObject({ instruction: 'Press L to open it.', key: 'L' });
     expect(advisorSuggestion({ ...ctx(), touch: true }, ['welcome'], [])?.steps[0]).toEqual({ instruction: 'Tap This Turn, then Turn report.', key: undefined, target: null });
-    // A phone's This Turn names the row; under Research (a takeover) the tip waits.
-    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome'], [])?.steps[0]?.instruction).toBe("Tap This Turn, then Last turn's report.");
+    // The shell's turn medallion names the row; under Research (a page) the tip waits.
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true }, ['welcome'], [])?.steps[0]?.instruction).toBe('Tap Turn 2, then Last turn.');
     expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, techOpen: true }, ['welcome'], [])?.id).not.toBe('report');
     // How to win targets the map's Victory race, so it also waits while Research covers the screen.
     view.turn = 3;
