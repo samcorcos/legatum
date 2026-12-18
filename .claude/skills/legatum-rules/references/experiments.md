@@ -3,7 +3,7 @@
 Part of the Legatum rules reference (index: `index.md`). Answers: Which simulator-only rule experiments exist (research cost, faction-rule ablation) and how are they switched on?
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
-**Research-cost experiment (off by default):** simulator-only `--rules-experiment tech-cost-percent=N`
+**Research-cost experiment (off by default):** `--rules-experiment tech-cost-percent=N` in the simulator (and, since 2026-12-18, the `?blitz=1` test switch sends 33; `setup.md`)
 sets research costs to N% after diffusion and optional city-research adjustments. Valid values are 1–100; unset preserves ordinary costs. See
 `crates/core/src/experiments.rs::RuleExperiments::tech_cost_percent` and `economy.rs::tech_cost`.
 
