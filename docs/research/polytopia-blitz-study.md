@@ -1,15 +1,16 @@
 # Polytopia play study for Blitz (2026-12-17)
 
-Study behind issue 2188 (Blitz mode). The maintainer wants a short Legatum game for phones that feels like *The Battle of Polytopia*. Two full games were played on the Android emulator to find out why a 30-turn Polytopia game feels complete, and what that means for Blitz.
+Study behind issue 2188 (Blitz mode). The maintainer wants a short Legatum game for phones that feels like *The Battle of Polytopia*. Three full games were played on the Android emulator to find out why a 30-turn Polytopia game feels complete, and what that means for Blitz.
 
-The turn-by-turn logs are in `polytopia-blitz-study/` (`game1-log.md`, `game2-log.md`), with the question list the players worked from (`question-list.md`).
+The turn-by-turn logs are in `polytopia-blitz-study/` (`game1-log.md`, `game2-log.md`, `game3-log.md`), with the question list the players worked from (`question-list.md`).
 
 ## How it was done, and its limits
 
 - A Claude subagent played each game by screen taps and logged every turn. Fable did the analysis from the logs.
 - Game 1: the Boot Camp tutorial game (Imperius, 196 tiles, one Easy bot). Played passively; eliminated on turn 29.
 - Game 2: Perfection, Normal, Oumaji, 256 tiles, one bot. All 30 turns; won 11,650 to 9,015.
-- Limits: two games, one opponent each, both played by an agent that built almost no army. Decision counts are the player's own judgement. Human play time was not measured (the agent took 65 minutes for game 2, mostly on screenshots). Domination mode and games with several opponents were not played.
+- Game 3: Perfection, Normal, Bardur, 256 tiles, three bots (four tribes). All 30 turns, with an army this time; won 6,625 to 4,950, 4,310 and 3,755.
+- Limits: three games, all played by an agent; the first two players built almost no army. Decision counts are the player's own judgement. Human play time was not measured (the agent took 65 minutes for game 2 and 105 for game 3, mostly on screenshots). Domination mode was not played, and the free tribes cap a game at four.
 
 ## What Perfection mode is
 
@@ -51,11 +52,42 @@ Six things produce that curve:
 - By score the winner was clear early: game 2's player led from about turn 11 and was 2 to 1 ahead on turn 20. The lead then shrank to 1.3 to 1 in the last five turns as the bot took three cities.
 - In Perfection the bot is not the real opponent. The end screen's star rating and "new personal best" are. The mode is a score attack: you play against your own last game.
 
+## Four tribes (game 3)
+
+Perfection keeps the same 256-tile map whatever the number of tribes, so four tribes share the land two had in game 2. The opponent picker draws values up to 7 but stops at 3 with only the four free tribes owned.
+
+**A smaller, tighter game on the same clock.**
+
+| Game 2 (2 tribes) against game 3 (4 tribes) | Game 2 | Game 3 |
+| --- | --- | --- |
+| Cities at peak | 9 | 5 |
+| Income at peak (stars a turn) | 36 | 16 |
+| Techs by turn 30 (of 25) | 25 | 21 |
+| Score on turn 30, before the bonus | 11,650 | 6,625 |
+| Leader's score against second place on turn 20 | 2.1 to 1 | 1.4 to 1 |
+| Fights the player took part in | 2 | 19 |
+
+- The race was closer but not open. The player led from turn 9 and never lost first place. The lead over second place was 1.2 to 1 on turn 15, 1.4 on turn 20, 1.5 on turn 27 and 1.3 at the end.
+- Decisions per turn were 2 to 4 on turns 1 to 5, 5 to 7 from turn 7 to turn 20, and 4 or 5 after that: a little lower than game 2's peak, because there were fewer cities to grow. Taps per turn were higher (35 to 45 through the middle), because moving and fighting an army takes more taps than buying.
+- Fighting did not pay in score. Nineteen fights and six lost units took no city: the defender trained a fresh unit in the city each turn, while reinforcements took two or three turns to arrive by boat. Science was still 4,300 of the 6,625 points.
+
+**How the bots treat each other and the leader.**
+
+- Until turn 24 nobody went for the leader. The second-placed bot fought the two weaker bots, and cities changed hands between bots with no report to the player.
+- In the last six turns all three were at war with the leader. The second-placed bot dropped a war with the weakest bot and declared on the leader between turns 24 and 27, with no popup, and refused a peace offer. A bot at peace with the leader since turn 18 broke the treaty on turn 27. One warrior landed by boat on turn 28 and took the leader's empty capital on turn 29.
+- A capture takes a full turn in the city, so a city lost on turn 29 cannot be won back. The capital cost about 525 points with the bonus and left the game 63 points short of its second star.
+
+**Diplomacy is one card per tribe.** Tapping a tribe on Game Stats shows a relation slider (Decent, Poor, Horrible), three adjectives for how they see you ("charming, dominating and violent"), and two buttons: Offer Peace (free) and Establish Embassy (4 stars). After the Diplomacy tech the card also lists that tribe's wars and treaties with the others. Meeting a tribe pays 5 to 7 stars once.
+
+**Waiting.** The bots move one after another while the camera follows them: under 3 seconds through turn 5, about 9 on turn 15, 14 on turn 25, and 20 to 30 near the end when popups stack up. After each wait the camera was left on another tribe's city, three or four swipes from the player's own front.
+
 ## What Polytopia does worse than Legatum
 
 - No combat forecast. An attack shows its result only as changed HP.
 - Losses are silent. Game 2 lost three cities and at least one unit with no popup or report; the player found each from a score drop.
 - The tech tree has no overview. Game 1's player missed half of it until turn 26.
+- A declaration of war on you can arrive with no notice (game 3).
+- Turns are taken one tribe after another, so the wait grows with each tribe; Legatum's turns are simultaneous.
 
 ## What this means for Blitz
 
@@ -77,9 +109,11 @@ Polytopia does not play one slice of a long game. It plays a whole small game. A
 - Side goals with visible progress that pay out a big one-off reward. Legatum's Age cards are the nearest thing.
 - An either/or reward when a city grows.
 
+**What four tribes adds for Blitz.** Player count is a pacing lever as strong as the turn limit: on a fixed map, four tribes halved the cities, income and score of a two-tribe game and brought fighting from turn 11. A late pile-on against the leader happened without any catch-up rule, and it changed the result on the last two turns. A turn limit also makes the last turns special: anything taken on the final turn cannot be answered, which a Blitz with a hard limit would inherit.
+
 ## Questions the study could not answer
 
 - How long a human takes over 30 turns.
-- How Perfection plays with several opponents, and whether the leader is still obvious by turn 11.
+- How Perfection plays with five or more tribes (the free tribes cap it at four).
+- Whether the late turn against the leader is designed or was chance; it was seen once.
 - How Domination paces without the limit.
-- Whether a player who builds an army has more or fewer decisions per turn.
