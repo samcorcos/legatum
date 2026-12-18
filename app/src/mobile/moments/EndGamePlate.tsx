@@ -16,6 +16,7 @@ import { hostingHere } from '../../remote';
 import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame } from '../../store';
 import { HOLD_TURNS } from '../../victoryHold';
 import { buildTracks } from '../../vp';
+import { isScoreGame, teamScores, thousands, type ScoreRow } from '../../score';
 import { useCelebration } from '../shared';
 import { GameReportPage } from './GameReportPage';
 import { Plate, PlateButton, PlateFilm, PlateLink } from './Plate';
@@ -51,9 +52,10 @@ export default function EndGamePlate() {
   if (view.finished && pg && stage === 'report') return <GameReportPage view={view} pg={pg} leave={leave} onBack={() => s.set({ outcomeStage: 'reveal' })} onTitle={() => s.exitToTitle()} onMap={() => s.set({ outcomeDismissed: true })} />;
 
   const tracks = buildTracks(view);
+  const scores = isScoreGame(view) ? teamScores(view, { tracks }) : null;
   const o = outcomeFor(view, tracks, {
     myId, defeated, observer: false, holdTurns: HOLD_TURNS, gameWon: gameWonReason(view, reportWon),
-    eliminationTurn: myId !== null ? eliminationTurns[myId] : undefined, eliminationRank: myId !== null ? eliminationRanks[myId] : undefined,
+    eliminationTurn: myId !== null ? eliminationTurns[myId] : undefined, eliminationRank: myId !== null ? eliminationRanks[myId] : undefined, scores,
   });
   const filmKind: MomentFilm | null = defeated ? 'defeat' : view.winner !== null ? (o.won ? 'victory' : 'defeat') : null;
   const film = !reduced && filmKind ? momentFilm(filmKind) : null;
@@ -65,11 +67,15 @@ export default function EndGamePlate() {
   // The world's era, as every phone plate paints it (the core's own era lags: `worldEra`).
   const art = eraArt(worldEra(view, Math.max(1, ...o.hero.map((m) => m.era ?? 1))));
   // The winner stands first even on a tie (the race sorts you first among equals), then the rest by the race.
-  const ranked = o.winner ? [o.winner, ...tracks.filter((t) => t !== o.winner)] : tracks;
+  const byScore = scores ? scores.map((r) => tracks.find((t) => t.team === r.team)!).filter(Boolean) : tracks;
+  const ranked = o.winner ? [o.winner, ...byScore.filter((t) => t !== o.winner)] : byScore;
   const podium = ranked.filter((t) => t.alive || t.isMine || t === o.winner).slice(0, 3);
   const top = o.winner ?? podium[0];
   // The winner (or first) stands in the middle, a step up.
   const order = podium.length === 3 ? [podium[1]!, podium[0]!, podium[2]!] : podium;
+  // A score game ranks by score: the winner first, then the rest as the score table has them; the number is the score.
+  const scoreOf = (t: { team: number }): ScoreRow | undefined => scores?.find((r) => r.team === t.team);
+  const breakdown = (scores ?? []).filter((r) => r.team === o.winner?.team || r.isMine);
   const kicker = o.kicker === `Turn ${view.turn}` ? `${o.kicker} · ${calendarLabel(view.turn)}` : o.kicker;
   const toTitle = () => s.exitToTitle();
   const go = (act: () => void) => () => { feel.select(); act(); };
@@ -98,12 +104,15 @@ export default function EndGamePlate() {
         {order.map((t) => {
           const lead = t.members[0]!;
           const small = leaderPortraitUrl(lead.faction, true), big = leaderPortraitUrl(lead.faction);
-          return <li key={t.team} className={`${t === top ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={`${t.label}: ${t.vp} VP${t.rank ? `, ${t.rank === 1 ? 'first' : t.rank === 2 ? 'second' : 'third'}` : ''}`}>
+          return <li key={t.team} className={`${t === top ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={scoreOf(t) ? `${t.label}: score ${thousands(scoreOf(t)!.score)}, ${['first', 'second', 'third'][ranked.indexOf(t)] ?? ''}` : `${t.label}: ${t.vp} VP${t.rank ? `, ${t.rank === 1 ? 'first' : t.rank === 2 ? 'second' : 'third'}` : ''}`}>
             {small ? <img src={small} srcSet={big && big !== small ? `${small} 1x, ${big} 2x` : undefined} alt="" loading="eager" draggable={false} /> : <span className="m-podium-blank" />}
-            <b>{t.vp}</b><small>{t.isMine ? 'You' : t.label.replace(/ (\d+)$/, '\u00a0$1')}</small>
+            <b>{scoreOf(t) ? thousands(scoreOf(t)!.score) : t.vp}</b><small>{t.isMine ? 'You' : t.label.replace(/ (\d+)$/, '\u00a0$1')}</small>
           </li>;
         })}
       </ol>}
+      {!defeated && scores && breakdown.length > 0 && <ul className="m-end-parts" aria-label="Score by part" data-testid="score-breakdown">
+        {breakdown.map((r) => <li key={r.team}><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : r.label}</b> {r.lines.map((l) => `${l.label} ${thousands(l.points)}`).join(' · ')}</li>)}
+      </ul>}
     </Plate>
   </PlateFilm>;
 }

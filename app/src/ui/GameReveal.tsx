@@ -10,6 +10,7 @@ import { playSound } from '../feel';
 import { playerColor } from '../theme';
 import type { PlayerPublic } from '../types';
 import type { TeamTrack } from '../vp';
+import { thousands, type ScoreRow } from '../score';
 import { Amounts } from './Amounts';
 import { PortraitFrame, PortraitRoundel, Ribbon, StarDivider } from './premium';
 import { useReducedMotion } from './useReducedMotion';
@@ -37,9 +38,11 @@ const MOTES = Array.from({ length: 16 }, (_, i) => ({
 const easeOut = (p: number) => 1 - (1 - p) ** 3;
 
 export function GameReveal({
-  tracks, winner, hero, era, titleId, title, ribbon, reason, finish = null, kicker, tone, settled, onSettle, actions,
+  tracks, scores = null, winner, hero, era, titleId, title, ribbon, reason, finish = null, kicker, tone, settled, onSettle, actions,
 }: {
   tracks: TeamTrack[];
+  /** A score game (Blitz): the standings are these rows, by score, with each part of the winner's and your score under them. */
+  scores?: ScoreRow[] | null;
   winner: TeamTrack | null;
   hero: PlayerPublic[];
   /** The painting's era, 0-based: the hero's own era, or the latest Age when the world is further on (`worldEra`). */
@@ -85,6 +88,9 @@ export function GameReveal({
     const t = setTimeout(sing, STAMP_MS);
     return () => clearTimeout(t);
   }, [tone, still]);
+  const top = Math.max(0, ...(scores ?? []).map((r) => r.score));
+  // The winner's parts and yours, so the loss reads as a story (the winner alone when you are the winner or only watching).
+  const breakdown = (scores ?? []).filter((r) => r.team === winner?.team || r.isMine);
   const size = hero.length > 2 ? 'trio' : hero.length > 1 ? 'pair' : 'solo';
   const art = eraArt(era);
   const fallen = tone === 'fallen';
@@ -133,7 +139,7 @@ export function GameReveal({
           )}
           <StarDivider className="gr-rule" />
           <div className="go-table gr-table" role="list" aria-label="Final standings">
-            {tracks.map((t, i) => (
+            {!scores && tracks.map((t, i) => (
               <div key={t.team} role="listitem" style={{ animationDelay: `${COUNT_START_MS - 260 + i * 70}ms` }}
                 className={`go-row gr-row ${t.isMine ? 'mine' : ''} ${t === winner ? 'win' : ''} ${t.alive ? '' : 'out'}`}>
                 <span className="go-who">
@@ -154,7 +160,29 @@ export function GameReveal({
                 <b aria-label={`${t.vp} of ${t.target} VP`}><span aria-hidden="true">{Math.round(t.vp * count)}/{t.target}</span></b>
               </div>
             ))}
+            {scores && scores.map((r, i) => (
+              <div key={r.team} role="listitem" style={{ animationDelay: `${COUNT_START_MS - 260 + i * 70}ms` }}
+                className={`go-row gr-row ${r.isMine ? 'mine' : ''} ${r.team === winner?.team ? 'win' : ''} ${r.alive ? '' : 'out'}`}>
+                <span className="go-who">
+                  <span className="go-faces">
+                    {r.members.slice(0, 2).map((m) => (
+                      <PortraitRoundel key={m.id} faction={m.faction} size={28} color={playerColor(m.id)} fallen={!m.alive} />
+                    ))}
+                  </span>
+                  <span className="go-name">
+                    {r.isMine ? (r.members.length > 1 ? `Your team (${keepNameTogether(r.label)})` : 'You') : keepNameTogether(r.label)}
+                    {r.team === winner?.team && <Star size={9} className="go-win-star" />}
+                    {!r.alive && <small>Eliminated</small>}
+                  </span>
+                </span>
+                <span className="go-meter" aria-hidden="true"><i style={{ width: `${Math.round((top > 0 ? r.score / top : 0) * count * 100)}%` }} /></span>
+                <b aria-label={`${thousands(r.score)} points`}><span aria-hidden="true">{thousands(Math.round(r.score * count))}</span></b>
+              </div>
+            ))}
           </div>
+          {scores && breakdown.length > 0 && <ul className="gr-breakdown" aria-label="Score by part" data-testid="score-breakdown">
+            {breakdown.map((r) => <li key={r.team}><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : keepNameTogether(r.label)}</b> {r.lines.map((l) => `${l.label} ${thousands(l.points)}`).join(' · ')}</li>)}
+          </ul>}
           <div className="go-actions gr-actions">
             {/* The default (focused) button is the primary, and it is the safe one: Return never leaves the game. */}
             {actions.map(button)}

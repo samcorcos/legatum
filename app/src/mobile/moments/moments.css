@@ -135,6 +135,8 @@
 .m-podium li.fallen img { filter: grayscale(1); }
 .m-podium b { font-size: 16px; }
 .m-podium li.first b { font-size: 19px; }
+.m-end-parts { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; font: 500 12px/1.35 var(--sans); color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; text-align: left; }
+.m-end-parts b { color: var(--ink); font-weight: 700; }
 .m-podium small { max-width: 92px; font-size: 12px; line-height: 1.2; color: var(--ink-2); text-align: center; overflow-wrap: anywhere; }
 .m-end-acts { display: grid; gap: 2px; width: 100%; min-width: 0; }
 :root .m-plate .m-end-acts .m-plate-go { width: 100%; margin: 0; }

@@ -4,11 +4,12 @@
 import { FACTION_INFO } from './data';
 import { pluralPeople } from './plural';
 import type { PlayerId, PlayerPublic, PlayerView } from './types';
+import { ordinal, scoreTurnLimit, thousands, type ScoreRow } from './score';
 import type { TeamTrack } from './vp';
 import { turnsWord } from './victoryHold';
 
 /** How the game was won: the last team standing, the last original capital, holding the VP target, or the most VP at the turn limit. */
-export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: number, gameWon?: string, neutral = false): string {
+export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: number, gameWon?: string, neutral = false, turnLimit?: number | null): string {
   const you = winner.members.length > 1 ? 'Your team' : 'You';
   const name = !neutral && winner.isMine ? you : winner.label;
   if (tracks.every((t) => t === winner || !t.alive)) {
@@ -19,6 +20,8 @@ export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: num
     const plural = name === 'You' || name.includes(' & ') || pluralPeople(name);
     return `${name} ${plural ? 'hold' : 'holds'} the last original capital: every rival's has been taken or destroyed.`;
   }
+  // A score game (Blitz) ends on the highest score, which the engine's reason names.
+  if (gameWon !== undefined && /\bhas the highest score \(/.test(gameWon)) return `${name} had the highest score after turn ${turnLimit ?? scoreTurnLimit()}.`;
   // The GameWon event's own reason says whether a hold completed ("X held 10 of 10 VP for 10 turns");
   // a loaded save has no event, so a team at its target is taken to have held it.
   const held = gameWon === undefined ? winner.vp >= winner.target : /\bheld \d+ of \d+ VP for \d+ turns?\b/.test(gameWon);
@@ -56,14 +59,14 @@ export function gameWonReason(view: PlayerView, reportWon?: string): string | un
   return won && won.kind === 'Won' ? won.reason : undefined;
 }
 
-const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
-
 /**
  * The end of the game for the seat looking at it. `defeated`: the seat's empire fell while the game goes on.
  * `eliminationTurn` and `eliminationRank` are only those recorded at the actual elimination (never inferred later).
  */
-export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeated, observer, holdTurns, gameWon, eliminationTurn, eliminationRank }: {
+export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeated, observer, holdTurns, gameWon, eliminationTurn, eliminationRank, scores }: {
   myId: PlayerId | null; defeated: boolean; observer: boolean; holdTurns: number; gameWon?: string;
+  /** A score game (Blitz): teams ranked by score, which replaces the VP ranking in a loss's "finished" line. */
+  scores?: ScoreRow[] | null;
   eliminationTurn?: number; eliminationRank?: { rank: number; tied: boolean };
 }): Outcome {
   const winner = tracks.find((t) => t.team === view.winner) ?? null;
@@ -79,13 +82,17 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
   const title = defeated ? 'Defeat'
     : observer ? (draw ? 'Draw' : winner ? `${heroTitle} wins` : 'Game over')
     : won ? 'Victory' : draw ? 'Draw' : 'Defeat';
-  const reason = defeated ? null : winner ? winReason(winner, tracks, holdTurns, gameWon, observer) : 'No team prevailed.';
+  const reason = defeated ? null : winner ? winReason(winner, tracks, holdTurns, gameWon, observer, view.turn_limit) : 'No team prevailed.';
   const tone: OutcomeTone = defeated ? 'fallen' : observer ? (draw ? 'draw' : 'victory') : won ? 'victory' : draw ? 'draw' : 'lost';
   // A loss says where you finished and by how much, so a close defeat reads as a story.
   const tiedWithMine = !!mine && tracks.some((t) => t.team !== mine.team && t.vp === mine.vp);
   const you = mine && mine.members.length > 1 ? 'Your team' : 'You';
+  const myScore = scores && mine ? scores.find((r) => r.team === mine.team) : undefined;
+  const winScore = scores && winner ? scores.find((r) => r.team === winner.team) : undefined;
   const finish = !observer && mine
-    ? (tone === 'lost' && winner
+    ? (tone === 'lost' && winner && myScore && winScore
+        ? `${you} finished ${scores!.some((r) => r.team !== myScore.team && r.rank === myScore.rank) ? 'tied for ' : ''}${ordinal(myScore.rank)}${winScore.score > myScore.score ? `, ${thousands(winScore.score - myScore.score)} ${winScore.score - myScore.score === 1 ? 'point' : 'points'} short` : ''}.`
+      : tone === 'lost' && winner
         ? `${you} finished ${tiedWithMine ? 'tied for ' : ''}${ordinal(mine.rank)}${winner.vp > mine.vp ? `, ${winner.vp - mine.vp} VP short` : ''}.`
         : defeated && eliminationRank
           ? `${you} stood ${eliminationRank.tied ? 'tied for ' : ''}${ordinal(eliminationRank.rank)} at elimination.`
