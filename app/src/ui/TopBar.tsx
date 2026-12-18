@@ -67,8 +67,6 @@ function useTopBarCompaction(ref: RefObject<HTMLElement | null>, phone: boolean)
   });
 }
 
-/** The turn limit joins the turn label only this close to it; before that it lives in the tooltip (user, 2026-11-15). */
-
 /** The Online chip's tip for the host: keep the tab open, and the game's name in the public list so friends can find it. */
 function hostTip(roomId: string | null): string {
   const keep = 'You host this game in this tab, so keep it open.';
