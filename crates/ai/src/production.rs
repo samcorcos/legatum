@@ -1634,12 +1634,56 @@ impl Planner<'_> {
         (want - (based + building + bought) as i32).max(0)
     }
 
+    /// Whether a ground threat stops own city `ci` from starting or keeping a guard Fighter:
+    /// any threat, or with `air_guard_firm` only an enemy unit beside the city.
+    fn guard_city_threatened(&self, ci: usize) -> bool {
+        if self.decisions.air_guard_firm != 0 {
+            crate::air::front::about_to_fall(self.view(), self.ctx.own_cities[ci])
+        } else {
+            self.ctx.threat[ci] > 0
+        }
+    }
+
+    /// `air_guard_buy`: buy one missing guard Fighter (not a Biplane) with Gold above the
+    /// ordinary reserve, in the front base nearest the threat that has hangar room.
+    fn buy_air_guard(&mut self) {
+        if self.decisions.air_guard_buy == 0 || self.guard_fighters_missing() == 0 {
+            return;
+        }
+        let v = self.view();
+        let floor = 100.max(self.ordinary_gold_reserve());
+        let Some(bases) = self.air_front_bases() else {
+            return;
+        };
+        let buy = bases.iter().find_map(|base| {
+            let c = self.ctx.own_cities.iter().find(|c| c.id == *base)?;
+            let d = c.detail.as_ref()?;
+            if d.resistance > 0 || !crate::air::city_has_hangar_space(v, c) {
+                return None;
+            }
+            d.options
+                .iter()
+                .filter(|o| {
+                    matches!(o.item, ProductionItem::Unit { unit } if crate::air::front::is_guard(unit))
+                        && o.buy_block.is_none()
+                        && o.buy_cost.is_some_and(|cost| self.gold_left - cost >= floor)
+                })
+                .max_by_key(|o| o.cost)
+                .map(|o| (c.id, o.item, o.buy_cost.unwrap_or(0)))
+        });
+        if let Some((city, item, cost)) = buy {
+            self.gold_left -= cost;
+            self.orders.push(Order::BuyItem { city, item });
+        }
+    }
+
     /// `air_guard_fighters`: put the missing guard Fighters into production.
     /// One may be bought a turn, in the guard base nearest the threat with hangar room; the
     /// rest are set as production where a ground unit under way already holds the Oil (the
     /// swap frees it), then in the most productive cities, in at most a third of our cities.
     /// A city about to finish its work, building a Great Work or under threat keeps its build.
     pub(crate) fn plan_air_guard(&mut self) {
+        self.buy_air_guard();
         let missing = self.guard_fighters_missing();
         if missing == 0 {
             return;
@@ -1690,7 +1734,7 @@ impl Planner<'_> {
                     || matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_aircraft(unit));
                 if busy
                     || d.resistance > 0
-                    || self.ctx.threat[ci] > 0
+                    || self.guard_city_threatened(ci)
                     || has_order(&self.orders, c.id)
                     || !crate::air::city_has_hangar_space(v, c)
                 {
@@ -1727,7 +1771,7 @@ impl Planner<'_> {
             .iter()
             .enumerate()
             .filter(|(ci, c)| {
-                self.ctx.threat[*ci] <= 0
+                !self.guard_city_threatened(*ci)
                     && c.detail.as_ref().is_some_and(|d| {
                         matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_fighter(unit))
                     })

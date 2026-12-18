@@ -84,7 +84,7 @@ fn threats(view: &PlayerView, by_era: bool) -> Vec<PlayerId> {
 }
 
 /// A city an enemy ground unit stands beside: a guard based there is lost with it.
-fn about_to_fall(view: &PlayerView, city: &CityView) -> bool {
+pub(crate) fn about_to_fall(view: &PlayerView, city: &CityView) -> bool {
     view.units.iter().any(|u| {
         u.military
             && view.at_war(view.me, u.owner)
