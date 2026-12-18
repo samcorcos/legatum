@@ -1065,6 +1065,7 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
     ("storm_forecast", 2),
     ("surplus_purchase_percent", 100),
     ("swiss_hoard_any_war", 1),
+    ("swiss_market_priority", 400),
     ("swiss_playbook", 3),
     ("toll_market_bonus", 60),
     ("unit_preservation", 135),

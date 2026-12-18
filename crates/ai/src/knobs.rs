@@ -72,7 +72,7 @@ impl Knobs {
             (Faction::Mongols, AiDifficulty::Hard) => Knobs::new(60, 70, 95, 100, 0),
             (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(95, 58, 95, 100, 25),
             (Faction::Byzantium, AiDifficulty::Hard) => Knobs::new(70, 65, 95, 100, 45),
-            (Faction::Switzerland, AiDifficulty::Hard) => Knobs::new(65, 55, 85, 100, 25),
+            (Faction::Switzerland, AiDifficulty::Hard) => Knobs::new(65, 55, 85, 100, 15),
             _ => Self::for_faction(faction),
         }
     }
