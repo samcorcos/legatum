@@ -1,5 +1,6 @@
 // The game lobby (staging room) as plain data: seats and game settings, and the
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
+import { BLITZ, blitzOn, blitzSetup } from './blitz';
 import { FACTIONS, FACTION_INFO } from './data';
 import { FACTION_SHEETS } from './factionSheets';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
@@ -183,9 +184,9 @@ function freeForAll(l: Lobby): Lobby {
   return { ...l, slots };
 }
 
-export function newLobby(mode: LobbyMode, seed: string): Lobby {
+export function newLobby(mode: LobbyMode, seed: string, blitz = blitzOn()): Lobby {
   const preference = readDifficultyPreference();
-  const lobby = freeForAll({ mode, slots: [], mapSize: 'Standard', seed, ...levelFields(preference?.level ?? 'Hard') });
+  const lobby = freeForAll({ mode, slots: [], mapSize: blitz ? BLITZ.mapSize : 'Standard', seed, ...levelFields(preference?.level ?? 'Hard') });
   rememberDifficulty(lobby);
   return lobby;
 }
@@ -397,7 +398,7 @@ export function notes(l: Lobby): string[] {
   return [`${l.mapSize} maps suit ${rec} empires; you have ${n}. ${recommendedSize(n)} is recommended.`];
 }
 
-export function buildSetup(l: Lobby, own: Owned = owned()): GameSetup {
+export function buildSetup(l: Lobby, own: Owned = owned(), blitz = blitzOn()): GameSetup {
   const ts = teams(l);
   const factions = resolveFactions(l, own);
   const teamOf = (slot: number) => ts.find((t) => t.slots.includes(slot))!.team;
@@ -414,10 +415,11 @@ export function buildSetup(l: Lobby, own: Owned = owned()): GameSetup {
     return p;
   });
   const size = mapDimensions(l.mapSize);
-  return { seed: l.seed, width: size.width, height: size.height, players, turn_limit: null, barbarians: true,
+  const setup: GameSetup = { seed: l.seed, width: size.width, height: size.height, players, turn_limit: null, barbarians: true,
     // Teams chosen in the lobby are the only starting alliances: new setups never set `ai_alliances`.
     // Deals (rules 61): Gold in offers, gifts to met empires, Open Borders. On in every new game; a loaded save keeps its own setup.
     deals: true };
+  return blitz ? blitzSetup(setup) : setup;
 }
 
 /**

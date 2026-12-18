@@ -15,6 +15,18 @@ describe('game settings', () => {
     expect(renderToStaticMarkup(createElement(Victory, { lobby }))).toContain(`the most VP at turn ${RULES.defaultTurnLimit} wins.`);
   });
 
+  it('starts a short test game only with the blitz switch (issue 2188)', () => {
+    const plain = buildSetup(newLobby('solo', '42'));
+    expect(plain.turn_limit).toBeNull();
+    expect(plain).not.toHaveProperty('rule_experiments');
+    const lobby = newLobby('solo', '42', true);
+    expect(lobby.mapSize).toBe('Small');
+    const setup = buildSetup(lobby, undefined, true);
+    expect(setup).toMatchObject({ width: 40, height: 26, turn_limit: 40, rule_experiments: { start_settlers: 3, tech_cost_percent: 33 } });
+    expect(setup.players).toHaveLength(4);
+    expect({ ...setup, turn_limit: null, rule_experiments: undefined }).toEqual({ ...buildSetup(lobby, undefined, false), rule_experiments: undefined });
+  });
+
   it('keeps live game feedback and the map seed in a closed Advanced section', () => {
     const html = renderToStaticMarkup(createElement(Settings, { lobby: newLobby('solo', '42'), onChange: () => {} }));
     const adv = html.slice(html.indexOf('<details class="lobby-advanced"'));

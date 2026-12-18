@@ -62,6 +62,14 @@ it.each([[81, false], [274, false], [275, true], [300, true]])('keeps the turn l
   expect(container.querySelector('[data-testid="turn-of"]')?.textContent).toBe(shown ? 'of 300' : undefined);
 });
 
+it.each([[1, 'of 40'], [40, 'of 40'], [41, undefined]])('shows a short game\'s turn limit throughout: turn %i', (turn, text) => {
+  const view = structuredClone(useGame.getState().views![0]);
+  view.turn = turn; view.turn_limit = 40;
+  useGame.setState({ views: [view] });
+  act(() => root.render(<TopBar />));
+  expect(container.querySelector('[data-testid="turn-of"]')?.textContent).toBe(text);
+});
+
 it('lists each Alliance\'s treaty upkeep in the Gold breakdown as a cost', () => {
   const view = structuredClone(useGame.getState().views![0]);
   view.economy.gold_per_turn = { total: 4, parts: [['Cities', 6], ['Unit upkeep', -1], ['Treaty upkeep: Alliance with Celts', -1]] };

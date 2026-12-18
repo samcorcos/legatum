@@ -9,6 +9,7 @@ import { Tip } from '../ui/Tip';
 import { HexBackdrop } from './HexBackdrop';
 import { activeCount, mapSizeLabel, slotColorFactions, teams, type Lobby, type LobbyMode } from '../lobby';
 import { useLobbyFlow } from '../lobbyFlow';
+import { BLITZ, blitzOn } from '../blitz';
 import { RULES } from '../data';
 import { HOLD_TURNS, turnsWord } from '../victoryHold';
 import { Amount } from '../ui/Amounts';
@@ -115,6 +116,7 @@ export function Victory({ lobby }: { lobby: Lobby }) {
   const colored = slotColorFactions(lobby);
   const firstTeam = ts[0];
   const uniform = !!firstTeam && ts.every((t) => t.target === firstTeam.target);
+  const lastTurn = blitzOn() ? BLITZ.turnLimit : RULES.defaultTurnLimit;
   return (
     <section className="lobby-card">
       <div className="lobby-card-head">
@@ -123,11 +125,11 @@ export function Victory({ lobby }: { lobby: Lobby }) {
       {/* Equal targets (every team the same size) make the per-team list a copy of the seats table: one line says it. */}
       {uniform && firstTeam ? (
         <p className="lobby-victory-lede">
-          A team wins by reaching <Amount n={firstTeam.target} unit="VP" /> and holding it for {HOLD_TURNS} turns. If nobody does, the team with the most VP at turn {RULES.defaultTurnLimit} wins. Teammates share vision and victory.
+          A team wins by reaching <Amount n={firstTeam.target} unit="VP" /> and holding it for {HOLD_TURNS} turns. If nobody does, the team with the most VP at turn {lastTurn} wins. Teammates share vision and victory.
         </p>
       ) : <>
       <p className="lobby-victory-lede">
-        A team wins by reaching its VP target and holding it for {HOLD_TURNS} turns. If nobody does, the team with the most VP at turn {RULES.defaultTurnLimit} wins. Teammates share vision and victory.
+        A team wins by reaching its VP target and holding it for {HOLD_TURNS} turns. If nobody does, the team with the most VP at turn {lastTurn} wins. Teammates share vision and victory.
       </p>
       <div className="team-targets">
         {ts.map((t) => (

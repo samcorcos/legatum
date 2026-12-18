@@ -1800,6 +1800,7 @@ export interface RuleSwitches {
   faction_rules_off?: string[];
   start_met?: boolean;
   start_settlers?: number;
+  tech_cost_percent?: number;
   walls_cost?: number;
   decadence_slope?: number; vp_target?: number;
   /** Experiment: a city can't buy a military unit while an enemy unit at War is within 2 tiles. */

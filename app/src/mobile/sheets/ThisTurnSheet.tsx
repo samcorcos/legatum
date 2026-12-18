@@ -3,7 +3,7 @@
 // target that goes where it happened. The foot ends the turn early on a second tap, with no dialog.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { automatedUnits } from '../../automation';
-import { calendarLabel, itemName } from '../../data';
+import { calendarLabel, effectiveTurnLimit, itemName, showsTurnLimit } from '../../data';
 import { feel } from '../../feel';
 import { contextFromViews, filterLines, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
@@ -220,7 +220,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     <div className="m-dim" aria-hidden="true" onClick={close} />
     <section ref={sheet} tabIndex={-1} data-keys-pass="" className="m-fl m-sheet" role="dialog" aria-modal="true" aria-label="This turn" data-testid="this-turn-sheet" data-tab={reportTab ? 'report' : 'need'}>
       <header className="m-sh">
-        <h2>Turn {view.turn}</h2>
+        <h2>Turn {view.turn}{!view.continued_after_victory && showsTurnLimit(view.turn, effectiveTurnLimit(view.turn_limit)) && ` of ${effectiveTurnLimit(view.turn_limit)}`}</h2>
         <span className="m-mut">{calendarLabel(view.turn)}</span>
         {clock && <span className="m-mut" role="timer">· {clock}</span>}
         <span className="m-grow" />

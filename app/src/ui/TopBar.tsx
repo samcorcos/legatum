@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { CounterDelta } from '../celebrate/MomentLane';
 import { isReadOnlyObserver, useGame } from '../store';
-import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, calendarLabel, decadenceRules } from '../data';
+import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, showsTurnLimit, calendarLabel, decadenceRules } from '../data';
 import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { firstScienceForecast } from '../research';
 import { eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from './eraResearch';
@@ -68,7 +68,6 @@ function useTopBarCompaction(ref: RefObject<HTMLElement | null>, phone: boolean)
 }
 
 /** The turn limit joins the turn label only this close to it; before that it lives in the tooltip (user, 2026-11-15). */
-const FINAL_TURNS = 25;
 
 /** The Online chip's tip for the host: keep the tab open, and the game's name in the public list so friends can find it. */
 function hostTip(roomId: string | null): string {
@@ -233,7 +232,7 @@ export function TopBar() {
             <span className="turn-sep" aria-hidden="true">·</span>
             <span className="turn-label">Turn</span>
             <span className="turn-number" data-testid="turn-number">{view.turn}</span>
-            {!continued && lastTurn - view.turn <= FINAL_TURNS && <span className="turn-of" data-testid="turn-of">of {lastTurn}</span>}
+            {!continued && showsTurnLimit(view.turn, lastTurn) && <span className="turn-of" data-testid="turn-of">of {lastTurn}</span>}
           </span>
           {continued && <span className="turn-continued" data-testid="continued-badge">Post-victory</span>}
           <TrainingLine />
