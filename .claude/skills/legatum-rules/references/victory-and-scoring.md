@@ -5,6 +5,12 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## 6. Victory
 
+### Blitz score (2026-12-18, issue 2188)
+
+Code: `scoring::score_parts`, `score_total`, `team_score`, the `score_victory` branch of `scoring::check_victory`; `RuleExperiments::score_victory` (set by `blitz::rules`); `PlayerPublic::score`.
+
+In a game with `score_victory` (every Blitz game, `setup.md`), the turn limit is decided by **score**, not VP. An empire's score is what it holds when the turn resolves: **100 per city, 50 per building (world wonders included), 40 per technology, 10 per citizen, 100 per VP** (`SCORE_PER_CITY`, `SCORE_PER_BUILDING`, `SCORE_PER_TECH`, `SCORE_PER_CITIZEN`, `SCORE_PER_VP`). A dead empire scores 0; a team's score is the sum of its members'. At the turn limit the living team with the highest score wins; a tie goes to more VP, then more citizens, and only an exact tie on all three is a draw. The score is public for every empire, with its parts (`PlayerPublic::score`, a list of part, count and points; empty in a standard game). Winning at once by being the last team standing or by holding the last original capital is unchanged, and so is every VP rule: VP still exist in Blitz and each is worth 100 points. The VP hold (10 VP for 10 turns) still applies but cannot be reached in 40 turns. Things built, founded or taken on the last turn count. The coalition pact and the AI's read of a runaway still read VP, not score (a version that read the score race changed nothing in 1,300 games and was dropped; `docs/sim-results/blitz/README.md`).
+
 ### Victory points (the current rule set)
 
 Code: `core::scoring` (decadence, target, the public `army_strength` / `economy_value` / `advancement` numbers), `core::objectives` (World Ages), `economy`

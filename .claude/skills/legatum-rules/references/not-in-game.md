@@ -29,7 +29,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Pacts, notice periods, hidden trust, call commitments | **Removed 2026-10-03** — Peace, Alliance or War; betrayal is one visible record (§5) |
 | Alliance signing fee, free shared wars | **Removed** — Alliances cost Gold per turn only (2026-10-31); allies defend at once and answer an ally's offensive war by choice (calls to arms, 2026-10-23, §5) |
 | Bought peace / tribute | **Removed 2026-10-22** — Mercenary Companies replaced it, and were retired 2026-11-26 for Buy a city |
-| Game speeds (Quick) and the opening price ramp | **Removed** (2026-10-10 and 2026-10-22) — one pace, listed prices (§3 Default pacing) |
+| Game speeds (Quick) and the opening price ramp | **Removed** (2026-10-10 and 2026-10-22) — one pace, listed prices (§3 Default pacing). Blitz (2026-12-18, `setup.md`) is not a speed: production, growth and movement are the standard game's; only research is half price |
 | Celtic homeland damage and hidden hunters | **Removed 2026-10-23** — every unit on a seen tile is seen (§7) |
 | Multi-step/attack-then-move orders | **Absent** — one order/unit/turn; a move onto an enemy fuses into one attack and ends the turn. The Keshig picks a shot or a charge each turn; no shoot-and-move, no hit-and-run |
 | Deep promotion trees | **Absent** — the automatic level bonus plus one A/B veteran perk at levels 1 to 3 (land units rules 122, aircraft rules 146; `combat.md` Promotions, `air.md`); no further branches, no re-picking |
