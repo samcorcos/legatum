@@ -483,16 +483,15 @@ pub fn refine_macro_orders(view: &PlayerView, mut orders: Vec<Order>) -> Vec<Ord
         if !is_core_yield_building(faction, hard_item) {
             continue;
         }
-        // Keep Athens' foundational Granary/Workshop/Bank builds from being displaced by
-        // 1-step science-heavy Lyceum/University swaps in young cities.
-        if faction == legatum_core::Faction::Athens
-            && matches!(
-                hard_item,
-                ProductionItem::Building {
-                    building: BuildingKind::Granary | BuildingKind::Workshop | BuildingKind::Bank
-                }
-            )
-        {
+        // Keep foundational Granary/Workshop/Bank builds from being displaced by
+        // 1-step science-heavy Library/University swaps (value_fn weights science
+        // far above pop_own and gold_net_rate).
+        if matches!(
+            hard_item,
+            ProductionItem::Building {
+                building: BuildingKind::Granary | BuildingKind::Workshop | BuildingKind::Bank
+            }
+        ) {
             continue;
         }
 

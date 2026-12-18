@@ -4987,7 +4987,7 @@ impl Planner<'_> {
                         // Air Defence intercepts air strikes on its city (`rules::air`).
                         BuildingKind::AirDefence => self.air_defence_value(c),
                         BuildingKind::Granary => {
-                            if self.faction == Faction::Egypt
+                            let base = if self.faction == Faction::Egypt
                                 && self.difficulty == AiDifficulty::Hard
                                 && self.view().rule_experiments.egypt_nile()
                             {
@@ -5005,42 +5005,37 @@ impl Planner<'_> {
                                 && self.view().rule_experiments.inca_mita()
                             {
                                 // Inca feeds its army and pursues Imperial Granaries (+100 net Food).
-                                let early_cap = i32::from(
-                                    self.difficulty == AiDifficulty::Hard
-                                        && !threatened
-                                        && !self.capital_pressed(c)
-                                        && (c.is_capital || cities < 4),
-                                ) * 2200;
-                                150 + k.economy * 2 + k.expansion + early_cap
-                            } else if self.faction == Faction::Athens
-                                && self.difficulty == AiDifficulty::Hard
-                            {
-                                let early_cap = i32::from(
-                                    !threatened
-                                        && !self.capital_pressed(c)
-                                        && (c.is_capital || cities < 4),
-                                ) * 2200;
-                                100 + k.economy * 2 + k.expansion + early_cap
+                                150 + k.economy * 2 + k.expansion
                             } else {
                                 100 + k.economy * 2 + k.expansion
-                            }
+                            };
+                            let early_cap = i32::from(
+                                self.difficulty == AiDifficulty::Hard
+                                    && !threatened
+                                    && !self.capital_pressed(c)
+                                    && !self.opening_exposed(c)
+                                    && !self.hall_unguarded(c)
+                                    && (c.is_capital || cities < 4),
+                            ) * 2200;
+                            base + early_cap
                         }
                         BuildingKind::Workshop => {
-                            let faction_bonus = if self.faction == Faction::Inca
+                            let mita_bonus = if self.faction == Faction::Inca
                                 && self.view().rule_experiments.inca_mita()
                             {
                                 35
-                            } else if self.faction == Faction::Athens
-                                && self.difficulty == AiDifficulty::Hard
-                                && !threatened
-                                && !self.capital_pressed(c)
-                                && (c.is_capital || cities < 4)
-                            {
-                                1800
                             } else {
                                 0
                             };
-                            100 + k.economy * 2 + k.military + faction_bonus
+                            let early_cap = i32::from(
+                                self.difficulty == AiDifficulty::Hard
+                                    && !threatened
+                                    && !self.capital_pressed(c)
+                                    && !self.opening_exposed(c)
+                                    && !self.hall_unguarded(c)
+                                    && (c.is_capital || cities < 4),
+                            ) * 1800;
+                            100 + k.economy * 2 + k.military + mita_bonus + early_cap
                         }
                         BuildingKind::Market => {
                             let toll = if self.faction == Faction::Switzerland
@@ -5154,9 +5149,6 @@ impl Planner<'_> {
                                 && !threatened
                                 && !(self.mongol_horde() && !c.walls && cities < 2 && t.army < 3)
                                 && !(self.difficulty == AiDifficulty::Hard
-                                    && ((self.faction == Faction::Inca
-                                        && self.view().rule_experiments.inca_mita())
-                                        || self.faction == Faction::Athens)
                                     && cities < 5
                                     && self.view().turn < 80)
                                 && self.missing_great_work() > 0

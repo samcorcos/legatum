@@ -771,15 +771,11 @@ pub(crate) fn production_value_with_offense(
         kind if data::is_bomber(kind) && any_own_war_in_reach => 2100,
         kind if data::is_bomber(kind) && peace_reserve => 1600,
         // The Machine Age's only aircraft both strikes and guards: worth basing for a war in its
-        // short reach, below a Bomber. For no-Gold empires (Inca under Mit'a), Biplane -> Bomber
-        // upgrade costs 0 Gold once Air Power lands, so pre-building Biplanes in any hangar city
-        // while researching toward Air Power builds the Bomber fleet on turn 1 of Air Power.
+        // short reach, below a Bomber. Under Hard (`bomber_offense`), pre-building Biplanes while
+        // researching toward Air Power puts a Bomber/Fighter fleet on the board immediately once
+        // Air Power lands (capped at 4 for no-Gold empires whose upgrade costs 0 Gold, 3 otherwise).
         UnitKind::Biplane
             if bomber_offense
-                && (legatum_core::data::no_gold_rules(
-                    view.rule_experiments.faction_rules_off,
-                    view.faction_of(me),
-                ) || view.faction_of(me) == legatum_core::Faction::Athens)
                 && !view
                     .research
                     .known
@@ -787,10 +783,13 @@ pub(crate) fn production_value_with_offense(
                 && own(UnitKind::Biplane)
                     < cities.clamp(
                         1,
-                        if view.faction_of(me) == legatum_core::Faction::Athens {
-                            3
-                        } else {
+                        if legatum_core::data::no_gold_rules(
+                            view.rule_experiments.faction_rules_off,
+                            view.faction_of(me),
+                        ) {
                             4
+                        } else {
+                            3
                         },
                     ) =>
         {
@@ -1929,13 +1928,16 @@ mod tests {
     }
 
     #[test]
-    fn no_gold_inca_prebuilds_biplanes_before_air_power_at_peace_while_gold_factions_do_not() {
+    fn hard_prebuilds_biplanes_before_air_power_with_higher_no_gold_cap() {
         let make = |faction| {
             ViewBuilder::new(24, 16)
                 .faction(faction)
                 .known_techs(&[legatum_core::TechId::Flight])
                 .city(1, ME, off(5, 8), 6)
-                .city(2, RIVAL, off(20, 8), 5)
+                .city(2, ME, off(5, 12), 6)
+                .city(3, ME, off(8, 8), 6)
+                .city(4, ME, off(8, 12), 6)
+                .city(5, RIVAL, off(20, 8), 5)
                 .build()
         };
         let inca = make(Faction::Inca);
@@ -1961,6 +1963,19 @@ mod tests {
                 &[],
                 true,
                 true
+            ),
+            1800
+        );
+        // Without `bomber_offense` (Easy/Normal), no peace Biplane pre-build occurs.
+        assert_eq!(
+            production_value_with_offense(
+                &sparta,
+                &sparta.cities[0],
+                UnitKind::Biplane,
+                100,
+                &[],
+                true,
+                false
             ),
             0
         );
