@@ -6,13 +6,12 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 ## 7. Map and exploration
 
 **Balanced founding sites (designer, 2026-11-07; RULES_VERSION 24).** Every empire's founding territory, the start tile plus ring 1 (the seven tiles a new city owns and works), totals exactly **8 Food and 8 Production** (`mapgen.rs::START_FOOD`, `START_PRODUCTION`, counted as terrain yields before the city center's own bonus). After the starts are picked (and India's seat chosen), `balance_founding_sites` sculpts ring 1: water never changes, land becomes Grassland, Plains, Forest or Hills (a Mountains, Desert or Tundra tile in ring 1 is replaced too; no mountain is ever added), and the start tile itself only flips between Grassland and Plains. Among the exact solutions it picks the one that changes the fewest tiles, ties broken by a seeded draw (`LAYER_BALANCE` 8). Bonus resources stay out of ring 1: the two guaranteed Food/Production bonuses go exactly two hexes out (`resources/placement.rs`), the guaranteed Copper is two out, Iron three to five, and every other deposit is beyond three, so the ring's count never changes when a resource is revealed. A start with more than two water tiles in ring 1 is not a candidate (`START_MAX_RING_WATER`; with three the target is unreachable because water yields no Production). `validate` rejects a map where any start's ring differs from the target or holds a resource. Everything beyond ring 1 stays as generated, including strategic deposits and radius-2 production (the 2-unit floor above still applies to radius 2). The search's `site_quality` treats the founding territory as its fixed totals, so quality bands and spread are judged on what lies beyond it.
-After selection, India's seat takes the picked start with the most passable land within radius 8,
-with a deterministic seat tie-break. Other picked starts are swapped, not regenerated, and the final
-assignment still meets the quality spread and team spacing rules
-(`crates/core/src/mapgen.rs::pick_starts,assign_india_starts`). No other faction has a start
-preference: a lean toward each faction's style was measured and left out
-(`docs/sim-results/start-lean-2026-11-02.md`). This changes generated maps for a seed; rules version
-10 rejects old saves without migration.
+After selection, `assign_faction_starts` (`crates/core/src/mapgen.rs::pick_starts,assign_faction_starts`, generalized from `assign_india_starts` in rules 163, #2212) swaps already-picked starts in fixed priority order (India, Rome, Mongols, Inca; deterministic seat tie-break) so each receives its highest-scoring site while preserving the quality spread and team spacing rules:
+- **India:** most passable land within radius 8 (clustered city network).
+- **Rome:** most passable land tiles in the `6..=10` ring strictly closer to that start than any other (open barbarian frontier space).
+- **Mongols:** most flatland (`Grassland`/`Plains`) tiles within radius 5 (cavalry maneuverability).
+- **Inca:** highest Hills (`×2`) + Forest (`×1`) count within radius 5 (Warak'aq +20% from Hills and 1-move rough terrain).
+No other faction has a start preference; picked starts are only swapped, never regenerated, so map generation cannot fail due to the pass.
 
 **Rivers (rules 106, #1013).** Deterministic hex-edge rivers are traced downhill from highlands (hills/mountains) to coastal vertices during map generation (`crates/core/src/rivers.rs::generate`, `LAYER_RIVERS = 9`, called in `mapgen.rs::try_generate` after Coast placement). Tributaries merge cleanly into existing rivers without loops or inland dead-end stubs (`rivers::validate`). Stored symmetrically as a 6-bit mask on `Tile::river` and exposed publicly on explored tiles via `TileView::river`.
 

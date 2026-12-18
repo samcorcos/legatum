@@ -229,7 +229,7 @@ fn try_generate(setup: &GameSetup, options: StartOptions, attempt: u64) -> Optio
     // must stay at least two tiles away; subsequent optimization cannot change ruin access.
     place_ruins(&mut map, &pass_comp, home, seed, attempt);
     let mut starts = pick_starts(&map, &pass_comp, home, setup, options, attempt)?;
-    assign_india_starts(&map, &mut starts, setup, options);
+    assign_faction_starts(&map, &mut starts, setup, options);
     balance_founding_sites(&mut map, &starts, seed, attempt)?;
     // 6. Resources (G11): a separate seeded layer, placed after starts so it can be fair.
     crate::resources::placement::place(&mut map, &starts, setup, attempt)?;
@@ -522,45 +522,113 @@ fn visible_yields(tile: &crate::state::Tile) -> crate::types::Yields {
             })
 }
 
-/// Reassign only picked locations: an Indian seat gets the widest nearby land for a clustered network.
-/// Keep the search's quality and ally-spacing guarantees after a seat swap.
-fn assign_india_starts(map: &Map, starts: &mut [Hex], setup: &GameSetup, options: StartOptions) {
+/// Mechanic-backed start-location preference score for `faction` at `starts[idx]`.
+/// Returns `None` for factions with no start bias.
+fn faction_start_score(
+    map: &Map,
+    starts: &[Hex],
+    idx: usize,
+    faction: crate::types::Faction,
+) -> Option<usize> {
+    use crate::types::Faction;
+    let start = starts[idx];
+    match faction {
+        // Widest nearby land for India's clustered city network.
+        Faction::India => Some(
+            start
+                .within(8)
+                .into_iter()
+                .filter(|&h| map.move_cost(h).is_some())
+                .count(),
+        ),
+        // Open frontier space (6..=10) strictly closer to this start than any other, for Rome's barbarian frontier.
+        Faction::Rome => Some(
+            start
+                .within(10)
+                .into_iter()
+                .filter(|&h| {
+                    let d = start.distance(h);
+                    d >= 6
+                        && map.move_cost(h).is_some()
+                        && starts
+                            .iter()
+                            .enumerate()
+                            .all(|(j, &o)| j == idx || o.distance(h) > d)
+                })
+                .count(),
+        ),
+        // Open flatland (Grassland/Plains) for Mongol cavalry maneuverability.
+        Faction::Mongols => Some(
+            start
+                .within(5)
+                .into_iter()
+                .filter(|&h| {
+                    map.get(h)
+                        .is_some_and(|t| matches!(t.terrain, Terrain::Grassland | Terrain::Plains))
+                })
+                .count(),
+        ),
+        // Hills (Warak'aq +20%) and Forest (1-move rough terrain) for Inca.
+        Faction::Inca => Some(
+            start
+                .within(5)
+                .into_iter()
+                .filter_map(|h| map.get(h))
+                .map(|t| match t.terrain {
+                    Terrain::Hills => 2,
+                    Terrain::Forest => 1,
+                    _ => 0,
+                })
+                .sum(),
+        ),
+        _ => None,
+    }
+}
+
+/// Reassign only already-picked start locations so factions with mechanic-backed terrain or
+/// frontier needs prefer their best matching site (India, Rome, Mongols, Inca).
+/// Keeps the search's quality and ally-spacing guarantees after every seat swap, so this pass
+/// can never cause map generation to fail.
+fn assign_faction_starts(map: &Map, starts: &mut [Hex], setup: &GameSetup, options: StartOptions) {
+    use crate::types::Faction;
     let seats: Vec<_> = (0..starts.len()).collect();
     let ruins: Vec<_> = map.hexes().filter(|&h| map.get(h).unwrap().ruin).collect();
     let mut assigned = vec![false; starts.len()];
-    for india in 0..starts.len() {
-        if setup.players[india].faction != crate::types::Faction::India {
-            continue;
-        }
-        let land: Vec<_> = starts
-            .iter()
-            .map(|start| {
-                start
-                    .within(8)
-                    .into_iter()
-                    .filter(|&h| map.move_cost(h).is_some())
-                    .count()
-            })
-            .collect();
-        let mut candidates: Vec<_> = (0..starts.len()).filter(|&seat| !assigned[seat]).collect();
-        candidates.sort_by_key(|&seat| (std::cmp::Reverse(land[seat]), seat));
-        for seat in candidates {
-            starts.swap(india, seat);
-            let qualities: Vec<_> = (0..starts.len())
-                .map(|i| site_quality(map, starts[i], &ruins) + rival_quality(starts, setup, i))
-                .collect();
-            let band_ok = qualities
-                .iter()
-                .min()
-                .is_some_and(|low| *low >= START_MIN_QUALITY)
-                && qualities.iter().max().unwrap() - qualities.iter().min().unwrap()
-                    <= START_MAX_QUALITY_SPREAD;
-            if band_ok && layout_ok(starts.len(), |i| starts[i], &seats, setup, options) {
-                break;
+    let order = [
+        Faction::India,
+        Faction::Rome,
+        Faction::Mongols,
+        Faction::Inca,
+    ];
+    for target_faction in order {
+        for player in 0..starts.len() {
+            if setup.players[player].faction != target_faction {
+                continue;
             }
-            starts.swap(india, seat);
+            let scores: Vec<usize> = (0..starts.len())
+                .map(|i| faction_start_score(map, starts, i, target_faction).unwrap_or(0))
+                .collect();
+            let mut candidates: Vec<_> =
+                (0..starts.len()).filter(|&seat| !assigned[seat]).collect();
+            candidates.sort_by_key(|&seat| (std::cmp::Reverse(scores[seat]), seat));
+            for seat in candidates {
+                starts.swap(player, seat);
+                let qualities: Vec<_> = (0..starts.len())
+                    .map(|i| site_quality(map, starts[i], &ruins) + rival_quality(starts, setup, i))
+                    .collect();
+                let band_ok = qualities
+                    .iter()
+                    .min()
+                    .is_some_and(|low| *low >= START_MIN_QUALITY)
+                    && qualities.iter().max().unwrap() - qualities.iter().min().unwrap()
+                        <= START_MAX_QUALITY_SPREAD;
+                if band_ok && layout_ok(starts.len(), |i| starts[i], &seats, setup, options) {
+                    break;
+                }
+                starts.swap(player, seat);
+            }
+            assigned[player] = true;
         }
-        assigned[india] = true;
     }
 }
 
@@ -1047,13 +1115,48 @@ mod tests {
             s.players[1].is_human = human;
             let mut a = initial.clone();
             let mut b = initial.clone();
-            assign_india_starts(&map, &mut a, &s, StartOptions::default());
-            assign_india_starts(&map, &mut b, &s, StartOptions::default());
+            assign_faction_starts(&map, &mut a, &s, StartOptions::default());
+            assign_faction_starts(&map, &mut b, &s, StartOptions::default());
             assert_eq!(a, b);
             assert_eq!(a, [shore, inland]);
             assert!(start_quality(&map, &a, &s, 0) >= START_MIN_QUALITY);
             assert!(start_quality(&map, &a, &s, 1) >= START_MIN_QUALITY);
         }
+    }
+
+    #[test]
+    fn rome_mongols_and_inca_score_and_swap_to_matching_starts() {
+        use crate::types::Faction;
+        // 40x24 flat map; carve one hilly/forested spot for Inca and one riverside grassland for Egypt.
+        let mut map = Map::new(40, 24, Terrain::Plains);
+        let flat = Hex::from_offset(10, 12);
+        let hills = Hex::from_offset(30, 12);
+        for h in hills.within(4) {
+            if hills.distance(h) >= 3
+                && let Some(t) = map.get_mut(h)
+            {
+                t.terrain = Terrain::Hills;
+            }
+        }
+        let mut s = setup(19);
+        s.players[0].faction = Faction::Mongols;
+        s.players[1].faction = Faction::Inca;
+        let mut starts = vec![hills, flat];
+        assign_faction_starts(&map, &mut starts, &s, StartOptions::default());
+        assert_eq!(starts[0], flat, "Mongols should prefer the flatland start");
+        assert_eq!(starts[1], hills, "Inca should prefer the hills start");
+
+        // Rome prefers the start with more exclusive 6..=10 frontier tiles (flank vs sandwiched middle).
+        let open_map = Map::new(48, 24, Terrain::Grassland);
+        let flank = Hex::from_offset(10, 12);
+        let middle = Hex::from_offset(24, 12);
+        let east = Hex::from_offset(32, 12);
+        let three = [flank, middle, east];
+        assert!(
+            faction_start_score(&open_map, &three, 0, Faction::Rome).unwrap()
+                > faction_start_score(&open_map, &three, 1, Faction::Rome).unwrap(),
+            "Rome flank start must outscore sandwiched middle start"
+        );
     }
 
     #[test]
