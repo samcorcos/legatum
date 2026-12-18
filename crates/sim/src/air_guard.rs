@@ -7,7 +7,7 @@
 //! cities:
 //!
 //! 1. research the shortest way to Air Power;
-//! 2. upgrade every Biplane to a Fighter;
+//! 2. upgrade every Biplane to a Fighter, and every Fighter to its newest form;
 //! 3. add Fighters (Gold first, then the most productive cities) until every guard base holds
 //!    its hangar's worth, keeping Oil back for them;
 //! 4. hold every Fighter on guard (no strikes, no recon) and rebase it to the guard base nearest
@@ -207,14 +207,21 @@ impl AirGuard {
         let in_build = state.cities_of(d).filter(|c| building_guard(c)).count();
         let mut have = guards.len() + in_build;
 
-        // 2. Upgrades.
+        // 2. Upgrades. The engine takes an aircraft to its newest researched form, which may need
+        // a resource the old one did not (a Stealth Fighter's Silicon).
+        let can_supply = |from: UnitKind, to: UnitKind| {
+            let need = resources::unit_need(to);
+            need == resources::unit_need(from)
+                || need.is_none_or(|r| resources::spare(state, d, r, None) > 0)
+        };
         let mut gold = player.gold;
         let mut ordered: BTreeSet<UnitId> = BTreeSet::new();
         if knows_air_power {
             for a in guards.iter().filter(|a| a.kind == UnitKind::Biplane) {
-                if let Ok((_, price)) =
+                if let Ok((to, price)) =
                     legatum_core::rules::air::upgrade_price(state, d, a.id, Some(UnitKind::Fighter))
                     && price <= gold
+                    && can_supply(a.kind, to)
                 {
                     gold -= price;
                     ordered.insert(a.id);
@@ -227,8 +234,36 @@ impl AirGuard {
             }
         }
 
+        // Fighters move on to their newest form too (a Jet Fighter downs a Bomber in one meeting).
+        for a in guards.iter().filter(|a| a.kind != UnitKind::Biplane) {
+            if let Ok((to, price)) = legatum_core::rules::air::upgrade_price(state, d, a.id, None)
+                && price <= gold
+                && can_supply(a.kind, to)
+            {
+                gold -= price;
+                ordered.insert(a.id);
+                mine.push(Order::UpgradeAircraft {
+                    plane: a.id,
+                    to: None,
+                });
+                self.stats.upgrades += 1;
+            }
+        }
+
         // 3. More Fighters: one bought a turn, the rest built.
-        let new_kind = if knows_air_power {
+        let knows = |kind: UnitKind| {
+            data::unit_stats(kind)
+                .requires
+                .is_none_or(|t| player.techs.contains(&t))
+        };
+        let supplied = |kind: UnitKind| {
+            resources::unit_need(kind).is_none_or(|r| resources::spare(state, d, r, None) > 0)
+        };
+        let new_kind = if knows(UnitKind::StealthFighter) && supplied(UnitKind::StealthFighter) {
+            Some(UnitKind::StealthFighter)
+        } else if knows(UnitKind::JetFighter) {
+            Some(UnitKind::JetFighter)
+        } else if knows_air_power {
             Some(UnitKind::Fighter)
         } else if player.techs.contains(&TechId::Flight) {
             Some(UnitKind::Biplane)
@@ -243,7 +278,7 @@ impl AirGuard {
             && have < wanted
         {
             let item = ProductionItem::Unit { unit: kind };
-            if kind == UnitKind::Fighter
+            if kind != UnitKind::Biplane
                 && oil_left > 0
                 && let Some(city) = bases
                     .iter()
@@ -386,15 +421,45 @@ impl AirGuard {
             }
         }
 
-        // Only orders the engine accepts: ours go first in the list, and any it refuses are
-        // dropped before the turn resolves.
+        // Only orders the engine accepts. Ours go first in the list; when the engine still
+        // refuses one alongside the AI's own spending, the AI's Gold orders for the turn give
+        // way (the Fighters come first), and whatever it refuses after that is dropped.
         let n = mine.len();
+        let refused = |all: &[Order]| -> BTreeSet<usize> {
+            let errors = validate_orders(state, d, all);
+            if std::env::var("AIR_GUARD_TRACE").is_ok() {
+                for e in errors.iter().filter(|e| e.index < n) {
+                    eprintln!(
+                        "AIR_GUARD T{} p{} refused {:?}: {}",
+                        state.turn, d.0, all[e.index], e.message
+                    );
+                }
+            }
+            errors
+                .into_iter()
+                .map(|e| e.index)
+                .filter(|i| *i < n)
+                .collect()
+        };
         mine.extend(kept);
-        let bad: BTreeSet<usize> = validate_orders(state, d, &mine)
-            .into_iter()
-            .map(|e| e.index)
-            .filter(|i| *i < n)
-            .collect();
+        let mut bad = refused(&mine);
+        if !bad.is_empty() {
+            let mut i = 0;
+            mine.retain(|o| {
+                i += 1;
+                i <= n
+                    || !matches!(
+                        o,
+                        Order::BuyItem { .. }
+                            | Order::BuyTile { .. }
+                            | Order::BuyCity { .. }
+                            | Order::UpgradeUnit { .. }
+                            | Order::UpgradeSiege { .. }
+                            | Order::GiveGold { .. }
+                    )
+            });
+            bad = refused(&mine);
+        }
         self.stats.refused += bad.len() as u32;
         let mut i = 0;
         mine.retain(|_| {

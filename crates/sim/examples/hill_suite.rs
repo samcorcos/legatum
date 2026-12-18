@@ -1513,6 +1513,8 @@ struct AirContest {
     ai_oil_supplied: i64,
     ai_oil_spare: i64,
     ai_player_turns: u32,
+    /// Per other seat, the first turn played on which it knew Air Power.
+    ai_air_power_turn: BTreeMap<u8, u32>,
 }
 
 impl AirContest {
@@ -1521,6 +1523,11 @@ impl AirContest {
             && state.player(seat).techs.contains(&TechId::AirPower)
         {
             self.seat_air_power_turn = Some(state.turn);
+        }
+        for p in state.players.iter().filter(|p| p.alive && p.id != seat) {
+            if p.techs.contains(&TechId::AirPower) {
+                self.ai_air_power_turn.entry(p.id.0).or_insert(state.turn);
+            }
         }
         self.seat_cities = state.cities_of(seat).map(|c| (c.id, c.pos)).collect();
         self.seat_strikes_ordered += seat_orders
@@ -1611,7 +1618,8 @@ impl AirContest {
             "air_turns": self.air_turns,
             "ai_oil_supplied": self.ai_oil_supplied,
             "ai_oil_spare": self.ai_oil_spare,
-            "ai_player_turns": self.ai_player_turns})
+            "ai_player_turns": self.ai_player_turns,
+            "ai_air_power_turn": self.ai_air_power_turn})
     }
 }
 
