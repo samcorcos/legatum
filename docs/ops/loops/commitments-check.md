@@ -1,6 +1,6 @@
 # Daily commitments check
 
-Registry entry: [README.md](README.md#daily-commitments-check). The scheduled task holds only the stub below, so it reads this file from `origin/master` on every run: a merged change here is live from the next run. The ledger it reads is private project storage, not part of this repository.
+The scheduled task holds only the stub below, so it reads this file from `origin/master` on every run: a merged change here is live from the next run. The ledger it reads is private project storage, not part of this repository. **Healthy:** a run in the last 26 hours. **Stop:** pause it in Scheduled.
 
 ## Stub (the whole scheduled prompt)
 
