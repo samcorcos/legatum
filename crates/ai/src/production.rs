@@ -1644,46 +1644,12 @@ impl Planner<'_> {
         }
     }
 
-    /// `air_guard_buy`: buy one missing guard Fighter (not a Biplane) with Gold above the
-    /// ordinary reserve, in the front base nearest the threat that has hangar room.
-    fn buy_air_guard(&mut self) {
-        if self.decisions.air_guard_buy == 0 || self.guard_fighters_missing() == 0 {
-            return;
-        }
-        let v = self.view();
-        let floor = 100.max(self.ordinary_gold_reserve());
-        let Some(bases) = self.air_front_bases() else {
-            return;
-        };
-        let buy = bases.iter().find_map(|base| {
-            let c = self.ctx.own_cities.iter().find(|c| c.id == *base)?;
-            let d = c.detail.as_ref()?;
-            if d.resistance > 0 || !crate::air::city_has_hangar_space(v, c) {
-                return None;
-            }
-            d.options
-                .iter()
-                .filter(|o| {
-                    matches!(o.item, ProductionItem::Unit { unit } if crate::air::front::is_guard(unit))
-                        && o.buy_block.is_none()
-                        && o.buy_cost.is_some_and(|cost| self.gold_left - cost >= floor)
-                })
-                .max_by_key(|o| o.cost)
-                .map(|o| (c.id, o.item, o.buy_cost.unwrap_or(0)))
-        });
-        if let Some((city, item, cost)) = buy {
-            self.gold_left -= cost;
-            self.orders.push(Order::BuyItem { city, item });
-        }
-    }
-
     /// `air_guard_fighters`: put the missing guard Fighters into production.
     /// One may be bought a turn, in the guard base nearest the threat with hangar room; the
     /// rest are set as production where a ground unit under way already holds the Oil (the
     /// swap frees it), then in the most productive cities, in at most a third of our cities.
     /// A city about to finish its work, building a Great Work or under threat keeps its build.
     pub(crate) fn plan_air_guard(&mut self) {
-        self.buy_air_guard();
         let missing = self.guard_fighters_missing();
         if missing == 0 {
             return;
@@ -10267,6 +10233,20 @@ mod obsolete_and_thrashing_tests {
         }];
         p.keep_guard_builds();
         assert!(p.orders.is_empty(), "the Fighter under way is finished");
+
+        // A ground threat with no enemy beside the city: only `air_guard_firm` keeps the build.
+        for (firm, kept) in [(0, false), (1, true)] {
+            let mut p = hard_planner(&v);
+            p.decisions.air_guard_fighters = 2;
+            p.decisions.air_guard_firm = firm;
+            p.ctx.threat[0] = 100;
+            p.orders = vec![Order::SetProduction {
+                city,
+                item: early_tank,
+            }];
+            p.keep_guard_builds();
+            assert_eq!(p.orders.is_empty(), kept, "air_guard_firm {firm}");
+        }
     }
 
     /// `air_oil`: a top-scored aircraft may take the Oil a ground unit under way holds (the
