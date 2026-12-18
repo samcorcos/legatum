@@ -4480,7 +4480,7 @@ fn purchases_may_skip_rings_but_never_reach_past_the_work_radius() {
     assert!(
         buy(&s, ring4)
             .unwrap_err()
-            .contains("farther tiles come only from growth")
+            .contains("can buy only unowned tiles next to its borders")
     );
     assert!(!buy_candidates(&s, city(&s, c)).contains(&ring4));
     assert!(claim_candidates(&s, city(&s, c)).contains(&ring4));
@@ -4508,7 +4508,7 @@ fn a_tile_must_be_explored_and_unowned_and_the_city_yours() {
     assert!(
         validate_city_order(&s, P0, &buy_tile(c, tile))
             .unwrap_err()
-            .contains("already owned")
+            .contains("already belongs to a city")
     );
     // Not your city.
     assert!(validate_city_order(&s, P1, &buy_tile(c, pos.ring(2)[1])).is_err());
@@ -4601,7 +4601,7 @@ fn two_cities_cannot_buy_the_same_tile_in_one_turn() {
     let errors = validate_city_orders(&s, P0, &orders);
     assert_eq!(errors.len(), 1);
     assert_eq!(errors[0].index, 1);
-    assert!(errors[0].message.contains("already owned"));
+    assert!(errors[0].message.contains("already belongs to a city"));
     let mut ev = Vec::new();
     apply_city_orders(&mut s, P0, &orders, &mut ev);
     assert_eq!(s.map.get(shared).unwrap().city, Some(a));

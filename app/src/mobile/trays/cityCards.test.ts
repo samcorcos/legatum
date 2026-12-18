@@ -166,7 +166,7 @@ describe('short reasons', () => {
     expect(shortWhy('Requires Library', 'Build Library here first')).toBe('Needs Library');
     expect(shortWhy('Build Walls first.')).toBe('Needs Walls');
     expect(shortWhy('A very long sentence about something the player cannot do here')).toBe('Not available here');
-    for (const r of ['No room for the new unit in or next to the city; move a unit out of the way first', 'Walls are at maximum fortification (+50%).'])
+    for (const r of ['No room for the new unit: move a unit away from the city', 'Walls are at maximum fortification (+50%).'])
       expect(shortWhy(r).split(' ').length).toBeLessThanOrEqual(4);
   });
 

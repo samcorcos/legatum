@@ -1,6 +1,6 @@
 # Hard AI ratchet loop (shared by every agent family)
 
-Registry entry: [README.md](README.md#hard-ai-ratchet). Continuous two-track autonomous loop for improving the lowest-win-rate Hard AI factions (#1160) on `samcorcos/legatum`. Any agent family (`gemini`, `claude`, `chatgpt`) can run or resume it using the stub below.
+Continuous two-track autonomous loop for improving the lowest-win-rate Hard AI factions (#1160) on `samcorcos/legatum`. Any agent family (`gemini`, `claude`, `chatgpt`) can run or resume it using the stub below.
 
 ## Stub (the whole thread or scheduled prompt)
 
@@ -71,4 +71,4 @@ Run the autonomous Hard AI Ratchet Loop (#1160) on samcorcos/legatum continuousl
 - **Status:** Paused at maintainer request after landing 8 Hard AI ratchet campaigns on `master`: Germany R1 (#1352), Inca R1 (#1296), Sparta (#1456), Byzantium (#1464), Aztecs R2 (#1461), Inca R2 (#1491), Rome P11 (#1496), and Switzerland R2 (#1518).
 - **First action when resumed:** Run a fresh 1,024-game 6-player FFA random-opponent census on current `origin/master` (post-#1496 and #1518) to measure the updated 13-faction standings, then open two non-overlapping tracks on the lowest-win-rate unblocked factions.
 - **Healthy:** While enabled, two active non-overlapping Hard AI tracks are progressing through screens, held-out verification, or peer review, and a fresh 6-player FFA census runs after merges.
-- **Stop:** Tell the active thread to pause or stop (or pause its scheduled task if moved to a scheduler), then update the row in [README.md](README.md#hard-ai-ratchet).
+- **Stop:** Tell the active thread to pause or stop (or pause its scheduled task if moved to a scheduler).

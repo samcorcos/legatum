@@ -365,6 +365,37 @@ fn one_hall_per_mongols_empire_rebuilt_only_if_it_no_longer_exists() {
 }
 
 #[test]
+fn a_station_on_unclaimed_land_names_its_tile_from_a_city() {
+    let mut s = test_game(&[(Faction::Mongols, 0), (Faction::India, 1)]);
+    let a = found(&mut s, P0, at(3, 3));
+    let b = found(&mut s, P0, at(8, 3));
+    found(&mut s, P1, at(12, 12));
+    raise_hall(&mut s, a);
+    let site = hall_at(&s, a);
+    // The city is razed but the Station's tile keeps its landmark, owned by nobody.
+    s.cities.remove(&a);
+    for tile in &mut s.map.tiles {
+        if tile.city == Some(a) {
+            tile.city = None;
+            tile.owner = None;
+        }
+    }
+    let why = economy::production_blocker(&s, &s.cities[&b], hall_at(&s, b), true).unwrap();
+    let ProductionItem::Wonder { tile, .. } = site else {
+        unreachable!()
+    };
+    let tiles = s.cities[&b].pos.distance(tile);
+    // The refusal says where to reclaim, as the map's words do, never as coordinates (#2131).
+    assert!(
+        why.starts_with("The Yam Relay Station stands on unclaimed land ")
+            && why.contains(&format!("{tiles} tiles "))
+            && why.ends_with(&format!(" of {}: reclaim that tile", s.cities[&b].name)),
+        "{why}"
+    );
+    assert!(!why.contains(','), "{why}");
+}
+
+#[test]
 fn the_hall_scores_for_the_owner_of_its_city_and_moves_with_it() {
     let mut s = test_game(&[(Faction::Mongols, 0), (Faction::India, 1)]);
     let a = found(&mut s, P0, at(3, 3));

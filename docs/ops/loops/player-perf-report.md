@@ -1,6 +1,6 @@
 # Weekly player performance report
 
-Registry entry: [README.md](README.md#weekly-player-performance-report). The scheduled task holds only the stub below, so it reads this file from `origin/master` on every run: a merged change here is live from the next run. The report numbers come from players' uploaded games through the read API; records stay inside the container and only the checked numbers below leave it.
+The scheduled task holds only the stub below, so it reads this file from `origin/master` on every run: a merged change here is live from the next run. The report numbers come from players' uploaded games through the read API; records stay inside the container and only the checked numbers below leave it. **Healthy:** a report file dated in the last 8 days. **Stop:** pause it in Scheduled.
 
 ## Stub (the whole scheduled prompt)
 

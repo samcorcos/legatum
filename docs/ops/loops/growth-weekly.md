@@ -1,6 +1,6 @@
 # Growth weekly loop
 
-Registry entry: [README.md](README.md#growth-weekly). Runs in the separate Legatum Growth project, Monday mornings US Eastern. Its scheduled task holds only the stub below, so it reads this file from `origin/master` on every run. State lives in the Growth project's private files; the spend cap and approval rules are in the Growth project's instructions.
+Runs in the separate Legatum Growth project, Monday mornings US Eastern. Its scheduled task holds only the stub below, so it reads this file from `origin/master` on every run. State lives in the Growth project's private files; the spend cap and approval rules are in the Growth project's instructions. **Healthy:** a report every Monday. **Stop:** as for Growth daily.
 
 ## Stub (the whole scheduled prompt)
 

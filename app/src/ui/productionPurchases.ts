@@ -10,7 +10,7 @@ import { unitNeed } from '../resources';
 
 /** The refusal every other row shares once this city has a purchase pending. */
 export const ONE_PURCHASE = 'One purchase per city per turn; cancel the current purchase first';
-const SPAWN_BLOCKER = 'No room for the new unit in or next to the city; move a unit out of the way first';
+const SPAWN_BLOCKER = 'No room for the new unit: move a unit away from the city';
 
 function validDisbands(view: PlayerView, orders: Order[], errors: OrderError[]): Set<number> {
   const disbanded = new Set<number>();

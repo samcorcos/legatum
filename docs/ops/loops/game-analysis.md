@@ -1,6 +1,6 @@
 # Game analysis loop
 
-Registry entry: [README.md](README.md#game-analysis). Runs once a day, polling uploaded human games from Cloudflare R2, replaying and auditing up to five recent due games (prioritizing Hard AI and recent `origin/master` commits), and turning reproducible engine or AI defects into issues and PRs. Any agent family (`gemini`, `claude`, or `chatgpt`) can run or take over this loop; only one runner may own it at a time, and its scheduler holds only the stub below so improvements merged here reach every runner on its next pass.
+Runs once a day, polling uploaded human games from Cloudflare R2, replaying and auditing up to five recent due games (prioritizing Hard AI and recent `origin/master` commits), and turning reproducible engine or AI defects into issues and PRs. Any agent family (`gemini`, `claude`, or `chatgpt`) can run or take over this loop; only one runner may own it at a time, and its scheduler holds only the stub below so improvements merged here reach every runner on its next pass.
 
 ## Stub (the whole scheduled prompt)
 
@@ -14,9 +14,9 @@ Run the Legatum loop "Game analysis" for samcorcos/legatum as <claude|chatgpt|ge
 Run one pass of the human-game analysis & improvement loop on samcorcos/legatum as <claude|chatgpt|gemini>:
 
 0. Preflight (pause, single owner, and ledger lock)
-- Fetch origin (`git fetch origin master -q`) and check `docs/ops/loops/README.md` plus this file's runner notes on `origin/master`.
-- Respect pause: if the loop is recorded as paused, stop immediately without polling R2 or mutating the ledger unless the maintainer explicitly asked to resume.
-- Single active owner: only one runner may own the loop at a time. Confirm your family is the recorded active owner before running; update `docs/ops/loops/README.md` before handing off.
+- Fetch origin (`git fetch origin master -q`) and read this file's runner notes on `origin/master`.
+- Respect pause: if the maintainer has paused the loop, stop immediately without polling R2 or mutating the ledger unless the maintainer explicitly asked to resume.
+- Single active owner: only one runner may own the loop at a time. Before taking it over, make sure the previous owner's scheduler is paused; the ledger lock below keeps two runners from overlapping.
 - Exclusive ledger lock: `<ledger_dir>` (`~/LegatumData/game-analysis-ledger`) shares both `ledger.json` and the detached engine build worktree (`<ledger_dir>/engine/wt`). Acquire `<ledger_dir>/.lock` exclusively (`O_CREAT | O_EXCL` with current PID, matching `tools/games/analyse_games.py::poll()`) before reading or mutating the ledger or worktree. If `.lock` is held by a live PID, exit immediately without touching the ledger or worktree; reclaim only if the PID is dead, and always remove `.lock` in a `finally` block.
 
 1. Safety boundary (follow `tools/games/README.md` -> Safety)
@@ -74,11 +74,11 @@ Run one pass of the human-game analysis & improvement loop on samcorcos/legatum 
 - **Status (2026-12-13):** active on a **daily** recent-commits-only cadence (`503` analysed games recorded through Pass 176 in `~/LegatumData/game-analysis-ledger/ledger.json`).
 - **Cadence:** self-scheduled `+24h` (`DurationSeconds=86400`) one-off timer via `schedule` at the end of every pass, staggered off `:00/:15/:30/:45` so R2 list bursts never collide with `io.legatum.game-analysis`.
 - **Cached binaries:** `~/LegatumData/game-analysis/engine/bin/<commit>` and `~/LegatumData/game-analysis-ledger/engine/bin/<commit>`.
-- **To pause or stop:** tell the session to pause/stop, cancel any active timer task via `manage_task`, and update the [README.md](README.md#game-analysis) row.
+- **To pause or stop:** tell the session to pause/stop, cancel any active timer task via `manage_task`.
 
 ### Handing off to another agent (`claude` or `chatgpt`)
 - Needs `$LEGATUM_GAMES_READ_TOKEN` in the environment (never logged) and exclusive access to `~/LegatumData/game-analysis-ledger/` (using `<ledger_dir>/.lock` with the deterministic bounded parser built on `tools/games/analyse_games.py` helpers, or a separate seeded copy of `ledger.json` if running on a different host).
-- Ensure the previous owner is paused before starting, and update the [README.md](README.md#game-analysis) row with the new runner, schedule and enabled state.
+- Ensure the previous owner is paused before starting.
 - Use the host's native daily scheduler (staggered off `:00/:15/:30/:45`) with the stub above, substituting your agent family name.
 
 ## Track record

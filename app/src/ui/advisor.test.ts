@@ -48,6 +48,7 @@ describe('welcome', () => {
     expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, shell: true }, [], [])?.steps[0]?.instruction).toBe("Tap Turn 2, then Last turn.");
     // A narrow window with a mouse gets the shell too: the verb follows the pointer, not the width.
     expect(advisorSuggestion({ ...ctx(), touch: false, phone: true, shell: true }, [], [])?.steps[0]?.instruction).toBe("Click Turn 2, then Last turn.");
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, shell: true, turnClock: true }, [], [])?.steps[0]?.instruction).toBe('Tap the turn medallion, then Last turn.');
   });
 });
 
@@ -439,6 +440,9 @@ describe('one decision at a time', () => {
     mine.vp = mine.target - 2;
     const s = advisorSuggestion({ ...ctx(), turnLabel: 'Enact Scorched Earth' }, ['welcome', 'report'], []);
     expect(s).toMatchObject({ id: 'answer:goal:', steps: [{ instruction: 'Click Enact Scorched Earth, then confirm.', target: { kind: 'control', name: 'turn' } }] });
+    // The shell's Next plaque names the act short, and its plate names the order: one line at 320 (#2131).
+    expect(advisorSuggestion({ ...ctx(), touch: true, phone: true, shell: true, turnLabel: 'Scorched Earth' }, ['welcome', 'report'], [])?.steps[0])
+      .toMatchObject({ instruction: 'Tap Scorched Earth.', target: { kind: 'control', name: 'turn' } });
   });
 
   it('guides to Next: Treasury before selection, hides the navigation prompt once the target opens, and restores it after cancellation', async () => {
@@ -499,7 +503,7 @@ describe('one decision at a time', () => {
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
-    expect(advisorWhy(upgrade, view, city)).toBe(`Upgrade Walls adds +10% to ${city.name}'s Walls.`);
+    expect(advisorWhy(upgrade, view, city)).toBe(`Upgrade Walls adds +10% health to ${city.name}'s Walls.`);
     const walled = { ...city, walls: true, walls_level: 2, walls_upgrades: 2 };
     view.cities = view.cities.map((c) => (c.id === city.id ? walled : c));
     expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Upgrade Walls (+30%) in ${city.name}`);
@@ -514,7 +518,7 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx([], null, [upgrade]), ['welcome'], [])?.title).toBe(`Build Repair Walls in ${city.name}`);
     // Under attack, Walls work waits.
     const besieged = { ...capped, detail: { ...capped.detail!, walls_blocked: true } };
-    expect(advisorWhy(upgrade, view, besieged)).toBe(`Walls can't be finished while ${city.name} is under attack. Production waits.`);
+    expect(advisorWhy(upgrade, view, besieged)).toBe(`No Walls work can finish while ${city.name} is under attack. Production waits.`);
     const unlockable = view.research.available.find((option) => view.research.unlocks.some((u) => u.tech === option.tech))?.tech;
     expect(advisorWhy({ type: 'SetResearch', tech: unlockable ?? tech }, view))
       .toMatch(unlockable ? /^.+ unlocks the .+\.$/ : /^Research gives your empire new choices\.$/);
@@ -749,9 +753,9 @@ describe('one decision at a time', () => {
     const lines = () => [advisorWhy(upgrade, view, { ...damaged, walls_hp: 100 }), advisorWhy(upgrade, view, damaged), advisorWhy(upgrade, view, besieged)];
     me.faction = 'Switzerland';
     expect(lines()).toEqual([
-      `Upgrade Alpine Redoubt adds +10% to ${city.name}'s Alpine Redoubt.`,
+      `Upgrade Alpine Redoubt adds +10% health to ${city.name}'s Alpine Redoubt.`,
       `This build repairs ${city.name}'s damaged Alpine Redoubt right away.`,
-      `Alpine Redoubt can't be finished while ${city.name} is under attack. Production waits.`,
+      `No Alpine Redoubt work can finish while ${city.name} is under attack. Production waits.`,
     ]);
     me.faction = 'Rome';
     expect(lines()[1]).toBe(`This build repairs ${city.name}'s damaged Castrum right away.`);

@@ -15,13 +15,19 @@ type GameWindow = Window & {
 
 const yieldLegend = 'One icon per point; 5 or more shows a number.';
 
-async function startWithAdvisor(page: Page, seed?: string) {
+async function startWithAdvisor(page: Page, seed?: string, touch = false) {
   await page.addInitScript(skipPeopleIntro);
   await page.goto(`/?client=${process.env.LEGATUM_LENS_CLIENT ?? 'wasm'}`);
   await page.getByRole('button', { name: /^Single Player/ }).click();
   if (seed) await setMapSeed(page, seed);
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1');
+  if (touch) {
+    // A touch screen has no welcome card: the advisor opens on its first live step.
+    await expect(page.getByTestId('advisor')).toBeVisible();
+    await expect(page.getByTestId('advisor')).not.toContainText('Your advisor will guide you');
+    return;
+  }
   await expect(page.getByTestId('advisor')).toContainText('Your advisor will guide you');
   await page.getByTestId('advisor').getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('advisor')).toBeVisible();
@@ -39,7 +45,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-    await startWithAdvisor(page, size.seed);
+    await startWithAdvisor(page, size.seed, size.touch);
     // Select the starting Scout to exercise reachable unit actions alongside the capital hint.
     await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];

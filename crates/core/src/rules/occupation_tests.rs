@@ -84,7 +84,7 @@ fn fortify_and_heal_are_allowed_but_ranged_attack_and_autofire_are_refused() {
     assert_eq!(shot_errors.len(), 1, "{shot_errors:?}");
     assert_eq!(
         shot_errors[0].message,
-        "Archer is holding City 1 down and cannot shoot until Peace with Switzerland or their elimination"
+        "Archer is holding City 1 down: no shooting until Peace with Switzerland"
     );
     assert!(
         super::battle::ranged_target(&s, PlayerId(0), archer, hex(AT.0 + 2, AT.1), &mut None,)
@@ -104,7 +104,7 @@ fn fortify_and_heal_are_allowed_but_ranged_attack_and_autofire_are_refused() {
     assert_eq!(af_errors.len(), 1, "{af_errors:?}");
     assert_eq!(
         af_errors[0].message,
-        "Archer is holding City 1 down and cannot shoot until Peace with Switzerland or their elimination"
+        "Archer is holding City 1 down: no shooting until Peace with Switzerland"
     );
     let (next, _) = resolve_units(&s, &orders(0, autofire));
     assert_ne!(

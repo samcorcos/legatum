@@ -524,7 +524,7 @@ exports[`one-time actions core behavior > explains why the New Fire is not avail
 [
   {
     "index": 0,
-    "message": "The New Fire needs 30 population to offer, and every city keeps 1; you can spare 28",
+    "message": "The New Fire needs 30 population; you can spare 28 (each city keeps 1)",
   },
 ]
 `;
@@ -542,7 +542,7 @@ exports[`one-time actions core behavior > explains why the New Fire is not avail
 [
   {
     "index": 0,
-    "message": "The New Fire needs 30 population to offer, and every city keeps 1; you can spare 28",
+    "message": "The New Fire needs 30 population; you can spare 28 (each city keeps 1)",
   },
   {
     "index": 1,

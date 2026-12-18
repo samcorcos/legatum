@@ -1,7 +1,7 @@
 import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import { aircraftNeedingOrders, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
+import { aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
@@ -108,6 +108,8 @@ describe('what an aircraft is doing, in plain words', () => {
     const headline = airHeadline(bomber, city, state, v);
     expect(headline).toMatch(/ in range, but you are at Peace$/);
     expect(headline).not.toMatch(/No targets/);
+    // The tray's status line says it in the fewest words, so it fits two lines at 320 (#2131).
+    expect(airChoices(v, city, bomber, [], [], undefined).status).toMatch(/^Needs orders · At Peace with [^,]+$/);
   });
 
   it('an ordered strike or rebase is its own state, and a Fighter that strikes says it will not intercept', () => {

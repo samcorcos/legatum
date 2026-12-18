@@ -57,7 +57,7 @@ import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicke
 import { airOrderLines, campaignArrowsFor, cityBuildsFor, cityFocusesFor, pendingMarksFor, wingMarksFor } from './orderMarks';
 import { campaignOf } from '../campaigns';
 import { CompassRose } from './CompassRose';
-import { placeCompass as compassPlace, type Rect } from './compass';
+import { COMPASS_CLIMB, placeCompass as compassPlace, type CompassObstacle, type Rect } from './compass';
 import { observeHudLayout } from './hudObserver';
 import { gameplayFocusAllowed, gameplayKeyAllowed } from '../gameplayKeys';
 import { useReducedMotion } from '../ui/useReducedMotion';
@@ -173,7 +173,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     return () => observer.disconnect();
   }, [celebration.active]);
   const compassRef = useRef<HTMLDivElement>(null);
-  const panels = useRef<Rect[]>([]);
+  const panels = useRef<CompassObstacle[]>([]);
   const labels = useRef<Rect[]>([]);
   const banners = useRef<Rect[]>([]);
   const bannerHits = useRef<ReturnType<typeof draw>['bannerHits']>([]);
@@ -1082,7 +1082,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const el = compassRef.current;
     const v = frame.current.view;
     if (!el || !v) return;
-    const { x, y, covered } = compassPlace(worldBounds(v), cam.current, size.current.w, size.current.h, [...panels.current, ...labels.current]);
+    // The phone shell's Turn medallion and notices hold the corner: the rose may step up past them a short way (#2131).
+    const shell = !!el.closest('.game')?.querySelector('.m-shell');
+    const { x, y, covered } = compassPlace(worldBounds(v), cam.current, size.current.w, size.current.h, [...panels.current, ...labels.current], undefined, shell ? COMPASS_CLIMB : 0);
     const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     if (el.style.transform !== transform) el.style.transform = transform;
     if (el.classList.contains('covered') !== covered) el.classList.toggle('covered', covered);
@@ -1090,13 +1092,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    // The phone shell's top row (.m-top) too: a range ring's label or the compass never sits under it.
-    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top';
+    // The phone shell's top row (.m-top) too: a range ring's label or the compass never sits under it. Its floating
+    // chrome (.m-fl) keeps the rose out from under it: the Turn medallion and a notice are corner pieces it may step up
+    // past; a tray or sheet fades it (#2131).
+    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
       panels.current = [...document.querySelectorAll(selector)].map((e) => {
         const r = e.getBoundingClientRect();
-        return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height };
+        return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height, climb: e.matches('.m-turn, .m-notes > *') };
       });
       placeCompass();
     };

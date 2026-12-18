@@ -4,7 +4,7 @@
 // the shared `useAgePay` store by the New Age plate, the Race page's `Pay` and the Score ledger; the logic is the
 // desktop plate's own (`ui/ageCard/payDialog.ts`). Paying queues the order; it happens when the turn ends.
 import { useEffect, useMemo, useState } from 'react';
-import { ageCards, priceWords, riskLine, type AgeCard } from '../../ageCards';
+import { ageCards, priceWords, riskLine, type AgeCard, type AgeCardVeteran } from '../../ageCards';
 import { feel } from '../../feel';
 import { counted } from '../../plural';
 import { isReadOnlyObserver, useGame } from '../../store';
@@ -28,6 +28,11 @@ export function PayLayer({ view, reduced }: { view: PlayerView; reduced: boolean
   useEffect(() => { if (era !== null && !up) close(); }, [era, up, close]);
   if (!up || !card) return null;
   return <PayPlate key={card.era} view={view} card={card} reduced={reduced} onClose={close} />;
+}
+
+/** "1 tile SE of St. Gallen · 63 health": where a veteran stands, and its health when it is hurt. */
+export function veteranSub(v: AgeCardVeteran): string {
+  return [v.where, v.hp < 100 ? `${v.hp}\u00a0health` : null].filter(Boolean).join(' · ') || 'Full health';
 }
 
 function PayPlate({ view, card, reduced, onClose }: { view: PlayerView; card: AgeCard; reduced: boolean; onClose(): void }) {
@@ -70,7 +75,8 @@ function PayPlate({ view, card, reduced, onClose }: { view: PlayerView; card: Ag
     {triumph && <fieldset className="m-pay-pick" data-testid="pay-veterans">
       <legend>Retire {counted(card.need, 'unit')} · {picked.length} of {card.need} chosen</legend>
       {/* The kit's switch rows (Settings' own), never a native box. */}
-      {card.veterans.map((v) => <SwitchRow key={v.id} label={`${v.name}${v.place ? ` in ${v.place}` : ''}`} sub={counted(v.level, 'promotion')}
+      {/* Rows that share a name differ in their second line: where it stands, and its health when hurt (#2131). */}
+      {card.veterans.map((v) => <SwitchRow key={v.id} label={`${v.name} · ${counted(v.level, 'promotion')}`} sub={veteranSub(v)}
         on={picked.includes(v.id)} disabled={card.need > 1 && !picked.includes(v.id) && picked.length >= card.need}
         testid={`pay-veteran-${v.id}`} onChange={() => setPicked((p) => toggleVeteran(card, p, v.id))} />)}
     </fieldset>}

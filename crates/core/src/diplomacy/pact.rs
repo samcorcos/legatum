@@ -414,7 +414,7 @@ pub fn check_pledge(
     }
     if pact_target(state) != Some(against) {
         return Err(format!(
-            "A coalition forms only against the race leader once it leads by {PACT_LEAD} VP, or an empire close to winning"
+            "A coalition forms only against a leader {PACT_LEAD} VP ahead or near victory"
         ));
     }
     if !d.met(team, against) {

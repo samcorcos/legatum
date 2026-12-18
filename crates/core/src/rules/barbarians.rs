@@ -1059,12 +1059,7 @@ pub fn rite_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, Hex)> {
     let mut taken = Vec::new();
     let mut plan = Vec::new();
     for city in state.cities_of(p) {
-        if state.barbarians.iter().flat_map(|b| &b.camps).any(|camp| {
-            state
-                .map
-                .get(camp.pos)
-                .is_some_and(|tile| tile.city == Some(city.id))
-        }) {
+        if has_camp(state, city.id) {
             continue;
         }
         if let Some(h) = rite_site(state, p, city, &taken) {
@@ -1073,6 +1068,16 @@ pub fn rite_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, Hex)> {
         }
     }
     plan
+}
+
+/// A barbarian camp stands on `city`'s land.
+pub fn has_camp(state: &GameState, city: CityId) -> bool {
+    state.barbarians.iter().flat_map(|b| &b.camps).any(|camp| {
+        state
+            .map
+            .get(camp.pos)
+            .is_some_and(|tile| tile.city == Some(city))
+    })
 }
 
 /// Call the warbands: raise the planned camps, each with its guard and scout, as ordinary barbarian

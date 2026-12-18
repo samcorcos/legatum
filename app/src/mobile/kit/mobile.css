@@ -351,6 +351,9 @@ div.m-row { cursor: default; }
 .m-plane { min-height: 52px; }
 .m-plane .m-row-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-plane .m-row-text small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* A narrow tray (320) leaves the status column about 100 px: three lines, so "At Peace with Byzantium and Sparta" fits (#2131). */
+.m-hangar { container: hangar / inline-size; }
+@container hangar (max-width: 340px) { .m-plane .m-row-text small { -webkit-line-clamp: 3; } }
 .m-plane-stats { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
 .m-plane-stats .m-meter { width: 36px; }
 .m-hangar > li.m-air-x { position: absolute; top: 8px; right: 0; border: 0; }
@@ -387,6 +390,8 @@ div.m-row { cursor: default; }
 .m-shell[data-bottom='command'] > .m-notes { right: 60px; }
 .m-notes > * { pointer-events: auto; }
 .m-notes > .m-fl { position: relative; }
+/* No room above the surface for the whole stack (MobileShell publish): the newest notice alone (#2131). */
+.m-notes[data-newest-only] > :not([data-newest]) { display: none; }
 .m-note { min-height: 38px; border-radius: 19px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 2px 3px 2px 12px; font-weight: 600; font-size: 13px; line-height: 1.3; }
 .m-note.plate, .m-note:has(.m-note-text.wrap) { border-radius: 16px; }
 .m-note > .icon, .m-note > svg, .m-note > .spinner { flex: none; }

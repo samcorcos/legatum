@@ -50,6 +50,10 @@ function useStrikeTargets(view: PlayerView, plane: AircraftView, reach: ReturnTy
   }, [enabled, client, view, plane.id, reach, orders, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/** A hangar row's status while its order is free: the order pip already says it needs orders, so the words say why
+ *  ("At Peace with Byzantium"), whole in the narrow column (#2131). The shared status keeps the prefix elsewhere. */
+const rowStatus = (status: string): string => status.replace(/^Needs orders · (.)/, (_, c: string) => c.toUpperCase());
+
 export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
@@ -99,7 +103,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
     if (promote) orbs.push({ key: 'promote', label: 'Promote', icon: 'effect-insight', primary: true, onClick: () => useGame.getState().set({ promotionModalOpen: true }) });
     if (ordered) orbs.push({ key: 'cancel', label: 'Cancel order', icon: 'ui-cross', onClick: () => s.editOrders((o) => clearAirOrder(o, plane.id)) });
     else {
-      if (c.inReach > 0) orbs.push({ key: 'strike', label: 'Strike', sub: c.reach.hostile.length || !c.reach.peaceful.length ? `${c.reach.hostile.length} target${c.reach.hostile.length === 1 ? '' : 's'}` : `${c.reach.peaceful.length} at Peace`, icon: 'unit-bomber', primary: !promote && c.strikePrimary, onClick: () => pick('strike') });
+      if (c.inReach > 0) orbs.push({ key: 'strike', label: 'Strike', sub: c.reach.hostile.length || !c.reach.peaceful.length ? `${c.reach.hostile.length} target${c.reach.hostile.length === 1 ? '' : 's'}` : 'At Peace', icon: 'unit-bomber', primary: !promote && c.strikePrimary, onClick: () => pick('strike') });
       if (c.healOffered && c.healPrimary) orbs.push({ key: 'heal', label: 'Heal', icon: 'mark-heal', primary: !promote, on: c.healing, onClick: () => s.healAir(plane.id) });
       if (c.showHold) orbs.push({ key: 'hold', label: holdWord(c.holdLabel), icon: c.fighter && !c.asleep ? 'fortify' : 'mark-sleep', primary: !promote && c.holdPrimary, on: c.answered,
         onClick: () => (c.holdSleeps ? s.sleepAir(plane.id) : s.holdAir(plane.id)) });
@@ -128,7 +132,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
               {art ? <img className="m-row-art" src={art} alt="" width={40} height={40} draggable={false} /> : <span className="m-row-art" />}
               <span className="m-row-text">
                 <span className="m-row-line"><b>{a.name ?? itemName({ kind: 'Unit', unit: a.kind }, faction)}</b>{i === 0 && <span className="m-mut"> · {city.name}</span>}</span>
-                <small className={ac.refused ? 'm-neg' : undefined}>{ac.state.kind === 'ready' && !ac.refused ? 'Ready' : ac.status}</small>
+                <small className={ac.refused ? 'm-neg' : undefined}>{ac.state.kind === 'ready' && !ac.refused ? 'Ready' : free ? rowStatus(ac.status) : ac.status}</small>
               </span>
               <span className="m-plane-stats">
                 <span className={`m-meter${a.hp < 35 ? ' low' : a.hp < 70 ? ' mid' : ''}`} role="img" aria-label={`Health ${a.hp}`}><i style={{ width: `${a.hp}%` }} /></span><b className="m-num">{a.hp}</b>

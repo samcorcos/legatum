@@ -1,6 +1,6 @@
 // The thumb zone when nothing is selected: the turn medallion (what still needs you) and one plaque that walks to
 // the next decision and becomes End turn only when nothing is left (02-spec.md, section 5).
-import { nextWords } from '../../decisionWords';
+import { goalShortName, nextWords } from '../../decisionWords';
 import { feel } from '../../feel';
 import { canResolveToEnd, isSeatEliminated, useGame } from '../../store';
 import { nextStep, pendingDecisions } from '../../turnFlow';
@@ -54,6 +54,8 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
     </button>;
   } else if (next) {
     const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);
+    // A faction act by its name alone: "Enact Scorched Earth" was cut at 320 (#2131).
+    if (next.kind === 'goal') w.what = goalShortName(next.action);
     plaque = <button type="button" className="m-fl m-next" data-advisor-target="turn-next" aria-label={`Next decision: ${w.what}`} disabled={busy || disconnected}
       onClick={() => { useGame.getState().nextDecision(wrap); feel.select(); }}>
       {w.art ? <img src={w.art} alt="" width={44} height={44} draggable={false} /> : <span className="m-next-art"><Icon name={w.icon ?? 'mark-move'} size={22} /></span>}

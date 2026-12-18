@@ -1429,7 +1429,7 @@ fn an_alliance_with_an_enemy_or_an_enemys_ally_is_refused_with_a_reason() {
     assert!(at_war(&s, 0, 1) && at_war(&s, 0, 2));
     for to in [1, 2] {
         let reason = blocked(&s, 0, &ally_offer(to)).expect("blocked");
-        assert!(reason.contains("at war"), "{reason}");
+        assert!(reason.contains("at War"), "{reason}");
         assert!(!validate_orders(&s, PlayerId(0), &[ally_offer(to)]).is_empty());
     }
 }
@@ -1439,7 +1439,10 @@ fn declaring_war_on_a_team_tied_to_you_by_another_alliance_is_refused() {
     // 0 and 2 are both allied with 1: they are one side, so 0 cannot declare on 2.
     let s = alliance(&alliance(&rich(game(&[0, 1, 2])), 0, 1), 1, 2);
     let errors = validate_orders(&s, PlayerId(0), &[war(2)]);
-    assert!(errors[0].message.contains("same Alliance"), "{errors:?}");
+    assert!(
+        errors[0].message.contains("inside your Alliance"),
+        "{errors:?}"
+    );
     // A war on a direct ally whose Alliance is the only link is the betrayal, as before.
     let s = alliance(&rich(game(&[0, 1])), 0, 1);
     assert!(validate_orders(&s, PlayerId(0), &[betray(1)]).is_empty());
@@ -1461,7 +1464,7 @@ fn surprise_war_cannot_pull_defensive_ally_in_on_last_truce_turn() {
     // The direct declaration on 2 is a surprise war now. The 0-1 treaty protects
     // this resolution even though a declaration for the next boundary would be legal.
     let reason = blocked(&s, 0, &war(2)).expect("defensive join must be blocked");
-    assert!(reason.contains("guaranteed through turn"), "{reason}");
+    assert!(reason.contains("holds through turn"), "{reason}");
     let (next, events) = step(&s, &[(0, vec![war(2)])]);
     assert!(!next.at_war(PlayerId(0), PlayerId(1)));
     assert!(!next.at_war(PlayerId(0), PlayerId(2)));
@@ -1486,7 +1489,7 @@ fn alliance_offer_cannot_join_a_war_on_the_last_truce_turn() {
         .unwrap()
         .guarantee_until = turn + 1;
     let reason = blocked(&s, 1, &ally_offer(0)).expect("the truce blocks this Alliance");
-    assert!(reason.contains("guaranteed through turn"), "{reason}");
+    assert!(reason.contains("holds through turn"), "{reason}");
     assert!(!validate_orders(&s, PlayerId(1), &[ally_offer(0)]).is_empty());
 }
 
@@ -1515,7 +1518,7 @@ fn alliance_acceptance_at_boundary_cannot_pull_a_truced_ally_into_war() {
         events
             .iter()
             .any(|e| matches!(e, Event::ProposalInvalidated { reason, .. }
-        if reason.contains("guaranteed through turn")))
+        if reason.contains("holds through turn")))
     );
 }
 
@@ -1999,7 +2002,11 @@ fn a_new_call_after_separate_peace_cannot_break_that_pairs_truce() {
     assert_eq!(alliance_relation(&s, 1, 2).state, RelationState::Alliance);
     let call = calls_for(&s, 1).remove(0);
     assert_eq!(call.target, TeamId(0));
-    assert!(blocked(&s, 1, &join(&call)).unwrap().contains("guaranteed"));
+    assert!(
+        blocked(&s, 1, &join(&call))
+            .unwrap()
+            .contains("holds through turn")
+    );
     assert_eq!(blocked(&s, 1, &decline(&call)), None);
     assert!(at_war(&s, 0, 2));
 }
@@ -2034,7 +2041,10 @@ fn a_guaranteed_peace_blocks_the_defender_who_would_have_to_break_it() {
         .unwrap()
         .guarantee_until = turn + 5;
     let errors = validate_orders(&s, PlayerId(0), &[war(2)]);
-    assert!(errors[0].message.contains("guaranteed"), "{errors:?}");
+    assert!(
+        errors[0].message.contains("holds through turn"),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -2053,7 +2063,7 @@ fn a_call_to_join_is_blocked_by_a_guaranteed_peace_with_the_target() {
         .unwrap()
         .guarantee_until = turn + 1;
     let reason = blocked(&s, 1, &join(&call)).expect("join is blocked");
-    assert!(reason.contains("guaranteed"), "{reason}");
+    assert!(reason.contains("holds through turn"), "{reason}");
     assert_eq!(blocked(&s, 1, &decline(&call)), None, "declining is open");
 }
 
@@ -2074,7 +2084,10 @@ fn a_call_to_join_cannot_break_peace_with_the_targets_defender() {
         .unwrap()
         .guarantee_until = until;
     let reason = blocked(&s, 1, &join(&call)).expect("the defender's truce blocks joining");
-    assert!(reason.contains("would have to join the war on"), "{reason}");
+    assert!(
+        reason.contains("would join this War, but their Peace with"),
+        "{reason}"
+    );
     assert!(
         reason.contains(&format!("through turn {}", until - 1)),
         "{reason}"
@@ -2169,7 +2182,7 @@ fn peace_prevents_an_earlier_alliance_offer_from_restarting_the_war_on_acceptanc
     )));
     assert!(events.iter().any(|e| matches!(e,
         Event::ProposalInvalidated { proposal, reason, .. }
-        if proposal.id == alliance && reason.contains("guaranteed")
+        if proposal.id == alliance && reason.contains("holds through turn")
     )));
     assert!(
         !events
@@ -2230,7 +2243,7 @@ fn an_alliance_offer_made_impossible_by_a_same_turn_peace_is_withdrawn() {
     assert!(d.proposals.is_empty(), "{:?}", d.proposals);
     assert!(events.iter().any(|e| matches!(
         e,
-        Event::ProposalInvalidated { reason, .. } if reason.contains("guaranteed")
+        Event::ProposalInvalidated { reason, .. } if reason.contains("holds through turn")
     )));
 }
 
@@ -2467,13 +2480,13 @@ fn alliance_refusal_never_names_an_empire_the_reader_has_not_met() {
     let reason = blocked(&s, 0, &ally_offer(3)).expect("the chained War blocks this Alliance");
     assert_eq!(
         reason,
-        "An unknown empire is at War with Celts, and this Alliance would make them allies: end that War first"
+        "An unknown empire is at War with Celts: end that War before this Alliance"
     );
     let d = s.diplomacy.as_ref().unwrap();
     let recipient = d.alliance_conflict(&s, TeamId(3), TeamId(0)).unwrap();
     assert_eq!(
         recipient,
-        "Celts is at War with an unknown empire, and this Alliance would make them allies: end that War first"
+        "Celts is at War with an unknown empire: end that War before this Alliance"
     );
 
     // Once 0 has met 2, the reason names it.

@@ -153,6 +153,11 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   return unlimited ? 'No visible targets on the map' : `No targets within ${strikeRange(plane.kind)} tiles`;
 }
 
+/** "Byzantium" / "Byzantium and Sparta": who is in range but not at War with you (the short status line, #2131). */
+function peaceWith(view: PlayerView | undefined, peaceful: Spot[]): string {
+  return view ? [...new Set(peaceful.map((s) => ownerName(view, s.owner)))].join(' and ') : 'an empire';
+}
+
 /** "Byzantium is" / "Byzantium and Sparta are": who is in range but not at War with you. */
 function peacefulNames(view: PlayerView | undefined, peaceful: Spot[]): string {
   const names = view ? [...new Set(peaceful.map((s) => ownerName(view, s.owner)))] : ['An empire'];
@@ -331,7 +336,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
     : refused ? `${refusedText} · won’t resolve`
     : unanswered && healedToFull(held, plane) ? 'Healed to full · needs orders'
     : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
-    : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? headline : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
+    : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? `At Peace with ${peaceWith(view, state.peaceful)}` : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
     : headline;
   // Asleep, or not yet answered with nothing to strike: the hold puts it to sleep; otherwise it holds for this turn.
   const holdSleeps = asleep || (unanswered && !ready);
