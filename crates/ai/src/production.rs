@@ -1647,18 +1647,15 @@ impl Planner<'_> {
         let v = self.view();
         // The newest guard aircraft a city can start now (a Biplane before Air Power).
         // (item, Gold price, why it cannot be bought)
-        let biplanes = self.decisions.air_guard_biplanes != 0;
         let guard_option = |c: &CityView| {
             c.detail.as_ref().and_then(|d| {
                 d.options
                     .iter()
                     .filter(|o| {
-                        matches!(o.item, ProductionItem::Unit { unit }
-                            if data::is_fighter(unit)
-                                && (biplanes || crate::air::front::is_guard(unit)))
+                        matches!(o.item, ProductionItem::Unit { unit } if data::is_fighter(unit))
                     })
                     .max_by_key(|o| o.cost)
-                    .map(|o| (o.item, o.buy_cost, o.buy_block.is_some()))
+                    .map(|o| o.item)
             })
         };
         let has_order = |orders: &[Order], id: legatum_core::CityId| {
@@ -1687,7 +1684,7 @@ impl Planner<'_> {
             .enumerate()
             .filter_map(|(ci, c)| {
                 let d = c.detail.as_ref()?;
-                let (item, _, _) = guard_option(c)?;
+                let item = guard_option(c)?;
                 let busy = d.turns_to_complete.is_some_and(|t| t > 0 && t <= 2)
                     || d.producing.is_some_and(data::is_great_work_item)
                     || matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_aircraft(unit));
