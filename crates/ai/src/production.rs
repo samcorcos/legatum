@@ -1571,11 +1571,8 @@ impl Planner<'_> {
             return false;
         }
         let v = self.view();
-        // `bomber_force`: the Oil is kept from Flight on, for that many Bombers.
-        let force = self.decisions.bomber_force;
         let air_ready = v.research.known.contains(&legatum_core::TechId::AirPower)
-            || v.research.current == Some(legatum_core::TechId::AirPower)
-            || (force > 0 && v.research.known.contains(&legatum_core::TechId::Flight));
+            || v.research.current == Some(legatum_core::TechId::AirPower);
         if !air_ready {
             return false;
         }
@@ -1584,7 +1581,12 @@ impl Planner<'_> {
             .iter()
             .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
             .count() as i32;
-        let want = (if force > 0 { force } else { 3 } - own_bombers).max(0);
+        // `bomber_force`: the Oil is kept for that many Bombers (3 unless set).
+        let force = match self.decisions.bomber_force {
+            0 => 3,
+            n => n,
+        };
+        let want = (force - own_bombers).max(0);
         want > 0 && self.remaining_spare_oil() <= want
     }
 
@@ -1596,10 +1598,7 @@ impl Planner<'_> {
         let new_oil = u.upgrade_to.is_some_and(|to| {
             legatum_core::resources::unit_need(to) == Some(legatum_core::Resource::Oil)
         });
-        new_oil
-            && !old_oil
-            && (self.bomber_oil_reserved(Some(legatum_core::Resource::Oil))
-                || self.guard_oil_reserved(Some(legatum_core::Resource::Oil)))
+        new_oil && !old_oil && self.bomber_oil_reserved(Some(legatum_core::Resource::Oil))
     }
 
     /// `air_guard_fighters`: how many guard aircraft are still missing while enemy aircraft are
@@ -1640,13 +1639,13 @@ impl Planner<'_> {
         (want - (based + building + bought) as i32).max(0)
     }
 
-    /// `air_guard_fighters`, `air_guard_buy`: put the missing guard Fighters into the pipeline.
+    /// `air_guard_fighters`: put the missing guard Fighters into production.
     /// One may be bought a turn, in the guard base nearest the threat with hangar room; the
     /// rest are set as production where a ground unit under way already holds the Oil (the
     /// swap frees it), then in the most productive cities, in at most a third of our cities.
     /// A city about to finish its work, building a Great Work or under threat keeps its build.
     pub(crate) fn plan_air_guard(&mut self) {
-        let mut missing = self.guard_fighters_missing();
+        let missing = self.guard_fighters_missing();
         if missing == 0 {
             return;
         }
@@ -1671,28 +1670,6 @@ impl Planner<'_> {
                     | Order::BuyItem { city, .. } if *city == id)
             })
         };
-        if self.decisions.air_guard_buy != 0 && !self.no_gold() {
-            let bases: Vec<legatum_core::CityId> = self
-                .air_front_bases()
-                .map(<[_]>::to_vec)
-                .unwrap_or_default();
-            let bought = bases.iter().find_map(|id| {
-                let c = self.ctx.own_cities.iter().find(|c| c.id == *id)?;
-                let (item, cost, blocked) = guard_option(c)?;
-                let cost = cost?;
-                (!blocked
-                    && cost <= self.gold_left
-                    && c.detail.as_ref().is_some_and(|d| d.resistance <= 0)
-                    && crate::air::city_has_hangar_space(v, c)
-                    && !has_order(&self.orders, c.id))
-                .then_some((c.id, item, cost))
-            });
-            if let Some((city, item, cost)) = bought {
-                self.gold_left -= cost;
-                self.orders.push(Order::BuyItem { city, item });
-                missing -= 1;
-            }
-        }
         let oil = Some(legatum_core::Resource::Oil);
         let building = self
             .ctx
@@ -1766,15 +1743,6 @@ impl Planner<'_> {
             !matches!(o, Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. }
                 if kept.contains(city))
         });
-    }
-
-    /// `air_guard_oil`: spare Oil is held for the guard Fighters still missing.
-    pub(crate) fn guard_oil_reserved(&self, need: Option<legatum_core::Resource>) -> bool {
-        if need != Some(legatum_core::Resource::Oil) || self.decisions.air_guard_oil == 0 {
-            return false;
-        }
-        let missing = self.guard_fighters_missing();
-        missing > 0 && self.remaining_spare_oil() <= missing
     }
 
     /// Proactive Bomber Gold purchase (`air_offense` bit 4): buy up to 1 Bomber per turn in a
@@ -4648,8 +4616,7 @@ impl Planner<'_> {
                     // Reserve spare Oil for Bombers when `air_offense` (bit 2) is active and
                     // Flight/AirPower is known or underway, unless this city is under immediate threat.
                     if !threatened
-                        && (self.bomber_oil_reserved(legatum_core::resources::unit_need(unit))
-                            || self.guard_oil_reserved(legatum_core::resources::unit_need(unit)))
+                        && self.bomber_oil_reserved(legatum_core::resources::unit_need(unit))
                     {
                         return 0;
                     }

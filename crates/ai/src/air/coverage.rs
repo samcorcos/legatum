@@ -184,12 +184,7 @@ fn endangered(view: &PlayerView, base: &CityView) -> bool {
         })
 }
 
-fn strike_value(
-    view: &PlayerView,
-    plane: &AircraftView,
-    base: CityId,
-    avoid: &[(Hex, u32)],
-) -> i32 {
+fn strike_value(view: &PlayerView, plane: &AircraftView, base: CityId, avoid: &[Hex]) -> i32 {
     let mut projected = view.clone();
     projected
         .aircraft
@@ -231,7 +226,7 @@ pub(super) fn rebase(
     prize_guard: bool,
     forward_rebase: bool,
     front: Option<&super::front::Front>,
-    avoid: &[(Hex, u32)],
+    avoid: &[Hex],
 ) {
     let mut occupancy = std::collections::BTreeMap::<CityId, usize>::new();
     for a in &view.aircraft {
