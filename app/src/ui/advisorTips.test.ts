@@ -818,3 +818,39 @@ describe('coalition tip', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
   });
 });
+
+describe('Blitz teaching', () => {
+  const blitz = async (turn: number): Promise<PlayerView> => {
+    const v = await game(turn);
+    v.turn_limit = 40;
+    v.players = v.players.map((p) => ({ ...p, score: [['Cities', 1, 100], ['Buildings', 0, 0], ['Technologies', 0, 0], ['Citizens', 0, 0], ['Vp', 0, 0]] }));
+    return v;
+  };
+
+  it('teaches the score instead of the VP race', async () => {
+    const v = await blitz(3);
+    const ctx = (view: PlayerView) => ({ view, orders: [], selection: null, humans: 1, touch: false, plan: [] });
+    const lesson = advisorSuggestion(ctx(v), ['welcome', 'report'], []);
+    expect(lesson?.id).toBe('howToWin');
+    expect(lesson?.why).toBe('Blitz: the highest score after turn 40 wins. Cities, buildings, technologies and citizens all score.');
+    const standard = advisorSuggestion(ctx(await game(3)), ['welcome', 'report'], []);
+    expect(standard?.why).toContain('victory points');
+  });
+
+  it('counts the last five turns, and says "Last turn" on the last', async () => {
+    expect(strategyTip(await blitz(35), {})?.id).not.toBe('tip:limit');
+    for (const [turn, why] of [[36, '5 turns left. Anything you build or take still counts.'], [39, '2 turns left. Anything you build or take still counts.'], [40, 'Last turn. Anything you finish this turn still counts.']] as const) {
+      const tip = strategyTip(await blitz(turn), {});
+      expect(tip?.id).toBe('tip:limit');
+      expect(tip?.why).toBe(why);
+    }
+  });
+
+  it('is not rationed behind another tip, and a standard game never shows it', async () => {
+    const v = await blitz(37);
+    expect(strategyTip(v, { 'gold': 36, '#gold': 1 })?.id).toBe('tip:limit');
+    const plain = await game(37);
+    plain.turn_limit = 40;
+    expect(strategyTip(plain, {})?.id).not.toBe('tip:limit');
+  });
+});
