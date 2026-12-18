@@ -1280,7 +1280,11 @@ impl ScriptedBrain {
             rest_full: hard && self.decisions.bomber_rest_full != 0 && lately,
             by_era: self.decisions.air_front_era != 0,
             rebase: hard && self.decisions.air_front_rebase != 0,
-            hold: hard && self.decisions.air_front_hold != 0,
+            hold: if hard {
+                self.decisions.air_front_hold.clamp(0, 2) as u8
+            } else {
+                0
+            },
             upgrade: hard && self.decisions.air_guard_upgrade != 0,
         }
     }

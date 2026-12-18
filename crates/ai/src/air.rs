@@ -112,8 +112,9 @@ pub(crate) struct FrontPolicy {
     pub by_era: bool,
     /// `air_front_rebase`: Fighters stand in the bases nearest the known air threat.
     pub rebase: bool,
-    /// `air_front_hold`: Fighters stay on guard while that threat exists.
-    pub hold: bool,
+    /// `air_front_hold`: Fighters stay on guard while that threat exists (1), or strike only
+    /// enemy units beside our own cities (2).
+    pub hold: u8,
     /// `air_guard_upgrade`: a Biplane becomes a Fighter at once while that threat exists.
     pub upgrade: bool,
 }
@@ -164,6 +165,13 @@ pub(crate) const REST_BELOW_HP: i32 = 50;
 /// `bomber_rest_full`: a Fighter's interception takes 88 from a Bomber at full strength, so an
 /// aircraft below this rests rather than fly into a second one.
 const REST_UNTIL_FIGHTER_PROOF: i32 = 90;
+
+/// Whether a unit at `pos` stands within two tiles of one of our cities.
+fn besieges(view: &PlayerView, pos: legatum_core::Hex) -> bool {
+    view.cities
+        .iter()
+        .any(|c| c.owner == view.me && c.pos.distance(pos) <= 2)
+}
 
 /// Whether `pos` lies within a Fighter's guard radius of a target where a strike of ours was
 /// intercepted (`bomber_avoid_cover`).
@@ -337,7 +345,7 @@ pub(crate) fn air_orders_with_offense(
     forward_rebase: bool,
     policy: FrontPolicy,
 ) -> Vec<Order> {
-    let front = (policy.rebase || policy.hold || policy.upgrade)
+    let front = (policy.rebase || policy.hold != 0 || policy.upgrade)
         .then(|| front::front(view, policy.by_era))
         .flatten();
     // Air promotions are free actions (they never use the aircraft's one order): take each one
@@ -450,7 +458,8 @@ pub(crate) fn air_orders_with_offense(
         if stats.ranged <= 0 || (data::is_fighter(plane.kind) && !fighters_strike) {
             continue;
         }
-        if policy.hold && front.is_some() && front::is_guard(plane.kind) {
+        let on_guard = policy.hold != 0 && front.is_some() && front::is_guard(plane.kind);
+        if on_guard && policy.hold == 1 {
             continue;
         }
         let Some(city) = view.cities.iter().find(|c| c.id == plane.city) else {
@@ -549,6 +558,8 @@ pub(crate) fn air_orders_with_offense(
             .filter(|u| {
                 !marginal_strikes || !view.cities.iter().any(|c| c.pos == u.pos && c.hp > 0)
             })
+            // A Fighter on guard leaves its watch only for an enemy at our own gates.
+            .filter(|u| !on_guard || besieges(view, u.pos))
         {
             consider(u.pos, crate::tuned(data::unit_stats(u.kind).cost), u.hp);
         }
@@ -556,7 +567,7 @@ pub(crate) fn air_orders_with_offense(
         for c in view
             .cities
             .iter()
-            .filter(|c| view.at_war(view.me, c.owner) && c.visible)
+            .filter(|c| view.at_war(view.me, c.owner) && c.visible && !on_guard)
         {
             consider(c.pos, 120, c.hp);
         }
