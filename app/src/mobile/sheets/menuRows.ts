@@ -2,7 +2,7 @@
 // the desktop menu (ui/GameMenu.tsx) so nothing it offers is lost on a phone.
 
 export type MenuRowId =
-  | 'settings' | 'account' | 'guide' | 'research' | 'cities' | 'earlier' | 'save' | 'saveHosted' | 'listed' | 'more'
+  | 'settings' | 'liveFeedback' | 'account' | 'guide' | 'research' | 'cities' | 'earlier' | 'save' | 'saveHosted' | 'listed' | 'more'
   | 'exit' | 'leave' | 'end';
 /** Rows that sit under the quiet More row: rarely used, still one tap away. */
 export type MoreRowId = 'load' | 'history';
@@ -24,6 +24,8 @@ export interface MenuContext {
   listed: boolean;
   /** The game state's fingerprint is known (shown under More, for troubleshooting). */
   hash: boolean;
+  /** Opt-in voice narration is available (local non-observer game with Web Speech API support). */
+  liveFeedback?: boolean;
 }
 
 export function menuRows(c: MenuContext): { rows: MenuRowId[]; more: MoreRowId[] } {
@@ -32,6 +34,7 @@ export function menuRows(c: MenuContext): { rows: MenuRowId[]; more: MoreRowId[]
   if (local) more.push('load');
   if (c.kind === 'wasm') more.push('history');
   const rows: MenuRowId[] = ['settings'];
+  if (c.liveFeedback) rows.push('liveFeedback');
   if (c.accounts) rows.push('account');
   rows.push('guide');
   rows.push(c.godView ? 'research' : 'cities');
