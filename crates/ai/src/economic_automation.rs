@@ -84,7 +84,8 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
             .options
             .iter()
             .filter(|o| {
-                matches!(o.item, ProductionItem::Building { .. })
+                // An upgrade of the Walls adds no building, so it scores nothing.
+                matches!(o.item, ProductionItem::Building { building } if building != legatum_core::BuildingKind::UpgradeWalls)
                     && o.turns >= 0
                     && o.turns <= left
                     && o.resource_blocker.is_none()
@@ -466,6 +467,21 @@ mod tests {
                 building: BuildingKind::Market
             })
         );
+        // A walls upgrade scores nothing, so it is never the pick.
+        let d = v.cities[0].detail.as_mut().unwrap();
+        let mut walls = d.options[0].clone();
+        walls.item = ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        };
+        walls.turns = 1;
+        d.options.push(walls);
+        assert_eq!(
+            choose(&v, CityId(1)),
+            Some(ProductionItem::Building {
+                building: BuildingKind::Market
+            })
+        );
+        v.cities[0].detail.as_mut().unwrap().options.pop();
         // A building that cannot finish before the limit is not picked.
         set_market_turns(&mut v, 4);
         assert!(matches!(
