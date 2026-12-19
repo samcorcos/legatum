@@ -85,4 +85,73 @@ describe('keep-builds', () => {
     }
     expect(versions(next).builds.map((b) => b.id)).toEqual(['bbb2222', 'aaa1111']);
   });
+
+  it('keeps all deploys for 3 days plus the newest build per RULES_VERSION for 30 days, and carries only their assets', async () => {
+    const isoAgo = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+    const dayAgo = (days) => isoAgo(days).slice(0, 10);
+    const liveDir = build('r50a');
+    await keep(liveDir, 'r50a', 50);
+
+    // Seed earlier builds on the live site:
+    // - r50a: rules 50, retired 1d ago (within 3d -> kept)
+    // - r50b: rules 50, retired 5d ago (same rules as current, past 3d -> pruned)
+    // - r49new: rules 49, retired 10d ago (newest for rules 49 within 30d -> kept, assets carried)
+    // - r49old: rules 49, retired 15d ago (superseded rules 49, past 3d -> pruned, assets dropped)
+    // - r48exp: rules 48, retired 35d ago (past 30d -> pruned)
+    const addBuild = (id, days) => {
+      mkdirSync(join(liveDir, 'v', id), { recursive: true });
+      writeFileSync(join(liveDir, 'v', id, 'index.html'),
+        `<!doctype html><html><head><base href="../../" /><script type="module" src="./assets/index-${id}.js"></script></head><body></body></html>`);
+      writeFileSync(join(liveDir, `assets/index-${id}.js`), `new URL(\`tank-${id}.webp\`,import.meta.url)`);
+      writeFileSync(join(liveDir, `assets/tank-${id}.webp`), `art-${id}`);
+      return { [`assets/index-${id}.js`]: dayAgo(days), [`assets/tank-${id}.webp`]: dayAgo(days) };
+    };
+    const historyFiles = {
+      'assets/index-r50a.js': dayAgo(1),
+      'assets/tank-r50a.webp': dayAgo(1),
+      ...addBuild('r50b', 5),
+      ...addBuild('r49new', 10),
+      ...addBuild('r49old', 15),
+      ...addBuild('r48exp', 35),
+    };
+    writeFileSync(join(liveDir, 'asset-history.json'), JSON.stringify({ files: historyFiles }));
+    writeFileSync(join(liveDir, 'versions.json'), JSON.stringify({
+      builds: [
+        { id: 'r50a', label: '', rules: 50, protocol: 1, deployedAt: isoAgo(1.5), retiredAt: isoAgo(1) },
+        { id: 'r50b', label: '', rules: 50, protocol: 1, deployedAt: isoAgo(6), retiredAt: isoAgo(5) },
+        { id: 'r49new', label: '', rules: 49, protocol: 1, deployedAt: isoAgo(11), retiredAt: isoAgo(10) },
+        { id: 'r49old', label: '', rules: 49, protocol: 1, deployedAt: isoAgo(16), retiredAt: isoAgo(15) },
+        { id: 'r48exp', label: '', rules: 48, protocol: 1, deployedAt: isoAgo(36), retiredAt: isoAgo(35) },
+      ],
+      publicFiles: [],
+    }));
+
+    const live = await startStaticServer(0, liveDir);
+    const next = build('cur50');
+    try {
+      // scripts/build-web.sh runs keep-builds before carry-assets so kept v/<id>/ pages are crawled.
+      await keep(next, 'cur50', 50, live.url);
+      await carry(next, live.url);
+    } finally {
+      await live.close();
+    }
+
+    expect(versions(next).builds.map((b) => b.id)).toEqual(['cur50', 'r50a', 'r49new']);
+    expect(existsSync(join(next, 'v/r50a/index.html'))).toBe(true);
+    expect(existsSync(join(next, 'v/r49new/index.html'))).toBe(true);
+    expect(existsSync(join(next, 'v/r50b/index.html'))).toBe(false);
+    expect(existsSync(join(next, 'v/r49old/index.html'))).toBe(false);
+    expect(existsSync(join(next, 'v/r48exp/index.html'))).toBe(false);
+
+    // 10-day-old r49new assets are carried because v/r49new/index.html is kept; pruned builds' assets are dropped.
+    expect(existsSync(join(next, 'assets/index-r49new.js'))).toBe(true);
+    expect(existsSync(join(next, 'assets/tank-r49new.webp'))).toBe(true);
+    expect(existsSync(join(next, 'assets/index-r50b.js'))).toBe(false);
+    expect(existsSync(join(next, 'assets/index-r49old.js'))).toBe(false);
+    expect(existsSync(join(next, 'assets/tank-r49old.webp'))).toBe(false);
+
+    // Every kept build's references resolve cleanly.
+    const r = spawnSync(process.execPath, [join(tools, 'check-dist-refs.mjs'), next], { encoding: 'utf8' });
+    expect(r.status, r.stderr).toBe(0);
+  });
 });

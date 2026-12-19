@@ -1,0 +1,13 @@
+## 2026-12-19: Generalized Hard AI strategic-tile buying and deposit Mine priority (#2254 / PR #2256)
+
+- **Cause.** In the maintainer's Rome playtest (`web-1797639535187`, T140), Hard Sparta queued 22 Ancient `Spearman` with 0 upgrades and 0 tile improvements across 140 turns, and 0/5 Hard AIs ever called `Order::BuyTile`. Two special-case carve-outs in `crates/ai/src/production.rs` left 10 of 13 Hard factions starved of Iron/Niter/Coal:
+  1. `buy_mongol_strategic_tiles` was gated exclusively to Mongols, Byzantium, and Rome (and `Niter` exclusively to Byzantium).
+  2. `improvement_value` gave `+1200` to strategic Mines only for `mongol_horde()` on `Iron` (whereas `OilWell` already had a generalized `+1200` `oil_well_push` for all Hard AIs). Because Sparta's +50% non-military cost penalty divides `improvement_value`'s base term by 1.5, cheap `Spearman`s outscored Iron/Niter Mines.
+- **What changed.** Added `AiParams::strategic_supply_priority` (`default = 1`, Hard-only, Easy/Normal unchanged, zero `crates/core` edits):
+  1. Generalized `buy_mongol_strategic_tiles` -> `buy_strategic_tiles` for all Hard factions (skipping `no_gold()`, respecting shared `reserve`) covering adjacent explored unowned `Iron`/`Niter`/`Coal`/`Oil` tiles when `spare < 3` (preserving `spare < 4` for legacy Mongols/Byzantium/Rome Iron and Byzantium Niter, and exact legacy behavior when `strategic_supply_priority == 0`).
+  2. Generalized `mongol_iron_bonus` -> `strategic_mine_bonus` in `improvement_value` to add `+1200` on revealed `Iron`/`Niter`/`Coal` Mines for all Hard factions when `spare < 3` (an unmined owned deposit starts at `2` supply; mining raises it to `4`).
+- **Evidence.**
+  - **768-game 6p Hard FFA 3v3 head-to-head** (`--opponent-params`, `strategic_supply_priority=1` vs `0`, seeds `82001..82768`, 0 panics, 0 draws): **`416/768 (54.17%)` vs `352/768 (45.83%)` (`+8.33 pp`, exact two-sided binomial `p = 0.02295`; non-legacy factions `331/611` vs `280/611`, `+8.35 pp`, `p = 0.04301`; mean VP share `52.35%` vs `47.65%`)**.
+  - **1,024-game paired full-roster `ai-bench.yml`** (run `50438663221`, `f95d58ac` vs `master 5dc7118b`, seeds `74001..75024`, `0/0` panics): clean roster, zero statistically significant regressions (smallest `p = 0.371`).
+  - **`tools/sim/human_bench.py`** (`supply-off-2254` vs `supply-on-2254`): **`Gate: PASS`** (`proxy` `16/16 -> 16/16`, `0/0` panics; `checkpoints` `defense` `66.7% -> 69.8%` [`+3.1 pp`, `aztecs-hold-chalco-texcoco` `75.0% -> 93.8%`]; `replay` `rome-3` `held_out` `storm counter` `48.4% -> 51.6%` [`+3.1 pp`]).
+  - `1,168/1,168` `legatum-ai` unit tests (including 2 new Hard Sparta regression tests), `12/12` `determinism` pins, and refreshed `scripted_hard_city_fire_tape` pass.
