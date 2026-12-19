@@ -670,8 +670,7 @@ impl Collector {
     /// Call once after Session::step, using the turn number from BEFORE that step.
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
         self.holds.observe_resolved_turn(resolved_turn);
-        if resolved_turn.is_multiple_of(BALANCE_EVERY)
-            || state.setup.rule_experiments.score_victory
+        if resolved_turn.is_multiple_of(BALANCE_EVERY) || state.setup.rule_experiments.score_victory
         {
             self.balance.push(balance_row(resolved_turn, state));
         }

@@ -301,7 +301,10 @@ pub fn score_parts(state: &GameState, p: PlayerId) -> Vec<(ScorePart, u32, u32)>
 }
 
 pub fn score_total(state: &GameState, p: PlayerId) -> u32 {
-    score_parts(state, p).iter().map(|(_, _, points)| points).sum()
+    score_parts(state, p)
+        .iter()
+        .map(|(_, _, points)| points)
+        .sum()
 }
 
 pub fn team_score(state: &GameState, team: TeamId) -> u32 {
@@ -1241,7 +1244,9 @@ mod score_victory_tests {
         assert!(team_score(&s, TeamId(1)) > team_score(&s, TeamId(0)));
         let (won, events) = resolve_turn(&s, &no_orders());
         assert_eq!((won.finished, won.winner), (true, Some(TeamId(1))));
-        assert!(events.iter().any(|e| matches!(e, Event::GameWon { reason, .. } if reason.contains("highest score"))));
+        assert!(events.iter().any(
+            |e| matches!(e, Event::GameWon { reason, .. } if reason.contains("highest score"))
+        ));
     }
 
     #[test]
@@ -1254,7 +1259,12 @@ mod score_victory_tests {
         s.setup.players[0].faction = Faction::Sparta;
         s.players[0].faction_goal_done = true;
         // 2 VP (200) against ten more citizens (100) and... make them level with two buildings.
-        let id = *s.cities.iter().find(|(_, c)| c.owner == PlayerId(1)).unwrap().0;
+        let id = *s
+            .cities
+            .iter()
+            .find(|(_, c)| c.owner == PlayerId(1))
+            .unwrap()
+            .0;
         let c = s.cities.get_mut(&id).unwrap();
         c.buildings.insert(BuildingKind::Granary);
         c.buildings.insert(BuildingKind::Walls);
@@ -1266,7 +1276,16 @@ mod score_victory_tests {
         s.setup.rule_experiments.score_victory = false;
         let (won, events) = resolve_turn(&s, &no_orders());
         assert_eq!(won.winner, Some(TeamId(0)));
-        assert!(events.iter().any(|e| matches!(e, Event::GameWon { reason, .. } if reason.contains("most VP"))));
-        assert!(crate::view::player_view(&s, PlayerId(0)).players.iter().all(|p| p.score.is_empty()));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::GameWon { reason, .. } if reason.contains("most VP")))
+        );
+        assert!(
+            crate::view::player_view(&s, PlayerId(0))
+                .players
+                .iter()
+                .all(|p| p.score.is_empty())
+        );
     }
 }
