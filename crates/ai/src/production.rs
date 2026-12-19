@@ -5018,6 +5018,7 @@ impl Planner<'_> {
                                 | Faction::Switzerland
                                 | Faction::Russia
                                 | Faction::Germany
+                                | Faction::Mongols
                         )
                     }
                     B::Roadworks => hard && self.faction == Faction::Inca,
@@ -5026,7 +5027,11 @@ impl Planner<'_> {
                 let hard_core_infra = i32::from(!threatened && t.army >= cities && want_core) * 250;
                 let rome_market_pivot = i32::from(
                     (rome_hard
-                        || (hard && matches!(self.faction, Faction::Sparta | Faction::Russia)))
+                        || (hard
+                            && matches!(
+                                self.faction,
+                                Faction::Sparta | Faction::Russia | Faction::Mongols
+                            )))
                         && cities >= 3
                         && !threatened
                         && matches!(building, B::Market | B::Bank)

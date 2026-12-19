@@ -942,7 +942,10 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // Hard Mongols (#2247): preserve proven (60, 70, 95, 100, 0) discipline & mongol_horde=3;
-    // add late-game air_tech=400 (bypass enemy Walls & protect unwalled Mongol cities).
+    // unblock T75-T100 5th/6th city settling (settler_open_cities=6) + air_tech=400.
+    (Faction::Mongols, "settler_open_cities", 6),
+    (Faction::Mongols, "settler_chain_priority", 1200),
+    (Faction::Mongols, "settler_min_site_score", 40),
     (Faction::Mongols, "air_tech", 400),
     // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
     (Faction::Aztecs, "second_front_temperament", -50),
