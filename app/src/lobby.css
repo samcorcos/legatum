@@ -384,6 +384,25 @@ select.lobby-select option {
 .lobby-victory-lede:last-child {
   margin-bottom: 0;
 }
+.lobby-blitz-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.lobby-blitz-row {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 8px;
+  align-items: start;
+  font: italic 400 15px/1.4 var(--display);
+  color: var(--ink-2);
+}
+.lobby-blitz-icon {
+  margin-top: 3px;
+  color: var(--accent);
+}
 .team-targets {
   display: grid;
   border-top: 1px solid var(--rule);
