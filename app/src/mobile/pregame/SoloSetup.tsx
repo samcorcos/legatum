@@ -25,7 +25,7 @@ const LEVEL_LINE: Record<AiLevel, string> = {
   Easy: 'Timid. Misses some of its best moves.',
   Normal: 'The standard AI.',
   Hard: 'Plans ahead. No bonuses: it just decides better.',
-  Training: 'A research tool: studies battles with full map info.',
+  Training: 'A research tool: studies battles using unit positions it cannot see.',
 };
 
 const mapEmpires = (id: MapSizeId): string => {
