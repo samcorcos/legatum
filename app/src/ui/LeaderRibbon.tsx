@@ -61,7 +61,8 @@ export function LeaderRibbon({
     }
     const rel = row.isMine ? null : relationOf(row);
     const unmet = row.unmet && !rel?.declared;
-    if (!observing && unmet && row.vp === 0 && !row.isMine) {
+    // In a score game every empire's score is public, so unmet empires stay in rank order as "?" medallions.
+    if (!observing && !scoreRows && unmet && row.vp === 0 && !row.isMine) {
       unmetZeroRows.push(row);
     } else {
       visibleRows.push(row);
@@ -91,10 +92,11 @@ export function LeaderRibbon({
           const multi = !unmet && row.members.length > 1;
           const shownMembers = row.members.length > MAX_CRESTS ? row.members.slice(0, MAX_CRESTS - 1) : row.members;
           const openBorders = !observing && !row.isMine && !unmet && bordersOpen(view, row.team);
+          const sc = scoreOf(row.team);
 
           const tipContent = unmet ? (
             <div className="lr-tip">
-              <div className="lr-tip-head"><b>Unknown empire</b><span>{row.vp}/{row.target} VP</span></div>
+              <div className="lr-tip-head"><b>Unknown empire</b><span>{sc ? `Score ${thousands(sc.score)}` : `${row.vp}/${row.target} VP`}</span></div>
               <div className="lr-tip-sub">Not met yet · Click to toggle Rivals ledger</div>
             </div>
           ) : (
@@ -132,7 +134,6 @@ export function LeaderRibbon({
             }
           };
 
-          const sc = scoreOf(row.team);
           const scored = sc ? `score ${thousands(sc.score)}${row.isMine && !observing ? `, ${ordinal(sc.rank)}` : ''}, ` : '';
           const ariaLabel = observing
             ? `${label}: ${scored}${row.vp} of ${row.target} VP. ${inspected ? 'Return to God view' : 'Inspect view'}`

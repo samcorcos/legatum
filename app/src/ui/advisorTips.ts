@@ -518,7 +518,7 @@ export function limitTip(v: PlayerView): Tip | null {
   const left = (v.turn_limit ?? scoreTurnLimit()) - v.turn + 1;
   if (left < 1 || left > 5) return null;
   return { key: 'limit', kind: 'limit', title: 'Final turns', steps: [{ instruction: 'The Victory race shows the score.', target: { kind: 'control', name: 'race' } }],
-    why: left === 1 ? 'Last turn. Only what finishes this turn scores.' : `${left} turns left. Only what finishes by then scores.` };
+    why: left === 1 ? 'Final turn. Only what finishes this turn scores.' : `${left} turns left. Only what finishes by then scores.` };
 }
 
 function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {

@@ -50,7 +50,10 @@ it('the Rivals popover is one list in score order, with rank and score, and no s
     useGame.setState({ views: [view] });
     root.render(<div className="game"><VpTrack /></div>);
   });
-  expect(host.querySelector('[data-testid="lr-score"]')!.textContent).toBe('920 · 2nd');
+  // The ribbon shows unmet empires in rank order with their public score (not folded into +N UNMET).
+  const ribbonScores = [...host.querySelectorAll('[data-testid="lr-score"]')].map((b) => b.textContent);
+  expect(ribbonScores[0]).toBe('1,500');
+  expect(host.querySelector('[data-testid="leader-ribbon-mine"] [data-testid="lr-score"]')!.textContent).toBe('920 · 2nd');
   act(() => host.querySelector<HTMLElement>('[data-testid="leader-ribbon-toggle"]')!.click());
   const pop = host.querySelector('[data-testid="leader-ribbon-popover"]')!;
   expect(pop.querySelector('[data-testid="score-table"]')).toBeNull();
@@ -60,12 +63,7 @@ it('the Rivals popover is one list in score order, with rank and score, and no s
   expect(rows[1]!.classList.contains('mine')).toBe(true);
   expect(rows.map((r) => r.querySelector('.rv-vp b')?.textContent)).toEqual(['1,500', '920']);
   expect(pop.textContent).not.toContain('/10');
-  // The ribbon too lists the highest score first (a rival with a VP is not folded into the unmet chip).
-  rival.vp = 1;
-  view.standings.find((t) => t.team === rival.team)!.vp = 1;
-  act(() => useGame.setState({ views: [{ ...view }] }));
-  const ribbon = [...host.querySelectorAll('[data-testid="lr-score"]')].map((b) => b.textContent);
-  expect(ribbon.map((t) => parseInt(t!.split(' ')[0]!.replace(/,/g, ''), 10))).toEqual([1500, 920]);
+  expect(ribbonScores.map((t) => parseInt(t!.split(' ')[0]!.replace(/,/g, ''), 10)).slice(0, 2)).toEqual([1500, 920]);
 });
 
 it('shows no score anywhere in a standard game', () => {
@@ -85,15 +83,17 @@ it('the phone Victory race is one list in score order: rank and score, the parts
   expect(host.querySelector('[data-testid="score-table"]')).toBeNull();
   expect(host.querySelector('[data-testid="race-tab-ledger"]')!.textContent).toBe('VP ledger');
   const rows = [...host.querySelectorAll('.m-vr-team')];
-  expect(rows.map((r) => r.querySelector('.m-vr-vp')!.textContent)).toEqual(['1,500', '920']);
+  expect(rows.map((r) => r.querySelector('.m-vr-vp')!.textContent).slice(0, 2)).toEqual(['1,500', '920']);
+  // Unmet leader gets its own ranked row (never folded without a rank).
+  expect(host.querySelector('[data-testid="race-unmet-fold"]')).toBeNull();
+  expect(rows[0]!.textContent).toContain('Unknown empire');
+  expect(rows[0]!.textContent).toContain('1st');
   const mine = host.querySelector(`[data-testid="race-score-${view.team}"]`)!;
   expect(mine.textContent).toBe('2nd · 6 cities: 600 · 2 buildings: 100 · 4 technologies: 160 · 6 population: 60');
-  expect(rows[0]!.getAttribute('data-testid')).toBe('race-unmet-fold');
-  expect(rows[0]!.textContent).toContain('not met yet');
   expect(host.querySelector('.m-vr-pips')).toBeNull();
 });
 
-it('the phone HUD shows the turn counter and the score chip in a score game only', () => {
+it('the phone HUD shows the turn counter and the score chip in a score game only, clamping at game end', () => {
   act(() => root.render(<Hud menu={null} />));
   expect(host.querySelector('[data-testid="turn-counter"]')).toBeNull();
   expect(host.querySelector('[data-testid="score-chip"]')).toBeNull();
@@ -108,4 +108,7 @@ it('the phone HUD shows the turn counter and the score chip in a score game only
   expect(host.querySelector('[data-testid="turn-counter"]')!.classList.contains('warn')).toBe(true);
   act(() => useGame.setState({ views: [scored(base, 35)] }));
   expect(host.querySelector('[data-testid="turn-counter"]')!.classList.contains('warn')).toBe(false);
+  // After turn 40 resolves, view.turn advances to 41 with finished: true — clamp to 40/40.
+  act(() => useGame.setState({ views: [{ ...scored(base, 41), finished: true }] }));
+  expect(host.querySelector('[data-testid="turn-counter"]')!.textContent).toBe('40/40');
 });

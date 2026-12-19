@@ -68,7 +68,7 @@ describe('score helpers', () => {
   it('writes the Blitz rule from the rules file, in glossary words', () => {
     const lines = blitzRuleLines();
     expect(lines[0]).toContain(`turn ${RULES.blitz.turnLimit}`);
-    expect(lines).toContain('Holding 10 VP for 10 turns also wins at once.');
+    expect(lines).toContain('Holding your team\'s VP target (10 VP solo, +10 per teammate) for 10 turns also wins at once.');
     expect(lines).toContain('Every empire\'s score is public, met or not.');
     expect(blitzCardLines()).toHaveLength(2);
     expect(blitzCardLines()[1]).toContain(`${RULES.blitz.startSettlers} extra Settlers`);

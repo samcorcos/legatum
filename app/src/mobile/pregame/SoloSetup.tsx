@@ -65,7 +65,7 @@ export function SoloSetup() {
   };
   const pickYou = (faction: FactionChoice) => { setLobby(setSlot(lobby, 0, { faction })); setPickingYou(false); };
   const goLabel = busy ? busy : replacing ? 'Tap again to replace' : lobby.observer ? 'Watch AI vs AI' : 'Start game';
-  const goSub = replacing ? `Replaces the saved game: ${replacing.label}, turn ${replacing.turn}` : `${activeCount(lobby)} empires · ${mapSizeLabel(lobby.mapSize).toLowerCase()} map`;
+  const goSub = replacing ? `Replaces the saved game: ${replacing.label}, turn ${replacing.turn}` : `${lobby.blitz ? 'Blitz · ' : ''}${activeCount(lobby)} empires · ${mapSizeLabel(lobby.mapSize).toLowerCase()} map`;
   const problem = blockers[0];
 
   if (pickingYou) {

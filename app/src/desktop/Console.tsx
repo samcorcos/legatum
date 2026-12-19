@@ -100,9 +100,10 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   } else {
     top = <span>All done <Kbd>Return</Kbd></span>; what = solo ? 'End turn' : 'Ready'; target = 'turn-end'; act = readyAndPass; disabled = disabled || resolvingToEnd;
   }
-  const left = Math.max(0, last - view.turn);
+  const shownTurn = view.finished && !view.continued_after_victory && view.turn_limit != null ? Math.min(view.turn, last) : view.turn;
+  const left = Math.max(0, last - shownTurn);
   const dateTip = view.continued_after_victory ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
-    : view.turn >= last && isScoreGame(view) ? `Last turn. The highest score wins when it ends. ${CALENDAR_NOTE}`
+    : shownTurn >= last && isScoreGame(view) ? `Final turn. The highest score wins when it ends. ${CALENDAR_NOTE}`
     : `${counted(left, 'turn')} until turn ${last}, when the team with the ${isScoreGame(view) ? 'highest score' : 'most VP'} wins. ${CALENDAR_NOTE}`;
   const early = !!next && !ready && !view.finished;
   return (
@@ -111,8 +112,8 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
         <small className="d-turn-top">{top}</small>
         <b>{what}</b>
         <span className="d-turn-date" title={dateTip}>
-          <span data-testid="turn-year">{calendarLabel(view.turn)}</span> · Turn <span data-testid="turn-number">{view.turn}</span>
-          {!view.continued_after_victory && left <= FINAL_TURNS && <span data-testid="turn-of" className={isScoreGame(view) && last - view.turn < LAST_TURNS_WARNING ? 'd-turn-last' : undefined}> of {last}</span>}
+          <span data-testid="turn-year">{calendarLabel(shownTurn)}</span> · Turn <span data-testid="turn-number">{shownTurn}</span>
+          {!view.continued_after_victory && left <= FINAL_TURNS && <span data-testid="turn-of" className={isScoreGame(view) && last - shownTurn < LAST_TURNS_WARNING ? 'd-turn-last' : undefined}> of {last}</span>}
           {view.continued_after_victory && <span data-testid="continued-badge"> · Post-victory</span>}
           {clock && <> · <span role="timer">{clock}</span></>}
         </span>

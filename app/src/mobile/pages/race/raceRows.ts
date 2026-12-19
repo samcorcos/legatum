@@ -19,9 +19,9 @@ export type RaceItem =
     opens: 'empire' | 'ledger' | null }
   | { kind: 'fold'; count: number; target: number; teams: number[] };
 
-/** The race, best first: one item per team, with unmet rivals at 0 VP that share a target folded into one. */
-export function raceItems(model: VpModel): RaceItem[] {
-  const foldOf = unmetFolds(model.rows);
+/** The race, best first: one item per team, with unmet rivals at 0 VP that share a target folded into one (unless foldUnmet is false, e.g. in score games). */
+export function raceItems(model: VpModel, opts: { foldUnmet?: boolean } = {}): RaceItem[] {
+  const foldOf = opts.foldUnmet === false ? () => undefined : unmetFolds(model.rows);
   const out: RaceItem[] = [];
   for (const row of model.rows) {
     const lead = row.members[0];

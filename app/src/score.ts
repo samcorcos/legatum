@@ -118,7 +118,7 @@ export function blitzRuleLines(): string[] {
     'If scores tie, the team with more VP wins. If that ties too, the team with more population wins.',
     'Anything you build, found or take on the last turn counts. An empire with no cities scores 0.',
     'Taking every rival capital wins at once, as in a standard game.',
-    `Holding ${teamTarget(1)} VP for ${HOLD_TURNS} turns also wins at once.`,
+    `Holding your team's VP target (${teamTarget(1)} VP solo, +${teamTarget(1)} per teammate) for ${HOLD_TURNS} turns also wins at once.`,
     'Every empire\'s score is public, met or not.',
   ];
 }

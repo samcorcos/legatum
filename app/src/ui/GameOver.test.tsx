@@ -825,3 +825,27 @@ it('paints the latest Age when the winner skipped an old technology (issue 2108)
   expect(painted).toBe(eraArt(5)!.small);
   expect(painted).not.toBe(eraArt(0)!.small);
 });
+
+it('in a Blitz score game, the report legend lists final scores in score order and notes the game was decided on score', () => {
+  withHistory();
+  const base = useGame.getState().views![0]!;
+  // withHistory() gives higher VP to later seats (2 + p.id), while seat 0 has the highest score.
+  const scoredPlayers = base.players.map((p, i) => ({
+    ...p,
+    score: [['Cities', i === 0 ? 12 : i === 1 ? 8 : 5, i === 0 ? 1200 : i === 1 ? 800 : 500]] as [import('../types').ScorePart, number, number][],
+  }));
+  const blitzView = {
+    ...base,
+    turn: 41,
+    turn_limit: 40,
+    finished: true,
+    winner: scoredPlayers[0]!.team,
+    players: scoredPlayers,
+  };
+  act(() => useGame.setState({ views: [blitzView], outcomeDismissed: false, outcomeStage: 'report' }));
+  const report = host.querySelector('[data-testid="postgame-report"]')!;
+  const values = [...report.querySelectorAll('.pg-legend .pg-key b')].map((b) => b.textContent);
+  expect(values.slice(0, 3)).toEqual(['1,200', '800', '500']);
+  expect(report.textContent).not.toContain('Target 10 VP');
+  expect(report.querySelector('.pg-note')!.textContent).toContain('Decided on score');
+});
