@@ -3,6 +3,7 @@ import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame
 import { canStepBack } from '../observer';
 import { hostingHere } from '../remote';
 import { buildTracks } from '../vp';
+import { isScoreGame, teamScores } from '../score';
 import { closeTips } from './Tip';
 import { HOLD_TURNS } from '../victoryHold';
 import { canKeepPlaying, gameWonReason, outcomeFor } from '../gameOutcome';
@@ -106,8 +107,9 @@ export function GameOver() {
   useEffect(() => { if (!visible) { setSettled(false); setFilmDone(false); } }, [visible]);
   if (!visible || !view) return null;
   const tracks = buildTracks(view, { neutral: observerActive });
+  const scores = isScoreGame(view) ? teamScores(view, { neutral: observerActive, tracks }) : null;
   const { winner: found, won, draw, title, ribbon, reason, finish, kicker, tone, hero } = outcomeFor(view, tracks, {
-    myId, defeated, observer: observerActive, holdTurns: HOLD_TURNS, gameWon: gameWonReason(view, reportWon), eliminationTurn, eliminationRank,
+    myId, defeated, observer: observerActive, holdTurns: HOLD_TURNS, gameWon: gameWonReason(view, reportWon), eliminationTurn, eliminationRank, scores,
   });
   const winner = found ?? undefined;
   const canContinue = canKeepPlaying(view, client, { observer: observerActive, won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });
@@ -145,7 +147,7 @@ export function GameOver() {
         <PostGameReport view={view} pg={pg} titleId={titleId} title={title} ribbon={ribbon} reason={reason} kicker={kicker} hero={hero} tone={tone}
           onTitle={toTitle} onMap={dismiss} onReplay={replay} onContinue={canContinue ? continueAfterVictory : undefined} />
       ) : (
-        <GameReveal key={revealKey} tracks={tracks} winner={winner ?? null} hero={hero} era={worldEra(view, Math.max(1, ...hero.map((m) => m.era ?? 1)))} titleId={titleId} title={title} ribbon={ribbon}
+        <GameReveal key={revealKey} tracks={tracks} scores={scores} winner={winner ?? null} hero={hero} era={worldEra(view, Math.max(1, ...hero.map((m) => m.era ?? 1)))} titleId={titleId} title={title} ribbon={ribbon}
           reason={reason} finish={finish} kicker={kicker} tone={tone} settled={settled} onSettle={() => setSettled(true)}
           actions={observerActive ? [
             ...(pg ? [{ label: 'See the game report', primary: true, onClick: openReport }] : []),

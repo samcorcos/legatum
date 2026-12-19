@@ -28,6 +28,7 @@ pub(crate) fn test_game(players: &[(Faction, u8)]) -> GameState {
         barbarians: false,
         rule_experiments: Default::default(),
         deals: false,
+        blitz: false,
     };
     let mut state = blank_game(&setup, Map::new(20, 20, Terrain::Grassland));
     // These city/combat fixtures predate diplomacy and explicitly start at War.

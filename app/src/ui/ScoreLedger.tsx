@@ -4,7 +4,8 @@
 // every way to score is a row, and your cell says held, open or not reached, with your progress
 // where only you can see it. What can I take: the world wonder rows show who builds and holds each. A row expands in place for its rule and the public facts behind it; nothing here
 // recommends a route (user, 2026-10-06).
-import { GREAT_WORK_VP, ageName } from '../data';
+import { GREAT_WORK_VP, RULES, ageName } from '../data';
+import { isScoreGame, ledgerName } from '../score';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { holdBreakdown, lossToReset } from '../holdSources';
 import { useGame } from '../store';
@@ -292,10 +293,12 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   const head = <header className="sl-head">
     <div>
       <span className="sl-kick"><Star size={8} /> Victory points · turn {turn}</span>
-      <h2 id="vh-sheet-title">Score ledger</h2>
+      <h2 id="vh-sheet-title">{view ? ledgerName(view) : 'Score ledger'}</h2>
     </div>
-    <p className="sl-win">The first team to hold <b>{target} VP</b> for 10 turns wins. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>
-    <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label="Close score ledger">Close <kbd className="kbd">Esc</kbd></button>
+    {view && isScoreGame(view)
+      ? <p className="sl-win">Each VP adds <b>{RULES.blitz.score.Vp}</b> to your score. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>
+      : <p className="sl-win">The first team to hold <b>{target} VP</b> for 10 turns wins. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>}
+    <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label={view && isScoreGame(view) ? 'Close VP ledger' : 'Close score ledger'}>Close <kbd className="kbd">Esc</kbd></button>
   </header>;
 
 

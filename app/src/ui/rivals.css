@@ -33,16 +33,23 @@
 .rivals .rv-vp b { font: 700 18px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .rivals .rv-vp small { font-size: 10px; color: var(--muted); font-variant-numeric: lining-nums; }
 .rivals .rv-hidden { grid-column: 3 / -1; text-align: right; color: var(--muted); font-style: italic; font-size: 11px; }
+/* A score game: the first number is the score, with the team's rank before the name. */
+.rivals.scored .rv-grid { grid-template-columns: minmax(0, 1fr) 50px 34px 34px 24px 30px; }
+.rivals .rv-rank { flex: none; width: .8em; margin-right: -2px; text-align: center; font: 600 14px/1 var(--display); color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
+.rivals.scored .rv-status { padding-left: 42px; }
 /* The slim rail beside the unit dock on a short laptop screen: names and VP only. */
 @media (min-width: 961px) and (max-width: 1100px) and (max-height: 700px) {
   .game:has(.unit-panel) .rivals .rv-grid { grid-template-columns: minmax(0, 1fr) 36px; }
   .game:has(.unit-panel) .rivals .rv-x { display: none; }
+  .game:has(.unit-panel) .rivals.scored .rv-grid { grid-template-columns: minmax(0, 1fr) 50px; }
 }
 @media (max-height: 700px) {
   /* The laptop's name column needs every pixel: "Switzerland" must fit on one line at 1000x600. */
   .rivals .rv-grid { column-gap: 3px; }
   .rivals .rv-row { padding-block: 2px 5px; }
   .rivals .rv-name { font-size: 14px; }
+  .rivals.scored .rv-grid { grid-template-columns: minmax(0, 1fr) 46px 34px 34px 24px 30px; }
+  .rivals.scored .rv-vp b { font-size: 16px; }
   /* Short screens: Peace is the default, so it goes unsaid and most rows take one line; War and Alliance keep their words. */
   .rivals .rv-rel.peace { display: none; }
 }

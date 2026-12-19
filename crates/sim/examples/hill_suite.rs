@@ -24,6 +24,8 @@
 //! on guard at the front. Off unless named. `NAME=CAP:LETTERS` keeps only the listed behaviours
 //! (`r` research, `u` upgrades, `b` Gold buys, `p` production, `g` hold on guard, `m` rebase to
 //! the front, `o` Oil held back), to measure which of them does the work.
+//! `--seat-no-strike NAME,...` drops the seat's `AirStrike` orders in the named arms (hybrid mode), to
+//! measure what the seat wins without its Bombers: the floor under any air defence (#2219).
 //!
 //! `--states` is `audit_states` output (every recorded hash checked). `--accept-rules 49` reads states
 //! written by a rules-49 engine through `legatum_wasm::json::upgrade_value_from_49`, and
@@ -148,6 +150,9 @@ struct Args {
     /// air defence overlay (`legatum_sim::air_guard`, #2195); CAP limits a defender's guard
     /// aircraft (0 or omitted: its guard bases' hangars). Default: no arm, nothing changes.
     air_guard: BTreeMap<String, (usize, legatum_sim::air_guard::Parts)>,
+    /// `--seat-no-strike NAME,...`: arms in which the seat's aircraft never strike (its air
+    /// strike orders are dropped). Measures what the seat wins without its Bombers (#2219).
+    seat_no_strike: BTreeSet<String>,
 }
 
 fn parse_args() -> Args {
@@ -174,6 +179,7 @@ fn parse_args() -> Args {
         accept: None,
         science_trace: None,
         air_guard: BTreeMap::new(),
+        seat_no_strike: BTreeSet::new(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
@@ -221,6 +227,7 @@ fn parse_args() -> Args {
                     .build_global()
                     .unwrap();
             }
+            "--seat-no-strike" => a.seat_no_strike = v.split(',').map(str::to_string).collect(),
             "--air-guard" => {
                 a.air_guard = v
                     .split(',')
@@ -310,6 +317,12 @@ fn parse_args() -> Args {
         assert!(
             a.arms.iter().any(|(arm, _)| arm == name),
             "--air-guard names an arm --arms does not list: {name}"
+        );
+    }
+    for name in &a.seat_no_strike {
+        assert!(
+            a.arms.iter().any(|(arm, _)| arm == name),
+            "--seat-no-strike names an arm --arms does not list: {name}"
         );
     }
     if let Some((salt, arm, observer)) = &a.science_trace {
@@ -1820,11 +1833,14 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
         if state.player(seat).alive && !seat_ai {
             let o = recorded.get(&turn).cloned().unwrap_or_default();
             seat_orders += o.len() as u32;
-            let o = if hybrid {
+            let mut o = if hybrid {
                 hy.orders(&state, seat, snap.recorded.get(&turn), &o, hard_seat)
             } else {
                 o
             };
+            if args.seat_no_strike.contains(&arm.0) {
+                o.retain(|x| !matches!(x, Order::AirStrike { .. }));
+            }
             orders.insert(seat, o);
         }
         if let Some(r) = &rusher {

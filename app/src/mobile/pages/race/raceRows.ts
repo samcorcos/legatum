@@ -17,7 +17,7 @@ export type RaceItem =
   | { kind: 'team'; row: VpRow; lead: VpEmpire; rank: string | null;
     /** What a tap opens: a met rival's empire page, your own score, or nothing (an unknown empire). */
     opens: 'empire' | 'ledger' | null }
-  | { kind: 'fold'; count: number; target: number };
+  | { kind: 'fold'; count: number; target: number; teams: number[] };
 
 /** The race, best first: one item per team, with unmet rivals at 0 VP that share a target folded into one. */
 export function raceItems(model: VpModel): RaceItem[] {
@@ -28,12 +28,19 @@ export function raceItems(model: VpModel): RaceItem[] {
     if (!lead) continue;
     const folded = foldOf(row);
     if (folded) {
-      if (folded[0] === row) out.push({ kind: 'fold', count: folded.reduce((n, r) => n + r.members.length, 0), target: row.target });
+      if (folded[0] === row) out.push({ kind: 'fold', count: folded.reduce((n, r) => n + r.members.length, 0), target: row.target, teams: folded.map((r) => r.team) });
       continue;
     }
     out.push({ kind: 'team', row, lead, rank: rankWord(model, row), opens: row.isMine ? 'ledger' : row.unmet ? null : 'empire' });
   }
   return out;
+}
+
+/** A score game's race: the same items, best score first (a fold ranks where its best unmet team does). */
+export function inScoreRaceOrder(items: RaceItem[], scores: { team: number }[]): RaceItem[] {
+  const at = (team: number) => { const i = scores.findIndex((s) => s.team === team); return i < 0 ? scores.length : i; };
+  const key = (it: RaceItem) => it.kind === 'fold' ? Math.min(...it.teams.map(at)) : at(it.row.team);
+  return items.map((it, i) => ({ it, i })).sort((a, b) => key(a.it) - key(b.it) || a.i - b.i).map((x) => x.it);
 }
 
 /** The Score ledger's pages: yours first, then the race in rank order; unknown empires are left out (only their VP is public). */

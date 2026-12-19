@@ -10,6 +10,7 @@ import { freeTechGrant, freeTechTarget, techCount } from '../../goalActions';
 import { isReadOnlyObserver, useGame } from '../../store';
 import type { PlayerView } from '../../types';
 import { unlockEntryArt } from '../../unlockArt';
+import { isScoreGame, myScoreRow, ordinal, scoreChip, scoreTurnLimit, teamScores, thousands } from '../../score';
 import { buildVpModel } from '../../vpModel';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from '../../ui/forecastWarnings';
 import { queueSchedule, researchProgress, treatisePause, unpaidTreatise, withOrderedTreatise } from '../../ui/eraResearch';
@@ -83,12 +84,17 @@ function Race({ view }: { view: PlayerView }) {
   const readOnly = useGame(isReadOnlyObserver);
   const card = !readOnly && !view.finished && !view.continued_after_victory && pointsAvailable(view, orders, errors).sources.some((s) => s.kind === 'age');
   const turns = holder?.hold?.left ?? 0;
+  // Blitz: the chip is the race for the highest score, so it shows my score and rank, not my VP.
+  const scoring = isScoreGame(view) && !holder;
+  const rows = useMemo(() => (scoring ? teamScores(view) : []), [scoring, view]);
+  const me = myScoreRow(rows);
+  const living = rows.filter((r) => r.alive);
   const status = holder ? `${holder.isMine ? 'you win' : `${holder.label} wins`} in ${turns} ${turns === 1 ? 'turn' : 'turns'}`
     : `leader ${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`;
   return (
     <button type="button" className={`m-fl m-plq m-race${holder ? ' hold' : ''}`} data-advisor-target="race" data-overlay-slot="victory-race"
-      aria-label={`Victory race: ${score}${status}${card ? '; an Age card is ready to pay' : ''}`} aria-haspopup="dialog" onClick={() => { useGame.getState().set({ vpExpanded: true }); feel.select(); }}>
-      {holder ? <>{seal ?? <Icon name="vp" size={16} />}<span aria-hidden="true">{holder.isMine ? 'You win' : 'wins'} in {turns} {turns === 1 ? 'turn' : 'turns'}</span></> : <>
+      aria-label={scoring && me ? `Score: ${thousands(me.score)}, ${ordinal(me.rank)} of ${living.length}. Leader ${thousands(rows[0]!.score)}.${card ? ' An Age card is ready to pay.' : ''}` : `Victory race: ${score}${status}${card ? '; an Age card is ready to pay' : ''}`} aria-haspopup="dialog" onClick={() => { useGame.getState().set({ vpExpanded: true }); feel.select(); }}>
+      {scoring && me ? <><Icon name="vp" size={16} /><b aria-hidden="true" data-testid="score-chip">{scoreChip(me)}</b></> : holder ? <>{seal ?? <Icon name="vp" size={16} />}<span aria-hidden="true">{holder.isMine ? 'You win' : 'wins'} in {turns} {turns === 1 ? 'turn' : 'turns'}</span></> : <>
         <Icon name="vp" size={16} />
         {mine && <span aria-hidden="true" data-celebration-counter="vp"><b>{mine.vp}</b><span className="m-of">/{mine.target}</span></span>}
         {rival && <><span className="m-sep" aria-hidden="true" />{seal}<b aria-hidden="true">{rival.vp}</b></>}
@@ -96,6 +102,15 @@ function Race({ view }: { view: PlayerView }) {
       {card && <i className="m-dot" data-testid="race-pill-card" aria-hidden="true" />}
     </button>
   );
+}
+
+/** Blitz: "12/40", the turn out of the limit. The last five turns wear the plaque's warning ring. */
+function TurnCounter({ view }: { view: PlayerView }) {
+  const limit = view.turn_limit ?? scoreTurnLimit();
+  const last = view.turn > limit - 5;
+  return <span className={`m-fl m-plq m-limit${last ? ' warn' : ''}`} role="img" aria-label={`Turn ${view.turn} of ${limit}`} data-testid="turn-counter">
+    <b aria-hidden="true">{view.turn}<span className="m-of">/{limit}</span></b>
+  </span>;
 }
 
 function Research({ view }: { view: PlayerView }) {
@@ -181,6 +196,7 @@ export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
       <Treasury view={view} />
       <Race view={view} />
       <span className="m-grow" />
+      {isScoreGame(view) && <TurnCounter view={view} />}
       <Research view={view} />
       <span className="m-menu-slot">{menu}</span>
     </header>

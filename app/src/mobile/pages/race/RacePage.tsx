@@ -21,8 +21,11 @@ import { coalitionMove, openDeclareWar, openJoinCoalition, useCoalitionAllies } 
 import { useTradeRows } from '../../../ui/dealQuotes';
 import { useAgePay } from '../../../ui/ageCard/payDialog';
 import { Icon } from '../../../ui/index';
+import { ScoreParts } from '../../../ui/ScoreParts';
+import { isScoreGame, ledgerName, ordinal, teamScores, thousands } from '../../../score';
+import { RULES } from '../../../data';
 import { GoldDelta, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
-import { ledgerEmpires, ledgerRows, priceTag, quickDealSections, raceItems, type DealSection } from './raceRows';
+import { ledgerEmpires, ledgerRows, priceTag, quickDealSections, inScoreRaceOrder, raceItems, type DealSection } from './raceRows';
 
 export type RaceTab = 'race' | 'ledger' | 'deals';
 
@@ -51,9 +54,11 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
   return <section className="m-rpage" role="dialog" aria-label="Victory race" data-testid="race-page" data-game-overlay="" data-dismissible="victory">
     <PageNav title="Victory race" onBack={onClose} backLabel={under ? `Back to ${under}` : 'Close the Victory race'} />
     <div className="m-vr-body">
-      <p className="m-vr-lede">Hold <b>{target} VP</b> for {HOLD_TURNS} turns to win.</p>
+      {isScoreGame(view)
+        ? <p className="m-vr-lede">Each VP adds <b>{RULES.blitz.score.Vp}</b> to your score.</p>
+        : <p className="m-vr-lede">Hold <b>{target} VP</b> for {HOLD_TURNS} turns to win.</p>}
       <div className="m-seg m-vr-seg" role="tablist" aria-label="Victory race">
-        {([['race', 'Race'], ['ledger', 'Score ledger'], ...(showDeals ? [['deals', 'Quick deals']] : [])] as [RaceTab, string][]).map(([id, label]) =>
+        {([['race', 'Race'], ['ledger', ledgerName(view)], ...(showDeals ? [['deals', 'Quick deals']] : [])] as [RaceTab, string][]).map(([id, label]) =>
           <button key={id} type="button" role="tab" aria-selected={current === id} className={current === id ? 'on' : undefined} data-testid={`race-tab-${id}`} data-advisor-target={id === 'deals' ? 'quick-deals' : undefined}
             onClick={() => { onTab(id); feel.select(); }}>{label}</button>)}
       </div>
@@ -73,34 +78,41 @@ function RaceList({ view, model, onLedger }: { view: PlayerView; model: VpModel;
   const live = !view.finished && !view.continued_after_victory;
   // Your Age card you have not paid: a second line on your row, with Pay reopening the New Age plate.
   const card = !readOnly && live ? recommendedCard(view, ageCards(view, orders, errors).filter((c) => c.paid)) : null;
-  const items = raceItems(model);
+  // A score game: one list, best score first; each row says its rank and score, yours and the leader's the parts too.
+  const scores = isScoreGame(view) ? teamScores(view) : null;
+  const items = scores ? inScoreRaceOrder(raceItems(model), scores) : raceItems(model);
   return <ol className="m-vr-race" aria-label="The race">
     {items.map((item) => {
       if (item.kind === 'fold') return <li key={`fold-${item.target}`} className="m-vr-team fold" data-testid="race-unmet-fold">
         <div className="m-vr-row">
           <Portrait unmet size={40} />
           <span className="m-vr-who"><span className="m-vr-name muted">{item.count} empires not met yet</span></span>
-          <b className="m-vr-vp muted">0</b>
+          <b className="m-vr-vp muted">{scores ? thousands(Math.max(...item.teams.map((t) => scores.find((r) => r.team === t)?.score ?? 0))) : 0}</b>
         </div>
       </li>;
       const { row, lead, opens } = item;
       const holding = live && row.hold;
       const rel = rowRelation(view, row, orders, errors, newWars);
       const name = row.isMine ? (row.members.length > 1 ? 'Your team' : 'You') : row.unmet ? 'Unknown empire' : row.label;
+      const sc = scores?.find((r) => r.team === row.team);
       const body = <>
         <Portrait faction={lead.faction} unmet={row.unmet} size={40} />
         <span className="m-vr-who">
           <span className="m-vr-name">{name}{rel && !row.unmet && <> <RelationTag kind={rel.kind} text={rel.text} /></>}</span>
           {holding ? <small className="m-vr-hold" data-testid="race-hold">Holding {row.vp} VP · {row.isMine ? holdHeadline(row) : `${holdWords(row, { short: true })}${row.hold!.left === 0 ? '' : row.hold!.left === 1 ? ' turn' : ' turns'}`}</small>
+            : sc ? <small className="m-vr-parts" data-testid={`race-score-${row.team}`}>
+              <span className="m-vr-rank">{sc.alive ? ordinal(sc.rank) : 'Eliminated'}</span>
+              {sc.alive && (row.isMine || sc.rank === 1) && sc.lines.some((l) => l.count > 0) && <> · <ScoreParts lines={sc.lines} /></>}
+            </small>
             : <VpTrack vp={row.vp} target={row.target} ink={row.unmet ? undefined : lead.ink} mine={row.isMine} />}
-          {item.rank && <span className="sr-only">, {item.rank}</span>}
+          {item.rank && !sc && <span className="sr-only">, {item.rank}</span>}
         </span>
-        <b className="m-vr-vp">{row.vp}</b>
+        <b className="m-vr-vp">{sc ? thousands(sc.score) : row.vp}</b>
         {opens && <Icon name="ui-chevron-down" size={14} className="m-chev" />}
       </>;
       return <li key={row.team} className={`m-vr-team${row.isMine ? ' mine' : ''}${holding ? ' holding' : ''}`}>
         {opens ? <button type="button" className="m-vr-row" data-testid={`race-row-${row.team}`} data-rival-team={opens === 'empire' ? String(row.team) : undefined}
-          aria-label={`${name}: ${row.vp} of ${row.target} VP${rel ? `, ${rel.text}` : ''}${holding ? `, ${holdWords(row)}` : ''}`}
+          aria-label={`${name}: ${sc ? `${ordinal(sc.rank)}, score ${thousands(sc.score)}` : `${row.vp} of ${row.target} VP`}${rel ? `, ${rel.text}` : ''}${holding ? `, ${holdWords(row)}` : ''}`}
           onClick={() => (opens === 'empire' ? openEmpire(row.team) : onLedger(0))}>{body}</button>
           : <div className="m-vr-row" data-testid={`race-row-${row.team}`}>{body}</div>}
         {row.isMine && card && card.price && <div className="m-vr-age" data-advisor="age-card" data-era={card.era} data-testid="race-age-card">

@@ -8,7 +8,7 @@ use crate::analysis::{defense_power, offense_power};
 use crate::goal_sparta_wild::DENIAL_CAMP_RANGE;
 use crate::scripted::Planner;
 use legatum_core::view::UnitView;
-use legatum_core::{Faction, Hex};
+use legatum_core::{Faction, Hex, UnitKind};
 
 /// Known camps this close to one of our cities are worth clearing.
 const CAMP_RANGE: i32 = 8;
@@ -18,6 +18,20 @@ const CLEAR_SEARCH: i32 = 10;
 const CLEAR_MIN_HP: i32 = 60;
 
 impl Planner<'_> {
+    /// Hard Rome (#2228): Camp-to-City expansion is active and Rome still wants cities.
+    pub(crate) fn rome_camp_cities_on(&self) -> bool {
+        self.faction == Faction::Rome
+            && self.hard_defense()
+            && self.decisions.rome_camp_cities > 0
+            && self.rule_on(legatum_core::experiments::FactionRule::RomeBarbarianBonus)
+            && self.rome_wants_more_cities()
+    }
+
+    /// True when clearing the camp at `pos` with a Roman non-Scout combat unit will found a city.
+    pub(crate) fn rome_legal_camp_site(&self, pos: Hex) -> bool {
+        self.rome_camp_cities_on() && legatum_core::settlement::known_legal_site(self.view(), pos)
+    }
+
     /// Send a free, healthy unit into an empty camp (or to look at a remembered one) along a
     /// safe route. Against a guarded camp, a ranged unit shoots the guard; otherwise two units
     /// close in when their strength beats the guard's, so the usual attack pass can take it.
@@ -42,21 +56,30 @@ impl Planner<'_> {
         }
         let rome_barb_hunter =
             self.faction == Faction::Rome && self.hard_defense() && self.rome_wants_more_cities();
-        let mut camps: Vec<(bool, i32, Hex, bool)> = self
+        let rome_camp_cities = self.rome_camp_cities_on();
+        let mut camps: Vec<(bool, bool, i32, Hex, bool)> = self
             .view()
             .barbarian_camps
             .iter()
             .filter_map(|c| {
                 let home = self.ctx.nearest_own_city(c.pos)?.pos.distance(c.pos);
                 let denial = self.wild_camp_denial(c.pos);
-                let rome_extra = if rome_barb_hunter { 2 } else { 0 };
+                let legal_city = rome_camp_cities && self.rome_legal_camp_site(c.pos);
+                let rome_extra = if legal_city {
+                    4
+                } else if rome_barb_hunter {
+                    2
+                } else {
+                    0
+                };
                 let range = CAMP_RANGE + rome_extra + if denial { DENIAL_CAMP_RANGE } else { 0 };
-                (home <= range).then_some((!denial, home * 10, c.pos, c.visible))
+                (home <= range).then_some((!denial, !legal_city, home * 10, c.pos, c.visible))
             })
             .collect();
         camps.sort();
-        for (not_denial, _, pos, visible) in camps {
+        for (not_denial, not_legal_city, _, pos, visible) in camps {
             let denial = !not_denial;
+            let legal_city = !not_legal_city;
             if keep_own && let Some(city) = self.territory_city(pos) {
                 match own_left.get_mut(&city) {
                     Some(n) if *n > 1 => *n -= 1,
@@ -66,13 +89,32 @@ impl Planner<'_> {
             if self.mil_dest.contains(&pos) {
                 continue;
             }
+            let guard = self
+                .ctx
+                .enemy_units
+                .iter()
+                .find(|e| e.pos == pos && e.military)
+                .copied();
+            let min_hp = if legal_city && guard.is_none() {
+                40
+            } else {
+                CLEAR_MIN_HP
+            };
             let mut ready: Vec<&UnitView> = self
                 .free(army)
                 .into_iter()
-                .filter(|u| u.hp >= CLEAR_MIN_HP && u.pos.distance(pos) <= CLEAR_SEARCH)
+                .filter(|u| {
+                    u.hp >= min_hp
+                        && u.pos.distance(pos) <= CLEAR_SEARCH
+                        && (!legal_city || u.kind != UnitKind::Scout)
+                })
                 .filter(|u| self.ctx.reachable(u.pos, pos))
                 .collect();
-            if rome_barb_hunter {
+            if legal_city {
+                // Camp-to-City: any non-Scout combat unit converts the camp into a pop-1 city
+                // without being consumed; send the closest combat unit first.
+                ready.sort_by_key(|u| (u.pos.distance(pos), u.id));
+            } else if rome_barb_hunter {
                 // Prioritize level-0 melee recruits (highest XP first) so Roman soldiers
                 // convert Barbarian camps into level-1 founders via Rome's +50% Barbarian bonus.
                 ready.sort_by_key(|u| {
@@ -87,12 +129,6 @@ impl Planner<'_> {
             } else {
                 ready.sort_by_key(|u| (u.pos.distance(pos), u.id));
             }
-            let guard = self
-                .ctx
-                .enemy_units
-                .iter()
-                .find(|e| e.pos == pos && e.military)
-                .copied();
             match guard {
                 Some(g) if visible => {
                     // Hard Rome (+50% combat strength vs. Barbarians, Rules 117): a single
@@ -289,6 +325,62 @@ mod tests {
             )),
             "blocked solo Spearman must fall through so the Archer fires: {:?}",
             hard.orders
+        );
+    }
+
+    #[test]
+    fn hard_rome_keeps_scout_off_legal_camp_and_sends_combat_unit() {
+        use legatum_core::view::BarbarianCampView;
+        use legatum_core::{Order, UnitId, UnitKind};
+        let camp = off(9, 6);
+        let mut v = ViewBuilder::new(14, 10)
+            .faction(Faction::Rome)
+            .city(1, ME, off(3, 6), 1)
+            .unit(1, ME, UnitKind::Scout, off(8, 6))
+            .build();
+        v.barbarian_camps.push(BarbarianCampView {
+            pos: camp,
+            visible: true,
+        });
+        let mut scout_only = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        scout_only.difficulty = AiDifficulty::Hard;
+        scout_only.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::Rome, AiDifficulty::Hard);
+        let army: Vec<_> = scout_only.ctx.own_units.clone();
+        scout_only.clear_barbarian_camps(&army);
+        assert!(
+            scout_only.orders.is_empty(),
+            "Hard Rome should not waste a legal city camp on a Scout: {:?}",
+            scout_only.orders
+        );
+
+        let mut v2 = ViewBuilder::new(14, 10)
+            .faction(Faction::Rome)
+            .city(1, ME, off(3, 6), 1)
+            .unit(1, ME, UnitKind::Scout, off(8, 6))
+            .unit(2, ME, UnitKind::Spearman, off(7, 6))
+            .build();
+        v2.units[1].level = 1;
+        v2.barbarian_camps.push(BarbarianCampView {
+            pos: camp,
+            visible: true,
+        });
+        let mut with_spear = Planner::new(&v2, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        with_spear.difficulty = AiDifficulty::Hard;
+        with_spear.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::Rome, AiDifficulty::Hard);
+        let army2: Vec<_> = with_spear.ctx.own_units.clone();
+        with_spear.clear_barbarian_camps(&army2);
+        assert!(
+            with_spear.orders.iter().any(|o| matches!(
+                o,
+                Order::MoveUnit {
+                    unit: UnitId(2),
+                    ..
+                }
+            )),
+            "Hard Rome should send its level-1 Spearman to claim the legal camp: {:?}",
+            with_spear.orders
         );
     }
 }

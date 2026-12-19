@@ -3,7 +3,7 @@
 // gained without the player noticing is a point she cannot plan around, so this is never folded into "+N more".
 import type { PlayerId, PlayerView } from '../types';
 import { cardStatus, priceLabel, scoresByItself, unpaidCards } from './ageCardText';
-import { otherLines, trackFor, type TrackSpace } from './scoreCheckCards';
+import { otherLines, scoreVpOf, trackFor, type TrackSpace } from './scoreCheckCards';
 
 /** What a moment says about the point it scores; the takeover adds the count, the track and the next point. */
 export interface VpGain {
@@ -36,6 +36,8 @@ export interface VpCard extends VpGain {
   /** The team's VP once this point is counted, and its target. */
   total: number;
   target: number;
+  /** A score game (Blitz): the points one VP adds. */
+  scoreVp?: number;
   /** A teammate scored it: the point counts for the team. */
   teammate: string | null;
   /** The public track, with the team's own pieces standing on `total`. */
@@ -85,5 +87,5 @@ export function vpCardFor(view: PlayerView, gain: VpGain, amount: number, total:
   const hold = total >= target ? (left !== null && left > 0
     ? `${you} ${target} VP. Keep it for ${left} more ${left === 1 ? 'turn' : 'turns'} to win.`
     : `${you} ${target} VP. Keep it to win.`) : null;
-  return { ...gain, amount, total, target, teammate, track, ours, next, also, hold };
+  return { ...gain, amount, total, target, scoreVp: scoreVpOf(view), teammate, track, ours, next, also, hold };
 }

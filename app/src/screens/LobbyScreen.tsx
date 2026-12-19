@@ -9,8 +9,8 @@ import { Tip } from '../ui/Tip';
 import { HexBackdrop } from './HexBackdrop';
 import { activeCount, mapSizeLabel, slotColorFactions, teams, type Lobby, type LobbyMode } from '../lobby';
 import { useLobbyFlow } from '../lobbyFlow';
-import { BLITZ, blitzOn } from '../blitz';
 import { RULES } from '../data';
+import { blitzCardLines } from '../score';
 import { HOLD_TURNS, turnsWord } from '../victoryHold';
 import { Amount } from '../ui/Amounts';
 import { SeatsTable } from './lobby/SeatsTable';
@@ -50,7 +50,7 @@ export function LobbyScreen() {
       <button className="btn big primary lobby-go" disabled={blockers.length > 0 || !!busy} onClick={start}>
         {busy ? busy : mode === 'host' && !room ? 'Host the game' : lobby.observer ? 'Watch AI vs AI' : 'Start game'}
         <span className="btn-sub">
-          {activeCount(lobby)} empires · {mapSizeLabel(lobby.mapSize).toLowerCase()} map
+          {lobby.blitz ? 'Blitz · ' : ''}{activeCount(lobby)} empires · {mapSizeLabel(lobby.mapSize).toLowerCase()} map
         </span>
       </button>
       {replacing && <ReplaceGameDialog saved={replacing} onCancel={cancelReplace} onStart={confirmReplace} />}
@@ -113,7 +113,13 @@ export function Victory({ lobby }: { lobby: Lobby }) {
   const colored = slotColorFactions(lobby);
   const firstTeam = ts[0];
   const uniform = !!firstTeam && ts.every((t) => t.target === firstTeam.target);
-  const lastTurn = blitzOn() ? BLITZ.turnLimit : RULES.defaultTurnLimit;
+  if (lobby.blitz) return (
+    <section className="lobby-card">
+      <div className="lobby-card-head"><h3>Victory</h3></div>
+      {blitzCardLines().map((line) => <p key={line} className="lobby-victory-lede">{line}</p>)}
+    </section>
+  );
+  const lastTurn = RULES.defaultTurnLimit;
   return (
     <section className="lobby-card">
       <div className="lobby-card-head">

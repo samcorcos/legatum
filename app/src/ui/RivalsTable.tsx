@@ -10,6 +10,7 @@ import { empireVars } from './vpParts';
 import { Icon } from './bits';
 import { Tip } from './Tip';
 import { HOLD_TURNS } from '../victoryHold';
+import { inScoreOrder, isScoreGame, partText, scoreTurnLimit, teamScores, thousands, type ScoreRow } from '../score';
 import { AgeEffectChips, CapitalChip, ClosedChip, DecadenceChip, LeadChip, TombChip, type RowRelation } from './VpHoldings';
 import { STRONG_ARMY_RATIO, teamStats, type RivalStats } from '../raceView';
 import './rivals.css';
@@ -37,8 +38,15 @@ export const COLUMN_TIPS = {
   gold: <><b>Gold</b><div>Gold in the treasury.</div></>,
   army: <><b>Army points</b><div>The fighting strength of all its units. Red: {STRONG_ARMY_RATIO} times yours or more.</div></>,
   cities: <><b>Cities</b><div>How many cities it owns.</div></>,
+  score: (limit: number) => <><b>Score</b><div>The highest score after turn {limit} wins.</div></>,
   science: <><b>Science</b><div>Science per turn.</div></>,
 };
+
+/** A score game's row tip: the parts of the team's score, public for every empire met or not. */
+function scoreTip(r: ScoreRow) {
+  const parts = r.lines.filter((l) => l.count > 0);
+  return <><b>Score {thousands(r.score)}</b>{parts.length ? parts.map((l) => <div key={l.part}>{partText(l)}</div>) : <div>Nothing scored yet.</div>}</>;
+}
 
 /**
  * The rivals table (user, 2026-11-25, after Civ 6's rival list): every empire at a glance, ranked by VP, with its
@@ -57,27 +65,33 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
   const mine = model.rows.find((r) => r.isMine);
   const myArmy = mine ? teamStats(view, mine).army : 0;
   const target = model.rows[0]?.target ?? 10;
+  // A score game: one list, best score first, each row's number is its score and its tip the parts.
+  const scores = isScoreGame(view) ? teamScores(view, { neutral: observing }) : null;
+  const scoreOf = (team: number) => scores?.find((r) => r.team === team);
+  const rows = scores ? inScoreOrder(model.rows, scores) : model.rows;
   // Unmet empires with no VP fold together, but only with others that share their target (team sizes can differ).
   const foldOf = observing ? () => null : unmetFolds(model.rows, (row) => !!relationOf(row)?.declared);
   return (
-    <div className="rivals" role="table" aria-label="Rivals">
+    <div className={`rivals${scores ? ' scored' : ''}`} role="table" aria-label="Rivals">
       <div className="rv-grid rv-head" role="row">
         <span role="columnheader">Empire</span>
-        <span role="columnheader"><Tip hoverOnly placement="top" className="rv-head-tip" content={COLUMN_TIPS.vp(target)}>VP</Tip></span>
+        <span role="columnheader"><Tip hoverOnly placement="top" className="rv-head-tip" content={scores ? COLUMN_TIPS.score(view.turn_limit ?? scoreTurnLimit()) : COLUMN_TIPS.vp(target)}>{scores ? 'Score' : 'VP'}</Tip></span>
         <span role="columnheader" aria-label="Gold" className="rv-x"><Tip hoverOnly placement="top" className="rv-head-tip" content={COLUMN_TIPS.gold}><Icon name="yield-gold" size={13} /></Tip></span>
         <span role="columnheader" aria-label="Army points" className="rv-x"><Tip hoverOnly placement="top" className="rv-head-tip" content={COLUMN_TIPS.army}><Icon name="title-strongest-army" size={13} /></Tip></span>
         <span role="columnheader" aria-label="Cities" className="rv-x"><Tip hoverOnly placement="top" className="rv-head-tip" content={COLUMN_TIPS.cities}><Icon name="city" size={13} /></Tip></span>
         <span role="columnheader" aria-label="Science per turn" className="rv-x"><Tip hoverOnly placement="top" className="rv-head-tip" content={COLUMN_TIPS.science}><Icon name="yield-science" size={13} /></Tip></span>
       </div>
-      {model.rows.map((row) => {
+      {rows.map((row) => {
         // Unmet empires with no VP say nothing apart: they fold into one line where the first of them ranks.
         const folded = foldOf(row);
         if (folded) {
-          if (row !== folded[0]) return null;
+          if (row !== rows.find((r) => folded.includes(r))) return null;
+          const best = scores ? Math.max(...folded.map((r) => scoreOf(r.team)?.score ?? 0)) : 0;
           return <div key={`unmet-fold-${row.target}`} className="rv-grid rv-row unmet rv-unmet-fold" role="row" data-testid="rivals-unmet-fold"
-            aria-label={`${folded.length} empires not met yet: 0 of ${row.target} VP each`}>
-            <span className="rv-who" role="cell"><span className="rv-crests"><span className="rv-unknown" aria-hidden="true">?</span></span><span className="rv-name-col"><span className="rv-name">{folded.length} empires</span></span></span>
-            <span className="rv-num rv-vp" role="cell"><b>0</b><small>/{row.target}</small></span>
+            aria-label={scores ? `${folded.length} empires not met yet: best score ${thousands(best)}` : `${folded.length} empires not met yet: 0 of ${row.target} VP each`}>
+            <span className="rv-who" role="cell">{scores && <span className="rv-rank" aria-hidden="true">{scoreOf(folded.find((r) => scoreOf(r.team)?.score === best)?.team ?? row.team)?.rank}</span>}<span className="rv-crests"><span className="rv-unknown" aria-hidden="true">?</span></span><span className="rv-name-col"><span className="rv-name">{folded.length} empires</span></span></span>
+            {scores ? <span className="rv-num rv-vp" role="cell"><b>{thousands(best)}</b></span>
+              : <span className="rv-num rv-vp" role="cell"><b>0</b><small>/{row.target}</small></span>}
             <span className="rv-hidden rv-x" role="cell">Not met yet</span>
           </div>;
         }
@@ -90,7 +104,10 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
         const label = observing
           ? (unmet ? 'Unknown' : empireTitle(view, row.team))
           : row.isMine ? (row.members.length > 1 ? 'Your team' : 'You') : unmet ? 'Unknown' : row.unmet ? empireTitle(view, row.team) : row.label;
-        const vp = <span className="rv-num rv-vp" role="cell" data-celebration-counter={row.isMine ? 'vp' : undefined}><b>{row.vp}</b><small>/{row.target}</small>{row.isMine && !observing && <CounterDelta counter="vp" />}</span>;
+        const sc = scoreOf(row.team);
+        const vp = sc
+          ? <span className="rv-num rv-vp rv-score" role="cell" data-testid={`rivals-score-${row.team}`} data-celebration-counter={row.isMine ? 'vp' : undefined}><Tip hoverOnly placement="top" content={scoreTip(sc)}><b>{thousands(sc.score)}</b></Tip>{row.isMine && !observing && <CounterDelta counter="vp" />}</span>
+          : <span className="rv-num rv-vp" role="cell" data-celebration-counter={row.isMine ? 'vp' : undefined}><b>{row.vp}</b><small>/{row.target}</small>{row.isMine && !observing && <CounterDelta counter="vp" />}</span>;
         const cells = unmet
           ? <span className="rv-hidden rv-x" role="cell">Not met yet</span>
           : <>
@@ -104,6 +121,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
           ? (inspected ? 'Click to return to God view.' : `Click to inspect ${empireTitle(view, row.team)}'s view.`)
           : row.isMine || unmet ? null : `${row.members.filter((m) => m.aiLevel).map((m) => `${row.members.length > 1 ? `${empireOfPlayer(view, m.id)}: ` : ''}AI · ${m.aiLevel}. `).join('')}Click to open Diplomacy.`;
         const who = <span className="rv-who" role="cell">
+          {sc && <span className="rv-rank" aria-hidden="true">{sc.alive ? sc.rank : '–'}</span>}
           <span className="rv-crests">
             {unmet ? <span className="rv-unknown" aria-hidden="true">?</span>
               : crests(row.members).map((m) => <PortraitRoundel key={m.id} faction={m.faction} size={22} color={m.ink} />)}
@@ -129,7 +147,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
         </span>;
         const highlight = observing ? inspected : row.isMine;
         const cls = `rv-grid rv-row${highlight ? ' mine' : ''}${unmet ? ' unmet' : ''}${rel?.kind === 'war' ? ' at-war' : ''}${row.hold ? ' holding' : ''}`;
-        const aria = `${label}: ${row.vp} of ${row.target} VP${rel && !unmet ? `, ${rel.text}` : ''}${unmet ? '' : `, Gold ${s.gold}, army points ${s.army}, ${s.cities} cities, Science ${s.science} per turn`}`;
+        const aria = `${label}: ${sc ? `${sc.alive ? `rank ${sc.rank}, ` : ''}score ${thousands(sc.score)}` : `${row.vp} of ${row.target} VP`}${rel && !unmet ? `, ${rel.text}` : ''}${unmet ? '' : `, Gold ${s.gold}, army points ${s.army}, ${s.cities} cities, Science ${s.science} per turn`}`;
         const style = unmet ? undefined : empireVars(row.members[0]);
         if (observing) {
           return <button key={row.team} type="button" className={cls} style={style} role="row" aria-label={`${aria}. ${inspected ? 'Return to God view' : 'Inspect view'}`} onClick={() => onOpen(row.team)}>{who}{vp}{cells}{chips}</button>;

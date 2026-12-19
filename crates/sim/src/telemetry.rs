@@ -118,8 +118,13 @@ pub struct CityCombatTelemetry {
 /// A siege with no hit on the city tile for this many turns is over.
 const SIEGE_GAP_TURNS: u32 = 5;
 
-/// Turns between rows of `GameTelemetry::balance`.
+/// Turns between rows of `GameTelemetry::balance`. A score game records every turn, so the
+/// score race can be read turn by turn.
 const BALANCE_EVERY: u32 = 5;
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
 
 /// One empire in one `BalanceRow`: the fields an uploaded game's telemetry carries, so
 /// `tools/sim/diplomacy_metrics.py` reads simulated and uploaded games the same way.
@@ -135,6 +140,10 @@ pub struct BalanceEmpire {
     pub gold: i32,
     pub army_strength: i32,
     pub techs: u32,
+    /// The empire's score in a game the highest score wins (`scoring::score_total`); 0 and
+    /// omitted in every other game.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub score: u32,
     /// Living players of other teams this empire is at War with.
     pub wars: Vec<u8>,
     /// This empire's land and sea military units.
@@ -208,6 +217,11 @@ fn balance_row(turn: u32, state: &GameState) -> BalanceRow {
                 gold: h.map_or(0, |h| last(&h.gold)),
                 army_strength: h.map_or(0, |h| last(&h.army)),
                 techs: h.and_then(|h| h.techs.last().copied()).unwrap_or(0),
+                score: if state.setup.rule_experiments.score_victory {
+                    legatum_core::scoring::score_total(state, p.id)
+                } else {
+                    0
+                },
                 units: army(p.id).count() as u32,
                 at_front,
                 war_distance,
@@ -656,7 +670,8 @@ impl Collector {
     /// Call once after Session::step, using the turn number from BEFORE that step.
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
         self.holds.observe_resolved_turn(resolved_turn);
-        if resolved_turn.is_multiple_of(BALANCE_EVERY) {
+        if resolved_turn.is_multiple_of(BALANCE_EVERY) || state.setup.rule_experiments.score_victory
+        {
             self.balance.push(balance_row(resolved_turn, state));
         }
         self.goal_cities.observe_resolved_turn(resolved_turn, state);

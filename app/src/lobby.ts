@@ -1,7 +1,6 @@
 // The game lobby (staging room) as plain data: seats and game settings, and the
 // GameSetup they produce. The Lobby screen renders this; the preference boundary is below.
-import { BLITZ, blitzOn, blitzSetup } from './blitz';
-import { FACTIONS, FACTION_INFO } from './data';
+import { FACTIONS, FACTION_INFO, RULES } from './data';
 import { FACTION_SHEETS } from './factionSheets';
 import { MAX_PLAYERS, factionChoiceIndex, teamTarget } from './gameSetup';
 import { localGet, localSet } from './platform/storage';
@@ -43,6 +42,10 @@ export interface Lobby {
   liveFeedback?: boolean;
   /** AI-vs-AI observer mode: every seat is AI-controlled (solo lobby only). */
   observer?: boolean;
+  /** Blitz: a short game decided by score (decision 2026-12/18). Solo only. */
+  blitz?: boolean;
+  /** What picking Blitz set (the map and the empire count), so picking Standard again undoes it only if the player has not changed them. */
+  blitzApplied?: { mapSize: MapSizeId; empires: number };
 }
 
 export const MIN_SEATS = 2;
@@ -184,9 +187,9 @@ function freeForAll(l: Lobby): Lobby {
   return { ...l, slots };
 }
 
-export function newLobby(mode: LobbyMode, seed: string, blitz = blitzOn()): Lobby {
+export function newLobby(mode: LobbyMode, seed: string): Lobby {
   const preference = readDifficultyPreference();
-  const lobby = freeForAll({ mode, slots: [], mapSize: blitz ? BLITZ.mapSize : 'Standard', seed, ...levelFields(preference?.level ?? 'Hard') });
+  const lobby = freeForAll({ mode, slots: [], mapSize: 'Standard', seed, ...levelFields(preference?.level ?? 'Hard') });
   rememberDifficulty(lobby);
   return lobby;
 }
@@ -282,6 +285,22 @@ export function setMapSize(l: Lobby, size: MapSizeId): Lobby {
   return next;
 }
 
+/**
+ * Choose Standard or Blitz. Blitz sets the Small map and at most four empires; Standard puts the Standard map and its
+ * default count back only if the player has not changed them since.
+ */
+export function setBlitz(l: Lobby, on: boolean): Lobby {
+  if (on === !!l.blitz) return l;
+  if (on) {
+    const next = setMapSize({ ...l, blitz: true }, 'Small');
+    return { ...next, blitzApplied: { mapSize: 'Small', empires: activeCount(next) } };
+  }
+  const { blitzApplied, ...rest } = l;
+  const unchanged = !!blitzApplied && l.mapSize === blitzApplied.mapSize && activeCount(l) === blitzApplied.empires;
+  const off: Lobby = { ...rest, blitz: false };
+  return unchanged ? setMapSize(off, 'Standard') : off;
+}
+
 function removeSeatForSize(l: Lobby, i: number): Lobby {
   if (l.mode === 'host') return setSlot(l, i, { kind: 'closed' });
   return { ...l, slots: l.slots.filter((_, j) => j !== i) };
@@ -354,6 +373,14 @@ export interface TeamSummary {
   target: number;
 }
 
+/** The line under the Game choice: what each game is played to. */
+export function gameLine(l: Lobby): string {
+  if (l.blitz) return `${RULES.blitz.turnLimit} turns. The highest score wins.`;
+  const ts = teams(l);
+  const first = ts[0];
+  return first && ts.every((t) => t.target === first.target) ? `Play to ${first.target} VP.` : 'Play to your team\'s VP target.';
+}
+
 /** Teams in play with their members and VP target (the core's scoring::team_target). */
 export function teams(l: Lobby): TeamSummary[] {
   const out: TeamSummary[] = [];
@@ -398,7 +425,7 @@ export function notes(l: Lobby): string[] {
   return [`${l.mapSize} maps suit ${rec} empires; you have ${n}. ${recommendedSize(n)} is recommended.`];
 }
 
-export function buildSetup(l: Lobby, own: Owned = owned(), blitz = blitzOn()): GameSetup {
+export function buildSetup(l: Lobby, own: Owned = owned()): GameSetup {
   const ts = teams(l);
   const factions = resolveFactions(l, own);
   const teamOf = (slot: number) => ts.find((t) => t.slots.includes(slot))!.team;
@@ -419,7 +446,9 @@ export function buildSetup(l: Lobby, own: Owned = owned(), blitz = blitzOn()): G
     // Teams chosen in the lobby are the only starting alliances: new setups never set `ai_alliances`.
     // Deals (rules 61): Gold in offers, gifts to met empires, Open Borders. On in every new game; a loaded save keeps its own setup.
     deals: true };
-  return blitz ? blitzSetup(setup) : setup;
+  // Blitz: the engine sets the turn limit and the rules itself, so the setup says only that.
+  if (l.blitz) setup.blitz = true;
+  return setup;
 }
 
 /**

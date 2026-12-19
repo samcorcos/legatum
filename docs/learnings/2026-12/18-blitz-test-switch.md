@@ -1,5 +1,7 @@
 # A 40-turn game on standard rules is nearly empty; two existing switches recover an arc (2026-12-18)
 
+Superseded the same day by Blitz mode (`18-blitz-mode-sims.md`): the `?blitz=1` switch and the 33% research price are gone.
+
 From building the `?blitz=1` test switch (issue 2188, `app/src/blitz.ts`).
 
 - Smoke sims (Small map, 4 AI empires, turn limit 40, two games per setup): standard rules gave 1.9 cities and 5.9 techs per empire, nobody left Ancient and nobody scored a VP. With `start-settlers=3` and `tech-cost-percent=33` it was 3.9 cities, 13.5 techs, all eight empires in Classical and four in Medieval. Both switches already exist in `RuleExperiments`, so the test needed no core change.

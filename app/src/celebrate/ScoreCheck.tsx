@@ -195,7 +195,9 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
           <ul>
             <li>On your sheet, each small square is 1 victory point (VP); a wide one is 2. Filled ones are yours.</li>
             {board.fresh && !board.fresh.paid && <li>The new Age card is a price. Pay it in the Victory race to score its VP.</li>}
-            <li>Hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b> to win. If nobody does by turn {card.turnLimit}, the most VP then wins.</li>
+            {card.scoreVp
+              ? <li>Each VP adds <b>{card.scoreVp}</b> to your score. The highest score after turn {card.turnLimit} wins.</li>
+              : <li>Hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b> to win. If nobody does by turn {card.turnLimit}, the most VP then wins.</li>}
           </ul>
         </aside> : <span />}
         <button ref={primary} className="btn primary" data-primary-action onClick={() => { feel.select(); dismiss(); }}>Continue <span className="kbd">Return</span></button>

@@ -184,7 +184,7 @@ function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void
   return <Plate testId="vp-plate" label={`VP scored: +${card.amount}. ${card.how} ${card.total} of ${card.target}.`} reduced={reduced} className="scored" art={eraPic(myEra(view))}
     kicker={`VP scored${card.teammate ? ` · ${card.teammate}` : ''}`} title={card.name}
     actions={<PlateButton testId="vp-continue" onClick={() => { feel.select(); dismiss(); }}>Continue</PlateButton>}>
-    <p className="m-vp-count" data-testid="vp-count"><b className="m-pos">+{card.amount} VP</b><span>{card.total} of {card.target} to win</span></p>
+    <p className="m-vp-count" data-testid="vp-count"><b className="m-pos">+{card.amount} VP</b><span>{card.scoreVp ? `+${card.scoreVp} score` : `${card.total} of ${card.target} to win`}</span></p>
     <div className="m-vp-boxes" role="img" aria-label={`${card.total} of ${card.target} VP`}>
       {boxes.map((b, i) => <span key={i} className={`m-vp-box ${b}`} style={{ ['--i' as string]: i }} />)}
     </div>
@@ -338,8 +338,11 @@ function AgePlate({ card, dismiss, reduced }: { card: ScoreCheckCard; dismiss():
     {risen && <p className="m-plate-lines one" data-testid="age-risen">{rises > 1 ? 'Older cards cost more now' : 'An older card costs more now'}: <b>{risen.name}</b> <span className="sr-only">was </span><s>{risen.was}</s> <span className="sr-only">now </span>{risen.price}{rises > 1 ? `, and ${rises - 1} more` : ''}.</p>}
     {coach ? <div className="m-plate-coach" data-testid="score-coach" aria-label="Advisor">
       <b>How to win</b>
-      <span>Hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b>. Each box is 1 VP; filled ones are yours.{fresh && !fresh.paid ? ' Pay the Age card to score it.' : ''}</span>
-    </div> : <p className="m-plate-lines one">First to hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b> wins.</p>}
+      {card.scoreVp
+        ? <span>Each VP adds <b>{card.scoreVp}</b> to your score. Each box is 1 VP; filled ones are yours.{fresh && !fresh.paid ? ' Pay the Age card to score it.' : ''}</span>
+        : <span>Hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b>. Each box is 1 VP; filled ones are yours.{fresh && !fresh.paid ? ' Pay the Age card to score it.' : ''}</span>}
+    </div> : card.scoreVp ? <p className="m-plate-lines one">Each VP adds <b>{card.scoreVp}</b> to your score.</p>
+      : <p className="m-plate-lines one">First to hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b> wins.</p>}
   </Plate>;
 }
 
