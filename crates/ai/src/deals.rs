@@ -216,6 +216,12 @@ pub(crate) const TRIBUTE_MAX: i32 = 250;
 pub(crate) const MIN_DEAL_GOLD: i32 = 20;
 /// Gold of a deal worth one point of treaty score (as `TREATY_GOLD_PER_POINT` prices upkeep).
 const GOLD_PER_POINT: i32 = 10;
+/// Small 1-turn drift tolerance when answering a freshly-arrived incoming Peace proposal
+/// (`p.created_turn + 1 == v.turn`) so a "What would it take?" quote from Turn T is not flipped
+/// to a decline on Turn T+1 by minor treasury, strength, or border-retreat shifts (#2239).
+const FRESH_PEACE_CAP_GRACE_PERCENT: i32 = 10;
+const FRESH_PEACE_CAP_GRACE_MIN: i32 = 2;
+const FRESH_PEACE_SCORE_GRACE: i32 = 5;
 /// AI discount rate for 30-turn Gold per turn relative to lump-sum Gold: 80%.
 /// With `GPT_DEAL_TURNS == 30`, 1 GPT over 30 turns is valued at `24` lump-sum Gold.
 pub const GPT_DISCOUNT_PERCENT: i32 = 80;
@@ -818,21 +824,37 @@ impl Planner<'_> {
             };
         }
         let pays_us = lump_pays_us + gpt_lump_equivalent(gpt_pays_us) + resource_net;
+        let fresh_peace_reply = p.kind == TreatyKind::Peace
+            && p.from == other
+            && p.created_turn + 1 == self.view().turn;
         match p.kind {
             TreatyKind::Peace => {
                 if gpt_pays_us < 0 && -gpt_pays_us > self.available_gpt() {
                     return Ok(-100);
                 }
                 let price = self.tribute(other);
-                if price > 0 && self.winning_war(other) && pays_us * 2 < price {
+                let win_pad = if fresh_peace_reply {
+                    (price / 20).max(FRESH_PEACE_CAP_GRACE_MIN)
+                } else {
+                    0
+                };
+                if price > 0 && self.winning_war(other) && (pays_us + win_pad) * 2 < price {
                     return Ok(-100);
                 }
                 let asks_us = pays_us < 0 || lump_pays_us < 0 || gpt_pays_us < 0;
                 if asks_us {
                     let lump_cost = (-lump_pays_us).max(0);
                     let gpt_cost = (-gpt_pays_us).max(0);
+                    let base_cap = self.truce_cap();
+                    let effective_cap = if fresh_peace_reply {
+                        let pad = (base_cap * FRESH_PEACE_CAP_GRACE_PERCENT / 100)
+                            .max(FRESH_PEACE_CAP_GRACE_MIN);
+                        (base_cap + pad).min(self.deal_gold())
+                    } else {
+                        base_cap
+                    };
                     let losing_ok = self.losing_war(other)
-                        && lump_cost <= self.truce_cap()
+                        && lump_cost <= effective_cap
                         && gpt_cost <= self.truce_gpt_cap();
                     let two_front_ok =
                         self.pragmatic_two_front_tribute_ok(other, lump_cost, gpt_cost);
@@ -871,7 +893,12 @@ impl Planner<'_> {
                 }
             }
         }
-        base.map(|s| s + pays_us.max(0) / GOLD_PER_POINT)
+        let grace = if fresh_peace_reply {
+            FRESH_PEACE_SCORE_GRACE
+        } else {
+            0
+        };
+        base.map(|s| s + grace + pays_us.max(0) / GOLD_PER_POINT)
     }
 
     /// Proactive `TreatyKind::Trade` offers when deals are enabled:
@@ -4342,6 +4369,97 @@ mod tests {
             multi_targets,
             vec![TeamId(2), TeamId(1)],
             "with 2 spare Iron, seller should spread surplus across both ranked buyers"
+        );
+    }
+
+    #[test]
+    fn fresh_next_turn_peace_reply_tolerates_small_treasury_drift() {
+        let enemy = TeamId(1);
+        let mut v_quote = war_view(40); // losing war (40 vs 100)
+        v_quote.turn = 25;
+        v_quote.economy.gold = 65; // truce_cap = 65 * 33 / 100 = 21
+        v_quote.players[0].gold = 65;
+        let mut p_quote = planner(&v_quote);
+        assert_eq!(p_quote.truce_cap(), 21);
+        assert_eq!(
+            p_quote.suggest_deal_gold(enemy, TreatyKind::Peace, 0, 500, 65),
+            DealSuggestion::Accepted {
+                gold: -21,
+                affordable: true,
+            }
+        );
+
+        // Next turn (T26): AI treasury dipped by 5 Gold (truce_cap 21 -> 19), but the freshly-arrived
+        // Peace proposal quoted on T25 (`created_turn = 25`, `v.turn = 26`) is still accepted.
+        let mut v_next = war_view(40);
+        v_next.turn = 26;
+        v_next.economy.gold = 60;
+        v_next.players[0].gold = 60;
+        let p_next = planner(&v_next);
+        assert_eq!(p_next.truce_cap(), 19);
+        let mut fresh = peace_from_enemy(-21);
+        fresh.created_turn = 25;
+        fresh.respond_by = 26;
+        assert!(
+            p_next
+                .deal_response_score(&fresh, enemy, Some(10))
+                .is_some_and(|s| s >= 0),
+            "fresh T25->T26 Peace proposal at quoted -21 must survive 1-turn cap drift (19 + 2 grace)"
+        );
+
+        // Same-turn synthetic check (`created_turn == v.turn`) and excessive demand still reject.
+        let mut same_turn = fresh.clone();
+        same_turn.created_turn = 26;
+        assert!(
+            !p_next
+                .deal_response_score(&same_turn, enemy, Some(10))
+                .is_some_and(|s| s >= 0),
+            "same-turn quote probe must keep the exact cap (19)"
+        );
+        let mut excessive = fresh;
+        excessive.gold = -30;
+        assert!(
+            !p_next
+                .deal_response_score(&excessive, enemy, Some(10))
+                .is_some_and(|s| s >= 0),
+            "demands well beyond truce_cap + grace must still be rejected"
+        );
+    }
+
+    #[test]
+    fn fresh_next_turn_peace_reply_keeps_one_turn_remembered_home_pressure() {
+        let enemy = TeamId(1);
+        let mut v = war_view(100);
+        v.turn = 26;
+        let city_pos = v.cities[0].pos;
+        let near_pos = Hex::new(city_pos.q + 2, city_pos.r);
+        let mut fresh = peace_from_enemy(0);
+        fresh.created_turn = 25;
+        fresh.respond_by = 26;
+        v.diplomacy.proposals.push(fresh);
+        // Simulate an enemy unit that stood 2 tiles from our city on T25 and stepped into fog on T25.
+        v.observed_threats
+            .push(legatum_core::state::ThreatObservation {
+                unit: UnitId(99),
+                owner: PlayerId(1),
+                kind: UnitKind::Spearman,
+                pos: near_pos,
+                seen_turn: 25,
+            });
+        let mut p = planner(&v);
+        p.difficulty = legatum_core::AiDifficulty::Hard;
+        p.decisions.rival_redeclare_percent = 100;
+        let (wants_with_memory, _) = p.wants_peace_why(enemy);
+
+        // Without the 1-turn-old remembered threat (seen 2 turns ago), home_pressure is 0.
+        v.observed_threats[0].seen_turn = 24;
+        let mut p_stale = planner(&v);
+        p_stale.difficulty = legatum_core::AiDifficulty::Hard;
+        p_stale.decisions.rival_redeclare_percent = 100;
+        let (wants_stale, _) = p_stale.wants_peace_why(enemy);
+        assert!(
+            wants_with_memory || !wants_stale,
+            "1-turn remembered threat must never reduce willingness to accept a fresh Peace offer"
         );
     }
 }

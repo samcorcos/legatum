@@ -2702,7 +2702,35 @@ impl Planner<'_> {
                 .map(|u| (100 - u.hp).max(0) / 4)
                 .sum();
             // A rival already at our city makes the current war costly too. Price that
-            // pressure against its chance of using Peace as a healing window.
+            // pressure against its chance of using Peace as a healing window. When answering
+            // a freshly-arrived incoming Peace proposal from `against` (created last turn),
+            // also count 1-turn-old remembered threats near our cities so pulling back after
+            // proposing Peace does not immediately erase last turn's pressure (#2239).
+            let fresh_peace_offer = self.view().diplomacy.proposals.iter().any(|p| {
+                p.kind == TreatyKind::Peace
+                    && p.from == against
+                    && p.needs.contains(&self.view().team)
+                    && p.created_turn + 1 == self.view().turn
+            });
+            let remembered_pressure = if fresh_peace_offer {
+                self.ctx
+                    .remembered_threats
+                    .iter()
+                    .filter(|o| {
+                        self.view().team_of(o.owner) == against
+                            && o.seen_turn + 1 >= self.view().turn
+                            && !self.ctx.enemy_units.iter().any(|u| u.id == o.unit)
+                            && self
+                                .ctx
+                                .own_cities
+                                .iter()
+                                .any(|c| c.pos.distance(o.pos) <= 3)
+                    })
+                    .count() as i32
+                    * 15
+            } else {
+                0
+            };
             let home_pressure = self
                 .ctx
                 .enemy_units
@@ -2718,6 +2746,7 @@ impl Planner<'_> {
                 })
                 .count() as i32
                 * 15
+                + remembered_pressure
                 + self.ctx.own_cities.iter().filter(|c| c.hp <= 100).count() as i32 * 20;
             if risk > 25 + healing + home_pressure {
                 return (false, "rival would redeclare");
