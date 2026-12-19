@@ -43,8 +43,8 @@ fn hostile(view: &PlayerView, p: PlayerId) -> bool {
 }
 
 /// The rivals known to base aircraft that threaten us (see the module comment). With
-/// `by_era` (`air_front_era`) a rival whose public era is Air Power's or later counts as
-/// basing aircraft without having been seen to.
+/// `by_era` (`air_front_era`) a rival whose public era is Flight's (2) or Air Power's (1) or
+/// later counts as basing aircraft without having been seen to.
 fn threats(view: &PlayerView, by_era: u8) -> Vec<PlayerId> {
     let mut seen: BTreeSet<PlayerId> = view.air_sightings.iter().map(|a| a.owner).collect();
     seen.extend(
