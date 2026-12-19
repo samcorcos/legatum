@@ -93,10 +93,12 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     const top = await dock.locator('.turn-body').evaluate((body) => [...body.children].find((c) => c.matches('.siege-alerts, .sidebar-turn-more, .seats, .city-list, .orders-box'))?.className);
     expect(top, 'the alert is the first thing in the dock body').toBe('siege-alerts');
     const sliced = await card.evaluate((el) => {
-      const body = el.closest('.turn-body')!, a = el.getBoundingClientRect(), b = body.getBoundingClientRect();
-      return { room: b.bottom - a.bottom, scrollTop: body.scrollTop };
+      const box = el.closest('.turn-details') ?? el.closest('.turn-body')!;
+      const go = el.querySelector('.siege-go')!.getBoundingClientRect(), b = box.getBoundingClientRect();
+      return { room: b.bottom - go.bottom, scrollTop: box.scrollTop };
     });
     expect(sliced.scrollTop).toBe(0);
+    expect(sliced.room, 'Go to city button fits inside turn-details without clipping').toBeGreaterThanOrEqual(0);
     // 2. The turn's one primary action names it and goes there.
     const cta = dock.locator('.cta');
     await expect(cta).toHaveClass(/todo/);
