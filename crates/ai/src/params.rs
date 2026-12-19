@@ -941,25 +941,17 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    // Hard Mongols (#2247): avoid double-counting mongol_unwalled_extra (keep default army_hard_extra=2),
-    // boost door defense/margin for unwalled cities, widen to 6 cities, and add siege/air/close-out genes.
+    // Hard Mongols (#2247): preserve proven (60, 70, 95, 100, 0) war discipline & army quota,
+    // adding modern air-war, siege/close-out, unit preservation & unwalled door defense genes.
     (Faction::Mongols, "defend_margin_percent", 250),
-    (Faction::Mongols, "door_defense", 180),
-    (Faction::Mongols, "settler_open_cities", 6),
-    (Faction::Mongols, "settler_chain_priority", 1200),
-    (Faction::Mongols, "settler_min_site_score", 40),
-    (Faction::Mongols, "production_building_percent", 115),
-    (Faction::Mongols, "research_science_percent", 125),
-    (Faction::Mongols, "research_economy_percent", 115),
-    (Faction::Mongols, "surplus_purchase_percent", 200),
-    (Faction::Mongols, "unit_preservation", 140),
+    (Faction::Mongols, "door_defense", 150),
+    (Faction::Mongols, "unit_preservation", 135),
     (Faction::Mongols, "recover_hp", 50),
     (Faction::Mongols, "storm_forecast", 2),
     (Faction::Mongols, "war_siege", 180),
     (Faction::Mongols, "chain_press", 1),
     (Faction::Mongols, "open_followup", 1),
     (Faction::Mongols, "walled_prize", 1),
-    (Faction::Mongols, "campaign_march_patience", 12),
     (Faction::Mongols, "air_tech", 400),
     (Faction::Mongols, "peace_credibility", 480),
     // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
