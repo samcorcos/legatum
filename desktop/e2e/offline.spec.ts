@@ -36,7 +36,10 @@ async function launch(userData: string): Promise<{ app: ElectronApplication; pag
   });
   const page = await app.firstWindow();
   page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
-  page.on('console', (message) => { if (message.type() === 'error') problems.push(`console: ${message.text()}`); });
+  page.on('console', (message) => {
+    // Chromium logs each refused request; the upload's own refusal is expected (its location is the upload's address).
+    if (message.type() === 'error' && !isGameUpload(message.location().url)) problems.push(`console: ${message.text()}`);
+  });
   page.on('response', (response) => { if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${response.url()}`); });
   return { app, page, outside, uploads, problems };
 }
