@@ -1367,19 +1367,15 @@ impl Planner<'_> {
                 .filter(|o| !before_threat.contains(o)),
         );
         if !primitive_buy && self.opening.is_none() {
-            self.pass("oil_supply");
+            self.pass("oil_claim");
             self.plan_oil_claim();
-            self.plan_oil_wells();
-            self.tag_buys("oil_supply");
+            self.tag_buys("oil_claim");
             self.pass("air_guard");
             self.plan_air_guard();
             self.tag_buys("air_guard");
             self.pass("air_offense_buy");
-            for _ in 0..self.bomber_buys_per_turn() {
-                self.plan_air_offense_buys();
-            }
+            self.plan_air_offense_buys();
             self.tag_buys("air_offense_buy");
-            self.plan_bomber_retire();
             self.plan_buy(&mut tally);
             self.tag_buys("routine");
         }

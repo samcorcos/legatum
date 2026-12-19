@@ -1,14 +1,7 @@
-//! Oil for Bombers (issue 2237): four behaviours read off the recorded human bomber games,
-//! each behind its own gene and off by default.
-//!
-//! In the same seat and position the human claimed the free Oil beside his borders, kept his
-//! Gold through the Air Power research and bought his Bombers the turn it landed, and kept Oil
-//! out of his ground army. Hard spent the Gold at once on Oil ground units.
+//! Oil for Bombers (issue 2237): claim the free Oil beside our borders, as the recorded human
+//! bomber players did (`docs/learnings/2026-12/19-bomber-oil-diagnosis.md`).
 use crate::scripted::Planner;
-use legatum_core::{AiDifficulty, Order, ProductionItem, Resource, TechId, UnitKind, data};
-
-/// Gold a Bomber costs to buy before any city offers one (400 Production at the 200% rate).
-const BOMBER_GOLD: i32 = 800;
+use legatum_core::{AiDifficulty, Order, Resource, TechId, data};
 
 impl Planner<'_> {
     fn oil_genes_apply(&self) -> bool {
@@ -20,34 +13,6 @@ impl Planner<'_> {
         self.orders.iter().any(|o| {
             matches!(o, Order::BuyItem { city, .. } | Order::BuyTile { city, .. } if *city == id)
         })
-    }
-
-    /// Bombers based, under way and bought this turn.
-    fn bombers_in_hand(&self) -> i32 {
-        let v = self.view();
-        let is_bomber = |i: &ProductionItem| matches!(i, ProductionItem::Unit { unit } if data::is_bomber(*unit));
-        let based = v
-            .aircraft
-            .iter()
-            .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
-            .count();
-        let building = self
-            .ctx
-            .own_cities
-            .iter()
-            .filter(|c| {
-                c.detail
-                    .as_ref()
-                    .and_then(|d| d.producing)
-                    .is_some_and(|i| is_bomber(&i))
-            })
-            .count();
-        let bought = self
-            .orders
-            .iter()
-            .filter(|o| matches!(o, Order::BuyItem { item, .. } if is_bomber(item)))
-            .count();
-        (based + building + bought) as i32
     }
 
     /// Gene `oil_claim`: buy the explored, unowned Oil tiles inside a city's work radius. A
@@ -66,23 +31,41 @@ impl Planner<'_> {
             if c.occupation_lock.is_some() || d.resistance > 0 || self.city_buys_this_turn(c.id) {
                 continue;
             }
+            // The decision view carries no list of buyable tiles: a tile can be bought when
+            // it is free, explored land inside the work radius that touches the city's land.
+            let free = |h: legatum_core::Hex| {
+                v.tile(h).filter(|t| {
+                    t.explored
+                        && t.owner.is_none()
+                        && t.terrain.is_some_and(|x| {
+                            !matches!(
+                                x,
+                                legatum_core::Terrain::Coast
+                                    | legatum_core::Terrain::Ocean
+                                    | legatum_core::Terrain::Mountains
+                            )
+                        })
+                })
+            };
+            let touches =
+                |h: legatum_core::Hex| h.neighbors().into_iter().any(|n| d.territory.contains(&n));
             for ring in 1..=data::CITY_WORK_RADIUS {
                 for tile in c.pos.ring(ring) {
-                    let free_oil = v.tile(tile).is_some_and(|t| {
-                        t.explored && t.owner.is_none() && t.resource == Some(Resource::Oil)
-                    });
-                    if !free_oil {
+                    if free(tile).is_none_or(|t| t.resource != Some(Resource::Oil)) {
                         continue;
                     }
-                    if let Some(b) = d.buyable_tiles.iter().find(|b| b.tile == tile) {
-                        candidates.push((false, b.price, c.id, tile));
-                    } else if let Some(step) = d
-                        .buyable_tiles
-                        .iter()
-                        .filter(|b| b.tile.distance(tile) == 1 && b.tile.distance(c.pos) < ring)
-                        .min_by_key(|b| (b.price, b.tile))
+                    if touches(tile) {
+                        if let Some(price) = crate::production::tile_buy_quote(c, tile) {
+                            candidates.push((false, price, c.id, tile));
+                        }
+                    } else if let Some((price, step)) = tile
+                        .neighbors()
+                        .into_iter()
+                        .filter(|s| s.distance(c.pos) < ring && free(*s).is_some() && touches(*s))
+                        .filter_map(|s| Some((crate::production::tile_buy_quote(c, s)?, s)))
+                        .min()
                     {
-                        candidates.push((true, step.price, c.id, step.tile));
+                        candidates.push((true, price, c.id, step));
                     }
                 }
             }
@@ -104,168 +87,106 @@ impl Planner<'_> {
             tiles.insert(tile);
         }
     }
+}
 
-    /// Gene `oil_wells`: an owned Oil deposit gets its Oil Well now (+1 Oil). The city buys it
-    /// when the Gold is there and otherwise builds it next, unless it is under threat or within
-    /// two turns of finishing its work.
-    pub(crate) fn plan_oil_wells(&mut self) {
-        if self.decisions.oil_wells == 0 || !self.oil_genes_apply() {
-            return;
-        }
-        let floor = 100.max(self.ordinary_gold_reserve());
-        let cities: Vec<_> = self.ctx.own_cities.iter().copied().enumerate().collect();
-        for (ci, c) in cities {
-            let Some(d) = c.detail.as_ref() else { continue };
-            if d.resistance > 0 || self.ctx.threat[ci] > 0 {
-                continue;
-            }
-            let Some(well) = d.options.iter().find(|o| {
-                matches!(o.item, ProductionItem::Improvement { .. })
-                    && o.improvement.as_ref().and_then(|i| i.resource) == Some(Resource::Oil)
-            }) else {
-                continue;
-            };
-            if let Some(cost) = well.buy_cost
-                && well.buy_block.is_none()
-                && !self.no_gold()
-                && !self.city_buys_this_turn(c.id)
-                && self.gold_left - cost >= floor
-            {
-                self.gold_left -= cost;
-                self.orders.push(Order::BuyItem {
-                    city: c.id,
-                    item: well.item,
-                });
-                continue;
-            }
-            let ordered = self.orders.iter().any(|o| {
-                matches!(o, Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. }
-                    if *city == c.id)
-            });
-            let keeps = d.producing == Some(well.item)
-                || d.turns_to_complete.is_some_and(|t| t > 0 && t <= 2)
-                || d.producing.is_some_and(data::is_great_work_item)
-                || matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_aircraft(unit));
-            if !ordered && !keeps {
-                self.orders.push(Order::SetProduction {
-                    city: c.id,
-                    item: well.item,
-                });
-            }
-        }
-    }
+#[cfg(test)]
+mod tests {
+    use crate::Brain;
+    use legatum_core::resources::Resource;
+    use legatum_core::{
+        AiDifficulty, Faction, GameSetup, Hex, Order, TechId, Terrain, new_game, player_view,
+    };
 
-    /// Gene `bomber_fund`: Gold held for Bombers we have the Oil for but not yet the aircraft,
-    /// from the turn Air Power is being researched. Routine purchases and upgrades leave it
-    /// alone; a Bomber purchase and an emergency defender do not.
-    pub(crate) fn bomber_fund_gold(&self) -> i32 {
-        let want = self.decisions.bomber_fund;
-        if want == 0 || !self.oil_genes_apply() || self.no_gold() {
-            return 0;
-        }
-        let v = self.view();
-        if !v.research.known.contains(&TechId::AirPower)
-            && v.research.current != Some(TechId::AirPower)
-        {
-            return 0;
-        }
-        let spare = v
-            .supply
-            .iter()
-            .find(|s| s.resource == Resource::Oil)
-            .map_or(0, |s| s.spare);
-        let missing = (want - self.bombers_in_hand()).min(spare).max(0);
-        let price = self
-            .ctx
-            .own_cities
-            .iter()
-            .filter_map(|c| c.detail.as_ref())
-            .flat_map(|d| d.options.iter())
-            .filter(|o| matches!(o.item, ProductionItem::Unit { unit } if data::is_bomber(unit)))
-            .filter_map(|o| o.buy_cost)
-            .min()
-            .unwrap_or(BOMBER_GOLD);
-        missing * price
-    }
-
-    /// How many Bombers `plan_air_offense_buys` may buy this turn: one, or with `bomber_fund`
-    /// as many as the fund was held for.
-    pub(crate) fn bomber_buys_per_turn(&self) -> i32 {
-        if self.difficulty == AiDifficulty::Hard {
-            self.decisions.bomber_fund.max(1)
-        } else {
-            1
-        }
-    }
-
-    /// Gene `bomber_retire`: at war with Air Power, fewer Bombers than the gene, no spare Oil
-    /// and no ground unit under way that holds some, the least experienced ground unit that
-    /// uses Oil and stands clear of the enemy is disbanded, one a turn, keeping at least two.
-    /// The reserve of `air_offense` keeps the freed Oil for aircraft.
-    pub(crate) fn plan_bomber_retire(&mut self) {
-        let want = self.decisions.bomber_retire;
-        if want == 0 || !self.oil_genes_apply() || self.no_gold() {
-            return;
-        }
-        let v = self.view();
-        let at_war = v.players.iter().any(|p| {
-            p.alive && !p.id.is_barbarian() && !v.same_team(v.me, p.id) && v.at_war(v.me, p.id)
-        });
-        if !at_war
-            || !v.research.known.contains(&TechId::AirPower)
-            || self.bombers_in_hand() >= want
-        {
-            return;
-        }
-        let spare = v
-            .supply
-            .iter()
-            .find(|s| s.resource == Resource::Oil)
-            .map_or(0, |s| s.spare);
-        if spare > 0 {
-            return;
-        }
-        // A ground unit under way that uses Oil is replaced by the aircraft first (`air_oil`).
-        let ground_under_way = self.ctx.own_cities.iter().any(|c| {
-            matches!(c.detail.as_ref().and_then(|d| d.producing),
-                Some(ProductionItem::Unit { unit })
-                    if !data::is_aircraft(unit)
-                        && legatum_core::resources::unit_need(unit) == Some(Resource::Oil))
-        });
-        if ground_under_way {
-            return;
-        }
-        let uses_oil = |k: UnitKind| legatum_core::resources::unit_need(k) == Some(Resource::Oil);
-        let clear = |pos: legatum_core::Hex| {
-            !v.units.iter().any(|e| {
-                e.military
-                    && e.owner != v.me
-                    && !v.same_team(v.me, e.owner)
-                    && (e.owner.is_barbarian() || v.at_war(v.me, e.owner))
-                    && e.pos.distance(pos) <= 4
-            })
+    /// Hard Egypt with Combustion, 900 Gold and a free Oil tile on ring 2 of its capital (the
+    /// ring-1 tile between them ours when `touching`, free otherwise), as the planner sees it.
+    fn orders(touching: bool, claim: i32) -> (Vec<Order>, Hex, Hex) {
+        let mut setup = GameSetup::all_ai(2237);
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::Egypt;
+        setup.players[0].difficulty = AiDifficulty::Hard;
+        let mut state = new_game(&setup);
+        let me = state.players[0].id;
+        state.player_mut(me).techs.insert(TechId::Combustion);
+        state.player_mut(me).gold = 900;
+        let (city_id, pos) = state
+            .cities
+            .values()
+            .find(|c| c.owner == me)
+            .map(|c| (c.id, c.pos))
+            .expect("capital");
+        let land = |state: &legatum_core::GameState, h: Hex| {
+            state
+                .map
+                .get(h)
+                .is_some_and(|t| t.terrain.is_land() && t.terrain != Terrain::Mountains)
         };
-        let ground = self
-            .ctx
-            .own_units
-            .iter()
-            .filter(|u| uses_oil(u.kind))
-            .count();
-        // Keep a ground army: the human kept two Oil units beside his Bombers.
-        if ground <= 2 {
-            return;
+        let (oil, step) = pos
+            .ring(2)
+            .into_iter()
+            .filter(|&h| land(&state, h))
+            .find_map(|h| {
+                let step = h
+                    .neighbors()
+                    .into_iter()
+                    .find(|&s| s.distance(pos) == 1 && land(&state, s))?;
+                Some((h, step))
+            })
+            .expect("a ring-2 land tile behind a ring-1 land tile");
+        // Everything around the capital is free and explored, but for the tile between when
+        // the deposit is to touch the border.
+        for ring in 1..=3 {
+            for h in pos.ring(ring) {
+                if let Some(t) = state.map.get_mut(h) {
+                    t.owner = None;
+                    t.city = None;
+                    t.resource = None;
+                }
+                if let Some(i) = state.map.index(h) {
+                    state.player_mut(me).explored.set(i);
+                }
+            }
         }
-        let victim = self
-            .ctx
-            .own_units
-            .iter()
-            .filter(|u| uses_oil(u.kind) && !self.has_acted(u.id) && clear(u.pos))
-            .min_by_key(|u| (u.level, data::unit_stats(u.kind).cost, u.hp, u.id))
-            .map(|u| u.id);
-        if let Some(id) = victim
-            && self.unit_order(id, Order::DisbandUnit { unit: id })
-        {
-            self.ctx.own_units.retain(|u| u.id != id);
+        state.map.get_mut(oil).unwrap().resource = Some(Resource::Oil);
+        if touching {
+            let t = state.map.get_mut(step).unwrap();
+            t.owner = Some(me);
+            t.city = Some(city_id);
         }
+        let mut view = player_view(&state, me);
+        for c in &mut view.cities {
+            if let Some(d) = c.detail.as_mut() {
+                d.buyable_tiles.clear();
+            }
+        }
+        let mut params = crate::AiParams::default();
+        assert!(params.set_decision_override("oil_claim", claim));
+        let mut brain = crate::ScriptedBrain::with_params(
+            Faction::Egypt,
+            2237,
+            me,
+            AiDifficulty::Hard,
+            &params,
+        );
+        (brain.plan(&view), oil, step)
+    }
+
+    fn bought(orders: &[Order], tile: Hex) -> bool {
+        orders
+            .iter()
+            .any(|o| matches!(o, Order::BuyTile { tile: t, .. } if *t == tile))
+    }
+
+    #[test]
+    fn hard_buys_a_free_oil_tile_that_touches_its_border() {
+        let (on, oil, _) = orders(true, 1);
+        assert!(bought(&on, oil), "orders: {on:?}");
+        let (off, oil, _) = orders(true, 0);
+        assert!(!bought(&off, oil), "gene off buys no tile: {off:?}");
+    }
+
+    #[test]
+    fn hard_buys_the_tile_between_when_the_oil_does_not_touch() {
+        let (on, oil, step) = orders(false, 1);
+        assert!(bought(&on, step) && !bought(&on, oil), "orders: {on:?}");
     }
 }

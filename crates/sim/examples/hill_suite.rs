@@ -1718,11 +1718,18 @@ fn oil_trace_line(state: &GameState, seat: PlayerId, orders: &[Order]) -> Value 
         })
         .map(|(i, t)| {
             let h = state.map.hex_at(i);
+            // For a free tile: the Gold price from the cheapest city that may buy it now.
+            let price = state
+                .cities_of(seat)
+                .filter(|c| legatum_core::rules::cities::buy_candidates(state, c).contains(&h))
+                .map(|c| legatum_core::rules::cities::tile_price(c, h))
+                .min();
             format!(
-                "{},{}:{}",
+                "{},{}:{}{}",
                 h.q,
                 h.r,
-                t.owner.map_or("free".into(), |o| format!("p{}", o.0))
+                t.owner.map_or("free".into(), |o| format!("p{}", o.0)),
+                price.map_or(String::new(), |p| format!(":{p}g"))
             )
         })
         .collect::<Vec<_>>();
