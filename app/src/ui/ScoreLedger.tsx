@@ -298,7 +298,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
     {view && isScoreGame(view)
       ? <p className="sl-win">Each VP adds <b>{RULES.blitz.score.Vp}</b> to your score. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>
       : <p className="sl-win">The first team to hold <b>{target} VP</b> for 10 turns wins. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>}
-    <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label={`Close ${(view ? ledgerName(view) : 'Score ledger').toLowerCase()}`}>Close <kbd className="kbd">Esc</kbd></button>
+    <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label={view && isScoreGame(view) ? 'Close VP ledger' : 'Close score ledger'}>Close <kbd className="kbd">Esc</kbd></button>
   </header>;
 
 
