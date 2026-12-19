@@ -920,7 +920,7 @@ pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 60, 95, 100, 32);
 /// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
 pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 /// Hard Celts base knobs (#1963/#2246; Easy/Normal keep stock knobs).
-pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(90, 62, 95, 100, 42);
+pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(100, 68, 95, 100, 55);
 /// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
 pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(90, 76, 98, 100, 65);
 
@@ -950,26 +950,31 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "production_building_percent", 115),
     (Faction::Aztecs, "research_science_percent", 115),
     (Faction::Aztecs, "research_economy_percent", 110),
-    // Hard Celts (#1963/#2246): wide 6-city expansion, frontier Walls, modern siege/close-out/air
-    // genes, unit preservation, and sack-Gold conversion to hold captured capitals.
-    (Faction::Celts, "celts_wild_late", 95),
+    // Hard Celts (#1963/#2246): wide 8-city homeland (cannot keep razed non-capitals),
+    // disable outdated anti-Walls celt_sack_target penalty so Celts storms walled capitals,
+    // modern siege/close-out/air genes, unit preservation, and sack-Gold conversion.
+    (Faction::Celts, "celt_sack_target", 0),
+    (Faction::Celts, "celts_wild_late", 85),
     (Faction::Celts, "walls_near_enemy_bonus", 150),
     (Faction::Celts, "second_front_temperament", -50),
-    (Faction::Celts, "settler_open_cities", 6),
+    (Faction::Celts, "settler_open_cities", 7),
+    (Faction::Celts, "production_settler_percent", 125),
     (Faction::Celts, "settler_chain_priority", 1200),
     (Faction::Celts, "settler_min_site_score", 40),
-    (Faction::Celts, "settler_max_site_distance", 8),
+    (Faction::Celts, "settler_max_site_distance", 9),
     (Faction::Celts, "production_building_percent", 115),
-    (Faction::Celts, "research_science_percent", 120),
+    (Faction::Celts, "research_science_percent", 125),
     (Faction::Celts, "research_economy_percent", 110),
-    (Faction::Celts, "surplus_purchase_percent", 200),
+    (Faction::Celts, "surplus_purchase_percent", 220),
+    (Faction::Celts, "army_war_extra", 3),
     (Faction::Celts, "unit_preservation", 135),
     (Faction::Celts, "recover_hp", 50),
     (Faction::Celts, "storm_forecast", 2),
-    (Faction::Celts, "war_siege", 180),
+    (Faction::Celts, "war_siege", 200),
     (Faction::Celts, "chain_press", 1),
     (Faction::Celts, "open_followup", 1),
     (Faction::Celts, "walled_prize", 1),
+    (Faction::Celts, "campaign_march_patience", 12),
     (Faction::Celts, "air_tech", 400),
     (Faction::Celts, "peace_credibility", 450),
     // Hard Russia (#1885): wide 6-city empire + Zemstvo food-prod fuel + 50%-off Mass
