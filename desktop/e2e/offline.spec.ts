@@ -18,6 +18,9 @@ type Game = { getState(): { views?: { turn: number }[] } };
 // and goes when the connection is back. It is recorded apart; anything else the app asks the internet for fails the test.
 const isGameUpload = (url: string) => /^https:\/\/[^/]+\/v1\/games\//.test(url);
 
+const started = Date.now();
+const stage = (what: string) => console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${what}`);
+
 async function launch(userData: string): Promise<{ app: ElectronApplication; page: Page; outside: string[]; uploads: string[]; problems: string[] }> {
   const packaged = process.env.LEGATUM_DESKTOP_EXECUTABLE;
   // No network: every http(s) request goes to a proxy that is not there.
@@ -26,6 +29,10 @@ async function launch(userData: string): Promise<{ app: ElectronApplication; pag
     ...(packaged ? { executablePath: packaged, args: offline } : { args: [join(ROOT, 'desktop/main.cjs'), ...offline] }),
     env: { ...process.env, LEGATUM_USER_DATA: userData, ...(packaged ? {} : { LEGATUM_WEB_ROOT: join(ROOT, 'app/dist') }) },
   });
+  // Electron's own output and each stage below go to the log, so a run that stalls in CI shows where.
+  app.process().stdout?.on('data', (data) => process.stdout.write(`[electron] ${data}`));
+  app.process().stderr?.on('data', (data) => process.stdout.write(`[electron] ${data}`));
+  stage('launched');
   const outside: string[] = [];
   const uploads: string[] = [];
   const problems: string[] = [];
@@ -35,6 +42,7 @@ async function launch(userData: string): Promise<{ app: ElectronApplication; pag
     return route.abort('internetdisconnected');
   });
   const page = await app.firstWindow();
+  stage(`window open at ${page.url()}`);
   page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
   page.on('console', (message) => {
     // Chromium logs each refused request; the upload's own refusal is expected (its location is the upload's address).
@@ -57,6 +65,7 @@ test('the desktop app plays offline: opening film, sounds and turns from its own
   expect(await page.evaluate(() => typeof (window as unknown as { require?: unknown }).require)).toBe('undefined');
   await page.evaluate(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
   await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });
+  stage('main menu');
   await expect(page.getByText('Runs best in Chrome')).toHaveCount(0);
   expect(await page.evaluate(() => window.open('https://example.com/') === null)).toBe(true);
   expect(first.app.windows()).toHaveLength(1);
@@ -67,6 +76,7 @@ test('the desktop app plays offline: opening film, sounds and turns from its own
   await page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Easy/ }).click();
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+  stage('game started');
 
   // The opening film plays from the copy packed inside the app.
   const opening = page.getByTestId('opening-cinematic');
@@ -92,6 +102,7 @@ test('the desktop app plays offline: opening film, sounds and turns from its own
   for (let i = 1; i <= 3; i++) {
     await page.evaluate(() => (window as unknown as { legatum: Ready }).legatum.getState().toggleReady());
     await expect.poll(() => turn(page), { timeout: 60_000 }).toBe(1 + i);
+    stage(`turn ${1 + i}`);
   }
   expect(first.outside, 'requests that would need a connection').toEqual([]);
   expect(first.problems).toEqual([]);
@@ -107,6 +118,7 @@ test('the desktop app plays offline: opening film, sounds and turns from its own
     };
   })), { timeout: 30_000 }).toBe(4);
   await first.app.close();
+  stage('closed; launching again');
 
   // The next launch continues the same game from the same saves.
   const second = await launch(userData);

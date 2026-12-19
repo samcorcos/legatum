@@ -9,5 +9,6 @@ module.exports = defineConfig({
   timeout: 240_000,
   expect: { timeout: 20_000 },
   outputDir: require('node:path').join(__dirname, '../test-results'),
+  reporter: 'list',
   use: { trace: 'off', screenshot: 'off' },
 });
