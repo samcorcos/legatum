@@ -22,3 +22,14 @@ The goal set three bars. This is where each stands on merged commits (master `02
 **Bar C's band is not met as written, and no air behaviour can meet it.** Best/worst was 1.95x to 2.43x on master before any air change and is 1.73x to 1.84x after: the air work narrowed it and never widened it. The factions at the ends are the same in every census (Sparta, Russia at the top; Rome, Celts, Mongols at the bottom) and no faction moved at p < 0.05 in any census of an air change, so the band is a faction-balance property (pillar 8), not an air one. Closing it needs faction work, which the goal excludes ("no rule or data changes").
 
 **Bar B is met.** Offence beyond the bar (Hard fields 0 to 3 Bombers where humans flew 5 to 7, for want of Oil) is issue #2237.
+
+**Upper bound: the harness's forced defender does not meet bar A either (added later the same day).** `hill_suite --air-guard` (`crates/sim/src/air_guard.rs`) overrides the defenders' orders: it steers research straight to Air Power, buys and builds Fighters until every guard base's hangar is full, holds Oil for them and keeps every Fighter on guard. It is the test-only "competent defender" the bars were written from. Layered on master `b84defd53` (same six fixtures, 32 paired salts, runs `50439131726` to `50439193550`):
+
+| Defence | Seat wins | Strikes landed | Intercepted | Captures after Air Power | Rivals' Fighters |
+|---|---:|---:|---:|---:|---:|
+| shipped Hard | 5/192 | 61.3 | 9.2 | 3.93 | 8.3 |
+| shipped Hard + forced guard, 4 Fighters | 10/192 (+9/-4) | 56.9 | 10.4 | 3.85 | 9.0 |
+| shipped Hard + forced guard, full hangars | 18/192 (+15/-2, p = 0.002) | 58.6 | 11.8 | 4.67 | 12.2 |
+
+- **More air defence than Hard ships loses more games.** The full guard stops 4% more strikes and triples the seat's wins: 11 of the 13 extra are Mongols replays (3/32 to 14/32, captures 2.25 to 4.25), where the Production, Gold and Oil put into Fighters come out of the ground army that was holding the cities. Germany is worse on both counts (strikes 112.3 to 138.3, captures 8.09 to 11.97).
+- **So the two halves of bar A pull against each other on these fixtures.** No defence measured, legal or forced, gets under 4 wins and under 60 strikes together: shipped Hard is nearest on wins (5, floor 3), the forced guards are under 60 strikes and at 10 and 18 wins. `air_guard_firm` showed the same trade earlier (`19-air-defence-floor.md`).
