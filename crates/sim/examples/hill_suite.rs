@@ -24,6 +24,8 @@
 //! on guard at the front. Off unless named. `NAME=CAP:LETTERS` keeps only the listed behaviours
 //! (`r` research, `u` upgrades, `b` Gold buys, `p` production, `g` hold on guard, `m` rebase to
 //! the front, `o` Oil held back), to measure which of them does the work.
+//! `--seat-no-strike NAME,...` drops the seat's `AirStrike` orders in the named arms (hybrid mode), to
+//! measure what the seat wins without its Bombers: the floor under any air defence (#2219).
 //!
 //! `--states` is `audit_states` output (every recorded hash checked). `--accept-rules 49` reads states
 //! written by a rules-49 engine through `legatum_wasm::json::upgrade_value_from_49`, and
