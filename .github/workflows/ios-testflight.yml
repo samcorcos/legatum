@@ -36,6 +36,7 @@ on:
     paths:
       - 'mobile/**'
       - '.github/workflows/ios-testflight.yml'
+      - 'tools/release/bundle-films.mjs'
 
 permissions:
   contents: read
@@ -118,6 +119,11 @@ jobs:
         # The README's teaser video, and the host files a static web host reads (headers, the not-found page).
         run: rm -rf app/dist/media app/dist/_headers app/dist/404.html
 
+      - name: Pack the cinematics into the app
+        # The website streams the films; the app carries all of them (about 270 MB), checked against the manifest's
+        # SHA-256, so it plays them with no connection (issue 2268, app/src/celebrate/filmManifest.ts).
+        run: node tools/release/bundle-films.mjs app/dist
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: web-dist
@@ -197,6 +203,9 @@ jobs:
             CURRENT_PROJECT_VERSION="$BUILD"
           app="$RUNNER_TEMP/Legatum.xcarchive/Products/Applications/App.app"
           [ -f "$app/public/index.html" ] || { echo "::error title=iPhone test build::The archive holds no web build (public/index.html is missing)."; exit 1; }
+          films="$(find "$app/public/cinematics" -name '*.mp4' 2>/dev/null | wc -l | tr -d ' ')"
+          want="$(node -p "Object.keys(require('./app/src/assets/cinematics/manifest.json').films).length")"
+          [ "$films" = "$want" ] || { echo "::error title=iPhone test build::The archive holds $films of the $want cinematics."; exit 1; }
           du -sh "$app"
           # A tar keeps the archive's symbolic links and file modes; a plain artifact upload does not.
           tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/Legatum.xcarchive.tar.gz" Legatum.xcarchive

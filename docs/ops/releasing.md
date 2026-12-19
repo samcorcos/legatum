@@ -128,17 +128,20 @@ A build is cut on its own (maintainer, 2026-12-16):
 To cut one by hand: Actions → **iPhone test build** → Run workflow, on `master`. The version field is optional
 (default: `version` in `app/package.json`). `.github/workflows/ios-testflight.yml` then runs three jobs:
 
-1. `web` builds `app/dist` with `scripts/build-web.sh`, as the website's deploy does, and leaves out the files only
-   the website needs (the teaser video, `_headers`, `404.html`).
+1. `web` builds `app/dist` with `scripts/build-web.sh`, as the website's deploy does, leaves out the files only
+   the website needs (the teaser video, `_headers`, `404.html`), and packs every cinematic into it
+   (`tools/release/bundle-films.mjs`, about 270 MB, checked against the manifest's SHA-256). The website streams the
+   films; the app carries them so a whole game plays with no connection (maintainer, 2026-12-19,
+   `docs/design/decisions/2026-12/19-iphone-app-plays-offline.md`).
 2. `archive` copies that build into the shell on a Mac runner (`npx cap sync ios`), adds Capacitor's licence
-   notices (`mobile/scripts/add-licenses.mjs`) and builds an unsigned archive. The build number is the UTC minute
+   notices (`mobile/scripts/add-licenses.mjs`) and builds an unsigned archive, failing if any film is missing. The build number is the UTC minute
    (`202612151530`), so each upload is higher than the last.
 3. `upload` signs the archive and sends it to TestFlight. It is the only job that reads the App Store Connect key,
    and it checks out and installs nothing. It runs only on `master` (a merge, the nightly run or a manual run),
    never for a pull request.
 
-Apple processes an upload for a few minutes before it shows in TestFlight. A pull request that changes `mobile/`
-or the workflow runs jobs 1 and 2 only, as a build check. Without the secrets below the upload is skipped with a
+Apple processes an upload for a few minutes before it shows in TestFlight. A pull request that changes `mobile/`,
+the workflow or `tools/release/bundle-films.mjs` runs jobs 1 and 2 only, as a build check. Without the secrets below the upload is skipped with a
 notice.
 
 ### One-time setup
