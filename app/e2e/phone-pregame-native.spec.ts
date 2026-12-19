@@ -183,7 +183,7 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await expect(pager).toBeVisible();
     await expect(pager.locator('.m-pager-seat')).toHaveText('Choose an opponent');
     await expect(pager.getByTestId('pager-play')).toHaveText('Choose Russia');
-    await expect(pager.locator('.m-pager-strip')).toHaveCount(0);
+    await expect(pager.getByRole('tablist')).toHaveCount(0);
     await pager.getByRole('button', { name: 'Back' }).tap();
     await expect(roster).toBeVisible();
     expect(await roster.locator('.m-page-body').evaluate((el, s) => Math.abs(el.scrollTop - s), savedScroll)).toBeLessThanOrEqual(4);
