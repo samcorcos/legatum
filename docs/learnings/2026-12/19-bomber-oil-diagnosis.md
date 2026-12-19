@@ -1,5 +1,7 @@
 ## 2026-12-19: Why Hard in the recorded bomber seat has no Oil for Bombers: the human claimed free Oil, kept his Gold and kept Oil out of his army (#2237)
 
+> **Status (2026-12-19, review of PR 2238):** the `oil_claim` gene and `air/oil.rs` were removed before merge; only this diagnosis and the `HILL_OIL` trace ship. The tables below measure the deleted gene.
+
 **Diagnosis.** In the same seat, from the same position, the recorded human reached Air Power with 3 to 7 spare Oil and 2,100 to 3,800 Gold and bought his Bombers within a few turns. Hard reached it with no spare Oil and under 1,100 Gold. Three differences account for it, all visible in a turn-by-turn trace:
 
 1. **Hard spends the treasury on Oil ground units as soon as Combustion is known.** Byzantium: 1,203 Gold on turn 135, 33 on turn 138 (Rifleman upgrades to Trench Infantry and an Early Tank). The human upgraded one unit and kept five Riflemen.
@@ -80,7 +82,7 @@ By fixture, both samples together (wins of 64; captures; peak Bombers and strike
 | Athens | 48; 12.38; 3.72 / 4.09; 91.2 / 101.9 | 49; 13.25; 3.91 / 4.06; 103.4 / 96.9 | 44; 12.85; 4.66 / 4.97; 105.1 / 119.0 | 43; 11.67; 3.81 / 4.72; 94.4 / 101.1 |
 | Germany | 33; 12.08; 5.94 / 6.97; 52.8 / 61.5 | 40; 15.14; 7.91 / 8.28; 81.4 / 79.7 | 47; 16.32; 8.22 / 7.16; 96.6 / 75.7 | 49; 14.47; 7.19 / 6.78; 62.2 / 65.2 |
 
-- **`oil_claim`: kept as a gene, off by default** (the census below stopped the default). Peak Bombers and strikes landed rise in both samples in Egypt and Germany; pooled wins 127 to 140 of 384 (+54/-41), captures 6.82 to 7.68. The Mongols' six wins fewer did not repeat on the later commits (below).
+- **`oil_claim`: deleted after review** (it failed its census gate twice and bought no significant wins, so no off-by-default gene ships; the code is in this PR's history, commit `b44622c9`, and the `HILL_OIL` trace stays in `hill_suite`). Peak Bombers and strikes landed rise in both samples in Egypt and Germany; pooled wins 127 to 140 of 384 (+54/-41), captures 6.82 to 7.68. The Mongols' six wins fewer did not repeat on the later commits (below).
 - **`oil_wells`: deleted.** It raises Bombers in Byzantium, Athens and Germany, but the seat's wins and captures fall in the Inca seat (9 to 5 wins, strikes 22 to 18) and captures and strikes fall in Egypt in both samples; with `oil_claim` it adds 0.1 Bombers and the pair wins 125 of 384 against 140 for `oil_claim` alone. Its build path is also unreliable: other passes replaced the well under way (Byzantium, turns 140 to 145).
 - **`bomber_retire`: deleted.** Bombers and strikes rise in both samples only in Byzantium; captures fall in Byzantium, Athens and the Mongols; pooled wins 70 then 62. In a traced Byzantium game it disbanded six units and based no Bomber: the Fighter guard took the freed Oil.
 - **`bomber_fund`: deleted.** Nothing moved (peak Bombers 2.40 to 2.43). The fund only holds Gold for Oil that is spare, and in the seats that lack Bombers no Oil is spare.

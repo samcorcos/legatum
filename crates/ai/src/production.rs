@@ -1367,9 +1367,6 @@ impl Planner<'_> {
                 .filter(|o| !before_threat.contains(o)),
         );
         if !primitive_buy && self.opening.is_none() {
-            self.pass("oil_claim");
-            self.plan_oil_claim();
-            self.tag_buys("oil_claim");
             self.pass("air_guard");
             self.plan_air_guard();
             self.tag_buys("air_guard");
