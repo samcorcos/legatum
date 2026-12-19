@@ -113,15 +113,15 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
       <button type="button" className="losses-toast-x" aria-label="Dismiss losses" onClick={close}><Icon name="ui-cross" size={12} /></button>
     </div>;
   }
+  const openReport = () => { feel.select(); close(); useGame.getState().set({ reportOpen: true, reportTurn: null, reportFocus: 'losses' }); };
   const shown = card.losses.slice(0, LOSSES_SHOWN);
   const more = card.losses.length - shown.length;
   return <article className="moment-card major loss losses-card" aria-label={card.title} data-testid="losses-card">
     <button className="moment-dismiss" aria-label="Dismiss losses" onClick={close}><Icon name="ui-cross" size={14} /></button>
-    <div className="moment-kicker">{card.kicker}</div>
     <h2>{card.title}</h2>
     <ul className="losses-list" aria-label="Each loss">
       {shown.map((l, i) => <li key={i}><button type="button" className="link" onClick={() => show(l.at)}>{l.text}</button></li>)}
-      {more > 0 && <li className="muted">and {more} more in the turn report</li>}
+      {more > 0 && <li><button type="button" className="link muted" onClick={openReport}>+{more} more in the turn report</button></li>}
     </ul>
     <footer>{showAll}</footer>
   </article>;

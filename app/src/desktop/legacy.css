@@ -48,7 +48,7 @@
 .d-menu .icon-btn { width: 28px; height: 28px; min-width: 0; min-height: 0; }
 
 /* Turn report (increment 6 puts it in the rail): it ends above the console, with or without a moment card over it. */
-:root .game.desk-game .report { max-height: calc(100% - var(--story-top) - 116px); }
+:root .game.desk-game .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - 116px); }
 :root .game.desk-game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 124px); }
 
 /* The rail's list (increment 6): This turn's rows, drawn for a phone sheet, as plain rows here. */

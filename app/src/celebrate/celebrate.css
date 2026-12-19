@@ -234,7 +234,7 @@
   .moment-details { display: none; }
   /* The Losses card (#2097): a smaller title, and its list scrolls past three rows. */
   .moment-card.losses-card h2 { font-size: 17px; }
-  .losses-list { max-height: 68px; }
+  .losses-list { max-height: 102px; }
   .moment-gains { margin-top: 8px; gap: 2px 16px; }
   .moment-card .moment-lore { margin: 8px 0 6px; font-size: 17px; }
   /* A picture card (a ruin's archive) with a two-line title cut its quote at 600px (UX review, 2026-11-21): a smaller picture and title make room. */

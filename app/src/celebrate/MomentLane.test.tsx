@@ -315,7 +315,8 @@ describe('the Losses card (#2097)', () => {
     // It waits for the strikes to land on the map, so it never covers them.
     expect(losses()).toBeNull();
     act(() => vi.advanceTimersByTime(10000));
-    expect(losses()?.textContent).toMatch(/^.*Losses.*Lost /);
+    expect(losses()?.querySelector('.moment-kicker')).toBeNull();
+    expect(losses()?.textContent).toMatch(/^Lost /);
     // Once it is on screen (a frame later) the map glides the first loss clear of it, so it never covers its own label.
     act(() => vi.advanceTimersByTime(20));
     const firstLoss = events.find((e) => e.type === 'UnitDestroyed') as Extract<typeof events[number], { type: 'UnitDestroyed' }>;

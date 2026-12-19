@@ -1,6 +1,7 @@
 import { CALENDAR_NOTE, calendarLabel } from '../data';
 import { useCelebration } from '../celebrate/MomentLane';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { laneDrop } from '../celebrate/laneDrop';
 import { stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
 import {
   CATEGORY_LABEL, contextFromViews, filterLines, groupLines, lineSegments, toneCounts,
@@ -87,6 +88,30 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   // Phone sheet: the filters fold into one control so the events lead (playtest-6 H3).
   const [filtersOpen, setFiltersOpen] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  // A wide leader ribbon (8 empires at 1000 px) reaches over the report: move the report below it (#2167).
+  useLayoutEffect(() => {
+    if (!open || !report || embedded) return;
+    const el = panelRef.current, game = el?.closest<HTMLElement>('.game');
+    if (!el || !game) return;
+    const ribbon = game.querySelector<HTMLElement>('.leader-ribbon');
+    if (!ribbon) return;
+    let drop = 0;
+    const measure = () => {
+      drop = laneDrop(el.getBoundingClientRect(), ribbon.getBoundingClientRect(), drop);
+      game.style.setProperty('--report-drop', `${drop}px`);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    observer.observe(ribbon);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+      game.style.removeProperty('--report-drop');
+    };
+  }, [open, report, embedded]);
   useEffect(() => {
     if (!open || !reportFocus) return;
     setFilter('team');
@@ -143,7 +168,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   };
 
   return (
-    <aside className="report" data-dismissible="report" data-overlay-slot={embedded ? undefined : 'story-report'} aria-label="Turn report" data-report-turn={report.turn} onKeyDown={(e) => {
+    <aside ref={panelRef} className="report" data-dismissible="report" data-overlay-slot={embedded ? undefined : 'story-report'} aria-label="Turn report" data-report-turn={report.turn} onKeyDown={(e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     }}>
       <div className={`report-head${embedded ? ' compact' : ''}`}>
