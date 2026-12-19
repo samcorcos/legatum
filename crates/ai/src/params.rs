@@ -954,7 +954,8 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // disable outdated anti-Walls celt_sack_target penalty so Celts storms walled capitals,
     // modern siege/close-out/air genes, unit preservation, and sack-Gold conversion.
     (Faction::Celts, "celt_sack_target", 0),
-    (Faction::Celts, "celts_wild_late", 85),
+    (Faction::Celts, "celts_wild_late", 95),
+    (Faction::Celts, "strike_eagerness", 25),
     (Faction::Celts, "walls_near_enemy_bonus", 150),
     (Faction::Celts, "second_front_temperament", -50),
     (Faction::Celts, "settler_open_cities", 7),
