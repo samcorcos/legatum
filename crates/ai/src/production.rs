@@ -5577,7 +5577,7 @@ impl Planner<'_> {
         } else {
             0
         };
-        let mongol_iron_bonus = if self.mongol_horde()
+        let strategic_mine_bonus = if self.mongol_horde()
             && strategic == Some(legatum_core::resources::Resource::Iron)
             && self
                 .view()
@@ -5587,13 +5587,30 @@ impl Planner<'_> {
                 .is_some_and(|s| s.spare < 4)
         {
             1200
+        } else if self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.decisions.strategic_supply_priority > 0
+            && let Some(res) = strategic
+            && matches!(
+                res,
+                legatum_core::resources::Resource::Iron
+                    | legatum_core::resources::Resource::Niter
+                    | legatum_core::resources::Resource::Coal
+            )
+            && self
+                .view()
+                .supply
+                .iter()
+                .find(|s| s.resource == res && s.revealed)
+                .is_some_and(|s| s.spare < 3)
+        {
+            1200
         } else {
             0
         };
         (50 + self.knobs.economy) * gain * 60 / (2 * opt.cost.max(1))
             + unlock
             + goal_supply
-            + mongol_iron_bonus
+            + strategic_mine_bonus
     }
 
     /// What one more `unit` is worth next to the armies we can see, by the class triangle: the
@@ -6479,19 +6496,34 @@ impl Planner<'_> {
         }
     }
 
-    /// Hard Mongols: buy adjacent explored unowned strategic-resource tiles (Iron first, then
-    /// Coal/Oil) within work radius so cities can Mine them immediately instead of waiting for
-    /// natural border growth. Runs inside `plan_buy` using the shared economic purchase reserve
-    /// and decision-view tile quote.
-    fn buy_mongol_strategic_tiles(&mut self, reserve: i32) {
+    /// Hard AI: buy adjacent explored unowned strategic-resource tiles (Iron, Niter, Coal, Oil)
+    /// within work radius so cities can improve them immediately instead of waiting for natural
+    /// border growth. Runs inside `plan_buy` using the shared economic purchase reserve and
+    /// decision-view tile quote.
+    fn buy_strategic_tiles(&mut self, reserve: i32) {
         use legatum_core::resources::Resource;
+        if self.no_gold() {
+            return;
+        }
         let v = self.view();
+        let all_hard = self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.decisions.strategic_supply_priority > 0;
         let is_hard_byz = self.faction == Faction::Byzantium
             && self.difficulty == legatum_core::AiDifficulty::Hard;
+        let is_legacy_iron_buyer = self.mongol_horde()
+            || is_hard_byz
+            || (self.faction == Faction::Rome && self.hard_defense());
         let needed_spare = |res: Resource| -> i32 {
             match res {
-                Resource::Iron => 4,
+                Resource::Iron => {
+                    if is_legacy_iron_buyer {
+                        4
+                    } else {
+                        3
+                    }
+                }
                 Resource::Niter if is_hard_byz => 4,
+                Resource::Niter if all_hard => 3,
                 Resource::Coal | Resource::Oil => 3,
                 _ => 0,
             }
@@ -6503,7 +6535,7 @@ impl Planner<'_> {
                 .map(|s| s.spare)
         };
         let want_iron = spare_for(Resource::Iron).is_some_and(|s| s < needed_spare(Resource::Iron));
-        let want_niter = is_hard_byz
+        let want_niter = (is_hard_byz || all_hard)
             && spare_for(Resource::Niter).is_some_and(|s| s < needed_spare(Resource::Niter));
         let want_coal = spare_for(Resource::Coal).is_some_and(|s| s < needed_spare(Resource::Coal));
         let want_oil = spare_for(Resource::Oil).is_some_and(|s| s < needed_spare(Resource::Oil));
@@ -6720,15 +6752,17 @@ impl Planner<'_> {
             .max(self.frontline_upgrade_reserve())
             .max(hold)
             .max(self.gold_reserve() + held);
-        // Hard Mongols, Hard Byzantium, and Hard Rome: buy an adjacent revealed strategic-resource
-        // tile (Iron first, then Coal/Oil) within work radius using the shared economic purchase
-        // reserve and decision-view quote.
-        if self.mongol_horde()
+        // Hard AI (with `strategic_supply_priority > 0`), plus legacy Hard Mongols/Byzantium/Rome:
+        // buy an adjacent revealed strategic-resource tile (Iron, Niter, Coal, Oil) within work
+        // radius using the shared economic purchase reserve and decision-view quote.
+        if (self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.decisions.strategic_supply_priority > 0)
+            || self.mongol_horde()
             || (self.faction == Faction::Byzantium
                 && self.difficulty == legatum_core::AiDifficulty::Hard)
             || (self.faction == Faction::Rome && self.hard_defense())
         {
-            self.buy_mongol_strategic_tiles(reserve);
+            self.buy_strategic_tiles(reserve);
         }
         let mut bought_any = false;
         let max_buys = self.ctx.own_cities.len();
@@ -10714,6 +10748,167 @@ mod coastal_fish_tests {
         assert!(
             spent >= expected_quote,
             "air::planned_gold_spent ({spent}) must include BuyTile quote ({expected_quote})"
+        );
+    }
+
+    #[test]
+    fn hard_sparta_buys_adjacent_niter_tile_while_normal_and_control_do_not() {
+        use legatum_core::resources::Resource;
+        use legatum_core::{GameSetup, TechId, Terrain, new_game, player_view};
+
+        let mut setup = GameSetup::all_ai(957);
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::Sparta;
+        setup.players[0].difficulty = AiDifficulty::Hard;
+        setup.players[1].faction = Faction::Germany;
+        setup.players[1].difficulty = AiDifficulty::Hard;
+        let mut state = new_game(&setup);
+        state.turn = 95;
+        let me = state.players[0].id;
+        state.player_mut(me).techs.insert(TechId::BronzeWorking);
+        state.player_mut(me).techs.insert(TechId::IronWorking);
+        state.player_mut(me).techs.insert(TechId::Gunpowder);
+        state.player_mut(me).gold = 1200;
+
+        let city = state
+            .cities
+            .values()
+            .find(|c| c.owner == me)
+            .expect("sparta capital");
+        let city_pos = city.pos;
+        let city_id = city.id;
+        let niter_tile = city_pos
+            .ring(2)
+            .into_iter()
+            .find(|&h| {
+                state.map.get(h).is_some_and(|t| {
+                    t.owner.is_none() && t.terrain.is_land() && t.terrain != Terrain::Mountains
+                })
+            })
+            .expect("ring-2 land tile");
+        state.map.get_mut(niter_tile).unwrap().resource = Some(Resource::Niter);
+        let idx = state.map.index(niter_tile).expect("tile index");
+        state.player_mut(me).explored.set(idx);
+
+        let view = player_view(&state, me);
+
+        let mut hard =
+            crate::ScriptedBrain::with_difficulty(Faction::Sparta, 957, me, AiDifficulty::Hard);
+        let hard_orders = hard.plan(&view);
+        assert!(
+            hard_orders.iter().any(
+                |o| matches!(o, Order::BuyTile { city, tile } if *city == city_id && *tile == niter_tile)
+            ),
+            "Hard Sparta should buy adjacent unowned Niter tile; orders={hard_orders:?}"
+        );
+
+        let mut params = crate::AiParams::default();
+        params.decisions.strategic_supply_priority = 0;
+        let mut control = crate::ScriptedBrain::with_params(
+            Faction::Sparta,
+            957,
+            me,
+            AiDifficulty::Hard,
+            &params,
+        );
+        let control_orders = control.plan(&view);
+        assert!(
+            !control_orders.iter().any(
+                |o| matches!(o, Order::BuyTile { city, tile } if *city == city_id && *tile == niter_tile)
+            ),
+            "Control (strategic_supply_priority=0) should preserve old non-buying behavior; orders={control_orders:?}"
+        );
+
+        let mut normal =
+            crate::ScriptedBrain::with_difficulty(Faction::Sparta, 957, me, AiDifficulty::Normal);
+        let normal_orders = normal.plan(&view);
+        assert!(
+            !normal_orders.iter().any(
+                |o| matches!(o, Order::BuyTile { city, tile } if *city == city_id && *tile == niter_tile)
+            ),
+            "Normal Sparta should not buy strategic tiles; orders={normal_orders:?}"
+        );
+    }
+
+    #[test]
+    fn hard_sparta_strategic_iron_mine_receives_priority_bonus() {
+        use legatum_core::resources::Resource;
+        use legatum_core::{GameSetup, ImprovementKind, TechId, Terrain, new_game, player_view};
+
+        let mut setup = GameSetup::all_ai(957);
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::Sparta;
+        setup.players[0].difficulty = AiDifficulty::Hard;
+        setup.players[1].faction = Faction::Germany;
+        setup.players[1].difficulty = AiDifficulty::Hard;
+        let mut state = new_game(&setup);
+        let me = state.players[0].id;
+        state.player_mut(me).techs.insert(TechId::BronzeWorking);
+        state.player_mut(me).techs.insert(TechId::IronWorking);
+
+        let city = state
+            .cities
+            .values()
+            .find(|c| c.owner == me)
+            .expect("sparta capital");
+        let city_pos = city.pos;
+        let iron_tile = city_pos
+            .ring(1)
+            .into_iter()
+            .find(|&h| {
+                state.map.get(h).is_some_and(|t| {
+                    t.owner == Some(me) && t.terrain.is_land() && t.terrain != Terrain::Mountains
+                })
+            })
+            .expect("ring-1 owned land tile");
+        state.map.get_mut(city_pos).unwrap().resource = None;
+        state.map.get_mut(iron_tile).unwrap().resource = Some(Resource::Iron);
+
+        let view = player_view(&state, me);
+        let mine_opt = view
+            .cities
+            .iter()
+            .find(|c| c.owner == me)
+            .and_then(|c| c.detail.as_ref())
+            .and_then(|d| {
+                d.options.iter().find(|o| {
+                    matches!(
+                        o.item,
+                        ProductionItem::Improvement {
+                            improvement: ImprovementKind::Mine,
+                            tile,
+                        } if tile == iron_tile
+                    )
+                })
+            })
+            .expect("Iron Mine option on owned ring-1 tile");
+
+        let score = |difficulty: AiDifficulty, priority: i32| {
+            let mut p = crate::scripted::Planner::new(
+                &view,
+                crate::Knobs::for_faction(Faction::Sparta),
+                Faction::Sparta,
+                1,
+            );
+            p.difficulty = difficulty;
+            p.decisions = crate::AiParams::default().decisions_for(Faction::Sparta, difficulty);
+            p.decisions.strategic_supply_priority = priority;
+            p.improvement_value(mine_opt)
+        };
+
+        let hard_on = score(AiDifficulty::Hard, 1);
+        let hard_off = score(AiDifficulty::Hard, 0);
+        let normal_on = score(AiDifficulty::Normal, 1);
+        assert_eq!(
+            hard_on - hard_off,
+            1200,
+            "Hard Sparta should get +1200 strategic Mine bonus (on={hard_on}, off={hard_off}, imp={:?}, supply={:?})",
+            mine_opt.improvement,
+            view.supply
+        );
+        assert_eq!(
+            normal_on, hard_off,
+            "Normal Sparta should remain unchanged (normal={normal_on}, off={hard_off})"
         );
     }
 
