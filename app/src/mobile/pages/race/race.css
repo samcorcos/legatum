@@ -25,6 +25,8 @@ div.m-vr-row { cursor: default; }
 .m-vr-team.fold .m-vr-name { font: 500 14px/1.2 var(--sans); }
 .m-vr-vp { flex: none; min-width: 1.1em; text-align: right; font: 600 30px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .m-vr-vp.big { font-size: 36px; }
+.m-vr-parts { font: 500 12px/1.35 var(--sans); color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
+.m-vr-rank { font-weight: 700; color: var(--ink); }
 .m-vr-hold { color: var(--accent); font-weight: 700; font-size: 13px; }
 .m-vr-team.holding .m-vr-vp { color: var(--accent); }
 .m-vr-pips { display: inline-flex; flex-wrap: wrap; gap: 3px; max-width: 100%; }

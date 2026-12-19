@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RULES } from './data';
-import { blitzCardLines, blitzRuleLines, isScoreGame, myScoreRow, ordinal, partLabel, playerScore, scoreChip, scoreLines, teamScores } from './score';
+import { scoreBreakdownText, ledgerName, blitzCardLines, blitzRuleLines, isScoreGame, myScoreRow, ordinal, partLabel, playerScore, scoreChip, scoreLines, teamScores } from './score';
 import type { PlayerPublic, ScorePart } from './types';
 
 const parts = (c: number, b: number, t: number, z: number, v: number): [ScorePart, number, number][] => {
@@ -56,9 +56,20 @@ describe('score helpers', () => {
     expect(scoreChip({ score: 1240, rank: 2 })).toBe('1,240 · 2nd');
   });
 
+  it('writes the parts as "4 cities: 400", drops parts with none, and names the VP sheet', () => {
+    const view = { players: [player(0, 0, parts(4, 0, 0, 19, 1))] };
+    const lines = scoreLines(view.players);
+    expect(scoreBreakdownText(lines)).toBe(`4 cities: ${4 * RULES.blitz.score.Cities} · 19 population: ${19 * RULES.blitz.score.Citizens} · 1 VP: ${RULES.blitz.score.Vp}`);
+    expect(scoreBreakdownText(scoreLines([player(0, 0, parts(0, 0, 0, 0, 0))]))).toBe('');
+    expect(ledgerName(view as never)).toBe('VP ledger');
+    expect(ledgerName({ players: [] })).toBe('Score ledger');
+  });
+
   it('writes the Blitz rule from the rules file, in glossary words', () => {
     const lines = blitzRuleLines();
     expect(lines[0]).toContain(`turn ${RULES.blitz.turnLimit}`);
+    expect(lines).toContain('Holding 10 VP for 10 turns also wins at once.');
+    expect(lines).toContain('Every empire\'s score is public, met or not.');
     expect(blitzCardLines()).toHaveLength(2);
     expect(blitzCardLines()[1]).toContain(`${RULES.blitz.startSettlers} extra Settlers`);
     const built = [...lines, ...(['Cities', 'Buildings', 'Technologies', 'Citizens', 'Vp'] as const).flatMap((p) => [partLabel(p, 1), partLabel(p, 2)])].join(' ');

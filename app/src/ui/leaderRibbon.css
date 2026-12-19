@@ -368,5 +368,16 @@
   .lr-popover { max-height: calc(100vh - var(--hud-height, 52px) - 140px); }
 }
 
+/* Blitz: the popover is its one-line rule goes where the screen has room. */
+.lr-popover.scored { width: min(332px, calc(100vw - 32px)); }
+@media (min-width: 1200px) and (min-height: 701px) { .lr-popover.scored { width: 380px; } }
+.lr-score-note { margin: 4px 12px 0; font: 500 12px/1.3 var(--sans); color: var(--ink-2); }
+@media (max-height: 700px) {
+  .lr-score-note { display: none; }
+  /* Four teams' rows and the footer must all fit the short laptop's popover beside a city alarm. */
+  .lr-popover.scored .rivals .rv-row { padding-block: 1px 3px; }
+  .lr-popover.scored .rivals { margin-block: 2px 2px; }
+}
+
 /* Blitz: the score under a medallion in place of the VP pips (yours reads "1,240 · 2nd"). */
 .lr-score { font: 700 12px/1 var(--sans); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }

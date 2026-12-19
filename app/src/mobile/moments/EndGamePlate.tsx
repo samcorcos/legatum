@@ -18,6 +18,7 @@ import { HOLD_TURNS } from '../../victoryHold';
 import { buildTracks } from '../../vp';
 import { isScoreGame, teamScores, thousands, type ScoreRow } from '../../score';
 import { useCelebration } from '../shared';
+import { ScoreParts } from '../../ui/ScoreParts';
 import { GameReportPage } from './GameReportPage';
 import { Plate, PlateButton, PlateFilm, PlateLink } from './Plate';
 import './moments.css';
@@ -111,7 +112,7 @@ export default function EndGamePlate() {
         })}
       </ol>}
       {!defeated && scores && breakdown.length > 0 && <ul className="m-end-parts" aria-label="Score by part" data-testid="score-breakdown">
-        {breakdown.map((r) => <li key={r.team}><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : r.label}</b> {r.lines.map((l) => `${l.label} ${thousands(l.points)}`).join(' · ')}</li>)}
+        {breakdown.map((r) => <li key={r.team}><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : r.label}</b> <ScoreParts total={r.score} lines={r.lines} /></li>)}
       </ul>}
     </Plate>
   </PlateFilm>;

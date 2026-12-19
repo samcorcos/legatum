@@ -7,7 +7,7 @@ import { RULES } from '../data';
 import { Hud } from '../mobile/shell/Hud';
 import { useGame } from '../store';
 import type { PlayerView, ScorePart } from '../types';
-import { ScoreTable } from './ScoreTable';
+import { RacePage } from '../mobile/pages/race/RacePage';
 import { VpTrack } from './VpTrack';
 
 let host: HTMLElement;
@@ -41,46 +41,56 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('lists teams best first with the five parts, mine highlighted', () => {
+it('the Rivals popover is one list in score order, with rank and score, and no separate Score table', () => {
   const view = scored(base);
-  act(() => root.render(<ScoreTable view={view} />));
-  expect(host.textContent).toContain('The highest score after turn 40 wins.');
-  const rows = [...host.querySelectorAll('.st-row')];
-  expect(rows).toHaveLength(view.standings.length);
-  expect(rows[0]!.classList.contains('mine')).toBe(true);
-  // My team has two empires: 4 + 2 cities, 1 + 1 buildings, 2 + 2 technologies, 3 + 3 citizens.
-  expect(rows[0]!.querySelector('.st-total')!.textContent).toBe('920');
-  expect(rows[0]!.querySelector('.st-parts')!.textContent).toBe('6 cities 600 · 2 buildings 100 · 4 technologies 160 · 6 population 60 · 0 VP 0');
-});
-
-it('greys an eliminated team and puts it last', () => {
-  const view = scored(base);
-  view.players[0]!.alive = true;
-  const out = view.players.find((p) => p.team !== view.team)!;
-  out.alive = false;
-  act(() => root.render(<ScoreTable view={view} />));
-  const rows = [...host.querySelectorAll('.st-row')];
-  expect(rows.at(-1)!.classList.contains('out')).toBe(true);
-  expect(rows.at(-1)!.textContent).toContain('Eliminated');
-});
-
-it('opens as the first section of the desktop race panel, and the ribbon shows scores', () => {
+  // The rival team out-scores yours, so it comes first although the race lists yours first (here it is unmet, so it is the one folded row).
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  rival.score = [['Cities', 15, 1500], ['Buildings', 0, 0], ['Technologies', 0, 0], ['Citizens', 0, 0], ['Vp', 0, 0]];
   act(() => {
-    useGame.setState({ views: [scored(base)] });
+    useGame.setState({ views: [view] });
     root.render(<div className="game"><VpTrack /></div>);
   });
-  expect(host.querySelector('[data-testid="lr-score"]')!.textContent).toBe('920 · 1st');
+  expect(host.querySelector('[data-testid="lr-score"]')!.textContent).toBe('920 · 2nd');
   act(() => host.querySelector<HTMLElement>('[data-testid="leader-ribbon-toggle"]')!.click());
   const pop = host.querySelector('[data-testid="leader-ribbon-popover"]')!;
-  expect(pop.firstElementChild!.tagName).toBe('HEADER');
-  expect(pop.children[1]!.getAttribute('data-testid')).toBe('score-table');
+  expect(pop.querySelector('[data-testid="score-table"]')).toBeNull();
+  expect(pop.classList.contains('scored')).toBe(true);
+  const rows = [...pop.querySelectorAll('.rv-row')];
+  expect(rows.map((r) => r.querySelector('.rv-rank')?.textContent)).toEqual(['1', '2']);
+  expect(rows[1]!.classList.contains('mine')).toBe(true);
+  expect(rows.map((r) => r.querySelector('.rv-vp b')?.textContent)).toEqual(['1,500', '920']);
+  expect(pop.textContent).not.toContain('/10');
+  // The ribbon too lists the highest score first (a rival with a VP is not folded into the unmet chip).
+  rival.vp = 1;
+  view.standings.find((t) => t.team === rival.team)!.vp = 1;
+  act(() => useGame.setState({ views: [{ ...view }] }));
+  const ribbon = [...host.querySelectorAll('[data-testid="lr-score"]')].map((b) => b.textContent);
+  expect(ribbon.map((t) => parseInt(t!.split(' ')[0]!.replace(/,/g, ''), 10))).toEqual([1500, 920]);
 });
 
 it('shows no score anywhere in a standard game', () => {
   act(() => root.render(<div className="game"><VpTrack /></div>));
   expect(host.querySelector('[data-testid="lr-score"]')).toBeNull();
   act(() => host.querySelector<HTMLElement>('[data-testid="leader-ribbon-toggle"]')!.click());
+  expect(host.querySelector('.rivals.scored')).toBeNull();
+  expect(host.querySelector('.rv-rank')).toBeNull();
+  expect(host.querySelector('.link')!.textContent).toBe('Score ledger');
+});
+
+it('the phone Victory race is one list in score order: rank and score, the parts on your row, no pips', () => {
+  const view = scored(base);
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  rival.score = [['Cities', 15, 1500], ['Buildings', 0, 0], ['Technologies', 0, 0], ['Citizens', 0, 0], ['Vp', 0, 0]];
+  act(() => root.render(<RacePage view={view} tab="race" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />));
   expect(host.querySelector('[data-testid="score-table"]')).toBeNull();
+  expect(host.querySelector('[data-testid="race-tab-ledger"]')!.textContent).toBe('VP ledger');
+  const rows = [...host.querySelectorAll('.m-vr-team')];
+  expect(rows.map((r) => r.querySelector('.m-vr-vp')!.textContent)).toEqual(['1,500', '920']);
+  const mine = host.querySelector(`[data-testid="race-score-${view.team}"]`)!;
+  expect(mine.textContent).toBe('2nd · 6 cities: 600 · 2 buildings: 100 · 4 technologies: 160 · 6 population: 60');
+  expect(rows[0]!.getAttribute('data-testid')).toBe('race-unmet-fold');
+  expect(rows[0]!.textContent).toContain('not met yet');
+  expect(host.querySelector('.m-vr-pips')).toBeNull();
 });
 
 it('the phone HUD shows the turn counter and the score chip in a score game only', () => {

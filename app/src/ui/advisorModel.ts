@@ -334,7 +334,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   const base = { id: `unit:${unit.id}`, current, steps: [first], why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders) : 'Each unit needs an order this turn.' };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
-  if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: isScoreGame(ctx.view) ? `Each city scores ${RULES.blitz.score.Cities}, and so does what it builds. Found yours early.` : 'A Settler founds a new city, and more cities grow your empire.',
+  if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: isScoreGame(ctx.view) ? `Each city scores ${RULES.blitz.score.Cities}, and each building in it ${RULES.blitz.score.Buildings}. Found yours early.` : 'A Settler founds a new city, and more cities grow your empire.',
     steps: [first, { instruction: 'Move it to a safe city site and found a city there. If the map marks a Best spot, try that first.', target: null }] };
   if (!order) return { ...base, title: `Give your ${name} an order`, steps: [first, { instruction: ctx.touch ? `Tap ${idleAction}, or move it, or tap Skip this turn.` : `Click ${idleAction}, or move it, or press Space to skip.`, target: control('fortify') }] };
   if (order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') {

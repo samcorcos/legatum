@@ -18,6 +18,7 @@ import { useCoarsePointer } from './useCoarsePointer';
 import { useCombatFx } from '../feel';
 import { motionStill } from './motion';
 import { keepNameTogether } from './nameWrap';
+import { ScoreParts } from './ScoreParts';
 
 export type RevealTone = 'victory' | 'lost' | 'fallen' | 'draw';
 
@@ -181,7 +182,7 @@ export function GameReveal({
             ))}
           </div>
           {scores && breakdown.length > 0 && <ul className="gr-breakdown" aria-label="Score by part" data-testid="score-breakdown">
-            {breakdown.map((r) => <li key={r.team}><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : keepNameTogether(r.label)}</b> {r.lines.map((l) => `${l.label} ${thousands(l.points)}`).join(' · ')}</li>)}
+            {breakdown.map((r) => <li key={r.team}><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : keepNameTogether(r.label)}</b> <ScoreParts total={r.score} lines={r.lines} /></li>)}
           </ul>}
           <div className="go-actions gr-actions">
             {/* The default (focused) button is the primary, and it is the safe one: Return never leaves the game. */}

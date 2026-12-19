@@ -9,7 +9,7 @@ import { bordersOpen } from '../deals';
 import { empireVars, VpPips } from './vpParts';
 import { Icon } from './bits';
 import { Tip } from './Tip';
-import { isScoreGame, ordinal, scoreChip, teamScores, thousands } from '../score';
+import { inScoreOrder, isScoreGame, ledgerName, ordinal, scoreChip, teamScores, thousands } from '../score';
 import type { RowRelation } from './VpHoldings';
 import { MAX_CRESTS, STRONG_ARMY_RATIO, shortNumber, teamStats } from './RivalsTable';
 import './leaderRibbon.css';
@@ -53,7 +53,7 @@ export function LeaderRibbon({
 
   const visibleRows: VpRow[] = [];
   const unmetZeroRows: VpRow[] = [];
-  for (const row of model.rows) {
+  for (const row of scoreRows ? inScoreOrder(model.rows, scoreRows) : model.rows) {
     if (!row.members.length) continue;
     // In Observer God view, there is no personal seat: drop an eliminated Seat 0 just like any other fallen AI.
     if (observerPerspective === 'god' && !row.members.some((m) => view.players.find((p) => p.id === m.id)?.alive)) {
@@ -229,13 +229,13 @@ export function LeaderRibbon({
             {incomingDiplomacy > 0 && <span className="lr-diplo-badge" aria-label={`${incomingDiplomacy} incoming offers`}>{incomingDiplomacy}</span>}
           </button>
         </Tip>
-        <Tip hoverOnly placement="bottom" content="Open full Score ledger">
+        <Tip hoverOnly placement="bottom" content={`Open full ${ledgerName(view)}`}>
           <button
             type="button"
             className="lr-ctrl-btn lr-ledger"
             data-testid="leader-ribbon-ledger"
             aria-haspopup="dialog"
-            aria-label="Score ledger"
+            aria-label={ledgerName(view)}
             onClick={onOpenScoreLedger}
           >
             Ledger
