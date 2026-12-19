@@ -942,15 +942,24 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
+    // Hard Aztecs (#1088/#1460/#2249): wide expansion, guard, frontier Walls, 2nd-front & econ/sci,
+    // plus modern siege/close-out/air genes (no horses until Early Tanks).
     (Faction::Aztecs, "second_front_temperament", -50),
     (Faction::Aztecs, "walls_near_enemy_bonus", 150),
     (Faction::Aztecs, "settler_open_cities", 6),
     (Faction::Aztecs, "settler_chain_priority", 1200),
     (Faction::Aztecs, "settler_min_site_score", 40),
     (Faction::Aztecs, "production_building_percent", 115),
-    (Faction::Aztecs, "research_science_percent", 115),
+    (Faction::Aztecs, "research_science_percent", 120),
     (Faction::Aztecs, "research_economy_percent", 110),
+    (Faction::Aztecs, "storm_forecast", 2),
+    (Faction::Aztecs, "war_siege", 180),
+    (Faction::Aztecs, "chain_press", 1),
+    (Faction::Aztecs, "open_followup", 1),
+    (Faction::Aztecs, "walled_prize", 1),
+    (Faction::Aztecs, "air_tech", 400),
+    (Faction::Aztecs, "peace_credibility", 450),
+    (Faction::Aztecs, "surplus_purchase_percent", 180),
     (Faction::Celts, "celts_wild_late", 95),
     (Faction::Celts, "walls_near_enemy_bonus", 150),
     (Faction::Celts, "second_front_temperament", -50),
