@@ -1266,7 +1266,7 @@ impl ScriptedBrain {
         };
         crate::air::FrontPolicy {
             avoid,
-            by_era: self.decisions.air_front_era != 0,
+            by_era: self.decisions.air_front_era.clamp(0, 2) as u8,
             rebase: hard && self.decisions.air_front_rebase != 0,
             hold: if hard {
                 self.decisions.air_front_hold.clamp(0, 2) as u8
@@ -2139,8 +2139,11 @@ impl<'a> Planner<'a> {
     pub(crate) fn air_front_bases(&self) -> Option<&[legatum_core::CityId]> {
         self.air_front_known
             .get_or_init(|| {
-                crate::air::front::front(self.view(), self.decisions.air_front_era != 0)
-                    .map(|f| f.bases)
+                crate::air::front::front(
+                    self.view(),
+                    self.decisions.air_front_era.clamp(0, 2) as u8,
+                )
+                .map(|f| f.bases)
             })
             .as_deref()
     }

@@ -107,7 +107,7 @@ pub(crate) struct FrontPolicy {
     /// within a Fighter's guard radius of one.
     pub avoid: Vec<legatum_core::Hex>,
     /// `air_front_era`: a rival in Air Power's era counts as basing aircraft unseen.
-    pub by_era: bool,
+    pub by_era: u8,
     /// `air_front_rebase`: Fighters stand in the bases nearest the known air threat.
     pub rebase: bool,
     /// `air_front_hold`: Fighters stay on guard while that threat exists (1), or strike only
