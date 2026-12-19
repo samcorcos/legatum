@@ -670,8 +670,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (!shell || !client || !view || pingMode || view.finished) return null;
     // A War declared this turn opens before the attacks resolve, so its targets are tagged too (#2099).
     const w = warForecast(client, view, orders ?? []);
-    const tags = selection?.kind === 'air' && airPick.what === 'strike' && airPick.plane === selection.id ? strikeTags(w.view, selection.id, orders, w.forecast)
-      : ownSel && mode !== 'move' ? unitTags(w.view, ownSel, orders, w.forecast) : [];
+    const tags = selection?.kind === 'air' && airPick.what === 'strike' && airPick.plane === selection.id ? strikeTags(w.view, selection.id, orders, w.forecast, w.assault)
+      : ownSel && mode !== 'move' ? unitTags(w.view, ownSel, orders, w.forecast, w.assault) : [];
     return tags.length ? tags : null;
   }, [shell, client, view, ownSel, selection, airPick.what, airPick.plane, orders, mode, pingMode, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const shellForecast = shell && !!activePreview && !previewPeace && !!forecast && !!ownSel && !!touchInfo && !touchInfo.context;

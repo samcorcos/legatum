@@ -10,7 +10,8 @@ import type { GameClient } from '../client';
 import { forecastModel, targetTag, type TargetTag } from '../forecastModel';
 import { distance, hexEq, tileIndex } from '../hex';
 import { emptyCampAt, shootsOnTap } from '../rangedTargets';
-import type { AttackMode, BattleForecast, Hex, Order, PendingPromotion, PlayerView, UnitView } from '../types';
+import type { AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Hex, Order, PendingPromotion, PlayerView, UnitView } from '../types';
+import { assaultAlongside } from './battlePreview';
 import { reachTiles } from './reach';
 
 export interface DrawnTag extends TargetTag { hex: Hex }
@@ -19,15 +20,20 @@ export interface DrawnTag extends TargetTag { hex: Hex }
 export const MAX_TAGS = 12;
 
 export type Forecast = (unit: number, at: Hex, mode: AttackMode, pending?: PendingPromotion[]) => BattleForecast | null;
+export type AssaultForecast = (unit: number, at: Hex, mode: AttackMode, alongside: AlongsideAttack[], pending?: PendingPromotion[]) => CityAssaultForecast | null;
 
 /** What every phone combat surface forecasts with (the tags, the air tray, its target list): this turn's queued surprise
  * wars count as War (#2099), in the core's forecast (`pendingWars`) and in the view the model and the target search read,
  * as the map's hover and the desktop cards do. Without it a target of a War declared this turn has no forecast. */
-export function warForecast(client: Pick<GameClient, 'forecast'>, view: PlayerView, orders: readonly Order[]): { view: PlayerView; forecast: Forecast } {
+export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<GameClient, 'assault'>>, view: PlayerView, orders: readonly Order[]): { view: PlayerView; forecast: Forecast; assault?: AssaultForecast } {
   const wars = queuedWarTeams(view, orders);
+  const assault: AssaultForecast | undefined = client.assault
+    ? (unit, at, mode, alongside, pending) => (wars.length > 0 ? client.assault!(view.me, unit, at, mode, alongside, pending, wars) : client.assault!(view.me, unit, at, mode, alongside, pending))
+    : undefined;
   return {
     view: withQueuedWars(view, wars),
     forecast: (unit, at, mode, pending) => (wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending)),
+    assault,
   };
 }
 
@@ -52,33 +58,40 @@ export function landTargets(view: PlayerView, unit: UnitView): { at: Hex; mode: 
 }
 
 /** The nearest `MAX_TAGS` targets, each with its tag; a target core cannot forecast (it would refuse the attack) gets none. */
-function tagsFrom(view: PlayerView, unit: UnitView, targets: { at: Hex; mode: AttackMode }[], orders: Order[], forecast: Forecast): DrawnTag[] {
+function tagsFrom(view: PlayerView, unit: UnitView, targets: { at: Hex; mode: AttackMode }[], orders: Order[], forecast: Forecast, assaultFn?: AssaultForecast): DrawnTag[] {
   const pending = pendingPromotions(orders);
   const out: DrawnTag[] = [];
   for (const t of [...targets].sort((a, b) => distance(unit.pos, a.at) - distance(unit.pos, b.at)).slice(0, MAX_TAGS)) {
     let f: BattleForecast | null = null;
     try { f = forecast(unit.id, t.at, t.mode, pending.length ? pending : undefined); } catch { f = null; }
     if (!f) continue;
+    let assault: CityAssaultForecast | null = null;
+    if (assaultFn && view.cities.some((c) => hexEq(c.pos, t.at))) {
+      const alongside = assaultAlongside(view, unit.id, t.at, orders);
+      if (alongside.length > 0) {
+        try { assault = assaultFn(unit.id, t.at, t.mode, alongside, pending.length ? pending : undefined); } catch { assault = null; }
+      }
+    }
     let m: ReturnType<typeof forecastModel> | null = null;
-    try { m = forecastModel(f, t.mode === 'Ranged', view, unit, t.at, orders); } catch { m = null; }
+    try { m = forecastModel(f, t.mode === 'Ranged', view, unit, t.at, orders, assault); } catch { m = null; }
     out.push({ hex: t.at, ...targetTag(f, m) });
   }
   return out;
 }
 
 /** Tags for the selected land unit. */
-export function unitTags(view: PlayerView, unit: UnitView, orders: Order[], forecast: Forecast): DrawnTag[] {
-  return tagsFrom(view, unit, landTargets(view, unit), orders, forecast);
+export function unitTags(view: PlayerView, unit: UnitView, orders: Order[], forecast: Forecast, assault?: AssaultForecast): DrawnTag[] {
+  return tagsFrom(view, unit, landTargets(view, unit), orders, forecast, assault);
 }
 
 /** Tags for an aircraft aiming a strike: what it can hit at War (a target at Peace carries no damage, 02-spec.md). */
-export function strikeTags(view: PlayerView, planeId: number, orders: Order[], forecast: Forecast): DrawnTag[] {
+export function strikeTags(view: PlayerView, planeId: number, orders: Order[], forecast: Forecast, assault?: AssaultForecast): DrawnTag[] {
   const plane = view.aircraft?.find((a) => a.id === planeId && a.owner === view.me);
   const city = plane && view.cities.find((c) => c.id === plane.city);
   if (!plane || !city || view.finished) return [];
   const range = hasUnlimitedAirRange(plane.kind) ? Infinity : strikeRange(plane.kind);
   const targets = spotsIn(view, city, range, orders).hostile.filter((s) => !s.surprise).map((s) => ({ at: s.at, mode: 'Ranged' as const }));
-  return tagsFrom(view, aircraftAsUnit(plane, city), targets, orders, forecast);
+  return tagsFrom(view, aircraftAsUnit(plane, city), targets, orders, forecast, assault);
 }
 
 /** The colours a tag is drawn in (all `tokens.css` values, from the map's style). */

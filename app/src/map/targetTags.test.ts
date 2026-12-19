@@ -107,4 +107,21 @@ describe('a War declared this turn (#2099)', () => {
     expect(unitTags(war.view, v.units[0], orders, war.forecast)).toEqual([{ hex: v.units[1].pos, text: '−30', tone: 'hit' }]);
     expect(client.forecast).toHaveBeenLastCalledWith(0, 1, v.units[1].pos, 'Melee', undefined, [1]);
   });
+
+  it('pools queued attacks on a walled city so the map tag matches the forecast strip (#2159)', async () => {
+    const v = await arenaView('Mongols');
+    const archer1 = addUnit(v, 0, 'Archer', at(6, 5));
+    const archer2 = addUnit(v, 0, 'Archer', at(7, 5));
+    const city = addCity(v, 2, 'Geneva', at(8, 5));
+    city.walls = true;
+    const orders: Order[] = [{ type: 'RangedAttack', unit: archer2.id, target: city.pos }];
+    const lone = { ...hit(15), defender_hp: 200, walls: { tier: 1, covered: 0, percent: 100, hp: 100, max_hp: 100, expected_damage: 15, break_chance: 0 } };
+    const client = {
+      forecast: vi.fn(() => lone),
+      assault: vi.fn(() => ({ attacks: 2, city_hp: 200, city_hp_after: 200, walls_hp: 100, walls_hp_after: 0, can_capture: false, capture_chance: 0 })),
+    };
+    const w = warForecast(client, v, orders);
+    expect(unitTags(w.view, archer1, orders, w.forecast, w.assault)).toEqual([{ hex: city.pos, text: 'Walls −100', tone: 'hit' }]);
+    expect(client.assault).toHaveBeenCalledTimes(1);
+  });
 });

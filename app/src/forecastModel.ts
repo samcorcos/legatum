@@ -120,6 +120,14 @@ export function forecastHeadline(p: {
     const healed = `Your ${p.unitLabel} ${p.youLose > 0 ? `loses ${p.youLose} health` : 'takes no damage'}, ${healsAfterKill(p.attackerHealsTo)}.`;
     return { kind: 'win', tone: 'good', tradeTone: 'good', detail: healed, title: `You will ${action}` };
   }
+  // When the attack captures the city, a red "You take more damage" comparison (e.g. losing 16 health to finish a 1-health city)
+  // sends a mixed signal next to the green capture headline: state your unit's own cost plainly instead (#2159).
+  if (p.win >= 100 && !!p.cityName && /capture/.test(p.winLabel)) {
+    const captureDetail = p.pooled && pooledTake
+      ? detail
+      : `Your ${p.unitLabel} ${p.youLose > 0 ? `loses ${p.youLose} health` : 'takes no damage'}.`;
+    return { kind: 'win', tone: 'good', tradeTone: p.pooled || p.youLose <= 0 ? 'good' : 'even', detail: captureDetail, title: `You will ${action}` };
+  }
   if (p.win >= 100) return { kind: 'win', tone: 'good', tradeTone, detail, title: `You will ${action}` };
   const title = p.cityName && /capture|0 health/.test(p.winLabel) ? `${p.cityName} holds this turn` : 'Both units survive';
   return { kind: 'survive', tone: 'even', tradeTone, detail, title };
@@ -536,15 +544,17 @@ export function targetTag(f: BattleForecast, m: ReturnType<typeof forecastModel>
   if (f.bombard) return f.bombard.camp || f.bombard.destroys ? { text: '✕', tone: 'kill' } : { text: `−${f.bombard.population_lost}`, tone: 'hit' };
   const lost = (m ? m.loss : f.loss_chance) >= 100;
   if (f.air_defence) return { text: 'Stopped', tone: lost ? 'loss' : 'stopped' };
-  const dealt = m ? m.dealt : f.expected_damage_to_defender;
+  const walls = m ? m.wallsLoss : 0;
+  // When other attacks are pooled on a city, match the forecast strip's pooled Walls and health figures (#2159).
+  const pooledHpLoss = m?.pooledCity ? Math.max(0, f.defender_hp - m.defAfter) : null;
+  const dealt = pooledHpLoss !== null ? walls + pooledHpLoss : m ? m.dealt : f.expected_damage_to_defender;
   const killed = (m ? m.win : f.win_chance) >= 100;
   if (killed) return { text: `−${dealt} ✕`, tone: lost ? 'loss' : 'kill' };
   if (lost) return { text: `−${dealt}`, tone: 'loss' };
-  const walls = m ? m.wallsLoss : 0;
   // A walled city takes the hit on its Walls first: the tag says so when the health is untouched.
-  if (walls > 0 && dealt <= walls) return { text: `Walls −${walls}`, tone: 'hit' };
+  if (walls > 0 && (pooledHpLoss !== null ? pooledHpLoss === 0 : dealt <= walls)) return { text: `Walls −${walls}`, tone: 'hit' };
   // Past the Walls, the number is the city's health lost, as on the strip's health bar (the Walls' share is in the strip).
-  return { text: `−${Math.max(0, dealt - walls)}`, tone: 'hit' };
+  return { text: `−${pooledHpLoss ?? Math.max(0, dealt - walls)}`, tone: 'hit' };
 }
 
 /** One side of the phone's forecast strip: health before and after (a lost side says so), and a city's Walls first. */

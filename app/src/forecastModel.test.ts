@@ -40,6 +40,11 @@ describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
     expect(forecastHeadline({ ...fallen, youLose: 40, theyLose: 12 }).detail).toBe("You take more damage: you lose 40 health, Thessalonica's Spearman garrison 12.");
     expect(forecastHeadline({ ...fallen, loss: 100, youLose: 60, theyLose: 12 }).detail).toBe("Thessalonica's Spearman garrison loses only 12 health.");
     expect(forecastHeadline({ ...fallen, win: 100, youLose: 10, theyLose: 30 }).title).toBe('You will capture Thessalonica');
+    // Occupied capture with little city HP left: no red "You take more damage" mixed signal (#2159).
+    expect(forecastHeadline({ ...base, winLabel: 'capture the city', cityName: 'Vestige', defName: 'Vestige', win: 100, youLose: 16, theyLose: 1 }))
+      .toMatchObject({ kind: 'win', tone: 'good', tradeTone: 'even', title: 'You will capture Vestige', detail: 'Your Spearman loses 16 health.' });
+    expect(forecastHeadline({ ...base, winLabel: 'capture the city', cityName: 'Vestige', defName: 'Vestige', win: 100, youLose: 0, theyLose: 1 }))
+      .toMatchObject({ kind: 'win', tone: 'good', tradeTone: 'good', title: 'You will capture Vestige', detail: 'Your Spearman takes no damage.' });
   });
 });
 
@@ -117,6 +122,12 @@ describe('the phone: target tags and the forecast strip read the same model as t
     // Through the Walls, the tag is the health lost, the number on the strip's health bar.
     const through = fight({ defender_hp: 200, expected_damage_to_defender: 222, walls: { tier: 1, covered: 0, percent: 100, hp: 100, max_hp: 200, expected_damage: 100, break_chance: 100 } });
     expect(targetTag(through, forecastModel(through, true, v, archer, city.pos, []))).toEqual({ text: '−122', tone: 'hit' });
+    // Pooled assault on a walled city: the map tag matches the strip's pooled Walls / health scope (#2159).
+    const lone = fight({ defender_hp: 200, expected_damage_to_defender: 15, walls: { tier: 1, covered: 0, percent: 100, hp: 100, max_hp: 100, expected_damage: 15, break_chance: 0 } });
+    const pooledWallsBreak = { attacks: 3, city_hp: 200, city_hp_after: 200, walls_hp: 100, walls_hp_after: 0, can_capture: false, capture_chance: 0 } as CityAssaultForecast;
+    expect(targetTag(lone, forecastModel(lone, true, v, archer, city.pos, [], pooledWallsBreak))).toEqual({ text: 'Walls −100', tone: 'hit' });
+    const pooledPastWalls = { attacks: 3, city_hp: 200, city_hp_after: 165, walls_hp: 100, walls_hp_after: 0, can_capture: false, capture_chance: 0 } as CityAssaultForecast;
+    expect(targetTag(lone, forecastModel(lone, true, v, archer, city.pos, [], pooledPastWalls))).toEqual({ text: '−35', tone: 'hit' });
   });
 
   it('the strip gives both health lines, the Walls first at a city, the strengths and one order', async () => {
