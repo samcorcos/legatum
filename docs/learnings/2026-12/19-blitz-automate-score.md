@@ -1,0 +1,3 @@
+# Blitz: Automate chose a Gold project in a score game (2026-12-19, #2233)
+
+Automate's chooser (`crates/ai/src/economic_automation.rs`) values payback in yields over a planning window, so late in a 40-turn Blitz game no building "repays" and it fell back to the Gold project. A Gold project scores nothing; a building scores 50. In a score game with a turn limit it now takes the quickest building that finishes before the limit first. The Hard AI does not use this chooser (only the player's Automate does), so its own city choices in Blitz are a separate question and still open on the issue.
