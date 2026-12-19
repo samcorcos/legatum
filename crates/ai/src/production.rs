@@ -1599,20 +1599,11 @@ impl Planner<'_> {
     /// `air_guard_fighters`: how many guard aircraft are still missing while enemy aircraft are
     /// known. Fighters, Biplanes (they upgrade) and those being built or bought this turn count.
     pub(crate) fn guard_fighters_missing(&self) -> i32 {
-        let mut want = self.decisions.air_guard_fighters;
+        let want = self.decisions.air_guard_fighters;
         if want <= 0 || self.difficulty != AiDifficulty::Hard || !self.air_front() {
             return 0;
         }
         let v = self.view();
-        let pct = self.decisions.air_guard_oil_pct;
-        if pct > 0 {
-            let supplied = v
-                .supply
-                .iter()
-                .find(|s| s.resource == legatum_core::Resource::Oil)
-                .map_or(0, |s| s.supplied.total);
-            want = want.min((supplied * pct / 100).max(1));
-        }
         let based = v
             .aircraft
             .iter()
@@ -10288,6 +10279,58 @@ mod obsolete_and_thrashing_tests {
         assert!(
             !p.keeps_unit_build(v.cities[0].detail.as_ref().unwrap(), rifleman),
             "slow obsolete Archer (5 turns left, era lag >= 2) must still be replaceable by Rifleman"
+        );
+    }
+
+    /// `air_guard_bomber_every` 2: at war with Air Power known and one Fighter based, the
+    /// guard's next aircraft is a Bomber; with the gene off it is another Fighter.
+    #[test]
+    fn air_guard_bomber_every_starts_a_bomber_after_a_fighter() {
+        let unit = |unit| ProductionItem::Unit { unit };
+        let mut v = sparta_industrial_view(
+            off(8, 8),
+            &[(UnitKind::Fighter, 400, 8), (UnitKind::Bomber, 450, 9)],
+        );
+        v.units.retain(|u| u.owner == ME);
+        v.research.known.push(TechId::AirPower);
+        let mut rival = v.cities[0].clone();
+        rival.id = legatum_core::CityId(9);
+        rival.owner = ENEMY;
+        rival.pos = off(13, 8);
+        rival.detail = None;
+        v.cities.push(rival);
+        v.air_sightings.push(legatum_core::view::AirSighting {
+            owner: ENEMY,
+            kind: UnitKind::Bomber,
+            city: legatum_core::CityId(9),
+        });
+        v.aircraft.push(
+            serde_json::from_value(serde_json::json!({
+                "id": 77, "owner": ME, "kind": "Fighter", "city": 1, "hp": 100
+            }))
+            .unwrap(),
+        );
+        let city = legatum_core::CityId(1);
+        let started = |every: i32| {
+            let mut p = hard_planner(&v);
+            p.decisions.air_guard_fighters = 2;
+            p.decisions.air_guard_bomber_every = every;
+            p.plan_air_guard();
+            p.orders
+        };
+        assert_eq!(
+            started(0),
+            vec![Order::SetProduction {
+                city,
+                item: unit(UnitKind::Fighter)
+            }]
+        );
+        assert_eq!(
+            started(2),
+            vec![Order::SetProduction {
+                city,
+                item: unit(UnitKind::Bomber)
+            }]
         );
     }
 
