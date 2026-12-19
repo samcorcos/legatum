@@ -1,6 +1,6 @@
 ## 2026-12-19: Making one guard aircraft in three a Bomber adds a Bomber and 7 strikes a game, wins nothing, and costs Rome (#2237)
 
-**Not shipped: gene `air_guard_bomber_every`, off by default. Deleted: `air_guard_oil_pct`.** Follow-up to `19-bomber-oil-diagnosis.md`, on `master` after `air_front_era` 2 and `air_guard_fighters` 5 (PR 2236). Hard plays as on `master`.
+**Nothing shipped: both genes, `air_guard_bomber_every` and `air_guard_oil_pct`, were measured and deleted; this file and its numbers are what remains (the code is in PR 2259's history, commit `a1d930b9d`).** Follow-up to `19-bomber-oil-diagnosis.md`, on `master` after `air_front_era` 2 and `air_guard_fighters` 5 (PR 2236). Hard plays as on `master`.
 
 ### How Hard splits its Oil now (one traced game a fixture, `HILL_OIL=1:control`)
 
@@ -29,7 +29,7 @@ Pooled, 192 paired games a sample (commit `11ecd4460`; runs `50443188570` to `50
 
 - **`air_guard_oil_pct`: deleted.** Nothing moved. Capping the guard leaves Oil spare, and nothing spends spare Oil on a Bomber: the Gold purchase needs a treasury the seat no longer has, and production does not pick one.
 - **`air_guard_bomber_every` 2: not kept.** Twice the Bombers, but wins swing from +8 to -10 between samples and captures fall in the second (Germany 13.94 to 11.72).
-- **`air_guard_bomber_every` 3: carried forward.** Peak Bombers and strikes landed rise on all six fixtures in both samples; pooled wins and captures are level.
+- **`air_guard_bomber_every` 3: carried forward to the census, then deleted (below).** Peak Bombers and strikes landed rise on all six fixtures in both samples; pooled wins and captures are level.
 
 ### One in three, on against off, two more samples
 
@@ -54,7 +54,7 @@ Six `air-*-build` fixtures, `--mode hybrid --end 350` (Germany 388), salts 1 to 
 | off | 8/192 | 71.6 | 9.4 | 5.6 | 4.12 | 7.6 / 13.8 |
 | one in three | 9/192 (+4/-3) | 64.5 | 7.8 | 4.9 | 3.82 | 6.5 / 11.6 |
 
-The rivals hold one Fighter fewer and the human still lands fewer strikes and takes fewer cities, because their Bombers hit his army. The off arm here (8/192, 71.6) is weaker than the 5/192 and 60.6 measured for PR 2236: `master` changed in between (PR 2256). A first run of this table without `--end` stopped at the end of each recording, where no seat has won (0/192 in both arms, 33.6 to 32.8 strikes landed); it is not comparable with the bar.
+The rivals hold one Fighter fewer and the human still lands fewer strikes and takes fewer cities, because their Bombers hit his army. The off arm here (8/192, 71.6) is weaker than the 5/192 and 60.6 in `19-air-goal-finding.md`. The end turns are not the cause: both runs end at turn 350 and Germany at 388, on salts 1 to 32. The run is deterministic for a commit, and the commit differs: that number is `master` at `0206ad19b`, this one `28ba3152b` plus this branch, which adds PR 2256 (`strategic_supply_priority` 1, Hard buys and mines strategic deposits). That PR is the likely cause; it was not isolated here. A first run of this table without `--end` stopped at the end of each recording, where no seat has won (0/192 in both arms, 33.6 to 32.8 strikes landed); it is not comparable with the bar.
 
 ### The census stopped the default
 
@@ -69,7 +69,7 @@ Six-player Hard, all factions at random, 1,024 paired games each (`ai-bench.yml`
 - The band narrows in the first census and widens in the second. The rule for a default is that it must not widen, and a faction falling in two independent censuses is the kind of change pillar 8 forbids.
 - **Human gate** (`tools/sim/human_bench.py run`, gene 0 against 3): `Gate: PASS`.
 
-So the gene stays in the code at 0. Why Rome loses with it is not traced; the likely reading is that a seat which wins by its ground army (Rome's Legions) gives up a Fighter and 400 to 450 Production for a Bomber it then loses.
+So the gene is deleted: a behaviour that does not ship is not left behind a flag. Why Rome loses with it is not traced; the likely reading is that a seat which wins by its ground army (Rome's Legions) gives up a Fighter and 400 to 450 Production for a Bomber it then loses.
 
 ### What this says about the lead
 

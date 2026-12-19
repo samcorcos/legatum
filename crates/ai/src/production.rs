@@ -1641,8 +1641,7 @@ impl Planner<'_> {
     /// A city about to finish its work, building a Great Work or under threat keeps its build.
     pub(crate) fn plan_air_guard(&mut self) {
         let missing = self.guard_fighters_missing();
-        let bomber_owed = self.guard_bomber_owed();
-        if missing == 0 && !bomber_owed {
+        if missing == 0 {
             return;
         }
         let v = self.view();
@@ -1704,93 +1703,12 @@ impl Planner<'_> {
             })
             .collect();
         candidates.sort();
-        let mut slots = room.min(missing.max(0) as usize);
-        if bomber_owed {
-            // The Bomber takes this turn's first city that can build one.
-            let bomber = candidates.iter().position(|(_, _, id, _)| {
-                self.ctx
-                    .own_cities
-                    .iter()
-                    .find(|c| c.id == *id)
-                    .and_then(|c| c.detail.as_ref())
-                    .is_some_and(|d| {
-                        d.options.iter().any(|o| {
-                            matches!(o.item, ProductionItem::Unit { unit } if data::is_bomber(unit))
-                        })
-                    })
-            });
-            if let Some(i) = bomber {
-                let (_, _, city, _) = candidates.remove(i);
-                let item = self
-                    .ctx
-                    .own_cities
-                    .iter()
-                    .find(|c| c.id == city)
-                    .and_then(|c| c.detail.as_ref())
-                    .and_then(|d| {
-                        d.options
-                            .iter()
-                            .filter(|o| {
-                                matches!(o.item, ProductionItem::Unit { unit } if data::is_bomber(unit))
-                            })
-                            .max_by_key(|o| o.cost)
-                            .map(|o| o.item)
-                    });
-                if let Some(item) = item {
-                    self.orders.push(Order::SetProduction { city, item });
-                    slots = slots.saturating_sub(1);
-                }
-            }
-        }
-        for (_, _, city, item) in candidates.into_iter().take(slots) {
+        for (_, _, city, item) in candidates
+            .into_iter()
+            .take(room.min(missing.max(0) as usize))
+        {
             self.orders.push(Order::SetProduction { city, item });
         }
-    }
-
-    /// `air_guard_bomber_every` N: at war with Air Power known, one aircraft in every N the
-    /// guard starts is a Bomber: one is owed while Bombers (based, under way or bought this
-    /// turn) number fewer than Fighters / (N - 1).
-    fn guard_bomber_owed(&self) -> bool {
-        let every = self.decisions.air_guard_bomber_every;
-        if every < 2
-            || self.decisions.air_guard_fighters <= 0
-            || self.difficulty != AiDifficulty::Hard
-            || !self.air_front()
-        {
-            return false;
-        }
-        let v = self.view();
-        if !v.research.known.contains(&legatum_core::TechId::AirPower)
-            || !v.players.iter().any(|p| {
-                p.alive && !p.id.is_barbarian() && !v.same_team(v.me, p.id) && v.at_war(v.me, p.id)
-            })
-        {
-            return false;
-        }
-        let count = |pred: fn(UnitKind) -> bool| {
-            let is_item = |item: &ProductionItem| matches!(item, ProductionItem::Unit { unit } if pred(*unit));
-            v.aircraft
-                .iter()
-                .filter(|a| a.owner == v.me && pred(a.kind))
-                .count()
-                + self
-                    .ctx
-                    .own_cities
-                    .iter()
-                    .filter(|c| {
-                        c.detail
-                            .as_ref()
-                            .and_then(|d| d.producing)
-                            .is_some_and(|item| is_item(&item))
-                    })
-                    .count()
-                + self
-                    .orders
-                    .iter()
-                    .filter(|o| matches!(o, Order::BuyItem { item, .. } if is_item(item)))
-                    .count()
-        };
-        (count(data::is_bomber) as i32) < count(data::is_fighter) as i32 / (every - 1)
     }
 
     /// `air_guard_fighters`: a guard Fighter under way is finished while enemy aircraft are
@@ -1811,10 +1729,7 @@ impl Planner<'_> {
             .filter(|(ci, c)| {
                 self.ctx.threat[*ci] <= 0
                     && c.detail.as_ref().is_some_and(|d| {
-                        matches!(d.producing, Some(ProductionItem::Unit { unit })
-                            if data::is_fighter(unit)
-                                || (self.decisions.air_guard_bomber_every >= 2
-                                    && data::is_bomber(unit)))
+                        matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_fighter(unit))
                     })
             })
             .map(|(_, c)| c.id)
@@ -10313,58 +10228,6 @@ mod obsolete_and_thrashing_tests {
         assert!(
             !p.keeps_unit_build(v.cities[0].detail.as_ref().unwrap(), rifleman),
             "slow obsolete Archer (5 turns left, era lag >= 2) must still be replaceable by Rifleman"
-        );
-    }
-
-    /// `air_guard_bomber_every` 2: at war with Air Power known and one Fighter based, the
-    /// guard's next aircraft is a Bomber; with the gene off it is another Fighter.
-    #[test]
-    fn air_guard_bomber_every_starts_a_bomber_after_a_fighter() {
-        let unit = |unit| ProductionItem::Unit { unit };
-        let mut v = sparta_industrial_view(
-            off(8, 8),
-            &[(UnitKind::Fighter, 400, 8), (UnitKind::Bomber, 450, 9)],
-        );
-        v.units.retain(|u| u.owner == ME);
-        v.research.known.push(TechId::AirPower);
-        let mut rival = v.cities[0].clone();
-        rival.id = legatum_core::CityId(9);
-        rival.owner = ENEMY;
-        rival.pos = off(13, 8);
-        rival.detail = None;
-        v.cities.push(rival);
-        v.air_sightings.push(legatum_core::view::AirSighting {
-            owner: ENEMY,
-            kind: UnitKind::Bomber,
-            city: legatum_core::CityId(9),
-        });
-        v.aircraft.push(
-            serde_json::from_value(serde_json::json!({
-                "id": 77, "owner": ME, "kind": "Fighter", "city": 1, "hp": 100
-            }))
-            .unwrap(),
-        );
-        let city = legatum_core::CityId(1);
-        let started = |every: i32| {
-            let mut p = hard_planner(&v);
-            p.decisions.air_guard_fighters = 2;
-            p.decisions.air_guard_bomber_every = every;
-            p.plan_air_guard();
-            p.orders
-        };
-        assert_eq!(
-            started(0),
-            vec![Order::SetProduction {
-                city,
-                item: unit(UnitKind::Fighter)
-            }]
-        );
-        assert_eq!(
-            started(2),
-            vec![Order::SetProduction {
-                city,
-                item: unit(UnitKind::Bomber)
-            }]
         );
     }
 
