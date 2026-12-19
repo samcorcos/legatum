@@ -550,7 +550,8 @@ export function targetTag(f: BattleForecast, m: ReturnType<typeof forecastModel>
   const dealt = pooledHpLoss !== null ? walls + pooledHpLoss : m ? m.dealt : f.expected_damage_to_defender;
   const killed = (m ? m.win : f.win_chance) >= 100;
   if (killed) return { text: `−${dealt} ✕`, tone: lost ? 'loss' : 'kill' };
-  if (lost) return { text: `−${dealt}`, tone: 'loss' };
+  // A Spartan defender that kills your unit heals after the fight: show the healed health on the tag so it agrees with the strip (#2184).
+  if (lost) return { text: m && m.spartaHeal > 0 ? `−${dealt} → ${m.defAfter + m.spartaHeal}` : `−${dealt}`, tone: 'loss' };
   // A walled city takes the hit on its Walls first: the tag says so when the health is untouched.
   if (walls > 0 && (pooledHpLoss !== null ? pooledHpLoss === 0 : dealt <= walls)) return { text: `Walls −${walls}`, tone: 'hit' };
   // Past the Walls, the number is the city's health lost, as on the strip's health bar (the Walls' share is in the strip).

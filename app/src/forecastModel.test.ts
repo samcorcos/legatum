@@ -101,6 +101,13 @@ describe('the phone: target tags and the forecast strip read the same model as t
     expect(targetTag(kill, m(kill))).toEqual({ text: '−44 ✕', tone: 'kill' });
     const lost = fight({ ranged: false, loss_chance: 100, expected_damage_to_attacker: 100, expected_damage_to_defender: 12 });
     expect(targetTag(lost, forecastModel(lost, false, v, archer, foe.pos, []))).toEqual({ text: '−12', tone: 'loss' });
+    // A Spartan melee defender that kills your unit heals after the fight: the tag shows the heal too (#2184).
+    const spartaView = await arenaView('Mongols');
+    spartaView.players.find((p) => p.id === 2)!.faction = 'Sparta';
+    const spear = addUnit(spartaView, 0, 'Spearman', { q: 6, r: 5 }, { hp: 30 });
+    const hoplite = addUnit(spartaView, 2, 'Spearman', { q: 7, r: 5 }, { hp: 85 });
+    const spartaLoss = fight({ ranged: false, attacker_hp: 30, defender_hp: 85, loss_chance: 100, expected_damage_to_attacker: 35, expected_damage_to_defender: 35 });
+    expect(targetTag(spartaLoss, forecastModel(spartaLoss, false, spartaView, spear, hoplite.pos, []))).toEqual({ text: '−35 → 100', tone: 'loss' });
     const met = fight({ air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance: 0 } });
     // A strike the plane survives is stopped, not lost: no ▼.
     expect(targetTag(met, m(met))).toEqual({ text: 'Stopped', tone: 'stopped' });
