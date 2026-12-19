@@ -28,6 +28,8 @@ fn germany() -> (PlayerView, ScriptedBrain) {
     brain.decisions.production_threat_agreement = 0;
     // The recorded order also predates army retirement.
     brain.decisions.modern_army = 0;
+    // And the Fighter guard started from a rival's Flight era (`air_front_era` 2).
+    brain.decisions.air_guard_fighters = 0;
     let memory: Option<crate::OpponentMemory> = load(include_bytes!(
         "../fixtures/japan-1026/T185-p2.memory.json.gz"
     ));
