@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 
 mod coverage;
 pub(crate) mod front;
+mod oil;
 
 /// One ordered strike: the aircraft, its base, its target, its health when it flew.
 type Strike = (

@@ -1661,6 +1661,129 @@ impl AirContest {
     }
 }
 
+/// One `HILL_OIL` line: where the seat's Oil is this turn, before its orders resolve.
+fn oil_trace_line(state: &GameState, seat: PlayerId, orders: &[Order]) -> Value {
+    use legatum_core::resources::{self, SupplyUser};
+    let oil = legatum_core::Resource::Oil;
+    let player = state.player(seat);
+    let mut held: BTreeMap<String, u32> = BTreeMap::new();
+    for (user, r) in resources::current_users(state, seat) {
+        if r != oil {
+            continue;
+        }
+        let name = match user {
+            SupplyUser::Building { building, .. } => format!("{building:?}"),
+            SupplyUser::Siege { .. } => "Siege".to_string(),
+            SupplyUser::Unit { unit } => state
+                .units
+                .get(&unit)
+                .map(|u| format!("{:?}", u.kind))
+                .or_else(|| {
+                    state
+                        .aircraft
+                        .iter()
+                        .find(|a| a.id == unit)
+                        .map(|a| format!("{:?}", a.kind))
+                })
+                .unwrap_or_default(),
+        };
+        *held.entry(name).or_default() += 1;
+    }
+    let mut building: BTreeMap<String, u32> = BTreeMap::new();
+    for (_, item) in resources::reserved(state, seat, oil, None) {
+        let name = match item {
+            ProductionItem::Unit { unit } => format!("{unit:?}"),
+            ProductionItem::Building { building } => format!("{building:?}"),
+            other => format!("{other:?}"),
+        };
+        *building.entry(name).or_default() += 1;
+    }
+    let deposits: Vec<_> = resources::deposits(state, seat)
+        .into_iter()
+        .filter(|d| d.resource == oil)
+        .collect();
+    // Oil the seat can see on tiles it does not own, within 3 tiles of one of its cities.
+    let near_unowned = state
+        .map
+        .tiles
+        .iter()
+        .enumerate()
+        .filter(|(i, t)| {
+            t.resource == Some(oil)
+                && t.owner != Some(seat)
+                && resources::known_to(oil, &player.techs)
+                && state
+                    .cities_of(seat)
+                    .any(|c| c.pos.distance(state.map.hex_at(*i)) <= 3)
+        })
+        .map(|(i, t)| {
+            let h = state.map.hex_at(i);
+            format!(
+                "{},{}:{}",
+                h.q,
+                h.r,
+                t.owner.map_or("free".into(), |o| format!("p{}", o.0))
+            )
+        })
+        .collect::<Vec<_>>();
+    let wells = state
+        .cities_of(seat)
+        .filter(|c| {
+            matches!(c.producing, Some(ProductionItem::Improvement { improvement, .. })
+                if format!("{improvement:?}").contains("Oil"))
+        })
+        .count();
+    let asks: Vec<String> = orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::SetProduction { item, .. }
+                if resources::item_need_for(player, *item) == Some(oil)
+                    || format!("{item:?}").contains("Oil") =>
+            {
+                Some(format!("build {item:?}"))
+            }
+            Order::BuyItem { item, .. }
+                if resources::item_need_for(player, *item) == Some(oil)
+                    || format!("{item:?}").contains("Oil") =>
+            {
+                Some(format!("buy {item:?}"))
+            }
+            Order::UpgradeUnit { unit, .. } => state
+                .units
+                .get(unit)
+                .filter(|u| resources::upgrade_need(u.kind) == Some(oil))
+                .map(|u| format!("upgrade {:?}", u.kind)),
+            Order::DisbandUnit { unit } => state
+                .units
+                .get(unit)
+                .filter(|u| resources::unit_need(u.kind) == Some(oil))
+                .map(|u| format!("disband {:?}", u.kind)),
+            _ => None,
+        })
+        .collect();
+    let knows = |t: TechId| player.techs.contains(&t);
+    json!({
+        "t": state.turn,
+        "cities": state.cities_of(seat).count(),
+        "gold": player.gold,
+        "techs": [knows(TechId::Combustion), knows(TechId::Flight), knows(TechId::AirPower)],
+        "researching": player.researching,
+        "supplied": resources::supplied(state, seat, oil),
+        "lease": resources::net_resource_transfer(state, seat, oil),
+        "in_use": resources::in_use(state, seat, oil),
+        "spare": resources::spare(state, seat, oil, None),
+        "held": held,
+        "building": building,
+        "deposits": deposits.len(),
+        "unimproved": deposits.iter().filter(|d| !d.mined).map(|d| format!("{},{}", d.at.q, d.at.r)).collect::<Vec<_>>(),
+        "blocked": deposits.iter().filter(|d| d.blocked).count(),
+        "wells_under_way": wells,
+        "near_unowned": near_unowned,
+        "orders": asks,
+        "army": state.units_of(seat).filter(|u| legatum_core::rules::is_military(u.kind)).count(),
+    })
+}
+
 fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u64) -> Value {
     let mut state = snap.state.clone();
     let seat = args.seat;
@@ -1916,6 +2039,14 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
                     t.pass
                 );
             }
+        }
+        // `HILL_OIL=<salt>:<arm>`: the seat's Oil each turn (supply, what holds it, deposits,
+        // air techs, and this turn's orders that take or add Oil) on stderr.
+        if std::env::var("HILL_OIL").is_ok_and(|v| v == format!("{salt}:{}", arm.0)) {
+            eprintln!(
+                "HILL_OIL {}",
+                oil_trace_line(&state, seat, orders.get(&seat).map_or(&[], Vec::as_slice))
+            );
         }
         contest.before(&state, seat, orders.get(&seat).map_or(&[], Vec::as_slice));
         let (next, events) = resolve_turn(&state, &orders);

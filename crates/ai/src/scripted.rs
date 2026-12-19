@@ -2128,6 +2128,7 @@ impl<'a> Planner<'a> {
             + self.modernization_savings
             + self.operation_reserve()
             + self.air_guard_upgrade_gold()
+            + self.bomber_fund_gold()
     }
 
     /// Whether enemy aircraft are known to threaten us this turn (`air::front`).
