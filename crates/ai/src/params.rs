@@ -1036,7 +1036,9 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "rome_barb_hunt_min_win", 60),
     (Faction::Rome, "rome_colonia_holdback", 1),
     (Faction::Rome, "rome_camp_cities", 1),
-    // Hard India (#1151): tight core, Currency/Diwan push, frontier Walls, econ/sci conversion.
+    // Hard India (#1151/#2248): tight core, Currency/Diwan push, frontier Walls, econ/sci conversion,
+    // unblock offensive campaigns (campaign_contain_only=0), and add modern close-out/air genes.
+    (Faction::India, "campaign_contain_only", 0),
     (Faction::India, "currency_bias", 100),
     (Faction::India, "india_diwan_commit", 1),
     (Faction::India, "india_last_office_value", 1600),
@@ -1045,7 +1047,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "production_military_percent", 110),
     (Faction::India, "recover_hp", 45),
     (Faction::India, "research_economy_percent", 115),
-    (Faction::India, "research_science_percent", 115),
+    (Faction::India, "research_science_percent", 120),
     (Faction::India, "second_front_temperament", -50),
     (Faction::India, "settler_chain_priority", 1200),
     (Faction::India, "settler_max_site_distance", 7),
@@ -1055,6 +1057,13 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "walls_near_enemy_bonus", 150),
     (Faction::India, "war_siege", 180),
+    (Faction::India, "unit_preservation", 135),
+    (Faction::India, "chain_press", 1),
+    (Faction::India, "open_followup", 1),
+    (Faction::India, "walled_prize", 1),
+    (Faction::India, "air_tech", 400),
+    (Faction::India, "peace_credibility", 450),
+    (Faction::India, "surplus_purchase_percent", 180),
 ];
 
 /// Hard Switzerland replacement table (replaces 52 legacy entries; Easy/Normal stay bit-identical).
@@ -2863,7 +2872,7 @@ mod tests {
         assert_eq!(hd.settler_min_site_score, 40);
         assert_eq!(hd.settler_open_cities, 6);
         assert_eq!(hd.storm_forecast, 2);
-        assert_eq!(hd.campaign_contain_only, 1);
+        assert_eq!(hd.campaign_contain_only, 0);
 
         let params: AiParams = serde_json::from_str(
             r#"{"schema":1,"name":"india-override","faction_overrides":{"India":{"india_diwan_commit":0,"currency_bias":0}}}"#,

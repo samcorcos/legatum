@@ -663,6 +663,7 @@ fn refine_diplomacy(
             | Faction::Switzerland
             | Faction::Germany
             | Faction::Russia
+            | Faction::India
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
     let override_decline = byz_cap_threatened || dogpile_peace;
@@ -991,6 +992,7 @@ fn refine_gold_spending(
                         | Faction::Germany
                         | Faction::Sparta
                         | Faction::Russia
+                        | Faction::India
                 );
                 if !is_military(unit)
                     || unit == UnitKind::Scout
@@ -1482,7 +1484,7 @@ mod tests {
         war.faction_goal = goal(1_500, false);
         war.cities[0].detail.as_mut().unwrap().options = vec![make_opt(&tpl, spear, 150, 2)];
         assert!(!buys(&mut war_mem, &war, spear));
-        war.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::India;
+        war.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::Egypt;
         assert!(buys(&mut war_mem, &war, spear));
 
         // 4. Post-tech pure-Science ResearchLab filter (with non-Swiss control).
