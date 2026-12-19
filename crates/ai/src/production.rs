@@ -4753,6 +4753,30 @@ impl Planner<'_> {
                             UnitKind::Infantry => 640,
                             UnitKind::MechanisedInfantry => 700,
                             UnitKind::HunterKiller => 770,
+                            UnitKind::EarlyTank
+                                if self.difficulty == legatum_core::AiDifficulty::Hard
+                                    && self.decisions.armour_priority > 0 =>
+                            {
+                                575
+                            }
+                            UnitKind::Tank
+                                if self.difficulty == legatum_core::AiDifficulty::Hard
+                                    && self.decisions.armour_priority > 0 =>
+                            {
+                                680
+                            }
+                            UnitKind::MainBattleTank
+                                if self.difficulty == legatum_core::AiDifficulty::Hard
+                                    && self.decisions.armour_priority > 0 =>
+                            {
+                                740
+                            }
+                            UnitKind::AutonomousArmour
+                                if self.difficulty == legatum_core::AiDifficulty::Hard
+                                    && self.decisions.armour_priority > 0 =>
+                            {
+                                810
+                            }
                             // The advanced shooters: a share of the army.
                             ranged
                                 if composition::is_ranged_line(ranged)
@@ -5633,10 +5657,18 @@ impl Planner<'_> {
                 .unit_stats_for(self.faction, unit)
                 .ranged,
         );
+        let post_triangle = self.difficulty == legatum_core::AiDifficulty::Hard
+            && self.decisions.armour_priority > 0
+            && legatum_core::data::unit_era_tier(unit)
+                >= legatum_core::combat::TRIANGLE_END_ERA_TIER;
         let counter = |s: &[i32; 3]| match class {
+            Melee if post_triangle => -s[1],
             Melee => s[2] - s[1],
             Ranged => s[0] - s[2],
             _ if bow => s[1],
+            // Past the triangle (World War onward), armour is no longer countered by infantry
+            // and outclasses it directly; do not penalize Tank+ builds against enemy melee.
+            _ if post_triangle => s[1] + s[0] / 2,
             // A horse can ride away from a distant spear, while a stationary horse is
             // still vulnerable. A spear beside it after a charge gets the full answer.
             _ if legatum_core::data::unit_era_tier(unit)
@@ -11153,6 +11185,78 @@ mod coastal_fish_tests {
         work_opt.turns = 20;
         assert_eq!(hard.item_base_value(0, &v.cities[0], &work_opt, &tally), 0);
         assert!(normal.item_base_value(0, &v.cities[0], &work_opt, &tally) > 0);
+    }
+
+    #[test]
+    fn hard_armour_matches_infantry_kind_bonus_and_skips_post_triangle_melee_penalty() {
+        use crate::fixture::{ENEMY, ME, ViewBuilder, off};
+        use crate::knobs::Knobs;
+        use crate::production::Tally;
+        use crate::scripted::Planner;
+        use legatum_core::{UnitKind, data};
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::Rome)
+            .known_techs(&[
+                legatum_core::TechId::Combustion,
+                legatum_core::TechId::ReplaceableParts,
+                legatum_core::TechId::MassMobilisation,
+                legatum_core::TechId::ArmouredWarfare,
+            ])
+            .city_with_detail(1, ME, off(5, 5), 6)
+            .city(2, ENEMY, off(14, 5), 6)
+            .unit(10, ENEMY, UnitKind::Infantry, off(10, 5))
+            .unit(11, ENEMY, UnitKind::Infantry, off(11, 5))
+            .unit(12, ENEMY, UnitKind::Infantry, off(11, 6))
+            .build();
+        v.turn = 140;
+        let make_planner = |difficulty: AiDifficulty| {
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            p.difficulty = difficulty;
+            p
+        };
+        let hard = make_planner(AiDifficulty::Hard);
+        let normal = make_planner(AiDifficulty::Normal);
+        assert!(
+            hard.composition_bonus(UnitKind::Tank) > hard.composition_bonus(UnitKind::Infantry),
+            "Hard Tank ({}) must outscore Infantry ({}) against enemy Infantry once triangle ends",
+            hard.composition_bonus(UnitKind::Tank),
+            hard.composition_bonus(UnitKind::Infantry),
+        );
+        assert!(
+            hard.composition_bonus(UnitKind::Tank) > normal.composition_bonus(UnitKind::Tank),
+            "Hard post-triangle Tank composition_bonus must exceed Normal's penalized value",
+        );
+
+        let tally = Tally {
+            army: 1,
+            rangers: 0,
+            scouts: 0,
+            settler_pipeline: 0,
+            relay_started: false,
+            sites: 0,
+        };
+        let base_opt = v.cities[0].detail.as_ref().unwrap().options[0].clone();
+        let make_opt = |unit: UnitKind| {
+            let mut o = base_opt.clone();
+            o.item = ProductionItem::Unit { unit };
+            o.cost = data::unit_stats(unit).cost;
+            o.turns = 4;
+            o.resource_blocker = None;
+            o
+        };
+        let tank_val = hard.item_base_value(0, &v.cities[0], &make_opt(UnitKind::Tank), &tally);
+        let inf_val = hard.item_base_value(0, &v.cities[0], &make_opt(UnitKind::Infantry), &tally);
+        assert!(
+            tank_val > inf_val,
+            "Hard Tank item_base_value ({tank_val}) must outscore Infantry ({inf_val})",
+        );
+        let et_val = hard.item_base_value(0, &v.cities[0], &make_opt(UnitKind::EarlyTank), &tally);
+        let ti_val =
+            hard.item_base_value(0, &v.cities[0], &make_opt(UnitKind::TrenchInfantry), &tally);
+        assert!(
+            et_val >= ti_val,
+            "Hard EarlyTank item_base_value ({et_val}) should not trail TrenchInfantry ({ti_val}) by -575",
+        );
     }
 }
 
