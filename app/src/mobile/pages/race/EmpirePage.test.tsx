@@ -127,6 +127,7 @@ it('Make a deal opens the phone deal table: a chip per agreement, Gold on your s
   act(() => page.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] [aria-label="10 more"]')!.click());
   expect($('deal-amount')!.textContent).toBe('60');
   expect($('deal-forecast')!.textContent).toContain('You pay 60 Gold when they accept.');
+  expect(page.querySelector('.m-dl-when')!.textContent).toMatch(/answers within 3 turns\. If they accept, it starts on turn \d+\.$/);
   const offer = $('deal-propose')!;
   if (!offer.disabled) {
     act(() => offer.click());

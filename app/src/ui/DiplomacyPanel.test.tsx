@@ -516,7 +516,7 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
   ];
   useGame.setState({ views: [goldView], diplomacyTeam: 1 });
   act(() => root.render(<DiplomacyPanel />));
-  expect(container.textContent).toContain('You pay 1 Gold a turn for each of your own cities.');
+  expect(container.textContent).toContain('Shared sight, open borders and mutual defence; you pay 1 Gold a turn for each of your own cities.');
   expect(container.textContent).not.toContain('Each of you pays');
 });
 

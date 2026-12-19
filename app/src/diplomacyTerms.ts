@@ -177,8 +177,8 @@ export function relationText(relation: Relation, view: PlayerView, { security = 
   const other = relation.a === view.team ? relation.b : relation.a;
   const { breachCost } = allianceTerms(view.cities.filter((c) => c.owner === view.me).length);
   const s = relation.security;
-  const upkeepSentence = noGold ? '' : ' You pay 1 Gold a turn for each of your own cities.';
-  const lines = [`Shared sight and open borders; no combat. Allies defend each other at once, and each chooses whether to join the other’s wars.${upkeepSentence}`];
+  const upkeep = noGold ? '.' : '; you pay 1 Gold a turn for each of your own cities.';
+  const lines = [`Shared sight, open borders and mutual defence${upkeep}`];
   if (s && security) {
     // Leaving costs Gold while the exit (next turn) would land before protected_until.
     lines.push(view.turn + 1 < s.protected_until
