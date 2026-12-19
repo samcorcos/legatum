@@ -1,4 +1,4 @@
-//! Oil for Bombers (issue 2237): claim the free Oil beside our borders, as the recorded human
+//! Oil for Bombers (issue 2237, gene `oil_claim`, off by default): claim the free Oil beside our borders, as the recorded human
 //! bomber players did (`docs/learnings/2026-12/19-bomber-oil-diagnosis.md`).
 use crate::scripted::Planner;
 use legatum_core::{AiDifficulty, Order, Resource, TechId, data};

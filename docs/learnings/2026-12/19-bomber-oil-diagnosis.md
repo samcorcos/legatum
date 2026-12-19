@@ -80,12 +80,12 @@ By fixture, both samples together (wins of 64; captures; peak Bombers and strike
 | Athens | 48; 12.38; 3.72 / 4.09; 91.2 / 101.9 | 49; 13.25; 3.91 / 4.06; 103.4 / 96.9 | 44; 12.85; 4.66 / 4.97; 105.1 / 119.0 | 43; 11.67; 3.81 / 4.72; 94.4 / 101.1 |
 | Germany | 33; 12.08; 5.94 / 6.97; 52.8 / 61.5 | 40; 15.14; 7.91 / 8.28; 81.4 / 79.7 | 47; 16.32; 8.22 / 7.16; 96.6 / 75.7 | 49; 14.47; 7.19 / 6.78; 62.2 / 65.2 |
 
-- **`oil_claim`: kept, on by default.** Peak Bombers and strikes landed rise in both samples in Egypt and Germany; pooled wins 127 to 140 of 384 (+54/-41), captures 6.82 to 7.68. The Mongols' six wins fewer did not repeat on the final commit (below).
+- **`oil_claim`: kept as a gene, off by default** (the census below stopped the default). Peak Bombers and strikes landed rise in both samples in Egypt and Germany; pooled wins 127 to 140 of 384 (+54/-41), captures 6.82 to 7.68. The Mongols' six wins fewer did not repeat on the later commits (below).
 - **`oil_wells`: deleted.** It raises Bombers in Byzantium, Athens and Germany, but the seat's wins and captures fall in the Inca seat (9 to 5 wins, strikes 22 to 18) and captures and strikes fall in Egypt in both samples; with `oil_claim` it adds 0.1 Bombers and the pair wins 125 of 384 against 140 for `oil_claim` alone. Its build path is also unreliable: other passes replaced the well under way (Byzantium, turns 140 to 145).
 - **`bomber_retire`: deleted.** Bombers and strikes rise in both samples only in Byzantium; captures fall in Byzantium, Athens and the Mongols; pooled wins 70 then 62. In a traced Byzantium game it disbanded six units and based no Bomber: the Fighter guard took the freed Oil.
 - **`bomber_fund`: deleted.** Nothing moved (peak Bombers 2.40 to 2.43). The fund only holds Gold for Oil that is spare, and in the seats that lack Bombers no Oil is spare.
 
-### On the final commit (`e8326efad`; the seat is shipped Hard, the other arm sets `oil_claim` 0; salts 1 to 64; runs `50429960027` to `50430085305`, which interleave with another session's)
+### With the gene on by default (`e8326efad`; the seat is shipped Hard, the other arm sets `oil_claim` 0; salts 1 to 64; runs `50429960027` to `50430085305`, which interleave with another session's)
 
 The first version read the city's list of buyable tiles, which only a full view carries: `hill_suite` plans from full views, the game and `legatum-sim` from decision views, where the list is empty and the gene would have done nothing. The shipped version works from the city's territory and `tile_base_price`, as the Mongol tile purchase does, and is what this table measures.
 
@@ -103,9 +103,34 @@ The seat takes one more city a game and flies 0.4 more Bombers; it does not win 
 
 - **Human gate** (`tools/sim/human_bench.py run`, one build, `oil_claim` 0 against 1): `Gate: PASS`. Recorded games unchanged (they end by turn 100, before Combustion), Proxy 16/16 stopped in both arms, checkpoints equal but `aztecs-hold-chalco-texcoco` 12/16 to 16/16.
 
+### After merging `master` (`a6c6e75c7`, which adds `air_front_era` 2 from PR 2236; same arms, salts 1 to 64; runs `50432850083` to `50432916668`)
+
+| Fixture | n | Wins: off | on | Captures: off | on | Peak Bombers: off | on | Strikes landed: off | on |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Byzantium | 64 | 12 | 12 | 2.03 | 2.72 | 0.53 | 0.83 | 5.3 | 6.9 |
+| Egypt | 64 | 5 | 9 | 3.98 | 4.48 | 0.59 | 0.91 | 5.3 | 8.1 |
+| Inca | 64 | 13 | 13 | 2.64 | 2.64 | 0.50 | 0.50 | 9.3 | 9.3 |
+| Mongols | 64 | 32 | 32 | 7.19 | 7.05 | 2.20 | 2.34 | 19.5 | 21.3 |
+| Athens | 64 | 41 | 43 | 11.91 | 13.00 | 3.62 | 4.05 | 82.8 | 89.8 |
+| Germany | 64 | 38 | 35 | 14.05 | 14.25 | 6.19 | 7.64 | 48.0 | 62.7 |
+| pooled | 384 | 141 | 144 (+51/-48, p = 0.84) | 6.97 | 7.36 | 2.27 | 2.71 | 28.4 | 33.0 |
+
+Peak Bombers and strikes landed rise on five of six fixtures; wins are level.
+
+### The census stopped the default
+
+Two six-player Hard censuses, 1,024 paired games each, all factions at random (`ai-bench.yml`), `oil_claim` on against `master`:
+
+| Run | Candidate | Baseline | Seeds | Best faction: base | cand | Worst: base | cand | Band: base | cand |
+|---|---|---|---|---|---|---|---|---:|---:|
+| `50430096017` | `e8326efad` | `0206ad19b` | 921001 to 922024 | Sparta 21.1% | Russia 23.0% | India 12.4% | India 11.9% | 1.70x | 1.93x |
+| `50432847254` | `a6c6e75c7` | `907a2e54b` | 923001 to 924024 | Sparta 20.0% | Sparta 21.6% | Mongols 12.1% | Mongols 11.3% | 1.65x | 1.91x |
+
+No faction moved significantly in either (smallest p: Russia +4.2 points, +54/-35, p = 0.056, in the first; it was 88 to 88 in the second), and the faction on top differs between the two, so this reads as noise: with both censuses pooled the band is 1.65x (Sparta 20.5%, Mongols 12.4%) against 1.67x (Russia 21.1%, Mongols 12.6%). But the rule for a default is that the band must not widen, it widened in both, and the gene buys no wins on the fixtures. `oil_claim` ships at 0; Hard plays exactly as on `master` (the pinned tape is unchanged). Turning it on needs a behaviour that wins games with the Oil, or a census large enough to bound the band.
+
 ### The goal is not met: what is left
 
-Hard in the Byzantium and Egypt seats still peaks at 0.5 and 1.1 Bombers where the human flew 5 to 7. With `oil_claim` and wells Hard reaches the human's 9 Oil in Egypt by turn 164, and still bases one Bomber: four guard Biplanes and three ground units take the Oil before Air Power is being researched, which is when the 3-Oil Bomber reserve of `air_offense` starts. What the trace says is still open:
+Hard in the Byzantium and Egypt seats still peaks at 0.5 and 1.1 Bombers where the human flew 5 to 7. Even with `oil_claim` on, Hard in the Byzantium and Egypt seats peaks at 0.8 and 0.9 Bombers. With `oil_claim` and wells Hard reaches the human's 9 Oil in Egypt by turn 164, and still bases one Bomber: four guard Biplanes and three ground units take the Oil before Air Power is being researched, which is when the 3-Oil Bomber reserve of `air_offense` starts. What the trace says is still open:
 
 - **The Gold goes at Combustion.** Hard spends the treasury on Rifleman upgrades and an Early Tank within three turns. The human's Bombers were bought, not built. A Gold fund only helps once there is Oil to spend it on, so it has to be measured together with an Oil change, not alone.
 - **Four guard Fighters and three Bombers compete for 6 to 9 Oil.** The guard takes its Oil first (Biplanes from Flight), and it is what keeps the seat alive (`18-bomber-cover-memory.md`). A seat with 6 Oil cannot do both; nothing tried here chooses between them.
