@@ -140,9 +140,13 @@ impl Planner<'_> {
         };
         let points = goals::spec(Faction::Mongols).vp;
         let open_end = self.decisions.goal_open_end > 0;
-        let late = is_late(v, HALL_LATE_PERCENT, open_end);
+        let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
+        // On Hard, wait for genuine closer timing (95% vs 60% = T180) so Mongols does not freeze
+        // its best city and open unwalled borders 100 turns early when far from the VP target.
+        let late_percent = if hard { 95 } else { HALL_LATE_PERCENT };
+        let late = is_late(v, late_percent, open_end);
         let hold = if late { 0 } else { hold_turns(v) as i32 };
-        rite_pays(v, vp + points + HALL_LEAD_VP, HALL_LATE_PERCENT, open_end)
+        rite_pays(v, vp + points + HALL_LEAD_VP, late_percent, open_end)
             && i64::from(v.turn) + i64::from(build) + i64::from(hold)
                 <= i64::from(last_turn(v, open_end))
     }

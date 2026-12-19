@@ -941,19 +941,9 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    // Hard Mongols (#2247): preserve proven (60, 70, 95, 100, 0) war discipline & army quota,
-    // adding modern air-war, siege/close-out, unit preservation & unwalled door defense genes.
-    (Faction::Mongols, "defend_margin_percent", 250),
-    (Faction::Mongols, "door_defense", 150),
-    (Faction::Mongols, "unit_preservation", 135),
-    (Faction::Mongols, "recover_hp", 50),
-    (Faction::Mongols, "storm_forecast", 2),
-    (Faction::Mongols, "war_siege", 180),
-    (Faction::Mongols, "chain_press", 1),
-    (Faction::Mongols, "open_followup", 1),
-    (Faction::Mongols, "walled_prize", 1),
+    // Hard Mongols (#2247): preserve proven (60, 70, 95, 100, 0) discipline & mongol_horde=3;
+    // add late-game air_tech=400 (bypass enemy Walls & protect unwalled Mongol cities).
     (Faction::Mongols, "air_tech", 400),
-    (Faction::Mongols, "peace_credibility", 480),
     // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
     (Faction::Aztecs, "second_front_temperament", -50),
     (Faction::Aztecs, "walls_near_enemy_bonus", 150),
