@@ -33,6 +33,13 @@ async function launch(userData: string): Promise<{ app: ElectronApplication; pag
   app.process().stdout?.on('data', (data) => process.stdout.write(`[electron] ${data}`));
   app.process().stderr?.on('data', (data) => process.stdout.write(`[electron] ${data}`));
   stage('launched');
+  // Web links go to the system browser. Record them instead: a real browser started by the test (xdg-open on Linux)
+  // holds the app's output open, and closing the app then never finishes.
+  await app.evaluate(({ shell }) => {
+    const opened: string[] = [];
+    (globalThis as unknown as { opened: string[] }).opened = opened;
+    shell.openExternal = async (url: string) => { opened.push(url); };
+  });
   const outside: string[] = [];
   const uploads: string[] = [];
   const problems: string[] = [];
@@ -52,6 +59,7 @@ async function launch(userData: string): Promise<{ app: ElectronApplication; pag
   return { app, page, outside, uploads, problems };
 }
 
+const opened = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
 const turn = (page: Page) => page.evaluate(() => (window as unknown as { legatum: Game }).legatum.getState().views?.[0]?.turn ?? 0);
 
 test('the desktop app plays offline: opening film, sounds and turns from its own files, and the game survives a restart', async () => {
@@ -68,6 +76,7 @@ test('the desktop app plays offline: opening film, sounds and turns from its own
   stage('main menu');
   await expect(page.getByText('Runs best in Chrome')).toHaveCount(0);
   expect(await page.evaluate(() => window.open('https://example.com/') === null)).toBe(true);
+  await expect.poll(() => opened(first.app)).toEqual(['https://example.com/']);
   expect(first.app.windows()).toHaveLength(1);
 
   await page.getByRole('button', { name: /^Single Player/ }).click();
@@ -131,5 +140,6 @@ test('the desktop app plays offline: opening film, sounds and turns from its own
   await second.page.evaluate(() => { const a = document.createElement('a'); a.href = 'https://example.com/'; document.body.append(a); a.click(); a.remove(); });
   await second.page.waitForTimeout(500);
   expect(await second.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.webContents.getURL()))).toEqual(['legatum://app/']);
+  expect(await opened(second.app)).toEqual(['https://example.com/']);
   await second.app.close();
 });
