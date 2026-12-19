@@ -1,0 +1,90 @@
+{
+  "name": "legatum-desktop",
+  "productName": "Legatum",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The desktop app shell: the web build (app/dist) wrapped in Electron for Windows, macOS and Linux.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "author": "Sam Corcos",
+  "homepage": "https://playlegatum.com",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.cjs",
+    "e2e": "playwright test -c e2e/playwright.config.cjs",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.playlegatum.legatum",
+    "productName": "Legatum",
+    "copyright": "Copyright (c) 2026 Sam Corcos",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "serve.cjs",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../app/dist",
+        "to": "web"
+      }
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "en-US"
+    ],
+    "artifactName": "Legatum-${version}-${os}-${arch}.${ext}",
+    "mac": {
+      "category": "public.app-category.strategy-games",
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "../mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "../mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "tar.gz",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Game",
+      "icon": "../mobile/ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png",
+      "executableName": "legatum"
+    }
+  }
+}

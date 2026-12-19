@@ -128,9 +128,10 @@ A build is cut on its own (maintainer, 2026-12-16):
 To cut one by hand: Actions → **iPhone test build** → Run workflow, on `master`. The version field is optional
 (default: `version` in `app/package.json`). `.github/workflows/ios-testflight.yml` then runs three jobs:
 
-1. `web` builds `app/dist` with `scripts/build-web.sh`, as the website's deploy does, leaves out the files only
-   the website needs (the teaser video, `_headers`, `404.html`), and packs every cinematic into it
-   (`tools/release/bundle-films.mjs`, about 270 MB, checked against the manifest's SHA-256). The website streams the
+1. `web` builds `app/dist` through the shared `app-dist.yml` workflow (`tools/release/app-dist.sh`, the same files
+   the desktop app gets): `scripts/build-web.sh` as the website's deploy runs it, less the files only the website
+   needs (the teaser video, `_headers`, `404.html`), with every cinematic packed in (`tools/release/bundle-films.mjs`,
+   about 270 MB, checked against the manifest's SHA-256). The website streams the
    films; the app carries them so a whole game plays with no connection (maintainer, 2026-12-19,
    `docs/design/decisions/2026-12/19-iphone-app-plays-offline.md`).
 2. `archive` copies that build into the shell on a Mac runner (`npx cap sync ios`), adds Capacitor's licence
@@ -141,7 +142,7 @@ To cut one by hand: Actions → **iPhone test build** → Run workflow, on `mast
    never for a pull request.
 
 Apple processes an upload for a few minutes before it shows in TestFlight. A pull request that changes `mobile/`,
-the workflow or `tools/release/bundle-films.mjs` runs jobs 1 and 2 only, as a build check. Without the secrets below the upload is skipped with a
+the workflow, `app-dist.yml`, `tools/release/app-dist.sh` or `tools/release/bundle-films.mjs` runs jobs 1 and 2 only, as a build check. Without the secrets below the upload is skipped with a
 notice.
 
 ### One-time setup
@@ -173,6 +174,27 @@ their updates with the other npm packages, except a new major version of Capacit
 
 From April 2027 Apple accepts only uploads built with the iOS 27 SDK. The workflow builds on `macos-26`
 (Xcode 26); move its two Mac jobs to a runner with Xcode 27 before then.
+
+## The desktop app (Windows, macOS, Linux)
+
+The desktop app is the web build inside an Electron shell (`desktop/`, see its README), for Steam and other stores
+(maintainer, 2026-12-19, `docs/design/decisions/2026-12/19-desktop-app-returns.md`). Like the iPhone app, it carries
+the files the website serves plus every cinematic, so it plays with no connection, and it shows a change only in
+a new build.
+
+The **Desktop app** workflow (`.github/workflows/desktop.yml`) runs on a pull request or merge that changes `desktop/`,
+the workflow, `app-dist.yml`, `tools/release/app-dist.sh` or `tools/release/bundle-films.mjs`, or by hand
+(Actions → Desktop app → Run workflow):
+
+1. `dist` builds `app/dist` through `app-dist.yml`, exactly as the iPhone build does.
+2. `package` runs once each on Linux, Windows and macOS: the shell's unit tests, then `electron-builder`
+   (Windows zip, macOS universal zip, Linux tar.gz and AppImage), then the offline play test on the packaged app
+   (`desktop/e2e/offline.spec.ts`). The packages stay as workflow artifacts for 14 days.
+
+Nothing is signed or published yet. Still to do before a store release: a Steamworks app ID and upload (SteamPipe),
+the Steam features (achievements, Steam Cloud, overlay), Apple notarization for macOS, Windows code signing for
+direct downloads, an auto-updater for direct downloads, and the `legatum://app` origin in the games and accounts
+Workers' `ALLOWED_ORIGINS` (`infra/`), so the app can upload games and sign in.
 
 ## Third-party licence notices
 

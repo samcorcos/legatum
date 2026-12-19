@@ -1,0 +1,57 @@
+name: App build
+
+# The web build as the installed apps carry it (tools/release/app-dist.sh: the website build, less the files only a
+# web host needs, with every cinematic packed in), uploaded as the `app-dist` artifact. Called by the iPhone
+# (ios-testflight.yml) and desktop (desktop.yml) workflows, so both apps get the same files the same way (issue 2270).
+# No secrets: it builds and uploads only.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the app version of the web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Optional, as in deploy-web.yml: the game-upload Worker and the accounts Worker the build talks to.
+      LEGATUM_GAMES_URL: ${{ vars.LEGATUM_GAMES_URL }}
+      LEGATUM_ACCOUNTS_URL: ${{ vars.LEGATUM_ACCOUNTS_URL }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: wasm-pack@0.15.0
+          fallback: none
+
+      - name: Install app dependencies
+        run: npm ci
+        working-directory: app
+
+      - name: Build the web build with the films packed in
+        # About 270 MB of films, each checked against the manifest's SHA-256 (tools/release/bundle-films.mjs).
+        run: tools/release/app-dist.sh
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: app-dist
+          path: app/dist
+          retention-days: 1
+          if-no-files-found: error

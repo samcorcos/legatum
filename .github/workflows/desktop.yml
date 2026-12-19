@@ -1,0 +1,121 @@
+name: Desktop app
+
+# Builds the desktop app (desktop/: the web build inside an Electron shell) for Windows, macOS and Linux, plays each
+# packaged app offline with Playwright (desktop/e2e/offline.spec.ts: opening film, sounds, turns, a restart that
+# continues the game, every internet request refused), and keeps the packages as artifacts for 14 days. Nothing is
+# signed or published yet: Steam, signing and store uploads are later steps (issue 2270, docs/ops/releasing.md).
+#
+#   dist     the web build with the films packed in, shared with the iPhone app (app-dist.yml, no secrets)
+#   package  one job per system: unit tests, electron-builder, the offline test on the packaged app, upload
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+      - '.github/workflows/app-dist.yml'
+      - 'tools/release/app-dist.sh'
+      - 'tools/release/bundle-films.mjs'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+      - '.github/workflows/app-dist.yml'
+      - 'tools/release/app-dist.sh'
+      - 'tools/release/bundle-films.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dist:
+    name: Build the web version
+    uses: ./.github/workflows/app-dist.yml
+
+  package:
+    name: Package and test (${{ matrix.name }})
+    needs: dist
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+            builder: --linux
+            app: release/linux-unpacked/legatum
+          - name: Windows
+            os: windows-latest
+            builder: --win
+            app: release/win-unpacked/Legatum.exe
+          - name: macOS
+            os: macos-26
+            builder: --mac
+            app: release/mac-universal/Legatum.app/Contents/MacOS/Legatum
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    env:
+      # Unsigned for now: no certificate is looked for (signing and notarization come with the store releases).
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: app-dist
+          path: app/dist
+
+      - name: Install the shell's dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Package the app
+        run: npx electron-builder ${{ matrix.builder }} --publish never
+
+      - name: Let Electron's sandbox start on Ubuntu
+        # Ubuntu 24.04 stops unprivileged programs from making the namespaces Chromium's sandbox uses.
+        if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Play the packaged app offline
+        env:
+          LEGATUM_DESKTOP_EXECUTABLE: ${{ github.workspace }}/desktop/${{ matrix.app }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a npm run e2e; else npm run e2e; fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: legatum-desktop-${{ matrix.name }}
+          path: |
+            desktop/release/*.zip
+            desktop/release/*.tar.gz
+            desktop/release/*.AppImage
+          retention-days: 14
+          if-no-files-found: error
+          compression-level: 0
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: desktop-test-results-${{ matrix.name }}
+          path: desktop/test-results
+          retention-days: 7

@@ -5,7 +5,7 @@ name: iPhone test build
 #
 # `changed` decides whether the nightly run has anything to build. Then three jobs, so the job that holds the
 # App Store Connect key runs no repository or dependency code:
-#   web      builds app/dist exactly as the website's deploy does (no secrets)
+#   web      builds app/dist as the website's deploy does, with the films packed in (app-dist.yml, no secrets)
 #   archive  wraps it in the shell and builds an unsigned archive on a Mac runner (no secrets)
 #   upload   signs that archive and sends it to TestFlight (the only job that reads the key)
 #
@@ -37,6 +37,8 @@ on:
       - 'mobile/**'
       - '.github/workflows/ios-testflight.yml'
       - 'tools/release/bundle-films.mjs'
+      - 'tools/release/app-dist.sh'
+      - '.github/workflows/app-dist.yml'
 
 permissions:
   contents: read
@@ -44,11 +46,6 @@ permissions:
 concurrency:
   group: ios-testflight-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  # Optional, as in deploy-web.yml: the game-upload Worker and the accounts Worker the build talks to.
-  LEGATUM_GAMES_URL: ${{ vars.LEGATUM_GAMES_URL }}
-  LEGATUM_ACCOUNTS_URL: ${{ vars.LEGATUM_ACCOUNTS_URL }}
 
 jobs:
   changed:
@@ -85,51 +82,8 @@ jobs:
     name: Build the web version
     needs: changed
     if: needs.changed.outputs.build == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-
-      - name: Install pinned Rust toolchain
-        run: rustup show
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-
-      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
-        with:
-          tool: wasm-pack@0.15.0
-          fallback: none
-
-      - name: Install app dependencies
-        run: npm ci
-        working-directory: app
-
-      - name: Build the web version
-        run: scripts/build-web.sh
-
-      - name: Leave out the files only the website needs
-        # The README's teaser video, and the host files a static web host reads (headers, the not-found page).
-        run: rm -rf app/dist/media app/dist/_headers app/dist/404.html
-
-      - name: Pack the cinematics into the app
-        # The website streams the films; the app carries all of them (about 270 MB), checked against the manifest's
-        # SHA-256, so it plays them with no connection (issue 2268, app/src/celebrate/filmManifest.ts).
-        run: node tools/release/bundle-films.mjs app/dist
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: web-dist
-          path: app/dist
-          retention-days: 1
-          if-no-files-found: error
+    # Shared with the desktop app (app-dist.yml): the website build, less the website-only files, films packed in.
+    uses: ./.github/workflows/app-dist.yml
 
   archive:
     name: Build the app (unsigned)
@@ -157,7 +111,7 @@ jobs:
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: web-dist
+          name: app-dist
           path: app/dist
 
       - name: Install the shell's dependencies

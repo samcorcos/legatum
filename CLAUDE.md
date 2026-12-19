@@ -32,7 +32,8 @@ Each kind of knowledge lives in exactly one place. Don't duplicate design conten
 ## Architecture
 
 - Rust simulation core: game state + all orders + seed → next state. Deterministic, integer math only, no rendering code.
-- The game is a web app (user, 2026-11-22: the desktop app was dropped): a TypeScript UI and a 2D hex renderer, with the engine compiled to WASM and running in the browser, served as static files from Cloudflare Pages.
+- The game is a web app: a TypeScript UI and a 2D hex renderer, with the engine compiled to WASM and running in the browser, served as static files from Cloudflare Pages.
+- Installed apps are thin shells around that same web build, with no game code of their own: the iPhone app (`mobile/`, Capacitor) and the desktop app for Windows, macOS and Linux (`desktop/`, Electron, for Steam and other stores; user, 2026-12-19, reversing the 2026-11-22 drop). Both carry every file, films included (`tools/release/app-dist.sh`), and play offline.
 - Headless simulation runner: Rust CLI, parallel across cores.
 - Python bindings (PyO3) only if we reach learned AI.
 

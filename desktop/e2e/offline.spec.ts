@@ -1,0 +1,110 @@
+// The desktop app plays a whole game with no connection (issue 2270): the shell (main.cjs) serves app/dist, films
+// packed in, from legatum://app/, and every request to the internet fails as it would with the network cable out
+// (a dead proxy refuses them; each one is also recorded). The app must open, play its opening film from its own
+// files, run turns, keep the game when it is closed and continue it on the next launch.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+
+const ROOT = resolve(__dirname, '../..');
+const films = require(join(ROOT, 'app/src/assets/cinematics/manifest.json')) as { films: Record<string, { sha256: string }> };
+const audio = require(join(ROOT, 'app/public/audio/manifest.json')) as { file: string }[];
+
+type Game = { getState(): { views?: { turn: number }[] } };
+
+async function launch(userData: string): Promise<{ app: ElectronApplication; page: Page; outside: string[]; problems: string[] }> {
+  const packaged = process.env.LEGATUM_DESKTOP_EXECUTABLE;
+  // No network: every http(s) request goes to a proxy that is not there.
+  const offline = ['--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=<-loopback>'];
+  const app = await electron.launch({
+    ...(packaged ? { executablePath: packaged, args: offline } : { args: [join(ROOT, 'desktop/main.cjs'), ...offline] }),
+    env: { ...process.env, LEGATUM_USER_DATA: userData, ...(packaged ? {} : { LEGATUM_WEB_ROOT: join(ROOT, 'app/dist') }) },
+  });
+  const outside: string[] = [];
+  const problems: string[] = [];
+  await app.context().route(/^(https?|wss?):/, (route) => { outside.push(route.request().url()); return route.abort('internetdisconnected'); });
+  const page = await app.firstWindow();
+  page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
+  page.on('console', (message) => { if (message.type() === 'error') problems.push(`console: ${message.text()}`); });
+  page.on('response', (response) => { if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${response.url()}`); });
+  return { app, page, outside, problems };
+}
+
+const turn = (page: Page) => page.evaluate(() => (window as unknown as { legatum: Game }).legatum.getState().views?.[0]?.turn ?? 0);
+
+test('the desktop app plays offline: opening film, sounds and turns from its own files, and the game survives a restart', async () => {
+  const userData = mkdtempSync(join(tmpdir(), 'legatum-desktop-'));
+  const first = await launch(userData);
+  const { page } = first;
+  await expect(page).toHaveURL(/^legatum:\/\/app\//);
+  await expect(page).toHaveTitle(/^Legatum/);
+  expect(await page.evaluate(() => (window as unknown as { legatumDesktop?: { platform: string } }).legatumDesktop?.platform)).toBe(process.platform);
+  // The page gets no Node, opens no windows and cannot navigate off the app (web links go to the system browser).
+  expect(await page.evaluate(() => typeof (window as unknown as { require?: unknown }).require)).toBe('undefined');
+  await page.evaluate(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
+  await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('Runs best in Chrome')).toHaveCount(0);
+  expect(await page.evaluate(() => window.open('https://example.com/') === null)).toBe(true);
+  expect(first.app.windows()).toHaveLength(1);
+
+  await page.getByRole('button', { name: /^Single Player/ }).click();
+  await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
+  await page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Easy/ }).click();
+  await page.getByRole('button', { name: /^Start game/ }).click();
+  await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+
+  // The opening film plays from the copy packed inside the app.
+  const opening = page.getByTestId('opening-cinematic');
+  await expect(opening).toBeVisible({ timeout: 30_000 });
+  const video = opening.locator('video');
+  await expect(video).toHaveAttribute('src', `./cinematics/opening/${films.films.opening.sha256}.mp4`);
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState >= 2 && !v.error), { timeout: 30_000 }).toBe(true);
+  await opening.getByRole('button', { name: /^Skip/ }).click();
+  const intro = page.getByTestId('people-intro');
+  await intro.getByRole('button', { name: /^Begin/ }).click();
+  await expect(intro).toHaveCount(0);
+
+  // Every music track and sound is in the app (an automated window stays silent, so they are checked as files).
+  const missing = await page.evaluate(async (files) => {
+    const bad: string[] = [];
+    for (const file of files) { const r = await fetch(`./audio/${file}`); if (!r.ok || (await r.arrayBuffer()).byteLength === 0) bad.push(file); }
+    return bad;
+  }, audio.map((entry) => entry.file));
+  expect(missing).toEqual([]);
+
+  // Three turns, the AI empires playing theirs.
+  type Ready = { getState(): { toggleReady(): Promise<void> } };
+  for (let i = 1; i <= 3; i++) {
+    await page.evaluate(() => (window as unknown as { legatum: Ready }).legatum.getState().toggleReady());
+    await expect.poll(() => turn(page), { timeout: 60_000 }).toBe(1 + i);
+  }
+  expect(first.outside, 'requests that would need a connection').toEqual([]);
+  expect(first.problems).toEqual([]);
+  // The autosave is written to the app's database a moment after the turn resolves; close once it holds turn 4.
+  await expect.poll(() => page.evaluate(() => new Promise<number>((done) => {
+    const open = indexedDB.open('legatum-autosave-v1');
+    open.onerror = () => done(0);
+    open.onsuccess = () => {
+      const db = open.result;
+      const all = db.transaction('saves').objectStore('saves').getAll();
+      all.onsuccess = () => { db.close(); done(Math.max(0, ...all.result.map((r: { turn: number }) => r.turn))); };
+      all.onerror = () => { db.close(); done(0); };
+    };
+  })), { timeout: 30_000 }).toBe(4);
+  await first.app.close();
+
+  // The next launch continues the same game from the same saves.
+  const second = await launch(userData);
+  await expect(second.page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });
+  await second.page.getByRole('button', { name: /^Continue/ }).click();
+  await expect.poll(() => turn(second.page), { timeout: 60_000 }).toBe(4);
+  expect(second.outside).toEqual([]);
+  expect(second.problems).toEqual([]);
+  // Last, because Playwright then waits on the navigation the app refused: a web link never replaces the game.
+  await second.page.evaluate(() => { const a = document.createElement('a'); a.href = 'https://example.com/'; document.body.append(a); a.click(); a.remove(); });
+  await second.page.waitForTimeout(500);
+  expect(await second.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map((w) => w.webContents.getURL()))).toEqual(['legatum://app/']);
+  await second.app.close();
+});
