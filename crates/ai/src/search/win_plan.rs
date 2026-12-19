@@ -991,6 +991,7 @@ fn refine_gold_spending(
                         | Faction::Germany
                         | Faction::Sparta
                         | Faction::Russia
+                        | Faction::Mongols
                 );
                 if !is_military(unit)
                     || unit == UnitKind::Scout

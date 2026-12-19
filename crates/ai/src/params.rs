@@ -941,6 +941,25 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
+    // Hard Mongols (#2247): wider steppe expansion, mobile unit preservation (no Walls),
+    // siege/air transition against walled rivals, close-out chain-press & era-current Gold buys.
+    (Faction::Mongols, "settler_open_cities", 6),
+    (Faction::Mongols, "settler_chain_priority", 1200),
+    (Faction::Mongols, "settler_min_site_score", 40),
+    (Faction::Mongols, "production_building_percent", 115),
+    (Faction::Mongols, "research_science_percent", 120),
+    (Faction::Mongols, "research_economy_percent", 110),
+    (Faction::Mongols, "surplus_purchase_percent", 220),
+    (Faction::Mongols, "unit_preservation", 135),
+    (Faction::Mongols, "recover_hp", 50),
+    (Faction::Mongols, "storm_forecast", 2),
+    (Faction::Mongols, "war_siege", 200),
+    (Faction::Mongols, "chain_press", 1),
+    (Faction::Mongols, "open_followup", 1),
+    (Faction::Mongols, "walled_prize", 1),
+    (Faction::Mongols, "campaign_march_patience", 12),
+    (Faction::Mongols, "air_tech", 400),
+    (Faction::Mongols, "peace_credibility", 450),
     // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
     (Faction::Aztecs, "second_front_temperament", -50),
     (Faction::Aztecs, "walls_near_enemy_bonus", 150),
