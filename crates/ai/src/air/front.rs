@@ -43,9 +43,9 @@ fn hostile(view: &PlayerView, p: PlayerId) -> bool {
 }
 
 /// The rivals known to base aircraft that threaten us (see the module comment). With
-/// `by_era` (`air_front_era`) a rival whose public era is Air Power's or later counts as
-/// basing aircraft without having been seen to.
-fn threats(view: &PlayerView, by_era: bool) -> Vec<PlayerId> {
+/// `by_era` (`air_front_era`) a rival whose public era is Flight's (2) or Air Power's (1) or
+/// later counts as basing aircraft without having been seen to.
+fn threats(view: &PlayerView, by_era: u8) -> Vec<PlayerId> {
     let mut seen: BTreeSet<PlayerId> = view.air_sightings.iter().map(|a| a.owner).collect();
     seen.extend(
         view.air_contacts
@@ -53,8 +53,13 @@ fn threats(view: &PlayerView, by_era: bool) -> Vec<PlayerId> {
             .filter(|a| a.turn + EVIDENCE_TURNS >= view.turn)
             .map(|a| a.owner),
     );
-    if by_era {
-        let air_power = eras::era_of_tech(TechId::AirPower);
+    if by_era != 0 {
+        // Level 2: from Flight's era on, so Biplanes are there to upgrade when Air Power lands.
+        let air_power = eras::era_of_tech(if by_era >= 2 {
+            TechId::Flight
+        } else {
+            TechId::AirPower
+        });
         seen.extend(
             view.players
                 .iter()
@@ -95,7 +100,7 @@ fn about_to_fall(view: &PlayerView, city: &CityView) -> bool {
 }
 
 /// The guard front, or none without evidence of threatening aircraft.
-pub(crate) fn front(view: &PlayerView, by_era: bool) -> Option<Front> {
+pub(crate) fn front(view: &PlayerView, by_era: u8) -> Option<Front> {
     let threats = threats(view, by_era);
     if threats.is_empty() {
         return None;
@@ -174,9 +179,9 @@ mod tests {
     #[test]
     fn the_front_needs_evidence_of_aircraft_and_ranks_the_nearest_base_first() {
         let mut view = builder().build();
-        assert!(front(&view, false).is_none(), "nothing seen: no front");
+        assert!(front(&view, 0).is_none(), "nothing seen: no front");
         seen_bomber(&mut view);
-        let bases = front(&view, false).expect("a Bomber was seen").bases;
+        let bases = front(&view, 0).expect("a Bomber was seen").bases;
         assert_eq!(bases.first(), Some(&CityId(2)));
         assert!(
             !bases.contains(&CityId(1)),
@@ -189,12 +194,12 @@ mod tests {
         let view = builder()
             .era_of(2, data::era_index(TechId::AirPower))
             .build();
-        assert!(front(&view, false).is_none());
-        assert!(front(&view, true).is_some());
+        assert!(front(&view, 0).is_none());
+        assert!(front(&view, 1).is_some());
         let early = builder()
             .era_of(2, data::era_index(TechId::AirPower) - 1)
             .build();
-        assert!(front(&early, true).is_none());
+        assert!(front(&early, 1).is_none());
     }
 
     #[test]
