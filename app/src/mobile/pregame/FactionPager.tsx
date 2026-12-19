@@ -1,7 +1,6 @@
-// The faction picker on a phone (docs/design/phone-native/02-spec.md, section 14): a pager, not a list. The painting is
-// the page; swipe (or tap a portrait in the strip under it) for the next people. Name, motto, two strengths, one
-// price and the goal, each one line with an icon, then the one filled button. Swiping only looks; the button chooses.
-// The full rules are the Guide's chapter on the peoples.
+// A people's card on a phone (docs/design/phone-native/02-spec.md, section 14; decision 2026-12/18):
+// opened from the roster grid. Painting, name, motto, two strengths, one price, the goal with its VP,
+// and the one filled button to pick it. Swiping moves to the next people; Back returns to the roster.
 import { useRef, useState, type PointerEvent } from 'react';
 import { FACTIONS, FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../../data';
 import { useCombatFx } from '../../feel';
@@ -13,11 +12,8 @@ import type { Faction } from '../../types';
 import { Amounts } from '../../ui/Amounts';
 import { useGuide } from '../../ui/guideState';
 import { Icon } from '../../ui/index';
-import { Portrait } from '../kit/Page';
 
-const CHOICES: FactionChoice[] = ['Random', ...FACTIONS];
-/** How many portraits the strip shows either side of the page's own. */
-const STRIP_REACH = 3;
+const DEFAULT_CHOICES: FactionChoice[] = ['Random', ...FACTIONS];
 
 export interface PagerSeat {
   /** "Your people", "Choose an opponent", "Choose an empire". */
@@ -30,19 +26,25 @@ export interface PagerSeat {
 
 const nameOf = (f: FactionChoice) => f === 'Random' ? 'Random people' : FACTION_INFO[f].name;
 
-export function FactionPager({ value, seat, onPick, onClose }: { value: FactionChoice; seat: PagerSeat; onPick: (f: FactionChoice) => void; onClose: () => void }) {
-  const [at, setAt] = useState(() => Math.max(0, CHOICES.indexOf(value)));
+export function FactionPager({ value, choices = DEFAULT_CHOICES, seat, onPick, onClose }: {
+  value: FactionChoice;
+  choices?: FactionChoice[];
+  seat: PagerSeat;
+  onPick: (f: FactionChoice) => void;
+  onClose: () => void;
+}) {
+  const [at, setAt] = useState(() => Math.max(0, choices.indexOf(value)));
   // Which way the last move went: the painting slides in from that side (pregame.css; off with reduced motion or
   // with Map animations off in Settings).
   const [dir, setDir] = useState<'next' | 'prev' | null>(null);
   const animate = useCombatFx((s) => s.enabled);
-  const f = CHOICES[at]!;
+  const f = choices[at]!;
   const start = useRef<{ x: number; y: number } | null>(null);
   const go = (i: number, way?: 'next' | 'prev') => {
-    const next = (i + CHOICES.length) % CHOICES.length;
+    const next = (i + choices.length) % choices.length;
     if (next === at) return;
-    const ahead = (next - at + CHOICES.length) % CHOICES.length;
-    setDir(way ?? (ahead <= CHOICES.length / 2 ? 'next' : 'prev'));
+    const ahead = (next - at + choices.length) % choices.length;
+    setDir(way ?? (ahead <= choices.length / 2 ? 'next' : 'prev'));
     setAt(next);
     touchHaptic('select');
   };
@@ -61,7 +63,6 @@ export function FactionPager({ value, seat, onPick, onClose }: { value: FactionC
   const price = pairs.find((p) => p.price);
   const goal = f !== 'Random' && factionGoalVp(f) > 0 ? FACTION_GOAL[f] : null;
   const art = f === 'Random' ? RANDOM_PORTRAIT_URL : largePortraitUrl(f) ?? leaderPortraitUrl(f);
-  const strip = Array.from({ length: STRIP_REACH * 2 + 1 }, (_, k) => ({ i: (at + k - STRIP_REACH + CHOICES.length) % CHOICES.length, far: Math.abs(k - STRIP_REACH) === STRIP_REACH }));
   const verb = locked ? `${nameOf(f)} is a paid faction`
     : seat.own ? (f === 'Random' ? 'Play a random people' : `Play as ${nameOf(f)}`)
     : f === 'Random' ? 'Choose a random people' : `Choose ${nameOf(f)}`;
@@ -89,16 +90,7 @@ export function FactionPager({ value, seat, onPick, onClose }: { value: FactionC
           </ul>
           {f !== 'Random' && <button type="button" className="m-link m-pager-rules" onClick={() => useGuide.getState().show('factions')}>Full rules in How to Play</button>}
         </div>
-        <div className="m-pager-strip" role="tablist" aria-label="Peoples">
-          {strip.map(({ i, far }) => {
-            const c = CHOICES[i]!;
-            // The outermost pair drops on a 320 px screen (pregame.css), where seven 44 px targets do not fit.
-            return <button key={i} type="button" role="tab" aria-selected={i === at} aria-label={nameOf(c)} className={`m-strip-dot${i === at ? ' on' : ''}${far ? ' far' : ''}`} onClick={() => go(i)}>
-              <Portrait url={c === 'Random' ? null : leaderPortraitUrl(c, true)} large={c === 'Random' ? null : leaderPortraitUrl(c)} size={i === at ? 34 : 26} />
-            </button>;
-          })}
-        </div>
-        <button type="button" className="m-go" disabled={locked} data-testid="pager-play" onClick={() => { touchHaptic('commit'); onPick(f); }}>{verb}</button>
+        <button type="button" className="m-go" disabled={locked} data-testid="pager-play" onClick={() => { touchHaptic('select'); onPick(f); }}>{verb}</button>
       </section>
     </main>
   );

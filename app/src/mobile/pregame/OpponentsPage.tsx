@@ -1,0 +1,146 @@
+// Opponents page on a phone (docs/design/phone-native/02-spec.md, section 14; decision 2026-12/18):
+// a Teams switch at the top, one labelled row per opponent (plus your own empire first when Teams is on),
+// and Done in the dock. Tapping a seat opens the people roster for that seat.
+import { useState } from 'react';
+import { FACTION_INFO } from '../../data';
+import { touchHaptic } from '../../feel/haptics';
+import { leaderPortraitUrl } from '../../brand/ornaments';
+import { lockedFor, setSlot, type FactionChoice, type Lobby } from '../../lobby';
+import { seatLabel, seatName, sharedTeams, teamCount, teamLabels, watchingAll } from '../../lobbySeats';
+import { Icon } from '../../ui/index';
+import { Page, Portrait, SwitchRow } from '../kit/Page';
+import { PeopleRoster } from './PeopleRoster';
+import { TeamSheet } from './TeamSheet';
+import './pregame.css';
+
+/** One-line summary of the opponent seats for SoloSetup's summary row (e.g. "5 random peoples",
+ * "Sparta, Rome and 3 random", with " · 3 teams" when teams are shared). */
+export function opponentsSummary(lobby: Lobby): string {
+  const rivals = lobby.slots.slice(1);
+  const named: string[] = [];
+  let rand = 0;
+  for (const s of rivals) {
+    if (s.faction === 'Random') rand++;
+    else named.push(FACTION_INFO[s.faction].name);
+  }
+  let base: string;
+  if (named.length === 0) {
+    base = `${rand} random ${rand === 1 ? 'people' : 'peoples'}`;
+  } else if (rand === 0) {
+    base = named.length === 1
+      ? named[0]!
+      : `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}`;
+  } else {
+    base = `${named.join(', ')} and ${rand} random`;
+  }
+  if (sharedTeams(lobby)) {
+    const tc = teamCount(lobby);
+    return `${base} · ${tc} ${tc === 1 ? 'team' : 'teams'}`;
+  }
+  return base;
+}
+
+export function OpponentsPage({ lobby, teamsOn, onToggleTeams, onChange, onClose }: {
+  lobby: Lobby;
+  teamsOn: boolean;
+  onToggleTeams: (on: boolean) => void;
+  onChange: (l: Lobby) => void;
+  onClose: () => void;
+}) {
+  const [picking, setPicking] = useState<number | null>(null);
+  const [teamFor, setTeamFor] = useState<number | null>(null);
+  const watching = watchingAll(lobby);
+  const label = teamLabels(lobby);
+  const you = lobby.slots[0]!;
+
+  if (picking !== null) {
+    const seatTitle = picking === 0 ? (watching ? 'Choose an empire' : 'Your people') : watching ? 'Choose an empire' : 'Choose an opponent';
+    return (
+      <PeopleRoster
+        value={lobby.slots[picking]!.faction}
+        seat={{ title: seatTitle, own: picking === 0 && !watching, locked: picking === 0 && !watching ? lockedFor(you) : undefined }}
+        onPick={(faction: FactionChoice) => { onChange(setSlot(lobby, picking, { faction })); setPicking(null); }}
+        onClose={() => setPicking(null)}
+      />
+    );
+  }
+
+  const indices = teamsOn ? lobby.slots.map((_, i) => i) : lobby.slots.slice(1).map((_, k) => k + 1);
+
+  return (
+    <Page
+      title={watching ? 'Other empires' : 'Opponents'}
+      onBack={onClose}
+      className="m-opponents"
+      testid="opponents-page"
+      over={teamFor !== null && (
+        <TeamSheet
+          lobby={lobby}
+          seat={teamFor}
+          who={seatName(lobby, teamFor)}
+          label={label}
+          onClose={() => setTeamFor(null)}
+          onPick={(team) => { touchHaptic('select'); onChange(setSlot(lobby, teamFor, { team })); setTeamFor(null); }}
+        />
+      )}
+      dock={
+        <button type="button" className="m-go" data-testid="opponents-done" onClick={() => { touchHaptic('select'); onClose(); }}>
+          Done
+        </button>
+      }
+    >
+      <ul className="m-rows m-opp-teams">
+        <li>
+          <SwitchRow
+            label="Teams"
+            on={teamsOn}
+            testid="setup-teams"
+            sub={!teamsOn ? 'Everyone for themselves' : sharedTeams(lobby) ? `${teamCount(lobby)} teams · teammates share vision and win together` : 'Tap a team chip to group empires'}
+            onChange={onToggleTeams}
+          />
+        </li>
+      </ul>
+      <ul className="m-rows m-opp-list" data-testid="opponents-list">
+        {indices.map((i) => {
+          const s = lobby.slots[i]!;
+          const peopleName = s.faction === 'Random' ? 'Random people' : FACTION_INFO[s.faction].name;
+          const roleLine = i === 0
+            ? (watching ? 'Empire 1' : 'You')
+            : (watching ? `Empire ${i + 1}` : `Opponent ${i}`);
+          return (
+            <li key={i} className="m-opp-item" data-testid="opponent-row">
+              <button
+                type="button"
+                className="m-row m-opp-pick"
+                aria-label={`${seatLabel(lobby, i)} faction: ${s.faction === 'Random' ? 'Random people' : FACTION_INFO[s.faction].name}`}
+                onClick={() => { touchHaptic('select'); setPicking(i); }}
+              >
+                <Portrait
+                  url={s.faction === 'Random' ? null : leaderPortraitUrl(s.faction, true)}
+                  large={s.faction === 'Random' ? null : leaderPortraitUrl(s.faction)}
+                  size={40}
+                />
+                <span className="m-row-text">
+                  <span className="m-row-line"><b>{peopleName}</b></span>
+                  <small>{roleLine}</small>
+                </span>
+                <Icon name="ui-chevron-down" size={14} className="m-chev" />
+              </button>
+              {teamsOn && (
+                <button
+                  type="button"
+                  className="m-team-chip"
+                  aria-label={`${seatLabel(lobby, i)} team: Team ${label(s.team)}`}
+                  data-testid="team-chip"
+                  onClick={() => { touchHaptic('select'); setTeamFor(i); }}
+                >
+                  Team {label(s.team)}<Icon name="ui-chevron-down" size={10} />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Page>
+  );
+}

@@ -1,5 +1,5 @@
-/* Before the map on a phone (mobile/pregame/): setup, faction pager, Multiplayer, game room. tokens.css colours only;
-   the 320 px floor uses container queries on the page (kit/page.css), never width media queries. */
+/* Before the map on a phone (mobile/pregame/): setup, people roster, people card, opponents, Multiplayer, game room.
+   tokens.css colours only; the 320 px floor uses container queries on the page (kit/page.css), never width media queries. */
 .m-good { color: var(--good); }
 .m-bad { color: var(--bad); }
 .m-page .m-empty { margin: 10px 0; font-size: 14px; color: var(--ink-2); }
@@ -15,60 +15,78 @@
 .m-seg-wrap { flex-wrap: wrap; border-radius: 18px; }
 .m-seg-wrap button { flex: 1 0 25%; }
 
-/* Setup: your people as the painting across the top, fading into the paper. */
-.m-hero { position: relative; flex: none; height: clamp(112px, 18vh, 170px); overflow: hidden; }
-.m-hero > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; }
-.m-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent 40%, var(--panel) 100%); pointer-events: none; }
-.m-hero-text { position: absolute; z-index: 1; left: 16px; right: 16px; bottom: 4px; display: flex; align-items: flex-end; gap: 8px; }
-.m-hero-name { font: 600 32px/1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.m-hero-motto { font: italic 500 16px/1.2 var(--display); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.m-hero-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
-.m-hero-acts .m-btn { height: 36px; background: var(--tip-bg); }
-.m-hero-acts .m-btn::after { content: ''; position: absolute; inset: -4px 0; }
-:root .m-hero-acts .m-btn { position: relative; min-height: 36px; }
+/* Setup: your empire as one card — painting above with no text over it, caption strip on paper below. */
+.m-hero-card { width: 100%; margin: 2px 0 6px; padding: 0; border: 1px solid var(--rule-2); border-radius: 16px; overflow: hidden; background: var(--tip-bg); color: var(--ink);
+  display: flex; flex-direction: column; text-align: left; cursor: pointer; }
+.m-hero-art { display: block; width: 100%; height: clamp(112px, 19vh, 160px); overflow: hidden; background: var(--panel-3); }
+.m-hero-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 18%; display: block; }
+.m-hero-caption { display: flex; align-items: center; gap: 10px; padding: 10px 14px 12px; background: var(--tip-bg); }
+.m-hero-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.m-hero-name { font: 600 28px/1.08 var(--display); color: var(--ink); }
+.m-hero-motto { font: italic 500 15.5px/1.25 var(--display); color: var(--ink-2); }
 .m-setup .m-grow { flex: 1 1 auto; min-width: 0; }
 
-/* Opponents: a − N + pill and a row of medallions. */
+/* Two-line segments for Game and Map: every option shows its meaning before tapping. */
+.m-seg.m-seg-2 { border-radius: 16px; padding: 3px; align-items: stretch; }
+:root .m-seg.m-seg-2 button { height: auto; min-height: 54px; padding: 7px 6px; border-radius: 13px; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  white-space: normal; text-align: center; line-height: 1.2; }
+.m-seg.m-seg-2 button b { display: block; font: 600 14.5px/1.15 var(--sans); color: inherit; }
+.m-seg.m-seg-2 button small { display: block; font: 500 12px/1.2 var(--sans); color: var(--ink-2); }
+
+/* Opponents stepper & summary row; stacked radio rows for AI level. */
 .m-stepper-pill { display: inline-flex; align-items: center; height: 34px; border: 1px solid var(--rule-2); border-radius: 17px; font: 700 15px var(--sans); font-variant-numeric: lining-nums tabular-nums; }
 :root .m-stepper-pill button { position: relative; width: 40px; min-width: 40px; height: 32px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--ink); font: 600 20px/1 var(--sans); cursor: pointer; }
 .m-stepper-pill button::after { content: ''; position: absolute; inset: -6px 0; }
 .m-stepper-pill button:disabled { color: var(--rule-2); cursor: default; }
 .m-stepper-pill output { min-width: 18px; text-align: center; }
-.m-medals { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 6px 0 0; padding: 0; }
-.m-medals > li { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-:root .m-medal { width: 54px; height: 54px; min-width: 54px; min-height: 54px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
-.m-medal-art { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--rule-2); }
-.m-medal .m-portrait.m-q { box-shadow: none; }
-:root .m-team-chip { min-height: 30px; min-width: 0; padding: 0 6px; border: 0; background: none; color: var(--ink); font: 600 14px/1 var(--display); font-variant-numeric: lining-nums; white-space: nowrap; cursor: pointer; position: relative; }
-.m-team-chip::after { content: ''; position: absolute; inset: -7px -2px; }
-.m-team-chip svg { margin-left: 2px; color: var(--ink-2); vertical-align: middle; }
+.m-setup .m-seg { margin: 6px 0 0; }
+.m-setup .m-page-body .m-sec { margin-top: 14px; }
+.m-setup-opps { margin-top: 2px; }
+.m-radio-rows { margin-top: 2px; }
+.m-radio-row { gap: 12px; padding-block: 8px; }
+.m-radio-dot { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--rule-2); background: var(--tip-bg); box-sizing: border-box; }
+.m-radio-row.on .m-radio-dot { border-color: var(--ink); background: var(--ink); box-shadow: inset 0 0 0 3.5px var(--tip-bg); }
 .m-setup-teams { margin-top: 6px; }
-.m-setup .m-seg { margin: 4px 0 0; }
-.m-setup .m-page-body .m-sec { margin-top: 8px; }
-.m-setup .m-setup-teams .m-row, .m-setup .m-setup-more .m-row { min-height: 48px; padding-block: 4px; }
-/* The kicker, and your team chip after it, sit low on the painting: a paper pill keeps each legible over any face. */
-.m-hero-kick { display: flex; align-items: center; gap: 6px; }
-.m-hero .m-kick { display: inline-block; padding: 0 6px; border-radius: 8px; background: var(--tip-bg); }
-/* Drawn as small as the kicker (over the global 44 px floor, hence the long selector); ::after keeps a 44 px target. */
-:root .m-hero .m-hero-kick button.m-team-chip { min-height: 22px; padding: 0 6px; border-radius: 8px; background: var(--tip-bg); font-size: 13px; }
-.m-hero-kick .m-team-chip::after { inset: -11px -4px; }
 .m-setup-more { margin-top: 12px; }
 .m-more-opts { padding-bottom: 6px; }
+
+/* Opponents page: Teams switch + labelled seat rows with optional team chips. */
+.m-opp-teams { margin-bottom: 8px; }
+.m-opp-item { display: flex; align-items: center; gap: 6px; }
+.m-opp-pick { flex: 1 1 auto; min-width: 0; }
+:root:root .m-team-chip { flex: none; height: 32px; min-height: 32px; min-width: 0; padding: 0 10px; border: 1px solid var(--rule-2); border-radius: 16px; background: var(--tip-bg); color: var(--ink);
+  font: 600 13.5px/1 var(--display); font-variant-numeric: lining-nums; white-space: nowrap; cursor: pointer; position: relative; }
+.m-team-chip::after { content: ''; position: absolute; inset: -6px -2px; }
+.m-team-chip svg { margin-left: 3px; color: var(--ink-2); vertical-align: middle; }
 .m-team-members { display: inline-flex; gap: 4px; flex: none; }
 .m-sheet.m-team-sheet, .m-sheet.m-room-sheet { max-height: 80%; }
 .m-sheet .m-hint { margin-top: 0; }
-@container (max-width: 330px) {
-  .m-hero-name { font-size: 28px; }
+
+/* People roster: 3 columns at 390 px, 2 columns at 320 px; portrait, name, three-word identity. */
+.m-roster-wrap { display: contents; }
+.m-roster-grid { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; }
+.m-roster-grid > li { display: flex; }
+:root .m-tile { width: 100%; min-height: 44px; padding: 12px 6px 8px; border: 1px solid var(--rule); border-radius: 14px; background: var(--tip-bg); color: var(--ink);
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; gap: 4px; cursor: pointer; }
+.m-tile.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.m-tile.locked { opacity: .68; }
+.m-tile-art { position: relative; display: inline-grid; place-items: center; margin: 2px 0 4px; }
+.m-tile.on .m-tile-portrait { box-shadow: 0 0 0 2px var(--tip-bg), 0 0 0 4px var(--ink); }
+.m-tile-check, .m-tile-lock { position: absolute; right: -2px; bottom: -2px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--tip-bg); }
+.m-tile-check { background: var(--ink); color: var(--panel); }
+.m-tile-lock { background: var(--panel-3); color: var(--ink-2); }
+.m-tile-name { font: 600 14.5px/1.15 var(--display); font-variant-numeric: lining-nums; color: var(--ink); overflow-wrap: normal; word-break: normal; }
+.m-tile-id { font: 500 12px/1.22 var(--sans); color: var(--ink-2); overflow-wrap: normal; word-break: normal; }
+.m-tile-meta { display: inline-flex; align-items: center; gap: 3px; margin-top: auto; font: 600 12px/1.1 var(--sans); color: var(--ink-2); }
+
+@container (max-width: 340px) {
+  .m-hero-name { font-size: 25px; }
   .m-page-body { padding-inline: 12px; }
-  .m-medals { gap: 6px 4px; }
-  /* Five opponents with team chips stay on one row. */
-  :root .m-medals .m-team-chip { padding: 0 1px; font-size: 13px; }
-  :root .m-medal { width: 46px; height: 46px; min-width: 46px; min-height: 46px; }
-  .m-medals .m-medal .m-portrait { width: 46px; height: 46px; }
   .m-dock { padding-inline: 12px; }
+  .m-roster-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 }
 
-/* Faction pager: the painting is the page, the sheet rises over its foot. */
+/* People card: the painting is the page, the sheet rises over its foot. */
 .m-pager { touch-action: pan-y; }
 .m-pager-art { position: absolute; inset: 0 0 auto; height: 62%; background: var(--panel-3); overflow: hidden; }
 .m-pager-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; display: block; }
@@ -84,9 +102,9 @@
 .m-pager-seat { padding: 4px 12px; border-radius: 14px; background: var(--tip-bg); border: 1px solid var(--rule-2); font: 600 13px var(--sans); }
 .m-pager-sheet { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; max-height: 72%; display: flex; flex-direction: column; padding: 56px 20px calc(env(safe-area-inset-bottom, 0px) + 14px);
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--panel) 94%, transparent) 40px, var(--panel) 72px); }
-/* The words scroll if they must; the strip and the button under them always show. */
+/* The words scroll if they must; the button under them always shows. */
 .m-pager-read { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.m-pager-strip, .m-pager-sheet > .m-go { flex: none; }
+.m-pager-sheet > .m-go { flex: none; margin-top: 10px; }
 .m-pager-sheet h1 { margin: 0; font: 600 38px/1 var(--display); }
 .m-pager-motto { margin: 4px 0 6px; font: italic 500 17px/1.25 var(--display); color: var(--ink-2); }
 .m-pager-lines { list-style: none; margin: 0; padding: 0; }
@@ -94,16 +112,9 @@
 .m-pager-lines li > :first-child { flex: none; }
 /* Never clamped: an ellipsis in a rule is hidden math. The words scroll in .m-pager-read instead. */
 .m-pager-rules { min-height: 36px; margin: 0; }
-.m-pager-strip { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 4px 0 10px; }
-:root .m-strip-dot { min-width: 40px; min-height: 44px; padding: 0; border: 0; background: none; display: grid; place-items: center; cursor: pointer; }
-.m-strip-dot .m-portrait { opacity: .75; }
-.m-strip-dot.on .m-portrait { opacity: 1; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--ink); }
-.m-strip-dot .m-portrait.m-q { font-size: 15px; }
-@container (max-width: 330px) {
+@container (max-width: 340px) {
   .m-pager-sheet { max-height: 76%; padding-inline: 14px; padding-top: 40px; }
   .m-pager-sheet h1 { font-size: 32px; }
-  .m-pager-strip { gap: 4px; }
-  .m-strip-dot.far { display: none; }
 }
 
 /* Multiplayer and the game room */

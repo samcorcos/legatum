@@ -20,7 +20,7 @@ import { canTakeSeat, everyoneReady, lobbyFromStaging, type StagingState } from 
 import { useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { Page, Portrait } from '../kit/Page';
-import { FactionPager } from './FactionPager';
+import { PeopleRoster } from './PeopleRoster';
 import './pregame.css';
 
 const TIMERS = [0, 60, 120, 300, 600];
@@ -55,7 +55,7 @@ export function HostRoom() {
     </Page>;
   }
   if (picking !== null) {
-    return <FactionPager value={lobby.slots[picking]!.faction} seat={{ title: picking === 0 ? 'Your people' : 'Choose an empire', own: picking === 0, locked: lockedFor(lobby.slots[picking]!) }}
+    return <PeopleRoster value={lobby.slots[picking]!.faction} seat={{ title: picking === 0 ? 'Your people' : 'Choose an empire', own: picking === 0, locked: lockedFor(lobby.slots[picking]!) }}
       onPick={(faction) => { setLobby(setSlot(lobby, picking, { faction })); setPicking(null); }} onClose={() => setPicking(null)} />;
   }
   const label = teamLabels(lobby);
@@ -231,7 +231,7 @@ export function GuestRoom() {
   const lobby = lobbyFromStaging(staging);
   const me = mySeat !== null ? staging.occupants[mySeat] : null;
   if (picking && mySeat !== null && me) {
-    return <FactionPager value={me.faction} seat={{ title: 'Your people', own: true, locked: lockedFor({ kind: 'human' }) }}
+    return <PeopleRoster value={me.faction} seat={{ title: 'Your people', own: true, locked: lockedFor({ kind: 'human' }) }}
       onPick={(faction) => { g().updateStagingSeat({ faction }); setPicking(false); }} onClose={() => setPicking(false)} />;
   }
   const label = teamLabels(lobby);

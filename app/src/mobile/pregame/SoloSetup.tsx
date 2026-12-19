@@ -1,7 +1,7 @@
-// Single Player setup on a phone (docs/design/phone-native/02-spec.md, section 14): one screen. Your people is the
-// painting across the top with Change; opponents are medallions under a stepper (tap one to pick its people); teams sit
-// behind a switch, and when it is on each empire wears a team chip; AI level and map size are three-way controls;
-// Start game is the dock's one filled button. Watching an all-AI game, the seed and the rest are under More options.
+// Single Player setup on a phone (docs/design/phone-native/02-spec.md, section 14; decision 2026-12/18):
+// one scrolling page with Start game in a sticky dock. Your empire is one card (painting above, caption on paper
+// below), Game and Map are two-line segments, Opponents is a count stepper plus one summary row that opens the
+// Opponents page, and AI level is stacked radio rows so every option's meaning is visible before tapping.
 // The lobby, its rules and Start are the desktop lobby's own (lobbyFlow.ts, lobby.ts, lobbySeats.ts).
 import { useEffect, useState } from 'react';
 import { FACTION_INFO } from '../../data';
@@ -11,24 +11,33 @@ import { MAX_PLAYERS } from '../../gameSetup';
 import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
 import { activeCount, addSlot, DIFFICULTY_INFO, gameLine, LEVEL_LABEL, levelOf, lockedFor, MAP_SIZES, mapSizeLabel, MIN_SEATS, notes, offeredLevels, removeSlot, setBlitz, setDifficulty, setMapSize, setSlot, type AiLevel, type FactionChoice, type Lobby, type MapSizeId } from '../../lobby';
 import { randomSeed, useLobbyFlow } from '../../lobbyFlow';
-import { seatLabel, seatName, sharedTeams, teamCount, teamLabels, watchingAll } from '../../lobbySeats';
+import { sharedTeams, watchingAll } from '../../lobbySeats';
 import { blitzCardLines } from '../../score';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { LIVE_FEEDBACK_CONSENT_TEXT } from '../../useLiveFeedback';
 import { Icon } from '../../ui/index';
-import { Page, Portrait, SwitchRow } from '../kit/Page';
-import { FactionPager } from './FactionPager';
-import { TeamSheet } from './TeamSheet';
+import { Page, SwitchRow } from '../kit/Page';
+import { OpponentsPage, opponentsSummary } from './OpponentsPage';
+import { PeopleRoster } from './PeopleRoster';
 import './pregame.css';
 
-// One line each, so the setup stays one screen; Training alone keeps its full warning (it sees hidden units).
-const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'The standard AI', Hard: 'Decides better, no bonuses', Training: 'A research tool' };
+const LEVEL_LINE: Record<AiLevel, string> = {
+  Easy: 'Timid. Misses some of its best moves.',
+  Normal: 'The standard AI.',
+  Hard: 'Plans ahead. No bonuses: it just decides better.',
+  Training: 'A research tool: studies battles using unit positions it cannot see.',
+};
+
+const mapEmpires = (id: MapSizeId): string => {
+  const { min, max } = MAP_SIZES[id];
+  return `${min === max ? min : `${min}–${max}`} empires`;
+};
 
 export function SoloSetup() {
   const flow = useLobbyFlow();
   const { lobby, setLobby, blockers, busy, error, back, start, replacing, confirmReplace, cancelReplace } = flow;
-  const [picking, setPicking] = useState<number | null>(null);
-  const [teamFor, setTeamFor] = useState<number | null>(null);
+  const [pickingYou, setPickingYou] = useState(false);
+  const [opponentsOpen, setOpponentsOpen] = useState(false);
   const [more, setMore] = useState(false);
   const [howBlitz, setHowBlitz] = useState(false);
   const [teamsOn, setTeamsOn] = useState(() => !!lobby && sharedTeams(lobby));
@@ -41,7 +50,6 @@ export function SoloSetup() {
   const watching = watchingAll(lobby);
   const you = lobby.slots[0]!;
   const rivals = lobby.slots.length - 1;
-  const label = teamLabels(lobby);
   const level = levelOf(lobby);
   const size: MapSizeId | null = typeof lobby.mapSize === 'string' ? lobby.mapSize : null;
   const step = (by: 1 | -1) => {
@@ -55,44 +63,42 @@ export function SoloSetup() {
     if (!on) setLobby({ ...lobby, slots: lobby.slots.map((s, i) => ({ ...s, team: i })) });
     setTeamsOn(on);
   };
-  const pick = (i: number, faction: FactionChoice) => { setLobby(setSlot(lobby, i, { faction })); setPicking(null); };
-  const teamChip = (i: number) => (
-    <button type="button" className="m-team-chip" aria-label={`${seatLabel(lobby, i)} team: Team ${label(lobby.slots[i]!.team)}`} data-testid="team-chip"
-      onClick={() => { touchHaptic('select'); setTeamFor(i); }}>Team {label(lobby.slots[i]!.team)}<Icon name="ui-chevron-down" size={10} /></button>
-  );
+  const pickYou = (faction: FactionChoice) => { setLobby(setSlot(lobby, 0, { faction })); setPickingYou(false); };
   const goLabel = busy ? busy : replacing ? 'Tap again to replace' : lobby.observer ? 'Watch AI vs AI' : 'Start game';
   const goSub = replacing ? `Replaces the saved game: ${replacing.label}, turn ${replacing.turn}` : `${activeCount(lobby)} empires · ${mapSizeLabel(lobby.mapSize).toLowerCase()} map`;
   const problem = blockers[0];
 
-  if (picking !== null) {
-    const seatTitle = picking === 0 ? (watching ? 'Choose an empire' : 'Your people') : watching ? 'Choose an empire' : 'Choose an opponent';
-    return <FactionPager value={lobby.slots[picking]!.faction} seat={{ title: seatTitle, own: picking === 0 && !watching, locked: picking === 0 && !watching ? lockedFor(you) : undefined }}
-      onPick={(f) => pick(picking, f)} onClose={() => setPicking(null)} />;
+  if (pickingYou) {
+    return (
+      <PeopleRoster
+        value={you.faction}
+        seat={{ title: watching ? 'Choose an empire' : 'Your people', own: !watching, locked: !watching ? lockedFor(you) : undefined }}
+        onPick={pickYou}
+        onClose={() => setPickingYou(false)}
+      />
+    );
+  }
+
+  if (opponentsOpen) {
+    return (
+      <OpponentsPage
+        lobby={lobby}
+        teamsOn={teamsOn}
+        onToggleTeams={toggleTeams}
+        onChange={setLobby}
+        onClose={() => setOpponentsOpen(false)}
+      />
+    );
   }
 
   const youArt = you.faction === 'Random' ? RANDOM_PORTRAIT_URL : largePortraitUrl(you.faction) ?? leaderPortraitUrl(you.faction);
-  const hero = (
-    <div className="m-hero" data-testid="setup-hero">
-      {youArt && <img src={youArt} alt="" loading="eager" draggable={false} />}
-      <div className="m-hero-text">
-        <div className="m-grow">
-          {/* The kicker and your team chip sit together on the faded paper, clear of the face in the painting. */}
-          <div className="m-hero-kick"><span className="m-kick">{watching ? 'An AI plays this empire' : 'You play'}</span>{teamsOn && teamChip(0)}</div>
-          <div className="m-hero-name">{you.faction === 'Random' ? 'Random people' : FACTION_INFO[you.faction].name}</div>
-          <div className="m-hero-motto">{you.faction === 'Random' ? 'Decided by the map seed' : FACTION_SHEETS[you.faction].identity}</div>
-        </div>
-        <div className="m-hero-acts">
-          <button type="button" className="m-btn" aria-label={`${watching ? 'Empire 1' : 'Your'} faction: ${you.faction === 'Random' ? 'Random' : FACTION_INFO[you.faction].name}. Change`}
-            onClick={() => { touchHaptic('select'); setPicking(0); }} data-testid="setup-change">Change</button>
-        </div>
-      </div>
-    </div>
-  );
+  const youName = you.faction === 'Random' ? 'Random people' : FACTION_INFO[you.faction].name;
+  const youIdentity = you.faction === 'Random' ? 'Decided by the map seed' : FACTION_SHEETS[you.faction].identity;
+  const standardSub = gameLine({ ...lobby, blitz: false });
+  const blitzSub = gameLine({ ...lobby, blitz: true });
 
   return (
-    <Page title="New game" onBack={() => void back()} className="m-setup" testid="solo-setup" hero={hero}
-      over={teamFor !== null && <TeamSheet lobby={lobby} seat={teamFor} who={seatName(lobby, teamFor)} label={label} onClose={() => setTeamFor(null)}
-        onPick={(team) => { touchHaptic('select'); setLobby(setSlot(lobby, teamFor, { team })); setTeamFor(null); }} />}
+    <Page title="New game" onBack={() => void back()} className="m-setup" testid="solo-setup"
       dock={<>
         {problem && <p className="m-dock-note bad" role="status">{problem}</p>}
         <button type="button" className={`m-go${replacing ? ' armed' : ''}`} disabled={!!busy || blockers.length > 0} data-testid="setup-start"
@@ -101,10 +107,33 @@ export function SoloSetup() {
         </button>
       </>}>
       {error && <p className="m-alert" role="alert">{error}</p>}
-      <div className="m-sec">Game<small>{gameLine(lobby)}</small></div>
-      <div className="m-seg" role="radiogroup" aria-label="Game">
-        {(['Standard', 'Blitz'] as const).map((g) => <button key={g} type="button" role="radio" aria-checked={!!lobby.blitz === (g === 'Blitz')} className={!!lobby.blitz === (g === 'Blitz') ? 'on' : ''}
-          onClick={() => { touchHaptic('select'); setLobby(setBlitz(lobby, g === 'Blitz')); }}>{g}</button>)}
+
+      <button type="button" className="m-hero-card" data-testid="setup-hero"
+        aria-label={`${watching ? 'Empire 1' : 'You play'}: ${youName}. ${youIdentity}`}
+        onClick={() => { touchHaptic('select'); setPickingYou(true); }}>
+        <span className="m-hero-art" aria-hidden="true">
+          {youArt && <img src={youArt} alt="" loading="eager" draggable={false} />}
+        </span>
+        <span className="m-hero-caption">
+          <span className="m-hero-copy">
+            <span className="m-kick">{watching ? 'An AI plays this empire' : 'You play'}</span>
+            <span className="m-hero-name">{youName}</span>
+            <span className="m-hero-motto">{youIdentity}</span>
+          </span>
+          <Icon name="ui-chevron-down" size={16} className="m-chev" />
+        </span>
+      </button>
+
+      <div className="m-sec">Game</div>
+      <div className="m-seg m-seg-2" role="radiogroup" aria-label="Game">
+        <button type="button" role="radio" aria-checked={!lobby.blitz} className={!lobby.blitz ? 'on' : ''}
+          onClick={() => { touchHaptic('select'); setLobby(setBlitz(lobby, false)); }}>
+          <b>Standard</b><small>{standardSub}</small>
+        </button>
+        <button type="button" role="radio" aria-checked={!!lobby.blitz} className={lobby.blitz ? 'on' : ''}
+          onClick={() => { touchHaptic('select'); setLobby(setBlitz(lobby, true)); }}>
+          <b>Blitz</b><small>{blitzSub}</small>
+        </button>
       </div>
       {lobby.blitz && <ul className="m-rows m-setup-more">
         <li><button type="button" className="m-row quiet" aria-expanded={howBlitz} onClick={() => { touchHaptic('select'); setHowBlitz(!howBlitz); }} data-testid="setup-how-blitz">
@@ -113,6 +142,7 @@ export function SoloSetup() {
         </button></li>
       </ul>}
       {lobby.blitz && howBlitz && blitzCardLines().map((line) => <p key={line} className="m-hint">{line}</p>)}
+
       <div className="m-sec" id="m-rivals">
         {watching ? 'Other empires' : 'Opponents'}
         <span className="m-grow" />
@@ -122,36 +152,46 @@ export function SoloSetup() {
           <button type="button" aria-label={watching ? 'One more empire' : 'One more opponent'} disabled={lobby.slots.length >= MAX_PLAYERS} onClick={() => step(1)}>+</button>
         </span>
       </div>
-      <ul className="m-medals" data-testid="setup-rivals">
-        {lobby.slots.slice(1).map((s, k) => {
-          const i = k + 1;
-          return <li key={i} data-testid="setup-rival">
-            <button type="button" className="m-medal" aria-label={`${seatLabel(lobby, i)} faction: ${s.faction === 'Random' ? 'Random' : FACTION_INFO[s.faction].name}`}
-              onClick={() => { touchHaptic('select'); setPicking(i); }}>
-              <Portrait url={s.faction === 'Random' ? null : leaderPortraitUrl(s.faction, true)} large={s.faction === 'Random' ? null : leaderPortraitUrl(s.faction)} size={54} className="m-medal-art" />
-            </button>
-            {teamsOn && teamChip(i)}
-          </li>;
+      <ul className="m-rows m-setup-opps">
+        <li>
+          <button type="button" className="m-row" data-testid="setup-opponents"
+            onClick={() => { touchHaptic('select'); setOpponentsOpen(true); }}>
+            <span className="m-row-text">
+              <span className="m-row-line">{opponentsSummary(lobby)}</span>
+            </span>
+            <Icon name="ui-chevron-down" size={14} className="m-chev" />
+          </button>
+        </li>
+      </ul>
+
+      <div className="m-sec" id="m-ai-level">AI level</div>
+      <ul className="m-rows m-radio-rows" role="radiogroup" aria-labelledby="m-ai-level" data-testid="setup-ai-level">
+        {offeredLevels().map((d) => {
+          const on = level === d;
+          return (
+            <li key={d}>
+              <button type="button" role="radio" aria-checked={on} className={`m-row m-radio-row${on ? ' on' : ''}`}
+                onClick={() => { touchHaptic('select'); setLobby(setDifficulty(lobby, d)); }}>
+                <span className="m-radio-dot" aria-hidden="true" />
+                <span className="m-row-text">
+                  <span className="m-row-line"><b>{LEVEL_LABEL[d]}</b></span>
+                  <small>{LEVEL_LINE[d]}</small>
+                </span>
+              </button>
+            </li>
+          );
         })}
       </ul>
-      {!teamsOn && <p className="m-hint">Tap a medallion to choose its people.</p>}
-      <ul className="m-rows m-setup-teams">
-        <li><SwitchRow label="Teams" on={teamsOn} testid="setup-teams"
-          sub={!teamsOn ? 'Everyone for themselves' : sharedTeams(lobby) ? `${teamCount(lobby)} teams · teammates share vision and win together` : 'Tap a team chip to group empires'}
-          onChange={toggleTeams} /></li>
-      </ul>
-
-      <div className="m-sec">AI level<small>{LEVEL_SUB[level]}</small></div>
-      <div className="m-seg" role="radiogroup" aria-label="AI level">
-        {offeredLevels().map((d) => <button key={d} type="button" role="radio" aria-checked={level === d} className={level === d ? 'on' : ''}
-          onClick={() => { touchHaptic('select'); setLobby(setDifficulty(lobby, d)); }}>{LEVEL_LABEL[d]}</button>)}
-      </div>
       {level === 'Training' && <p className="m-hint" data-testid="setup-level-note">{DIFFICULTY_INFO[level]}</p>}
 
-      <div className="m-sec">Map{size && <small>{MAP_SIZES[size].width}×{MAP_SIZES[size].height} · {MAP_SIZES[size].min === MAP_SIZES[size].max ? MAP_SIZES[size].min : `${MAP_SIZES[size].min}–${MAP_SIZES[size].max}`} empires</small>}</div>
-      <div className="m-seg" role="radiogroup" aria-label="Map size">
-        {(Object.keys(MAP_SIZES) as MapSizeId[]).map((id) => <button key={id} type="button" role="radio" aria-checked={size === id} className={size === id ? 'on' : ''}
-          onClick={() => { touchHaptic('select'); setLobby(setMapSize(lobby, id)); }}>{id}</button>)}
+      <div className="m-sec">Map</div>
+      <div className="m-seg m-seg-2" role="radiogroup" aria-label="Map size">
+        {(Object.keys(MAP_SIZES) as MapSizeId[]).map((id) => (
+          <button key={id} type="button" role="radio" aria-checked={size === id} className={size === id ? 'on' : ''}
+            onClick={() => { touchHaptic('select'); setLobby(setMapSize(lobby, id)); }}>
+            <b>{id}</b><small>{mapEmpires(id)}</small>
+          </button>
+        ))}
       </div>
       {notes(lobby).map((n) => <p key={n} className="m-hint">{n}</p>)}
 

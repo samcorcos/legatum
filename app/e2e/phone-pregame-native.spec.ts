@@ -72,12 +72,56 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await expect(setup).toBeVisible();
     await expect(page.locator('.lobby-screen')).toHaveCount(0);
     await fits(page);
-    // Start game is the one filled button, in the dock, at the foot.
+    // Start game is the one filled button, in the dock, at the foot — uncovered at scroll 0 and at full scroll.
     const go = page.getByTestId('setup-start');
     await expect(go).toHaveText(/^Start game/);
     expect((await go.boundingBox())!.y + 50).toBeGreaterThan(size.height * 0.8);
-    // One screen at 390×664: the dock and every control above it show without scrolling.
-    if (size.width === 390) expect(await setup.locator('.m-page-body').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+    await uncovered(page, '[data-testid="setup-start"]');
+    // Every Game, AI level and Map option shows its meaning without being selected.
+    const gameGroup = page.getByRole('radiogroup', { name: 'Game' });
+    await expect(gameGroup.getByRole('radio', { name: /^Standard/ })).toContainText(/Play to \d+ VP/);
+    await expect(gameGroup.getByRole('radio', { name: /^Blitz/ })).toContainText(/turns\. The highest score wins/);
+    const aiGroup = page.getByTestId('setup-ai-level');
+    await expect(aiGroup.getByRole('radio', { name: /^Easy/ })).toContainText('Timid. Misses some of its best moves.');
+    await expect(aiGroup.getByRole('radio', { name: /^Normal/ })).toContainText('The standard AI.');
+    await expect(aiGroup.getByRole('radio', { name: /^Hard/ })).toContainText('Plans ahead. No bonuses: it just decides better.');
+    const mapGroup = page.getByRole('radiogroup', { name: 'Map size' });
+    await expect(mapGroup.getByRole('radio', { name: /^Small/ })).toContainText('2–4 empires');
+    await expect(mapGroup.getByRole('radio', { name: /^Standard/ })).toContainText('5–8 empires');
+    await expect(mapGroup.getByRole('radio', { name: /^Large/ })).toContainText('8 empires');
+    await expect(mapGroup).not.toContainText(/×/);
+    // Empire card: painting sits above, name and identity sit on plain paper (not over the painting), >= 4.5:1 contrast, no ellipsis.
+    const heroCheck = await setup.getByTestId('setup-hero').evaluate((card) => {
+      const art = card.querySelector('.m-hero-art')!.getBoundingClientRect();
+      const cap = card.querySelector('.m-hero-caption')!;
+      const capRect = cap.getBoundingClientRect();
+      const name = card.querySelector('.m-hero-name')!;
+      const motto = card.querySelector('.m-hero-motto')!;
+      const rgb = (s: string) => s.match(/\d+/g)!.slice(0, 3).map((v) => {
+        const c = Number(v) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      const lum = (s: string) => { const [r, g, b] = rgb(s); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
+      const ratio = (a: string, b: string) => { const la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+      const bg = getComputedStyle(cap).backgroundColor;
+      return {
+        belowArt: capRect.top >= art.bottom - 1,
+        nameContrast: ratio(getComputedStyle(name).color, bg),
+        mottoContrast: ratio(getComputedStyle(motto).color, bg),
+        nameEllipsis: getComputedStyle(name).textOverflow === 'ellipsis' || name.scrollWidth > name.clientWidth + 1,
+        mottoEllipsis: getComputedStyle(motto).textOverflow === 'ellipsis' || motto.scrollWidth > motto.clientWidth + 1,
+      };
+    });
+    expect(heroCheck.belowArt).toBe(true);
+    expect(heroCheck.nameContrast).toBeGreaterThanOrEqual(4.5);
+    expect(heroCheck.mottoContrast).toBeGreaterThanOrEqual(4.5);
+    expect(heroCheck.nameEllipsis).toBe(false);
+    expect(heroCheck.mottoEllipsis).toBe(false);
+    // Scroll to the foot and verify Start game stays uncovered.
+    await setup.locator('.m-page-body').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await uncovered(page, '[data-testid="setup-start"]');
+    await snap(page, 'setup-scrolled');
+    await setup.locator('.m-page-body').evaluate((el) => { el.scrollTop = 0; });
     await snap(page, 'setup');
     // "Tap again to replace" is drawn in the accent: the state class must outweigh the base rule (it once lost).
     expect(await go.evaluate((el) => {
@@ -92,78 +136,131 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
       return drawn === accent;
     })).toBe(true);
 
-    // Opponents: the stepper adds a medallion; a medallion opens the pager for that seat.
-    const rivals = page.getByTestId('setup-rival');
-    const n = await rivals.count();
+    // Opponents: stepper updates the summary row; tapping the summary row opens the Opponents page.
+    const oppRow = page.getByTestId('setup-opponents');
+    await expect(oppRow).toContainText('5 random peoples');
     await page.getByRole('button', { name: 'One more opponent' }).tap();
-    await expect(rivals).toHaveCount(n + 1);
-    await uncovered(page, '[data-testid="setup-rival"] button');
-    await rivals.first().locator('button').first().tap();
+    await expect(oppRow).toContainText('6 random peoples');
+    await page.getByRole('button', { name: 'One more opponent' }).tap();
+    await expect(oppRow).toContainText('7 random peoples');
+    await oppRow.tap();
+    const oppPage = page.getByTestId('opponents-page');
+    await expect(oppPage).toBeVisible();
+    await expect(oppPage.getByTestId('opponent-row')).toHaveCount(7);
+    await fits(page);
+    await snap(page, 'opponents');
+
+    // Picking an opponent opens the people roster, then tapping a tile opens the people card with "Choose".
+    await oppPage.getByTestId('opponent-row').first().locator('.m-opp-pick').tap();
+    const roster = page.getByTestId('people-roster');
+    await expect(roster).toBeVisible();
+    const tiles = roster.getByTestId('roster-tile');
+    await expect(tiles).toHaveCount(14);
+    await expect(tiles.first()).toHaveAttribute('data-faction', 'Random');
+    await expect(tiles.first()).toHaveAttribute('aria-current', 'true');
+    await fits(page);
+    // All 14 tiles have >= 44 px targets and no mid-word breaks or truncation.
+    const tileIssues = await tiles.evaluateAll((els) => els.flatMap((el) => {
+      const r = el.getBoundingClientRect();
+      const out: string[] = [];
+      if (r.width < 44 || r.height < 44) out.push(`small tile ${el.getAttribute('data-faction')}`);
+      const name = el.querySelector('.m-tile-name')!;
+      const id = el.querySelector('.m-tile-id')!;
+      if (name.scrollWidth > name.clientWidth + 1) out.push(`overflow name ${el.getAttribute('data-faction')}`);
+      if (id.scrollWidth > id.clientWidth + 1) out.push(`overflow id ${el.getAttribute('data-faction')}`);
+      return out;
+    }));
+    expect(tileIssues).toEqual([]);
+    await snap(page, 'roster');
+
+    // Scroll down in the roster, open Russia, press Back, and verify scroll position is restored.
+    const rosterBody = roster.locator('.m-page-body');
+    await rosterBody.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    const savedScroll = await rosterBody.evaluate((el) => el.scrollTop);
+    expect(savedScroll).toBeGreaterThan(0);
+    await roster.locator('[data-testid="roster-tile"][data-faction="Russia"]').tap();
     const pager = page.getByTestId('faction-pager');
     await expect(pager).toBeVisible();
     await expect(pager.locator('.m-pager-seat')).toHaveText('Choose an opponent');
-    await expect(pager.getByTestId('pager-play')).toHaveText('Choose a random people');
-    // Swipe to the next people: it only looks; the button names who it chooses.
-    const box = (await pager.boundingBox())!;
-    await page.mouse.move(box.width * 0.8, box.height * 0.3);
-    await pager.dispatchEvent('pointerdown', { clientX: box.width * 0.8, clientY: box.height * 0.3 });
-    await pager.dispatchEvent('pointerup', { clientX: box.width * 0.2, clientY: box.height * 0.31 });
+    await expect(pager.getByTestId('pager-play')).toHaveText('Choose Russia');
+    await expect(pager.getByRole('tablist')).toHaveCount(0);
+    await pager.getByRole('button', { name: 'Back' }).tap();
+    await expect(roster).toBeVisible();
+    expect(await roster.locator('.m-page-body').evaluate((el, s) => Math.abs(el.scrollTop - s), savedScroll)).toBeLessThanOrEqual(4);
+
+    // Pick Switzerland for Opponent 1: verify card rules, How to Play link, and Choose button.
+    await roster.locator('[data-testid="roster-tile"][data-faction="Switzerland"]').scrollIntoViewIfNeeded();
+    await roster.locator('[data-testid="roster-tile"][data-faction="Switzerland"]').tap();
     await expect(pager).toHaveAttribute('data-faction', 'Switzerland');
     await expect(pager.getByTestId('pager-play')).toHaveText('Choose Switzerland');
     await expect(pager.locator('h1')).toHaveText(/^Switzerland/);
     await expect(pager.locator('.m-pager-lines li')).toHaveCount(4);
-    // No key names on a touch screen.
     expect(await pager.textContent()).not.toMatch(/\(G\)|Esc|Return/);
     await fits(page);
     await uncovered(page, '[data-testid="pager-play"]');
-    // Rule lines are never clamped: an ellipsis in a rule is hidden math.
     expect(await pager.locator('.m-pager-lines li > span').evaluateAll((els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1 || getComputedStyle(e).webkitLineClamp !== 'none').length)).toBe(0);
     await snap(page, 'picker');
-    // Full rules opens the peoples' chapter; Back goes back to the pager, not to the contents.
+    // Full rules opens the peoples' chapter; Back goes back to the card.
     await pager.getByRole('button', { name: 'Full rules in How to Play' }).tap();
     const rules = page.getByTestId('guide-page');
     await expect(rules.locator('h1')).not.toHaveText('How to Play');
     await rules.getByRole('button', { name: 'Back' }).tap();
     await expect(rules).toHaveCount(0);
     await expect(pager).toHaveAttribute('data-faction', 'Switzerland');
-    // The strip is the index: tap the people two along.
-    await pager.locator('.m-strip-dot').nth(5).tap();
-    await expect(pager).not.toHaveAttribute('data-faction', 'Switzerland');
-    const chosen = await pager.getAttribute('data-faction');
     await pager.getByTestId('pager-play').tap();
-    await expect(setup).toBeVisible();
-    await expect(rivals.first().locator('button').first()).toHaveAttribute('aria-label', new RegExp(`Opponent 1 faction: ${chosen}`));
+    await expect(oppPage).toBeVisible();
+    await expect(oppPage.getByTestId('opponent-row').first()).toContainText('Switzerland');
 
-    // Your own people: Change opens the pager as "Your people" with Play as.
-    await page.getByTestId('setup-change').tap();
-    await expect(pager.locator('.m-pager-seat')).toHaveText('Your people');
-    await expect(pager.getByTestId('pager-play')).toHaveText(/^Play (as|a random)/);
-    await pager.getByRole('button', { name: 'Back' }).tap();
-    await expect(setup).toBeVisible();
-
-    // Teams: the switch puts a team chip on every empire; a chip opens the teams sheet. Five opponents with their chips
-    // stay on one row, even at 320 px; your own chip sits after the kicker, clear of the painting's face.
-    await page.getByRole('button', { name: 'One fewer opponent' }).tap();
-    await expect(rivals).toHaveCount(n);
-    await page.getByTestId('setup-teams').tap();
-    await expect(page.getByTestId('team-chip')).toHaveCount(n + 1);
-    expect(new Set(await rivals.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))).size).toBe(1);
-    await expect(setup.locator('.m-hero-kick [data-testid="team-chip"]')).toHaveCount(1);
+    // Teams on the Opponents page: lists your own empire first, adds team chips, and opens TeamSheet.
+    await oppPage.getByTestId('setup-teams').tap();
+    await expect(oppPage.getByTestId('opponent-row')).toHaveCount(8);
+    await expect(oppPage.getByTestId('opponent-row').first()).toContainText('You');
+    await expect(oppPage.getByTestId('team-chip')).toHaveCount(8);
     await fits(page);
-    await page.waitForTimeout(300); // the switch slides over
+    await page.waitForTimeout(300);
     await snap(page, 'teams-on');
-    await page.getByTestId('team-chip').nth(1).tap();
-    await expect(page.getByTestId('team-chip').first()).toHaveCSS('font-variant-numeric', /lining-nums/);
+    await oppPage.getByTestId('team-chip').nth(1).tap();
+    await expect(oppPage.getByTestId('team-chip').first()).toHaveCSS('font-variant-numeric', /lining-nums/);
     const teams = page.getByTestId('team-sheet');
     await expect(teams).toBeVisible();
     await uncovered(page, '[data-testid="team-sheet"] [role=radio]');
-    await page.waitForTimeout(300); // the sheet rises in
+    await page.waitForTimeout(300);
     await snap(page, 'teams');
     await teams.getByRole('radio').first().tap();
     await expect(teams).toHaveCount(0);
-    await expect(page.getByTestId('setup-teams')).toHaveAttribute('aria-checked', 'true');
+    await expect(oppPage.getByTestId('setup-teams')).toHaveAttribute('aria-checked', 'true');
+    await oppPage.getByTestId('opponents-done').tap();
+    await expect(setup).toBeVisible();
+    await expect(oppRow).toContainText('Switzerland and 6 random · 7 teams');
+
+    // Map size change snaps opponent count and updates summary row.
+    await mapGroup.getByRole('radio', { name: /^Small/ }).tap();
+    await expect(oppRow).toContainText('Switzerland and 2 random · 3 teams');
+    // Turn teams off again and step back to Standard.
+    await oppRow.tap();
+    await oppPage.getByTestId('setup-teams').tap();
+    await oppPage.getByTestId('opponents-done').tap();
+    await mapGroup.getByRole('radio', { name: /^Standard/ }).tap();
+    await expect(oppRow).toContainText('Switzerland and 4 random');
+
+    // Your own people: tapping the empire card opens the roster as "Your people", and Russia's identity fits at 320 px.
+    await setup.getByTestId('setup-hero').tap();
+    await expect(roster).toBeVisible();
+    await expect(roster.locator('.m-nav h1')).toHaveText('Your people');
+    await roster.locator('[data-testid="roster-tile"][data-faction="Russia"]').scrollIntoViewIfNeeded();
+    await roster.locator('[data-testid="roster-tile"][data-faction="Russia"]').tap();
+    await expect(pager.getByTestId('pager-play')).toHaveText('Play as Russia');
+    await pager.getByTestId('pager-play').tap();
+    await expect(setup).toBeVisible();
+    await expect(setup.getByTestId('setup-hero')).toContainText('Russia');
+    await expect(setup.getByTestId('setup-hero')).toContainText('Endless land, endless levies');
+    expect(await setup.getByTestId('setup-hero').evaluate((c) => {
+      const m = c.querySelector('.m-hero-motto')!;
+      return m.scrollWidth <= m.clientWidth + 1;
+    })).toBe(true);
 
     // More options: the seat (Play or Watch) and the seed, in a 16 px field (smaller zooms iOS on focus).
+    await page.getByTestId('setup-more').scrollIntoViewIfNeeded();
     await page.getByTestId('setup-more').tap();
     const seed = page.getByLabel('Map seed', { exact: true });
     await expect(seed).toBeVisible();
@@ -171,11 +268,11 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await expect(page.getByRole('radiogroup', { name: 'First empire: play or watch' })).toBeVisible();
     await page.getByRole('radio', { name: 'Watch' }).tap();
     await expect(page.getByTestId('setup-more-options')).not.toContainText(/your/i);
-    // Watching: nothing says you or opponent.
+    // Watching: nothing says you, your or opponent.
     await expect(setup.locator('.m-kick')).toHaveText('An AI plays this empire');
     await expect(page.getByText('Opponents', { exact: false })).toHaveCount(0);
     await expect(go).toHaveText(/^Watch AI vs AI/);
-    await page.getByRole('radio', { name: 'Play' }).tap();
+    await page.getByRole('radio', { name: 'Play', exact: true }).tap();
     await seed.fill('424242');
     await snap(page, 'setup-more');
 

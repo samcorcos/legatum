@@ -12,7 +12,7 @@
 //          [--commit <sha>] [--from <site>] [--keep-days N] [--legacy <deployment-url>=<id>:<rules>]...
 //   --id         this build's id (scripts/build-web.sh: the commit, with a suffix for uncommitted changes)
 //   --from       the live site: its versions.json lists the builds to keep, and their pages are copied from it
-//   --keep-days  how long a build stays after a newer one replaced it (default 30, carry-assets.mjs's default)
+//   --keep-days  how long a build stays after a newer one replaced it (default 7, carry-assets.mjs's default)
 //   --legacy     adds a build from before versions.json existed, from its Cloudflare Pages deployment address;
 //                pass the same address to carry-assets.mjs --crawl so its files are kept too
 // Writes <dist>/v/<id>/index.html for every kept build and <dist>/versions.json. Files the root had in an earlier
@@ -23,7 +23,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 const DAY = 86_400_000;
 const args = process.argv.slice(2);
 const dist = resolve(args.shift() ?? '');
-const opt = { keepDays: 30, legacy: [] };
+const opt = { keepDays: 7, legacy: [] };
 while (args.length) {
   const a = args.shift();
   const v = args.shift();
