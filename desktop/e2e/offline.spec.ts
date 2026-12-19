@@ -13,7 +13,12 @@ const audio = require(join(ROOT, 'app/public/audio/manifest.json')) as { file: s
 
 type Game = { getState(): { views?: { turn: number }[] } };
 
-async function launch(userData: string): Promise<{ app: ElectronApplication; page: Page; outside: string[]; problems: string[] }> {
+// A build made with the games service baked in (scripts/build-web.sh, as CI does) tries to send each finished turn's
+// history to it. That upload is meant to fail offline: the game waits in the app's upload queue (platform/archive.ts)
+// and goes when the connection is back. It is recorded apart; anything else the app asks the internet for fails the test.
+const isGameUpload = (url: string) => /^https:\/\/[^/]+\/v1\/games\//.test(url);
+
+async function launch(userData: string): Promise<{ app: ElectronApplication; page: Page; outside: string[]; uploads: string[]; problems: string[] }> {
   const packaged = process.env.LEGATUM_DESKTOP_EXECUTABLE;
   // No network: every http(s) request goes to a proxy that is not there.
   const offline = ['--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=<-loopback>'];
@@ -22,13 +27,18 @@ async function launch(userData: string): Promise<{ app: ElectronApplication; pag
     env: { ...process.env, LEGATUM_USER_DATA: userData, ...(packaged ? {} : { LEGATUM_WEB_ROOT: join(ROOT, 'app/dist') }) },
   });
   const outside: string[] = [];
+  const uploads: string[] = [];
   const problems: string[] = [];
-  await app.context().route(/^(https?|wss?):/, (route) => { outside.push(route.request().url()); return route.abort('internetdisconnected'); });
+  await app.context().route(/^(https?|wss?):/, (route) => {
+    const url = route.request().url();
+    (isGameUpload(url) ? uploads : outside).push(url);
+    return route.abort('internetdisconnected');
+  });
   const page = await app.firstWindow();
   page.on('pageerror', (error) => problems.push(`uncaught: ${error.message}`));
   page.on('console', (message) => { if (message.type() === 'error') problems.push(`console: ${message.text()}`); });
   page.on('response', (response) => { if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${response.url()}`); });
-  return { app, page, outside, problems };
+  return { app, page, outside, uploads, problems };
 }
 
 const turn = (page: Page) => page.evaluate(() => (window as unknown as { legatum: Game }).legatum.getState().views?.[0]?.turn ?? 0);
