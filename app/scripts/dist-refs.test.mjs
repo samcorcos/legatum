@@ -68,9 +68,9 @@ describe('carry-assets', () => {
     expect(Object.keys(history)).toEqual(['assets/tank-NEW.webp', 'assets/tank-OLD.png']);
   });
 
-  it('dates a file by the last build that used it, so long-lived art stays 30 days after its last build', async () => {
+  it('dates a file by the last build that used it, so long-lived art stays --keep-days (default 7) after its last build', async () => {
     const day = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
-    const prior = { files: { 'assets/tank-NEW.webp': day(40), 'assets/gone-OLD.png': day(40), 'assets/kept-RECENT.png': day(5) } };
+    const prior = { files: { 'assets/tank-NEW.webp': day(40), 'assets/gone-OLD.png': day(10), 'assets/kept-RECENT.png': day(5) } };
     const server = createServer((q, r) => {
       if (q.url === '/asset-history.json') return r.end(JSON.stringify(prior));
       if (q.url === '/assets/kept-RECENT.png') { r.setHeader('content-type', 'image/png'); return r.end('png'); }

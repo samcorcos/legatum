@@ -8,7 +8,7 @@
 //
 // Usage: node tools/release/carry-assets.mjs <dist> [--from <site>] [--crawl <site>]... [--from-dir <dir>]... [--keep-days N]
 //   --from <site>    the live site. Its asset-history.json lists every file it serves and the day each was first
-//                    last used by a deployed build; each file used within --keep-days (default 30) that this build lacks is downloaded
+//                    last used by a deployed build; each file used within --keep-days (default 7) that this build lacks is downloaded
 //                    into <dist>/assets. A site with no history yet is crawled instead (see --crawl).
 //   --crawl <site>   also carry every file a deployment's pages point to, found by reading its index.html, scripts
 //                    and styles (for example an older deployment's own address, https://<id>.<project>.pages.dev).
@@ -26,7 +26,7 @@ const dist = resolve(args.shift() ?? '');
 let from = null;
 const crawls = [];
 const dirs = [];
-let keepDays = 30;
+let keepDays = 7;
 while (args.length) {
   const a = args.shift();
   if (a === '--from') from = args.shift();
@@ -162,8 +162,8 @@ for (const d of dirs) {
   console.log(`carry-assets: ${carried} images and fonts carried from ${d}`);
 }
 
-// The date is the last day a deployed build itself used the file, so a file leaves the site 30 days after the
-// last build that needed it, not 30 days after it first shipped. This build's own files are dated today; carried
+// The date is the last day a deployed build itself used the file, so a file leaves the site --keep-days days after the
+// last build that needed it, not --keep-days days after it first shipped. This build's own files are dated today; carried
 // files keep their date. Read this build's files before anything is carried in.
 for (const f of ownFiles) history.set(`assets/${f}`, today);
 const files = Object.fromEntries([...history].filter(([n]) => existsSync(join(dist, n))).sort(([a], [b]) => (a < b ? -1 : 1)));
