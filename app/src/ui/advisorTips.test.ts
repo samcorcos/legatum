@@ -835,15 +835,23 @@ describe('Blitz teaching', () => {
     expect(lesson?.why).toBe('Blitz: the highest score after turn 40 wins. Cities, buildings, technologies and population all score.');
     const standard = advisorSuggestion(ctx(await game(3)), ['welcome', 'report'], []);
     expect(standard?.why).toContain('victory points');
+    // Selecting a Settler in a Blitz game explains how cities and buildings score.
+    const settler = { ...v.units[0]!, id: 9999, owner: v.me, kind: 'Settler' as const };
+    const card = advisorSuggestion({ ...ctx({ ...v, units: [...v.units, settler] }), selection: { kind: 'unit', id: settler.id } }, ['welcome', 'report', 'howToWin', 'rivers', 'forest', 'hills', 'terrain', 'city'], []);
+    expect(card?.why).toBe('Each city scores 100, and each building in it 50. Found yours early.');
   });
 
-  it('counts the last five turns, and says "Last turn" on the last', async () => {
+  it('counts the last five turns, says "Final turn" on the last, and repeats on turn 40 after showing on turn 36', async () => {
     expect(strategyTip(await blitz(35), {})?.id).not.toBe('tip:limit');
-    for (const [turn, why] of [[36, '5 turns left. Only what finishes by then scores.'], [39, '2 turns left. Only what finishes by then scores.'], [40, 'Last turn. Only what finishes this turn scores.']] as const) {
+    for (const [turn, why] of [[36, '5 turns left. Only what finishes by then scores.'], [39, '2 turns left. Only what finishes by then scores.'], [40, 'Final turn. Only what finishes this turn scores.']] as const) {
       const tip = strategyTip(await blitz(turn), {});
       expect(tip?.id).toBe('tip:limit');
       expect(tip?.why).toBe(why);
     }
+    // Even after the tip was shown on turn 36, it shows again on turn 40.
+    const t40 = strategyTip(await blitz(40), { limit: 36, '#limit': 1 });
+    expect(t40?.id).toBe('tip:limit');
+    expect(t40?.why).toBe('Final turn. Only what finishes this turn scores.');
   });
 
   it('is not rationed behind another tip, and a standard game never shows it', async () => {

@@ -107,9 +107,10 @@ function Race({ view }: { view: PlayerView }) {
 /** Blitz: "12/40", the turn out of the limit. The last five turns wear the plaque's warning ring. */
 function TurnCounter({ view }: { view: PlayerView }) {
   const limit = view.turn_limit ?? scoreTurnLimit();
-  const last = view.turn > limit - 5;
-  return <span className={`m-fl m-plq m-limit${last ? ' warn' : ''}`} role="img" aria-label={`Turn ${view.turn} of ${limit}`} data-testid="turn-counter">
-    <b aria-hidden="true">{view.turn}<span className="m-of">/{limit}</span></b>
+  const shown = view.finished && !view.continued_after_victory ? Math.min(view.turn, limit) : view.turn;
+  const last = shown > limit - 5;
+  return <span className={`m-fl m-plq m-limit${last ? ' warn' : ''}`} role="img" aria-label={`Turn ${shown} of ${limit}`} data-testid="turn-counter">
+    <b aria-hidden="true">{shown}<span className="m-of">/{limit}</span></b>
   </span>;
 }
 

@@ -119,10 +119,11 @@ export function TopBar() {
   </> : null;
   const lastTurn = effectiveTurnLimit(view.turn_limit);
   const continued = !!view.continued_after_victory;
+  const shownTurn = view.finished && !continued && view.turn_limit != null ? Math.min(view.turn, lastTurn) : view.turn;
   const turnTip = continued
     ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
-    : view.turn >= lastTurn && isScoreGame(view) ? `Last turn. The highest score wins when it ends. ${CALENDAR_NOTE}`
-    : `${counted(Math.max(0, lastTurn - view.turn), 'turn')} until turn ${lastTurn}, when the team with the ${isScoreGame(view) ? 'highest score' : 'most VP'} wins. ${CALENDAR_NOTE}`;
+    : shownTurn >= lastTurn && isScoreGame(view) ? `Final turn. The highest score wins when it ends. ${CALENDAR_NOTE}`
+    : `${counted(Math.max(0, lastTurn - shownTurn), 'turn')} until turn ${lastTurn}, when the team with the ${isScoreGame(view) ? 'highest score' : 'most VP'} wins. ${CALENDAR_NOTE}`;
   return (
     <header ref={bar} className="topbar" data-overlay-slot="top-bar">
       <div className="brand">
@@ -210,12 +211,12 @@ export function TopBar() {
         )}
         {!godView && !readOnly && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}
         <Tip content={<>{turnTip}<TrainingTip /></>} className="turn">
-          <b className="turn-year" data-testid="turn-year">{calendarLabel(view.turn)}</b>
+          <b className="turn-year" data-testid="turn-year">{calendarLabel(shownTurn)}</b>
           <span className="turn-meta">
             <span className="turn-sep" aria-hidden="true">·</span>
             <span className="turn-label">Turn</span>
-            <span className="turn-number" data-testid="turn-number">{view.turn}</span>
-            {!continued && showsTurnLimit(view.turn, lastTurn) && <span className={`turn-of${isScoreGame(view) && lastTurn - view.turn < LAST_TURNS_WARNING ? ' last' : ''}`} data-testid="turn-of">of {lastTurn}</span>}
+            <span className="turn-number" data-testid="turn-number">{shownTurn}</span>
+            {!continued && showsTurnLimit(shownTurn, lastTurn) && <span className={`turn-of${isScoreGame(view) && lastTurn - shownTurn < LAST_TURNS_WARNING ? ' last' : ''}`} data-testid="turn-of">of {lastTurn}</span>}
           </span>
           {continued && <span className="turn-continued" data-testid="continued-badge">Post-victory</span>}
           <TrainingLine />

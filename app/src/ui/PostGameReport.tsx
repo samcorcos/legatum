@@ -17,6 +17,7 @@ import { useGame } from '../store';
 import { playTimeReportLine, playTimeSummary } from '../playTime';
 import { hasMapReplay } from '../mapReplay';
 import { MapReplay } from './MapReplay';
+import { isScoreGame, playerScore } from '../score';
 
 type Tab = 'race' | 'map' | 'growth' | 'timeline' | 'stats';
 export const POSTGAME_ARMY_TEXT = 'highest army points reached';
@@ -44,10 +45,10 @@ function useHeight(min = 200) {
   return [ref, h] as const;
 }
 
-function Legend({ pg, values, focus, onFocus, unit }: { pg: PostGame; values: (id: PlayerId) => number; focus: PlayerId | null; onFocus(id: PlayerId | null): void; unit: string }) {
+function Legend({ empires, values, focus, onFocus, unit }: { empires: ReportEmpire[]; values: (id: PlayerId) => number; focus: PlayerId | null; onFocus(id: PlayerId | null): void; unit: string }) {
   return (
     <div className="pg-legend" role="list" aria-label="Empires">
-      {pg.empires.map((e) => (
+      {empires.map((e) => (
         <button key={e.id} type="button" role="listitem" className={`pg-key ${e.mine ? 'mine' : ''} ${focus === e.id ? 'on' : ''} ${focus !== null && focus !== e.id ? 'dim' : ''}`}
           aria-pressed={focus === e.id} onClick={() => onFocus(focus === e.id ? null : e.id)} title={`${e.name}: ${fmtInt(values(e.id))} ${unit} at the end`}>
           <i style={{ background: e.ink }} />
@@ -69,18 +70,28 @@ function lines(pg: PostGame, view: PlayerView, metric: Metric): ChartLine[] {
 function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView; focus: PlayerId | null; onFocus(id: PlayerId | null): void }) {
   const [box, height] = useHeight(180);
   const touch = useCoarsePointer();
+  const scored = isScoreGame(view);
   const data = useMemo(() => lines(pg, view, 'vp'), [pg, view]);
-  const final = (id: PlayerId) => seriesOf(view.history!, 'vp', id).at(-1) ?? 0;
+  const finalVp = (id: PlayerId) => seriesOf(view.history!, 'vp', id).at(-1) ?? 0;
+  const scoreMap = useMemo(() => new Map(view.players.map((p) => [p.id, playerScore(p)])), [view.players]);
+  const finalScore = (id: PlayerId) => scoreMap.get(id) ?? 0;
+  const legendEmpires = useMemo(() => (scored
+    ? [...pg.empires].sort((a, b) => Number(b.winner) - Number(a.winner) || Number(b.alive) - Number(a.alive) || finalScore(b.id) - finalScore(a.id) || finalVp(b.id) - finalVp(a.id))
+    : pg.empires), [scored, pg.empires, scoreMap, view.history]);
   return (
     <div className="pg-tab pg-race" role="tabpanel" aria-label="Victory race">
       <div className="pg-plot">
         <div className="pg-chart" ref={box}>
-          <HistoryChart first={pg.firstTurn} last={pg.lastTurn} lines={data} eras={pg.eras} target={pg.target} step height={height}
+          <HistoryChart first={pg.firstTurn} last={pg.lastTurn} lines={data} eras={pg.eras} target={scored ? undefined : pg.target} step height={height}
             label="VP of every empire over the game" unit="VP" markers={pg.markers} focus={focus} onFocus={onFocus} />
         </div>
-        <Legend pg={pg} values={final} focus={focus} onFocus={onFocus} unit="VP" />
+        <Legend empires={legendEmpires} values={scored ? finalScore : finalVp} focus={focus} onFocus={onFocus} unit={scored ? 'score' : 'VP'} />
       </div>
-      <p className="pg-note">VP at the end of each turn. Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. {touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}</p>
+      <p className="pg-note">
+        {scored
+          ? `Decided on score (final scores listed on the right). Chart shows VP at the end of each turn. Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. ${touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}`
+          : `VP at the end of each turn. Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. ${touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}`}
+      </p>
     </div>
   );
 }
@@ -107,7 +118,7 @@ function GrowthTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerVie
           <HistoryChart first={pg.firstTurn} last={pg.lastTurn} lines={data} eras={pg.eras} height={height}
             label={`${m.label} of every empire over the game`} unit={m.short} focus={focus} onFocus={onFocus} />
         </div>
-        <Legend pg={pg} values={final} focus={focus} onFocus={onFocus} unit={m.short} />
+        <Legend empires={pg.empires} values={final} focus={focus} onFocus={onFocus} unit={m.short} />
       </div>
       <p className="pg-note">{m.note}. {touch ? 'Touch the chart for every empire’s number on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s number on that turn; click an empire on the right to pick out its line.'}</p>
     </div>

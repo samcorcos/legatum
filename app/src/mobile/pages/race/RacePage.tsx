@@ -80,7 +80,7 @@ function RaceList({ view, model, onLedger }: { view: PlayerView; model: VpModel;
   const card = !readOnly && live ? recommendedCard(view, ageCards(view, orders, errors).filter((c) => c.paid)) : null;
   // A score game: one list, best score first; each row says its rank and score, yours and the leader's the parts too.
   const scores = isScoreGame(view) ? teamScores(view) : null;
-  const items = scores ? inScoreRaceOrder(raceItems(model), scores) : raceItems(model);
+  const items = scores ? inScoreRaceOrder(raceItems(model, { foldUnmet: false }), scores) : raceItems(model);
   return <ol className="m-vr-race" aria-label="The race">
     {items.map((item) => {
       if (item.kind === 'fold') return <li key={`fold-${item.target}`} className="m-vr-team fold" data-testid="race-unmet-fold">

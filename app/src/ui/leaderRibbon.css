@@ -309,6 +309,9 @@
   margin: 4px 8px 6px;
 }
 .lr-popover .rivals-foot {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
   padding: 6px 12px 8px;
   border-top: 1px solid var(--rule-2);
   display: flex;

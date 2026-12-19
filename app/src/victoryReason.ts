@@ -6,7 +6,7 @@ export function victorySuffix(reason: string): string {
   const limit = reason.match(/ has the most VP \((\d+)\) at the turn limit$/);
   if (limit) return ` with the most VP (${limit[1]}) at the turn limit`;
   const score = reason.match(/ has the highest score \((\d+)\) at the turn limit$/);
-  if (score) return ` with the highest score (${score[1]}) at the turn limit`;
+  if (score) return ` with the highest score (${Number(score[1]).toLocaleString('en-US')}) at the turn limit`;
   if (reason.endsWith(" holds the last capital: every rival's capital has fallen")) return ' by holding the last capital';
   if (reason.endsWith(' is the last team standing')) return ' as the last team standing';
   return '';

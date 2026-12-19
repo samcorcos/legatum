@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { outcomeFor, winReason } from './gameOutcome';
+import { victorySuffix } from './victoryReason';
 import { teamScores } from './score';
 import type { PlayerPublic, PlayerView, ScorePart } from './types';
 import type { TeamTrack } from './vp';
@@ -15,10 +16,11 @@ const track = (t: number, isMine = false) => ({ team: t, members: [players[t]!],
 
 describe('a score game ends on the highest score', () => {
   const tracks = [track(0, true), track(1), track(2)];
-  it('words the win', () => {
-    const reason = 'P1 has the highest score (1200) at the turn limit';
+  it('words the win and formats the turn-report score with a thousands separator', () => {
+    const reason = 'P1 has the highest score (2660) at the turn limit';
     expect(winReason(tracks[0]!, tracks, 10, reason, false, 40)).toBe('You had the highest score after turn 40.');
     expect(winReason(tracks[1]!, tracks, 10, reason, false, 40)).toBe('Aztecs had the highest score after turn 40.');
+    expect(victorySuffix(reason)).toBe(' with the highest score (2,660) at the turn limit');
   });
 
   it('tells a loser where they finished and by how many points', () => {
