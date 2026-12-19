@@ -69,15 +69,16 @@ When the build has `LEGATUM_GAMES_URL`, the hosted test answers requests to that
 Every built file is named by its content, and Pages serves only the newest deployment, so a deploy would take away
 the art (and lazy code) that a tab opened before it still asks for: the player sees broken images. The build keeps
 them instead. With `LEGATUM_CARRY_ASSETS_FROM` set (the deploy workflow sets the live site; `scripts/deploy-preview.sh`
-sets the preview's own address), `scripts/build-web.sh` runs `tools/release/carry-assets.mjs`, which copies into
-`app/dist/assets` every file a deployed build used in the last 30 days (listed with that day in the site's
-`asset-history.json`, which the build writes for the next deploy). A production deploy run by hand must set it too:
+sets the preview's own address), `scripts/build-web.sh` runs `tools/release/carry-assets.mjs` after `keep-builds.mjs`,
+copying into `app/dist/assets` every file used in the last 3 days (from `asset-history.json`, for open tabs) plus every
+file referenced by a kept `v/<id>/index.html` page (for older saves). A production deploy run by hand must set it too:
 `LEGATUM_CARRY_ASSETS_FROM=https://legatum-game.pages.dev scripts/build-web.sh`.
 
 ### Every game finishes on the version it started on
 
 A deploy can also change the rules (`RULES_VERSION`), and a build refuses a save made with other rules. So every
-build stays playable for 30 days after a newer one replaces it. `scripts/build-web.sh` runs
+deploy stays playable for 3 days after replacement (covering open tabs and active online rooms), and the newest
+build for each `RULES_VERSION` stays playable for 30 days. `scripts/build-web.sh` runs
 `tools/release/keep-builds.mjs`, which:
 
 - gives the build an id (the commit, plus a hash of any uncommitted changes; `LEGATUM_BUILD_ID` overrides it) and
@@ -85,7 +86,8 @@ build stays playable for 30 days after a newer one replaces it. `scripts/build-w
   `<base href="../../">`, so its scripts, art, terrain and sounds load from the root. Same site, so the same autosaves.
 - copies the pages of the earlier builds the live site lists (from `LEGATUM_CARRY_ASSETS_FROM`) and writes
   `versions.json`: every build the site serves, newest first, with its rules version, online protocol and title-screen
-  label. A build drops out 30 days after it was replaced, the same window `carry-assets.mjs` keeps its files.
+  label. Intermediate deploys for the same `RULES_VERSION` drop out after 3 days, while the newest build per
+  `RULES_VERSION` stays for 30 days.
 - copies back root files (terrain, wonders, audio) that an earlier build used and this one dropped.
 
 The game reads `versions.json` (`app/src/platform/versions.ts`). Saves record the build that wrote them.

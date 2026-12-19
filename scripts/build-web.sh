@@ -73,17 +73,18 @@ fi
 # The page may also connect to the upload and accounts Workers, and to nothing else off its own site.
 if [ -n "$games_url" ]; then sed -i.bak "s#connect-src 'self'#connect-src 'self' $games_url#" dist/_headers && rm dist/_headers.bak; fi
 if [ -n "$accounts_url" ]; then sed -i.bak "s#connect-src 'self'#connect-src 'self' $accounts_url#" dist/_headers && rm dist/_headers.bak; fi
-# Keep earlier builds' files, so a tab opened before this deploy still finds its art, fonts and code chunks.
-# LEGATUM_KEEP_LEGACY adds builds from before versions.json, as "<deployment-url>=<id>:<rules>" separated by spaces.
+# Publish this build at v/<id>/ too and keep earlier builds' pages (all deploys for 3 days, plus the newest
+# build per RULES_VERSION for 30 days) so older saves open in a matching build.
 legacy_crawl=(); legacy_keep=()
 for spec in ${LEGATUM_KEEP_LEGACY:-}; do legacy_crawl+=(--crawl "${spec%%=*}"); legacy_keep+=(--legacy "$spec"); done
-if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
-# Publish this build at v/<id>/ too and keep the earlier builds' pages, so an older save opens in its own version.
 rules="$(node -p "/pub const RULES_VERSION: u32 = (\\d+);/.exec(require('fs').readFileSync('../crates/core/src/lib.rs','utf8'))[1]")"
 protocol="$(sed -n 's/^export const ONLINE_PROTOCOL = \([0-9]*\);.*/\1/p' src/platform/online.ts)"
 node ../tools/release/keep-builds.mjs dist --id "$LEGATUM_BUILD_ID" --rules "$rules" --protocol "$protocol" \
   --label "$LEGATUM_BUILD_LABEL" --commit "$commit" ${LEGATUM_CARRY_ASSETS_FROM:+--from "$LEGATUM_CARRY_ASSETS_FROM"} \
   ${legacy_keep[@]+"${legacy_keep[@]}"}
+# Keep earlier builds' files: every asset used in the last 3 days (open tabs) plus every asset referenced by
+# a kept v/<id>/ build page above.
+if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
 # The README's teaser poster links to the video on the site: GitHub's own page for an mp4 this size shows
 # "can't show files this big" instead of playing it. Copied after keep-builds so it is not repeated under v/<id>/.
 mkdir -p dist/media

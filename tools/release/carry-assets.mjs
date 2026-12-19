@@ -7,16 +7,18 @@
 // (2026-11-22: the WebP switch renamed every picture, and an open game lost its late-era art and city sprites).
 //
 // Usage: node tools/release/carry-assets.mjs <dist> [--from <site>] [--crawl <site>]... [--from-dir <dir>]... [--keep-days N]
-//   --from <site>    the live site. Its asset-history.json lists every file it serves and the day each was first
-//                    last used by a deployed build; each file used within --keep-days (default 7) that this build lacks is downloaded
-//                    into <dist>/assets. A site with no history yet is crawled instead (see --crawl).
+//   --from <site>    the live site. Its asset-history.json lists every file it serves and the day each was last
+//                    used by a deployed build; each file used within --keep-days (default 3, covering open tabs)
+//                    plus every file referenced by a kept <dist>/v/<id>/index.html page (written by keep-builds.mjs)
+//                    that this build lacks is downloaded into <dist>/assets. A site with no history yet is crawled
+//                    instead (see --crawl).
 //   --crawl <site>   also carry every file a deployment's pages point to, found by reading its index.html, scripts
 //                    and styles (for example an older deployment's own address, https://<id>.<project>.pages.dev).
 //   --from-dir <dir> also copy the images and fonts of another local build (<dir>/assets), for a build that is gone
 //                    from the site: content-hashed names make an older commit's build give the same files.
 // It then writes <dist>/asset-history.json for the next deploy. Hashed names never collide, so a carried file can
 // never replace one of this build's. Files are only added; nothing in the build changes.
-import { readdirSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs';
 import { join, resolve, extname } from 'node:path';
 import { refsIn, resolveRef } from './check-dist-refs-lib.mjs';
 
@@ -26,7 +28,7 @@ const dist = resolve(args.shift() ?? '');
 let from = null;
 const crawls = [];
 const dirs = [];
-let keepDays = 7;
+let keepDays = 3;
 while (args.length) {
   const a = args.shift();
   if (a === '--from') from = args.shift();
@@ -109,6 +111,62 @@ async function download(base, names) {
   return { carried, failed };
 }
 
+/** Carry every assets/ file referenced by kept builds' <dist>/v/<id>/index.html pages, fetching missing files from base. */
+async function crawlKeptBuilds(base, prior) {
+  const vDir = join(dist, 'v');
+  if (!existsSync(vDir)) return { carried: 0, referenced: 0, failed: [] };
+  const seen = new Set();
+  const codeQueue = [];
+  const assetQueue = new Set();
+  const failed = [];
+  let carried = 0;
+
+  const enqueueRefs = (text, ext, dir) => {
+    for (const raw of refsIn(text, ext)) {
+      if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#|%)/i.test(raw)) continue;
+      const ref = resolveRef(raw, dir);
+      if (!ok(ref) || seen.has(ref)) continue;
+      seen.add(ref);
+      if (/\.(m?js|css)$/.test(ref)) codeQueue.push(ref);
+      else assetQueue.add(ref);
+    }
+  };
+
+  for (const entry of readdirSync(vDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const page = join(vDir, entry.name, 'index.html');
+    if (!existsSync(page)) continue;
+    // Kept pages have <base href="../../">, so relative refs resolve from the site root.
+    enqueueRefs(readFileSync(page, 'utf8'), '.html', '');
+  }
+
+  while (codeQueue.length) {
+    const ref = codeQueue.shift();
+    const target = join(dist, ref);
+    let text;
+    if (existsSync(target)) {
+      text = readFileSync(target, 'utf8');
+    } else {
+      const got = await get(base + ref);
+      if (!got || got.type.startsWith('text/html')) { failed.push(ref); continue; }
+      writeFileSync(target, got.buffer);
+      carried++;
+      text = got.buffer.toString('utf8');
+    }
+    if (!history.has(ref)) history.set(ref, prior?.[ref] ?? today);
+    enqueueRefs(text, extname(ref), 'assets/');
+  }
+
+  const dl = await download(base, assetQueue);
+  carried += dl.carried;
+  failed.push(...dl.failed);
+  const failedSet = new Set(dl.failed);
+  for (const ref of assetQueue) {
+    if (!failedSet.has(ref) && !history.has(ref)) history.set(ref, prior?.[ref] ?? today);
+  }
+  return { carried, referenced: seen.size, failed };
+}
+
 mkdirSync(join(dist, 'assets'), { recursive: true });
 const ownFiles = readdirSync(join(dist, 'assets'));
 /** assets/<file> -> the last day a deployed build used it. */
@@ -132,6 +190,11 @@ if (from) {
   } else {
     console.log(`carry-assets: ${from} has no asset-history.json yet; carrying what its pages point to`);
     crawls.unshift(from);
+  }
+  const kept = await crawlKeptBuilds(base, prior);
+  if (kept.carried || kept.failed.length) {
+    console.log(`carry-assets: ${kept.carried} additional files carried for kept v/<id>/ builds (${kept.referenced} referenced)`);
+    if (kept.failed.length) console.warn(`carry-assets: ${kept.failed.length} files referenced by kept builds were missing on ${from}, e.g. ${kept.failed[0]}`);
   }
 }
 

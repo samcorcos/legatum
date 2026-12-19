@@ -68,9 +68,9 @@ describe('carry-assets', () => {
     expect(Object.keys(history)).toEqual(['assets/tank-NEW.webp', 'assets/tank-OLD.png']);
   });
 
-  it('dates a file by the last build that used it, so long-lived art stays --keep-days (default 7) after its last build', async () => {
+  it('dates a file by the last build that used it, so long-lived art stays --keep-days (default 3) after its last build', async () => {
     const day = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
-    const prior = { files: { 'assets/tank-NEW.webp': day(40), 'assets/gone-OLD.png': day(10), 'assets/kept-RECENT.png': day(5) } };
+    const prior = { files: { 'assets/tank-NEW.webp': day(40), 'assets/gone-OLD.png': day(5), 'assets/kept-RECENT.png': day(2) } };
     const server = createServer((q, r) => {
       if (q.url === '/asset-history.json') return r.end(JSON.stringify(prior));
       if (q.url === '/assets/kept-RECENT.png') { r.setHeader('content-type', 'image/png'); return r.end('png'); }
@@ -88,8 +88,45 @@ describe('carry-assets', () => {
     const history = JSON.parse(readFileSync(join(dist, 'asset-history.json'), 'utf8')).files;
     expect(readFileSync(join(dist, 'assets/kept-RECENT.png'), 'utf8')).toBe('png');
     expect(history['assets/tank-NEW.webp']).toBe(day(0));
-    expect(history['assets/kept-RECENT.png']).toBe(day(5));
+    expect(history['assets/kept-RECENT.png']).toBe(day(2));
     expect(history['assets/gone-OLD.png']).toBeUndefined();
+  });
+
+  it('carries older assets referenced by kept v/<id>/index.html pages while dropping unreferenced older assets', async () => {
+    const day = (n) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+    const prior = {
+      files: {
+        'assets/index-OLD.js': day(15),
+        'assets/tank-OLD.webp': day(15),
+        'assets/unreferenced-OLD.js': day(15),
+      },
+    };
+    const server = createServer((q, r) => {
+      if (q.url === '/asset-history.json') return r.end(JSON.stringify(prior));
+      if (q.url === '/assets/index-OLD.js') { r.setHeader('content-type', 'application/javascript'); return r.end('new URL(`tank-OLD.webp`,import.meta.url)'); }
+      if (q.url === '/assets/tank-OLD.webp') { r.setHeader('content-type', 'image/webp'); return r.end('webp'); }
+      if (q.url === '/assets/unreferenced-OLD.js') { r.setHeader('content-type', 'application/javascript'); return r.end('unused'); }
+      r.statusCode = 404; r.end();
+    });
+    await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+    const dist = site({ 'index.html': '<p>', 'assets/index-NEW.js': 'new' });
+    mkdirSync(join(dist, 'v/old1111'), { recursive: true });
+    writeFileSync(join(dist, 'v/old1111/index.html'), '<!doctype html><html><head><base href="../../" /><script type="module" src="./assets/index-OLD.js"></script></head><body></body></html>');
+    try {
+      const out = await new Promise((ok, fail) => execFile(process.execPath, [join(tools, 'carry-assets.mjs'), dist, '--from', `http://127.0.0.1:${server.address().port}`],
+        { env: { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } }, (e, stdout) => (e ? fail(e) : ok(stdout))));
+      expect(out).toContain('2 additional files carried for kept v/<id>/ builds');
+    } finally {
+      server.close();
+    }
+    const history = JSON.parse(readFileSync(join(dist, 'asset-history.json'), 'utf8')).files;
+    expect(readFileSync(join(dist, 'assets/index-OLD.js'), 'utf8')).toContain('tank-OLD.webp');
+    expect(readFileSync(join(dist, 'assets/tank-OLD.webp'), 'utf8')).toBe('webp');
+    expect(existsSync(join(dist, 'assets/unreferenced-OLD.js'))).toBe(false);
+    // Original date is preserved rather than bumped to today.
+    expect(history['assets/index-OLD.js']).toBe(day(15));
+    expect(history['assets/tank-OLD.webp']).toBe(day(15));
+    expect(history['assets/unreferenced-OLD.js']).toBeUndefined();
   });
 
   it('retries transient 429 and 5xx responses when carrying assets from the live site', async () => {

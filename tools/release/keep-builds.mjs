@@ -3,18 +3,19 @@
 //
 // Each deploy publishes its build twice: at the site root (the newest version, where new games start) and at
 // v/<id>/ (a copy of its index.html with <base href="../../">, so its scripts, art and public files load from the
-// root). Every build still listed in versions.json keeps its v/<id>/ page. Its content-named files stay in assets/
-// through carry-assets.mjs, which keeps them for the same number of days. The game reads versions.json
-// (app/src/platform/versions.ts) to open an older save in the build that made it, and to send a player whose
-// tab is behind to the newest version between games.
+// root). Every build still listed in versions.json keeps its v/<id>/ page, and carry-assets.mjs keeps the
+// content-named files each kept page points to (plus any asset used in the last --recent-days). The game reads
+// versions.json (app/src/platform/versions.ts) to open an older save in the build that made it (or the newest
+// build with those rules), and to send a player whose tab is behind to the newest version between games.
 //
 // Usage: node tools/release/keep-builds.mjs <dist> --id <id> --rules <n> --protocol <n> --label <text>
-//          [--commit <sha>] [--from <site>] [--keep-days N] [--legacy <deployment-url>=<id>:<rules>]...
-//   --id         this build's id (scripts/build-web.sh: the commit, with a suffix for uncommitted changes)
-//   --from       the live site: its versions.json lists the builds to keep, and their pages are copied from it
-//   --keep-days  how long a build stays after a newer one replaced it (default 7, carry-assets.mjs's default)
-//   --legacy     adds a build from before versions.json existed, from its Cloudflare Pages deployment address;
-//                pass the same address to carry-assets.mjs --crawl so its files are kept too
+//          [--commit <sha>] [--from <site>] [--keep-days N] [--recent-days N] [--legacy <deployment-url>=<id>:<rules>]...
+//   --id           this build's id (scripts/build-web.sh: the commit, with a suffix for uncommitted changes)
+//   --from         the live site: its versions.json lists the builds to keep, and their pages are copied from it
+//   --keep-days    how long the newest build per RULES_VERSION stays after retirement (default 30)
+//   --recent-days  how long every deploy stays regardless of RULES_VERSION so open tabs keep working (default 3)
+//   --legacy       adds a build from before versions.json existed, from its Cloudflare Pages deployment address;
+//                  pass the same address to carry-assets.mjs --crawl so its files are kept too
 // Writes <dist>/v/<id>/index.html for every kept build and <dist>/versions.json. Files the root had in an earlier
 // build (terrain, wonders, audio) that this one dropped are copied back from the site, so older builds still find them.
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -23,7 +24,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 const DAY = 86_400_000;
 const args = process.argv.slice(2);
 const dist = resolve(args.shift() ?? '');
-const opt = { keepDays: 7, legacy: [] };
+const opt = { keepDays: 30, recentDays: 3, legacy: [] };
 while (args.length) {
   const a = args.shift();
   const v = args.shift();
@@ -35,6 +36,7 @@ while (args.length) {
   else if (a === '--commit') opt.commit = v;
   else if (a === '--from') opt.from = v;
   else if (a === '--keep-days') opt.keepDays = Number(v);
+  else if (a === '--recent-days') opt.recentDays = Number(v);
   else if (a === '--legacy') opt.legacy.push(v);
   else { console.error(`keep-builds: unknown argument ${a}`); process.exit(2); }
 }
@@ -43,9 +45,12 @@ if (!existsSync(join(dist, 'index.html'))) { console.error(`keep-builds: ${dist}
 if (!ID.test(opt.id ?? '')) { console.error('keep-builds: --id must be lower-case letters, digits and hyphens'); process.exit(2); }
 if (!Number.isInteger(opt.rules) || !Number.isInteger(opt.protocol)) { console.error('keep-builds: --rules and --protocol must be whole numbers'); process.exit(2); }
 if (!Number.isFinite(opt.keepDays) || opt.keepDays < 1) { console.error('keep-builds: --keep-days must be 1 or more'); process.exit(2); }
+if (!Number.isFinite(opt.recentDays) || opt.recentDays < 0) { console.error('keep-builds: --recent-days must be 0 or more'); process.exit(2); }
 
-const now = new Date().toISOString();
-const cutoff = Date.now() - opt.keepDays * DAY;
+const nowMs = Date.now();
+const now = new Date(nowMs).toISOString();
+const cutoff = nowMs - opt.keepDays * DAY;
+const recentCutoff = nowMs - opt.recentDays * DAY;
 const site = (s) => s.replace(/\/+$/, '') + '/';
 /** Root files that are not one build's own: never copied back from an older build. */
 const SITE_FILES = new Set(['index.html', '_headers', '_redirects', '404.html', 'versions.json', 'asset-history.json']);
@@ -106,18 +111,27 @@ if (opt.from) {
   } else {
     let kept = 0;
     let dropped = 0;
-    for (const b of prior.builds) {
+    // Keep every deploy retired within --recent-days (open tabs & active rooms), plus only the newest build
+    // per RULES_VERSION up to --keep-days (old saves). Checking newest-first ensures we keep the latest build
+    // for each rules version and fall back to an earlier one if a page is missing on --from.
+    const seenRules = new Set([opt.rules]);
+    const candidates = [...prior.builds].sort((a, b) => (Date.parse(b?.deployedAt ?? '') || 0) - (Date.parse(a?.deployedAt ?? '') || 0));
+    for (const b of candidates) {
       if (!b || !ID.test(b.id ?? '') || b.id === opt.id || builds.some((x) => x.id === b.id)) continue;
       const retiredAt = b.retiredAt ?? now;
-      if (Date.parse(retiredAt) < cutoff) { dropped++; continue; }
+      const retiredMs = Date.parse(retiredAt);
+      if (retiredMs < cutoff) { dropped++; continue; }
+      const rules = Number(b.rules);
+      if (retiredMs < recentCutoff && seenRules.has(rules)) { dropped++; continue; }
       const page = await get(`${base}v/${b.id}/index.html`);
       const html = page && (await page.text());
       if (!html || !/<html/i.test(html) || /There is nothing at this address/.test(html)) { console.warn(`keep-builds: v/${b.id}/ is not on ${opt.from}; dropping it`); continue; }
       writePage(b.id, html);
-      builds.push({ id: b.id, label: String(b.label ?? ''), rules: Number(b.rules), protocol: Number(b.protocol), commit: String(b.commit ?? ''), deployedAt: String(b.deployedAt ?? now), retiredAt });
+      seenRules.add(rules);
+      builds.push({ id: b.id, label: String(b.label ?? ''), rules, protocol: Number(b.protocol), commit: String(b.commit ?? ''), deployedAt: String(b.deployedAt ?? now), retiredAt });
       kept++;
     }
-    console.log(`keep-builds: kept ${kept} earlier builds from ${opt.from}${dropped ? `, dropped ${dropped} retired more than ${opt.keepDays} days ago` : ''}`);
+    console.log(`keep-builds: kept ${kept} earlier builds from ${opt.from}${dropped ? `, dropped ${dropped} older than ${opt.keepDays}d or superseded past ${opt.recentDays}d` : ''}`);
     let carried = 0;
     for (const f of Array.isArray(prior.publicFiles) ? prior.publicFiles : []) {
       if (typeof f !== 'string' || !/^[A-Za-z0-9_./-]+$/.test(f) || f.includes('..') || publicKept.has(f) || SITE_FILES.has(f)) continue;
