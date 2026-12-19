@@ -941,10 +941,13 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    // Hard Mongols (#2247): wider steppe expansion, mobile unit preservation (no Walls),
-    // siege/air transition against walled rivals, close-out chain-press & era-current Gold buys.
-    (Faction::Mongols, "settler_open_cities", 6),
-    (Faction::Mongols, "settler_chain_priority", 1200),
+    // Hard Mongols (#2247): no-Walls home defense (extra standing army, door defense, defend margin),
+    // mobile unit preservation, siege/air transition against walled rivals & era-current Gold buys.
+    (Faction::Mongols, "army_hard_extra", 4),
+    (Faction::Mongols, "army_war_extra", 3),
+    (Faction::Mongols, "defend_margin_percent", 260),
+    (Faction::Mongols, "door_defense", 180),
+    (Faction::Mongols, "settler_open_cities", 5),
     (Faction::Mongols, "settler_min_site_score", 40),
     (Faction::Mongols, "production_building_percent", 115),
     (Faction::Mongols, "research_science_percent", 120),
