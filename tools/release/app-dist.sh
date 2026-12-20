@@ -28,4 +28,12 @@ cp app/src/assets/construction/building-*.png app/dist/terrain/construction/
 cp app/src/assets/icons/building-*.svg app/dist/terrain/icons/
 cp app/node_modules/@fontsource/cormorant/files/cormorant-latin-500-italic.woff \
   app/node_modules/@fontsource/libre-franklin/files/libre-franklin-latin-600-normal.woff app/dist/terrain/fonts/
+# ...and what it paints the units and city banners with (crates/render/src/pieces): the 256 px miniatures and the
+# roundels, every icon, the faction glyphs, and the bold faces of the banners' names and numbers.
+mkdir -p app/dist/terrain/units app/dist/terrain/heraldry
+cp app/src/assets/units/*-256.png app/src/assets/units/*-roundel.svg app/dist/terrain/units/
+cp app/src/assets/icons/*.svg app/dist/terrain/icons/
+cp app/src/assets/heraldry/glyph-*.svg app/dist/terrain/heraldry/
+cp app/node_modules/@fontsource/cormorant/files/cormorant-latin-700-normal.woff \
+  app/node_modules/@fontsource/libre-franklin/files/libre-franklin-latin-700-normal.woff app/dist/terrain/fonts/
 echo "App build ready: $(du -sh app/dist | cut -f1) in app/dist"

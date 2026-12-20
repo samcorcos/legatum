@@ -13,8 +13,8 @@
 //! These change only with the view, so they are painted once per chunk like the land. Each layer is drawn at the
 //! chunk level's zoom, the way the web draws it at the camera's: the web sizes some of them in screen pixels (road
 //! widths, the far-zoom marks, names), so a chunk shows them at its level's size, at most a level step (about 1.4x)
-//! from the web's at the same camera. Not drawn: what keeps clear of city banners (banners are not ported, so
-//! improvements and wonders choose their places against the towns alone, and names do not step aside for them),
+//! from the web's at the same camera. Not drawn: what keeps clear of city banners (banners are drawn by `pieces`, but
+//! improvements and wonders still choose their places against the towns alone, and names do not step aside for them),
 //! wonders' name labels (Georgia, which the app does not ship), the seals of works left unpainted, the Yam Relay
 //! Station's rhumb lines and Sakoku's palisade, Egypt's Royal Tomb (its stages and finished painting), resource
 //! medallions, yields and every lens. Payoff-moment reveals and
@@ -40,6 +40,7 @@ use super::{CHUNK, Ctx, TerrainPainter};
 use crate::noise::{HEX_SIZE, center_x, center_y, neighbor_index};
 
 pub use labels::Fonts;
+pub(crate) use labels::sfnt_from_woff;
 
 /// Icons tinted ink, by name and device size.
 type Tinted = HashMap<(String, u32), Option<Arc<Sprite>>>;

@@ -5,7 +5,11 @@ python3 tools/render-golden/blocks.py OUT.txt
     each dump folder; edit the list below).
 python3 tools/render-golden/blocks.py --overlays DIR NAME OUT.txt
     crates/render/tests/fixtures/overlay-web-blocks.txt, from web-overlays.cjs dumps (over_<level>_<cx>_<cy>.rgba in
-    DIR, a transparent layer), each laid over flat grey (128) first."""
+    DIR, a transparent layer), each laid over flat grey (128) first.
+python3 tools/render-golden/blocks.py --crops RGBA WIDTH OUT.txt
+    crates/render/tests/fixtures/pieces-web-blocks.txt, from a web-map.cjs dump (OUT.rgba of the p892 save, camera on
+    col 20 row 23 at zoom 1.2, 1200x800, dpr 1): the mean colour of every 8x8 block of each crop in CROPS below (city
+    banners and units, clear of the medallions, selection and strength cues the native map does not draw yet)."""
 import os
 import sys
 B = 32
@@ -36,6 +40,24 @@ if sys.argv[1] == '--overlays':
         if f.startswith('over_') and f.endswith('.rgba'):
             lv, cx, cy = f[5:-5].split('_')
             out.append(f"{name} {lv} {cx} {cy} {blocks(open(os.path.join(src, f), 'rb').read(), True)}")
+    open(dst, 'w').write('\n'.join(out) + '\n')
+    sys.exit(0)
+CROPS = [("thun", 528, 290, 672, 338), ("bern", 344, 508, 488, 556), ("zurich", 84, 452, 220, 500),
+         ("sakai", 1000, 86, 1096, 102), ("swiss_unit", 528, 44, 584, 108), ("unit_column", 152, 100, 256, 244)]
+if sys.argv[1] == '--crops':
+    d, w, dst = open(sys.argv[2], 'rb').read(), int(sys.argv[3]), sys.argv[4]
+    out = []
+    for name, x0, y0, x1, y1 in CROPS:
+        vals = []
+        for by in range(y0, y1, 8):
+            for bx in range(x0, x1, 8):
+                s = [0, 0, 0]
+                for y in range(by, by + 8):
+                    for x in range(bx, bx + 8):
+                        for c in range(3):
+                            s[c] += d[4 * (y * w + x) + c]
+                vals += [round(v / 64) for v in s]
+        out.append(f"{name} {x0} {y0} {x1} {y1} {bytes(vals).hex()}")
     open(dst, 'w').write('\n'.join(out) + '\n')
     sys.exit(0)
 out = []

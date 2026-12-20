@@ -15,12 +15,6 @@ struct VsOut {
     @location(2) @interpolate(flat) style: vec4<u32>,
 };
 
-fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
-    let lo = c / 12.92;
-    let hi = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
-    return select(hi, lo, c <= vec3<f32>(0.04045));
-}
-
 @vertex
 fn vs_main(
     @location(0) pos: vec2<f32>,
@@ -30,8 +24,9 @@ fn vs_main(
 ) -> VsOut {
     var out: VsOut;
     out.pos = globals.matrix * vec4<f32>(pos, 0.0, 1.0);
-    // Vertex colours are sRGB bytes; targets are sRGB, so blend in linear light.
-    out.color = vec4<f32>(srgb_to_linear(color.rgb), color.a);
+    // Colours stay sRGB-encoded and the target is not an sRGB format, so blending happens on the encoded values, as a
+    // browser canvas blends: soft edges and washes come out as on the web.
+    out.color = color;
     out.uv = uv;
     out.style = style;
     return out;
@@ -41,10 +36,14 @@ fn vs_main(
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // Sample up front: sampling must stay in uniform control flow.
     let ch = textureSample(chunk, smp, clamp(in.uv, vec2<f32>(CHUNK_EDGE), vec2<f32>(1.0 - CHUNK_EDGE)));
+    let sp = textureSample(chunk, smp, in.uv);
     var out: vec4<f32>;
     if in.style.x == 2u {
         // A painted land chunk (premultiplied, fog already painted in).
         out = ch;
+    } else if in.style.x == 1u {
+        // A painted piece (a unit, a banner; premultiplied, with a clear rim), at the vertex colour's opacity.
+        out = sp * in.color.a;
     } else {
         out = vec4<f32>(in.color.rgb * in.color.a, in.color.a);
     }
