@@ -25,11 +25,20 @@ Each phase ships on its own and is tested before the next starts.
   (`crates/render/src/terrain/`): water and coast, land colour and painted ground, relief, woods, rivers, glyphs,
   improvement pieces, towns and walls, fog, borders and the unexplored veil, in the web's 512 px chunks and levels.
   The GPU shows the chunks (`crates/render/src/chunks.rs`), painted on background threads. Done in #2306.
-- Still to port from the web map (drawn outside its chunk painter): city banners (raised above the town, as
-  `cityBannerRise`) and units, roads (`roadArt.ts`), improvement discs (`improvementArt.ts`), landmarks and wonders,
-  map features, construction stages (`constructionFx.ts`) and sea labels.
+- The static layers the web draws over its chunks, painted into the same chunks after the land, in the web's order
+  (`crates/render/src/terrain/overlay/`): natural wonders, improvement paintings, built wonders and their
+  construction stages, roads, sea, range and region names, ruins and barbarian camps. Tested the same way against
+  the web's own drawing of those layers (`crates/render/tests/overlays.rs`).
+- Still to port from the web map: city banners (raised above the town, as `cityBannerRise`; improvements, wonders
+  and names then also step aside for them), units, resource medallions, wonders' name labels (Georgia, not shipped),
+  the Yam Relay Station's rhumb lines and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the finished
+  painting; `app-dist.sh` must then also copy `construction/goal-*`), and every animation.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
   colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
+- Before the native map follows live turn changes: a changed PlayerView reaches `Chunks::update`, which takes the
+  painter's write lock while a worker may hold its read lock through `paint_chunk` (seconds on the first dense
+  chunk). Measure a refresh during that first paint and take the swap off the main thread; until then "the main thread
+  never waits" holds for an unchanged view only (peer review of PR 2307).
 - Exit: the native map looks like the web map at every zoom, and holds 60 fps while chunks paint.
 
 ## Phase 2. The native iPhone app

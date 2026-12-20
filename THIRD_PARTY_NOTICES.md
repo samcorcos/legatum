@@ -17,16 +17,17 @@ The distributed build (the web build) carries the full licence texts in `THIRD_P
 
 ## Rust crates
 
-Two lock files: the engine workspace (`Cargo.lock`, 212 third-party crates: core, AI, simulation runner, WASM
+Two lock files: the engine workspace (`Cargo.lock`, 231 third-party crates: core, AI, simulation runner, WASM
 bindings, the native engine and the map renderer) and a development-only probe (`tools/analysis/Cargo.lock`, a subset of the engine's dependencies, never
 distributed). The game ships as a static web app, so on the web only the crates compiled into the WebAssembly engine reach
-players; the iPhone app's native engine and map renderer (`crates/native`, `crates/render`) also link the wgpu graphics stack and the painting crates (`tiny-skia`, `image`, `rayon`)
-(about 145 crates on the iPhone target, all MIT, Apache-2.0, Zlib, BSD or ISC; the one LGPL-or-later expression offers MIT or Apache-2.0). Regenerate the per-crate list with `cargo deny list` or `cargo metadata --format-version 1` in the root.
+players; the iPhone app's native engine and map renderer (`crates/native`, `crates/render`) also link the wgpu graphics stack and the painting crates (`tiny-skia`, `image`, `rayon`, and for the map's static layers `resvg` with `usvg`, which draws the SVG icons, `ab_glyph`, which letters the names, and `miniz_oxide`, which unpacks the `.woff` fonts)
+(about 165 crates on the iPhone target, all MIT, Apache-2.0, Zlib, BSD or ISC; the one LGPL-or-later expression offers MIT or Apache-2.0). Regenerate the per-crate list with `cargo deny list` or `cargo metadata --format-version 1` in the root.
 
 | Licence | Crates | What it asks of a binary distribution |
 | --- | --- | --- |
 | `MIT OR Apache-2.0` (67), MIT (7), `MIT/Apache-2.0` (5), `Apache-2.0 OR MIT` (3), and other expressions that offer MIT or Apache-2.0 | most crates, including `serde`, `rayon`, `wasm-bindgen`, `flate2`, `mimalloc` (which builds the MIT-licensed mimalloc C library) | Keep the copyright and permission notice. |
 | BSD-3-Clause, alone or with BSD-2-Clause | `zstd`, `zstd-safe` and `zstd-sys` (which build the zstd C library; zstd is BSD-3-Clause or GPL-2.0, used here under BSD-3-Clause), `tiny-skia` and `tiny-skia-path` (the native map's painter), `arrayref` (BSD-2-Clause); `moxcms` and `pxfm` offer BSD-3-Clause or Apache-2.0 | Keep the copyright notice, conditions and disclaimer. |
+| Apache-2.0 | `ab_glyph`, `ab_glyph_rasterizer` and `owned_ttf_parser` (the native map's lettering) | Keep the copyright notice and licence text; state changes if any (we make none). |
 | `Unlicense OR MIT` | `memchr` | Used under MIT. |
 | `(MIT OR Apache-2.0) AND Unicode-3.0` | `unicode-ident` | Keep the Unicode copyright and permission notice. |
 | Zlib | `zlib-rs` (not linked on the targets we build) | None for binaries; do not misrepresent the origin. |
