@@ -944,15 +944,24 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    // Hard Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
+    // Hard Aztecs (#1088/#1460/#2293): wide expansion, guard, frontier Walls, 2nd-front,
+    // plus non-cautious air/era/tech/surplus-buy/closeout suite (preserving Flower Wars tempo).
+    (Faction::Aztecs, "air_tech", 400),
+    (Faction::Aztecs, "chain_press", 1),
+    (Faction::Aztecs, "era_entry_percent", 45),
+    (Faction::Aztecs, "feudalism_bias", 140),
+    (Faction::Aztecs, "industry_tech_bonus", 140),
+    (Faction::Aztecs, "open_followup", 1),
+    (Faction::Aztecs, "production_building_percent", 120),
+    (Faction::Aztecs, "research_economy_percent", 115),
+    (Faction::Aztecs, "research_science_percent", 120),
     (Faction::Aztecs, "second_front_temperament", -50),
-    (Faction::Aztecs, "walls_near_enemy_bonus", 150),
-    (Faction::Aztecs, "settler_open_cities", 6),
     (Faction::Aztecs, "settler_chain_priority", 1200),
     (Faction::Aztecs, "settler_min_site_score", 40),
-    (Faction::Aztecs, "production_building_percent", 115),
-    (Faction::Aztecs, "research_science_percent", 115),
-    (Faction::Aztecs, "research_economy_percent", 110),
+    (Faction::Aztecs, "settler_open_cities", 6),
+    (Faction::Aztecs, "surplus_purchase_percent", 220),
+    (Faction::Aztecs, "walled_prize", 1),
+    (Faction::Aztecs, "walls_near_enemy_bonus", 150),
     (Faction::Celts, "celts_wild_late", 95),
     (Faction::Celts, "sack_commit", 0),
     (Faction::Celts, "sack_loss_percent", 120),
