@@ -64,7 +64,14 @@ impl NativeMap {
             .copied()
             // Blend in gamma space, as a browser canvas does (legatum_render::gpu): a plain, non-sRGB target.
             .find(|f| f.remove_srgb_suffix() == *f)
-            .or_else(|| caps.formats.first().copied())?;
+            .or_else(|| {
+                // Only sRGB targets: the map would draw washed out. Metal always offers Bgra8Unorm, so say so loudly.
+                eprintln!(
+                    "legatum map: no non-sRGB surface format in {:?}; colours will be wrong",
+                    caps.formats
+                );
+                caps.formats.first().copied()
+            })?;
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,

@@ -421,35 +421,33 @@ pub fn figure_slug(
 ) -> Option<&'static str> {
     if barbarian {
         let base = super::art::unit_art(kind)?;
-        let own: &'static str = BARBARIAN_ART
-            .iter()
-            .find(|s| s.strip_prefix("barbarian-") == Some(base))
-            .copied()
-            .unwrap_or(base);
-        return Some(if art.has_miniature(own) { own } else { base })
-            .filter(|s| art.has_miniature(s));
+        // As the web's `barbarianArtSlug`: a raider's own painting wherever `barbarian-<base>-256.png` exists.
+        let own = format!("barbarian-{base}");
+        if art.has_miniature(&own) {
+            return Some(intern(own));
+        }
+        return Some(base).filter(|s| art.has_miniature(s));
     }
     super::art::unit_art_slug(kind, faction).filter(|s| art.has_miniature(s))
 }
 
-/// The barbarians' own paintings (`barbarian-*-256.png`); `barbarianArtSlug` uses one where it exists.
-const BARBARIAN_ART: [&str; 15] = [
-    "barbarian-archer",
-    "barbarian-arquebusier",
-    "barbarian-artillery",
-    "barbarian-crossbowman",
-    "barbarian-field-cannon",
-    "barbarian-howitzer",
-    "barbarian-infantry",
-    "barbarian-mechanised-infantry",
-    "barbarian-musketman",
-    "barbarian-pikeman",
-    "barbarian-rifleman",
-    "barbarian-rocket-artillery",
-    "barbarian-scout",
-    "barbarian-spearman",
-    "barbarian-trench-infantry",
-];
+/// A slug that lives as long as the program: each distinct name is stored once, so the set stays as small as the
+/// art folder.
+fn intern(name: String) -> &'static str {
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+    static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let mut names = NAMES
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(found) = names.get(name.as_str()) {
+        return found;
+    }
+    let leaked: &'static str = Box::leak(name.into_boxed_str());
+    names.insert(leaked);
+    leaked
+}
 
 /// A zoomed-in unit, its anchor at (0, 0): the hull, the token, the roundel and every mark `drawUnit` adds, then
 /// the stack's count.
