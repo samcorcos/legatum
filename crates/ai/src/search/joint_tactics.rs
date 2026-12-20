@@ -727,6 +727,8 @@ struct PreservationWeights {
     own_loss_pct: i64,
     veteran_value_pct: i64,
     celt_sack_score: bool,
+    rome_colonia_tactics: bool,
+    rome_colonia_lock_avoid: bool,
 }
 
 impl PreservationWeights {
@@ -735,6 +737,8 @@ impl PreservationWeights {
             own_loss_pct: i64::from(d.unit_preservation.max(100)),
             veteran_value_pct: i64::from(d.veteran_value_percent.max(0)),
             celt_sack_score: d.celt_sack_score > 0,
+            rome_colonia_tactics: (d.rome_colonia_cultivation & 2) != 0,
+            rome_colonia_lock_avoid: (d.rome_colonia_cultivation & 4) != 0,
         }
     }
 
@@ -832,6 +836,9 @@ fn score_arena(
     }
 
     // 2. Unit kills & HP deltas (veteran-adjusted Production cost + asymmetric own-loss preservation).
+    let rome_colonia_open = my_faction == legatum_core::Faction::Rome
+        && (preservation.rome_colonia_tactics || preservation.rome_colonia_lock_avoid)
+        && legatum_core::goals::colonia_open(start, me);
     for u in start.units.values().filter(|u| is_combat_unit(u.kind)) {
         let u_faction = start.player(u.owner).faction;
         let stats = data::unit_stats_for(u_faction, u.kind);
@@ -844,6 +851,8 @@ fn score_arena(
         let army_val = stats.strength.max(stats.ranged) * 10;
         let end_u = end.units.get(&u.id).filter(|e| e.owner == u.owner);
         if u.owner == me {
+            let rome_melee = rome_colonia_open
+                && data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee);
             match end_u {
                 None => {
                     total -= (cost + 25) * preservation.own_loss_pct / 100;
@@ -854,6 +863,32 @@ fn score_arena(
                     total -= (cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100))
                         * preservation.own_loss_pct
                         / 100;
+                    if rome_melee {
+                        let e_level = legatum_core::rules::promotion::level_for_rules(
+                            start.setup.rule_experiments.faction_rules_off,
+                            u_faction,
+                            e.xp,
+                        );
+                        if preservation.rome_colonia_tactics
+                            && (1..3).contains(&u_level)
+                            && e.hp >= 55
+                        {
+                            let xp_gained = i64::from(e.xp.saturating_sub(u.xp));
+                            total += xp_gained * 4;
+                            if e_level >= 3 {
+                                total += 100;
+                            } else if e_level >= 2 && u_level < 2 {
+                                total += 40;
+                            }
+                        }
+                        if preservation.rome_colonia_lock_avoid
+                            && legatum_core::rules::occupation::lock(start, u).is_none()
+                            && legatum_core::rules::occupation::lock(end, e).is_some()
+                            && (e_level >= 3 || e.xp >= 70)
+                        {
+                            total -= 140;
+                        }
+                    }
                     d_own_army -= army_val * (u.hp - e.hp) / data::UNIT_HP;
                     // Small positional progress incentive on Attack so units don't stall.
                     if theater.kind == TheaterKind::Attack {
@@ -2275,6 +2310,8 @@ mod tests {
             own_loss_pct: 100,
             veteran_value_pct: 0,
             celt_sack_score: false,
+            rome_colonia_tactics: false,
+            rome_colonia_lock_avoid: false,
         };
         assert_eq!(sym.effective_cost(100, 2), 100);
     }
@@ -2462,6 +2499,7 @@ mod tests {
             [legatum_core::Faction::Celts, legatum_core::Faction::Athens],
         );
         let mut start = legatum_core::new_game(&setup);
+        start.players[1].team = legatum_core::TeamId(1);
         let me = PlayerId(0);
         let foe_city_id = start
             .cities
@@ -2521,6 +2559,102 @@ mod tests {
         assert!(
             cap_score > sack_score,
             "Keeping a captured original capital ({cap_score}) must score higher than sacking a non-capital ({sack_score})"
+        );
+    }
+
+    #[test]
+    fn score_arena_rome_colonia_tactics_and_lock_avoidance() {
+        let setup = legatum_core::GameSetup::standard(
+            1,
+            [legatum_core::Faction::Rome, legatum_core::Faction::Athens],
+        );
+        let mut start = legatum_core::new_game(&setup);
+        start.players[1].team = legatum_core::TeamId(1);
+        let me = PlayerId(0);
+        let foe_city_id = start
+            .cities
+            .values()
+            .find(|c| c.owner == PlayerId(1))
+            .expect("enemy city")
+            .id;
+        let center = start.cities[&foe_city_id].pos;
+        let theater = Theater {
+            kind: TheaterKind::Attack,
+            center,
+            city: Some(foe_city_id),
+            enemy: PlayerId(1),
+            units: Vec::new(),
+        };
+        let rome_melee_id = start
+            .units
+            .values()
+            .find(|u| {
+                u.owner == me && data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee)
+            })
+            .expect("roman melee")
+            .id;
+        // Start as a Level-2 Roman melee (80 XP, 10 XP away from Level 3).
+        start.units.get_mut(&rome_melee_id).unwrap().xp = 80;
+
+        let on_d = crate::DecisionParams {
+            rome_colonia_cultivation: 6, // Bits 2 + 4
+            ..Default::default()
+        };
+        let pres_on = PreservationWeights::from_decisions(&on_d);
+        let pres_off = PreservationWeights::from_decisions(&crate::DecisionParams::default());
+
+        // 1. Safe promotion to Level 3 (90 XP) scores higher with Bit 2 on than off.
+        let mut promoted = start.clone();
+        promoted.units.get_mut(&rome_melee_id).unwrap().xp = 90;
+        let s_prom_on = score_arena(&start, &promoted, me, &theater, center, None, None, pres_on);
+        let s_prom_off = score_arena(
+            &start, &promoted, me, &theater, center, None, None, pres_off,
+        );
+        assert!(
+            s_prom_on >= s_prom_off + 120,
+            "Promoting L2 Roman melee to L3 must gain XP+tier bonus ({s_prom_on} vs {s_prom_off})"
+        );
+
+        // 2. Occupation-lock avoidance: capturing without locking the veteran beats locking it,
+        //    while capturing+locking still beats not capturing at all.
+        let mut cap_free = start.clone();
+        cap_free.cities.get_mut(&foe_city_id).unwrap().owner = me;
+        let mut cap_locked = cap_free.clone();
+        cap_locked.diplomacy = None;
+        cap_locked
+            .cities
+            .get_mut(&foe_city_id)
+            .unwrap()
+            .occupied_from = Some(PlayerId(1));
+        cap_locked.units.get_mut(&rome_melee_id).unwrap().pos = center;
+        assert!(
+            legatum_core::rules::occupation::lock(&cap_locked, &cap_locked.units[&rome_melee_id])
+                .is_some(),
+            "lock failed: at_war={} teams=({:?},{:?}) alive={} city={:?} kind={:?}",
+            cap_locked.at_war(me, PlayerId(1)),
+            cap_locked.team_of(me),
+            cap_locked.team_of(PlayerId(1)),
+            cap_locked.player(PlayerId(1)).alive,
+            cap_locked
+                .city_at(center)
+                .map(|c| (c.owner, c.occupied_from)),
+            cap_locked.units[&rome_melee_id].kind,
+        );
+        let s_no_cap = score_arena(&start, &start, me, &theater, center, None, None, pres_on);
+        let s_cap_free = score_arena(&start, &cap_free, me, &theater, center, None, None, pres_on);
+        let s_cap_locked = score_arena(
+            &start,
+            &cap_locked,
+            me,
+            &theater,
+            center,
+            None,
+            None,
+            pres_on,
+        );
+        assert!(
+            s_cap_free > s_cap_locked && s_cap_locked > s_no_cap,
+            "Lock avoidance must prefer free capture ({s_cap_free}) > locked capture ({s_cap_locked}) > no capture ({s_no_cap})"
         );
     }
 }

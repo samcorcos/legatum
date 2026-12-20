@@ -18,6 +18,8 @@ use legatum_core::{Faction, Hex, Order, UnitClass, UnitId, data};
 
 /// A site further than this many turns' walk is left to a later turn's view.
 const MAX_TRAVEL_TURNS: i32 = 12;
+/// Extended travel reach for a qualified Level-3 Colonia Victrix founder (`rome_colonia_cultivation & 1`).
+const MAX_COLONIA_TRAVEL_TURNS: i32 = 24;
 /// A veteran standing in an own city stays while an at-war unit is within this many hexes.
 const GARRISON_ALARM: i32 = 2;
 /// A site whose fresh city the visible at-war army would take this often (percent) is left out.
@@ -70,6 +72,12 @@ impl Planner<'_> {
         if self.rome_garrison_alarm(u) {
             return Some(Kept::Garrison);
         }
+        // A qualified Level-3 Colonia founder (+2 VP) is never held hostage by a siege.
+        if (self.decisions.rome_colonia_cultivation & 1) != 0
+            && legatum_core::goals::known_colonia_founder(self.view(), u)
+        {
+            return None;
+        }
         // Gene `rome_opening_march`: while Rome still has fewer than 6 cities and a 5+ melee
         // army (or 2+ wing recruits), rotate newly promoted veterans out to found cities #2–#6
         // instead of holding them hostage at the opening siege (unless the city is about to
@@ -108,11 +116,68 @@ impl Planner<'_> {
         None
     }
 
+    /// Roman melee Colonia hopefuls (`rome_colonia_cultivation & 1`): protects up to 2 Level-2
+    /// melee candidates while Colonia Victrix is open (never holding back Level-1 founders, so
+    /// early/mid city expansion stays at full speed while lowest-XP sorting preserves near-L2 L1s).
+    pub(crate) fn rome_colonia_hopefuls(&self) -> Vec<UnitId> {
+        let v = self.view();
+        if self.faction != Faction::Rome
+            || !self.hard_defense()
+            || (self.decisions.rome_colonia_cultivation & 1) == 0
+            || !legatum_core::goals::known_colonia_open(v)
+        {
+            return Vec::new();
+        }
+        let mut l2: Vec<&UnitView> = self
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| {
+                data::unit_class(u.kind) == Some(UnitClass::Melee)
+                    && u.level >= 2
+                    && !legatum_core::goals::known_colonia_founder(v, u)
+            })
+            .collect();
+        l2.sort_by_key(|u| {
+            (
+                std::cmp::Reverse(u.level),
+                std::cmp::Reverse(u.xp.unwrap_or(0)),
+                u.id,
+            )
+        });
+        let mut out: Vec<UnitId> = l2.into_iter().take(2).map(|u| u.id).collect();
+        if out.is_empty()
+            && self.ctx.own_cities.len() >= 5
+            && let Some(best_l1) = self
+                .ctx
+                .own_units
+                .iter()
+                .copied()
+                .filter(|u| {
+                    data::unit_class(u.kind) == Some(UnitClass::Melee)
+                        && u.level == 1
+                        && u.xp.unwrap_or(0) >= 25
+                })
+                .max_by_key(|u| (u.xp.unwrap_or(0), std::cmp::Reverse(u.id)))
+        {
+            out.push(best_l1.id);
+        }
+        out
+    }
+
     /// A wounded veteran is a city waiting on its health: whether `u` (wounded, level 1 or
     /// higher) fights on this turn instead of resting or stepping out of reach. A siege keeps
     /// it only above `SIEGE_MIN_HP`; a fallen enemy city within its move is still entered.
     pub(crate) fn rome_wounded_fights_on(&self, u: &UnitView) -> bool {
         let v = self.view();
+        // A wounded Level-3 Colonia founder must heal to 100 HP instead of walking into a
+        // 0-HP city and getting occupation-locked.
+        if (self.decisions.rome_colonia_cultivation & 1) != 0
+            && legatum_core::goals::known_colonia_founder(v, u)
+        {
+            return false;
+        }
         if self.ctx.enemy_cities.iter().any(|c| {
             c.visible
                 && c.hp <= 0
@@ -120,6 +185,10 @@ impl Planner<'_> {
                 && c.pos.distance(u.pos) <= u.max_moves.max(1)
         }) {
             return true;
+        }
+        if self.rome_colonia_hopefuls().contains(&u.id) && u.hp < if u.level >= 2 { 65 } else { 60 }
+        {
+            return false;
         }
         if self.decisions.rome_colonia_holdback > 0
             && u.level >= 2
@@ -193,6 +262,63 @@ impl Planner<'_> {
         }
     }
 
+    /// Route a wounded Colonia hopeful (`45..85 HP`) that has an affordable upgrade into a safe
+    /// own Castrum (`Walls`) city reachable this turn, setting up next turn's +50 HP Castrum heal.
+    pub(crate) fn rome_castrum_pitstop_heals(&mut self) {
+        let v = self.view();
+        if (self.decisions.rome_colonia_cultivation & 1) == 0
+            || v.rule_experiments
+                .rule_off(legatum_core::experiments::FactionRule::RomeCastrum)
+        {
+            return;
+        }
+        let hopefuls = self.rome_colonia_hopefuls();
+        if hopefuls.is_empty() {
+            return;
+        }
+        let cands: Vec<&UnitView> = self
+            .ctx
+            .own_units
+            .iter()
+            .copied()
+            .filter(|u| {
+                hopefuls.contains(&u.id)
+                    && u.hp >= 45
+                    && u.hp < 85
+                    && !self.has_acted(u.id)
+                    && u.occupation_lock.is_none()
+                    && u.upgrade_supply_blocker.is_none()
+                    && u.upgrade_cost.is_some_and(|cost| {
+                        self.gold_left >= cost && self.affordable_beyond_runway(cost)
+                    })
+                    && !self
+                        .ctx
+                        .own_cities
+                        .iter()
+                        .any(|c| c.pos == u.pos && c.walls)
+                    && !self.defending(u.pos)
+            })
+            .collect();
+        for u in cands {
+            let castrum = self
+                .ctx
+                .own_cities
+                .iter()
+                .filter(|c| {
+                    c.walls
+                        && self.free_tile_for(u, c.pos)
+                        && self.exposure_at(c.pos) == 0
+                        && self.reaches_this_turn(u, c.pos)
+                })
+                .min_by_key(|c| (u.pos.distance(c.pos), c.id))
+                .map(|c| c.pos);
+            if let Some(pos) = castrum {
+                self.go_to(u, pos);
+                self.mil_dest.insert(pos);
+            }
+        }
+    }
+
     /// Send every free veteran to found: on its tile when that is its site, else one march
     /// closer to the site it is committed to.
     pub(crate) fn plan_rome_found_now(&mut self) {
@@ -236,7 +362,9 @@ impl Planner<'_> {
             .iter()
             .filter(|u| u.military && u.kind != legatum_core::UnitKind::Scout)
             .count();
-        if self.decisions.rome_colonia_holdback > 0 {
+        if (self.decisions.rome_colonia_cultivation & 1) != 0 {
+            veterans.sort_by_key(|u| (u.level, u.xp.unwrap_or(0), u.id));
+        } else if self.decisions.rome_colonia_holdback > 0 {
             veterans.sort_by_key(|u| (u.level, u.id));
         } else {
             veterans.sort_by_key(|u| u.id);
@@ -267,6 +395,7 @@ impl Planner<'_> {
             .collect();
         let mut colonia_claimed = false;
         let colonia_open = legatum_core::goals::known_colonia_open(v);
+        let cultivated_hopefuls = self.rome_colonia_hopefuls();
         let colonia_hopeful: Option<UnitId> =
             if self.decisions.rome_colonia_holdback > 0 && colonia_open && own_cities >= 3 {
                 self.ctx
@@ -309,7 +438,8 @@ impl Planner<'_> {
             let ordinary_ok = wants_ordinary
                 && planned_cities < 10
                 && !(v.turn > 160 && planned_cities >= 8)
-                && colonia_hopeful != Some(u.id);
+                && colonia_hopeful != Some(u.id)
+                && !cultivated_hopefuls.contains(&u.id);
             if !ordinary_ok && !is_colonia {
                 continue;
             }
@@ -354,11 +484,17 @@ impl Planner<'_> {
                             .filter(|h| colonia_usable(*h))
                     })
                     .or_else(|| {
+                        let max_colonia_turns =
+                            if (self.decisions.rome_colonia_cultivation & 1) != 0 {
+                                MAX_COLONIA_TRAVEL_TURNS
+                            } else {
+                                MAX_TRAVEL_TURNS
+                            };
                         (0..v.tiles.len())
                             .filter(|&i| colonia_sites[i] && field[i] != UNREACHABLE)
                             .map(|i| (i, (field[i] + moves - 1) / moves))
                             .filter(|&(i, turns)| {
-                                turns <= MAX_TRAVEL_TURNS && free(self.ctx.hex_at(i))
+                                turns <= max_colonia_turns && free(self.ctx.hex_at(i))
                             })
                             .min_by_key(|&(i, turns)| {
                                 let score = self.ctx.site_score[i].unwrap_or(0);

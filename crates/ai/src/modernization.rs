@@ -455,9 +455,20 @@ impl Planner<'_> {
                         .own_cities
                         .iter()
                         .any(|c| c.pos == u.pos && c.walls);
+                let rome_vet_prio = self.faction == legatum_core::Faction::Rome
+                    && self.hard_defense()
+                    && (self.decisions.rome_colonia_cultivation & 1) != 0
+                    && data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee);
                 let score =
                     i64::from(gain) * 1000 * i64::from(self.decisions.modernization_upgrade)
                         / (i64::from(cost.max(1)) * 100);
+                let score = if rome_vet_prio && u.level >= 2 {
+                    score * 3
+                } else if rome_vet_prio && u.level == 1 {
+                    score * 3 / 2
+                } else {
+                    score
+                };
                 let score = if byz_cap {
                     score * 4
                 } else if rome_castrum_heal && u.hp <= 75 {

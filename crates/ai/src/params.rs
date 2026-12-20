@@ -401,6 +401,7 @@ decision_params! {
     rome_barb_hunt_min_win: 70, 50, 90, "Hard Rome (#2172): minimum immediate melee win chance in rome_barbarian_xp_hunt while own_cities < 4 (default 70; Hard Rome 60)";
     rome_colonia_holdback: 0, 0, 1, "Hard Rome (#2172): sort founding veterans lowest-level first, rest wounded Level-2+ melee below 70 HP while Colonia Victrix is open, and hold back the single highest-XP Level-2+ melee candidate from ordinary founding once own_cities >= 3. 0: off";
     rome_camp_cities: 0, 0, 1, "Hard Rome (#2228): prioritize clearing legal barbarian camps with non-Scout combat units for Camp-to-City expansion and keep Scouts off legal camps. 0: off";
+    rome_colonia_cultivation: 0, 0, 7, "Hard Rome: bitmask for Colonia Victrix veteran cultivation & preservation (1: lowest-XP ordinary founder sort, 3x/1.5x melee veteran upgrade priority, protect up to 2 L2 hopefuls + 1 L1 >=25 XP hopeful at 5+ cities, post-cap L2 healing & Castrum pit-stops, release L3 from siege/0-HP walk-in, 24t L3 march; 2: optional safe barbarian XP & joint_tactics XP scoring; 4: non-forfeiting occupation-lock avoidance in scripted 0-HP captures and joint_tactics). 0: off";
     egypt_tomb: 1, 0, 1, "Egypt (Rules 54 goal, 2026-11-22; `goal_tomb.rs`): start the royal tomb when its 2 VP take the team to the target with time to hold them or the game is late (60% on Easy/Normal; on Hard, 75% with VP contention in open-ended games plus 8-hex clear approaches, a walled tomb city, and at least 3 own cities for non-decisive starts), the approaches are clear and the would-be tomb city is garrisoned; pause it while an enemy army is near a city (unless two turn ends from standing) and resume when it clears; guard the tomb city first like the Courier Hall's city (0: the tomb is never started)";
     goal_city_capture: 100, 0, 300, "Every empire (Rules 54 goals, 2026-11-22; `goal_cities.rs`): percent weight on the 2 VP a public Colonia Victrix or royal tomb city swings when captured (the Courier Hall's valuation, its founder's retake higher), on a working Egypt's cities that build nothing until the tomb stands, and on the city its tomb will stand in (priced as a Great Work under construction) (0: these cities are priced as ordinary cities)";
     keep_walls: 1, 0, 1, "Hard: Walls under way are finished, never swapped for an emergency unit (playtest 8.4)";
@@ -1041,6 +1042,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "rome_barb_hunt_min_win", 60),
     (Faction::Rome, "rome_colonia_holdback", 1),
     (Faction::Rome, "rome_camp_cities", 1),
+    (Faction::Rome, "rome_colonia_cultivation", 5),
     // Hard India (#1151/#2276): tight core, deferred Currency/Diwan push, frontier Walls,
     // modern Hard preservation/surplus-buy/peace-credibility/air/era/closeout & post-core conquest.
     (Faction::India, "air_tech", 400),

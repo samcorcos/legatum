@@ -452,24 +452,27 @@ impl Planner<'_> {
                     && legatum_core::goals::known_colonia_site(self.view(), h)
                     && !self.enemy_war_tile(h)
             });
+        let colonia_hopefuls = self.rome_colonia_hopefuls();
+        let has_colonia_hopeful = !colonia_hopefuls.is_empty();
         if self.faction == Faction::Rome
             && (found_now || !self.rome_opening_active())
             && self.hard_defense()
             && self.decisions.roman_founders > 0
-            && (wants_ordinary || colonia_actionable)
+            && (wants_ordinary || colonia_actionable || has_colonia_hopeful)
         {
             // Gene `roman_finish_siege`: a siege whose capture still forecasts keeps its
             // committed units; a captured city is worth more than a founded one.
             let siege = self.roman_live_siege();
             // Gene `rome_found_now`: a wounded veteran fights on only where
             // `rome_wounded_fights_on` says so. When ordinary founding stops (6 cities for
-            // disabled `rome_found_now`, or 10+ cities under `found_now`), only a qualified
-            // Level-3+ Colonia founder with a legal Colonia site on the map still heals.
+            // disabled `rome_found_now`, or 10+ cities under `found_now`), a qualified
+            // Level-3+ Colonia founder (or cultivated Level-1+/2+ Colonia hopeful) still heals.
             let v = self.view();
             let wounded = |u: &UnitView| {
                 u.level >= 1
                     && (wants_ordinary
-                        || (colonia_actionable && legatum_core::goals::known_colonia_founder(v, u)))
+                        || (colonia_actionable && legatum_core::goals::known_colonia_founder(v, u))
+                        || colonia_hopefuls.contains(&u.id))
                     && u.hp < legatum_core::data::UNIT_HP
             };
             let kept: Vec<UnitId> = if found_now {
@@ -494,6 +497,7 @@ impl Planner<'_> {
             // instant +50 HP Castrum heal.
             if found_now {
                 self.rome_castrum_upgrade_heals();
+                self.rome_castrum_pitstop_heals();
             }
             // A veteran cannot retire while wounded. Let a safe one recover before
             // ordinary military assignments spend another turn of its health.

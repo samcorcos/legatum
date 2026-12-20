@@ -489,10 +489,20 @@ impl Planner<'_> {
             if !blocked {
                 continue;
             }
+            let rome_avoid_lock = self.faction == Faction::Rome
+                && self.hard_defense()
+                && (self.decisions.rome_colonia_cultivation & 4) != 0
+                && legatum_core::goals::known_colonia_open(v);
             if let Some(u) = chargers
                 .iter()
                 .filter(|u| u.pos.distance(c.pos) == 1)
-                .max_by_key(|u| (u.hp, std::cmp::Reverse(u.id)))
+                .max_by_key(|u| {
+                    let avoid = rome_avoid_lock
+                        && legatum_core::data::unit_class(u.kind)
+                            == Some(legatum_core::UnitClass::Melee)
+                        && (u.level >= 2 || u.xp.unwrap_or(0) >= 35);
+                    (!avoid, u.hp, std::cmp::Reverse(u.id))
+                })
             {
                 self.unit_order(
                     u.id,
@@ -815,13 +825,16 @@ impl Planner<'_> {
     /// nearby Barbarian units/camps while at peace with rivals so Rome earns early level-1
     /// founders instead of stalling at 1–2 cities.
     fn rome_barbarian_xp_hunt(&mut self, army: &[&UnitView]) {
+        let colonia_barb_xp = (self.decisions.rome_colonia_cultivation & 2) != 0
+            && legatum_core::goals::known_colonia_open(self.view());
         if self.faction != Faction::Rome
             || !self.hard_defense()
             || self.decisions.roman_founders == 0
-            || !self.rome_wants_more_cities()
+            || (!self.rome_wants_more_cities() && !colonia_barb_xp)
         {
             return;
         }
+        let wants_more_cities = self.rome_wants_more_cities();
         let v = self.view();
         let at_war_rival = v
             .players
@@ -832,7 +845,7 @@ impl Planner<'_> {
         let mut taken: Vec<Hex> = Vec::new();
         // Pass 0 (Rules 162, #2228): Camp-to-City expansion — any non-Scout Roman combat unit
         // converts a legal barbarian camp into a pop-1 Roman city without being consumed.
-        if self.rome_camp_cities_on() && self.ctx.own_cities.len() < 8 {
+        if wants_more_cities && self.rome_camp_cities_on() && self.ctx.own_cities.len() < 8 {
             let max_home = if at_war_rival {
                 8
             } else if self.ctx.own_cities.len() < 4 {
@@ -964,7 +977,86 @@ impl Planner<'_> {
                 }
             }
         }
-        if v.faction_goal.as_ref().is_some_and(|g| g.done) {
+        // Pass C (`rome_colonia_cultivation & 2`): safe barbarian XP kills & peacetime top-offs
+        // for Rome's Level 1–2 Colonia hopefuls (half XP above L1, so strictly zero-risk kills
+        // and short top-off detours when close to 90 XP).
+        if colonia_barb_xp {
+            let hopefuls = self.rome_colonia_hopefuls();
+            let hopeful_units: Vec<&UnitView> = self
+                .free(army)
+                .into_iter()
+                .filter(|u| {
+                    hopefuls.contains(&u.id)
+                        && u.hp >= 75
+                        && u.occupation_lock.is_none()
+                        && self.roman_unit_can_leave(u)
+                        && !self.defending(u.pos)
+                        && !self.ctx.enemy_cities.iter().any(|c| {
+                            !c.owner.is_barbarian()
+                                && v.at_war(v.me, c.owner)
+                                && c.pos.distance(u.pos) <= 4
+                        })
+                        && !self.ctx.enemy_units.iter().any(|e| {
+                            e.military
+                                && !e.owner.is_barbarian()
+                                && v.at_war(v.me, e.owner)
+                                && e.pos.distance(u.pos) <= 4
+                        })
+                })
+                .collect();
+            for u in hopeful_units {
+                let safe_kill = self
+                    .ctx
+                    .enemy_units
+                    .iter()
+                    .filter(|e| {
+                        e.military
+                            && e.owner.is_barbarian()
+                            && !self.ctx.enemy_cities.iter().any(|c| c.pos == e.pos)
+                            && u.pos.distance(e.pos) <= u.max_moves.max(1)
+                            && !taken.contains(&e.pos)
+                            && self.reaches_this_turn(u, e.pos)
+                    })
+                    .filter_map(|e| {
+                        let f = self.melee_forecast(u, e.pos)?;
+                        (f.loss_chance == 0
+                            && f.win_chance >= 85
+                            && u.hp - f.expected_damage_to_attacker >= 55)
+                            .then_some((f.win_chance, e.pos))
+                    })
+                    .max_by_key(|(w, h)| (*w, std::cmp::Reverse(*h)))
+                    .map(|(_, h)| h);
+                if let Some(to) = safe_kill {
+                    self.unit_order(u.id, Order::MoveUnit { unit: u.id, to });
+                    taken.push(to);
+                    continue;
+                }
+                if !at_war_rival && u.xp.unwrap_or(0) >= 75 && u.hp >= 75 {
+                    let near_barb = self
+                        .ctx
+                        .enemy_units
+                        .iter()
+                        .filter(|e| {
+                            e.military
+                                && e.owner.is_barbarian()
+                                && !taken.contains(&e.pos)
+                                && u.pos.distance(e.pos) <= 4
+                                && self.ctx.reachable(u.pos, e.pos)
+                        })
+                        .min_by_key(|e| (u.pos.distance(e.pos), e.pos))
+                        .map(|e| e.pos);
+                    if let Some(target) = near_barb
+                        && let Some(step) = self.campaign_approach(u, target)
+                        && !self.mil_dest.contains(&step)
+                    {
+                        self.go_to(u, step);
+                        self.mil_dest.insert(step);
+                        taken.push(target);
+                    }
+                }
+            }
+        }
+        if !wants_more_cities || v.faction_goal.as_ref().is_some_and(|g| g.done) {
             return;
         }
         let mut candidates: Vec<&UnitView> = self

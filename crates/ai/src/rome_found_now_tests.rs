@@ -749,3 +749,80 @@ fn hard_rome_sparta_capital_rush_prioritizes_masonry_and_releases_melee_stream()
         "non-Spartan neutral force at peace must keep rome_capital_melee_stream: {orders_egypt:?}"
     );
 }
+
+#[test]
+fn rome_colonia_cultivation_spends_lowest_xp_founder_first_and_heals_l2_past_cap() {
+    // At 9 cities (1 slot below 10-city cap), Rome has two Level-1 veterans:
+    // unit 1 (older id, 42 XP — near L2) and unit 2 (newer id, 16 XP — fresh L1).
+    let base = at_peace(rome(9).build());
+    let (a, b) = sites(&base);
+    let mut v = at_peace(veteran(veteran(rome(9), 1, a, 100), 2, b, 100).build());
+    v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap().xp = Some(42);
+    v.units.iter_mut().find(|u| u.id == UnitId(2)).unwrap().xp = Some(16);
+    // Legacy (0) breaks ties by unit id, spending the 42 XP veteran first!
+    let mut off = hard(&v, 1);
+    off.decisions.rome_colonia_cultivation = 0;
+    off.decisions.rome_colonia_holdback = 1;
+    off.plan_settlers();
+    assert!(
+        founds(&off, 1) && !founds(&off, 2),
+        "legacy spends lower unit id (42 XP): {:?}",
+        off.orders
+    );
+    // Cultivation Bit 1 sorts by (level, xp, id), spending the fresh 16 XP L1 and keeping 42 XP!
+    let mut on = hard(&v, 1);
+    on.decisions.rome_colonia_cultivation = 1;
+    on.decisions.rome_colonia_holdback = 1;
+    on.plan_settlers();
+    assert!(
+        !founds(&on, 1) && founds(&on, 2),
+        "cultivation Bit 1 must spend lowest-XP L1 (16 XP) first and keep 42 XP veteran: {:?}",
+        on.orders
+    );
+
+    // At 10 cities (past ordinary founding cap), a wounded Level-2 hopeful still rests to heal
+    // when cultivation Bit 1 is on, whereas legacy (0) leaves it unhealed.
+    let mut v10 = at_peace(veteran(rome(10), 1, a, 60).build());
+    let u1 = v10.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
+    u1.level = 2;
+    u1.xp = Some(60);
+    let mut off10 = hard(&v10, 1);
+    off10.decisions.rome_colonia_cultivation = 0;
+    off10.plan_settlers();
+    assert!(
+        !off10.orders.contains(&Order::SkipUnit { unit: UnitId(1) }),
+        "legacy 0 skips post-cap L2 healing: {:?}",
+        off10.orders
+    );
+    let mut on10 = hard(&v10, 1);
+    on10.decisions.rome_colonia_cultivation = 1;
+    on10.plan_settlers();
+    assert!(
+        on10.orders.contains(&Order::SkipUnit { unit: UnitId(1) }),
+        "cultivation Bit 1 must keep resting wounded L2 hopeful past 10-city cap: {:?}",
+        on10.orders
+    );
+}
+
+#[test]
+fn rome_colonia_cultivation_routes_wounded_hopeful_into_castrum_for_upgrade_heal() {
+    let mut v = at_peace(veteran(rome(4), 1, Hex::new(HOME.q + 1, HOME.r), 65).build());
+    // Clear the guard out of HOME and give HOME Walls (Castrum) + plenty of Gold.
+    v.units.retain(|u| u.id != UnitId(100));
+    v.cities[0].walls = true;
+    v.players[ME.0 as usize].gold = 500;
+    let u1 = v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
+    u1.level = 2;
+    u1.xp = Some(60);
+    u1.upgrade_to = Some(UnitKind::Phalangite);
+    u1.upgrade_cost = Some(80);
+    let mut p = hard(&v, 1);
+    p.decisions.rome_colonia_cultivation = 1;
+    p.plan_settlers();
+    assert_eq!(
+        walks(&p, 1),
+        Some(HOME),
+        "wounded upgradeable hopeful should step into adjacent safe Castrum: {:?}",
+        p.orders
+    );
+}
