@@ -124,8 +124,7 @@ fn swarm_now(view: &PlayerView, open_end: bool, closer: bool, hard: bool, pendin
     if points == 0 || (threatened && !is_late(view, 95, open_end)) {
         return false;
     }
-    let near_close = hard && !threatened && view.turn >= 180 && net + 2 >= target;
-    starts_hold || near_close || is_late(view, 75, open_end)
+    starts_hold || is_late(view, if hard { 85 } else { 75 }, open_end)
 }
 
 /// Whether Russia enacts Scorched Earth now (+2 permanent VP).
@@ -659,29 +658,27 @@ mod tests {
                 action: Action::Swarm,
             })
         };
-        // At T200 (67%) when far from target: neither Normal nor Hard fires.
-        let mut t200 = aztecs(200, 5, 20);
-        t200.turn_limit = None;
-        assert!(!swarms(&t200));
-        assert!(!swarms_hard(&t200));
-        // At 75% (T225 of 300): Hard banks the 2 VP before late holds end the game.
+        // At 75% (T225) and 80% (T240) when not starting the hold: Normal fires, Hard waits.
         let mut t225 = aztecs(225, 5, 20);
         t225.turn_limit = None;
         assert!(swarms(&t225));
-        assert!(swarms_hard(&t225));
-        // Near-close window: at T180+ within 2 VP of target after New Fire, Hard banks early.
-        let mut t180_close = aztecs(180, 16, 20);
-        t180_close.turn_limit = None;
-        assert!(swarms_hard(&t180_close));
+        assert!(!swarms_hard(&t225));
+        let mut t240 = aztecs(240, 5, 20);
+        t240.turn_limit = None;
+        assert!(!swarms_hard(&t240));
+        // At 85% (T255 of 300): Hard banks the 2 VP.
+        let mut t255 = aztecs(255, 5, 20);
+        t255.turn_limit = None;
+        assert!(swarms_hard(&t255));
         // When New Fire starts the winning hold, Hard still fires immediately.
         assert!(swarms_hard(&aztecs(70, 18, 20)));
         // Queued instant Age cards: skip New Fire early when cards alone reach the target, fire
-        // when New Fire is needed to close, and keep the late-game 75% window open.
+        // when New Fire is needed to close, and keep the late-game 85% window open.
         assert!(!swarm_now(&aztecs(70, 18, 20), true, false, true, 2));
         assert!(swarm_now(&aztecs(70, 16, 20), true, false, true, 2));
-        let mut t225_card = aztecs(225, 18, 20);
-        t225_card.turn_limit = None;
-        assert!(swarm_now(&t225_card, true, false, true, 2));
+        let mut t255_card = aztecs(255, 18, 20);
+        t255_card.turn_limit = None;
+        assert!(swarm_now(&t255_card, true, false, true, 2));
     }
 
     #[test]
@@ -701,13 +698,13 @@ mod tests {
                 action: Action::Swarm,
             })
         };
-        // Non-closing New Fire: waits at T200 (67%), fires at T225 (75%) through SearchBrain.
-        let mut t200 = aztecs(200, 5, 20);
-        t200.turn_limit = None;
-        assert!(!has_swarm(&t200));
-        let mut t225 = aztecs(225, 5, 20);
-        t225.turn_limit = None;
-        assert!(has_swarm(&t225));
+        // Non-closing New Fire: waits at T240 (80%), fires at T255 (85%) through SearchBrain.
+        let mut t240 = aztecs(240, 5, 20);
+        t240.turn_limit = None;
+        assert!(!has_swarm(&t240));
+        let mut t255 = aztecs(255, 5, 20);
+        t255.turn_limit = None;
+        assert!(has_swarm(&t255));
         // Closing New Fire with AZTEC_CLOSER active through SearchBrain: fires even beside
         // an enemy army at a city that New Fire does not shrink.
         let mut closing = aztecs(70, 18, 20);
