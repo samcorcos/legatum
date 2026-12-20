@@ -94,6 +94,10 @@ public final class NativeMapViewController: UIViewController, UIGestureRecognize
         } else {
             let layer = Unmanaged.passUnretained(mapView.metalLayer).toOpaque()
             map = legatum_map_new(layer, width, height)
+            // The web build's own paintings, bundled with the app (Capacitor copies app/dist to public/).
+            if let map, let web = Bundle.main.url(forResource: "public", withExtension: nil) {
+                _ = legatum_map_set_art(map, web.appendingPathComponent("terrain").path, Double(scale))
+            }
             if let map, legatum_map_show(map, owner) == 0 {
                 showUnavailable()
             } else if map == nil {
