@@ -5,7 +5,7 @@
 //   node mobile/scripts/add-licenses.mjs [DIST]      DIST defaults to app/dist
 //
 // tools/release/third-party-licenses.mjs writes THIRD_PARTY_LICENSES.txt for the web build. The iPhone app adds
-// the packages in mobile/package.json's "dependencies" (Capacitor and its plugins) to the binary; this appends
+// the Rust crates only its native engine links (added first, via third-party-licenses.mjs --append-native) and the packages in mobile/package.json's "dependencies" (Capacitor and its plugins) to the binary; this appends
 // their names, versions and licence texts in the same layout. Needs `npm ci` in mobile/. Running it twice
 // changes nothing.
 import { execFileSync } from 'node:child_process';
