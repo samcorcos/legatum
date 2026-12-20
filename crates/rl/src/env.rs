@@ -2,6 +2,16 @@
 //!
 //! Pre-allocates contiguous `f32`/`u8` observation, reward, and done buffers so
 //! callers (including Python via the C ABI) read observations with zero copies.
+//!
+//! # Episode & Action-Cap Semantics
+//! - **Auto-reset:** when an environment finishes on a step, `dones[env]` is set to `1`,
+//!   `rewards[env * 6 .. (env + 1) * 6]` holds the terminal step's rewards (including win/elimination
+//!   bonuses), and the environment immediately resets to a fresh deterministic episode. The
+//!   terminal observation is discarded and replaced in-place by the new episode's initial
+//!   observation.
+//! - **Fixed action caps:** each player's flat action slice controls up to `MAX_CITIES` (16)
+//!   cities (sorted by `CityId`) and `MAX_UNITS` (32) units (sorted by `UnitId`). Any city
+//!   beyond 16 or unit beyond 32 receives no decoded order from the action vector.
 
 use crate::action::{
     ACTION_DIM, PlayerAction, compute_action_masks, decode_orders, sample_masked_action,
@@ -19,6 +29,9 @@ use std::collections::BTreeMap;
 
 /// Fixed seat count per vectorized environment (6-player FFA).
 pub const NUM_PLAYERS: usize = 6;
+
+/// Upper bound on parallel environments per `VectorEnv` instance (guards FFI allocations).
+pub const MAX_ENVS: usize = 4096;
 
 /// Build a deterministic 6-player all-AI FFA `GameSetup` for RL rollouts.
 pub fn six_player_setup(seed: u64, width: i32, height: i32, turn_limit: Option<u32>) -> GameSetup {
@@ -118,7 +131,8 @@ pub struct VectorEnv {
 }
 
 impl VectorEnv {
-    /// Create `num_envs` parallel 6-player environments and encode initial observations.
+    /// Create `num_envs` parallel 6-player environments (clamped to `1..=MAX_ENVS`)
+    /// and encode initial observations.
     pub fn new(
         num_envs: usize,
         seed: u64,
@@ -126,7 +140,7 @@ impl VectorEnv {
         height: i32,
         turn_limit: Option<u32>,
     ) -> Self {
-        let num_envs = num_envs.max(1);
+        let num_envs = num_envs.clamp(1, MAX_ENVS);
         let w = if width <= 0 {
             MAP_WIDTH
         } else {
@@ -196,15 +210,27 @@ impl VectorEnv {
         self.encode_all_observations();
     }
 
+    /// Expected length of the flat `i32` action slice passed to `step(Some(actions))`.
+    pub fn expected_actions_len(&self) -> usize {
+        self.num_envs * NUM_PLAYERS * ACTION_DIM
+    }
+
     /// Step all `N` environments by one turn in parallel using Rayon.
     ///
-    /// If `actions` is `Some(slice)`, expects `num_envs * NUM_PLAYERS * ACTION_DIM` `i32`s
-    /// laid out as `[env, player, action_slot]`. If `actions` is `None`, deterministically
-    /// samples masked legal random actions per player.
-    ///
-    /// Finished environments set `dones[env] = 1` for this step and immediately auto-reset
-    /// to a fresh episode whose initial observation is written into the observation buffers.
-    pub fn step(&mut self, actions: Option<&[i32]>) {
+    /// - If `actions` is `Some(slice)`, requires `slice.len() == self.expected_actions_len()`,
+    ///   returning `Err` on mismatch without stepping any environment.
+    /// - If `actions` is `None`, deterministically samples masked legal random actions per player.
+    /// - Finished environments set `dones[env] = 1`, record terminal rewards, and immediately
+    ///   auto-reset to a fresh episode (discarding the terminal observation and writing the new
+    ///   episode's initial observation into `spatial` / `global`).
+    pub fn step(&mut self, actions: Option<&[i32]>) -> Result<(), &'static str> {
+        let expected_len = self.expected_actions_len();
+        if let Some(slice) = actions
+            && slice.len() != expected_len
+        {
+            return Err("actions slice length must equal num_envs * NUM_PLAYERS * ACTION_DIM");
+        }
+
         let env_action_stride = NUM_PLAYERS * ACTION_DIM;
         let env_spatial_stride = NUM_PLAYERS * SPATIAL_LEN;
         let env_global_stride = NUM_PLAYERS * GLOBAL_LEN;
@@ -241,14 +267,7 @@ impl VectorEnv {
                         let act = match actions {
                             Some(all_actions) => {
                                 let start = env_idx * env_action_stride + p * ACTION_DIM;
-                                if start + ACTION_DIM <= all_actions.len() {
-                                    PlayerAction::from_slice(
-                                        &all_actions[start..start + ACTION_DIM],
-                                    )
-                                } else {
-                                    let masks = compute_action_masks(env, pid);
-                                    sample_masked_action(&masks, rng)
-                                }
+                                PlayerAction::from_slice(&all_actions[start..start + ACTION_DIM])
                             }
                             None => {
                                 let masks = compute_action_masks(env, pid);
@@ -304,6 +323,7 @@ impl VectorEnv {
                     }
                 },
             );
+        Ok(())
     }
 
     fn encode_all_observations(&mut self) {

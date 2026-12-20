@@ -1,7 +1,12 @@
 //! Zero-copy, strictly fog-filtered observation encoder directly from `&GameState`.
 //!
 //! Never constructs a `PlayerView`. Every fogged or unexplored feature is either
-//! omitted or read exclusively from `Player::tile_memory` / public diplomacy facts.
+//! omitted or read exclusively from `Player::tile_memory` / met-rival public facts,
+//! strictly respecting Pillar 6 (no hidden-state leaks).
+//!
+//! Spatial layout is a fixed `[MAX_HEIGHT=32, MAX_WIDTH=48, SPATIAL_CHANNELS=32]`
+//! (`48 * 32 * 32` `f32`s) grid indexed by `(y * MAX_WIDTH + x) * SPATIAL_CHANNELS + ch`,
+//! zero-padded on the right/bottom for maps smaller than `48x32`.
 
 use legatum_core::combat;
 use legatum_core::data::{self, CITY_HP, UNIT_HP};
@@ -21,12 +26,26 @@ pub const MAX_HEIGHT: usize = 32;
 pub const MAX_TILES: usize = MAX_WIDTH * MAX_HEIGHT;
 /// Number of spatial channels per tile.
 pub const SPATIAL_CHANNELS: usize = 32;
-/// Total `f32` elements in one spatial observation (`[48, 32, 32]`, row-major `tile_idx * 32 + ch`).
+/// Total `f32` elements in one spatial observation (`[32, 48, 32]`, stride `(y * 48 + x) * 32 + ch`).
 pub const SPATIAL_LEN: usize = MAX_TILES * SPATIAL_CHANNELS;
 /// Total `f32` elements in one global empire observation (`[192]`).
 pub const GLOBAL_LEN: usize = 192;
 /// Maximum rival summary slots encoded in the global vector.
 pub const MAX_RIVAL_SLOTS: usize = 7;
+
+#[inline]
+fn grid_base(state: &GameState, tile_idx: usize) -> Option<usize> {
+    let w = state.map.width as usize;
+    if w == 0 {
+        return None;
+    }
+    let x = tile_idx % w;
+    let y = tile_idx / w;
+    if x >= MAX_WIDTH || y >= MAX_HEIGHT {
+        return None;
+    }
+    Some((y * MAX_WIDTH + x) * SPATIAL_CHANNELS)
+}
 
 #[inline]
 fn terrain_channel(t: Terrain) -> usize {
@@ -120,6 +139,15 @@ fn write_city_memory(
 /// Encode fog-filtered spatial (`SPATIAL_LEN`) and global (`GLOBAL_LEN`) tensors directly
 /// into caller-provided flat `f32` slices without allocating a `PlayerView`.
 ///
+/// Fog-isolation invariants (Pillar 6):
+/// - Unexplored tiles emit all `0.0` (except an `attack_revealed_to` attacker if any).
+/// - Explored-but-fogged tiles read only static terrain/river/revealed-resource plus
+///   `Player::tile_memory` (owner, improved, pillaged, ruin, remembered city); mutable
+///   live fields (`road`, `wonder`/`landmark`, live `City`, hidden `Unit`) are NEVER read
+///   outside current `visible_tiles`.
+/// - Unmet rivals emit all `0.0` in their global summary slots (never exposing live
+///   `alive`, city count, power, or VP before diplomatic contact).
+///
 /// # Panics
 /// Panics if `spatial.len() < SPATIAL_LEN` or `global.len() < GLOBAL_LEN`.
 pub fn encode_observation(
@@ -148,9 +176,11 @@ pub fn encode_observation(
     let team = player.team;
     let visible = visibility::visible_tiles(state, team);
 
-    // --- 1. Spatial tiles pass (row-major tile_idx * 32 + ch) ---
-    let tile_count = state.map.tiles.len().min(MAX_TILES);
-    for (tile_idx, tile) in state.map.tiles.iter().take(tile_count).enumerate() {
+    // --- 1. Spatial tiles pass: fixed [MAX_HEIGHT, MAX_WIDTH, 32] grid ---
+    for (tile_idx, tile) in state.map.tiles.iter().enumerate() {
+        let Some(base) = grid_base(state, tile_idx) else {
+            continue;
+        };
         let vis = visible.get(tile_idx);
         let memory = player.tile_memory.get(tile_idx).and_then(Option::as_ref);
         let explored = vis || player.explored.get(tile_idx) || memory.is_some();
@@ -158,16 +188,14 @@ pub fn encode_observation(
             continue;
         }
 
-        let base = tile_idx * SPATIAL_CHANNELS;
-
-        // Ch 0..9: terrain one-hot (only if explored)
+        // Ch 0..9: static terrain one-hot (explored only)
         spatial[base + terrain_channel(tile.terrain)] = 1.0;
 
-        // Ch 9: river mask normalized (static map geometry, explored only)
+        // Ch 9: static river mask normalized (explored only)
         spatial[base + 9] = (tile.river.count_ones() as f32) / 6.0;
 
-        // Ch 10: road (explored only)
-        spatial[base + 10] = if tile.is_road() { 1.0 } else { 0.0 };
+        // Ch 10: road (visible only — roads can be built in fog and are not in TileMemory)
+        spatial[base + 10] = if vis && tile.is_road() { 1.0 } else { 0.0 };
 
         // Ch 11: explored, Ch 12: visible
         spatial[base + 11] = 1.0;
@@ -196,7 +224,9 @@ pub fn encode_observation(
         spatial[base + 20] = if improved { 1.0 } else { 0.0 };
         spatial[base + 21] = if pillaged { 1.0 } else { 0.0 };
         spatial[base + 22] = if ruin { 1.0 } else { 0.0 };
-        spatial[base + 23] = if tile.wonder.is_some() || tile.landmark.is_some() {
+        // Landmarks can be constructed mid-game; read wonder/landmark only on visible tiles
+        // so fogged tiles never leak live mutations.
+        spatial[base + 23] = if vis && (tile.wonder.is_some() || tile.landmark.is_some()) {
             1.0
         } else {
             0.0
@@ -213,10 +243,12 @@ pub fn encode_observation(
         let Some(tile_idx) = state.map.index(city.pos) else {
             continue;
         };
-        if tile_idx >= MAX_TILES || !visible.get(tile_idx) {
+        if !visible.get(tile_idx) {
             continue;
         }
-        let base = tile_idx * SPATIAL_CHANNELS;
+        let Some(base) = grid_base(state, tile_idx) else {
+            continue;
+        };
         spatial[base + 24] = 1.0;
         spatial[base + 25] = owner_scalar(state, me, city.owner);
         spatial[base + 26] = (city.population as f32 / 20.0).clamp(0.0, 2.0);
@@ -228,9 +260,9 @@ pub fn encode_observation(
         let Some(tile_idx) = state.map.index(unit.pos) else {
             continue;
         };
-        if tile_idx >= MAX_TILES {
+        let Some(base) = grid_base(state, tile_idx) else {
             continue;
-        }
+        };
         let seen = state.team_of(unit.owner) == team
             || visible.get(tile_idx)
             || visibility::attack_revealed_to(state, team, unit);
@@ -250,7 +282,6 @@ pub fn encode_observation(
         let strength = stats.strength.max(stats.ranged) as f32;
         let strength_norm = (strength / 100.0).clamp(0.0, 3.0);
 
-        let base = tile_idx * SPATIAL_CHANNELS;
         // Deterministically prefer stronger unit if two units ever share a tile.
         if spatial[base + 28] == 0.0 || strength_norm > spatial[base + 31] {
             spatial[base + 28] = 1.0;
@@ -309,7 +340,9 @@ pub fn encode_observation(
         }
     }
 
-    // [133..189]: 7 rival summaries (7 x 8 = 56, public/diplomacy facts ONLY)
+    // [133..189]: 7 rival summaries (7 x 8 = 56).
+    // Strictly gated on diplomatic contact (`met`): unmet rivals leave all 8 slots at 0.0
+    // so live alive/cities/power/VP are never leaked before contact.
     let mut rival_slot = 0usize;
     for other in &state.players {
         if other.id == me {
@@ -323,26 +356,27 @@ pub fn encode_observation(
             .diplomacy
             .as_ref()
             .is_none_or(|d| d.met(team, other.team));
-        let at_war = state.at_war(me, other.id);
-        let allied = state.same_team(me, other.id) || state.allied(me, other.id);
-        let rival_vp = scoring::team_vp(state, other.team);
-        let rival_power = scoring::power(state, other.id);
-        let rival_cities = state.cities_of(other.id).count();
-        let has_pending_proposal = state.diplomacy.as_ref().is_some_and(|d| {
-            d.proposals
-                .iter()
-                .any(|p| p.from == other.team && p.to == team)
-        });
+        if met {
+            let at_war = state.at_war(me, other.id);
+            let allied = state.same_team(me, other.id) || state.allied(me, other.id);
+            let rival_vp = scoring::team_vp(state, other.team);
+            let rival_power = scoring::power(state, other.id);
+            let rival_cities = state.cities_of(other.id).count();
+            let has_pending_proposal = state.diplomacy.as_ref().is_some_and(|d| {
+                d.proposals
+                    .iter()
+                    .any(|p| p.from == other.team && p.to == team)
+            });
 
-        global[base] = if other.alive { 1.0 } else { 0.0 };
-        global[base + 1] = if met { 1.0 } else { 0.0 };
-        global[base + 2] = if at_war { 1.0 } else { 0.0 };
-        global[base + 3] = if allied { 1.0 } else { 0.0 };
-        global[base + 4] = (rival_vp as f32 / vp_target as f32).clamp(0.0, 2.0);
-        global[base + 5] = (rival_power as f32 / 200.0).clamp(0.0, 5.0);
-        global[base + 6] = (rival_cities as f32 / 15.0).clamp(0.0, 2.0);
-        global[base + 7] = if has_pending_proposal { 1.0 } else { 0.0 };
-
+            global[base] = if other.alive { 1.0 } else { 0.0 };
+            global[base + 1] = 1.0;
+            global[base + 2] = if at_war { 1.0 } else { 0.0 };
+            global[base + 3] = if allied { 1.0 } else { 0.0 };
+            global[base + 4] = (rival_vp as f32 / vp_target as f32).clamp(0.0, 2.0);
+            global[base + 5] = (rival_power as f32 / 200.0).clamp(0.0, 5.0);
+            global[base + 6] = (rival_cities as f32 / 15.0).clamp(0.0, 2.0);
+            global[base + 7] = if has_pending_proposal { 1.0 } else { 0.0 };
+        }
         rival_slot += 1;
     }
 

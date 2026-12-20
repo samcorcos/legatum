@@ -72,21 +72,37 @@ def run_benchmark(
         # Spot-check finite observation after rollout.
         assert math.isfinite(env.global_mv[14])
 
-        env_turns = num_envs * steps
-        env_turns_per_sec = env_turns / elapsed
-        agent_turns_per_sec = env_turns_per_sec * env.num_players
-        games_per_sec_actual = completed_games / elapsed
-        games_per_sec_est = env_turns_per_sec / float(turn_limit)
+        # Verify strict actions_len rejection.
+        try:
+            env.step([0, 0, 0])
+            raise AssertionError("expected ValueError on short action buffer")
+        except ValueError:
+            pass
 
-        return {
-            "elapsed_s": elapsed,
-            "env_turns": float(env_turns),
-            "env_turns_per_sec": env_turns_per_sec,
-            "agent_turns_per_sec": agent_turns_per_sec,
-            "completed_games": float(completed_games),
-            "games_per_sec_actual": games_per_sec_actual,
-            "games_per_sec_est": games_per_sec_est,
-        }
+        saved_mv = env.spatial_view()
+
+    # Verify memoryview is released on close() (prevents use-after-free).
+    try:
+        _ = saved_mv[0]
+        raise AssertionError("expected ValueError on released memoryview after close()")
+    except ValueError:
+        pass
+
+    env_turns = num_envs * steps
+    env_turns_per_sec = env_turns / elapsed
+    agent_turns_per_sec = env_turns_per_sec * 6
+    games_per_sec_actual = completed_games / elapsed
+    games_per_sec_est = env_turns_per_sec / float(turn_limit)
+
+    return {
+        "elapsed_s": elapsed,
+        "env_turns": float(env_turns),
+        "env_turns_per_sec": env_turns_per_sec,
+        "agent_turns_per_sec": agent_turns_per_sec,
+        "completed_games": float(completed_games),
+        "games_per_sec_actual": games_per_sec_actual,
+        "games_per_sec_est": games_per_sec_est,
+    }
 
 
 def main() -> None:
