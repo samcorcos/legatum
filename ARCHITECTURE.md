@@ -32,7 +32,7 @@ Direct dependencies, from the manifests:
 | `analysis` | `core`, `wasm`, `archive` |
 | `sim` | `core`, `ai`, `wasm`, `archive`, `analysis` |
 | `render` | `core` |
-| `native` | `wasm`, `render` |
+| `native` | `core`, `wasm`, `render` |
 
 Notes:
 
