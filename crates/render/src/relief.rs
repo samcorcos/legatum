@@ -992,7 +992,7 @@ fn relief_sig(
 /// Built patches kept between views, so a turn rebuilds only the highlands whose land changed.
 #[derive(Default)]
 pub struct ReliefCache {
-    patches: std::collections::HashMap<Vec<(usize, Option<Terrain>)>, std::sync::Arc<ReliefPatch>>,
+    patches: HashMap<Vec<(usize, Option<Terrain>)>, Arc<ReliefPatch>>,
 }
 
 impl ReliefCache {
@@ -1001,15 +1001,42 @@ impl ReliefCache {
         &mut self,
         w: i32,
         h: i32,
-        terrain_at: TerrainAt,
-    ) -> Vec<std::sync::Arc<ReliefPatch>> {
+        terrain_at: &(dyn Fn(usize) -> Option<Terrain> + Sync),
+    ) -> Vec<Arc<ReliefPatch>> {
+        let wanted: Vec<_> = highlands(w, h, terrain_at)
+            .into_iter()
+            .map(|tiles| (relief_sig(w, h, terrain_at, &tiles), tiles))
+            .collect();
+        // Build new highlands on every core: each patch is independent (the web builds them in a worker).
+        let missing: Vec<usize> =
+            (0..wanted.len()).filter(|&k| !self.patches.contains_key(&wanted[k].0)).collect();
+        let threads = std::thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .min(missing.len().max(1));
+        let built: Vec<(usize, ReliefPatch)> = std::thread::scope(|scope| {
+            let jobs: Vec<_> = (0..threads)
+                .map(|t| {
+                    let (wanted, missing) = (&wanted, &missing);
+                    scope.spawn(move || {
+                        missing
+                            .iter()
+                            .skip(t)
+                            .step_by(threads)
+                            .map(|&k| (k, build_relief_patch(w, h, terrain_at, wanted[k].1.clone())))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            jobs.into_iter().flat_map(|j| j.join().expect("relief worker")).collect()
+        });
+        let mut fresh: HashMap<usize, Arc<ReliefPatch>> =
+            built.into_iter().map(|(k, p)| (k, Arc::new(p))).collect();
         let mut out = Vec::new();
-        let mut keep = std::collections::HashMap::new();
-        for tiles in highlands(w, h, terrain_at) {
-            let sig = relief_sig(w, h, terrain_at, &tiles);
+        let mut keep = HashMap::new();
+        for (k, (sig, _)) in wanted.into_iter().enumerate() {
             let patch = match self.patches.remove(&sig) {
                 Some(p) => p,
-                None => std::sync::Arc::new(build_relief_patch(w, h, terrain_at, tiles)),
+                None => fresh.remove(&k).expect("built above"),
             };
             out.push(patch.clone());
             keep.insert(sig, patch);
