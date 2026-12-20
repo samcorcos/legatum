@@ -1678,30 +1678,58 @@ fn is_sleeping(u: &crate::state::Unit) -> bool {
 /// loaded units accept the contacts already in that radius.
 pub type SleepThreats = BTreeMap<UnitId, BTreeSet<UnitId>>;
 
+pub(crate) fn has_sleeping_units(state: &GameState) -> bool {
+    state.units.values().any(is_sleeping)
+}
+
 pub fn sleeping_threats(state: &GameState) -> SleepThreats {
-    let teams: BTreeSet<_> = state
+    sleeping_threats_with_sight(state, None)
+}
+
+pub(crate) fn sleeping_threats_with_sight(
+    state: &GameState,
+    precomputed_sight: Option<&BTreeMap<TeamId, crate::bitset::BitSet>>,
+) -> SleepThreats {
+    let mut sleepers_by_team: BTreeMap<TeamId, Vec<&crate::state::Unit>> = BTreeMap::new();
+    for u in state.units.values() {
+        if is_sleeping(u) && super::occupation::lock(state, u).is_none() {
+            sleepers_by_team
+                .entry(state.team_of(u.owner))
+                .or_default()
+                .push(u);
+        }
+    }
+    if sleepers_by_team.is_empty() {
+        return SleepThreats::new();
+    }
+    let missing_teams: Vec<TeamId> = sleepers_by_team
+        .keys()
+        .copied()
+        .filter(|t| precomputed_sight.is_none_or(|m| !m.contains_key(t)))
+        .collect();
+    let computed = if missing_teams.is_empty() {
+        BTreeMap::new()
+    } else {
+        crate::visibility::visible_tiles_by_team(state, &missing_teams)
+    };
+    let military_units: Vec<(&crate::state::Unit, Option<usize>)> = state
         .units
         .values()
-        .filter(|u| is_sleeping(u))
-        .map(|u| state.team_of(u.owner))
+        .filter(|u| is_military(u.kind))
+        .map(|u| (u, state.map.index(u.pos)))
         .collect();
     let mut contacts = SleepThreats::new();
-    for team in teams {
-        let seen = crate::visibility::visible_tiles(state, team);
-        let threats: Vec<_> = state
-            .units
-            .values()
-            .filter(|u| {
-                state.team_of(u.owner) != team
-                    && is_military(u.kind)
-                    && state.map.index(u.pos).is_some_and(|i| seen.get(i))
-            })
+    for (team, sleepers) in sleepers_by_team {
+        let seen = precomputed_sight
+            .and_then(|m| m.get(&team))
+            .or_else(|| computed.get(&team))
+            .expect("team sight computed");
+        let threats: Vec<&crate::state::Unit> = military_units
+            .iter()
+            .filter(|&&(u, idx)| state.team_of(u.owner) != team && idx.is_some_and(|i| seen.get(i)))
+            .map(|&(u, _)| u)
             .collect();
-        for u in state.units.values().filter(|u| {
-            is_sleeping(u)
-                && state.team_of(u.owner) == team
-                && super::occupation::lock(state, u).is_none()
-        }) {
+        for u in sleepers {
             let range = state.unit_moves_of(u);
             // Only armies of a team at War are threats; Peace and allied neighbours never wake,
             // and barbarians never wake a Celtic sleeper (they never attack the Celts).
@@ -1723,7 +1751,16 @@ pub fn wake_threatened_sleepers(
     previous: &mut SleepThreats,
     events: &mut Vec<Event>,
 ) {
-    let current = sleeping_threats(state);
+    wake_threatened_sleepers_with_sight(state, previous, None, events);
+}
+
+pub(crate) fn wake_threatened_sleepers_with_sight(
+    state: &mut GameState,
+    previous: &mut SleepThreats,
+    precomputed_sight: Option<&BTreeMap<TeamId, crate::bitset::BitSet>>,
+    events: &mut Vec<Event>,
+) {
+    let current = sleeping_threats_with_sight(state, precomputed_sight);
     let waking: Vec<_> = current
         .iter()
         .filter(|(id, contacts)| {

@@ -956,6 +956,24 @@ impl CityMemory {
         memory.name.clone_from(&current.name);
         memory
     }
+
+    /// Update an existing `CityMemory` in place with `current`'s public identity, matching
+    /// [`Self::with_public_identity`] without allocating when the city id and name are unchanged.
+    pub fn update_public_identity(&mut self, current: &Self) {
+        if self.id != current.id {
+            *self = Self::with_public_identity(current, None);
+            return;
+        }
+        if self.owner != current.owner {
+            self.walls_breached_by = None;
+            self.constantinople_walls = false;
+            self.razing = false;
+        }
+        self.owner = current.owner;
+        if self.name != current.name {
+            self.name.clone_from(&current.name);
+        }
+    }
 }
 
 /// Last observation of mutable tile information. Terrain never changes.
