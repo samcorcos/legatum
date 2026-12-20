@@ -42,11 +42,6 @@ impl Headless {
         })
     }
 
-    /// Use the sprite art (see [`MapRenderer::set_art`]).
-    pub fn set_art(&mut self, art: &crate::art::ArtSet) {
-        self.renderer.set_art(&self.device, &self.queue, art);
-    }
-
     /// Show these painted land chunks under the mesh (see [`MapRenderer::set_chunks`]).
     pub fn set_chunks(&mut self, chunks: &[crate::chunks::Painted]) {
         self.renderer.set_chunks(&self.device, &self.queue, chunks);

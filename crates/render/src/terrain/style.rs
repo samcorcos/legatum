@@ -98,6 +98,10 @@ pub const FOG_ALPHA: f32 = 0.34;
 pub const FOG_HATCH: Rgba = Rgba::hexa(0x78603c, 0.3);
 pub const FOG_HATCH_ALPHA: f32 = 0.45;
 pub const FOG_EDGE: Rgba = Rgba::hexa(0x3c2d19, 0.25);
+/// How strongly remembered (fogged) glyphs, trees and pieces show (`fog.glyph`).
+pub const FOG_GLYPH: f32 = 0.75;
+/// The snow marks on tundra (`snow`).
+pub const SNOW: Rgba = Rgba::hexa(0xffffff, 0.7);
 /// `tone.ink`.
 pub const INK: Rgba = Rgba::hex(0x2b2419);
 

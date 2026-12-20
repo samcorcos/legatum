@@ -5,7 +5,7 @@
 
 use crate::GAMES;
 use legatum_render::terrain::TerrainArt;
-use legatum_render::{ArtSet, Camera, Chunks, MapRenderer, build_with};
+use legatum_render::{Camera, Chunks, MapRenderer, build_with};
 use std::ffi::{CString, c_char};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -27,7 +27,6 @@ pub struct NativeMap {
     art_dir: Option<PathBuf>,
     /// Device pixels per point, as the web's devicePixelRatio (line widths in the painting follow it).
     dpr_hint: f64,
-    sprites: Option<ArtSet>,
     land: Land,
     /// The last readout `legatum_map_frame` handed out, kept alive until the next one.
     report: CString,
@@ -97,7 +96,6 @@ impl NativeMap {
             stats: FrameStats::default(),
             art_dir: None,
             dpr_hint: 1.0,
-            sprites: None,
             land: Land::None,
             report: CString::default(),
         })
@@ -150,8 +148,7 @@ impl NativeMap {
                 }
             }
         }
-        let layout = self.sprites.as_ref().filter(|_| painted).map(|a| &a.layout);
-        let mesh = build_with(&view, layout);
+        let mesh = build_with(&view, painted);
         self.triangles = (mesh.indices.len() / 3) as u32;
         self.renderer.set_mesh(&self.device, &mesh);
         self.shown = Some((owner, handle, player, change));
@@ -236,13 +233,11 @@ enum Land {
 }
 
 impl NativeMap {
-    /// Paint the map with the web build's art in `dir` (its `terrain/` folder). False if the sprites will not load.
+    /// Paint the map with the web build's art in `dir` (its `terrain/` folder). False if it holds no terrain library.
     fn set_art(&mut self, dir: PathBuf, dpr: f64) -> bool {
-        let Ok(sprites) = ArtSet::load(&dir) else {
+        if !dir.join("library").is_dir() {
             return false;
-        };
-        self.renderer.set_art(&self.device, &self.queue, &sprites);
-        self.sprites = Some(sprites);
+        }
         self.art_dir = Some(dir);
         self.dpr_hint = dpr;
         self.land = Land::None;
@@ -448,7 +443,8 @@ pub extern "C" fn legatum_map_frame(map: *mut NativeMap, now: f64) -> *const c_c
 }
 
 /// Paint the map with the art in `terrain_dir` (the web build's `terrain/` folder, a UTF-8 path), at `dpr` device
-/// pixels per point. 1 if the art loaded, else 0 (the map stays in flat colours).
+/// pixels per point. 1 if the folder holds the art (it loads off the drawing thread), else 0 (the map stays in flat
+/// colours).
 ///
 /// # Safety
 /// `terrain_dir` must be a NUL-terminated string.

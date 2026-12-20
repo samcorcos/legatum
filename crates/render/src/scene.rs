@@ -2,8 +2,6 @@
 //! change (a turn, a move), then drawn every frame by [`crate::gpu::MapRenderer`] with only the
 //! camera changing.
 
-use crate::art::AtlasLayout;
-use crate::forest::{TREE_H, build_forest};
 use crate::geom::{self, HEX_SIZE};
 use crate::palette::{self, Rgba};
 use legatum_core::hex::Hex;
@@ -14,18 +12,16 @@ use legatum_core::view::PlayerView;
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Vertex {
     pub pos: [f32; 2],
-    /// Flat colour, or the tint a texture is multiplied by (sRGB bytes, straight alpha).
+    /// Flat colour (sRGB bytes, straight alpha).
     pub color: [u8; 4],
-    /// Atlas coordinates, for sprites.
+    /// Texture coordinates, for a painted chunk.
     pub uv: [f32; 2],
-    /// [kind, 0, fogged, 0]; kinds are [`FLAT`], [`SPRITE`], [`CHUNK`].
+    /// [kind, 0, 0, 0]; kinds are [`FLAT`], [`CHUNK`].
     pub style: [u8; 4],
 }
 
 /// A plain colour.
 pub const FLAT: u8 = 0;
-/// An atlas sprite.
-pub const SPRITE: u8 = 1;
 /// A painted land chunk, drawn by the renderer from its own texture.
 pub const CHUNK: u8 = 2;
 
@@ -116,30 +112,6 @@ impl Mesh {
     }
 }
 
-impl Mesh {
-    /// A `w` x `h` sprite from the atlas rectangle `uv`, its bottom centre at `foot`.
-    pub fn sprite(&mut self, foot: [f32; 2], w: f32, h: f32, uv: [f32; 4], fogged: bool) {
-        let b = self.base();
-        let style = [SPRITE, 0, fogged as u8, 0];
-        let color = [255; 4];
-        let (x0, x1, y0, y1) = (foot[0] - w / 2.0, foot[0] + w / 2.0, foot[1] - h, foot[1]);
-        for (pos, uv) in [
-            ([x0, y0], [uv[0], uv[1]]),
-            ([x1, y0], [uv[2], uv[1]]),
-            ([x1, y1], [uv[2], uv[3]]),
-            ([x0, y1], [uv[0], uv[3]]),
-        ] {
-            self.vertices.push(Vertex {
-                pos,
-                color,
-                uv,
-                style,
-            });
-        }
-        self.indices.extend([b, b + 1, b + 2, b, b + 2, b + 3]);
-    }
-}
-
 /// Each seat's colour: its faction's, with a repeated faction moved to a free one so no two empires
 /// share a colour (`colorFactions` in `app/src/theme.ts`).
 pub fn seat_colors(factions: &[Faction]) -> Vec<Rgba> {
@@ -182,13 +154,13 @@ impl Owners {
 
 /// Everything drawn for one view, in paint order, in flat colours.
 pub fn build(view: &PlayerView) -> Mesh {
-    build_with(view, None)
+    build_with(view, false)
 }
 
-/// What is drawn for one view, in paint order. With `art`, the land and borders are painted separately (the
-/// chunks of [`crate::chunks`]) and this is only what stands on them: rivers, woods, cities and units. Without, the
-/// whole map in flat colours.
-pub fn build_with(view: &PlayerView, art: Option<&AtlasLayout>) -> Mesh {
+/// What is drawn for one view, in paint order. With `painted`, the land is painted separately (the chunks of
+/// [`crate::chunks`], rivers, woods, towns and borders included) and this is only what stands on it: the city
+/// markers and units. Without, the whole map in flat colours.
+pub fn build_with(view: &PlayerView, painted: bool) -> Mesh {
     let mut m = Mesh::default();
     let owners = Owners::of(view);
     let (w, h) = (view.width, view.height);
@@ -200,7 +172,7 @@ pub fn build_with(view: &PlayerView, art: Option<&AtlasLayout>) -> Mesh {
     let fill = HEX_SIZE + 0.5;
 
     // Terrain: unexplored parchment, remembered terrain faded, seen terrain in full colour.
-    for r in (0..h).filter(|_| art.is_none()) {
+    for r in (0..h).filter(|_| !painted) {
         for c in 0..w {
             let t = tile(c, r).expect("in bounds");
             let color = match (t.explored, t.terrain) {
@@ -215,7 +187,7 @@ pub fn build_with(view: &PlayerView, art: Option<&AtlasLayout>) -> Mesh {
     }
 
     // Rivers along hex edges.
-    for r in 0..h {
+    for r in (0..h).filter(|_| !painted) {
         for c in 0..w {
             let t = tile(c, r).expect("in bounds");
             if t.river == 0 || !t.explored {
@@ -240,54 +212,8 @@ pub fn build_with(view: &PlayerView, art: Option<&AtlasLayout>) -> Mesh {
         }
     }
 
-    // Woods: painted trees scattered as one continuous wood (forest.rs, as the web map's forest.ts).
-    if let Some(art) = art {
-        let terrain_at = |i: usize| {
-            view.tiles
-                .get(i)
-                .filter(|t| t.explored)
-                .and_then(|t| t.terrain)
-        };
-        let city_tiles: Vec<usize> = view
-            .cities
-            .iter()
-            .map(|c| {
-                let (cc, rr) = c.pos.to_offset();
-                (rr * w + cc) as usize
-            })
-            .collect();
-        let is_city = |i: usize| city_tiles.contains(&i);
-        for tree in build_forest(w, h, &terrain_at, &is_city) {
-            let Some(uv) = art.trees.get(tree.group).and_then(|g| g.get(tree.sprite)) else {
-                continue;
-            };
-            let fogged = !view.tiles[tree.tile].visible;
-            let hgt = (TREE_H * tree.scale) as f32;
-            let (x, y) = (tree.x as f32, tree.y as f32);
-            // A soft shadow on the ground, down and to the right of the light.
-            let shadow = [x + hgt * 0.12, y + hgt * 0.02];
-            let pts: Vec<[f32; 2]> = (0..12)
-                .map(|k| {
-                    let a = k as f32 * std::f32::consts::TAU / 12.0;
-                    [
-                        shadow[0] + hgt * 0.34 * a.cos(),
-                        shadow[1] + hgt * 0.11 * a.sin(),
-                    ]
-                })
-                .collect();
-            m.polygon(&pts, [46, 52, 30, 51]);
-            let uv = if tree.flip {
-                [uv[2], uv[1], uv[0], uv[3]]
-            } else {
-                *uv
-            };
-            // The sprites' trunks stand about one texel above the bottom edge.
-            m.sprite([x, y + hgt * 0.02], hgt, hgt, uv, fogged);
-        }
-    }
-
     // Borders: a band inside each owned tile along edges where the owner changes.
-    for r in (0..h).filter(|_| art.is_none()) {
+    for r in (0..h).filter(|_| !painted) {
         for c in 0..w {
             let t = tile(c, r).expect("in bounds");
             let Some(owner) = t.owner.filter(|_| t.explored) else {

@@ -7,7 +7,7 @@
 
 use legatum_core::view::PlayerView;
 use legatum_render::terrain::TerrainArt;
-use legatum_render::{ArtSet, Camera, Chunks, Headless, build_with};
+use legatum_render::{Camera, Chunks, Headless, build_with};
 use std::io::Read;
 use std::sync::Arc;
 
@@ -25,14 +25,8 @@ fn main() {
         (w.parse().expect("width"), h.parse().expect("height"))
     });
     let view = load_view(save, player, args.iter().any(|a| a == "--observer"));
-    let art = flag("--art").map(|dir| {
-        let t = std::time::Instant::now();
-        let art = ArtSet::load(std::path::Path::new(&dir)).expect("art");
-        eprintln!("art loaded in {:?}", t.elapsed());
-        art
-    });
     let t = std::time::Instant::now();
-    let mesh = build_with(&view, art.as_ref().map(|a| &a.layout));
+    let mesh = build_with(&view, flag("--art").is_some());
     eprintln!(
         "{}x{} map, {} triangles, built in {:?}",
         view.width,
@@ -49,9 +43,6 @@ fn main() {
         eprintln!("land painter ready in {:?}", t.elapsed());
         chunks
     });
-    if let Some(art) = &art {
-        gpu.set_art(art);
-    }
     let mut cam = Camera::fit(view.width, view.height, w as f32, h as f32);
     if let Some(z) = flag("--zoom") {
         let mine = view

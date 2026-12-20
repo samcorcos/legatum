@@ -5,23 +5,31 @@
 //! Layer order (terrain.ts): deep water, the ocean watercolour and its mottle; the painted shallows; the coastline
 //! (mask, coast ink, seafoam and swell lines, [`coast`]); the land (blended colour, hillshade, mottle, grain, the
 //! painted ground of each biome, improvement grounds, the organic underlay, shaded relief and rock detail) cut to the
-//! coast mask; the grid; fog (desaturate and wash); territory (border look `c`); the fog hatch and the edge of sight;
-//! the unexplored veil and its edge line.
+//! coast mask; the ground glyphs and the woods ([`features`]); the grid; rivers ([`rivers`]); the remembered loose
+//! pieces and towns ([`towns`]); fog (desaturate and wash); territory (border look `c`); the pieces and towns in
+//! sight; the fog hatch and the edge of sight; the unexplored veil and its edge line. The sprite layers draw through
+//! [`sprite`] (Chromium's `drawImage` resampling), in parallel row bands of the chunk.
 //!
-//! Ported for the default look only: S2 organic terrain (`isOrganic()`), painted water (`getTerrainVariant() !==
-//! 'current'`), border variant `c`, the `ATLAS` style, and `artFade = 1` (no lens). Not drawn here (the web draws them
-//! into the same chunks; they belong to later ports): the ground-feature glyphs (`drawGlyphs`), forests and organic
-//! sprites (`drawOrganic`), rivers (`drawRivers`), towns and walls (`drawTowns`), the loose improvement pieces
-//! (`drawLoosePieces`), payoff-moment holds (`setHold`: owners are the view's), and the canvas loss, retry and
-//! worker plumbing. Where the web would wait for a lazy texture (ocean, coast, tundra), the art is simply loaded.
+//! Ported for the default look only: S2 organic terrain (`isOrganic()`) with the tree library, painted water
+//! (`getTerrainVariant() !== 'current'`), border variant `c`, the `ATLAS` style, and `artFade = 1` (no lens). In that
+//! look every explored forest, hill and mountain is covered by the organic plan, so `drawFeatureArt` and
+//! `drawOrganicSprite` (and the old `terrain/forests`, `hills`, `mountains` and `far` folders they read) are never
+//! reached and not ported. Also not here: payoff-moment holds (`setHold`: owners are the view's), and the canvas
+//! loss, retry and worker plumbing. Where the web would wait for a lazy texture or sprite, the art is simply loaded.
+//! The town art is read beside the terrain folder (`../../src/assets` in a checkout; else `terrain/cities` and
+//! `terrain/construction`), so an app bundle must carry it there for towns to show.
 
 pub mod art;
 pub mod coast;
+pub mod features;
 pub mod geom;
 pub mod raster;
 pub mod regions;
+pub mod rivers;
 pub mod soft;
+pub mod sprite;
 pub mod style;
+pub mod towns;
 
 use std::sync::Arc;
 
@@ -93,17 +101,32 @@ fn is_water(t: Option<Terrain>) -> bool {
 const IMP_NONE: u8 = 0;
 const IMP_FARM: u8 = 1;
 const IMP_IRRIGATED: u8 = 2;
-const IMP_PASTURE: u8 = 3;
-const IMP_RANCH: u8 = 7;
+pub(crate) const IMP_PASTURE: u8 = 3;
+pub(crate) const IMP_RANCH: u8 = 7;
 
-/// The improvement ground a tile paints (`improvementGroundCode`, the codes that have a painted ground).
+/// How a tile's improvement shows in the chunks (`improvementGroundCode`): a painted ground (farms, pastures) and
+/// loose pieces or mill wood (`features::IMP_*`).
 fn imp_code(t: &legatum_core::view::TileView) -> u8 {
+    use features::*;
     match (&t.improvement, t.explored) {
         (Some(imp), true) if !imp.pillaged => match imp.kind {
             ImprovementKind::Farm if imp.upgraded => IMP_IRRIGATED,
             ImprovementKind::Farm => IMP_FARM,
             ImprovementKind::Pasture if imp.upgraded => IMP_RANCH,
             ImprovementKind::Pasture => IMP_PASTURE,
+            ImprovementKind::LumberMill => IMP_LUMBER,
+            ImprovementKind::Mine if t.terrain == Some(Terrain::Hills) => {
+                if imp.upgraded {
+                    IMP_DEEP_MINE
+                } else {
+                    IMP_MINE
+                }
+            }
+            ImprovementKind::Quarry if imp.upgraded => IMP_DEEP_QUARRY,
+            ImprovementKind::Quarry => IMP_QUARRY,
+            ImprovementKind::SaltpetreWorks => IMP_SALTPETRE,
+            ImprovementKind::OilWell => IMP_OIL,
+            ImprovementKind::QuartzMine => IMP_QUARTZ,
             _ => IMP_NONE,
         },
         _ => IMP_NONE,
@@ -371,6 +394,13 @@ pub struct TerrainPainter {
     relief: Vec<Relief>,
     /// Border colour per player id (`mapBorderColor`).
     border: Vec<Rgba>,
+    /// Every tree on the map, back to front (`buildForest`), and each tile's trees (indices, ascending).
+    trees: Vec<crate::forest::Tree>,
+    trees_by_tile: Vec<Vec<u32>>,
+    /// The river curves (`buildRiverNetwork`).
+    rivers: Vec<rivers::Curve>,
+    /// The town on each tile, if any.
+    towns: Vec<Option<towns::Town>>,
     /// Per-tile signature of what the chunks paint from (`update`'s diff).
     sig: Vec<u64>,
     /// Hatch tiles for the fog and the unexplored veil, in device px.
@@ -415,6 +445,10 @@ impl TerrainPainter {
             relief_cache: ReliefCache::default(),
             relief: Vec::new(),
             border: Vec::new(),
+            trees: Vec::new(),
+            trees_by_tile: vec![Vec::new(); n],
+            rivers: Vec::new(),
+            towns: vec![None; n],
             sig: vec![u64::MAX; n],
             fog_hatch: hatch_tile(style::FOG_HATCH, js_round(6.0 * dpr) as u32, 1.0),
             veil_tile: Image::new(1, 1),
@@ -485,7 +519,8 @@ impl TerrainPainter {
                 1 + bucket + 4 * (regions.edge[i] as u64 + 1)
             };
             let terrain = t.terrain.map_or(0, |t| t as u64 + 1);
-            let land_sig = t.explored as u64 | terrain << 1 | region_sig << 5;
+            let river = if t.explored { t.river as u64 & 63 } else { 0 };
+            let land_sig = t.explored as u64 | terrain << 1 | region_sig << 5 | river << 11;
             let s = land_sig
                 | (t.visible as u64) << 20
                 | (t.owner.map_or(0, |o| o.0 as u64 + 1)) << 21
@@ -505,6 +540,44 @@ impl TerrainPainter {
             self.land.terrain[i] = t.terrain;
             self.land.owner[i] = t.owner.map(|o| o.0);
             self.land.imp[i] = imp_code(t);
+        }
+        let mut towns_changed = false;
+        for (i, town) in towns_of(view).into_iter().enumerate() {
+            if town != self.towns[i] {
+                if town.is_some() != self.towns[i].is_some() {
+                    towns_changed = true;
+                }
+                let (x, y) = (center_x(i, w), center_y(i, w));
+                rects.push([x, y, x, y]);
+                self.towns[i] = town;
+            }
+        }
+        if land_changed || towns_changed {
+            let terrain = &self.land.terrain;
+            let explored = &self.land.explored;
+            let at = |i: usize| if explored[i] { terrain[i] } else { None };
+            let placed = &self.towns;
+            let city = |i: usize| placed[i].is_some();
+            self.trees = crate::forest::build_forest(w, h, &at, &city);
+            self.trees_by_tile = vec![Vec::new(); n];
+            for (k, t) in self.trees.iter().enumerate() {
+                self.trees_by_tile[t.tile].push(k as u32);
+            }
+        }
+        if land_changed {
+            let curves = rivers::build(&view.tiles, w, h);
+            let pad = rivers::WARP_PAD;
+            let sigs = |cs: &[rivers::Curve]| -> std::collections::HashSet<[i64; 10]> {
+                cs.iter().map(|c| c.sig()).collect()
+            };
+            let (old, new) = (sigs(&self.rivers), sigs(&curves));
+            for (cs, other) in [(&self.rivers, &new), (&curves, &old)] {
+                for c in cs.iter().filter(|c| !other.contains(&c.sig())) {
+                    let r = c.rect;
+                    rects.push([r[0] - pad, r[1] - pad, r[2] + pad, r[3] + pad]);
+                }
+            }
+            self.rivers = curves;
         }
         if land_changed {
             let mut tp = Prof::new();
@@ -713,9 +786,47 @@ impl TerrainPainter {
                 }
             });
         tp.mark("base");
+        // 8. The ground glyphs and the woods (organic terrain draws them under the grid).
+        let fv = self.feature_view(c);
+        let city = |i: usize| self.towns[i].is_some();
+        let ft = features::Tiles {
+            explored: &land.explored,
+            visible: &land.visible,
+            terrain: &land.terrain,
+            imp: &land.imp,
+            city: &city,
+        };
+        let lib = &self.art.library;
+        features::draw_glyphs(out, lib, &fv, &ft, tiles);
+        let mut picked: Vec<usize> = tiles
+            .iter()
+            .flat_map(|&i| self.trees_by_tile[i].iter().map(|&k| k as usize))
+            .collect();
+        picked.sort_unstable();
+        banded(out, |cv| {
+            features::draw_forest(cv, lib, &fv, &ft, &self.trees, &picked, tiles)
+        });
+        tp.mark("glyphs, woods");
         // 7. Grid: each shared edge once, land edges darker than sea edges, a cased line where it touches organic art.
         self.paint_grid(out, c, tiles);
         tp.mark("grid");
+        // 9. Rivers.
+        let rv = rivers::View {
+            x0: c.x0,
+            y0: c.y0,
+            x1: c.x0 + c.cw,
+            y1: c.y0 + c.cw,
+            s: c.s,
+            px: c.px,
+        };
+        banded(out, |cv| rivers::draw(cv, &self.rivers, &rv));
+        tp.mark("rivers");
+        // Remembered towns and pieces sit under the fog wash with their land.
+        banded(out, |cv| {
+            features::draw_pieces(cv, lib, &fv, &ft, tiles, false);
+            self.paint_towns(cv, c, tiles, false);
+        });
+        tp.mark("remembered towns");
         // 10. Fog: desaturate and wash explored-but-unseen hexes.
         let mut fog = PathBuilder::new();
         let mut any_fog = false;
@@ -741,9 +852,14 @@ impl TerrainPainter {
             out.fill_path(fog, &p, FillRule::Winding, Transform::identity(), None);
         }
         tp.mark("fog");
-        // 11. Territory above the fog tint.
+        // 11. Territory above the fog tint, then the pieces and towns in sight.
         self.paint_territory(out, c, tiles);
         tp.mark("territory");
+        banded(out, |cv| {
+            features::draw_pieces(cv, lib, &fv, &ft, tiles, true);
+            self.paint_towns(cv, c, tiles, true);
+        });
+        tp.mark("towns");
         // 12. Fog hatch and the edge of current vision.
         if let Some(fog) = &fog {
             let pitch = self.fog_hatch.width() as f64;
@@ -888,6 +1004,43 @@ impl TerrainPainter {
             }
         }
         Some(a)
+    }
+
+    fn feature_view(&self, c: &Ctx) -> features::View {
+        features::View {
+            x0: c.x0,
+            y0: c.y0,
+            s: c.s,
+            zoom: c.zoom,
+            w: self.land.w,
+            h: self.land.h,
+        }
+    }
+
+    /// `drawTowns`: the explored towns in sight (or remembered), each about its hex centre.
+    fn paint_towns(&self, cv: &mut sprite::Canvas, c: &Ctx, tiles: &[usize], in_sight: bool) {
+        let Some(art) = &self.art.cities else { return };
+        let land = &self.land;
+        let far = is_far(HEX_SIZE * c.zoom);
+        for &i in tiles {
+            let Some(town) = &self.towns[i] else { continue };
+            if !land.explored[i] || land.visible[i] != in_sight {
+                continue;
+            }
+            let blocked = if far {
+                Vec::new()
+            } else {
+                towns::blocked_dirs(i, land.w, land.h, |j| (land.explored[j], land.terrain[j]))
+            };
+            let td = towns::TownDraw {
+                art,
+                s: c.s,
+                far,
+                alpha: if in_sight { 1.0 } else { 0.75 },
+            };
+            let (x, y) = c.map()(center_x(i, land.w), center_y(i, land.w));
+            td.draw(cv, x as f64, y as f64, town, &blocked);
+        }
     }
 
     fn paint_grid(&self, out: &mut Pixmap, c: &Ctx, tiles: &[usize]) {
@@ -1622,6 +1775,25 @@ fn distance_to(
     }
 }
 
+/// Run `f` over row bands of a chunk's pixels in parallel; every sprite pass clips to its band, so the bands
+/// together paint exactly what one pass over the whole chunk would.
+fn banded(out: &mut Pixmap, f: impl Fn(&mut sprite::Canvas) + Sync) {
+    const BAND: usize = 32;
+    let w = out.width() as usize;
+    out.data_mut()
+        .par_chunks_mut(4 * w * BAND)
+        .enumerate()
+        .for_each(|(b, data)| {
+            let h = data.len() / (4 * w);
+            f(&mut sprite::Canvas {
+                data,
+                w,
+                y0: b * BAND,
+                h,
+            });
+        });
+}
+
 /// A canvas `Uint8` store of a 0..1 alpha.
 #[inline(always)]
 fn q8(v: f32) -> f32 {
@@ -1728,6 +1900,65 @@ fn blurred_tile(tile: &Image, sigma: f64) -> Image {
 }
 
 /// Each player id's border colour (`mapBorderColor`): its seat faction's, a repeated faction moved to a free one.
+/// The town on each tile (`update`'s `cityAt`, `wallAt` and `ownerEra`): finished Walls by their level, else Walls being
+/// built (`sitesOf`: footings while a city builds Walls or the Walls of Constantinople, unless it builds a wonder).
+fn towns_of(view: &PlayerView) -> Vec<Option<towns::Town>> {
+    use legatum_core::types::{BuildingKind, ProductionItem};
+    let (w, h) = (view.width, view.height);
+    let mut out = vec![None; (w * h) as usize];
+    let player = |id: PlayerId| view.players.iter().find(|p| p.id == id);
+    for c in view.cities.iter() {
+        let (col, row) = c.pos.to_offset();
+        if col < 0 || row < 0 || col >= w || row >= h {
+            continue;
+        }
+        let owner = player(c.owner);
+        let bastion = owner.is_some_and(|p| p.faction == Faction::Switzerland);
+        let producing = c.detail.as_ref().and_then(|d| d.producing.as_ref());
+        let builds_constantinople = c.constantinople_walls_stage > 0
+            || (c.owner == view.me
+                && matches!(
+                    producing,
+                    Some(ProductionItem::Building {
+                        building: BuildingKind::WallsOfConstantinople
+                    })
+                ));
+        let wall = if c.walls {
+            Some(towns::Wall {
+                ring: towns::ring_era_of(c.walls_level.max(1) as i64),
+                bastion,
+                constantinople: c.constantinople_walls,
+                building: false,
+            })
+        } else {
+            let wonder = matches!(producing, Some(ProductionItem::Wonder { .. }))
+                || c.construction.is_some();
+            let walls_site = c.walls_building
+                || c.constantinople_walls_stage > 0
+                || (c.owner == view.me
+                    && matches!(
+                        producing,
+                        Some(ProductionItem::Building {
+                            building: BuildingKind::Walls | BuildingKind::WallsOfConstantinople
+                        })
+                    ));
+            (!wonder && walls_site).then_some(towns::Wall {
+                ring: towns::ring_era_of(1),
+                bastion,
+                constantinople: builds_constantinople,
+                building: true,
+            })
+        };
+        out[(row * w + col) as usize] = Some(towns::Town {
+            id: c.id.0 as i64,
+            era: owner.map_or(0, |p| p.era.max(1) as usize - 1),
+            population: c.population,
+            wall,
+        });
+    }
+    out
+}
+
 fn border_colors(view: &PlayerView) -> Vec<Rgba> {
     let mut players: Vec<(PlayerId, Faction)> =
         view.players.iter().map(|p| (p.id, p.faction)).collect();

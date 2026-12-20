@@ -2,7 +2,6 @@
 //! what stands on the land, uploaded once per view change. One pipeline; the camera is a uniform. Works on any
 //! target wgpu can reach (Metal, Vulkan, GL, WebGPU, WebGL2).
 
-use crate::art::{ArtSet, Mipped};
 use crate::camera::Camera;
 use crate::chunks::Painted;
 use crate::palette;
@@ -16,8 +15,6 @@ pub const SAMPLES: u32 = 4;
 pub struct MapRenderer {
     pipeline: wgpu::RenderPipeline,
     globals: wgpu::Buffer,
-    layout: wgpu::BindGroupLayout,
-    sampler: wgpu::Sampler,
     bind_group: wgpu::BindGroup,
     chunk_layout: wgpu::BindGroupLayout,
     /// Bound for the mesh (the bind group must always be complete).
@@ -57,7 +54,6 @@ impl MapRenderer {
                     },
                     count: None,
                 },
-                texture_entry(2, wgpu::TextureViewDimension::D2),
                 wgpu::BindGroupLayoutEntry {
                     binding: 3,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -67,7 +63,7 @@ impl MapRenderer {
             ],
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("map art"),
+            label: Some("map chunks"),
             address_mode_u: wgpu::AddressMode::Repeat,
             address_mode_v: wgpu::AddressMode::Repeat,
             mag_filter: wgpu::FilterMode::Linear,
@@ -75,19 +71,14 @@ impl MapRenderer {
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
-        // Until art arrives, 1-pixel stand-ins keep the bind group valid (flat colours need no art).
-        let blank = Mipped {
-            width: 1,
-            height: 1,
-            levels: vec![vec![255; 4]],
-        };
-        let atlas = upload(device, queue, &blank, SRGB);
-        let bind_group = bind(device, &layout, &globals, &atlas, &sampler);
+        let bind_group = bind(device, &layout, &globals, &sampler);
         let chunk_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("map chunk"),
             entries: &[texture_entry(0, wgpu::TextureViewDimension::D2)],
         });
-        let no_chunk = chunk_bind(device, &chunk_layout, &atlas);
+        // A 1-pixel stand-in keeps the chunk bind group complete while the mesh draws (flat colours ignore it).
+        let blank = upload(device, queue, 1, 1, &[255; 4], SRGB);
+        let no_chunk = chunk_bind(device, &chunk_layout, &blank);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("map"),
             bind_group_layouts: &[Some(&layout), Some(&chunk_layout)],
@@ -128,8 +119,6 @@ impl MapRenderer {
         MapRenderer {
             pipeline,
             globals,
-            layout,
-            sampler,
             bind_group,
             chunk_layout,
             no_chunk,
@@ -143,12 +132,6 @@ impl MapRenderer {
         }
     }
 
-    /// Use the sprite art for meshes built with its layout.
-    pub fn set_art(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, art: &ArtSet) {
-        let atlas = upload(device, queue, &art.atlas, SRGB);
-        self.bind_group = bind(device, &self.layout, &self.globals, &atlas, &self.sampler);
-    }
-
     /// Show these painted land chunks under the mesh, bottom first (call every frame: only new paintings upload).
     pub fn set_chunks(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, chunks: &[Painted]) {
         let mut old = std::mem::take(&mut self.chunks);
@@ -158,16 +141,8 @@ impl MapRenderer {
                 Some(k) => old.swap_remove(k).1,
                 None => {
                     let px = &c.pixels;
-                    let img = Mipped {
-                        width: px.width(),
-                        height: px.height(),
-                        levels: vec![px.data().to_vec()],
-                    };
-                    chunk_bind(
-                        device,
-                        &self.chunk_layout,
-                        &upload(device, queue, &img, SRGB),
-                    )
+                    let view = upload(device, queue, px.width(), px.height(), px.data(), SRGB);
+                    chunk_bind(device, &self.chunk_layout, &view)
                 }
             };
             let [x0, y0, x1, y1] = c.rect;
@@ -320,22 +295,24 @@ fn texture_entry(binding: u32, dim: wgpu::TextureViewDimension) -> wgpu::BindGro
 
 const SRGB: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
-/// Upload an image with its mip levels.
+/// Upload a `w` x `h` RGBA8 image (premultiplied).
 fn upload(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
-    img: &Mipped,
+    w: u32,
+    h: u32,
+    data: &[u8],
     format: wgpu::TextureFormat,
 ) -> wgpu::TextureView {
     let size = wgpu::Extent3d {
-        width: img.width,
-        height: img.height,
+        width: w,
+        height: h,
         depth_or_array_layers: 1,
     };
     let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("map art"),
+        label: Some("map chunk"),
         size,
-        mip_level_count: img.levels.len() as u32,
+        mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
@@ -343,28 +320,21 @@ fn upload(
         view_formats: &[],
         texture_binding_view_dimension: None,
     });
-    for (level, data) in img.levels.iter().enumerate() {
-        let (w, h) = ((img.width >> level).max(1), (img.height >> level).max(1));
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: level as u32,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            data,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4 * w),
-                rows_per_image: Some(h),
-            },
-            wgpu::Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
-            },
-        );
-    }
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        data,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4 * w),
+            rows_per_image: Some(h),
+        },
+        size,
+    );
     texture.create_view(&Default::default())
 }
 
@@ -387,7 +357,6 @@ fn bind(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     globals: &wgpu::Buffer,
-    atlas: &wgpu::TextureView,
     sampler: &wgpu::Sampler,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -397,10 +366,6 @@ fn bind(
             wgpu::BindGroupEntry {
                 binding: 0,
                 resource: globals.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::TextureView(atlas),
             },
             wgpu::BindGroupEntry {
                 binding: 3,

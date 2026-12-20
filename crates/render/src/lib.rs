@@ -3,7 +3,6 @@
 //! later, in the browser (WebGPU or WebGL2) and the desktop app. Floats live here, never in the
 //! engine: nothing drawn feeds back into the game.
 
-pub mod art;
 pub mod camera;
 pub mod chunks;
 pub mod forest;
@@ -16,7 +15,6 @@ pub mod relief;
 pub mod scene;
 pub mod terrain;
 
-pub use art::ArtSet;
 pub use camera::Camera;
 pub use chunks::Chunks;
 pub use gpu::MapRenderer;
