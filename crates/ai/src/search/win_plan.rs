@@ -663,6 +663,7 @@ fn refine_diplomacy(
             | Faction::Switzerland
             | Faction::Germany
             | Faction::Russia
+            | Faction::Celts
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
     let override_decline = byz_cap_threatened || dogpile_peace;
@@ -991,6 +992,7 @@ fn refine_gold_spending(
                         | Faction::Germany
                         | Faction::Sparta
                         | Faction::Russia
+                        | Faction::Celts
                 );
                 if !is_military(unit)
                     || unit == UnitKind::Scout
