@@ -140,7 +140,7 @@ To cut one by hand: Actions → **iPhone test build** → Run workflow, on `mast
    checks a save made that way loads back. The phone runs the engine as native code, not WebAssembly, so the game
    plays with Lockdown Mode on (maintainer, 2026-12-20, `docs/design/decisions/2026-12/20-iphone-native-engine.md`).
 3. `archive` builds the native engine for iPhones (`tools/release/ios-engine.sh`: the Rust crate as a static library,
-   packed as `LegatumEngineC.xcframework`, which is not in Git), copies the web build into the shell on a Mac runner (`npx cap sync ios`), adds Capacitor's licence
+   packed as `LegatumEngineC.xcframework`, which is not in Git), copies the web build into the shell on a Mac runner (`npx cap sync ios`), adds the native engine's Rust crates and Capacitor's licence
    notices (`mobile/scripts/add-licenses.mjs`) and builds an unsigned archive, failing if any film is missing. The build number is the UTC minute
    (`202612151530`), so each upload is higher than the last.
 4. `upload` signs the archive and sends it to TestFlight. It is the only job that reads the App Store Connect key,

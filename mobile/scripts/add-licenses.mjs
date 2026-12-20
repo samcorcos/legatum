@@ -8,6 +8,7 @@
 // the packages in mobile/package.json's "dependencies" (Capacitor and its plugins) to the binary; this appends
 // their names, versions and licence texts in the same layout. Needs `npm ci` in mobile/. Running it twice
 // changes nothing.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,10 +20,12 @@ const HEADING = 'iPhone app';
 
 try {
   if (!fs.existsSync(out)) throw new Error(`${out} is missing: build the web version first (scripts/build-web.sh)`);
+  // The native engine's Rust crates come first (they need cargo and the repo's lockfile).
+  execFileSync('node', [path.join(MOBILE, '../tools/release/third-party-licenses.mjs'), '--append-native', dist], { stdio: 'inherit' });
   const current = fs.readFileSync(out, 'utf8');
   const rule = '='.repeat(100);
   if (current.includes(`\n${rule}\n${HEADING}\n${rule}\n`)) {
-    console.log('add-licenses: already added');
+    console.log('add-licenses: shell packages already added');
     process.exit(0);
   }
   const names = Object.keys(JSON.parse(fs.readFileSync(path.join(MOBILE, 'package.json'), 'utf8')).dependencies ?? {}).sort();
