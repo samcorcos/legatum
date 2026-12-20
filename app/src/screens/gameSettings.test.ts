@@ -55,6 +55,7 @@ describe('game settings', () => {
     expect(html).not.toContain('The highest score after turn');
     expect(html).toContain(`Score: ${b.score.Cities} per city, ${b.score.Buildings} per building, ${b.score.Technologies} per technology, ${b.score.Citizens} per population and ${b.score.Vp} per VP.`);
     expect(html).toContain(`Every empire starts with ${b.startSettlers} extra Settlers, and research costs half.`);
+    expect(html.match(/class="[^"]*lobby-blitz-icon[^"]*"/g)).toHaveLength(2);
     expect(html).not.toContain('reaching');
   });
 

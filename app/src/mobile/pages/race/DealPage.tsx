@@ -89,7 +89,7 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
         {d.deals && <button type="button" className={`m-btn grow${more ? ' pri' : ''}`} data-testid="deal-suggest" disabled={!canAsk} onClick={() => { d.takeIt(); feel.select(); }}>What would it take?</button>}
         <button type="button" className={`m-btn grow${more || short || d.answer === 'no' || d.blocked ? '' : ' pri'}`} data-testid="deal-propose" disabled={!!d.blocked} onClick={offer}>Offer deal</button>
       </div>
-      {d.action && !d.engineBlocked && <p className="m-dl-when">Sent when you end the turn; {name} answers within 3 turns.</p>}
+      {d.action && !d.engineBlocked && <p className="m-dl-when">Sent when you end the turn; {name} answers within 3 turns. If they accept, it starts on turn {d.action.effective_turn}.</p>}
     </footer>
   </section>;
 }

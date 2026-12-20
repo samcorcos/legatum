@@ -176,7 +176,7 @@ function AirStrikeStrip({ plane, city, view: planning, target }: { plane: Aircra
   if (!f) return (
     <section className="m-fl m-tray m-air-aim" data-testid="air-strike-strip" aria-label="Strike">
       <div className="m-aim">
-        <p>Strike here<small>Strikes when the War begins · tap again</small></p>
+        <p>Strike here<small>Strikes when the war begins · tap again</small></p>
         <button type="button" className="m-btn pri" data-primary-action data-testid="strip-order" onClick={() => pickerClick(target, true)}>Strike</button>
         <button type="button" className="m-x" aria-label="Close forecast" onClick={back}><Icon name="ui-cross" size={16} /></button>
       </div>

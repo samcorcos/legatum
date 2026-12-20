@@ -13,6 +13,7 @@ import { RULES } from '../data';
 import { blitzCardLines } from '../score';
 import { HOLD_TURNS, turnsWord } from '../victoryHold';
 import { Amount } from '../ui/Amounts';
+import { Icon } from '../ui/bits';
 import { SeatsTable } from './lobby/SeatsTable';
 import { Settings } from './lobby/Settings';
 import { HOST_AWAY } from '../platform/relayLobby';
@@ -113,12 +114,22 @@ export function Victory({ lobby }: { lobby: Lobby }) {
   const colored = slotColorFactions(lobby);
   const firstTeam = ts[0];
   const uniform = !!firstTeam && ts.every((t) => t.target === firstTeam.target);
-  if (lobby.blitz) return (
-    <section className="lobby-card">
-      <div className="lobby-card-head"><h3>Victory</h3></div>
-      {blitzCardLines().map((line) => <p key={line} className="lobby-victory-lede">{line}</p>)}
-    </section>
-  );
+  if (lobby.blitz) {
+    const icons = ['vp', 'unit-settler'] as const;
+    return (
+      <section className="lobby-card">
+        <div className="lobby-card-head"><h3>Victory</h3></div>
+        <ul className="lobby-blitz-rows">
+          {blitzCardLines().map((line, i) => (
+            <li key={line} className="lobby-blitz-row">
+              <Icon name={icons[i] ?? 'vp'} size={16} className="lobby-blitz-icon" />
+              <span>{line}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
   const lastTurn = RULES.defaultTurnLimit;
   return (
     <section className="lobby-card">
