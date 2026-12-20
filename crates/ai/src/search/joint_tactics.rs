@@ -780,6 +780,16 @@ fn score_arena(
             if c.original_capital {
                 d_capitals_pts += 250;
             }
+        } else if !was_mine
+            && now_owner.is_none()
+            && start.player(me).faction == legatum_core::Faction::Celts
+        {
+            // Celts sack (raze) non-capital cities on capture for 60 Gold/pop + a warband camp.
+            // Without this branch, `now_mine` is false and the sack falls through to chip damage
+            // (`hp_delta / 2`), causing tactical search to refuse capturing enemy cities.
+            let base = if is_target { 520 } else { 440 } + 70 * i64::from(c.population);
+            total += base + early_turns * 60;
+            d_enemy_cities -= 1;
         } else if was_mine && !now_mine {
             let mongol_unwalled = start.player(me).faction == legatum_core::Faction::Mongols
                 && !legatum_core::data::has_building(
