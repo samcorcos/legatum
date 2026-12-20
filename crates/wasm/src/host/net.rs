@@ -285,11 +285,11 @@ pub struct BrowserHost(NetHost);
 impl BrowserHost {
     /// A host with no game, or one resuming a saved online game.
     #[wasm_bindgen::prelude::wasm_bindgen(constructor)]
-    pub fn new(save: Option<String>) -> Result<BrowserHost, wasm_bindgen::JsError> {
+    pub fn new(save: Option<String>) -> Result<BrowserHost, crate::BindErr> {
         crate::js(NetHost::new(save.as_deref()).map(Self))
     }
 
-    pub fn connect(&mut self, local: bool, now: f64) -> Result<u32, wasm_bindgen::JsError> {
+    pub fn connect(&mut self, local: bool, now: f64) -> Result<u32, crate::BindErr> {
         crate::js(self.0.connect(local, now).map(|id| id as u32))
     }
 
@@ -318,15 +318,15 @@ impl BrowserHost {
         serde_json::to_string(&self.0.summary()).expect("summary serializes")
     }
 
-    pub fn new_game(&mut self, setup_json: &str) -> Result<(), wasm_bindgen::JsError> {
+    pub fn new_game(&mut self, setup_json: &str) -> Result<(), crate::BindErr> {
         crate::js(self.0.new_game(setup_json))
     }
 
-    pub fn load_game(&mut self, save: &str) -> Result<(), wasm_bindgen::JsError> {
+    pub fn load_game(&mut self, save: &str) -> Result<(), crate::BindErr> {
         crate::js(self.0.load_game(save))
     }
 
-    pub fn configure_staging(&mut self, config_json: &str) -> Result<(), wasm_bindgen::JsError> {
+    pub fn configure_staging(&mut self, config_json: &str) -> Result<(), crate::BindErr> {
         crate::js(self.0.configure_staging(config_json))
     }
 
@@ -347,7 +347,7 @@ impl BrowserHost {
     }
 
     /// Sets or clears the join code. Local only: it never leaves this engine.
-    pub fn set_join_code(&mut self, code: Option<String>) -> Result<(), wasm_bindgen::JsError> {
+    pub fn set_join_code(&mut self, code: Option<String>) -> Result<(), crate::BindErr> {
         crate::js(self.0.set_join_code(code.as_deref()))
     }
 
@@ -357,7 +357,7 @@ impl BrowserHost {
     }
 
     /// The live game's save right now, for the host's "Save to file" (empty when there is no game).
-    pub fn save_game(&self) -> Result<String, wasm_bindgen::JsError> {
+    pub fn save_game(&self) -> Result<String, crate::BindErr> {
         crate::js(self.0.save_game())
     }
 

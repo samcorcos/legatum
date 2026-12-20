@@ -1,0 +1,16 @@
+[package]
+name = "legatum-native"
+description = "Legatum's engine as native code for the iPhone app: one JSON call in, one JSON answer out"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+# staticlib: linked into the iPhone app (mobile/ios/LegatumEngine); rlib: the tests and the stdio binary.
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+legatum-wasm = { path = "../wasm" }
+serde_json.workspace = true

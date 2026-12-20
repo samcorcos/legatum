@@ -2,7 +2,7 @@
 //! TypeScript types. 64-bit seeds and hashes cross as decimal strings.
 //!
 //! The logic lives in plain-Rust functions (`Result<_, String>`) so it is testable natively;
-//! the `#[wasm_bindgen]` methods only convert errors to `JsError`.
+//! the `#[wasm_bindgen]` methods only convert errors to `BindErr`.
 
 pub mod history;
 pub mod host;
@@ -348,8 +348,20 @@ fn install_panic_hook() {
     }
 }
 
-fn js<T>(r: Result<T, String>) -> Result<T, JsError> {
+/// The error type of the exported methods: a JavaScript `Error` in the browser, and the message itself when the
+/// engine is compiled natively (the iPhone app's engine, `crates/native`), so native callers keep the real reason.
+#[cfg(target_arch = "wasm32")]
+pub type BindErr = JsError;
+#[cfg(not(target_arch = "wasm32"))]
+pub type BindErr = String;
+
+#[cfg(target_arch = "wasm32")]
+fn js<T>(r: Result<T, String>) -> Result<T, BindErr> {
     r.map_err(|e| JsError::new(&e))
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn js<T>(r: Result<T, String>) -> Result<T, BindErr> {
+    r
 }
 
 fn to_json<T: serde::Serialize>(v: &T) -> Result<String, String> {
@@ -1286,13 +1298,13 @@ pub struct Game {
 #[wasm_bindgen]
 impl Game {
     /// Core-computed projection for combat card what-if values.
-    pub fn combat_projection(query_json: &str) -> Result<String, JsError> {
+    pub fn combat_projection(query_json: &str) -> Result<String, BindErr> {
         js(guard(|| combat_projection_json(query_json)))
     }
 
     /// Start a game from GameSetup JSON (seed as a number or a decimal string).
     #[wasm_bindgen(constructor)]
-    pub fn new(setup_json: &str) -> Result<Game, JsError> {
+    pub fn new(setup_json: &str) -> Result<Game, BindErr> {
         js(guard(|| Game::from_setup_json(setup_json)))
     }
 
@@ -1303,7 +1315,7 @@ impl Game {
         faction2: &str,
         name1: &str,
         name2: &str,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             standard_setup_json(seed, faction1, faction2, name1, name2)
         }))
@@ -1314,7 +1326,7 @@ impl Game {
         view_json: &str,
         unit: u32,
         reserved_json: &str,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(view_json).map_err(|e| e.to_string())?;
@@ -1328,7 +1340,7 @@ impl Game {
         player: u8,
         unit: u32,
         reserved_json: &str,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             self.player_settlement_sites_json(player, unit, reserved_json)
         }))
@@ -1339,7 +1351,7 @@ impl Game {
         view_json: &str,
         unit: u32,
         reserved_json: &str,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(view_json).map_err(|e| e.to_string())?;
@@ -1362,7 +1374,7 @@ impl Game {
         q: i32,
         r: i32,
         reserved_json: &str,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(view_json).map_err(|e| e.to_string())?;
@@ -1378,7 +1390,7 @@ impl Game {
         q: i32,
         r: i32,
         reserved_json: &str,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             self.player_settlement_site_json(player, unit, q, r, reserved_json)
         }))
@@ -1386,7 +1398,7 @@ impl Game {
 
     /// Why a hex is not a legal city site for the viewer (`null` when it is one): the same rule
     /// as the map's Settle tint, from the view's explored map and anonymous city-gap mask.
-    pub fn site_blocker(view_json: &str, q: i32, r: i32) -> Result<String, JsError> {
+    pub fn site_blocker(view_json: &str, q: i32, r: i32) -> Result<String, BindErr> {
         js(guard(|| {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(view_json).map_err(|e| e.to_string())?;
@@ -1395,12 +1407,12 @@ impl Game {
     }
 
     /// Live-game counterpart to `site_blocker` using the cached `PlayerView`.
-    pub fn player_site_blocker(&self, player: u8, q: i32, r: i32) -> Result<String, JsError> {
+    pub fn player_site_blocker(&self, player: u8, q: i32, r: i32) -> Result<String, BindErr> {
         js(guard(|| self.player_site_blocker_json(player, q, r)))
     }
 
     /// `site_blocker` for every tile, in tile-index order: one view parse answers every hover on that view.
-    pub fn site_blockers(view_json: &str) -> Result<String, JsError> {
+    pub fn site_blockers(view_json: &str) -> Result<String, BindErr> {
         js(guard(|| {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(view_json).map_err(|e| e.to_string())?;
@@ -1409,12 +1421,12 @@ impl Game {
     }
 
     /// Live-game counterpart to `site_blockers` using the cached `PlayerView`.
-    pub fn player_site_blockers(&self, player: u8) -> Result<String, JsError> {
+    pub fn player_site_blockers(&self, player: u8) -> Result<String, BindErr> {
         js(guard(|| self.player_site_blockers_json(player)))
     }
 
     /// Threat tint from the fogged view, using the same reach calculation as settlement advice.
-    pub fn known_threats(view_json: &str) -> Result<String, JsError> {
+    pub fn known_threats(view_json: &str) -> Result<String, BindErr> {
         js(guard(|| {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(view_json).map_err(|e| e.to_string())?;
@@ -1429,7 +1441,7 @@ impl Game {
         units_json: &str,
         q: i32,
         r: i32,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(view_json).map_err(|e| e.to_string())?;
@@ -1444,14 +1456,14 @@ impl Game {
         units_json: &str,
         q: i32,
         r: i32,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             self.player_units_can_reach_json(player, units_json, q, r)
         }))
     }
 
     /// Walled enemy cities that shoot `unit` this turn before it moves, as `[{city, damage}]` JSON.
-    pub fn city_fire_on_unit(view_json: &str, unit: u32) -> Result<String, JsError> {
+    pub fn city_fire_on_unit(view_json: &str, unit: u32) -> Result<String, BindErr> {
         js(guard(|| {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(view_json).map_err(|e| e.to_string())?;
@@ -1460,7 +1472,7 @@ impl Game {
     }
 
     /// Live-game counterpart to `city_fire_on_unit` using the cached `PlayerView`.
-    pub fn player_city_fire_on_unit(&self, player: u8, unit: u32) -> Result<String, JsError> {
+    pub fn player_city_fire_on_unit(&self, player: u8, unit: u32) -> Result<String, BindErr> {
         js(guard(|| self.player_city_fire_on_unit_json(player, unit)))
     }
 
@@ -1469,7 +1481,7 @@ impl Game {
         view_json: &str,
         city: u32,
         orders_json: &str,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(view_json).map_err(|e| e.to_string())?;
@@ -1490,14 +1502,14 @@ impl Game {
         player: u8,
         city: u32,
         orders_json: &str,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             self.player_raze_lost_aircraft_json(player, city, orders_json)
         }))
     }
 
     /// Production price from a real save, for fixtures that need to set up a nearly completed item.
-    pub fn production_cost(save_json: &str, owner: u8, item_json: &str) -> Result<i32, JsError> {
+    pub fn production_cost(save_json: &str, owner: u8, item_json: &str) -> Result<i32, BindErr> {
         js(guard(|| {
             let state = json::parse_state(save_json)?;
             let item: legatum_core::ProductionItem =
@@ -1514,22 +1526,22 @@ impl Game {
     }
 
     /// PlayerView JSON for `player`.
-    pub fn view(&self, player: u8) -> Result<String, JsError> {
+    pub fn view(&self, player: u8) -> Result<String, BindErr> {
         js(guard(|| self.view_json(player)))
     }
 
     /// Omniscient PlayerView JSON for AI-vs-AI observer mode.
-    pub fn observer_view(&self) -> Result<String, JsError> {
+    pub fn observer_view(&self) -> Result<String, BindErr> {
         js(guard(|| self.observer_view_json()))
     }
 
     /// Omniscient PlayerView JSON anchored on `player` (preserves `view.me` / `view.team`).
-    pub fn observer_view_for(&self, player: u8) -> Result<String, JsError> {
+    pub fn observer_view_for(&self, player: u8) -> Result<String, BindErr> {
         js(guard(|| self.observer_view_for_json(player)))
     }
 
     /// `Vec<OrderError>` JSON for a list of orders.
-    pub fn validate(&self, player: u8, orders_json: &str) -> Result<String, JsError> {
+    pub fn validate(&self, player: u8, orders_json: &str) -> Result<String, BindErr> {
         js(guard(|| self.validate_json(player, orders_json)))
     }
 
@@ -1544,7 +1556,7 @@ impl Game {
         mode: &str,
         pending_promotions_json: Option<String>,
         pending_wars_json: Option<String>,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             self.forecast_json_with_promotions(
                 player,
@@ -1570,7 +1582,7 @@ impl Game {
         alongside_json: &str,
         pending_promotions_json: Option<String>,
         pending_wars_json: Option<String>,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             self.assault_json_with_promotions(
                 player,
@@ -1596,7 +1608,7 @@ impl Game {
         departing_json: Option<String>,
         pending_promotions_json: Option<String>,
         pending_wars_json: Option<String>,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             self.combined_forecast_json_with_promotions(
                 player,
@@ -1614,19 +1626,19 @@ impl Game {
     /// `{"turn":<resolved turn>,"events":[...],"events_by_player":{"0":[...],...},
     /// "hash":"<decimal>","finished":bool,"winner":team|null}`.
     /// UI reports and animations must use `events_by_player`; `events` is the complete log.
-    pub fn end_turn(&mut self, human_orders_json: &str) -> Result<String, JsError> {
+    pub fn end_turn(&mut self, human_orders_json: &str) -> Result<String, BindErr> {
         js(guard(|| self.end_turn_json(human_orders_json)))
     }
 
     /// Resume a won single-player game after victory ("One more turn").
-    pub fn continue_after_victory(&mut self) -> Result<(), JsError> {
+    pub fn continue_after_victory(&mut self) -> Result<(), BindErr> {
         js(guard(|| self.continue_after_victory_inner()))
     }
 
     /// Plan one more AI empire's orders for this turn while the human plans, and return how many
     /// are still to plan (see `Session::plan_ahead`). End Turn uses what is planned and plans
     /// the rest, so calling this any number of times, or never, plays the same game.
-    pub fn plan_ahead(&mut self) -> Result<u32, JsError> {
+    pub fn plan_ahead(&mut self) -> Result<u32, BindErr> {
         js(guard(|| Ok(self.session.plan_ahead() as u32)))
     }
 
@@ -1640,15 +1652,15 @@ impl Game {
     }
 
     /// Training mode: start this turn's battle search (see `training_begin_json`).
-    pub fn training_begin(&mut self, cap_ms: f64) -> Result<String, JsError> {
+    pub fn training_begin(&mut self, cap_ms: f64) -> Result<String, BindErr> {
         js(guard(|| self.training_begin_json(cap_ms)))
     }
 
-    pub fn training_step(&mut self, max_rollouts: u32, elapsed_ms: f64) -> Result<String, JsError> {
+    pub fn training_step(&mut self, max_rollouts: u32, elapsed_ms: f64) -> Result<String, BindErr> {
         js(guard(|| self.training_step_json(max_rollouts, elapsed_ms)))
     }
 
-    pub fn training_finish(&mut self, elapsed_ms: f64) -> Result<String, JsError> {
+    pub fn training_finish(&mut self, elapsed_ms: f64) -> Result<String, BindErr> {
         js(guard(|| self.training_finish_json(elapsed_ms)))
     }
 
@@ -1661,7 +1673,7 @@ impl Game {
         to: u8,
         kind: &str,
         gold_per_turn: Option<i32>,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             self.suggest_deal_gold_json(from, to, kind, gold_per_turn.unwrap_or(0))
         }))
@@ -1676,7 +1688,7 @@ impl Game {
         kind: &str,
         gold_per_turn: Option<i32>,
         resources_json: Option<String>,
-    ) -> Result<String, JsError> {
+    ) -> Result<String, BindErr> {
         js(guard(|| {
             self.suggest_trade_gold_json(
                 from,
@@ -1695,19 +1707,19 @@ impl Game {
     }
 
     /// Full state JSON. Opaque to JavaScript: pass it back to `load`.
-    pub fn save(&self) -> Result<String, JsError> {
+    pub fn save(&self) -> Result<String, BindErr> {
         js(guard(|| Ok(self.save_json())))
     }
 
     /// Portable full-information archive for the owner. This never includes online seat tokens.
-    pub fn archive(&self) -> Result<String, JsError> {
+    pub fn archive(&self) -> Result<String, BindErr> {
         js(guard(|| {
             to_json(self.session.history.as_ref().ok_or("No recorded history")?)
         }))
     }
 
     /// The archive with every seat under its default name ("Player 1", "AI 2"), safe to upload.
-    pub fn public_archive(&self) -> Result<String, JsError> {
+    pub fn public_archive(&self) -> Result<String, BindErr> {
         js(guard(|| {
             let history = self.session.history.as_ref().ok_or("No recorded history")?;
             to_json(&history.anonymized_resuming(&mut self.anonymized.borrow_mut())?)
@@ -1723,7 +1735,7 @@ impl Game {
         era: u8,
         session_id: &str,
         workload_json: Option<String>,
-    ) -> Result<(), JsError> {
+    ) -> Result<(), BindErr> {
         self.invalidate_view();
         self.session.invalidate_state_hash();
         js(guard(|| {
@@ -1746,7 +1758,7 @@ impl Game {
     }
 
     /// Attach a turn's browser frame and input timing (`TurnFrameTime` JSON) to the archive, outside GameState.
-    pub fn record_frame_time(&mut self, time_json: &str) -> Result<(), JsError> {
+    pub fn record_frame_time(&mut self, time_json: &str) -> Result<(), BindErr> {
         self.invalidate_view();
         self.session.invalidate_state_hash();
         js(guard(|| {
@@ -1768,7 +1780,7 @@ impl Game {
         }
     }
 
-    pub fn load(json: &str) -> Result<Game, JsError> {
+    pub fn load(json: &str) -> Result<Game, BindErr> {
         js(guard(|| Game::from_save_json(json)))
     }
 
@@ -1784,7 +1796,7 @@ impl Game {
 
     /// Verify a sim order tape, including the initial state and save/load between turns.
     /// Returns the per-turn hashes as a JSON array of decimal strings, or an error on mismatch.
-    pub fn replay_tape(tape_json: &str) -> Result<String, JsError> {
+    pub fn replay_tape(tape_json: &str) -> Result<String, BindErr> {
         js(guard(|| replay_tape_json(tape_json)))
     }
 }
@@ -3217,7 +3229,7 @@ mod bicycle_two_tests {
 
 /// Stateless planning for local and online clients. The only input is the seat's fogged view.
 #[wasm_bindgen]
-pub fn explore_step(view_json: &str, unit: u32) -> Result<String, JsError> {
+pub fn explore_step(view_json: &str, unit: u32) -> Result<String, BindErr> {
     js(explore_step_json(view_json, unit))
 }
 
@@ -3226,7 +3238,7 @@ pub fn explore_step(view_json: &str, unit: u32) -> Result<String, JsError> {
 /// city searched a few turns ahead (`ScriptedBrain::campaign_search_plan`), planned only from
 /// the seat's own fogged view. Stateless: a fresh Hard brain each call.
 #[wasm_bindgen]
-pub fn campaign_orders(view_json: &str, city: u32, members_json: &str) -> Result<String, JsError> {
+pub fn campaign_orders(view_json: &str, city: u32, members_json: &str) -> Result<String, BindErr> {
     js(guard(|| {
         campaign_orders_json(view_json, city, members_json)
     }))
@@ -3275,7 +3287,7 @@ pub fn campaign_orders_json(
 /// seat's own fogged view (no hidden information, pillar 6). The client explains each order in
 /// plain words and never submits them itself.
 #[wasm_bindgen]
-pub fn advisor_orders(view_json: &str) -> Result<String, JsError> {
+pub fn advisor_orders(view_json: &str) -> Result<String, BindErr> {
     js(guard(|| advisor_orders_json(view_json)))
 }
 
@@ -3354,7 +3366,7 @@ pub fn visible_events_json(
     events_json: &str,
     before_json: &str,
     after_json: &str,
-) -> Result<String, JsError> {
+) -> Result<String, BindErr> {
     js(guard(|| {
         let events: Vec<legatum_core::Event> =
             serde_json::from_str(events_json).map_err(|e| e.to_string())?;
@@ -3451,7 +3463,7 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
 }
 
 #[wasm_bindgen]
-pub fn city_automation_orders(view_json: &str, orders_json: &str) -> Result<String, JsError> {
+pub fn city_automation_orders(view_json: &str, orders_json: &str) -> Result<String, BindErr> {
     js(guard(|| {
         city_automation_orders_json(view_json, orders_json)
     }))

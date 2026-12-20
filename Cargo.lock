@@ -404,6 +404,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "legatum-native"
+version = "0.1.0"
+dependencies = [
+ "legatum-wasm",
+ "serde_json",
+]
+
+[[package]]
 name = "legatum-sim"
 version = "0.1.0"
 dependencies = [
