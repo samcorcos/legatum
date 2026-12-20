@@ -19,6 +19,17 @@ Each phase ships on its own and is tested before the next starts.
 - Exit, on the maintainer's phone with Lockdown on, from TestFlight: a Standard late-game map pans and zooms at
   60 fps with no stutter.
 
+## Phase 1c. The map painted as on the web
+
+- The web map's land painter (`app/src/map/terrain.ts` `paintChunk`, default look) ported to Rust
+  (`crates/render/src/terrain/`): water and coast, land colour and painted ground, relief, woods, rivers, glyphs,
+  improvement pieces, towns and walls, fog, borders and the unexplored veil, in the web's 512 px chunks and levels.
+  The GPU shows the chunks (`crates/render/src/chunks.rs`), painted on background threads; markers and units are
+  still flat shapes.
+- Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
+  colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
+- Exit: the native map looks like the web map at every zoom, and holds 60 fps while chunks paint.
+
 ## Phase 2. The native iPhone app
 
 - SwiftUI screens around the Rust map, replacing the web view screen by screen: new game and setup, the turn loop
