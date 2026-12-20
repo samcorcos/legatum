@@ -2,8 +2,9 @@
 
 Versioned observation & action contract (SCHEMA_VERSION = 2), matching
 `crates/rl/src/encoder.rs` and `crates/rl/src/action.rs` (PR #2314) 100% byte-for-byte:
-- Spatial observation: [B, 48, 32, 32] (float32, MAX_WIDTH=48, MAX_HEIGHT=32, C=32;
-  permuted to [B, 32, 48, 32] for Conv2d).
+- Spatial observation: [B, 32, 48, 32] (float32, row-major NHWC with MAP_HEIGHT=32,
+  MAP_WIDTH=48, C=32 matching `Map::index = row * width + col`; permuted to
+  [B, 32, 32, 48] NCHW for Conv2d).
 - Global observation:  [B, 192] (float32).
 - 4 masked policy heads + 1 value head:
   1. Research:     [B, 50]      (TechId logits; -1 when no tech is legal)
@@ -41,8 +42,8 @@ except ImportError:  # pragma: no cover - exercised when torch is absent
 # Versioned schema constants matching crates/rl/src/{encoder,action}.rs (PR #2314)
 SCHEMA_VERSION = 2
 
-SPATIAL_H = 48  # MAX_WIDTH in encoder.rs
-SPATIAL_W = 32  # MAX_HEIGHT in encoder.rs
+MAP_HEIGHT = 32  # MAX_HEIGHT in encoder.rs (row axis y in 0..32)
+MAP_WIDTH = 48  # MAX_WIDTH in encoder.rs (col axis x in 0..48; tile_idx = y * 48 + x)
 SPATIAL_C = 32  # SPATIAL_CHANNELS in encoder.rs
 GLOBAL_DIM = 192  # GLOBAL_LEN in encoder.rs
 GLOBAL_TURN_INDEX = 14
@@ -97,8 +98,8 @@ class ModelConfig:
     """Hyperparameters for LegatumPolicyValueNet (SCHEMA_VERSION = 2)."""
 
     schema_version: int = SCHEMA_VERSION
-    spatial_h: int = SPATIAL_H
-    spatial_w: int = SPATIAL_W
+    map_height: int = MAP_HEIGHT
+    map_width: int = MAP_WIDTH
     spatial_c: int = SPATIAL_C
     global_dim: int = GLOBAL_DIM
 
@@ -124,6 +125,13 @@ class ModelConfig:
             raise ValueError(
                 f"Unsupported schema_version {self.schema_version}; expected {SCHEMA_VERSION}"
             )
+        if (
+            self.map_height != MAP_HEIGHT
+            or self.map_width != MAP_WIDTH
+            or self.spatial_c != SPATIAL_C
+            or self.global_dim != GLOBAL_DIM
+        ):
+            raise ValueError("Observation dimensions must match crates/rl/src/encoder.rs contract")
         if self.value_activation not in ("sigmoid", "tanh"):
             raise ValueError(f"Unsupported value_activation: {self.value_activation!r}")
         if self.num_res_blocks < 1:
@@ -181,6 +189,37 @@ def pack_flat_actions(
     return rows
 
 
+def reshape_flat_spatial_to_hwc(
+    flat: Sequence[float],
+    map_height: int = MAP_HEIGHT,
+    map_width: int = MAP_WIDTH,
+    channels: int = SPATIAL_C,
+) -> List[List[List[float]]]:
+    """Reshape one flat Rust spatial buffer `(y * map_width + x) * channels + ch` into `[H, W, C]`."""
+    expected = map_height * map_width * channels
+    if len(flat) != expected:
+        raise ValueError(f"Expected flat spatial length {expected}, got {len(flat)}")
+    row_stride = map_width * channels
+    return [
+        [
+            list(flat[h * row_stride + w * channels : h * row_stride + (w + 1) * channels])
+            for w in range(map_width)
+        ]
+        for h in range(map_height)
+    ]
+
+
+def hwc_to_chw(hwc: Sequence[Sequence[Sequence[float]]]) -> List[List[List[float]]]:
+    """Permute `[H, W, C]` into Conv2d `[C, H, W]` without changing row/col coordinates."""
+    h_dim = len(hwc)
+    w_dim = len(hwc[0]) if h_dim else 0
+    c_dim = len(hwc[0][0]) if w_dim else 0
+    return [
+        [[float(hwc[h][w][c]) for w in range(w_dim)] for h in range(h_dim)]
+        for c in range(c_dim)
+    ]
+
+
 def _require_torch() -> None:
     if not TORCH_AVAILABLE:
         raise ImportError(
@@ -213,7 +252,7 @@ if TORCH_AVAILABLE:
         """Compact 4-block residual Conv2d + Global MLP multi-head network.
 
         Forward inputs:
-            spatial:    FloatTensor [B, 48, 32, 32] (NHWC layout from Rust C ABI)
+            spatial:    FloatTensor [B, 32, 48, 32] (row-major NHWC: H=32, W=48, C=32)
             global_obs: FloatTensor [B, 192]
 
         Forward outputs (dict of tensors):
@@ -286,9 +325,9 @@ if TORCH_AVAILABLE:
                 raise ValueError(
                     f"Expected 4D spatial tensor [B, H, W, C], got {tuple(spatial.shape)}"
                 )
-            if spatial.shape[1:] != (c.spatial_h, c.spatial_w, c.spatial_c):
+            if spatial.shape[1:] != (c.map_height, c.map_width, c.spatial_c):
                 raise ValueError(
-                    f"Expected spatial shape [B, {c.spatial_h}, {c.spatial_w}, {c.spatial_c}], "
+                    f"Expected spatial shape [B, {c.map_height}, {c.map_width}, {c.spatial_c}], "
                     f"got {tuple(spatial.shape)}"
                 )
             if global_obs.ndim != 2 or global_obs.shape[1] != c.global_dim:
@@ -296,6 +335,7 @@ if TORCH_AVAILABLE:
                     f"Expected global_obs shape [B, {c.global_dim}], got {tuple(global_obs.shape)}"
                 )
 
+            # [B, H=32, W=48, C=32] -> [B, C=32, H=32, W=48] for Conv2d
             x = spatial.permute(0, 3, 1, 2).contiguous()
             feat_map = self.res_blocks(self.stem(x))
 

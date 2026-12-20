@@ -8,7 +8,7 @@ Matches `crates/rl/src/encoder.rs` and `crates/rl/src/action.rs` byte-for-byte:
 
 | Tensor / Head | Shape | Dtype | Notes |
 | --- | --- | --- | --- |
-| `spatial` | `[B, 48, 32, 32]` | `float32` | NHWC (`MAX_WIDTH=48, MAX_HEIGHT=32, C=32`); permuted to `[B, 32, 48, 32]` for `Conv2d` |
+| `spatial` | `[B, 32, 48, 32]` | `float32` | Row-major NHWC (`MAP_HEIGHT=32, MAP_WIDTH=48, C=32`, tile index `y * 48 + x`); permuted to `[B, 32, 32, 48]` for `Conv2d` |
 | `global_obs` | `[B, 192]` | `float32` | Empire summary (`[14]` = turn/200, `[83..133]` = researchable tech mask), 7 rival summaries |
 | `research` | `[B, 50]` | `float32` logits | 50 `TechId` actions (`-1` when no tech is legal) |
 | `economy` | `[B, 16, 8]` | `float32` logits | 16 city slots × `{noop, melee_mounted, ranged, settler, scout, building, project, gold_buy}` |

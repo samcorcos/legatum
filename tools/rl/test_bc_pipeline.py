@@ -37,6 +37,7 @@ class TestColabNotebook(unittest.TestCase):
         for needle in (
             "nvidia-smi",
             "samcorcos/legatum",
+            'os.path.exists("crates/rl/Cargo.toml")',
             "cargo build --release -p legatum-rl",
             "liblegatum_rl.so",
             "bench_vec_env.py",
@@ -44,6 +45,8 @@ class TestColabNotebook(unittest.TestCase):
             "LegatumPolicyValueNet",
             "--export-int8",
             "LegatumVecEnv(",
+            "MAP_HEIGHT",
+            "MAP_WIDTH",
             "env.reset(",
             "env.step(",
             "select_masked_flat_actions",
@@ -70,13 +73,14 @@ class TestColabNotebook(unittest.TestCase):
 
 
 class TestModelActionContract(unittest.TestCase):
-    """Validate SCHEMA_VERSION = 2 matches crates/rl/src/action.rs byte-for-byte."""
+    """Validate SCHEMA_VERSION = 2 matches crates/rl/src/{encoder,action}.rs byte-for-byte."""
 
     def test_exact_action_shape_contract(self) -> None:
         cfg = model.ModelConfig()
         cfg.validate()
         self.assertEqual(cfg.schema_version, 2)
-        self.assertEqual((cfg.spatial_h, cfg.spatial_w, cfg.spatial_c), (48, 32, 32))
+        self.assertEqual((cfg.map_height, cfg.map_width, cfg.spatial_c), (32, 48, 32))
+        self.assertEqual((model.MAP_HEIGHT, model.MAP_WIDTH, model.SPATIAL_C), (32, 48, 32))
         self.assertEqual(cfg.global_dim, 192)
         self.assertEqual(cfg.research_actions, 50)
         self.assertEqual((cfg.max_cities, cfg.city_actions), (16, 8))
@@ -87,6 +91,27 @@ class TestModelActionContract(unittest.TestCase):
         self.assertEqual(len(model.CITY_ACTION_NAMES), 8)
         self.assertEqual(len(model.DIPLO_ACTION_NAMES), 4)
         self.assertEqual(len(model.UNIT_ACTION_NAMES), 10)
+
+    def test_spatial_row_major_orientation_sentinels(self) -> None:
+        """Verify flat row-major tile indices 31, 32, 48 land at (0,31), (0,32), (1,0)."""
+        flat = [0.0] * (model.MAP_HEIGHT * model.MAP_WIDTH * model.SPATIAL_C)
+        sentinels = [
+            (31, 3, 1.25, 0, 31),  # row 0, col 31
+            (32, 7, 2.50, 0, 32),  # row 0, col 32 (would wrap to row 1 if width were 32!)
+            (48, 11, 3.75, 1, 0),  # row 1, col 0
+        ]
+        for tile_idx, ch, val, _, _ in sentinels:
+            flat[tile_idx * model.SPATIAL_C + ch] = val
+
+        hwc = model.reshape_flat_spatial_to_hwc(flat)
+        self.assertEqual((len(hwc), len(hwc[0]), len(hwc[0][0])), (32, 48, 32))
+
+        chw = model.hwc_to_chw(hwc)
+        self.assertEqual((len(chw), len(chw[0]), len(chw[0][0])), (32, 32, 48))
+
+        for _, ch, val, expected_h, expected_w in sentinels:
+            self.assertEqual(hwc[expected_h][expected_w][ch], val)
+            self.assertEqual(chw[ch][expected_h][expected_w], val)
 
     def test_pack_flat_actions_layout(self) -> None:
         research = [7, -1]
@@ -107,6 +132,8 @@ class TestModelActionContract(unittest.TestCase):
         with self.assertRaises(ValueError):
             model.ModelConfig(schema_version=1).validate()
         with self.assertRaises(ValueError):
+            model.ModelConfig(map_height=48, map_width=32).validate()
+        with self.assertRaises(ValueError):
             model.ModelConfig(diplo_actions=5).validate()
         with self.assertRaises(ValueError):
             model.ModelConfig(value_activation="relu").validate()
@@ -118,7 +145,6 @@ class TestGameIdSplit(unittest.TestCase):
     """Validate leak-free game_id grouped train/val splitting."""
 
     def test_zero_game_id_overlap(self) -> None:
-        # 10 distinct games, 5 turns each = 50 transitions
         game_ids = [100 + (i // 5) for i in range(50)]
         train_idx, val_idx = train_bc.split_indices_by_game_id(game_ids, val_split=0.2, seed=42)
         self.assertGreater(len(train_idx), 0)
@@ -162,8 +188,8 @@ class TestShardRoundTripStdlib(unittest.TestCase):
             rt_header, rt_shard = train_bc.read_lbc_shard(path, as_numpy=False)
             self.assertEqual(rt_header, header)
             self.assertEqual(len(rt_shard["spatial"]), 4)
-            self.assertEqual(len(rt_shard["spatial"][0]), 48)
-            self.assertEqual(len(rt_shard["spatial"][0][0]), 32)
+            self.assertEqual(len(rt_shard["spatial"][0]), 32)
+            self.assertEqual(len(rt_shard["spatial"][0][0]), 48)
             self.assertEqual(len(rt_shard["spatial"][0][0][0]), 32)
             self.assertEqual(len(rt_shard["global_obs"][0]), 192)
             self.assertEqual(len(rt_shard["mask_research"][0]), 50)
@@ -193,7 +219,7 @@ class TestShardRoundTripStdlib(unittest.TestCase):
     def test_corrupt_magic_rejected(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             bad = Path(tmpdir) / "bad.lbc"
-            bad.write_bytes(b"LBC10000")  # old v1 magic must be rejected
+            bad.write_bytes(b"LBC10000")
             with self.assertRaises(ValueError):
                 train_bc.read_lbc_shard(bad, as_numpy=False)
 
@@ -204,6 +230,7 @@ class TestShardRoundTripStdlib(unittest.TestCase):
             self.assertEqual(rc, 0)
             hdr, data = train_bc.read_lbc_shard(out_path, as_numpy=False)
             self.assertEqual(hdr.num_samples, 4)
+            self.assertEqual((hdr.map_height, hdr.map_width), (32, 48))
             self.assertEqual(len(set(data["game_id"])), 4)
 
 
@@ -242,7 +269,19 @@ class TestPyTorchPipeline(unittest.TestCase):
         self.assertGreaterEqual(n_params, 400_000)
         self.assertLessEqual(n_params, 800_000)
 
-        spatial = torch.randn(2, 48, 32, 32)
+        spatial = torch.zeros(2, 32, 48, 32)
+        # Verify row-major tile sentinels survive NHWC -> NCHW permute
+        flat = torch.zeros(32 * 48 * 32)
+        flat[31 * 32 + 3] = 1.25
+        flat[32 * 32 + 7] = 2.50
+        flat[48 * 32 + 11] = 3.75
+        spatial[0] = flat.view(32, 48, 32)
+        conv_in = spatial.permute(0, 3, 1, 2)
+        self.assertEqual(tuple(conv_in.shape), (2, 32, 32, 48))
+        self.assertAlmostEqual(float(conv_in[0, 3, 0, 31]), 1.25)
+        self.assertAlmostEqual(float(conv_in[0, 7, 0, 32]), 2.50)
+        self.assertAlmostEqual(float(conv_in[0, 11, 1, 0]), 3.75)
+
         global_obs = torch.randn(2, 192)
         out = net(spatial, global_obs)
         self.assertEqual(tuple(out["research"].shape), (2, 50))
@@ -252,21 +291,21 @@ class TestPyTorchPipeline(unittest.TestCase):
         self.assertEqual(tuple(out["value"].shape), (2,))
         self.assertTrue(bool(((out["value"] >= 0.0) & (out["value"] <= 1.0)).all()))
 
-        flat = model.select_masked_flat_actions(
+        flat_act = model.select_masked_flat_actions(
             out,
             torch.ones(2, 50, dtype=torch.bool),
             torch.ones(2, 16, 8, dtype=torch.bool),
             torch.ones(2, 7, 4, dtype=torch.bool),
             torch.ones(2, 32, 10, dtype=torch.bool),
         )
-        self.assertEqual(tuple(flat.shape), (2, 56))
-        self.assertEqual(flat.dtype, torch.int32)
+        self.assertEqual(tuple(flat_act.shape), (2, 56))
+        self.assertEqual(flat_act.dtype, torch.int32)
 
     def test_masked_cross_entropy_and_backward(self) -> None:
         import torch
 
         net = model.LegatumPolicyValueNet()
-        spatial = torch.randn(3, 48, 32, 32)
+        spatial = torch.randn(3, 32, 48, 32)
         global_obs = torch.randn(3, 192)
         out = net(spatial, global_obs)
 

@@ -2,7 +2,7 @@
 """Behavior Cloning + Value Net trainer and shard I/O for Legatum RL (Spike 3).
 
 Aligned to SCHEMA_VERSION = 2 (`crates/rl/src/{encoder,action}.rs`, PR #2314):
-- Spatial obs:  [N, 48, 32, 32] (float32)
+- Spatial obs:  [N, 32, 48, 32] (float32, row-major H=32, W=48, C=32)
 - Global obs:   [N, 192]        (float32)
 - Research:     mask [N, 50],      target [N]
 - City Economy: mask [N, 16, 8],   target [N, 16]
@@ -34,14 +34,14 @@ from model import (  # noqa: E402
     CITY_ACTIONS,
     DIPLO_ACTIONS,
     GLOBAL_DIM,
+    MAP_HEIGHT,
+    MAP_WIDTH,
     MAX_CITIES,
     MAX_RIVALS,
     MAX_UNITS,
     RESEARCH_ACTIONS,
     SCHEMA_VERSION,
     SPATIAL_C,
-    SPATIAL_H,
-    SPATIAL_W,
     TORCH_AVAILABLE,
     UNIT_ACTIONS,
     ModelConfig,
@@ -75,8 +75,8 @@ class ShardHeader:
     version: int = LBC_VERSION
     schema_version: int = SCHEMA_VERSION
     num_samples: int = 0
-    spatial_h: int = SPATIAL_H
-    spatial_w: int = SPATIAL_W
+    map_height: int = MAP_HEIGHT
+    map_width: int = MAP_WIDTH
     spatial_c: int = SPATIAL_C
     global_dim: int = GLOBAL_DIM
     research_actions: int = RESEARCH_ACTIONS
@@ -96,8 +96,8 @@ class ShardHeader:
                 f"Unsupported schema_version {self.schema_version}; expected {SCHEMA_VERSION}"
             )
         if (
-            self.spatial_h != SPATIAL_H
-            or self.spatial_w != SPATIAL_W
+            self.map_height != MAP_HEIGHT
+            or self.map_width != MAP_WIDTH
             or self.spatial_c != SPATIAL_C
             or self.global_dim != GLOBAL_DIM
             or self.research_actions != RESEARCH_ACTIONS
@@ -167,7 +167,7 @@ def write_lbc_shard(
 
     n = header.num_samples
     expected_counts = [
-        ("spatial", shard["spatial"], "f", n * header.spatial_h * header.spatial_w * header.spatial_c),
+        ("spatial", shard["spatial"], "f", n * header.map_height * header.map_width * header.spatial_c),
         ("global_obs", global_arr, "f", n * header.global_dim),
         ("mask_research", shard["mask_research"], "B", n * header.research_actions),
         ("mask_economy", shard["mask_economy"], "B", n * header.max_cities * header.city_actions),
@@ -245,7 +245,7 @@ def read_lbc_shard(
 
     n = header.num_samples
     specs: List[Tuple[str, str, Tuple[int, ...]]] = [
-        ("spatial", "f", (n, header.spatial_h, header.spatial_w, header.spatial_c)),
+        ("spatial", "f", (n, header.map_height, header.map_width, header.spatial_c)),
         ("global_obs", "f", (n, header.global_dim)),
         ("mask_research", "B", (n, header.research_actions)),
         ("mask_economy", "B", (n, header.max_cities, header.city_actions)),
@@ -313,8 +313,8 @@ def read_npz_shard(path: str | Path) -> Tuple[ShardHeader, Dict[str, Any]]:
 
     header = ShardHeader(
         num_samples=int(spatial.shape[0]),
-        spatial_h=int(spatial.shape[1]),
-        spatial_w=int(spatial.shape[2]),
+        map_height=int(spatial.shape[1]),
+        map_width=int(spatial.shape[2]),
         spatial_c=int(spatial.shape[3]),
         global_dim=int(global_obs.shape[1]),
         research_actions=int(mask_research.shape[1]),
@@ -452,8 +452,8 @@ def make_synthetic_shard_stdlib(
     header = ShardHeader(num_samples=num_samples, compressed=compressed)
     spatial = [
         [
-            [[round(rng.uniform(-1.0, 1.0), 3) for _ in range(SPATIAL_C)] for _ in range(SPATIAL_W)]
-            for _ in range(SPATIAL_H)
+            [[round(rng.uniform(-1.0, 1.0), 3) for _ in range(SPATIAL_C)] for _ in range(MAP_WIDTH)]
+            for _ in range(MAP_HEIGHT)
         ]
         for _ in range(num_samples)
     ]
@@ -552,7 +552,7 @@ def make_synthetic_smoke_dataset(
     win_label = (game_id % 2 == 0).astype(np.float32)
 
     spatial = rng.normal(
-        0.0, 0.25, size=(num_samples, cfg.spatial_h, cfg.spatial_w, cfg.spatial_c)
+        0.0, 0.25, size=(num_samples, cfg.map_height, cfg.map_width, cfg.spatial_c)
     ).astype(np.float32)
     global_obs = rng.normal(0.0, 0.25, size=(num_samples, cfg.global_dim)).astype(np.float32)
 
