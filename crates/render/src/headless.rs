@@ -33,13 +33,24 @@ impl Headless {
             ..Default::default()
         }))
         .ok()?;
-        let renderer = MapRenderer::new(&device, FORMAT);
+        let renderer = MapRenderer::new(&device, &queue, FORMAT);
         Some(Headless {
             device,
             queue,
             adapter_name,
             renderer,
         })
+    }
+
+    /// Use painted art (see [`MapRenderer::set_art`]).
+    pub fn set_art(&mut self, art: &crate::art::ArtSet) {
+        self.renderer.set_art(&self.device, &self.queue, art);
+    }
+
+    /// Show these relief patches (see [`MapRenderer::set_reliefs`]).
+    pub fn set_reliefs(&mut self, patches: &[std::sync::Arc<crate::relief::ReliefPatch>]) {
+        self.renderer
+            .set_reliefs(&self.device, &self.queue, patches);
     }
 
     /// Render `mesh` at `w` x `h` and read it back as tightly packed RGBA rows.

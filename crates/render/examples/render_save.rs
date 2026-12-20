@@ -1,11 +1,12 @@
 //! Render a saved game's map to a PNG, as one player sees it.
 //!
 //! cargo run -p legatum-render --release --example render_save -- SAVE OUT.png [--player N] [--size WxH] [--observer]
+//!     [--art app/public/terrain] [--zoom Z]
 //!
 //! SAVE is a `.legatum` file (the game's save wrapper), gzipped or not, or a bare state JSON.
 
 use legatum_core::view::PlayerView;
-use legatum_render::{Camera, Headless, build};
+use legatum_render::{ArtSet, Camera, Headless, build_with};
 use std::io::Read;
 
 fn main() {
@@ -22,8 +23,14 @@ fn main() {
         (w.parse().expect("width"), h.parse().expect("height"))
     });
     let view = load_view(save, player, args.iter().any(|a| a == "--observer"));
+    let art = flag("--art").map(|dir| {
+        let t = std::time::Instant::now();
+        let art = ArtSet::load(std::path::Path::new(&dir)).expect("art");
+        eprintln!("art loaded in {:?}", t.elapsed());
+        art
+    });
     let t = std::time::Instant::now();
-    let mesh = build(&view);
+    let mesh = build_with(&view, art.as_ref().map(|a| &a.layout));
     eprintln!(
         "{}x{} map, {} triangles, built in {:?}",
         view.width,
@@ -33,7 +40,37 @@ fn main() {
     );
     let mut gpu = Headless::new().expect("no GPU adapter (on Linux, install mesa-vulkan-drivers)");
     eprintln!("adapter: {}", gpu.adapter_name);
-    let cam = Camera::fit(view.width, view.height, w as f32, h as f32);
+    if let Some(art) = &art {
+        gpu.set_art(art);
+        let t = std::time::Instant::now();
+        let terrain_at = |i: usize| {
+            view.tiles
+                .get(i)
+                .filter(|t| t.explored)
+                .and_then(|t| t.terrain)
+        };
+        let reliefs = legatum_render::relief::ReliefCache::default().update(
+            view.width,
+            view.height,
+            &terrain_at,
+        );
+        eprintln!(
+            "{} relief patches built in {:?}",
+            reliefs.len(),
+            t.elapsed()
+        );
+        gpu.set_reliefs(&reliefs);
+    }
+    let mut cam = Camera::fit(view.width, view.height, w as f32, h as f32);
+    if let Some(z) = flag("--zoom") {
+        let mine = view
+            .cities
+            .iter()
+            .find(|c| c.owner == view.me)
+            .map(|c| c.pos.to_offset());
+        let (c, r) = mine.unwrap_or((view.width / 2, view.height / 2));
+        cam = Camera::on_tile(c, r, z.parse().expect("zoom"));
+    }
     let rgba = gpu.render(&mesh, &cam, w, h);
     write_png(out, w, h, &rgba);
 }

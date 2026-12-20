@@ -3,14 +3,19 @@
 //! later, in the browser (WebGPU or WebGL2) and the desktop app. Floats live here, never in the
 //! engine: nothing drawn feeds back into the game.
 
+pub mod art;
 pub mod camera;
+pub mod forest;
 pub mod geom;
 pub mod gpu;
 pub mod headless;
+pub mod noise;
 pub mod palette;
+pub mod relief;
 pub mod scene;
 
+pub use art::ArtSet;
 pub use camera::Camera;
 pub use gpu::MapRenderer;
 pub use headless::Headless;
-pub use scene::{Mesh, Vertex, build};
+pub use scene::{Mesh, Vertex, build, build_with};
