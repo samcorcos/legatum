@@ -2466,4 +2466,40 @@ mod tests {
             "At 4+ cities, joint_tactics should remain free to divert the veteran into a favorable kill: {out_late:?}"
         );
     }
+
+    #[test]
+    fn score_arena_rewards_celtic_non_capital_sack_above_chip_damage() {
+        let setup = legatum_core::GameSetup::standard(
+            1,
+            [legatum_core::Faction::Celts, legatum_core::Faction::Athens],
+        );
+        let start = legatum_core::new_game(&setup);
+        let me = PlayerId(0);
+        let foe_city_id = start
+            .cities
+            .values()
+            .find(|c| c.owner == PlayerId(1))
+            .expect("enemy city")
+            .id;
+        let center = start.cities[&foe_city_id].pos;
+        let theater = Theater {
+            kind: TheaterKind::Attack,
+            center,
+            city: Some(foe_city_id),
+            enemy: PlayerId(1),
+            units: Vec::new(),
+        };
+        let mut chipped = start.clone();
+        chipped.cities.get_mut(&foe_city_id).unwrap().hp = 1;
+        let mut sacked = start.clone();
+        sacked.cities.remove(&foe_city_id);
+
+        let pres = PreservationWeights::from_decisions(&crate::DecisionParams::default());
+        let chip_score = score_arena(&start, &chipped, me, &theater, center, None, None, pres);
+        let sack_score = score_arena(&start, &sacked, me, &theater, center, Some(1), None, pres);
+        assert!(
+            sack_score >= chip_score + 400,
+            "Celtic sack ({sack_score}) must score far above chip damage ({chip_score})"
+        );
+    }
 }
