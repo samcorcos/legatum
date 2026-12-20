@@ -10,7 +10,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
 - `capacitor.config.json`: the app's name, and where the web build is.
 - `ios/`: the Xcode project, made once by `npx cap add ios` (Capacitor 8, Swift packages, no CocoaPods). The app
   icon comes from `tools/design/app-icon/build.mjs`; the launch image is the page's own boot colour (`#e6dcc4`).
-- `scripts/add-licenses.mjs`: adds Capacitor's licence notices to the build's `THIRD_PARTY_LICENSES.txt`.
+- `scripts/add-licenses.mjs`: adds the native engine's Rust crates and Capacitor's licence notices to the build's `THIRD_PARTY_LICENSES.txt`.
 - `ios/App/LegatumEngine/`: the game's engine as native code. The app does not run the engine as WebAssembly, which
   Lockdown Mode turns off in the app's web view (or runs with no compilers, at about 30 s a turn): it links the Rust
   crate `crates/native` (the same `legatum_wasm::Game` the website runs, behind a JSON request per call), and

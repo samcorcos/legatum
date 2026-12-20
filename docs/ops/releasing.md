@@ -140,7 +140,7 @@ To cut one by hand: Actions → **iPhone test build** → Run workflow, on `mast
    checks a save made that way loads back. The phone runs the engine as native code, not WebAssembly, so the game
    plays with Lockdown Mode on (maintainer, 2026-12-20, `docs/design/decisions/2026-12/20-iphone-native-engine.md`).
 3. `archive` builds the native engine for iPhones (`tools/release/ios-engine.sh`: the Rust crate as a static library,
-   packed as `LegatumEngineC.xcframework`, which is not in Git), copies the web build into the shell on a Mac runner (`npx cap sync ios`), adds Capacitor's licence
+   packed as `LegatumEngineC.xcframework`, which is not in Git), copies the web build into the shell on a Mac runner (`npx cap sync ios`), adds the native engine's Rust crates and Capacitor's licence
    notices (`mobile/scripts/add-licenses.mjs`) and builds an unsigned archive, failing if any film is missing. The build number is the UTC minute
    (`202612151530`), so each upload is higher than the last.
 4. `upload` signs the archive and sends it to TestFlight. It is the only job that reads the App Store Connect key,
@@ -208,7 +208,9 @@ Every distributed build carries `THIRD_PARTY_LICENSES.txt`, written by `tools/re
 from the locked dependency graph: the crates in the build, the production npm packages and the two bundled fonts
 with their SIL Open Font License texts. The web build serves it at `/THIRD_PARTY_LICENSES.txt` and shows it in
 the game under How to Play → Credits → Open-source licences. The iPhone test build adds the shell's own
-packages to the same file (`mobile/scripts/add-licenses.mjs`). A
+packages and the Rust crates only its native engine links (`crates/native` on `aarch64-apple-ios`, minus the web
+build's crates) to the same file (`mobile/scripts/add-licenses.mjs`, which runs
+`third-party-licenses.mjs --append-native`). A
 crate that ships no licence file gets the standard text from `tools/release/license-texts/`; the script fails
 and names the crate when that folder has no text for its licence.
 
