@@ -187,6 +187,27 @@ impl Planner<'_> {
             } else {
                 (0, 0)
             };
+            let celt_sack = self.faction == Faction::Celts && self.decisions.celt_sack_target > 0;
+            let sack_div = if celt_sack { 2 } else { 4 };
+            let wounded = if c.visible && c.hp < c.max_hp {
+                self.decisions.conquest_wounded_bonus
+            } else {
+                0
+            };
+            let war_bonus = if v.at_war(v.me, c.owner) {
+                self.decisions.conquest_war_bonus
+            } else {
+                0
+            };
+            let threat_bonus = if self.top_threat_team() == Some(v.team_of(c.owner)) {
+                80 + if self.recently_captured_by_threat(c) {
+                    80
+                } else {
+                    0
+                }
+            } else {
+                0
+            };
             let value = 100
                 + softness
                 + (progress - 40).max(0) * 3
@@ -196,53 +217,33 @@ impl Planner<'_> {
                     c,
                     self.faction,
                     self.ctx.me,
-                )
-                    / if self.faction == Faction::Celts && self.decisions.celt_sack_target > 0 {
-                        2
-                    } else {
-                        4
-                    }
+                ) / sack_div
                 + self.hoard_denial_value(c)
                 + self.greece_captive_tech_value(c)
                 + 100 * (self.capital_capture_vp(c) + self.capital_race_vp(c))
-                // The fall of Constantinople: the capital takes every Byzantine city.
                 + self.byz_collapse_value(c)
                 + self.swarm_weakness_value(c)
                 + self.flower_wars_campaign_value(c)
                 + hubs * 25
                 + nearby * self.decisions.conquest_nearby_weight
-                + if c.visible && c.hp < c.max_hp {
-                    self.decisions.conquest_wounded_bonus
-                } else {
-                    0
-                }
-                + if v.at_war(v.me, c.owner) {
-                    self.decisions.conquest_war_bonus
-                } else {
-                    0
-                }
-                // A team counting down to victory: the cities that take its VP.
+                + wounded
+                + war_bonus
                 + 3 * crate::hold::denial_priority(v, c.owner, || 0)
-                // Containing a conqueror: its newly taken cities are thinly held.
-                + if self.top_threat_team() == Some(v.team_of(c.owner)) {
-                    80 + if self.recently_captured_by_threat(c) { 80 } else { 0 }
-                } else {
-                    0
-                };
-            let celtic = self.faction == Faction::Celts
-                && self.decisions.celt_sack_target > 0
+                + threat_bonus;
+            let celtic = celt_sack
                 && (self.difficulty != legatum_core::AiDifficulty::Hard || self.sacks_city(c));
+            let wall_cost = if c.walls {
+                self.decisions.target_wall_cost
+            } else {
+                0
+            };
             let cost = crate::analysis::city_strength_vs_viewer(v, c) * 3
                 + defenders * if celtic { 6 } else { 3 }
                 + reinforcement
                 + c.hp / 4
                 + path.len() as i32 * if celtic { 18 } else { 12 }
                 + if celtic && c.walls { 250 } else { 0 }
-                + if c.walls {
-                    self.decisions.target_wall_cost
-                } else {
-                    0
-                };
+                + wall_cost;
             // A neutral objective cannot displace the front we are legally fighting.
             let candidate = (
                 prefer_fresh && self.stale_city(c),
@@ -852,5 +853,28 @@ mod tests {
         // Gene `roman_finish_siege`: a promotion earned mid-campaign keeps the target named
         // (the owner's Laurion siege: the first veteran closed the gate on a falling city).
         assert_eq!(rome(&v, 1, true), Some(CityId(3)));
+    }
+
+    #[test]
+    fn hard_celts_exempts_kept_original_capital_from_sack_wall_penalty() {
+        let mut v = ViewBuilder::new(32, 20)
+            .faction(Faction::Celts)
+            .city(1, ME, off(3, 6), 3)
+            .city(2, ME, off(3, 10), 3)
+            .city(3, ENEMY, off(10, 6), 3)
+            .city(4, ENEMY, off(10, 10), 3)
+            .unit(11, ME, UnitKind::Spearman, off(5, 6))
+            .unit(12, ME, UnitKind::Spearman, off(5, 8))
+            .build();
+        v.cities[2].is_capital = true;
+        v.cities[2].original_capital_of = Some(ENEMY);
+        v.cities[2].walls = true;
+        v.cities[3].walls = true;
+        let mut p = hard(&v);
+        p.decisions = crate::DecisionParams::builtin_for_difficulty(
+            Faction::Celts,
+            legatum_core::AiDifficulty::Hard,
+        );
+        assert_eq!(p.conquest_city().map(|c| c.id), Some(CityId(3)));
     }
 }
