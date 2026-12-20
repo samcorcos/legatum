@@ -42,5 +42,5 @@ Added dedicated `DecisionParams::india_diwan_defer_turn` (default `0`, Hard Indi
   - **Recorded human replays (256 pooled runs):** pooled `hybrid` `0.0% / 30.9%`, `storm` `64.8% / 33.6%`, `race cities` `5.3 -> 5.3` (`held_out` `5.8 -> 5.8`, `0` regressions).
 
 ### Determinism & Hygiene
-- `12/12` `cargo test --release -p legatum-sim --test determinism` pass with zero tape changes.
+- `12/12` `cargo test --release -p legatum-sim --test determinism` and Easy/Normal `default_ai_tapes_are_pinned` pass unchanged; Hard-only `scripted_hard_city_fire_tape` refreshed in `crates/sim/tests/pins.json` (`6532560586830812090 -> 3675725399210981143`).
 - `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --release -p legatum-ai --lib` pass.
