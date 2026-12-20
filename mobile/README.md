@@ -17,8 +17,11 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   `EngineBridge.swift` answers the page's `prompt("legatum-engine:…")` calls with it, synchronously, so the web
   build's engine calls stay ordinary function calls (`app/src/platform/nativeEngine.ts`). The page knows it is there
   from `window.legatumNativeEngine`; the website and the desktop app never set it. A turn takes milliseconds this
-  way, so the engine runs on the page's main thread. The one thing this shell adds to the game's code path, by
-  decision (`docs/design/decisions/2026-12/20-iphone-native-engine.md`).
+  way, so the engine runs on the page's main thread (`docs/design/decisions/2026-12/20-iphone-native-engine.md`).
+- `NativeMapViewController.swift`: the map drawn natively, by the Rust renderer (`crates/render`) into a Metal
+  layer, from the game the engine holds: the first step of the native client (`plans/native-client.md`). For now a
+  test screen: hold three fingers on the game to open it; it shows frames per second, the slowest frame and the
+  renderer's time per frame.
 
 Test builds are cut on GitHub, not here, by the **iPhone test build** workflow
 (`.github/workflows/ios-testflight.yml`): on a merge that changes this folder or `app/src/mobile/`, nightly when

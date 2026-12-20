@@ -11,4 +11,19 @@ char *legatum_engine_call(uint32_t owner, const char *request);
 void legatum_engine_release(uint32_t owner);
 void legatum_engine_free(char *answer);
 
+// The map drawn natively by the Rust renderer (crates/render) into a CAMetalLayer, from a game the engine holds.
+// Same thread as the engine calls. Sizes and points are in pixels.
+typedef struct LegatumMap LegatumMap;
+// NULL if the GPU cannot start. `metal_layer` must outlive the map.
+LegatumMap *legatum_map_new(void *metal_layer, uint32_t width, uint32_t height);
+void legatum_map_resize(LegatumMap *map, uint32_t width, uint32_t height);
+// Show the game web view `owner` is playing, as its human player sees it. 1 if there is one, else 0.
+int32_t legatum_map_show(LegatumMap *map, uint32_t owner);
+void legatum_map_pan(LegatumMap *map, float dx, float dy);
+void legatum_map_zoom(LegatumMap *map, float factor, float x, float y);
+// Draw one frame; returns the CPU time it took in microseconds.
+uint32_t legatum_map_render(LegatumMap *map);
+uint32_t legatum_map_triangles(LegatumMap *map);
+void legatum_map_free(LegatumMap *map);
+
 #endif

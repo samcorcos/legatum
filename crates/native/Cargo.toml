@@ -12,5 +12,8 @@ repository.workspace = true
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
+legatum-render = { path = "../render" }
 legatum-wasm = { path = "../wasm" }
+pollster = "1.0.3"
 serde_json.workspace = true
+wgpu = "31.0.1"

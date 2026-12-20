@@ -54,6 +54,11 @@ public final class EngineBridge: NSObject, WKUIDelegate {
         }
     }
 
+    /// The engine's name for `webView`'s games, if the bridge is installed on it.
+    public static func owner(of webView: WKWebView) -> UInt32? {
+        (objc_getAssociatedObject(webView, &retainKey) as? EngineBridge)?.owner
+    }
+
     /// Put the bridge in front of the web view's delegate and mark its pages. Call before the first page loads.
     public static func install(on webView: WKWebView) {
         guard let version = LegatumEngine.protocolVersion() else { return }

@@ -30,6 +30,19 @@ class AppViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
         // Capacitor calls this once its web view exists and before it loads the game's page.
-        if let webView { EngineBridge.install(on: webView) }
+        guard let webView else { return }
+        EngineBridge.install(on: webView)
+        // Test entry for the natively drawn map (issue 2298): hold three fingers on the screen.
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(showNativeMap(_:)))
+        hold.numberOfTouchesRequired = 3
+        hold.minimumPressDuration = 0.5
+        hold.cancelsTouchesInView = false
+        webView.addGestureRecognizer(hold)
+    }
+
+    @objc private func showNativeMap(_ hold: UILongPressGestureRecognizer) {
+        guard hold.state == .began, presentedViewController == nil,
+              let webView, let owner = EngineBridge.owner(of: webView) else { return }
+        present(NativeMapViewController(owner: owner), animated: true)
     }
 }

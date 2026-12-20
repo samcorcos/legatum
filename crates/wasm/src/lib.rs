@@ -467,6 +467,26 @@ impl Game {
         })
     }
 
+    /// The view `player` sees, as a struct (native callers such as the map renderer).
+    pub fn player_view(&self, player: u8) -> Result<legatum_core::view::PlayerView, String> {
+        Ok(player_view(&self.session.state, self.check_player(player)?))
+    }
+
+    /// The first human seat, if any: whose view a native screen shows.
+    pub fn first_human(&self) -> Option<u8> {
+        self.session
+            .state
+            .players
+            .iter()
+            .position(|p| p.is_human)
+            .map(|i| i as u8)
+    }
+
+    /// Bumped whenever the game changes, so a native screen knows when to redraw.
+    pub fn change_count(&self) -> u64 {
+        self.state_change
+    }
+
     pub fn view_json(&self, player: u8) -> Result<String, String> {
         let p = self.check_player(player)?;
         if let Some(cached) = self.view_cache.borrow().as_ref()
