@@ -2473,7 +2473,7 @@ mod tests {
             1,
             [legatum_core::Faction::Celts, legatum_core::Faction::Athens],
         );
-        let start = legatum_core::new_game(&setup);
+        let mut start = legatum_core::new_game(&setup);
         let me = PlayerId(0);
         let foe_city_id = start
             .cities
@@ -2481,6 +2481,9 @@ mod tests {
             .find(|c| c.owner == PlayerId(1))
             .expect("enemy city")
             .id;
+        // Make the synthetic target a non-capital city so Celts actually sacks (removes) it.
+        start.cities.get_mut(&foe_city_id).unwrap().original_capital = false;
+        assert!(!start.cities[&foe_city_id].original_capital);
         let center = start.cities[&foe_city_id].pos;
         let theater = Theater {
             kind: TheaterKind::Attack,
@@ -2495,11 +2498,29 @@ mod tests {
         sacked.cities.remove(&foe_city_id);
 
         let pres = PreservationWeights::from_decisions(&crate::DecisionParams::default());
+        // Compare with equal timing (decided_turn = None) so the delta comes purely from sack scoring.
         let chip_score = score_arena(&start, &chipped, me, &theater, center, None, None, pres);
-        let sack_score = score_arena(&start, &sacked, me, &theater, center, Some(1), None, pres);
+        let sack_score = score_arena(&start, &sacked, me, &theater, center, None, None, pres);
         assert!(
             sack_score >= chip_score + 400,
-            "Celtic sack ({sack_score}) must score far above chip damage ({chip_score})"
+            "Celtic non-capital sack ({sack_score}) must score far above chip damage ({chip_score})"
+        );
+
+        // Keeping a captured original capital must still score higher than sacking a non-capital.
+        let mut cap_start = start.clone();
+        cap_start
+            .cities
+            .get_mut(&foe_city_id)
+            .unwrap()
+            .original_capital = true;
+        let mut cap_kept = cap_start.clone();
+        cap_kept.cities.get_mut(&foe_city_id).unwrap().owner = me;
+        let cap_score = score_arena(
+            &cap_start, &cap_kept, me, &theater, center, None, None, pres,
+        );
+        assert!(
+            cap_score > sack_score,
+            "Keeping a captured original capital ({cap_score}) must score higher than sacking a non-capital ({sack_score})"
         );
     }
 }
