@@ -40,6 +40,7 @@ use super::{CHUNK, Ctx, TerrainPainter};
 use crate::noise::{HEX_SIZE, center_x, center_y, neighbor_index};
 
 pub use labels::Fonts;
+pub(crate) use labels::sfnt_from_woff;
 
 /// Icons tinted ink, by name and device size.
 type Tinted = HashMap<(String, u32), Option<Arc<Sprite>>>;

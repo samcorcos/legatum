@@ -16,12 +16,14 @@ pub struct Vertex {
     pub color: [u8; 4],
     /// Texture coordinates, for a painted chunk.
     pub uv: [f32; 2],
-    /// [kind, 0, 0, 0]; kinds are [`FLAT`], [`CHUNK`].
+    /// [kind, 0, 0, 0]; kinds are [`FLAT`], [`SPRITE`], [`CHUNK`].
     pub style: [u8; 4],
 }
 
 /// A plain colour.
 pub const FLAT: u8 = 0;
+/// A painted piece (a unit, a city banner: [`crate::pieces`]), drawn from its own texture at the colour's opacity.
+pub const SPRITE: u8 = 1;
 /// A painted land chunk, drawn by the renderer from its own texture.
 pub const CHUNK: u8 = 2;
 
@@ -158,8 +160,8 @@ pub fn build(view: &PlayerView) -> Mesh {
 }
 
 /// What is drawn for one view, in paint order. With `painted`, the land is painted separately (the chunks of
-/// [`crate::chunks`], rivers, woods, towns and borders included) and this is only what stands on it: the city
-/// markers and units. Without, the whole map in flat colours.
+/// [`crate::chunks`], rivers, woods, towns and borders included) and the units and city banners too
+/// ([`crate::pieces`]), so nothing is left here. Without, the whole map in flat colours with flat markers.
 pub fn build_with(view: &PlayerView, painted: bool) -> Mesh {
     let mut m = Mesh::default();
     let owners = Owners::of(view);
@@ -236,7 +238,7 @@ pub fn build_with(view: &PlayerView, painted: bool) -> Mesh {
     }
 
     // Cities: a parchment hexagon ringed in ink, the owner's colour inside.
-    for city in view.cities.iter() {
+    for city in view.cities.iter().filter(|_| !painted) {
         let ctr = geom::hex_center(city.pos);
         let color = owners.color(city.owner);
         let start = -std::f32::consts::FRAC_PI_2;
@@ -251,7 +253,7 @@ pub fn build_with(view: &PlayerView, painted: bool) -> Mesh {
     // Units: tokens in the owner's colour; a stack fans out, and a unit in a city sits below it.
     let mut stacks: Vec<(Hex, usize)> = Vec::new();
     let city_at = |h: Hex| view.cities.iter().any(|c| c.pos == h);
-    for unit in view.units.iter() {
+    for unit in view.units.iter().filter(|_| !painted) {
         let n = match stacks.iter_mut().find(|s| s.0 == unit.pos) {
             Some(s) => {
                 s.1 += 1;

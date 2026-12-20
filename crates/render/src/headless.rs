@@ -11,7 +11,8 @@ pub struct Headless {
     renderer: MapRenderer,
 }
 
-const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+/// Not sRGB: the renderer blends sRGB-encoded values, as a browser canvas does.
+const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 impl Headless {
     /// A GPU device with no window, or `None` when the machine has no usable adapter.
@@ -45,6 +46,11 @@ impl Headless {
     /// Show these painted land chunks under the mesh (see [`MapRenderer::set_chunks`]).
     pub fn set_chunks(&mut self, chunks: &[crate::chunks::Painted]) {
         self.renderer.set_chunks(&self.device, &self.queue, chunks);
+    }
+
+    /// Show these painted pieces over the mesh (see [`MapRenderer::set_sprites`]).
+    pub fn set_sprites(&mut self, quads: &[crate::pieces::SpriteQuad]) {
+        self.renderer.set_sprites(&self.device, &self.queue, quads);
     }
 
     /// Render `mesh` at `w` x `h` and read it back as tightly packed RGBA rows.

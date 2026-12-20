@@ -177,6 +177,8 @@ pub struct TerrainArt {
     pub cities: Option<CityArt>,
     /// The art of the static layers over the land ([`super::overlay`]).
     pub overlay: super::overlay::OverlayArt,
+    /// The art of the units and city banners ([`crate::pieces`]).
+    pub pieces: crate::pieces::PieceArt,
 }
 
 /// Flatten the rock painting toward its mean luminance and brighten it, so multiplied over the relief it adds
@@ -232,6 +234,7 @@ impl TerrainArt {
             library: Library::load(terrain)?,
             cities: CityArt::locate(terrain),
             overlay: super::overlay::OverlayArt::locate(terrain),
+            pieces: crate::pieces::PieceArt::locate(terrain),
         })
     }
 

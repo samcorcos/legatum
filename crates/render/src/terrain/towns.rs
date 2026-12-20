@@ -221,6 +221,15 @@ impl CityArt {
         Some(variants.swap_remove((((city_id % n) + n) % n) as usize))
     }
 
+    /// `cityDrawScale(cityStem(era, tier))`: the town's drawn scale before any placement, which sets how high its
+    /// banner rises (`cityBannerRise`).
+    pub fn banner_scale(&self, era: usize, tier: usize) -> f64 {
+        self.draw_scale(
+            self.city_stem(era.min(CITY_ERAS.len() - 1), tier, 0)
+                .as_deref(),
+        )
+    }
+
     /// `wallStem` with an injectable test for a ring (finished or footings).
     fn wall_stem(&self, era: usize, bastion: bool, ok: impl Fn(&str) -> bool) -> Option<String> {
         let pick = if bastion && ok("renaissance") {

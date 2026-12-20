@@ -5,7 +5,7 @@
 
 use crate::GAMES;
 use legatum_render::terrain::TerrainArt;
-use legatum_render::{Camera, Chunks, MapRenderer, build_with};
+use legatum_render::{Camera, Chunks, MapRenderer, Pieces, build_with};
 use std::ffi::{CString, c_char};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -62,7 +62,8 @@ impl NativeMap {
             .formats
             .iter()
             .copied()
-            .find(|f| f.remove_srgb_suffix() != *f)
+            // Blend in gamma space, as a browser canvas does (legatum_render::gpu): a plain, non-sRGB target.
+            .find(|f| f.remove_srgb_suffix() == *f)
             .or_else(|| caps.formats.first().copied())?;
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -135,7 +136,10 @@ impl NativeMap {
         };
         let painted = matches!(self.land, Land::Ready(_));
         match &mut self.land {
-            Land::Ready(chunks) => chunks.update(&view),
+            Land::Ready(land) => {
+                land.0.update(&view);
+                land.1.update(&view);
+            }
             Land::Building(_) => {}
             Land::None => {
                 if let Some(dir) = self.art_dir.clone() {
@@ -143,7 +147,9 @@ impl NativeMap {
                     // Loading the paintings and the first relief take seconds: never on the drawing thread.
                     self.land = Land::Building(std::thread::spawn(move || {
                         let art = Arc::new(TerrainArt::load(&dir).ok()?);
-                        Some(Chunks::new(&view, art, dpr, true))
+                        let mut pieces = Pieces::new(art.clone(), dpr, true);
+                        pieces.update(&view);
+                        Some((Chunks::new(&view, art, dpr, true), pieces))
                     }));
                 }
             }
@@ -188,9 +194,9 @@ impl NativeMap {
             let Land::Building(job) = std::mem::replace(&mut self.land, Land::None) else {
                 unreachable!()
             };
-            if let Ok(Some(chunks)) = job.join() {
-                self.land = Land::Ready(Box::new(chunks));
-                // Rebuild the mesh without the flat land.
+            if let Ok(Some(land)) = job.join() {
+                self.land = Land::Ready(Box::new(land));
+                // Rebuild the mesh without the flat land and markers.
                 if let Some(shown) = &mut self.shown {
                     shown.3 = u64::MAX;
                 }
@@ -201,11 +207,17 @@ impl NativeMap {
         }
         let (w, h) = (self.config.width as f32, self.config.height as f32);
         match &mut self.land {
-            Land::Ready(chunks) => {
-                let shown = chunks.visible(&self.camera, w, h);
+            Land::Ready(land) => {
+                let shown = land.0.visible(&self.camera, w, h);
                 self.renderer.set_chunks(&self.device, &self.queue, &shown);
+                // Units and city banners, each painted once on a background thread and drawn as a sprite.
+                let quads = land.1.visible(&self.camera, w, h);
+                self.renderer.set_sprites(&self.device, &self.queue, &quads);
             }
-            _ => self.renderer.set_chunks(&self.device, &self.queue, &[]),
+            _ => {
+                self.renderer.set_chunks(&self.device, &self.queue, &[]);
+                self.renderer.set_sprites(&self.device, &self.queue, &[]);
+            }
         }
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
@@ -225,11 +237,12 @@ impl NativeMap {
     }
 }
 
-/// The painted land: not asked for (no art folder yet), being set up off the drawing thread, or ready.
+/// The painted land with its units and city banners: not asked for (no art folder yet), being set up off the
+/// drawing thread, or ready.
 enum Land {
     None,
-    Building(JoinHandle<Option<Chunks>>),
-    Ready(Box<Chunks>),
+    Building(JoinHandle<Option<(Chunks, Pieces)>>),
+    Ready(Box<(Chunks, Pieces)>),
 }
 
 impl NativeMap {

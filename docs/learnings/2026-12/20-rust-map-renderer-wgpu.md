@@ -2,9 +2,10 @@
 
 Date: 2026-12-20 (issue 2298, `crates/render`)
 
-- **Colours came out washed out** until the shader converted vertex colours from sRGB to linear. Vertex colours
-  are the palette's sRGB bytes (`Unorm8x4`), and targets are sRGB, so without the conversion the GPU encodes them a
-  second time. Any new colour path (textures, uniforms) must do the same, or read its texture as `*Srgb`.
+- **Colours came out washed out** while vertex colours (the palette's sRGB bytes) went to an sRGB target unconverted:
+  the GPU encoded them a second time. Superseded the same day (`20-native-units-banners.md`): targets and textures
+  are now plain `Rgba8Unorm`/`Bgra8Unorm` and colours stay sRGB-encoded end to end, so blending matches a browser
+  canvas. Never pick an `*Srgb` surface or texture format for the map.
 - **Headless GPU on Linux:** `apt-get install mesa-vulkan-drivers` gives lavapipe (software Vulkan); wgpu finds it as
   `llvmpipe`, and a 48x32 save renders and reads back in well under a second. GitHub's hosted runners have no
   adapter unless that package is installed, so the render tests say so and pass unless `LEGATUM_REQUIRE_GPU` is set.

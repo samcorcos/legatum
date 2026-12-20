@@ -29,10 +29,17 @@ Each phase ships on its own and is tested before the next starts.
   (`crates/render/src/terrain/overlay/`): natural wonders, improvement paintings, built wonders and their
   construction stages, roads, sea, range and region names, ruins and barbarian camps. Tested the same way against
   the web's own drawing of those layers (`crates/render/tests/overlays.rs`).
-- Still to port from the web map: city banners (raised above the town, as `cityBannerRise`; improvements, wonders
-  and names then also step aside for them), units, resource medallions, wonders' name labels (Georgia, not shipped),
-  the Yam Relay Station's rhumb lines and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the finished
-  painting; `app-dist.sh` must then also copy `construction/goal-*`), and every animation.
+- Units and city banners (`crates/render/src/pieces/`): the painted miniatures with their owner ring, class
+  roundel, era plaque, health, rank, fortify mark, order badges and stack count; class roundels zoomed out; the
+  lettered banners raised as `cityBannerRise`, with population, glyph, capital star, Walls level, meters and damage
+  bar; the seals and names zoomed out. Each is painted once on the CPU and drawn as a GPU sprite. Tested against the
+  web map's canvas for the same save and camera (`crates/render/tests/pieces.rs`, `tools/render-golden/web-map.cjs`).
+- Still to port from the web map: improvements, wonders and names stepping aside for banners (the overlay layers
+  still use town covers only), resource medallions, wonders' name labels (Georgia, not shipped), the Yam Relay
+  Station's rhumb lines and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the finished painting;
+  `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, selection, pending orders, lenses and
+  previews, siege rings and bars, veteran name ribbons, the strength cue, occupation padlocks, air wings, Rome's
+  Colonia and Egypt's tomb seals and the Yam badge; and every animation.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
   colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
 - Before the native map follows live turn changes: a changed PlayerView reaches `Chunks::update`, which takes the

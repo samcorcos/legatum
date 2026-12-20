@@ -1,13 +1,16 @@
 //! Render a saved game's map to a PNG, as one player sees it.
 //!
 //! cargo run -p legatum-render --release --example render_save -- SAVE OUT.png [--player N] [--size WxH] [--observer]
-//!     [--art app/public/terrain] [--zoom Z]
+//!     [--art app/public/terrain] [--zoom Z] [--dpr D]
+//!
+//! With `--art`, the land, the units and the city banners are painted as on the web, at `--dpr` device px per CSS px
+//! (default 1); `--zoom` is then in device px per world px, as the camera's.
 //!
 //! SAVE is a `.legatum` file (the game's save wrapper), gzipped or not, or a bare state JSON.
 
 use legatum_core::view::PlayerView;
 use legatum_render::terrain::TerrainArt;
-use legatum_render::{Camera, Chunks, Headless, build_with};
+use legatum_render::{Camera, Chunks, Headless, Pieces, build_with};
 use std::io::Read;
 use std::sync::Arc;
 
@@ -36,12 +39,15 @@ fn main() {
     );
     let mut gpu = Headless::new().expect("no GPU adapter (on Linux, install mesa-vulkan-drivers)");
     eprintln!("adapter: {}", gpu.adapter_name);
-    let mut chunks = flag("--art").map(|dir| {
+    let dpr: f64 = flag("--dpr").map_or(1.0, |d| d.parse().expect("dpr"));
+    let mut land = flag("--art").map(|dir| {
         let t = std::time::Instant::now();
-        let land = Arc::new(TerrainArt::load(std::path::Path::new(&dir)).expect("land art"));
-        let chunks = Chunks::new(&view, land, 1.0, false);
+        let art = Arc::new(TerrainArt::load(std::path::Path::new(&dir)).expect("land art"));
+        let chunks = Chunks::new(&view, art.clone(), dpr, false);
+        let mut pieces = Pieces::new(art, dpr, false);
+        pieces.update(&view);
         eprintln!("land painter ready in {:?}", t.elapsed());
-        chunks
+        (chunks, pieces)
     });
     let mut cam = Camera::fit(view.width, view.height, w as f32, h as f32);
     if let Some(z) = flag("--zoom") {
@@ -51,13 +57,22 @@ fn main() {
             .find(|c| c.owner == view.me)
             .map(|c| c.pos.to_offset());
         let (c, r) = mine.unwrap_or((view.width / 2, view.height / 2));
+        eprintln!("camera on tile col {c} row {r}");
         cam = Camera::on_tile(c, r, z.parse().expect("zoom"));
     }
-    if let Some(chunks) = &mut chunks {
+    if let Some((chunks, pieces)) = &mut land {
         let t = std::time::Instant::now();
         let shown = chunks.visible(&cam, w as f32, h as f32);
         eprintln!("{} chunks painted in {:?}", shown.len(), t.elapsed());
         gpu.set_chunks(&shown);
+        let t = std::time::Instant::now();
+        let quads = pieces.visible(&cam, w as f32, h as f32);
+        eprintln!(
+            "{} units and banners painted in {:?}",
+            quads.len(),
+            t.elapsed()
+        );
+        gpu.set_sprites(&quads);
     }
     let rgba = gpu.render(&mesh, &cam, w, h);
     write_png(out, w, h, &rgba);

@@ -1,11 +1,16 @@
 //! Draws the map with wgpu: the painted land chunks ([`crate::chunks`]) as textured squares, then a [`Mesh`] of
-//! what stands on the land, uploaded once per view change. One pipeline; the camera is a uniform. Works on any
-//! target wgpu can reach (Metal, Vulkan, GL, WebGPU, WebGL2).
+//! what stands on the land, uploaded once per view change, then the painted units and city banners
+//! ([`crate::pieces`]) as textured squares. One pipeline; the camera is a uniform. Works on any target wgpu can reach
+//! (Metal, Vulkan, GL, WebGPU, WebGL2).
+//!
+//! The target must not be an sRGB format: colours and textures stay sRGB-encoded end to end, so blending happens on
+//! the encoded values as in a browser canvas (a soft halo or an anti-aliased rule then looks as on the web).
 
 use crate::camera::Camera;
 use crate::chunks::Painted;
 use crate::palette;
-use crate::scene::{CHUNK, Mesh, Vertex};
+use crate::pieces::SpriteQuad;
+use crate::scene::{CHUNK, Mesh, SPRITE, Vertex};
 use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
@@ -22,6 +27,10 @@ pub struct MapRenderer {
     /// Uploaded chunks, kept while the same painting is shown; the ones to draw this frame, in order.
     chunks: Vec<(Arc<tiny_skia::Pixmap>, wgpu::BindGroup)>,
     chunk_vertices: Option<wgpu::Buffer>,
+    /// Uploaded pieces, kept while the same painting is shown, in the order drawn this frame (a piece drawn twice is
+    /// listed twice).
+    sprites: Vec<(Arc<tiny_skia::Pixmap>, wgpu::BindGroup)>,
+    sprite_vertices: Option<wgpu::Buffer>,
     vertices: Option<wgpu::Buffer>,
     indices: Option<wgpu::Buffer>,
     index_count: u32,
@@ -77,7 +86,7 @@ impl MapRenderer {
             entries: &[texture_entry(0, wgpu::TextureViewDimension::D2)],
         });
         // A 1-pixel stand-in keeps the chunk bind group complete while the mesh draws (flat colours ignore it).
-        let blank = upload(device, queue, 1, 1, &[255; 4], SRGB);
+        let blank = upload(device, queue, 1, 1, &[255; 4], TEXELS);
         let no_chunk = chunk_bind(device, &chunk_layout, &blank);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("map"),
@@ -124,6 +133,8 @@ impl MapRenderer {
             no_chunk,
             chunks: Vec::new(),
             chunk_vertices: None,
+            sprites: Vec::new(),
+            sprite_vertices: None,
             vertices: None,
             indices: None,
             index_count: 0,
@@ -141,7 +152,7 @@ impl MapRenderer {
                 Some(k) => old.swap_remove(k).1,
                 None => {
                     let px = &c.pixels;
-                    let view = upload(device, queue, px.width(), px.height(), px.data(), SRGB);
+                    let view = upload(device, queue, px.width(), px.height(), px.data(), TEXELS);
                     chunk_bind(device, &self.chunk_layout, &view)
                 }
             };
@@ -167,6 +178,66 @@ impl MapRenderer {
         self.chunk_vertices = (!vertices.is_empty()).then(|| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("map chunks"),
+                contents: bytemuck::cast_slice(&vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            })
+        });
+    }
+
+    /// Show these painted pieces over the mesh, bottom first (call every frame: only new paintings upload).
+    pub fn set_sprites(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        quads: &[SpriteQuad],
+    ) {
+        type Groups = std::collections::HashMap<*const tiny_skia::Pixmap, wgpu::BindGroup>;
+        let mut old: Groups = self
+            .sprites
+            .drain(..)
+            .map(|(p, g)| (Arc::as_ptr(&p), g))
+            .collect();
+        let mut now = Groups::new();
+        let mut vertices = Vec::with_capacity(quads.len() * 6);
+        for q in quads {
+            let key = Arc::as_ptr(&q.pixels);
+            let group = match now.get(&key).cloned().or_else(|| old.remove(&key)) {
+                Some(g) => g,
+                None => {
+                    let px = &q.pixels;
+                    let view = upload(device, queue, px.width(), px.height(), px.data(), TEXELS);
+                    chunk_bind(device, &self.chunk_layout, &view)
+                }
+            };
+            now.insert(key, group.clone());
+            let [x0, y0, x1, y1] = q.rect;
+            let color = [
+                255,
+                255,
+                255,
+                (q.alpha.clamp(0.0, 1.0) * 255.0).round() as u8,
+            ];
+            let style = [SPRITE, 0, 0, 0];
+            for (pos, uv) in [
+                ([x0, y0], [0.0, 0.0]),
+                ([x1, y0], [1.0, 0.0]),
+                ([x1, y1], [1.0, 1.0]),
+                ([x0, y0], [0.0, 0.0]),
+                ([x1, y1], [1.0, 1.0]),
+                ([x0, y1], [0.0, 1.0]),
+            ] {
+                vertices.push(Vertex {
+                    pos,
+                    color,
+                    uv,
+                    style,
+                });
+            }
+            self.sprites.push((q.pixels.clone(), group));
+        }
+        self.sprite_vertices = (!vertices.is_empty()).then(|| {
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("map pieces"),
                 contents: bytemuck::cast_slice(&vertices),
                 usage: wgpu::BufferUsages::VERTEX,
             })
@@ -235,9 +306,9 @@ impl MapRenderer {
         queue.write_buffer(&self.globals, 0, bytemuck::cast_slice(&matrix));
         let bg = palette::BACKGROUND;
         let clear = wgpu::Color {
-            r: srgb_to_linear(bg[0]),
-            g: srgb_to_linear(bg[1]),
-            b: srgb_to_linear(bg[2]),
+            r: bg[0] as f64 / 255.0,
+            g: bg[1] as f64 / 255.0,
+            b: bg[2] as f64 / 255.0,
             a: 1.0,
         };
         let mut encoder = device.create_command_encoder(&Default::default());
@@ -275,6 +346,14 @@ impl MapRenderer {
                 pass.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..self.index_count, 0, 0..1);
             }
+            if let Some(sv) = &self.sprite_vertices {
+                pass.set_vertex_buffer(0, sv.slice(..));
+                for (k, (_, group)) in self.sprites.iter().enumerate() {
+                    pass.set_bind_group(1, group, &[]);
+                    let first = k as u32 * 6;
+                    pass.draw(first..first + 6, 0..1);
+                }
+            }
         }
         queue.submit([encoder.finish()]);
     }
@@ -293,7 +372,8 @@ fn texture_entry(binding: u32, dim: wgpu::TextureViewDimension) -> wgpu::BindGro
     }
 }
 
-const SRGB: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+/// Textures hold sRGB-encoded bytes and are sampled as they are (see the module note).
+const TEXELS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// Upload a `w` x `h` RGBA8 image (premultiplied).
 fn upload(
@@ -373,14 +453,4 @@ fn bind(
             },
         ],
     })
-}
-
-/// The renderer draws into sRGB targets, so the clear colour is given in linear light.
-fn srgb_to_linear(c: u8) -> f64 {
-    let c = c as f64 / 255.0;
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
 }
