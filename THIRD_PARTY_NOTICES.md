@@ -3,7 +3,7 @@
 Legatum's own code is source-available under the PolyForm Noncommercial License 1.0.0 (`LICENSE`), and its
 original artwork, cinematics, game writing and brand are All Rights Reserved (`LICENSE-ART`). It builds on
 the open-source components and third-party media below, each under its own licence. Last audited 2026-12-05
-against `Cargo.lock` (200 external Rust crates), `app/package-lock.json` (186 npm packages) and
+against `Cargo.lock` (212 external Rust crates), `app/package-lock.json` (186 npm packages) and
 `app/public/audio/manifest.json` (125 audio files: 122 third-party works, 1 original Legatum CC0 drone sound, and 2 original Legatum rocket-launch clips). No shipped code dependency or audio file is GPL, LGPL-only or AGPL,
 none is unlicensed, and none comes from git or from a path outside this repository. (Note: `sharp`'s
 dev-only image-processing helper packages `@img/sharp-libvips-*` are LGPL-3.0-or-later and are build-time
@@ -17,16 +17,16 @@ The distributed build (the web build) carries the full licence texts in `THIRD_P
 
 ## Rust crates
 
-Two lock files: the engine workspace (`Cargo.lock`, 200 third-party crates: core, AI, simulation runner, WASM
+Two lock files: the engine workspace (`Cargo.lock`, 212 third-party crates: core, AI, simulation runner, WASM
 bindings, the native engine and the map renderer) and a development-only probe (`tools/analysis/Cargo.lock`, a subset of the engine's dependencies, never
 distributed). The game ships as a static web app, so on the web only the crates compiled into the WebAssembly engine reach
-players; the iPhone app's native engine and map renderer (`crates/native`, `crates/render`) also link the wgpu graphics stack
-(about 120 crates on the iPhone target, all MIT, Apache-2.0, Zlib, BSD or ISC; the one LGPL-or-later expression offers MIT or Apache-2.0). Regenerate the per-crate list with `cargo deny list` or `cargo metadata --format-version 1` in the root.
+players; the iPhone app's native engine and map renderer (`crates/native`, `crates/render`) also link the wgpu graphics stack and the painting crates (`tiny-skia`, `image`, `rayon`)
+(about 145 crates on the iPhone target, all MIT, Apache-2.0, Zlib, BSD or ISC; the one LGPL-or-later expression offers MIT or Apache-2.0). Regenerate the per-crate list with `cargo deny list` or `cargo metadata --format-version 1` in the root.
 
 | Licence | Crates | What it asks of a binary distribution |
 | --- | --- | --- |
 | `MIT OR Apache-2.0` (67), MIT (7), `MIT/Apache-2.0` (5), `Apache-2.0 OR MIT` (3), and other expressions that offer MIT or Apache-2.0 | most crates, including `serde`, `rayon`, `wasm-bindgen`, `flate2`, `mimalloc` (which builds the MIT-licensed mimalloc C library) | Keep the copyright and permission notice. |
-| BSD-3-Clause, alone or with BSD-2-Clause | `zstd`, `zstd-safe` and `zstd-sys` (which build the zstd C library; zstd is BSD-3-Clause or GPL-2.0, used here under BSD-3-Clause) | Keep the copyright notice, conditions and disclaimer. |
+| BSD-3-Clause, alone or with BSD-2-Clause | `zstd`, `zstd-safe` and `zstd-sys` (which build the zstd C library; zstd is BSD-3-Clause or GPL-2.0, used here under BSD-3-Clause), `tiny-skia` and `tiny-skia-path` (the native map's painter), `arrayref` (BSD-2-Clause); `moxcms` and `pxfm` offer BSD-3-Clause or Apache-2.0 | Keep the copyright notice, conditions and disclaimer. |
 | `Unlicense OR MIT` | `memchr` | Used under MIT. |
 | `(MIT OR Apache-2.0) AND Unicode-3.0` | `unicode-ident` | Keep the Unicode copyright and permission notice. |
 | Zlib | `zlib-rs` (not linked on the targets we build) | None for binaries; do not misrepresent the origin. |
