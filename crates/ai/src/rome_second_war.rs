@@ -238,6 +238,7 @@ impl Planner<'_> {
         if self.faction == Faction::Rome
             && !v.at_war(v.me, city.owner)
             && self.ctx.own_cities.len() <= 3
+            && fit < 5
             && self.ctx.own_units.iter().any(|u| {
                 data::unit_class(u.kind) == Some(UnitClass::Melee)
                     && u.level >= 1

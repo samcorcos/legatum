@@ -6862,7 +6862,7 @@ impl Planner<'_> {
             || (self.faction == Faction::Sparta && self.decisions.sparta_rome_opening > 0);
         if !eligible
             || !self.hard_defense()
-            || self.view().turn > 90
+            || self.view().turn > 100
             || self.ctx.own_cities.len() >= 7
         {
             return false;
@@ -6877,9 +6877,9 @@ impl Planner<'_> {
             })
             .count() as i32;
         let target = if self.view().turn <= 40 {
-            5
+            6
         } else {
-            (self.ctx.own_cities.len() as i32 + 3).min(8)
+            (self.ctx.own_cities.len() as i32 + 4).min(10)
         };
         if melee_count >= target {
             return false;

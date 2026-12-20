@@ -957,7 +957,7 @@ fn refine_gold_spending(
         WinPosture::PressDomination | WinPosture::VpHoldDefense
     ) || faction == Faction::Rome)
         && (ctx.active_wars > 0 || ctx.threatened_cities > 0)
-        && base.values[6] < 100
+        && base.values[6] < if faction == Faction::Rome { 350 } else { 100 }
         && available_gold > mil_buy_reserve
     {
         let mut best_mil: Option<(i64, i32, CityId, ProductionItem)> = None;
