@@ -34,8 +34,9 @@ export function airRings(kinds: UnitKind[]): AirRing[] {
   for (const kind of ['Bomber', 'JetBomber', 'StealthBomber', 'Fighter', 'JetFighter', 'StealthFighter', 'Biplane'] as const) {
     if (!kinds.includes(kind)) continue;
     const name = UNIT_NAME[kind];
-    if (isFighter(kind)) rings.push({ radius: guardRange(kind), label: `${name} guards ${guardRange(kind)} tiles`, line: 'dashed' });
-    if (!hasUnlimitedAirRange(kind)) rings.push({ radius: strikeRange(kind), label: `${name} strikes ${strikeRange(kind)} tiles`, line: isFighter(kind) ? 'dotted' : 'solid' });
+    // A Fighter guards as far as it strikes (rules 164), so one ring shows both.
+    if (isFighter(kind)) rings.push({ radius: guardRange(kind), label: `${name} guards and strikes ${guardRange(kind)} tiles`, line: 'dashed' });
+    else if (!hasUnlimitedAirRange(kind)) rings.push({ radius: strikeRange(kind), label: `${name} strikes ${strikeRange(kind)} tiles`, line: 'solid' });
   }
   return rings.sort((a, b) => b.radius - a.radius);
 }

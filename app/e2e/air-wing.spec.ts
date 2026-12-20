@@ -164,11 +164,11 @@ for (const size of SIZES) {
       await expect.poll(async () => (await airMarks(page)).wings[setup.own]).toBe('skip');
       const fighter = plane(page, 901);
       await expect(fighter).toHaveAttribute('data-air-state', 'guard');
-      await expect(fighter).toContainText('Needs orders · on guard over 4 tiles around Waypost Seven');
+      await expect(fighter).toContainText('Needs orders · on guard over 5 tiles around Waypost Seven');
       await expect(fighter.getByRole('button', { name: /^(Recon|Wait for target|Stay on guard|Skip this turn|Rebase)/ })).toHaveText(['Recon…A', 'Stay on guardF', 'Skip this turnSpace', 'Rebase…R']);
       await expect(fighter.getByRole('button', { name: /Rebase/ })).toBeDisabled();
       // The map rings what they cover: the Bomber's 8, the Fighter's strike 5 and guard 4, widest first, each labelled.
-      await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatumMap.air?.rings)).toEqual([[8, 'Bomber strikes 8 tiles'], [5, 'Fighter strikes 5 tiles'], [4, 'Fighter guards 4 tiles']]);
+      await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatumMap.air?.rings)).toEqual([[8, 'Bomber strikes 8 tiles'], [5, 'Fighter guards and strikes 5 tiles']]);
       await fighter.getByRole('button', { name: 'Stay on guard' }).click();
       await expect(page.getByTestId('air-watch')).toContainText('Fighter on guard');
       await expect(page.getByTestId('air-watch')).toContainText('Waypost Seven');
@@ -177,7 +177,7 @@ for (const size of SIZES) {
       await expect.poll(async () => (await airMarks(page)).wings[setup.own]).toBe('guard');
       // Reopened, its card keeps the answer.
       await openPlane(page, 901);
-      await expect(fighter.locator('.up-status')).toHaveText('Waiting on guard: covers 4 tiles around Waypost Seven');
+      await expect(fighter.locator('.up-status')).toHaveText('Waiting on guard: covers 5 tiles around Waypost Seven');
       await fighter.scrollIntoViewIfNeeded();
       expect(await noSideways(page, '[data-testid="air-wing"]')).toBe(true);
       await shot(page, size.name, 'city-air-wing-guard');
@@ -376,7 +376,7 @@ for (const size of SIZES) {
       await expect(page.getByTestId('air-watch')).toContainText('Fighter on guard');
       await movedOn(page, 901);
       await openPlane(page, 901);
-      await expect(fighter).toContainText('On guard: covers 4 tiles around Waypost Seven');
+      await expect(fighter).toContainText('On guard: covers 5 tiles around Waypost Seven');
       // Nothing left to decide about the air wing: ending the turn no longer names it.
       await page.keyboard.press('Shift+Enter');
       await expect(asking).not.toContainText('strike or');
@@ -434,7 +434,7 @@ for (const size of SIZES) {
       await intro.getByRole('button', { name: /^Continue/ }).click();
       const card = page.locator('.moment-card', { hasText: 'Fighter ready' });
       await expect(card).toContainText('Aircraft ready · Waypost Seven', { timeout: 25_000 });
-      const guardRole = 'On guard it intercepts enemy air strikes within 4 tiles of its city';
+      const guardRole = 'On guard it intercepts enemy air strikes within 5 tiles of its city';
       const strikeRole = 'Order it to strike enemies within 5 tiles instead';
       await expect(card).toContainText(guardRole);
       await expect(card).toContainText(strikeRole);
@@ -499,7 +499,7 @@ test.describe('the 8.9.2 save', () => {
       const state = await card.getAttribute('data-air-state');
       if (state === 'guard') {
         // Nothing to strike: it says it is on guard, and ending the turn asks about it like any idle unit.
-        await expect(card).toContainText(/on guard over 4 tiles around/);
+        await expect(card).toContainText(/on guard over 5 tiles around/);
         await page.keyboard.press('Shift+Enter');
         await expect(page.getByRole('dialog', { name: 'End turn with decisions pending?' })).toContainText(/Fighter in Lucerne: needs orders/);
         await page.keyboard.press('Escape');
