@@ -6,9 +6,10 @@ After Hard Celts R1 (#2277) merged, the fresh 2,048-game 6-player all-13-faction
 - Auditing `crates/ai/src/search/joint_tactics.rs` revealed a root-cause tactical search bug: when Celts captures a non-capital city, it **sacks (razes)** it, removing the city from `end.cities`. While `rollout_arena` already recognized `owner.is_none()` as deciding an `Attack` theater, `score_arena` only checked `if !was_mine && now_mine`. Because `now_owner` is `None` after a sack, `now_mine` was `false`, and the sack fell through to `else if is_target`, receiving only chip damage (`hp_delta / 2 ≈ +50` points) with `d_enemy_cities` unchanged — causing tactical search to actively refuse finishing off enemy non-capital cities whenever taking them cost any unit HP.
 
 ## Fix
-In `crates/ai/src/search/joint_tactics.rs::score_arena` (+10 lines, Hard tactical search only, zero `crates/core` edits):
-- Added an explicit `!was_mine && now_owner.is_none() && start.player(me).faction == Faction::Celts` branch awarding `520`/`440 + 70 * pop + early_turns * 60` and decrementing `d_enemy_cities -= 1` (keeping kept original capitals valued higher via `+600 + 80 * pop + d_own_cities + d_capitals_pts`).
-- Added unit test `score_arena_rewards_celtic_non_capital_sack_above_chip_damage`.
+In `crates/ai/src/search/joint_tactics.rs::score_arena` and `crates/ai/src/params.rs` (Hard tactical search only, zero `crates/core` edits, net `-1` production line in `crates/ai/`):
+- Added an independent ablatable decision parameter `celt_sack_score` (`0..1`, default `1`, separate from `celt_sack_target` so `celt_sack_target = 1, celt_sack_score = 0` reproduces the exact measured baseline).
+- Added an explicit `!was_mine && now_owner.is_none() && w.celt_sack_score && start.player(me).faction == Faction::Celts` branch awarding `520`/`440 + 70 * pop + early_turns * 60` and decrementing `d_enemy_cities -= 1` (keeping kept original capitals valued higher via `+600 + 80 * pop + d_own_cities + d_capitals_pts`).
+- Added unit test `score_arena_rewards_celtic_non_capital_sack_above_chip_damage` covering enabled scoring, kept-capital ordering, equal timing, non-capital preconditions, and `celt_sack_target = 1, celt_sack_score = 0` ablation.
 
 ## Verification
 - **512-game 6p screen** (`ai-bench.yml` run `50601213299`, seeds `1120001..1120512`, `8a86e4137` vs `558e0d349`, `include_faction=celts`): Celts **`67/512 (13.1%) -> 73/512 (14.3%)` (`+1.2 pp`, `VP Share Δ +0.51 pp`, `0/0` panics)**.

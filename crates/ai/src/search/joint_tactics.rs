@@ -734,7 +734,7 @@ impl PreservationWeights {
         Self {
             own_loss_pct: i64::from(d.unit_preservation.max(100)),
             veteran_value_pct: i64::from(d.veteran_value_percent.max(0)),
-            celt_sack_score: d.celt_sack_target > 0,
+            celt_sack_score: d.celt_sack_score > 0,
         }
     }
 
@@ -791,7 +791,7 @@ fn score_arena(
             && preservation.celt_sack_score
             && my_faction == legatum_core::Faction::Celts
         {
-            // Celts sack non-capitals on capture (`celt_sack_target > 0`); reward the city kill.
+            // Celts sack non-capitals on capture (`celt_sack_score > 0`); reward the city kill.
             let base = if is_target { 520 } else { 440 } + 70 * i64::from(c.population);
             total += base + early_turns * 60;
             d_enemy_cities -= 1;
@@ -2493,16 +2493,17 @@ mod tests {
             sack_score >= chip_score + 400,
             "Celtic non-capital sack ({sack_score}) must score far above chip damage ({chip_score})"
         );
-        // Disabling `celt_sack_target` restores the legacy chip-damage fallback.
+        // Disabling `celt_sack_score` while keeping `celt_sack_target = 1` restores legacy chip scoring.
         let off_d = crate::DecisionParams {
-            celt_sack_target: 0,
+            celt_sack_target: 1,
+            celt_sack_score: 0,
             ..Default::default()
         };
         let pres_off = PreservationWeights::from_decisions(&off_d);
         let sack_off = score_arena(&start, &sacked, me, &theater, center, None, None, pres_off);
         assert!(
             sack_off <= chip_score + 1,
-            "Disabling celt_sack_target ({sack_off}) must restore legacy chip scoring ({chip_score})"
+            "Disabling celt_sack_score ({sack_off}) with celt_sack_target=1 must restore legacy chip scoring ({chip_score})"
         );
 
         // Keeping a captured original capital must still score higher than sacking a non-capital.

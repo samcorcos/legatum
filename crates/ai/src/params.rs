@@ -511,6 +511,7 @@ decision_params! {
     walled_quota: 4, 0, 8, "Hard: while our plan's war marches on a walled city, shooters are worth as much as a counter-class unit until this many stand in our army, with a melee escort of two (0: off; the Golden Horde finding, playtest 8.9.2)";
     celtic_campaign: 1, 0, 1, "Hard Celts: run city campaigns, sieges and assaults like everyone else, valued by the sack's Gold and possible technology, the warband camp goal, and the city its owner loses, since they burn what they take (0: the Celts run no city campaign; idea #25, the 8.9.4 Swiss review)";
     celt_sack_target: 1, 0, 1, "Hard Celts: nominate reachable cities by sack_gold_value, penalizing distance, garrisons and Walls more heavily so funded wars can actually sack (0: old target score)";
+    celt_sack_score: 1, 0, 1, "Hard Celts: reward Celtic non-capital city sacks in joint_tactics::score_arena instead of falling through to chip damage (0: legacy chip scoring)";
     #[serde(alias = "japan_network_guard")]
     india_network_guard: 1, 0, 1, "Hard India: linked cities keep a guard against a single arriving attacker and fund one extra defender per two linked cities (0: normal defense)";
     india_office_goal_value: 800, 0, 1000, "Hard India: after turn 60, extra value for each missing Revenue Office while the held Imperial Diwan goal is pending; emergency defense still takes precedence (0: no goal preparation)";
