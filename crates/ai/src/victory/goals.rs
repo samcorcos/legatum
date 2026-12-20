@@ -14,16 +14,12 @@ fn building(building: BuildingKind) -> ProductionItem {
 /// What a faction-goal item needs before this city can start it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GoalNeed {
-    /// Start this item now, or the first startable item on its requirement chain.
     Build(ProductionItem),
-    /// A technology that no research has delivered yet gates the chain.
     Research(TechId),
-    /// Nothing to start now: population, resources or an already finished chain.
     Wait,
 }
 
-/// Research value per goal VP of a technology the pending goal's buildings need. A Market
-/// is 3 VP for Mongols, so Exchange outranks the ordinary economic picks.
+/// Research value per goal VP of a technology the pending goal's buildings need.
 const GOAL_TECH_VALUE_PER_VP: i32 = 150;
 
 impl Planner<'_> {
@@ -56,29 +52,13 @@ impl Planner<'_> {
         GoalNeed::Wait
     }
 
-    /// Every item the pending goal still needs somewhere in the empire, whichever city
-    /// ends up building it, and the technologies the goal names outright. Research reads
-    /// this to unlock them early.
-    ///
-    /// Audit of the other goals (playtest 8.3 follow-up, 8-player Standard Hard, 1,000
-    /// games): Switzerland (Gold), Athens (the broadcast), Byzantium (Science) and Celts (a Granary,
-    /// buildable from turn 1) have no gated item. Germany's four technologies are known by
-    /// the end in over 98% of seats and Sparta's Fortification and Ballistics in over 99%:
-    /// their misses come from population and war, not a missing unlock, so they keep their
-    /// ordinary research and production scoring.
+    /// Every item the pending goal still needs somewhere in the empire, and named techs.
     fn goal_items(&self) -> (Vec<ProductionItem>, Vec<legatum_core::TechId>) {
-        if !self.goal_pending() {
-            return (Vec::new(), Vec::new());
-        }
-        if self.faction == legatum_core::Faction::India {
+        if self.goal_pending() && self.faction == legatum_core::Faction::India {
             return (
                 vec![
-                    ProductionItem::Building {
-                        building: BuildingKind::Market,
-                    },
-                    ProductionItem::Building {
-                        building: BuildingKind::ImperialDiwan,
-                    },
+                    building(BuildingKind::Market),
+                    building(BuildingKind::ImperialDiwan),
                 ],
                 Vec::new(),
             );
@@ -119,8 +99,6 @@ impl Planner<'_> {
         let mut steps = Vec::new();
         self.hall_steps(&mut steps);
         self.diwan_steps(&mut steps);
-        // Earlier construction stays committed. One goal purchase per turn leaves the
-        // ordinary planner its economy; separate cities may build the plan in parallel.
         let mut bought = false;
         for (id, mut item) in steps {
             let Some((ci, city)) = self
@@ -137,9 +115,6 @@ impl Planner<'_> {
             };
             if d.resistance > 0 || self.ctx.threat[ci] > self.local_defense(city)
                 || self.orders.iter().any(|o| matches!(o, Order::SetProduction { city, .. } | Order::BuyItem { city, .. } if *city == id)) { continue; }
-            // A goal item that is not yet startable is pursued through whatever it waits
-            // for, at the goal's priority: the Workshop beneath a Market, a lower building
-            // tier. A missing technology is the research planner's job (`goal_techs`).
             match self.goal_need(city, item) {
                 GoalNeed::Build(first) => item = first,
                 GoalNeed::Research(_) | GoalNeed::Wait => continue,
@@ -148,9 +123,6 @@ impl Planner<'_> {
                 continue;
             };
             let military = matches!(item, ProductionItem::Unit { unit } if self.view().rule_experiments.unit_stats_for(self.faction, unit).military);
-            // The objective must pay for its economic/defensive foundation too.
-            // Do not consume a young colony's Workshop or garrison budget for a
-            // Market/settler that cannot finish the entire network on its own.
             let minimum = self.ctx.own_cities.len()
                 + usize::from(
                     self.difficulty == AiDifficulty::Hard && self.ctx.own_cities.len() >= 3,

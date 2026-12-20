@@ -1,46 +1,28 @@
-# Hard India — Defer Imperial Diwan Rush Until Economy & Science Mature (`india_diwan_defer_turn = 120`)
+# Hard India: Turn-120 Diwan Deferral, `win_plan` Parity & Modern Hard Suite (#2276)
 
-- **Date:** 2026-12-20
-- **Issue / PR:** #2276 / PR #2278
-- **Branch:** `gemini/ratchet-india-2276`
-- **Baseline:** `master` `7104773c52986e0c84eddf9bdd5d8e48d8ba55d5`
-- **Candidate:** `83960e05c4b2919ea66aaa5c8cec83f4d4d15460` (and behavior-identical formatting compaction on final PR head)
-- **Scope:** Hard India only (`crates/ai/src/params.rs`, `crates/ai/src/production.rs`, `crates/ai/src/victory/goals.rs`, `crates/ai/src/victory/goals_tests.rs`). Zero `crates/core` edits; Easy/Normal and non-India lobbies unchanged.
+**Date:** 2026-12-20
+**Issue / PR:** Closes #2276 / PR #2278 (`gemini/ratchet-india-2276`, Refs #1160)
+**Scope:** Hard India only — zero `crates/core` edits, `<= 0` net production lines in `crates/ai/`, Easy/Normal and non-India lobbies unchanged.
 
-## Diagnosis
+## Root Cause
+1. **Premature Imperial Diwan rush (Turn 55/60):** `victory/goals.rs::diwan_steps` and `production.rs` began routing Revenue Offices and the 600-Production `ImperialDiwan` at Turn 55–60, starving India's midgame economy, Science, and expansion (median Diwan completion Turn 133).
+2. **`win_plan.rs` parity omissions:** `Faction::India` was missing from both multi-front `dogpile_peace` (`win_plan.rs::refine_diplomacy`, present on 10 other factions) and era-current `use_fresh_mil` frontline Gold buys (`win_plan.rs::refine_gold_spending`), and `win_plan` skipped Gold rush-buying `RevenueOffice` (`BuildingKind::Market`, 0 Science/Production yield) even while India's Imperial Diwan goal was open.
+3. **Outdated Hard India defaults:** `BUILTIN_HARD_FACTION_DECISIONS` still inherited `campaign_contain_only = 1` (blocking post-core opportunistic campaigns) and lacked modern Hard `air_tech`, `era_entry_percent`, `feudalism_bias`, `industry_tech_bonus`, `unit_preservation`, `peace_credibility`, `surplus_purchase_percent`, and close-out (`chain_press`, `open_followup`, `walled_prize`) settings.
 
-In the 2,048-game 6-player Hard census on `master 7104773c5`, India sat second-to-last at `13.2%` (`126/953`). Shard telemetry showed a clear mid-game stall:
-- India ranked `#2` in Science at Turn 100 (`36.8`) and completed `ImperialDiwan` in `87.5%` of games at median **Turn 131** (earliest in the entire roster—54 turns earlier than `#1` Byzantium's `WallsOfConstantinople` at Turn 185).
-- Committing Revenue Offices and the 600-Production `ImperialDiwan` at Turn 55–60 drained mid-game growth and economy: by Turn 200 India's Science fell to `77.5` (vs `90–98` for top rivals), it lost its Diwan city in over one-third of games, and it finished dead last among walled factions on all four paid Era Objective cards (`3.05` vs `3.60–4.12`).
-
-## Change
-
-Added dedicated `DecisionParams::india_diwan_defer_turn` (default `0`, Hard India `120` in `BUILTIN_HARD_FACTION_DECISIONS`):
-1. `crates/ai/src/victory/goals.rs::diwan_steps`: defer Diwan goal routing until `turn >= india_diwan_defer_turn.max(55)` (Turn 120 on Hard India).
-2. `crates/ai/src/production.rs`: defer `india_office_goal_value` / `india_last_office_value` bonus until `turn >= india_diwan_defer_turn.max(60)` (Turn 120 on Hard India), and defer slow (`opt.turns > 14`) `ImperialDiwan` builds until `turn >= india_diwan_defer_turn + 30` (Turn 150 on Hard India).
-3. Compacted nearby `Market` / `ImperialDiwan` scoring expressions in `crates/ai/src/production.rs` to stay strictly `<= 0` net production lines in `crates/ai/` (#1160 budget).
+## Changes
+1. **`crates/ai/src/params.rs`, `victory/goals.rs`, `production.rs`:** Add `DecisionParams::india_diwan_defer_turn` (default `0`, Hard India `120`) to defer Diwan goal routing and Revenue Office goal bonuses until Turn 120 and cap slow (`> 14`-turn) Diwan builds until Turn 150, plus modern Hard India settings (`air_tech = 400`, `campaign_contain_only = 0`, `conquest_min_cities = 3`, `chain_press = 1`, `era_entry_percent = 45`, `feudalism_bias = 140`, `industry_tech_bonus = 140`, `open_followup = 1`, `peace_credibility = 450`, `surplus_purchase_percent = 260`, `unit_preservation = 135`, `walled_prize = 1`).
+2. **`crates/ai/src/search/win_plan.rs`:** Add `Faction::India` to `dogpile_peace` and `use_fresh_mil`, and allow post-Turn-120 unthreatened surplus Gold rush-buys of `RevenueOffice` while India's Imperial Diwan goal is open (mirroring Germany's Ruhr Forge rush-buy).
+3. **`crates/sim/tests/pins.json`:** Refresh Hard-only `scripted_hard_city_fire_tape` (`6532560586830812090 -> 17434668272375064916`); Easy/Normal `default_ai_tapes_are_pinned` and all `12/12` `determinism` pins remain byte-identical.
 
 ## Verification
-
-### 512-game 6-player Hard FFA screen (`ai-bench.yml`)
-- Run `50624286029` (`0fbbb781c` vs `7104773c5`, `include_faction=india`, seeds `1100001..1100512`, `0/0` panics):
-  - **India:** `74/512 (14.5%) -> 81/512 (15.8%)` (**`+1.4 pp`**, flips `+49/-42`, `VP Share Δ +0.31 pp`).
-  - Median Diwan completion shifted from Turn `133 -> 160`, final Pop rose `69.5 -> 71.1`, total cities lost fell `6.24 -> 5.97`.
-
-### Pre-declared untouched 2,048-game 6-player Hard FFA held-out (`ai-bench.yml`)
-- **Bank A** (run `50626540636`, `83960e05c` vs `7104773c5`, `include_faction=india`, seeds `1210001..1211024`, `0/0` panics):
-  - **India:** `142/1,024 (13.9%) -> 151/1,024 (14.7%)` (**`+0.9 pp`**, flips `+79/-70`, `VP Share Δ +0.83 pp`).
-- **Bank B** (run `50626543413`, `83960e05c` vs `7104773c5`, `include_faction=india`, seeds `1211025..1212048`, `0/0` panics):
-  - **India:** `146/1,024 (14.3%) -> 157/1,024 (15.3%)` (**`+1.1 pp`**, flips `+94/-83`, `VP Share Δ +0.65 pp`).
-- **Pooled 2,048 untouched held-out games:**
-  - **India:** **`288/2,048 (14.06%) -> 308/2,048 (15.04%)` (`+0.98 pp`, flips `+173/-153`, positive on both banks, mean `VP Share Δ +0.74 pp`)**.
-
-### Unified 3-part `tools/sim/human_bench.py` (`7104773c5` vs `83960e05c`)
-- **`Gate: PASS`**
-  - **Proxy-vs-Hard:** `16/16 (100.0%) -> 16/16 (100.0%)` Hard stop rate, `0/16` Proxy wins, Proxy survival down `12.5% -> 6.2%`, `0/0` panics.
-  - **Checkpoints (14 scenarios, 224 runs):** `114/224 (50.9%) -> 114/224 (50.9%)` (`+0.0 pp`, `+0/-0`, `held_out` `31/48 -> 31/48`).
-  - **Recorded human replays (256 pooled runs):** pooled `hybrid` `0.0% / 30.9%`, `storm` `64.8% / 33.6%`, `race cities` `5.3 -> 5.3` (`held_out` `5.8 -> 5.8`, `0` regressions).
-
-### Determinism & Hygiene
-- `12/12` `cargo test --release -p legatum-sim --test determinism` and Easy/Normal `default_ai_tapes_are_pinned` pass unchanged; Hard-only `scripted_hard_city_fire_tape` refreshed in `crates/sim/tests/pins.json` (`6532560586830812090 -> 3675725399210981143`).
-- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --release -p legatum-ai --lib` pass.
+- **512-game 6-player Hard FFA screen (`ai-bench.yml` run `50646830493`, `ad97f54dc` vs `9d91b9959`, seeds `114001..114512`, `include_faction=india`, `0/0` panics):**
+  - India: **`60/512 (11.7%) -> 70/512 (13.7%)`** (**`+2.0 pp`**, flips `+47/-37`, **`VP Share Δ +0.85 pp`**).
+- **Pre-declared untouched 2,048-game 6-player all-13-faction Hard FFA held-out (`ai-bench.yml`, `ad97f54dc` vs pinned `origin/master 9d91b9959`, `include_faction=india`, `0/0` panics):**
+  - Batch 1 (`50648491052`, seeds `450001..451024`): **`139/1,024 (13.6%) -> 174/1,024 (17.0%)`** (**`+3.4 pp`**, `+104/-69`, **`p = 0.010`**, `VP Share Δ +0.94 pp`).
+  - Batch 2 (`50648493983`, seeds `451025..452048`): **`124/1,024 (12.1%) -> 151/1,024 (14.7%)`** (**`+2.6 pp`**, `+101/-74`, **`p = 0.049`**, `VP Share Δ +0.86 pp`).
+  - **Pooled 2,048 games:** **`263/2,048 (12.84%) -> 325/2,048 (15.87%)`** (**`+3.03 pp`** [`+23.6%` relative], flips **`+205/-143`**, exact two-sided McNemar **`p = 0.001047`**, mean **`VP Share Δ +0.90 pp`**). Both 1,024-game batches cleared `p < 0.05` independently.
+- **Unified 3-part `tools/sim/human_bench.py` (`7104773c5` vs `ad97f54dc`, `0/0` panics):** **`Gate: PASS`**
+  - Proxy-vs-Hard: `16/16 -> 16/16` (`100.0%`, `+0/-0`, `p = 1.0000`).
+  - Human-Playtest Checkpoints (14 checkpoints / 224 paired runs): `114/224 (50.9%) -> 114/224 (50.9%)` (`+0.0 pp`, `+0/-0`, `p = 1.0000`; `war-india-sparta-t142` `+3.1` score).
+  - Recorded Human Games (replay, 256 runs/mode): `Gate: PASS` across all 35 rows (`hybrid counter 30.9% -> 31.6%`).
+- **Tests:** `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --release -p legatum-ai --lib`, `12/12` `determinism`, and `2/2` `pinned` (`default_ai_tapes_are_pinned` byte-identical).
