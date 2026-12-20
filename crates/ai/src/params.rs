@@ -517,6 +517,7 @@ decision_params! {
     india_office_goal_value: 800, 0, 1000, "Hard India: after turn 60, extra value for each missing Revenue Office while the held Imperial Diwan goal is pending; emergency defense still takes precedence (0: no goal preparation)";
     india_last_office_value: 0, 0, 2000, "Hard India: extra goal value divided among the last two missing Revenue Offices, so the final prerequisite can complete the Diwan chain (0: no final-office priority)";
     india_diwan_commit: 0, 0, 1, "Hard India: once every city has an Office, start the Imperial Diwan in a safe productive city, keeping emergency defense and the army minimum first (0: routine production scoring only)";
+    india_diwan_defer_turn: 0, 0, 200, "Hard India: defer Imperial Diwan goal routing and slow (>14t) Diwan builds until this turn so economy and Science mature first (0: legacy Turn 55/60)";
     india_emergency_defense: 1, 0, 1, "Hard India: allow a troop needed at a threatened city even when its upkeep leaves under ten turns of treasury runway (0: the former unconditional veto)";
     india_prewar_guard: 1, 0, 1, "Hard India: treat a city exposed to a rush-capable neighbour as a funding front before War, so its anticipatory defender is not vetoed by the ten-turn Gold runway (0: only active War and visible armies count)";
     india_early_office: 1, 0, 1, "Hard India: start a Revenue Office in a safe provincial city before the opening queue resumes (0: opening queue keeps precedence)";
@@ -1043,6 +1044,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // Hard India (#1151): tight core, Currency/Diwan push, frontier Walls, econ/sci conversion.
     (Faction::India, "currency_bias", 100),
     (Faction::India, "india_diwan_commit", 1),
+    (Faction::India, "india_diwan_defer_turn", 120),
     (Faction::India, "india_last_office_value", 1600),
     (Faction::India, "law_tech_bonus", 0),
     (Faction::India, "production_building_percent", 120),

@@ -211,7 +211,7 @@ impl Planner<'_> {
             || self.difficulty != legatum_core::AiDifficulty::Hard
             || self.decisions.india_diwan_commit == 0
             || !self.goal_pending()
-            || self.view().turn < 120
+            || self.view().turn < self.decisions.india_diwan_defer_turn.max(55) as u32
         {
             return;
         }

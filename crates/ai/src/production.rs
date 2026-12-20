@@ -5225,7 +5225,8 @@ impl Planner<'_> {
                             let goal = if self.faction == Faction::India
                                 && self.difficulty == legatum_core::AiDifficulty::Hard
                                 && self.goal_pending()
-                                && self.view().turn >= 120
+                                && self.view().turn
+                                    >= self.decisions.india_diwan_defer_turn.max(60) as u32
                             {
                                 let missing = self
                                     .ctx
@@ -5264,8 +5265,10 @@ impl Planner<'_> {
                             if self.faction == Faction::India
                                 && self.goal_pending()
                                 && !(self.difficulty == AiDifficulty::Hard
+                                    && self.decisions.india_diwan_defer_turn > 0
                                     && opt.turns > 14
-                                    && self.view().turn < 150)
+                                    && self.view().turn
+                                        < self.decisions.india_diwan_defer_turn as u32 + 30)
                             {
                                 1200 + k.economy * 4
                             } else {
@@ -7298,7 +7301,7 @@ mod bombardment_purchase_tests {
             .gold(300)
             .city(1, ME, Hex::from_offset(5, 5), 8)
             .build();
-        view.turn = 120;
+        view.turn = 70;
         view.turn_limit = None;
         view.cities[0]
             .detail
