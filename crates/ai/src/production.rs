@@ -5225,7 +5225,7 @@ impl Planner<'_> {
                             let goal = if self.faction == Faction::India
                                 && self.difficulty == legatum_core::AiDifficulty::Hard
                                 && self.goal_pending()
-                                && self.view().turn >= 60
+                                && self.view().turn >= 120
                             {
                                 let missing = self
                                     .ctx
@@ -5261,7 +5261,12 @@ impl Planner<'_> {
                         BuildingKind::Library => 80 + k.science * 4,
                         BuildingKind::YamRelayStation => self.hall_value(c, opt.turns),
                         BuildingKind::ImperialDiwan => {
-                            if self.faction == Faction::India && self.goal_pending() {
+                            if self.faction == Faction::India
+                                && self.goal_pending()
+                                && !(self.difficulty == AiDifficulty::Hard
+                                    && opt.turns > 14
+                                    && self.view().turn < 150)
+                            {
                                 1200 + k.economy * 4
                             } else {
                                 0
@@ -7293,7 +7298,7 @@ mod bombardment_purchase_tests {
             .gold(300)
             .city(1, ME, Hex::from_offset(5, 5), 8)
             .build();
-        view.turn = 70;
+        view.turn = 120;
         view.turn_limit = None;
         view.cities[0]
             .detail
@@ -8214,7 +8219,7 @@ mod india_office_tests {
             .city(1, ME, off(4, 4), 3)
             .city(2, ME, off(9, 4), 3)
             .build();
-        view.turn = 70;
+        view.turn = 120;
         view.players[0].faction_goal_done = false;
         let city = &view.cities[1];
         let tally = Tally {
