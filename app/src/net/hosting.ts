@@ -5,7 +5,7 @@ import { setLocalEndpoint } from '../remote';
 import { recordGameHistory } from '../platform/archive';
 import { uploadsGames } from '../platform/gameUpload';
 import { sessionGet, sessionRemove, sessionSet } from '../platform/storage';
-import { loadWasmModule } from '../wasmClient';
+import { loadWasmPackage } from '../wasmClient';
 import { BrowserHost, type HostEngine, type RelayRefusal, type RoomAnnounce, type RoomKey, type TunnelState } from './browserHost';
 
 /** Per tab: a reload resumes hosting the same room; another tab or a new visit does not. */
@@ -74,7 +74,7 @@ export interface HostingEvents {
 export async function startHosting(relay: string, announce: RoomAnnounce, resume: HostingRecord | null = null, events: HostingEvents = {}, fromSave: string | null = null, joinCode: string | null = null): Promise<BrowserHost> {
   const save = fromSave ?? (resume ? savedGame() : null);
   if (active) stopHosting();
-  const mod = (await loadWasmModule()) as unknown as { BrowserHost: new (save?: string | null) => HostEngine };
+  const mod = (await loadWasmPackage()) as unknown as { BrowserHost: new (save?: string | null) => HostEngine };
   let engine: HostEngine;
   if (fromSave) {
     // A save the player chose: say so when this build cannot host it, never start a different game.

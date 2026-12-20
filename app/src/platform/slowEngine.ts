@@ -5,6 +5,7 @@
 // Only Apple's WebKit has Lockdown Mode, so the check runs nowhere else: a slow Android phone must never be told
 // to change an Apple setting.
 import { useEffect, useState } from 'react';
+import { nativeEngineAvailable } from './nativeEngine';
 
 const ITERATIONS = 4_000_000;
 /** Compiled code needs about 2-25 ms; an interpreter about six times that or more. The gap between FAST_MS and
@@ -55,7 +56,8 @@ export function resetEngineSpeedCheck() {
 export function useEngineRunsSlow(): boolean {
   const [slow, setSlow] = useState(() => verdict === true);
   useEffect(() => {
-    if (verdict !== null || !isAppleWebKit()) return;
+    // The iPhone app's engine is native code (platform/nativeEngine.ts): Lockdown Mode does not slow its turns.
+    if (verdict !== null || !isAppleWebKit() || nativeEngineAvailable()) return;
     const t = window.setTimeout(() => setSlow(engineRunsSlow()), 600);
     return () => window.clearTimeout(t);
   }, []);

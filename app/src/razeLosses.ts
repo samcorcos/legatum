@@ -1,7 +1,7 @@
 // What razing a captured city destroys, from the core's raze rule (`rules/cities.rs::apply_order`, Order::Raze): the city and every
 // building in it, the improvements and landmarks on its tiles (a world wonder or a goal building goes with its held VP), and the
 // aircraft based there. The confirm lists exactly these, so a wonder never burns unannounced.
-import { Game } from './wasm-pkg/legatum.js';
+import { Game } from './engineGame';
 import { BUILDING_NAME, GREAT_WORK_VP, RULES, factionGoalVp, isGreatWork, itemName, sameItem, theName } from './data';
 import { engineWork } from './frameTelemetry';
 import { tileIndex } from './hex';

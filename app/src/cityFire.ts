@@ -2,7 +2,7 @@
 // moves (legatum-rules movement), so a unit ordered away from a walled enemy city still takes
 // that city's shot where it stands. The move preview names that shot, and the walled enemy city
 // a multi-turn route stops in range of for the night.
-import { Game } from './wasm-pkg/legatum.js';
+import { Game } from './engineGame';
 import type { CityView, Hex, PlayerView, UnitView } from './types';
 import { cityCanFire } from './combat';
 import { isThreat } from './diplomacy';

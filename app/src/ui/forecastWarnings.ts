@@ -2,7 +2,7 @@ import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast
 import { damage } from '../combat';
 import { attacksInMelee, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
-import { Game } from '../wasm-pkg/legatum.js';
+import { Game } from '../engineGame';
 import { effectiveProduction } from '../orders';
 import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { distance, hexEq, hexToPixel } from '../hex';

@@ -3,7 +3,7 @@ import type { Breakdown, Faction, Hex, PlayerView, TechId, Terrain, UnitKind } f
 import { RULES, itemName } from './data';
 import { hexEq } from './hex';
 import { engineWork } from './frameTelemetry';
-import { Game } from './wasm-pkg/legatum.js';
+import { Game } from './engineGame';
 
 const PROJECTION_CACHE_LIMIT = 2048;
 const projectionCache = new Map<string, unknown>();

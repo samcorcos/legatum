@@ -1,5 +1,5 @@
 /** Map advice from the Rust core's fogged view and anonymous city-spacing mask. */
-import { Game } from './wasm-pkg/legatum.js';
+import { Game } from './engineGame';
 import { minCityGap, terrainYieldsFor, unitClass } from './data';
 import { empireOfPlayer } from './empires';
 import { engineWork } from './frameTelemetry';

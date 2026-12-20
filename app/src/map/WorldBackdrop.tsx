@@ -1,7 +1,7 @@
 // A fully revealed, fixed world painted by the real map renderer, for the title and setup screens.
 import { useEffect, useRef } from 'react';
 import type { CityView, PlayerView, TileView } from '../types';
-import { Game } from '../wasm-pkg/legatum.js';
+import { Game } from '../engineGame';
 import { distance, tileIndex, within } from '../hex';
 import { MAP_STYLES } from './style';
 import { TerrainCache } from './terrain';

@@ -12,6 +12,7 @@ import { engineWork, type TurnFrameTime } from './frameTelemetry';
 import { perfNow, recordWasmLoadMs, recordWasmResource } from './perfTelemetry';
 import type { EndTurnAsyncOptions, EndTurnAsyncResult, GameClient } from './client';
 import { registerLiveView, type LiveViewEngine } from './settlement';
+import { nativeEngineAvailable, nativeEngineModule } from './platform/nativeEngine';
 import type { TrainingEngine, TrainingFinish, TrainingProgress } from './training';
 import type { SettlementScore, SettlementSite, SiteBlocker } from './types';
 import type {
@@ -104,11 +105,30 @@ export function wasmAvailable(): boolean {
 }
 
 let modulePromise: Promise<WasmModule> | null = null;
+let packagePromise: Promise<WasmModule> | null = null;
 let loadedModule: WasmModule | null = null;
 /** Cheap synchronous previews may use the module after the game client has loaded it. */
 export function loadedWasmModule(): WasmModule | null { return loadedModule; }
+/**
+ * The game engine: native code in the iPhone app (platform/nativeEngine.ts, so the game runs with Lockdown Mode on),
+ * the WebAssembly package everywhere else.
+ */
 export function loadWasmModule(): Promise<WasmModule> {
   return modulePromise ??= (async () => {
+    if (nativeEngineAvailable()) {
+      loadedModule = nativeEngineModule() as unknown as WasmModule;
+      try { performance.mark('legatum:wasm-ready'); } catch { /* no User Timing */ }
+      return loadedModule;
+    }
+    const mod = await loadWasmPackage();
+    loadedModule = mod;
+    return mod;
+  })().catch((error) => { modulePromise = null; throw error; });
+}
+
+/** The WebAssembly package itself, for what the native engine does not cover (hosting an online game). */
+export function loadWasmPackage(): Promise<WasmModule> {
+  return packagePromise ??= (async () => {
     const loader = Object.values(pkg)[0];
     if (!loader) throw new Error('Auto-explore needs the WASM package. Run scripts/build-wasm.sh.');
     const t0 = perfNow();
@@ -118,9 +138,8 @@ export function loadWasmModule(): Promise<WasmModule> {
     if (t0 !== null && t1 !== null) recordWasmLoadMs(t1 - t0);
     recordWasmResource();
     try { performance.mark('legatum:wasm-ready'); } catch { /* no User Timing */ }
-    loadedModule = mod;
     return mod;
-  })().catch((error) => { modulePromise = null; throw error; });
+  })().catch((error) => { packagePromise = null; throw error; });
 }
 
 export async function createWasmClient(): Promise<GameClient> {
@@ -131,7 +150,8 @@ export async function createWasmClient(): Promise<GameClient> {
     );
   }
   const mod = await loadWasmModule();
-  const bridge = typeof Worker !== 'undefined' ? new WasmWorkerBridge() : null;
+  // The native engine answers in milliseconds on the main thread; the Worker runs WebAssembly only.
+  const bridge = typeof Worker !== 'undefined' && !nativeEngineAvailable() ? new WasmWorkerBridge() : null;
   bridge?.ensureStarted();
   return timedClient(new WasmClient(mod.Game, bridge));
 }
