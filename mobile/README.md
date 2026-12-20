@@ -2,7 +2,7 @@
 
 The game is a web app. This folder wraps the web build (`app/dist`) in a native iPhone app with
 [Capacitor](https://capacitorjs.com), so it can be installed from TestFlight and reach what a browser on an iPhone
-cannot (haptics, through `@capacitor/haptics`; see `app/src/feel/haptics.ts`). It holds no game code: the same
+cannot (haptics, through `@capacitor/haptics`; see `app/src/feel/haptics.ts`). Today the same
 files the website serves are copied into the app when it is built, so an installed app shows a change only after
 a new build. The app also carries every cinematic, which the website streams, so a whole game plays with no
 connection (`tools/release/bundle-films.mjs`; without that step the app shows each film's card instead).

@@ -2,7 +2,7 @@
 
 The game is a web app. This folder wraps the web build (`app/dist`) in a desktop app for Windows, macOS and Linux
 (Steam Deck) with [Electron](https://www.electronjs.org), so it can be downloaded from a store such as Steam and played
-with no connection. Like the iPhone shell (`mobile/`), it holds no game code: the same files the website serves,
+with no connection. Today it holds no game code of its own: the same files the website serves,
 with every cinematic packed in (`tools/release/app-dist.sh`), are copied into the app when it is built.
 
 - `main.cjs`: the window, served from `legatum://app/` (one fixed origin, so saves in localStorage and IndexedDB stay
