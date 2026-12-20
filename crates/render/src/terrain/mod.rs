@@ -23,6 +23,7 @@ pub mod art;
 pub mod coast;
 pub mod features;
 pub mod geom;
+pub mod overlay;
 pub mod raster;
 pub mod regions;
 pub mod rivers;
@@ -401,6 +402,8 @@ pub struct TerrainPainter {
     rivers: Vec<rivers::Curve>,
     /// The town on each tile, if any.
     towns: Vec<Option<towns::Town>>,
+    /// What the static layers over the land draw ([`overlay`]).
+    overlays: overlay::Overlays,
     /// Per-tile signature of what the chunks paint from (`update`'s diff).
     sig: Vec<u64>,
     /// Hatch tiles for the fog and the unexplored veil, in device px.
@@ -449,6 +452,7 @@ impl TerrainPainter {
             trees_by_tile: vec![Vec::new(); n],
             rivers: Vec::new(),
             towns: vec![None; n],
+            overlays: overlay::Overlays::default(),
             sig: vec![u64::MAX; n],
             fog_hatch: hatch_tile(style::FOG_HATCH, js_round(6.0 * dpr) as u32, 1.0),
             veil_tile: Image::new(1, 1),
@@ -617,6 +621,9 @@ impl TerrainPainter {
                 })
                 .collect();
         }
+        let overlays = overlay::Overlays::new(view, &self.art);
+        rects.extend(overlays.changes(&self.overlays, w, self.land.bounds));
+        self.overlays = overlays;
         rects
     }
 
@@ -640,8 +647,22 @@ impl TerrainPainter {
     }
 
     /// Paint one chunk: `level` indexes [`LEVELS`] (or is [`STANDIN`]), `(cx, cy)` its place on that level's grid
-    /// (chunk `(cx, cy)` covers world `cx * cw .. (cx + 1) * cw`). Opaque, CHUNK px square, premultiplied.
+    /// (chunk `(cx, cy)` covers world `cx * cw .. (cx + 1) * cw`). Opaque, CHUNK px square, premultiplied: the land,
+    /// then the static layers over it ([`overlay`]; not on the stand-in).
     pub fn paint_chunk(&self, level: usize, cx: i32, cy: i32) -> Pixmap {
+        self.paint_layers(level, cx, cy, true, level != STANDIN)
+    }
+
+    /// [`TerrainPainter::paint_chunk`] with only the land (`land`) or only the static layers over it, on a clear
+    /// chunk (`overlays`), or both.
+    pub fn paint_layers(
+        &self,
+        level: usize,
+        cx: i32,
+        cy: i32,
+        land: bool,
+        overlays: bool,
+    ) -> Pixmap {
         let s = scale_of(level);
         let cw = CHUNK as f64 / s;
         let (x0, y0) = (cx as f64 * cw, cy as f64 * cw);
@@ -673,19 +694,34 @@ impl TerrainPainter {
             zoom,
         };
         let mut out = Pixmap::new(CHUNK as u32, CHUNK as u32).expect("chunk");
+        if land {
+            self.paint_ground(&mut out, &ctx, &tiles, any_explored);
+        }
+        if overlays && !off {
+            let mut tp = Prof::new();
+            self.paint_overlays(&mut out, &ctx, &tiles);
+            tp.mark("overlays");
+        }
+        out
+    }
+
+    fn paint_ground(&self, out: &mut Pixmap, ctx: &Ctx, tiles: &[usize], any_explored: bool) {
+        let explored = &self.land.explored;
+        let s = ctx.s;
+        let (out, tiles) = (&mut *out, tiles);
         if any_explored {
-            self.paint_land(&mut out, &ctx, &tiles);
+            self.paint_land(out, ctx, tiles);
         }
         let mut tp = Prof::new();
-        if !self.veil_is_empty(&ctx) {
-            self.paint_veil(&mut out, &ctx, &tiles, any_explored);
+        if !self.veil_is_empty(ctx) {
+            self.paint_veil(out, ctx, tiles, any_explored);
         }
         tp.mark("veil");
         if any_explored {
             let mut pb = PathBuilder::new();
-            self.edges(&mut pb, &ctx, &tiles, |i| explored[i], |_| true);
+            self.edges(&mut pb, ctx, tiles, |i| explored[i], |_| true);
             stroke(
-                &mut out,
+                out,
                 pb,
                 style::UNEXPLORED_EDGE,
                 ctx.px * s,
@@ -693,7 +729,6 @@ impl TerrainPainter {
                 None,
             );
         }
-        out
     }
 
     fn paint_land(&self, out: &mut Pixmap, c: &Ctx, tiles: &[usize]) {

@@ -175,6 +175,8 @@ pub struct TerrainArt {
     pub library: Library,
     /// The town art, when its folder is found (see [`CityArt::locate`]); without it towns are not drawn.
     pub cities: Option<CityArt>,
+    /// The art of the static layers over the land ([`super::overlay`]).
+    pub overlay: super::overlay::OverlayArt,
 }
 
 /// Flatten the rock painting toward its mean luminance and brighten it, so multiplied over the relief it adds
@@ -229,6 +231,7 @@ impl TerrainArt {
             rock_detail: Image::from_straight(512, 512, &detail),
             library: Library::load(terrain)?,
             cities: CityArt::locate(terrain),
+            overlay: super::overlay::OverlayArt::locate(terrain),
         })
     }
 

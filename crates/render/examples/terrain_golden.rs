@@ -126,7 +126,7 @@ fn main() {
         let mut pm = None;
         for _ in 0..5 {
             let t = Instant::now();
-            pm = Some(painter.paint_chunk(lv, cx, cy));
+            pm = Some(painter.paint_layers(lv, cx, cy, true, false));
             times.push(t.elapsed().as_secs_f64() * 1e3);
         }
         let pm = pm.unwrap();

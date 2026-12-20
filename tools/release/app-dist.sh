@@ -16,4 +16,16 @@ mkdir -p app/dist/terrain/construction
   mkdir -p "app/dist/terrain/$(dirname "$f")" && cp "app/src/assets/$f" "app/dist/terrain/$f"
 done
 cp app/src/assets/construction/*-walls-stage1*.png app/dist/terrain/construction/
+# ...and the art of the layers it paints over the land (crates/render/src/terrain/overlay): improvements, ruins and
+# camps, built wonders and their sites, the far-zoom seals' icons, and the two faces the map's names are lettered in
+# (the .woff of each face the web loads as .woff2).
+for d in improvements map-features landmarks; do
+  mkdir -p "app/dist/terrain/$d" && cp app/src/assets/$d/*.png "app/dist/terrain/$d/"
+done
+mkdir -p app/dist/terrain/unlocks app/dist/terrain/icons app/dist/terrain/fonts
+cp app/src/assets/unlocks/building-*.png app/dist/terrain/unlocks/
+cp app/src/assets/construction/building-*.png app/dist/terrain/construction/
+cp app/src/assets/icons/building-*.svg app/dist/terrain/icons/
+cp app/node_modules/@fontsource/cormorant/files/cormorant-latin-500-italic.woff \
+  app/node_modules/@fontsource/libre-franklin/files/libre-franklin-latin-600-normal.woff app/dist/terrain/fonts/
 echo "App build ready: $(du -sh app/dist | cut -f1) in app/dist"

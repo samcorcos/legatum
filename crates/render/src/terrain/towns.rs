@@ -510,12 +510,42 @@ pub fn blocked_dirs(
         .collect()
 }
 
-struct Placement {
-    dx: f64,
-    dy: f64,
-    town_scale: f64,
-    ring_scale: f64,
-    fits: bool,
+/// Where a town stands in its hex (`cityPlacement`): its offset in world units and its scales.
+#[derive(Clone, Copy, Debug)]
+pub struct Placement {
+    pub dx: f64,
+    pub dy: f64,
+    pub town_scale: f64,
+    pub ring_scale: f64,
+    pub fits: bool,
+}
+
+/// `placeCity`: the largest footprint tier (at most the town's own) that fits beside blocked neighbours, and its
+/// placement. `has_ring` is whether the town stands in a wall ring.
+pub fn place_city(
+    art: &CityArt,
+    era: usize,
+    tier: usize,
+    id: i64,
+    has_ring: bool,
+    blocked: &[usize],
+) -> (usize, Placement) {
+    let place = |t: usize| {
+        city_placement(
+            art.draw_scale(art.city_stem(era, t, id).as_deref()),
+            has_ring,
+            blocked,
+        )
+    };
+    if !blocked.is_empty() && tier > 0 {
+        for t in (0..=tier).rev() {
+            let p = place(t);
+            if p.fits || t == 0 {
+                return (t, p);
+            }
+        }
+    }
+    (tier, place(tier))
 }
 
 /// `cityPlacement`: nudge a town off blocked neighbours (never shrinking it) and say whether it fits.
@@ -587,24 +617,7 @@ impl TownDraw<'_> {
         let (mut display, mut town_scale, mut ring_scale) = (tier, 1.0, 1.0 / WALLED_TOWN_SCALE);
         let (mut ox, mut oy) = (cx, cy);
         if !self.far {
-            // `placeCity`: the largest footprint tier that fits beside blocked neighbours.
-            let place = |t: usize| {
-                city_placement(
-                    art.draw_scale(art.city_stem(era, t, town.id).as_deref()),
-                    has_wall,
-                    blocked,
-                )
-            };
-            let mut chosen = (tier, place(tier));
-            if !blocked.is_empty() && tier > 0 {
-                for t in (0..=tier).rev() {
-                    let p = place(t);
-                    if p.fits || t == 0 {
-                        chosen = (t, p);
-                        break;
-                    }
-                }
-            }
+            let chosen = place_city(art, era, tier, town.id, has_wall, blocked);
             let (t, p) = chosen;
             display = t;
             town_scale = p.town_scale;
@@ -686,4 +699,17 @@ enum Part {
     All,
     Back,
     Front,
+}
+
+/// `cityArtFootprint(CITY_WORLD * scale, 0)`: the painted town's ground oval, roofs and walls about its hex centre,
+/// in world units (x0, y0, x1, y1).
+pub fn footprint(scale: f64) -> [f64; 4] {
+    let k = CITY_WORLD * scale / CITY_CANVAS;
+    let half = (GROUND_X1 - GROUND_X0) / 2.0 * k;
+    [
+        -half,
+        -(GROUND_MIDDLE - 190.0) * k,
+        half,
+        (GROUND_BOTTOM - GROUND_MIDDLE) * k,
+    ]
 }
