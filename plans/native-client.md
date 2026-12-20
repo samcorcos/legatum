@@ -35,6 +35,10 @@ Each phase ships on its own and is tested before the next starts.
   painting; `app-dist.sh` must then also copy `construction/goal-*`), and every animation.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
   colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
+- Before the native map follows live turn changes: a changed PlayerView reaches `Chunks::update`, which takes the
+  painter's write lock while a worker may hold its read lock through `paint_chunk` (seconds on the first dense
+  chunk). Measure a refresh during that first paint and take the swap off the main thread; until then "the main thread
+  never waits" holds for an unchanged view only (peer review of PR 2307).
 - Exit: the native map looks like the web map at every zoom, and holds 60 fps while chunks paint.
 
 ## Phase 2. The native iPhone app
