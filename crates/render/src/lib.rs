@@ -13,6 +13,7 @@ pub mod noise;
 pub mod palette;
 pub mod relief;
 pub mod scene;
+pub mod terrain;
 
 pub use art::ArtSet;
 pub use camera::Camera;

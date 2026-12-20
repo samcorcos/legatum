@@ -1008,8 +1008,9 @@ impl ReliefCache {
             .map(|tiles| (relief_sig(w, h, terrain_at, &tiles), tiles))
             .collect();
         // Build new highlands on every core: each patch is independent (the web builds them in a worker).
-        let missing: Vec<usize> =
-            (0..wanted.len()).filter(|&k| !self.patches.contains_key(&wanted[k].0)).collect();
+        let missing: Vec<usize> = (0..wanted.len())
+            .filter(|&k| !self.patches.contains_key(&wanted[k].0))
+            .collect();
         let threads = std::thread::available_parallelism()
             .map_or(1, |n| n.get())
             .min(missing.len().max(1));
@@ -1022,12 +1023,16 @@ impl ReliefCache {
                             .iter()
                             .skip(t)
                             .step_by(threads)
-                            .map(|&k| (k, build_relief_patch(w, h, terrain_at, wanted[k].1.clone())))
+                            .map(|&k| {
+                                (k, build_relief_patch(w, h, terrain_at, wanted[k].1.clone()))
+                            })
                             .collect::<Vec<_>>()
                     })
                 })
                 .collect();
-            jobs.into_iter().flat_map(|j| j.join().expect("relief worker")).collect()
+            jobs.into_iter()
+                .flat_map(|j| j.join().expect("relief worker"))
+                .collect()
         });
         let mut fresh: HashMap<usize, Arc<ReliefPatch>> =
             built.into_iter().map(|(k, p)| (k, Arc::new(p))).collect();

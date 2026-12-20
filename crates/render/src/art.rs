@@ -120,7 +120,7 @@ pub fn mips(base: Vec<u8>, width: u32, height: u32, min_side: u32) -> Mipped {
 
 /// Flatten the rock painting toward its mean luminance and brighten it, so multiplied over the relief it adds
 /// strata and grit without darkening the rock (`detailFrom` in terrain.ts).
-fn detail_from(mut px: Vec<u8>) -> Vec<u8> {
+pub fn detail_from(mut px: Vec<u8>) -> Vec<u8> {
     let lum = |p: &[u8]| p[0] as f64 * 0.3 + p[1] as f64 * 0.59 + p[2] as f64 * 0.11;
     let n = px.len() / 4;
     let mean = px.chunks(4).map(lum).sum::<f64>() / n as f64;
@@ -128,7 +128,8 @@ fn detail_from(mut px: Vec<u8>) -> Vec<u8> {
         let l = lum(p);
         for c in p.iter_mut().take(3) {
             let v = l + (*c as f64 - l) * 0.3;
-            *c = (230.0 * (v / mean).powf(1.6)).min(255.0).round() as u8;
+            // A `Uint8ClampedArray` store rounds half to even.
+            *c = (230.0 * (v / mean).powf(1.6)).min(255.0).round_ties_even() as u8;
         }
     }
     px
