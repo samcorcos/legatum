@@ -9,4 +9,9 @@ scripts/build-web.sh "$@"
 # The README's teaser video, and the host files a static web host reads (headers, the not-found page).
 rm -rf app/dist/media app/dist/_headers app/dist/404.html
 node tools/release/bundle-films.mjs app/dist
+# The native map (crates/render, the iPhone app) paints towns from the same city art the web map imports
+# (app/src/map/cityArt.ts); Vite renames those files, so the apps also carry them under their own names.
+mkdir -p app/dist/terrain/construction
+cp -R app/src/assets/cities app/dist/terrain/cities
+cp app/src/assets/construction/*-walls-stage1*.png app/dist/terrain/construction/
 echo "App build ready: $(du -sh app/dist | cut -f1) in app/dist"
