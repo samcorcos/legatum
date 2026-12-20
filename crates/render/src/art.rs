@@ -1,33 +1,14 @@
-//! The painted art the map draws with, read from the same files the web map loads (`app/public/terrain`): the
-//! tileable ground textures (`groundTerrain.ts`) and the tree sprites of the terrain library (`forest.ts`), so
-//! every platform shows the same paintings. Decoded and prepared on the CPU (premultiplied alpha, mip levels); [`crate::gpu::MapRenderer::set_art`]
-//! uploads them.
+//! The sprites the map draws over the painted land, read from the same files the web map loads
+//! (`app/public/terrain`): the tree sprites of the terrain library (`forest.ts`), packed into one atlas. Decoded and
+//! prepared on the CPU (premultiplied alpha, mip levels); [`crate::gpu::MapRenderer::set_art`] uploads them. The
+//! land's own paintings are [`crate::terrain::TerrainArt`].
 
-use legatum_core::types::Terrain;
 use std::path::Path;
 
-/// Ground texture layers, in upload order.
-pub const GROUND_LAYERS: [&str; 6] = ["grassland", "plains", "desert", "tundra", "coast", "ocean"];
-/// Ground textures are downsized to this square size on load (from the 1024 paintings).
-pub const GROUND_SIZE: u32 = 512;
-/// World pixels one repeat of a ground texture covers.
-pub const GROUND_WORLD: f32 = 360.0;
 /// Sprite cells in the atlas: 128-pixel sprites with a 4-pixel clear margin, so mip levels do not bleed.
 const CELL: u32 = 136;
 const SPRITE: u32 = 128;
 const ATLAS_COLS: u32 = 7;
-
-/// Which ground texture a terrain shows (woods, downs and mountains stand on painted ground plus their sprite).
-pub fn ground_layer(t: Terrain) -> u8 {
-    match t {
-        Terrain::Grassland | Terrain::Forest => 0,
-        Terrain::Plains | Terrain::Hills => 1,
-        Terrain::Desert => 2,
-        Terrain::Tundra | Terrain::Mountains => 3,
-        Terrain::Coast => 4,
-        Terrain::Ocean => 5,
-    }
-}
 
 /// An RGBA8 image with premultiplied alpha and its mip chain (level 0 first).
 #[derive(Clone, Debug)]
@@ -45,10 +26,6 @@ pub struct AtlasLayout {
 }
 
 pub struct ArtSet {
-    pub ground: Vec<Mipped>,
-    /// The rock surface multiplied over the relief's rock (`rockPattern`): `library/rock/rock-512.webp` as
-    /// `detailFrom` prepares it, tiled every `512 / ROCK_DETAIL_TEXELS` world px.
-    pub rock_detail: Mipped,
     pub atlas: Mipped,
     pub layout: AtlasLayout,
 }
@@ -57,15 +34,6 @@ fn decode(path: &Path) -> Result<image::RgbaImage, String> {
     image::open(path)
         .map(|i| i.to_rgba8())
         .map_err(|e| format!("{}: {e}", path.display()))
-}
-
-/// The first of `names` in `dir` that exists.
-fn first(dir: &Path, names: &[&str]) -> Result<std::path::PathBuf, String> {
-    names
-        .iter()
-        .map(|n| dir.join(n))
-        .find(|p| p.exists())
-        .ok_or_else(|| format!("no {} in {}", names.join(" or "), dir.display()))
 }
 
 /// A premultiplied copy of straight-alpha RGBA bytes.
@@ -138,30 +106,6 @@ pub fn detail_from(mut px: Vec<u8>) -> Vec<u8> {
 impl ArtSet {
     /// Load from the web build's `terrain/` folder.
     pub fn load(terrain: &Path) -> Result<ArtSet, String> {
-        let mut ground = Vec::new();
-        for name in GROUND_LAYERS {
-            let dir = terrain.join("ground").join(name);
-            // The files groundTerrain.ts loads: the variety painting for grassland and desert, the plain one otherwise.
-            let file = if matches!(name, "grassland" | "desert") {
-                "texture-variety-1024.webp"
-            } else {
-                "texture-1024.webp"
-            };
-            let path = first(&dir, &[file])?;
-            let img = decode(&path)?;
-            let img = image::imageops::resize(
-                &img,
-                GROUND_SIZE,
-                GROUND_SIZE,
-                image::imageops::FilterType::Triangle,
-            );
-            ground.push(mips(img.into_raw(), GROUND_SIZE, GROUND_SIZE, 1));
-        }
-
-        let rock = decode(&terrain.join("library").join("rock").join("rock-512.webp"))?;
-        let rock = image::imageops::resize(&rock, 512, 512, image::imageops::FilterType::Triangle);
-        let rock_detail = mips(detail_from(rock.into_raw()), 512, 512, 1);
-
         let trees = terrain.join("library").join("trees").join("128");
         let mut sets = Vec::new();
         for (group, count) in crate::forest::GROUPS {
@@ -211,12 +155,7 @@ impl ArtSet {
         }
         // Stop at 8 pixels: below that, neighbouring cells would blend.
         let atlas = mips(atlas.into_raw(), aw, ah, aw.min(ah) / 16);
-        Ok(ArtSet {
-            ground,
-            rock_detail,
-            atlas,
-            layout,
-        })
+        Ok(ArtSet { atlas, layout })
     }
 }
 
@@ -242,7 +181,6 @@ mod tests {
     fn the_web_builds_terrain_art_loads() {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public/terrain");
         let art = ArtSet::load(&dir).expect("terrain art");
-        assert_eq!(art.ground.len(), GROUND_LAYERS.len());
         let counts: Vec<usize> = art.layout.trees.iter().map(Vec::len).collect();
         assert_eq!(counts, crate::forest::GROUPS.map(|g| g.1).to_vec());
     }

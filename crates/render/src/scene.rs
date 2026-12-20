@@ -2,12 +2,12 @@
 //! change (a turn, a move), then drawn every frame by [`crate::gpu::MapRenderer`] with only the
 //! camera changing.
 
-use crate::art::{AtlasLayout, ground_layer};
+use crate::art::AtlasLayout;
 use crate::forest::{TREE_H, build_forest};
 use crate::geom::{self, HEX_SIZE};
 use crate::palette::{self, Rgba};
 use legatum_core::hex::Hex;
-use legatum_core::types::{Faction, PlayerId, Terrain};
+use legatum_core::types::{Faction, PlayerId};
 use legatum_core::view::PlayerView;
 
 #[repr(C)]
@@ -18,18 +18,16 @@ pub struct Vertex {
     pub color: [u8; 4],
     /// Atlas coordinates, for sprites.
     pub uv: [f32; 2],
-    /// [kind, ground layer, fogged, 0]; kinds are [`FLAT`], [`GROUND`], [`SPRITE`].
+    /// [kind, 0, fogged, 0]; kinds are [`FLAT`], [`SPRITE`], [`CHUNK`].
     pub style: [u8; 4],
 }
 
 /// A plain colour.
 pub const FLAT: u8 = 0;
-/// A ground texture, sampled in world space.
-pub const GROUND: u8 = 1;
 /// An atlas sprite.
-pub const SPRITE: u8 = 2;
-/// A relief patch (hills and mountains), drawn by the renderer from its own textures.
-pub const RELIEF: u8 = 3;
+pub const SPRITE: u8 = 1;
+/// A painted land chunk, drawn by the renderer from its own texture.
+pub const CHUNK: u8 = 2;
 
 /// Indexed triangles in world pixels.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -38,8 +36,6 @@ pub struct Mesh {
     pub indices: Vec<u32>,
     /// The style new shapes get (see [`Vertex::style`]).
     pub style: [u8; 4],
-    /// How many indices draw before the relief (the land); the rest stands on it.
-    pub relief_at: u32,
 }
 
 impl Mesh {
@@ -189,7 +185,9 @@ pub fn build(view: &PlayerView) -> Mesh {
     build_with(view, None)
 }
 
-/// Everything drawn for one view, in paint order; with `art`, painted ground and feature sprites.
+/// What is drawn for one view, in paint order. With `art`, the land and borders are painted separately (the
+/// chunks of [`crate::chunks`]) and this is only what stands on them: rivers, woods, cities and units. Without, the
+/// whole map in flat colours.
 pub fn build_with(view: &PlayerView, art: Option<&AtlasLayout>) -> Mesh {
     let mut m = Mesh::default();
     let owners = Owners::of(view);
@@ -202,7 +200,7 @@ pub fn build_with(view: &PlayerView, art: Option<&AtlasLayout>) -> Mesh {
     let fill = HEX_SIZE + 0.5;
 
     // Terrain: unexplored parchment, remembered terrain faded, seen terrain in full colour.
-    for r in 0..h {
+    for r in (0..h).filter(|_| art.is_none()) {
         for c in 0..w {
             let t = tile(c, r).expect("in bounds");
             let color = match (t.explored, t.terrain) {
@@ -212,18 +210,9 @@ pub fn build_with(view: &PlayerView, art: Option<&AtlasLayout>) -> Mesh {
             };
             let ctr = geom::center(c, r);
             let pts = corners.map(|d| [ctr[0] + d[0] * fill, ctr[1] + d[1] * fill]);
-            match (art, t.terrain.filter(|_| t.explored)) {
-                (Some(_), Some(terrain)) => {
-                    m.style = [GROUND, ground_layer(terrain), !t.visible as u8, 0];
-                    m.polygon(&pts, ground_tint(terrain));
-                    m.style = [FLAT, 0, 0, 0];
-                }
-                _ => m.polygon(&pts, color),
-            }
+            m.polygon(&pts, color);
         }
     }
-
-    m.relief_at = m.indices.len() as u32;
 
     // Rivers along hex edges.
     for r in 0..h {
@@ -298,7 +287,7 @@ pub fn build_with(view: &PlayerView, art: Option<&AtlasLayout>) -> Mesh {
     }
 
     // Borders: a band inside each owned tile along edges where the owner changes.
-    for r in 0..h {
+    for r in (0..h).filter(|_| art.is_none()) {
         for c in 0..w {
             let t = tile(c, r).expect("in bounds");
             let Some(owner) = t.owner.filter(|_| t.explored) else {
@@ -361,17 +350,6 @@ pub fn build_with(view: &PlayerView, art: Option<&AtlasLayout>) -> Mesh {
         }
     }
     m
-}
-
-/// What a ground texture is multiplied by for each terrain: white leaves the painting as it is; woods, downs and
-/// mountains darken or cool their ground a little so they read apart from open land.
-fn ground_tint(t: Terrain) -> Rgba {
-    palette::hex(match t {
-        Terrain::Forest => 0xc9d6b8,
-        Terrain::Hills => 0xe6d8bc,
-        Terrain::Mountains => 0xd6d2cc,
-        _ => 0xffffff,
-    })
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@
 
 pub mod art;
 pub mod camera;
+pub mod chunks;
 pub mod forest;
 pub mod geom;
 pub mod gpu;
@@ -17,6 +18,7 @@ pub mod terrain;
 
 pub use art::ArtSet;
 pub use camera::Camera;
+pub use chunks::Chunks;
 pub use gpu::MapRenderer;
 pub use headless::Headless;
 pub use scene::{Mesh, Vertex, build, build_with};

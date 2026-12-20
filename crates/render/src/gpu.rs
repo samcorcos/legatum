@@ -1,11 +1,12 @@
-//! Draws a [`Mesh`] with wgpu: one pipeline, the mesh uploaded once per view change, the camera a
-//! uniform. Works on any target wgpu can reach (Metal, Vulkan, GL, WebGPU, WebGL2).
+//! Draws the map with wgpu: the painted land chunks ([`crate::chunks`]) as textured squares, then a [`Mesh`] of
+//! what stands on the land, uploaded once per view change. One pipeline; the camera is a uniform. Works on any
+//! target wgpu can reach (Metal, Vulkan, GL, WebGPU, WebGL2).
 
-use crate::art::{ArtSet, GROUND_LAYERS, Mipped, mips, premultiplied};
+use crate::art::{ArtSet, Mipped};
 use crate::camera::Camera;
+use crate::chunks::Painted;
 use crate::palette;
-use crate::relief::ReliefPatch;
-use crate::scene::{Mesh, Vertex};
+use crate::scene::{CHUNK, Mesh, Vertex};
 use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
@@ -18,15 +19,12 @@ pub struct MapRenderer {
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     bind_group: wgpu::BindGroup,
-    relief_layout: wgpu::BindGroupLayout,
-    /// Bound for everything but relief (the bind group must always be complete).
-    no_relief: wgpu::BindGroup,
-    /// Uploaded relief patches with their quad's first index in `relief_indices`, kept while the same patch is shown.
-    reliefs: Vec<(Arc<ReliefPatch>, wgpu::BindGroup)>,
-    relief_vertices: Option<wgpu::Buffer>,
-    relief_indices: Option<wgpu::Buffer>,
-    /// Where in the mesh's indices the relief is drawn (after the land, before what stands on it).
-    relief_at: u32,
+    chunk_layout: wgpu::BindGroupLayout,
+    /// Bound for the mesh (the bind group must always be complete).
+    no_chunk: wgpu::BindGroup,
+    /// Uploaded chunks, kept while the same painting is shown; the ones to draw this frame, in order.
+    chunks: Vec<(Arc<tiny_skia::Pixmap>, wgpu::BindGroup)>,
+    chunk_vertices: Option<wgpu::Buffer>,
     vertices: Option<wgpu::Buffer>,
     indices: Option<wgpu::Buffer>,
     index_count: u32,
@@ -59,9 +57,7 @@ impl MapRenderer {
                     },
                     count: None,
                 },
-                texture_entry(1, wgpu::TextureViewDimension::D2Array),
                 texture_entry(2, wgpu::TextureViewDimension::D2),
-                texture_entry(4, wgpu::TextureViewDimension::D2),
                 wgpu::BindGroupLayoutEntry {
                     binding: 3,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -85,20 +81,16 @@ impl MapRenderer {
             height: 1,
             levels: vec![vec![255; 4]],
         };
-        let ground = upload(device, queue, std::slice::from_ref(&blank), true, SRGB);
-        let atlas = upload(device, queue, std::slice::from_ref(&blank), false, SRGB);
-        let bind_group = bind(device, &layout, &globals, &ground, &atlas, &atlas, &sampler);
-        let relief_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("map relief"),
-            entries: &[
-                texture_entry(0, wgpu::TextureViewDimension::D2),
-                texture_entry(1, wgpu::TextureViewDimension::D2),
-            ],
+        let atlas = upload(device, queue, &blank, SRGB);
+        let bind_group = bind(device, &layout, &globals, &atlas, &sampler);
+        let chunk_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("map chunk"),
+            entries: &[texture_entry(0, wgpu::TextureViewDimension::D2)],
         });
-        let no_relief = relief_bind(device, &relief_layout, &atlas, &atlas);
+        let no_chunk = chunk_bind(device, &chunk_layout, &atlas);
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("map"),
-            bind_group_layouts: &[Some(&layout), Some(&relief_layout)],
+            bind_group_layouts: &[Some(&layout), Some(&chunk_layout)],
             immediate_size: 0,
         });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -139,12 +131,10 @@ impl MapRenderer {
             layout,
             sampler,
             bind_group,
-            relief_layout,
-            no_relief,
-            reliefs: Vec::new(),
-            relief_vertices: None,
-            relief_indices: None,
-            relief_at: 0,
+            chunk_layout,
+            no_chunk,
+            chunks: Vec::new(),
+            chunk_vertices: None,
             vertices: None,
             indices: None,
             index_count: 0,
@@ -153,65 +143,40 @@ impl MapRenderer {
         }
     }
 
-    /// Use the painted art (ground textures and sprites) for meshes built with its layout.
+    /// Use the sprite art for meshes built with its layout.
     pub fn set_art(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, art: &ArtSet) {
-        debug_assert_eq!(art.ground.len(), GROUND_LAYERS.len());
-        let ground = upload(device, queue, &art.ground, true, SRGB);
-        let atlas = upload(device, queue, std::slice::from_ref(&art.atlas), false, SRGB);
-        let rock = upload(
-            device,
-            queue,
-            std::slice::from_ref(&art.rock_detail),
-            false,
-            SRGB,
-        );
-        self.bind_group = bind(
-            device,
-            &self.layout,
-            &self.globals,
-            &ground,
-            &atlas,
-            &rock,
-            &self.sampler,
-        );
+        let atlas = upload(device, queue, &art.atlas, SRGB);
+        self.bind_group = bind(device, &self.layout, &self.globals, &atlas, &self.sampler);
     }
 
-    /// Show these relief patches (hills and mountains), uploading only ones not already on the GPU.
-    pub fn set_reliefs(
-        &mut self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        patches: &[Arc<ReliefPatch>],
-    ) {
-        let mut old = std::mem::take(&mut self.reliefs);
-        let mut vertices = Vec::new();
-        let mut indices = Vec::new();
-        for p in patches {
-            let group = match old.iter().position(|(q, _)| Arc::ptr_eq(p, q)) {
+    /// Show these painted land chunks under the mesh, bottom first (call every frame: only new paintings upload).
+    pub fn set_chunks(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, chunks: &[Painted]) {
+        let mut old = std::mem::take(&mut self.chunks);
+        let mut vertices = Vec::with_capacity(chunks.len() * 6);
+        for c in chunks {
+            let group = match old.iter().position(|(p, _)| Arc::ptr_eq(p, &c.pixels)) {
                 Some(k) => old.swap_remove(k).1,
                 None => {
-                    let rgba = upload_one(
+                    let px = &c.pixels;
+                    let img = Mipped {
+                        width: px.width(),
+                        height: px.height(),
+                        levels: vec![px.data().to_vec()],
+                    };
+                    chunk_bind(
                         device,
-                        queue,
-                        &mips(premultiplied(&p.rgba), p.w, p.h, 1),
-                        SRGB,
-                    );
-                    let rock = upload_one(
-                        device,
-                        queue,
-                        &mips(p.rock.clone(), p.w, p.h, 1),
-                        wgpu::TextureFormat::Rgba8Unorm,
-                    );
-                    relief_bind(device, &self.relief_layout, &rgba, &rock)
+                        &self.chunk_layout,
+                        &upload(device, queue, &img, SRGB),
+                    )
                 }
             };
-            let b = vertices.len() as u32;
-            let (x0, y0) = (p.x0, p.y0);
-            let (x1, y1) = (x0 + p.w as f32 / p.scale, y0 + p.h as f32 / p.scale);
-            let style = [crate::scene::RELIEF, 0, 0, 0];
+            let [x0, y0, x1, y1] = c.rect;
+            let style = [CHUNK, 0, 0, 0];
             for (pos, uv) in [
                 ([x0, y0], [0.0, 0.0]),
                 ([x1, y0], [1.0, 0.0]),
+                ([x1, y1], [1.0, 1.0]),
+                ([x0, y0], [0.0, 0.0]),
                 ([x1, y1], [1.0, 1.0]),
                 ([x0, y1], [0.0, 1.0]),
             ] {
@@ -222,21 +187,13 @@ impl MapRenderer {
                     style,
                 });
             }
-            indices.extend([b, b + 1, b + 2, b, b + 2, b + 3]);
-            self.reliefs.push((p.clone(), group));
+            self.chunks.push((c.pixels.clone(), group));
         }
-        self.relief_vertices = (!vertices.is_empty()).then(|| {
+        self.chunk_vertices = (!vertices.is_empty()).then(|| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("map relief vertices"),
+                label: Some("map chunks"),
                 contents: bytemuck::cast_slice(&vertices),
                 usage: wgpu::BufferUsages::VERTEX,
-            })
-        });
-        self.relief_indices = (!indices.is_empty()).then(|| {
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("map relief indices"),
-                contents: bytemuck::cast_slice(&indices),
-                usage: wgpu::BufferUsages::INDEX,
             })
         });
     }
@@ -264,7 +221,6 @@ impl MapRenderer {
             }),
         );
         self.index_count = mesh.indices.len() as u32;
-        self.relief_at = mesh.relief_at.min(self.index_count);
     }
 
     fn msaa_view(&mut self, device: &wgpu::Device, w: u32, h: u32) -> &wgpu::TextureView {
@@ -328,26 +284,21 @@ impl MapRenderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
+            pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, &self.bind_group, &[]);
+            if let Some(cv) = &self.chunk_vertices {
+                pass.set_vertex_buffer(0, cv.slice(..));
+                for (k, (_, group)) in self.chunks.iter().enumerate() {
+                    pass.set_bind_group(1, group, &[]);
+                    let first = k as u32 * 6;
+                    pass.draw(first..first + 6, 0..1);
+                }
+            }
             if let (Some(v), Some(i)) = (&self.vertices, &self.indices) {
-                pass.set_pipeline(&self.pipeline);
-                pass.set_bind_group(0, &self.bind_group, &[]);
-                pass.set_bind_group(1, &self.no_relief, &[]);
+                pass.set_bind_group(1, &self.no_chunk, &[]);
                 pass.set_vertex_buffer(0, v.slice(..));
                 pass.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..self.relief_at, 0, 0..1);
-                if let (Some(rv), Some(ri)) = (&self.relief_vertices, &self.relief_indices) {
-                    pass.set_vertex_buffer(0, rv.slice(..));
-                    pass.set_index_buffer(ri.slice(..), wgpu::IndexFormat::Uint32);
-                    for (k, (_, group)) in self.reliefs.iter().enumerate() {
-                        pass.set_bind_group(1, group, &[]);
-                        let first = k as u32 * 6;
-                        pass.draw_indexed(first..first + 6, 0, 0..1);
-                    }
-                    pass.set_bind_group(1, &self.no_relief, &[]);
-                    pass.set_vertex_buffer(0, v.slice(..));
-                    pass.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
-                }
-                pass.draw_indexed(self.relief_at..self.index_count, 0, 0..1);
+                pass.draw_indexed(0..self.index_count, 0, 0..1);
             }
         }
         queue.submit([encoder.finish()]);
@@ -369,24 +320,22 @@ fn texture_entry(binding: u32, dim: wgpu::TextureViewDimension) -> wgpu::BindGro
 
 const SRGB: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
-/// Upload same-sized images as the layers of one texture, with their mip levels; `array` gives an array view.
+/// Upload an image with its mip levels.
 fn upload(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
-    layers: &[Mipped],
-    array: bool,
+    img: &Mipped,
     format: wgpu::TextureFormat,
 ) -> wgpu::TextureView {
-    let first = &layers[0];
     let size = wgpu::Extent3d {
-        width: first.width,
-        height: first.height,
-        depth_or_array_layers: layers.len() as u32,
+        width: img.width,
+        height: img.height,
+        depth_or_array_layers: 1,
     };
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("map art"),
         size,
-        mip_level_count: first.levels.len() as u32,
+        mip_level_count: img.levels.len() as u32,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format,
@@ -394,73 +343,43 @@ fn upload(
         view_formats: &[],
         texture_binding_view_dimension: None,
     });
-    for (layer, img) in layers.iter().enumerate() {
-        for (level, data) in img.levels.iter().enumerate() {
-            let (w, h) = ((img.width >> level).max(1), (img.height >> level).max(1));
-            queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &texture,
-                    mip_level: level as u32,
-                    origin: wgpu::Origin3d {
-                        x: 0,
-                        y: 0,
-                        z: layer as u32,
-                    },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                data,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(4 * w),
-                    rows_per_image: Some(h),
-                },
-                wgpu::Extent3d {
-                    width: w,
-                    height: h,
-                    depth_or_array_layers: 1,
-                },
-            );
-        }
+    for (level, data) in img.levels.iter().enumerate() {
+        let (w, h) = ((img.width >> level).max(1), (img.height >> level).max(1));
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &texture,
+                mip_level: level as u32,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            data,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4 * w),
+                rows_per_image: Some(h),
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
     }
-    let dimension = if array {
-        wgpu::TextureViewDimension::D2Array
-    } else {
-        wgpu::TextureViewDimension::D2
-    };
-    texture.create_view(&wgpu::TextureViewDescriptor {
-        dimension: Some(dimension),
-        ..Default::default()
-    })
+    texture.create_view(&Default::default())
 }
 
-fn upload_one(
-    device: &wgpu::Device,
-    queue: &wgpu::Queue,
-    img: &Mipped,
-    format: wgpu::TextureFormat,
-) -> wgpu::TextureView {
-    upload(device, queue, std::slice::from_ref(img), false, format)
-}
-
-fn relief_bind(
+fn chunk_bind(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    rgba: &wgpu::TextureView,
-    rock: &wgpu::TextureView,
+    pixels: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some("map relief"),
+        label: Some("map chunk"),
         layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(rgba),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(rock),
-            },
-        ],
+        entries: &[wgpu::BindGroupEntry {
+            binding: 0,
+            resource: wgpu::BindingResource::TextureView(pixels),
+        }],
     })
 }
 
@@ -468,9 +387,7 @@ fn bind(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     globals: &wgpu::Buffer,
-    ground: &wgpu::TextureView,
     atlas: &wgpu::TextureView,
-    rock: &wgpu::TextureView,
     sampler: &wgpu::Sampler,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -482,20 +399,12 @@ fn bind(
                 resource: globals.as_entire_binding(),
             },
             wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(ground),
-            },
-            wgpu::BindGroupEntry {
                 binding: 2,
                 resource: wgpu::BindingResource::TextureView(atlas),
             },
             wgpu::BindGroupEntry {
                 binding: 3,
                 resource: wgpu::BindingResource::Sampler(sampler),
-            },
-            wgpu::BindGroupEntry {
-                binding: 4,
-                resource: wgpu::BindingResource::TextureView(rock),
             },
         ],
     })

@@ -6,8 +6,10 @@
 //! SAVE is a `.legatum` file (the game's save wrapper), gzipped or not, or a bare state JSON.
 
 use legatum_core::view::PlayerView;
-use legatum_render::{ArtSet, Camera, Headless, build_with};
+use legatum_render::terrain::TerrainArt;
+use legatum_render::{ArtSet, Camera, Chunks, Headless, build_with};
 use std::io::Read;
+use std::sync::Arc;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -40,26 +42,15 @@ fn main() {
     );
     let mut gpu = Headless::new().expect("no GPU adapter (on Linux, install mesa-vulkan-drivers)");
     eprintln!("adapter: {}", gpu.adapter_name);
+    let mut chunks = flag("--art").map(|dir| {
+        let t = std::time::Instant::now();
+        let land = Arc::new(TerrainArt::load(std::path::Path::new(&dir)).expect("land art"));
+        let chunks = Chunks::new(&view, land, 1.0, false);
+        eprintln!("land painter ready in {:?}", t.elapsed());
+        chunks
+    });
     if let Some(art) = &art {
         gpu.set_art(art);
-        let t = std::time::Instant::now();
-        let terrain_at = |i: usize| {
-            view.tiles
-                .get(i)
-                .filter(|t| t.explored)
-                .and_then(|t| t.terrain)
-        };
-        let reliefs = legatum_render::relief::ReliefCache::default().update(
-            view.width,
-            view.height,
-            &terrain_at,
-        );
-        eprintln!(
-            "{} relief patches built in {:?}",
-            reliefs.len(),
-            t.elapsed()
-        );
-        gpu.set_reliefs(&reliefs);
     }
     let mut cam = Camera::fit(view.width, view.height, w as f32, h as f32);
     if let Some(z) = flag("--zoom") {
@@ -70,6 +61,12 @@ fn main() {
             .map(|c| c.pos.to_offset());
         let (c, r) = mine.unwrap_or((view.width / 2, view.height / 2));
         cam = Camera::on_tile(c, r, z.parse().expect("zoom"));
+    }
+    if let Some(chunks) = &mut chunks {
+        let t = std::time::Instant::now();
+        let shown = chunks.visible(&cam, w as f32, h as f32);
+        eprintln!("{} chunks painted in {:?}", shown.len(), t.elapsed());
+        gpu.set_chunks(&shown);
     }
     let rgba = gpu.render(&mesh, &cam, w, h);
     write_png(out, w, h, &rgba);
