@@ -952,6 +952,8 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "research_science_percent", 115),
     (Faction::Aztecs, "research_economy_percent", 110),
     (Faction::Celts, "celts_wild_late", 95),
+    (Faction::Celts, "sack_commit", 0),
+    (Faction::Celts, "sack_loss_percent", 120),
     (Faction::Celts, "walls_near_enemy_bonus", 150),
     (Faction::Celts, "second_front_temperament", -50),
     (Faction::Celts, "settler_open_cities", 6),
