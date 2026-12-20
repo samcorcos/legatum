@@ -726,6 +726,7 @@ fn fast_tactical_orders_state(
 struct PreservationWeights {
     own_loss_pct: i64,
     veteran_value_pct: i64,
+    celt_sack_score: bool,
 }
 
 impl PreservationWeights {
@@ -733,6 +734,7 @@ impl PreservationWeights {
         Self {
             own_loss_pct: i64::from(d.unit_preservation.max(100)),
             veteran_value_pct: i64::from(d.veteran_value_percent.max(0)),
+            celt_sack_score: d.celt_sack_target > 0,
         }
     }
 
@@ -766,11 +768,15 @@ fn score_arena(
     let mut d_enemy_army = 0i32;
 
     // 1. City ownership changes (captures and losses).
+    let my_faction = start.player(me).faction;
     for c in start.cities.values() {
         let was_mine = c.owner == me;
-        let now_owner = end.cities.get(&c.id).map(|e| e.owner);
+        let now_city = end.cities.get(&c.id);
+        let now_owner = now_city.map(|e| e.owner);
         let now_mine = now_owner == Some(me);
         let is_target = Some(c.id) == theater.city;
+        let mongol_unwalled = my_faction == legatum_core::Faction::Mongols
+            && !legatum_core::data::has_building(&c.buildings, legatum_core::BuildingKind::Walls);
         if !was_mine && now_mine {
             let base = if is_target { 600 } else { 520 } + 80 * i64::from(c.population);
             total += base + early_turns * 60;
@@ -782,20 +788,14 @@ fn score_arena(
             }
         } else if !was_mine
             && now_owner.is_none()
-            && start.player(me).faction == legatum_core::Faction::Celts
+            && preservation.celt_sack_score
+            && my_faction == legatum_core::Faction::Celts
         {
-            // Celts sack (raze) non-capital cities on capture for 60 Gold/pop + a warband camp.
-            // Without this branch, `now_mine` is false and the sack falls through to chip damage
-            // (`hp_delta / 2`), causing tactical search to refuse capturing enemy cities.
+            // Celts sack non-capitals on capture (`celt_sack_target > 0`); reward the city kill.
             let base = if is_target { 520 } else { 440 } + 70 * i64::from(c.population);
             total += base + early_turns * 60;
             d_enemy_cities -= 1;
         } else if was_mine && !now_mine {
-            let mongol_unwalled = start.player(me).faction == legatum_core::Faction::Mongols
-                && !legatum_core::data::has_building(
-                    &c.buildings,
-                    legatum_core::BuildingKind::Walls,
-                );
             let base = if is_target { 750 } else { 650 }
                 + 100 * i64::from(c.population)
                 + if mongol_unwalled { 250 } else { 0 };
@@ -807,29 +807,16 @@ fn score_arena(
                 d_capitals_pts -= 250;
             }
         } else if is_target {
-            let after_hp = end.cities.get(&c.id).map_or(0, |e| e.hp);
-            let hp_delta = i64::from(c.hp - after_hp);
-            let walls_delta = end
-                .cities
-                .get(&c.id)
-                .map_or(0, |e| i64::from(e.walls_damage - c.walls_damage));
+            let hp_delta = i64::from(c.hp - now_city.map_or(0, |e| e.hp));
+            let walls_delta = now_city.map_or(0, |e| i64::from(e.walls_damage - c.walls_damage));
             match theater.kind {
-                TheaterKind::Attack => {
-                    // Uncaptured city HP heals back (+20/turn), so chip damage is weighted
-                    // conservatively to avoid trading whole units for temporary HP; actual
-                    // captures and permanent wall damage carry the real reward.
-                    total += hp_delta / 2 + walls_delta;
-                }
+                TheaterKind::Attack => total += hp_delta / 2 + walls_delta,
                 TheaterKind::Defend => {
-                    let mongol_unwalled = start.player(me).faction
-                        == legatum_core::Faction::Mongols
-                        && !legatum_core::data::has_building(
-                            &c.buildings,
-                            legatum_core::BuildingKind::Walls,
-                        );
-                    let hp_mult = if mongol_unwalled { 3 } else { 2 };
-                    let min_hp = if mongol_unwalled { 25 } else { 40 };
-                    let gar_bonus = if mongol_unwalled { 120 } else { 40 };
+                    let (hp_mult, min_hp, gar_bonus) = if mongol_unwalled {
+                        (3, 25, 120)
+                    } else {
+                        (2, 40, 40)
+                    };
                     total -= hp_delta * hp_mult + walls_delta;
                     if end
                         .units
@@ -2287,6 +2274,7 @@ mod tests {
         let sym = PreservationWeights {
             own_loss_pct: 100,
             veteran_value_pct: 0,
+            celt_sack_score: false,
         };
         assert_eq!(sym.effective_cost(100, 2), 100);
     }
@@ -2504,6 +2492,17 @@ mod tests {
         assert!(
             sack_score >= chip_score + 400,
             "Celtic non-capital sack ({sack_score}) must score far above chip damage ({chip_score})"
+        );
+        // Disabling `celt_sack_target` restores the legacy chip-damage fallback.
+        let off_d = crate::DecisionParams {
+            celt_sack_target: 0,
+            ..Default::default()
+        };
+        let pres_off = PreservationWeights::from_decisions(&off_d);
+        let sack_off = score_arena(&start, &sacked, me, &theater, center, None, None, pres_off);
+        assert!(
+            sack_off <= chip_score + 1,
+            "Disabling celt_sack_target ({sack_off}) must restore legacy chip scoring ({chip_score})"
         );
 
         // Keeping a captured original capital must still score higher than sacking a non-capital.
