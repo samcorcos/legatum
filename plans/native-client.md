@@ -24,8 +24,10 @@ Each phase ships on its own and is tested before the next starts.
 - The web map's land painter (`app/src/map/terrain.ts` `paintChunk`, default look) ported to Rust
   (`crates/render/src/terrain/`): water and coast, land colour and painted ground, relief, woods, rivers, glyphs,
   improvement pieces, towns and walls, fog, borders and the unexplored veil, in the web's 512 px chunks and levels.
-  The GPU shows the chunks (`crates/render/src/chunks.rs`), painted on background threads; markers and units are
-  still flat shapes.
+  The GPU shows the chunks (`crates/render/src/chunks.rs`), painted on background threads. Done in #2306.
+- Still to port from the web map (drawn outside its chunk painter): city banners (raised above the town, as
+  `cityBannerRise`) and units, roads (`roadArt.ts`), improvement discs (`improvementArt.ts`), landmarks and wonders,
+  map features, construction stages (`constructionFx.ts`) and sea labels.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
   colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
 - Exit: the native map looks like the web map at every zoom, and holds 60 fps while chunks paint.

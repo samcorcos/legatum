@@ -12,6 +12,8 @@ node tools/release/bundle-films.mjs app/dist
 # The native map (crates/render, the iPhone app) paints towns from the same city art the web map imports
 # (app/src/map/cityArt.ts); Vite renames those files, so the apps also carry them under their own names.
 mkdir -p app/dist/terrain/construction
-cp -R app/src/assets/cities app/dist/terrain/cities
+(cd app/src/assets && find cities -name '*.png') | while read -r f; do
+  mkdir -p "app/dist/terrain/$(dirname "$f")" && cp "app/src/assets/$f" "app/dist/terrain/$f"
+done
 cp app/src/assets/construction/*-walls-stage1*.png app/dist/terrain/construction/
 echo "App build ready: $(du -sh app/dist | cut -f1) in app/dist"
