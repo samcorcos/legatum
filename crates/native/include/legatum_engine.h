@@ -3,7 +3,12 @@
 #ifndef LEGATUM_ENGINE_H
 #define LEGATUM_ENGINE_H
 
-char *legatum_engine_call(const char *request);
+#include <stdint.h>
+
+// `owner` names the web view asking: each game answers only the web view that made it.
+char *legatum_engine_call(uint32_t owner, const char *request);
+// Drop every game web view `owner` holds (call when it goes away).
+void legatum_engine_release(uint32_t owner);
 void legatum_engine_free(char *answer);
 
 #endif

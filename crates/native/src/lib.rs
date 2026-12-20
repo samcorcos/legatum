@@ -8,6 +8,11 @@
 //! Request: `{"m": "end_turn", "h": 1, "a": ["{}"]}` (`h`, the game handle, only for a game's own methods).
 //! Answer: `{"ok": true, "v": <value>}` or `{"ok": false, "e": "<message>"}`. `new` and `load` answer a handle;
 //! `free` drops one. The JavaScript side is `app/src/platform/nativeEngine.ts`.
+//!
+//! Each game belongs to the web view that made it (the `owner` the app passes in; 0 for `call`). A new page in a web
+//! view starts with `open`, which drops that web view's earlier games: a reload, or WebKit restarting a crashed page,
+//! leaves the old page's handles unreachable (its JavaScript can no longer free them). The app calls
+//! `legatum_engine_release` when a web view goes away. A handle answers only its own web view.
 
 use legatum_wasm::Game;
 use serde_json::{Value, json};
@@ -21,18 +26,24 @@ pub const PROTOCOL: u32 = 1;
 
 thread_local! {
     // `Game` is not `Send` (it holds `Rc`s), so the games live on the one thread that calls in.
-    static GAMES: RefCell<HashMap<u32, Game>> = RefCell::new(HashMap::new());
+    static GAMES: RefCell<HashMap<u32, (u32, Game)>> = RefCell::new(HashMap::new());
     static NEXT: Cell<u32> = const { Cell::new(1) };
 }
 
-/// Answer one request. Never panics: an engine panic becomes an error answer.
+/// Answer one request for web view 0 (the test binary's only caller).
 pub fn call(request: &str) -> String {
-    let result = catch_unwind(AssertUnwindSafe(|| handle(request))).unwrap_or_else(|payload| {
-        Err(format!(
-            "internal error: {}",
-            legatum_wasm::panic_message(&*payload)
-        ))
-    });
+    call_as(0, request)
+}
+
+/// Answer one request from web view `owner`. Never panics: an engine panic becomes an error answer.
+pub fn call_as(owner: u32, request: &str) -> String {
+    let result =
+        catch_unwind(AssertUnwindSafe(|| handle(owner, request))).unwrap_or_else(|payload| {
+            Err(format!(
+                "internal error: {}",
+                legatum_wasm::panic_message(&*payload)
+            ))
+        });
     match result {
         Ok(v) => json!({ "ok": true, "v": v }).to_string(),
         Err(e) => json!({ "ok": false, "e": e }).to_string(),
@@ -90,17 +101,22 @@ impl Args<'_> {
     }
 }
 
-fn adopt(game: Game) -> Value {
+fn adopt(owner: u32, game: Game) -> Value {
     let handle = NEXT.with(|n| {
         let h = n.get();
         n.set(h.wrapping_add(1).max(1));
         h
     });
-    GAMES.with(|g| g.borrow_mut().insert(handle, game));
+    GAMES.with(|g| g.borrow_mut().insert(handle, (owner, game)));
     json!(handle)
 }
 
-fn handle(request: &str) -> Result<Value, String> {
+/// Drop every game that web view `owner` holds.
+pub fn release(owner: u32) {
+    GAMES.with(|g| g.borrow_mut().retain(|_, (o, _)| *o != owner));
+}
+
+fn handle(owner: u32, request: &str) -> Result<Value, String> {
     let req: Value = serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
     let method = req
         .get("m")
@@ -113,8 +129,12 @@ fn handle(request: &str) -> Result<Value, String> {
     // Functions that need no game.
     match method {
         "protocol" => return Ok(json!(PROTOCOL)),
-        "new" => return Game::new(a.s(0)?).map(adopt),
-        "load" => return Game::load(a.s(0)?).map(adopt),
+        "open" => {
+            release(owner);
+            return Ok(json!(PROTOCOL));
+        }
+        "new" => return Game::new(a.s(0)?).map(|game| adopt(owner, game)),
+        "load" => return Game::load(a.s(0)?).map(|game| adopt(owner, game)),
         "standard_setup" => {
             return Game::standard_setup(a.s(0)?, a.s(1)?, a.s(2)?, a.s(3)?, a.s(4)?).and_then(s);
         }
@@ -163,13 +183,17 @@ fn handle(request: &str) -> Result<Value, String> {
         .and_then(Value::as_u64)
         .and_then(|h| u32::try_from(h).ok())
         .ok_or("bad request: no game handle")?;
-    if method == "free" {
-        GAMES.with(|g| g.borrow_mut().remove(&h));
-        return Ok(Value::Null);
-    }
     GAMES.with(|games| {
         let mut games = games.borrow_mut();
-        let g = games.get_mut(&h).ok_or("this game was already closed")?;
+        let g = match games.get_mut(&h) {
+            Some((o, g)) if *o == owner => g,
+            _ if method == "free" => return Ok(Value::Null),
+            _ => return Err("this game was already closed".into()),
+        };
+        if method == "free" {
+            games.remove(&h);
+            return Ok(Value::Null);
+        }
         match method {
             "player_settlement_sites" => g
                 .player_settlement_sites(a.u8(0)?, a.u32(1)?, a.s(2)?)
@@ -259,23 +283,30 @@ fn handle(request: &str) -> Result<Value, String> {
     })
 }
 
-/// C entry point for the iPhone app: answer one JSON request. The answer must go back to `legatum_engine_free`.
+/// C entry point for the iPhone app: answer one JSON request from web view `owner`. The answer must go back to
+/// `legatum_engine_free`.
 ///
 /// # Safety
 /// `request` must be a valid NUL-terminated string, and every call must come from the same thread.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn legatum_engine_call(request: *const c_char) -> *mut c_char {
+pub unsafe extern "C" fn legatum_engine_call(owner: u32, request: *const c_char) -> *mut c_char {
     let answer = if request.is_null() {
-        call("")
+        call_as(owner, "")
     } else {
         // SAFETY: the caller passes a valid NUL-terminated string.
         match unsafe { CStr::from_ptr(request) }.to_str() {
-            Ok(text) => call(text),
+            Ok(text) => call_as(owner, text),
             Err(_) => json!({ "ok": false, "e": "bad request: not UTF-8" }).to_string(),
         }
     };
     // JSON escapes control characters, so the answer holds no NUL byte.
     CString::new(answer).unwrap_or_default().into_raw()
+}
+
+/// Drop every game web view `owner` holds, when the web view goes away. Same thread as `legatum_engine_call`.
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_engine_release(owner: u32) {
+    release(owner);
 }
 
 /// Free an answer from `legatum_engine_call`.
@@ -344,11 +375,39 @@ mod tests {
         assert_eq!(answer["ok"], false);
     }
 
+    fn game(owner: u32) -> Value {
+        let setup = ok(json!({ "m": "standard_setup", "a": ["5", "Rome", "Mongols", "A", "B"] }));
+        let answer: Value = serde_json::from_str(&call_as(
+            owner,
+            &json!({ "m": "new", "a": [setup] }).to_string(),
+        ))
+        .unwrap();
+        answer["v"].clone()
+    }
+
+    fn turn(owner: u32, h: &Value) -> Value {
+        serde_json::from_str(&call_as(owner, &json!({ "m": "turn", "h": h }).to_string())).unwrap()
+    }
+
+    #[test]
+    fn a_new_page_or_a_closed_web_view_drops_only_its_own_games() {
+        let (mine, other) = (game(41), game(42));
+        // A handle answers only the web view that made it.
+        assert_eq!(turn(42, &mine)["ok"], false);
+        // A new page in web view 41 (a reload, or a crashed page restarted) drops 41's games, not 42's.
+        call_as(41, r#"{"m":"open"}"#);
+        assert_eq!(turn(41, &mine)["ok"], false);
+        assert_eq!(turn(42, &other)["ok"], true);
+        legatum_engine_release(42);
+        assert_eq!(turn(42, &other)["ok"], false);
+        GAMES.with(|g| assert!(g.borrow().values().all(|(o, _)| *o != 41 && *o != 42)));
+    }
+
     #[test]
     fn c_entry_points_round_trip() {
         let request = CString::new(r#"{"m":"protocol"}"#).unwrap();
         // SAFETY: a valid C string in, and the answer is freed once.
-        let answer = unsafe { legatum_engine_call(request.as_ptr()) };
+        let answer = unsafe { legatum_engine_call(7, request.as_ptr()) };
         let text = unsafe { CStr::from_ptr(answer) }
             .to_str()
             .unwrap()

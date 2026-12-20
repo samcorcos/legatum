@@ -25,5 +25,10 @@ slowed: the UI's JavaScript is not the bottleneck; its profile was canvas `drawI
   before it loads, the place to install it and the document-start user script that sets `window.legatumNativeEngine`.
 - A browser test cannot point the page at a cross-origin engine server: the site's CSP `connect-src 'self'` blocks
   it. The e2e test answers a same-origin path with Playwright's `page.route`, which also serves synchronous XHR.
+- Native games outlive the page. A page's JavaScript frees its games, but if WebKit kills and restarts the web
+  content process (or the page reloads), the old page can no longer free anything and `FinalizationRegistry` never
+  runs, while the app process and the engine's game map survive: each restart would keep another whole game in
+  memory (found by peer review on PR 2281). Games are owned by the web view that made them; a page's first call,
+  `open`, drops that web view's earlier games, and the shell releases them when the web view goes away.
 - The Linux `legatum-engine-stdio` binary speaks the same requests as the phone's library, so the whole web build can
   be played on the native engine in CI without a Mac.

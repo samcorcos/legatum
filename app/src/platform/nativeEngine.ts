@@ -15,6 +15,7 @@ type Answer = { ok: true; v: unknown } | { ok: false; e: string };
 interface Request { m: string; h?: number; a?: unknown[] }
 
 let marked: boolean | null = null;
+let opened = false;
 
 /** The app shell provides the native engine (checked once; the mark is set before the page's scripts run). */
 export function nativeEngineAvailable(): boolean {
@@ -31,9 +32,19 @@ export function nativeEngineAvailable(): boolean {
 }
 
 /** Tests only: forget the cached answer. */
-export function resetNativeEngineForTests(): void { marked = null; }
+export function resetNativeEngineForTests(): void { marked = null; opened = false; }
 
 function send(request: Request): unknown {
+  // A page's first call tells the engine a new page started in this web view, so it drops the games an earlier page
+  // left behind (after a reload, or when WebKit restarts a crashed page, that page can no longer free them).
+  if (!opened) {
+    opened = true;
+    ask({ m: 'open' });
+  }
+  return ask(request);
+}
+
+function ask(request: Request): unknown {
   const raw = window.prompt(PREFIX + JSON.stringify(request));
   if (raw === null || raw === undefined) throw new Error('The game engine did not answer');
   const answer = JSON.parse(raw) as Answer;
@@ -81,7 +92,7 @@ export class NativeGame {
   }
 
   private static adopt(h: unknown, game: NativeGame): number {
-    if (typeof h !== 'number') throw new Error('The game engine returned no game');
+    if (typeof h !== 'number') throw new Error('The game engine could not start this game');
     finalizer?.register(game, h, game);
     return h;
   }

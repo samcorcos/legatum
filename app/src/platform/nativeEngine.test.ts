@@ -38,8 +38,10 @@ it('turns each method into one request with the game handle, leaving out nothing
   shell((req) => (req.m === 'new' ? 7 : req.m === 'turn' ? 3 : `${req.m}-answer`));
   expect(nativeEngineAvailable()).toBe(true);
   const game = new NativeGame('{"seed":1}') as unknown as Record<string, (...a: unknown[]) => unknown>;
-  expect(requests[0]).toEqual({ m: 'new', a: ['{"seed":1}'] });
+  // The page's first call opens it, so the engine drops games an earlier page in this web view left behind.
+  expect(requests.slice(0, 2)).toEqual([{ m: 'open' }, { m: 'new', a: ['{"seed":1}'] }]);
   expect(game.turn()).toBe(3);
+  expect(requests.filter((r) => r.m === 'open')).toHaveLength(1);
   expect(game.end_turn('{}')).toBe('end_turn-answer');
   // Optional arguments left out travel as null, as WebAssembly receives them.
   game.forecast(0, 5, 1, -2, 'Melee', undefined, '[1]');

@@ -45,12 +45,18 @@ test('with no WebAssembly, the native engine plays turns and the game continues 
   test.setTimeout(240_000);
   const origin = new URL(baseURL!).origin;
   const problems: string[] = [];
+  // Every game the page made (the handles `new` and `load` answered).
+  const handles: number[] = [];
   // Off-site requests fail, as on a plane: the films fall back to their cards. The engine's stand-in answers at
   // ENGINE_PATH on the page's own address (the site's content security policy allows only that).
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.origin === origin && url.pathname === ENGINE_PATH) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: await ask(route.request().postData() ?? '') });
+      const request = route.request().postData() ?? '';
+      const answer = await ask(request);
+      const m = (JSON.parse(request) as { m?: string }).m;
+      if (m === 'new' || m === 'load') handles.push((JSON.parse(answer) as { v: number }).v);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: answer });
     }
     if (url.origin === origin || url.protocol === 'data:' || url.protocol === 'blob:') return route.continue();
     return route.abort('internetdisconnected');
@@ -108,9 +114,20 @@ test('with no WebAssembly, the native engine plays turns and the game continues 
     open.onerror = () => done(0);
   })), { timeout: 30_000 }).toBe(4);
   const before = calls;
+  // The reload frees nothing itself, as when WebKit restarts a crashed page: the new page's first call must drop
+  // the old page's games, or each restart would keep another whole game in the phone's memory.
+  const oldGames = [...handles];
+  expect(oldGames.length).toBeGreaterThan(0);
   await page.reload();
   await page.getByRole('button', { name: /^Continue/ }).click({ timeout: 60_000 });
   await expect(counter).toHaveText('4', { timeout: 60_000 });
   expect(calls).toBeGreaterThan(before);
+  for (const h of oldGames) {
+    expect(JSON.parse(await ask(JSON.stringify({ m: 'turn', h }))), `old game ${h}`).toMatchObject({ ok: false });
+  }
+  // The restored game plays on.
+  await clearOverlays(page);
+  await endPlanning(page);
+  await expect(counter).toHaveText('5', { timeout: 60_000 });
   expect(problems).toEqual([]);
 });

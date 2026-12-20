@@ -36,7 +36,7 @@ it('lists every Game method, static function and free function the WebAssembly p
 
 it('the native dispatcher answers every listed name', () => {
   expect(native).toContain('method == "free"');
-  const missing = [...GAME_METHODS, ...STATIC_METHODS, ...FREE_FUNCTIONS, 'new', 'load', 'protocol']
+  const missing = [...GAME_METHODS, ...STATIC_METHODS, ...FREE_FUNCTIONS, 'new', 'load', 'protocol', 'open']
     .filter((name) => !native.includes(`"${name}" =>`));
   expect(missing).toEqual([]);
 });

@@ -4,10 +4,11 @@ import WebKit
 
 /// The game's engine, compiled from the Rust crate `crates/native`: one JSON request in, one JSON answer out.
 public enum LegatumEngine {
-    /// Answer one engine request. Call on the main thread only (the engine keeps its games there).
-    public static func call(_ request: String) -> String {
-        guard let answer = request.withCString({ legatum_engine_call($0) }) else {
-            return #"{"ok":false,"e":"the game engine returned nothing"}"#
+    /// Answer one engine request from web view `owner`. Call on the main thread only (the engine keeps its games
+    /// there). Each game answers only the web view that made it.
+    public static func call(_ request: String, owner: UInt32 = 0) -> String {
+        guard let answer = request.withCString({ legatum_engine_call(owner, $0) }) else {
+            return #"{"ok":false,"e":"The game engine did not answer"}"#
         }
         defer { legatum_engine_free(answer) }
         return String(cString: answer)
@@ -30,19 +31,35 @@ public enum LegatumEngine {
 /// (app/src/platform/nativeEngine.ts).
 public final class EngineBridge: NSObject, WKUIDelegate {
     private static let prefix = "legatum-engine:"
-    // A web view holds its delegate weakly.
-    private static var live: [EngineBridge] = []
+    private static var nextOwner: UInt32 = 1
+    private static var retainKey: UInt8 = 0
     private weak var inner: WKUIDelegate?
+    /// This web view's games in the engine. A new page in it sends `open` first, which drops the games an earlier
+    /// page left behind (after a reload, or when WebKit restarts a crashed page).
+    private let owner: UInt32
 
     private init(inner: WKUIDelegate?) {
         self.inner = inner
+        owner = Self.nextOwner
+        Self.nextOwner &+= 1
+    }
+
+    // The web view keeps the bridge (below), so the bridge goes when the web view does, and its games with it.
+    deinit {
+        let owner = owner
+        if Thread.isMainThread {
+            legatum_engine_release(owner)
+        } else {
+            DispatchQueue.main.async { legatum_engine_release(owner) }
+        }
     }
 
     /// Put the bridge in front of the web view's delegate and mark its pages. Call before the first page loads.
     public static func install(on webView: WKWebView) {
         guard let version = LegatumEngine.protocolVersion() else { return }
         let bridge = EngineBridge(inner: webView.uiDelegate)
-        live.append(bridge)
+        // A web view holds its delegate weakly; this keeps the bridge exactly as long as the web view.
+        objc_setAssociatedObject(webView, &retainKey, bridge, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         webView.uiDelegate = bridge
         let mark = WKUserScript(
             source: "window.legatumNativeEngine = \(version);",
@@ -60,7 +77,7 @@ public final class EngineBridge: NSObject, WKUIDelegate {
         completionHandler: @escaping (String?) -> Void
     ) {
         if prompt.hasPrefix(Self.prefix), frame.isMainFrame {
-            completionHandler(LegatumEngine.call(String(prompt.dropFirst(Self.prefix.count))))
+            completionHandler(LegatumEngine.call(String(prompt.dropFirst(Self.prefix.count)), owner: owner))
             return
         }
         if let inner, inner.responds(to: #selector(WKUIDelegate.webView(_:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:))) {
