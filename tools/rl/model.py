@@ -1,19 +1,21 @@
 """Compact PyTorch multi-head policy + value network for Legatum BC/RL (Spike 3).
 
-Locked observation and action schema (matching Spike 2 on #2309):
-- Spatial observation: [B, 48, 32, 32] (float32, H=48, W=32, C=32; permuted to
-  [B, 32, 48, 32] for Conv2d).
-- Global observation: [B, 192] (float32).
-- 5 masked behavior/value heads:
-  1. Research:     [B, 50]      (TechId logits)
-  2. City Economy: [B, 80]      (configurable macro build/buy action logits)
-  3. Diplomacy:    [B, 7, 5]    (7 rivals x {noop, war, peace, alliance, accept})
-  4. Unit Tactics: [B, 16]      (default macro stances/targets) or [B, 48*32]
-                                when tactics_mode="spatial"
+Versioned observation & action contract (SCHEMA_VERSION = 2), matching
+`crates/rl/src/encoder.rs` and `crates/rl/src/action.rs` (PR #2314) 100% byte-for-byte:
+- Spatial observation: [B, 48, 32, 32] (float32, MAX_WIDTH=48, MAX_HEIGHT=32, C=32;
+  permuted to [B, 32, 48, 32] for Conv2d).
+- Global observation:  [B, 192] (float32).
+- 4 masked policy heads + 1 value head:
+  1. Research:     [B, 50]      (TechId logits; -1 when no tech is legal)
+  2. City Economy: [B, 16, 8]   (16 city slots x 8 macro choices)
+  3. Diplomacy:    [B, 7, 4]    (7 rival slots x {noop, declare_war, propose_peace, accept_proposal})
+  4. Unit Tactics: [B, 32, 10]  (32 unit slots x {skip, dir_0..5, ranged_attack, found_city, sleep})
   5. Value:        [B]          (scalar win probability via sigmoid, or [-1, 1] via tanh)
+- Flat C-ABI action vector per player (`ACTION_DIM = 56`, `int32`):
+  `[research (1), cities (16), diplomacy (7), units (32)]`.
 
-The default configuration has ~666K parameters so INT8-quantized weights fit in
-~0.7 MB (well within the ~1-3 MB budget for future Rust/WASM inference).
+Default configuration has ~734K parameters so INT8-quantized weights fit in
+~0.75 MB (well within the ~1-3 MB budget for future Rust/WASM inference).
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ import json
 import struct
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 try:
     import torch
@@ -36,40 +38,81 @@ except ImportError:  # pragma: no cover - exercised when torch is absent
     F = None  # type: ignore[assignment]
     TORCH_AVAILABLE = False
 
-# Locked schema constants (Spike 2 & Spike 3, #2309)
-SPATIAL_H = 48
-SPATIAL_W = 32
-SPATIAL_C = 32
-GLOBAL_DIM = 192
+# Versioned schema constants matching crates/rl/src/{encoder,action}.rs (PR #2314)
+SCHEMA_VERSION = 2
 
-NUM_TECHS = 50
-DEFAULT_ECONOMY_ACTIONS = 80
-NUM_RIVALS = 7
-NUM_DIPLOMACY_ACTIONS = 5
-DIPLOMACY_ACTIONS: Tuple[str, ...] = ("noop", "war", "peace", "alliance", "accept")
-DEFAULT_TACTICS_ACTIONS = 16
+SPATIAL_H = 48  # MAX_WIDTH in encoder.rs
+SPATIAL_W = 32  # MAX_HEIGHT in encoder.rs
+SPATIAL_C = 32  # SPATIAL_CHANNELS in encoder.rs
+GLOBAL_DIM = 192  # GLOBAL_LEN in encoder.rs
+GLOBAL_TURN_INDEX = 14
+GLOBAL_RESEARCH_MASK_START = 83
+GLOBAL_RESEARCH_MASK_END = 133
 
-QUANTIZED_WEIGHTS_MAGIC = b"LQW1"
+RESEARCH_ACTIONS = 50
+MAX_CITIES = 16
+CITY_ACTIONS = 8
+CITY_ACTION_NAMES: Tuple[str, ...] = (
+    "noop",
+    "melee_mounted",
+    "ranged",
+    "settler",
+    "scout",
+    "building",
+    "project",
+    "gold_buy",
+)
+
+MAX_RIVALS = 7
+DIPLO_ACTIONS = 4
+DIPLO_ACTION_NAMES: Tuple[str, ...] = (
+    "noop",
+    "declare_war",
+    "propose_peace",
+    "accept_proposal",
+)
+
+MAX_UNITS = 32
+UNIT_ACTIONS = 10
+UNIT_ACTION_NAMES: Tuple[str, ...] = (
+    "skip",
+    "dir_0",
+    "dir_1",
+    "dir_2",
+    "dir_3",
+    "dir_4",
+    "dir_5",
+    "ranged_attack",
+    "found_city",
+    "sleep",
+)
+
+ACTION_DIM = 1 + MAX_CITIES + MAX_RIVALS + MAX_UNITS  # 56
+
+QUANTIZED_WEIGHTS_MAGIC = b"LQW2"
 
 
 @dataclass
 class ModelConfig:
-    """Hyperparameters for LegatumPolicyValueNet."""
+    """Hyperparameters for LegatumPolicyValueNet (SCHEMA_VERSION = 2)."""
 
+    schema_version: int = SCHEMA_VERSION
     spatial_h: int = SPATIAL_H
     spatial_w: int = SPATIAL_W
     spatial_c: int = SPATIAL_C
     global_dim: int = GLOBAL_DIM
 
-    num_techs: int = NUM_TECHS
-    num_economy_actions: int = DEFAULT_ECONOMY_ACTIONS
-    num_rivals: int = NUM_RIVALS
-    num_diplomacy_actions: int = NUM_DIPLOMACY_ACTIONS
-    num_tactics_actions: int = DEFAULT_TACTICS_ACTIONS
-    tactics_mode: str = "macro"  # "macro" -> [B, num_tactics_actions], "spatial" -> [B, H*W]
+    research_actions: int = RESEARCH_ACTIONS
+    max_cities: int = MAX_CITIES
+    city_actions: int = CITY_ACTIONS
+    max_rivals: int = MAX_RIVALS
+    diplo_actions: int = DIPLO_ACTIONS
+    max_units: int = MAX_UNITS
+    unit_actions: int = UNIT_ACTIONS
+
     value_activation: str = "sigmoid"  # "sigmoid" -> [0, 1], "tanh" -> [-1, 1]
 
-    # Trunk width tuned for ~666K total parameters (~0.7 MB INT8 quantized).
+    # Trunk width tuned for ~734K total parameters (~0.75 MB INT8 quantized).
     trunk_channels: int = 80
     num_res_blocks: int = 4
     global_hidden: int = 128
@@ -77,18 +120,28 @@ class ModelConfig:
     value_hidden: int = 64
 
     def validate(self) -> None:
-        if self.tactics_mode not in ("macro", "spatial"):
-            raise ValueError(f"Unsupported tactics_mode: {self.tactics_mode!r}")
+        if self.schema_version != SCHEMA_VERSION:
+            raise ValueError(
+                f"Unsupported schema_version {self.schema_version}; expected {SCHEMA_VERSION}"
+            )
         if self.value_activation not in ("sigmoid", "tanh"):
             raise ValueError(f"Unsupported value_activation: {self.value_activation!r}")
         if self.num_res_blocks < 1:
             raise ValueError("num_res_blocks must be >= 1")
+        if (
+            self.research_actions != RESEARCH_ACTIONS
+            or self.max_cities != MAX_CITIES
+            or self.city_actions != CITY_ACTIONS
+            or self.max_rivals != MAX_RIVALS
+            or self.diplo_actions != DIPLO_ACTIONS
+            or self.max_units != MAX_UNITS
+            or self.unit_actions != UNIT_ACTIONS
+        ):
+            raise ValueError("Action dimensions must match crates/rl/src/action.rs contract")
 
     @property
-    def tactics_out_dim(self) -> int:
-        if self.tactics_mode == "spatial":
-            return self.spatial_h * self.spatial_w
-        return self.num_tactics_actions
+    def action_dim(self) -> int:
+        return 1 + self.max_cities + self.max_rivals + self.max_units
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -96,6 +149,36 @@ class ModelConfig:
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "ModelConfig":
         return cls(**data)
+
+
+def pack_flat_actions(
+    research: Sequence[int],
+    economy: Sequence[Sequence[int]],
+    diplomacy: Sequence[Sequence[int]],
+    tactics: Sequence[Sequence[int]],
+) -> List[List[int]]:
+    """Pack per-head discrete choices into flat `ACTION_DIM = 56` rows.
+
+    Matches `PlayerAction::write_to_slice` in `crates/rl/src/action.rs`:
+      `[research, cities[0..16], diplomacy[0..7], units[0..32]]`.
+    """
+    batch = len(research)
+    if len(economy) != batch or len(diplomacy) != batch or len(tactics) != batch:
+        raise ValueError("All action heads must have the same batch length")
+
+    rows: List[List[int]] = []
+    for i in range(batch):
+        cities = list(economy[i])
+        diplo = list(diplomacy[i])
+        units = list(tactics[i])
+        if len(cities) != MAX_CITIES:
+            raise ValueError(f"Expected {MAX_CITIES} city actions, got {len(cities)}")
+        if len(diplo) != MAX_RIVALS:
+            raise ValueError(f"Expected {MAX_RIVALS} diplomacy actions, got {len(diplo)}")
+        if len(units) != MAX_UNITS:
+            raise ValueError(f"Expected {MAX_UNITS} unit actions, got {len(units)}")
+        rows.append([int(research[i]), *(int(x) for x in cities), *(int(x) for x in diplo), *(int(x) for x in units)])
+    return rows
 
 
 def _require_torch() -> None:
@@ -130,14 +213,14 @@ if TORCH_AVAILABLE:
         """Compact 4-block residual Conv2d + Global MLP multi-head network.
 
         Forward inputs:
-            spatial: FloatTensor [B, 48, 32, 32] (NHWC layout from Rust C ABI)
+            spatial:    FloatTensor [B, 48, 32, 32] (NHWC layout from Rust C ABI)
             global_obs: FloatTensor [B, 192]
 
         Forward outputs (dict of tensors):
-            research:    [B, num_techs]
-            economy:     [B, num_economy_actions]
-            diplomacy:   [B, num_rivals, num_diplomacy_actions]
-            tactics:     [B, num_tactics_actions] or [B, H*W]
+            research:    [B, 50]
+            economy:     [B, 16, 8]
+            diplomacy:   [B, 7, 4]
+            tactics:     [B, 32, 10]
             value_logit: [B]
             value:       [B] (sigmoid or tanh of value_logit)
         """
@@ -148,7 +231,6 @@ if TORCH_AVAILABLE:
             self.config.validate()
             c = self.config
 
-            # Spatial trunk: [B, C_in, H, W] -> [B, trunk_channels, H, W]
             self.stem = nn.Sequential(
                 nn.Conv2d(c.spatial_c, c.trunk_channels, kernel_size=3, padding=1, bias=False),
                 nn.BatchNorm2d(c.trunk_channels),
@@ -158,7 +240,6 @@ if TORCH_AVAILABLE:
                 *(ResidualBlock(c.trunk_channels) for _ in range(c.num_res_blocks))
             )
 
-            # Global empire vector MLP: [B, 192] -> [B, global_hidden]
             self.global_mlp = nn.Sequential(
                 nn.Linear(c.global_dim, c.global_hidden),
                 nn.LayerNorm(c.global_hidden),
@@ -168,7 +249,6 @@ if TORCH_AVAILABLE:
                 nn.SiLU(inplace=True),
             )
 
-            # Fusion MLP: concat(avg_pool, max_pool, global_feat) -> [B, fusion_hidden]
             fusion_in = c.trunk_channels * 2 + c.global_hidden
             self.fusion_mlp = nn.Sequential(
                 nn.Linear(fusion_in, c.fusion_hidden),
@@ -179,22 +259,10 @@ if TORCH_AVAILABLE:
                 nn.SiLU(inplace=True),
             )
 
-            # 5 behavior / value heads
-            self.research_head = nn.Linear(c.fusion_hidden, c.num_techs)
-            self.economy_head = nn.Linear(c.fusion_hidden, c.num_economy_actions)
-            self.diplomacy_head = nn.Linear(
-                c.fusion_hidden, c.num_rivals * c.num_diplomacy_actions
-            )
-
-            if c.tactics_mode == "spatial":
-                # FiLM-style spatial pointer over [B, H*W]
-                self.tactics_cond = nn.Linear(c.fusion_hidden, c.trunk_channels)
-                self.tactics_conv = nn.Conv2d(c.trunk_channels, 1, kernel_size=1)
-                self.tactics_head = None
-            else:
-                self.tactics_cond = None
-                self.tactics_conv = None
-                self.tactics_head = nn.Linear(c.fusion_hidden, c.num_tactics_actions)
+            self.research_head = nn.Linear(c.fusion_hidden, c.research_actions)
+            self.economy_head = nn.Linear(c.fusion_hidden, c.max_cities * c.city_actions)
+            self.diplomacy_head = nn.Linear(c.fusion_hidden, c.max_rivals * c.diplo_actions)
+            self.tactics_head = nn.Linear(c.fusion_hidden, c.max_units * c.unit_actions)
 
             self.value_head = nn.Sequential(
                 nn.Linear(c.fusion_hidden, c.value_hidden),
@@ -215,7 +283,9 @@ if TORCH_AVAILABLE:
         ) -> Dict[str, torch.Tensor]:
             c = self.config
             if spatial.ndim != 4:
-                raise ValueError(f"Expected 4D spatial tensor [B, H, W, C], got {tuple(spatial.shape)}")
+                raise ValueError(
+                    f"Expected 4D spatial tensor [B, H, W, C], got {tuple(spatial.shape)}"
+                )
             if spatial.shape[1:] != (c.spatial_h, c.spatial_w, c.spatial_c):
                 raise ValueError(
                     f"Expected spatial shape [B, {c.spatial_h}, {c.spatial_w}, {c.spatial_c}], "
@@ -226,9 +296,8 @@ if TORCH_AVAILABLE:
                     f"Expected global_obs shape [B, {c.global_dim}], got {tuple(global_obs.shape)}"
                 )
 
-            # NHWC -> NCHW for Conv2d
             x = spatial.permute(0, 3, 1, 2).contiguous()
-            feat_map = self.res_blocks(self.stem(x))  # [B, trunk_channels, H, W]
+            feat_map = self.res_blocks(self.stem(x))
 
             avg_pool = feat_map.mean(dim=(2, 3))
             max_pool = feat_map.amax(dim=(2, 3))
@@ -238,18 +307,9 @@ if TORCH_AVAILABLE:
 
             batch_size = fused.shape[0]
             research_logits = self.research_head(fused)
-            economy_logits = self.economy_head(fused)
-            diplomacy_logits = self.diplomacy_head(fused).view(
-                batch_size, c.num_rivals, c.num_diplomacy_actions
-            )
-
-            if c.tactics_mode == "spatial":
-                assert self.tactics_cond is not None and self.tactics_conv is not None
-                cond = self.tactics_cond(fused).unsqueeze(-1).unsqueeze(-1)
-                tactics_logits = self.tactics_conv(F.silu(feat_map + cond)).flatten(1)
-            else:
-                assert self.tactics_head is not None
-                tactics_logits = self.tactics_head(fused)
+            economy_logits = self.economy_head(fused).view(batch_size, c.max_cities, c.city_actions)
+            diplomacy_logits = self.diplomacy_head(fused).view(batch_size, c.max_rivals, c.diplo_actions)
+            tactics_logits = self.tactics_head(fused).view(batch_size, c.max_units, c.unit_actions)
 
             value_logit = self.value_head(fused).squeeze(-1)
             if c.value_activation == "tanh":
@@ -279,6 +339,34 @@ def apply_action_mask(
     return logits_f32.masked_fill(~legal, mask_value)
 
 
+def select_masked_flat_actions(
+    outputs: Dict[str, "torch.Tensor"],
+    mask_research: "torch.Tensor",
+    mask_economy: "torch.Tensor",
+    mask_diplomacy: "torch.Tensor",
+    mask_tactics: "torch.Tensor",
+) -> "torch.Tensor":
+    """Select greedy legal actions and pack directly into `[B, 56]` int32 for `LegatumVecEnv.step`."""
+    _require_torch()
+    res_mask = mask_research.to(dtype=torch.bool, device=outputs["research"].device)
+    res_act = apply_action_mask(outputs["research"], res_mask).argmax(dim=-1).to(torch.int32)
+    res_act = torch.where(res_mask.any(dim=-1), res_act, torch.full_like(res_act, -1))
+
+    eco_mask = mask_economy.to(dtype=torch.bool, device=outputs["economy"].device)
+    eco_act = apply_action_mask(outputs["economy"], eco_mask).argmax(dim=-1).to(torch.int32)
+    eco_act = torch.where(eco_mask.any(dim=-1), eco_act, torch.zeros_like(eco_act))
+
+    dip_mask = mask_diplomacy.to(dtype=torch.bool, device=outputs["diplomacy"].device)
+    dip_act = apply_action_mask(outputs["diplomacy"], dip_mask).argmax(dim=-1).to(torch.int32)
+    dip_act = torch.where(dip_mask.any(dim=-1), dip_act, torch.zeros_like(dip_act))
+
+    tac_mask = mask_tactics.to(dtype=torch.bool, device=outputs["tactics"].device)
+    tac_act = apply_action_mask(outputs["tactics"], tac_mask).argmax(dim=-1).to(torch.int32)
+    tac_act = torch.where(tac_mask.any(dim=-1), tac_act, torch.zeros_like(tac_act))
+
+    return torch.cat([res_act.unsqueeze(-1), eco_act, dip_act, tac_act], dim=-1).contiguous()
+
+
 def masked_cross_entropy(
     logits: "torch.Tensor",
     targets: "torch.Tensor",
@@ -287,8 +375,9 @@ def masked_cross_entropy(
 ) -> "torch.Tensor":
     """Cross-entropy over legal actions only.
 
-    Supports both 2D heads ``[B, A]`` with targets ``[B]`` and 3D multi-slot
-    heads ``[B, R, A]`` (e.g. diplomacy ``[B, 7, 5]``) with targets ``[B, R]``.
+    Supports both 2D heads ``[B, A]`` (research) with targets ``[B]`` and 3D
+    multi-slot heads ``[B, S, A]`` (economy `[B, 16, 8]`, diplomacy `[B, 7, 4]`,
+    tactics `[B, 32, 10]`) with targets ``[B, S]``.
 
     Rows where ``target == ignore_index``, where the mask has zero legal
     actions, or where the target itself is marked illegal are excluded so the
@@ -301,10 +390,8 @@ def masked_cross_entropy(
     flat_targets = targets.reshape(-1).to(dtype=torch.long, device=logits.device)
 
     has_legal = flat_mask.any(dim=-1)
-    valid = (flat_targets != ignore_index) & has_legal
-    # Guard against out-of-range targets before checking target legality
     in_range = (flat_targets >= 0) & (flat_targets < num_actions)
-    valid = valid & in_range
+    valid = (flat_targets != ignore_index) & has_legal & in_range
 
     if valid.any():
         safe_targets = flat_targets[valid]
@@ -315,7 +402,6 @@ def masked_cross_entropy(
         valid_indices = torch.empty(0, dtype=torch.long, device=logits.device)
 
     if valid_indices.numel() == 0:
-        # Preserve autograd graph with zero contribution
         return flat_logits.sum() * 0.0
 
     masked = apply_action_mask(flat_logits[valid_indices], flat_mask[valid_indices])
@@ -359,10 +445,10 @@ def export_quantized_weights(
 ) -> Dict[str, Any]:
     """Export per-tensor symmetric INT8 weights for future Rust/WASM inference.
 
-    Binary format (`LQW1`):
-      - 4 bytes magic: ``b"LQW1"``
+    Binary format (`LQW2`):
+      - 4 bytes magic: ``b"LQW2"``
       - 4 bytes uint32 LE: JSON manifest byte length
-      - UTF-8 JSON manifest with ``config`` and ``tensors`` metadata
+      - UTF-8 JSON manifest with ``schema_version``, ``config``, and ``tensors`` metadata
       - Concatenated raw little-endian tensor bytes:
         - 2D/4D weight tensors quantized to ``int8`` with ``scale = max(|w|) / 127``
         - 1D bias / LayerNorm / BatchNorm tensors stored as ``float32``
@@ -417,7 +503,8 @@ def export_quantized_weights(
         offset += len(raw)
 
     manifest = {
-        "format": "LQW1",
+        "format": "LQW2",
+        "schema_version": SCHEMA_VERSION,
         "config": model.config.to_dict(),
         "tensors": manifest_tensors,
     }

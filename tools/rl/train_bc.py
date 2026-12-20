@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Behavior Cloning + Value Net trainer and shard I/O for Legatum RL (Spike 3).
 
-Supports:
-- Compact binary `.lbc` transition shards (stdlib struct/zlib compatible) and `.npz` shards
-- `--smoke-test` mode generating a synthetic learnable dataset to verify convergence in <10s
-- CUDA mixed precision (BF16/FP16), AdamW + cosine LR schedule, checkpointing, INT8 export
-- Evaluation metrics: top-1 masked accuracy per head + value Brier score & ROC-AUC
+Aligned to SCHEMA_VERSION = 2 (`crates/rl/src/{encoder,action}.rs`, PR #2314):
+- Spatial obs:  [N, 48, 32, 32] (float32)
+- Global obs:   [N, 192]        (float32)
+- Research:     mask [N, 50],      target [N]
+- City Economy: mask [N, 16, 8],   target [N, 16]
+- Diplomacy:    mask [N, 7, 4],    target [N, 7]
+- Unit Tactics: mask [N, 32, 10],  target [N, 32]
+- Value:        win_label [N]      (float32)
+- Grouping:     game_id [N]        (uint64) for leak-free train/val splits
 """
 
 from __future__ import annotations
@@ -22,23 +26,24 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-# Ensure sibling imports work whether invoked as `python3 tools/rl/train_bc.py`
-# or `python3 -m tools.rl.train_bc`.
 _THIS_DIR = Path(__file__).resolve().parent
 if str(_THIS_DIR) not in sys.path:
     sys.path.insert(0, str(_THIS_DIR))
 
 from model import (  # noqa: E402
-    DEFAULT_ECONOMY_ACTIONS,
-    DEFAULT_TACTICS_ACTIONS,
+    CITY_ACTIONS,
+    DIPLO_ACTIONS,
     GLOBAL_DIM,
-    NUM_DIPLOMACY_ACTIONS,
-    NUM_RIVALS,
-    NUM_TECHS,
+    MAX_CITIES,
+    MAX_RIVALS,
+    MAX_UNITS,
+    RESEARCH_ACTIONS,
+    SCHEMA_VERSION,
     SPATIAL_C,
     SPATIAL_H,
     SPATIAL_W,
     TORCH_AVAILABLE,
+    UNIT_ACTIONS,
     ModelConfig,
     export_quantized_weights,
     masked_cross_entropy,
@@ -59,33 +64,60 @@ if TORCH_AVAILABLE:
     from torch.utils.data import DataLoader, Dataset
     from model import LegatumPolicyValueNet
 
-LBC_MAGIC = b"LBC1"
-LBC_VERSION = 1
+LBC_MAGIC = b"LBC2"
+LBC_VERSION = 2
 
 
 @dataclass
 class ShardHeader:
-    """Metadata header for a `.lbc` transition shard."""
+    """Metadata header for a `.lbc` v2 transition shard."""
 
     version: int = LBC_VERSION
+    schema_version: int = SCHEMA_VERSION
     num_samples: int = 0
     spatial_h: int = SPATIAL_H
     spatial_w: int = SPATIAL_W
     spatial_c: int = SPATIAL_C
     global_dim: int = GLOBAL_DIM
-    num_techs: int = NUM_TECHS
-    num_economy: int = DEFAULT_ECONOMY_ACTIONS
-    num_rivals: int = NUM_RIVALS
-    num_diplomacy: int = NUM_DIPLOMACY_ACTIONS
-    num_tactics: int = DEFAULT_TACTICS_ACTIONS
+    research_actions: int = RESEARCH_ACTIONS
+    max_cities: int = MAX_CITIES
+    city_actions: int = CITY_ACTIONS
+    max_rivals: int = MAX_RIVALS
+    diplo_actions: int = DIPLO_ACTIONS
+    max_units: int = MAX_UNITS
+    unit_actions: int = UNIT_ACTIONS
     compressed: bool = True
+
+    def validate(self) -> None:
+        if self.version != LBC_VERSION:
+            raise ValueError(f"Unsupported .lbc version {self.version}; expected {LBC_VERSION}")
+        if self.schema_version != SCHEMA_VERSION:
+            raise ValueError(
+                f"Unsupported schema_version {self.schema_version}; expected {SCHEMA_VERSION}"
+            )
+        if (
+            self.spatial_h != SPATIAL_H
+            or self.spatial_w != SPATIAL_W
+            or self.spatial_c != SPATIAL_C
+            or self.global_dim != GLOBAL_DIM
+            or self.research_actions != RESEARCH_ACTIONS
+            or self.max_cities != MAX_CITIES
+            or self.city_actions != CITY_ACTIONS
+            or self.max_rivals != MAX_RIVALS
+            or self.diplo_actions != DIPLO_ACTIONS
+            or self.max_units != MAX_UNITS
+            or self.unit_actions != UNIT_ACTIONS
+        ):
+            raise ValueError(f"ShardHeader dimensions do not match SCHEMA_VERSION {SCHEMA_VERSION}: {self}")
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "ShardHeader":
-        return cls(**data)
+        hdr = cls(**data)
+        hdr.validate()
+        return hdr
 
 
 def _flatten_values(seq: Any) -> List[Any]:
@@ -106,7 +138,7 @@ def _flatten_values(seq: Any) -> List[Any]:
 def _pack_array(values: Any, fmt_char: str) -> bytes:
     """Pack a sequence or ndarray into contiguous little-endian bytes."""
     if NUMPY_AVAILABLE and isinstance(values, np.ndarray):
-        dtype_map = {"f": "<f4", "B": "<u1", "i": "<i4"}
+        dtype_map = {"f": "<f4", "B": "<u1", "i": "<i4", "Q": "<u8"}
         return np.ascontiguousarray(values, dtype=dtype_map[fmt_char]).tobytes()
     flat = _flatten_values(values)
     if fmt_char == "B":
@@ -119,15 +151,15 @@ def write_lbc_shard(
     shard: Dict[str, Any],
     header: ShardHeader,
 ) -> Path:
-    """Write a transition shard in compact `.lbc` binary format.
+    """Write a transition shard in compact `.lbc` v2 binary format (stdlib-compatible).
 
-    Works with either NumPy arrays or nested/flat Python lists (stdlib-only).
     Required keys in ``shard``:
       spatial, global_obs (or global),
       mask_research, mask_economy, mask_diplomacy, mask_tactics,
       target_research, target_economy, target_diplomacy, target_tactics,
-      win_label
+      win_label, game_id
     """
+    header.validate()
     out_path = Path(path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -137,18 +169,19 @@ def write_lbc_shard(
     expected_counts = [
         ("spatial", shard["spatial"], "f", n * header.spatial_h * header.spatial_w * header.spatial_c),
         ("global_obs", global_arr, "f", n * header.global_dim),
-        ("mask_research", shard["mask_research"], "B", n * header.num_techs),
-        ("mask_economy", shard["mask_economy"], "B", n * header.num_economy),
-        ("mask_diplomacy", shard["mask_diplomacy"], "B", n * header.num_rivals * header.num_diplomacy),
-        ("mask_tactics", shard["mask_tactics"], "B", n * header.num_tactics),
+        ("mask_research", shard["mask_research"], "B", n * header.research_actions),
+        ("mask_economy", shard["mask_economy"], "B", n * header.max_cities * header.city_actions),
+        ("mask_diplomacy", shard["mask_diplomacy"], "B", n * header.max_rivals * header.diplo_actions),
+        ("mask_tactics", shard["mask_tactics"], "B", n * header.max_units * header.unit_actions),
         ("target_research", shard["target_research"], "i", n),
-        ("target_economy", shard["target_economy"], "i", n),
-        ("target_diplomacy", shard["target_diplomacy"], "i", n * header.num_rivals),
-        ("target_tactics", shard["target_tactics"], "i", n),
+        ("target_economy", shard["target_economy"], "i", n * header.max_cities),
+        ("target_diplomacy", shard["target_diplomacy"], "i", n * header.max_rivals),
+        ("target_tactics", shard["target_tactics"], "i", n * header.max_units),
         ("win_label", shard["win_label"], "f", n),
+        ("game_id", shard["game_id"], "Q", n),
     ]
 
-    item_sizes = {"f": 4, "B": 1, "i": 4}
+    item_sizes = {"f": 4, "B": 1, "i": 4, "Q": 8}
     chunks: List[bytes] = []
     for name, arr, fmt, expected_len in expected_counts:
         packed = _pack_array(arr, fmt)
@@ -190,18 +223,14 @@ def read_lbc_shard(
     path: str | Path,
     as_numpy: Optional[bool] = None,
 ) -> Tuple[ShardHeader, Dict[str, Any]]:
-    """Read a `.lbc` transition shard.
-
-    Uses NumPy zero-copy ``frombuffer`` when available (unless ``as_numpy=False``),
-    falling back cleanly to stdlib ``struct``/``zlib`` nested lists otherwise.
-    """
+    """Read a `.lbc` v2 transition shard (NumPy zero-copy or stdlib fallback)."""
     use_np = NUMPY_AVAILABLE if as_numpy is None else as_numpy
     if use_np and not NUMPY_AVAILABLE:
         raise ImportError("NumPy requested (as_numpy=True) but numpy is not installed.")
 
     raw_bytes = Path(path).read_bytes()
     if len(raw_bytes) < 8 or raw_bytes[:4] != LBC_MAGIC:
-        raise ValueError(f"Invalid .lbc shard magic in {path}")
+        raise ValueError(f"Invalid .lbc v2 shard magic in {path} (expected {LBC_MAGIC!r})")
 
     header_len = struct.unpack("<I", raw_bytes[4:8])[0]
     header_end = 8 + header_len
@@ -209,8 +238,6 @@ def read_lbc_shard(
         raise ValueError(f"Truncated .lbc header in {path}")
 
     header = ShardHeader.from_dict(json.loads(raw_bytes[8:header_end].decode("utf-8")))
-    if header.version != LBC_VERSION:
-        raise ValueError(f"Unsupported .lbc version: {header.version}")
 
     payload = raw_bytes[header_end:]
     if header.compressed:
@@ -220,20 +247,21 @@ def read_lbc_shard(
     specs: List[Tuple[str, str, Tuple[int, ...]]] = [
         ("spatial", "f", (n, header.spatial_h, header.spatial_w, header.spatial_c)),
         ("global_obs", "f", (n, header.global_dim)),
-        ("mask_research", "B", (n, header.num_techs)),
-        ("mask_economy", "B", (n, header.num_economy)),
-        ("mask_diplomacy", "B", (n, header.num_rivals, header.num_diplomacy)),
-        ("mask_tactics", "B", (n, header.num_tactics)),
+        ("mask_research", "B", (n, header.research_actions)),
+        ("mask_economy", "B", (n, header.max_cities, header.city_actions)),
+        ("mask_diplomacy", "B", (n, header.max_rivals, header.diplo_actions)),
+        ("mask_tactics", "B", (n, header.max_units, header.unit_actions)),
         ("target_research", "i", (n,)),
-        ("target_economy", "i", (n,)),
-        ("target_diplomacy", "i", (n, header.num_rivals)),
-        ("target_tactics", "i", (n,)),
+        ("target_economy", "i", (n, header.max_cities)),
+        ("target_diplomacy", "i", (n, header.max_rivals)),
+        ("target_tactics", "i", (n, header.max_units)),
         ("win_label", "f", (n,)),
+        ("game_id", "Q", (n,)),
     ]
 
-    item_sizes = {"f": 4, "B": 1, "i": 4}
-    np_dtypes = {"f": np.float32, "B": np.bool_, "i": np.int64} if use_np else {}
-    np_wire_dtypes = {"f": "<f4", "B": "<u1", "i": "<i4"} if use_np else {}
+    item_sizes = {"f": 4, "B": 1, "i": 4, "Q": 8}
+    np_dtypes = {"f": np.float32, "B": np.bool_, "i": np.int64, "Q": np.uint64} if use_np else {}
+    np_wire_dtypes = {"f": "<f4", "B": "<u1", "i": "<i4", "Q": "<u8"} if use_np else {}
 
     offset = 0
     out: Dict[str, Any] = {}
@@ -261,10 +289,12 @@ def read_lbc_shard(
 
 
 def read_npz_shard(path: str | Path) -> Tuple[ShardHeader, Dict[str, Any]]:
-    """Read a `.npz` transition shard into the canonical dictionary format."""
+    """Read a `.npz` transition shard matching SCHEMA_VERSION = 2."""
     if not NUMPY_AVAILABLE:
         raise ImportError("NumPy is required to read .npz shards.")
     with np.load(path) as data:
+        if "game_id" not in data:
+            raise ValueError(f"Shard {path} is missing required 'game_id' (uint64) array")
         spatial = np.asarray(data["spatial"], dtype=np.float32)
         global_key = "global_obs" if "global_obs" in data else "global"
         global_obs = np.asarray(data[global_key], dtype=np.float32)
@@ -279,6 +309,7 @@ def read_npz_shard(path: str | Path) -> Tuple[ShardHeader, Dict[str, Any]]:
         target_diplomacy = np.asarray(data["target_diplomacy"], dtype=np.int64)
         target_tactics = np.asarray(data["target_tactics"], dtype=np.int64)
         win_label = np.asarray(data["win_label"], dtype=np.float32)
+        game_id = np.asarray(data["game_id"], dtype=np.uint64)
 
     header = ShardHeader(
         num_samples=int(spatial.shape[0]),
@@ -286,13 +317,16 @@ def read_npz_shard(path: str | Path) -> Tuple[ShardHeader, Dict[str, Any]]:
         spatial_w=int(spatial.shape[2]),
         spatial_c=int(spatial.shape[3]),
         global_dim=int(global_obs.shape[1]),
-        num_techs=int(mask_research.shape[1]),
-        num_economy=int(mask_economy.shape[1]),
-        num_rivals=int(mask_diplomacy.shape[1]),
-        num_diplomacy=int(mask_diplomacy.shape[2]),
-        num_tactics=int(mask_tactics.shape[1]),
+        research_actions=int(mask_research.shape[1]),
+        max_cities=int(mask_economy.shape[1]),
+        city_actions=int(mask_economy.shape[2]),
+        max_rivals=int(mask_diplomacy.shape[1]),
+        diplo_actions=int(mask_diplomacy.shape[2]),
+        max_units=int(mask_tactics.shape[1]),
+        unit_actions=int(mask_tactics.shape[2]),
         compressed=True,
     )
+    header.validate()
     return header, {
         "spatial": spatial,
         "global_obs": global_obs,
@@ -305,6 +339,7 @@ def read_npz_shard(path: str | Path) -> Tuple[ShardHeader, Dict[str, Any]]:
         "target_diplomacy": target_diplomacy,
         "target_tactics": target_tactics,
         "win_label": win_label,
+        "game_id": game_id,
     }
 
 
@@ -328,23 +363,43 @@ def load_shard_files(paths: Sequence[Path]) -> Tuple[ShardHeader, Dict[str, Any]
         shards.append(d)
 
     ref = headers[0]
-    for h in headers[1:]:
-        if (
-            h.spatial_h != ref.spatial_h
-            or h.spatial_w != ref.spatial_w
-            or h.spatial_c != ref.spatial_c
-            or h.global_dim != ref.global_dim
-            or h.num_techs != ref.num_techs
-            or h.num_economy != ref.num_economy
-            or h.num_rivals != ref.num_rivals
-            or h.num_diplomacy != ref.num_diplomacy
-            or h.num_tactics != ref.num_tactics
-        ):
-            raise ValueError(f"Mismatched shard schema: {h} vs {ref}")
-
     merged = {k: np.concatenate([s[k] for s in shards], axis=0) for k in shards[0]}
     total_header = ShardHeader(**{**ref.to_dict(), "num_samples": int(merged["spatial"].shape[0])})
+    total_header.validate()
     return total_header, merged
+
+
+def split_indices_by_game_id(
+    game_ids: Sequence[int],
+    val_split: float = 0.15,
+    seed: int = 42,
+) -> Tuple[List[int], List[int]]:
+    """Split transition indices strictly by `game_id` so no match crosses train/val.
+
+    Raises ``ValueError`` if fewer than 2 distinct games are present or if
+    ``val_split`` is not in ``(0, 1)``.
+    """
+    if not (0.0 < val_split < 1.0):
+        raise ValueError(f"val_split must be in (0, 1), got {val_split}")
+
+    ids = [int(g) for g in game_ids]
+    unique_games = sorted(set(ids))
+    if len(unique_games) < 2:
+        raise ValueError(
+            f"Need at least 2 distinct game_ids for a leak-free train/val split; "
+            f"got {len(unique_games)} distinct game(s) across {len(ids)} transition(s)."
+        )
+
+    rng = random.Random(seed)
+    shuffled_games = list(unique_games)
+    rng.shuffle(shuffled_games)
+
+    n_val_games = max(1, min(len(shuffled_games) - 1, int(round(len(shuffled_games) * val_split))))
+    val_games = set(shuffled_games[:n_val_games])
+
+    train_idx = [i for i, gid in enumerate(ids) if gid not in val_games]
+    val_idx = [i for i, gid in enumerate(ids) if gid in val_games]
+    return train_idx, val_idx
 
 
 def compute_brier_score(probs: Sequence[float], labels: Sequence[float]) -> float:
@@ -357,11 +412,7 @@ def compute_brier_score(probs: Sequence[float], labels: Sequence[float]) -> floa
 
 
 def compute_roc_auc(scores: Sequence[float], labels: Sequence[float]) -> Optional[float]:
-    """Compute binary ROC-AUC using average-rank Mann-Whitney U (no sklearn needed).
-
-    Labels >= 0.5 are treated as positive, < 0.5 as negative. Returns ``None``
-    if only a single class is present.
-    """
+    """Compute binary ROC-AUC using average-rank Mann-Whitney U (no sklearn needed)."""
     if len(scores) != len(labels) or not scores:
         return None
     pairs = sorted(
@@ -373,7 +424,6 @@ def compute_roc_auc(scores: Sequence[float], labels: Sequence[float]) -> Optiona
     if n_pos == 0 or n_neg == 0:
         return None
 
-    # Assign 1-based average ranks for ties
     rank_sum_pos = 0.0
     i = 0
     n = len(pairs)
@@ -393,19 +443,13 @@ def compute_roc_auc(scores: Sequence[float], labels: Sequence[float]) -> Optiona
 
 def make_synthetic_shard_stdlib(
     num_samples: int = 8,
+    num_games: int = 4,
     seed: int = 42,
-    num_economy: int = DEFAULT_ECONOMY_ACTIONS,
-    num_tactics: int = DEFAULT_TACTICS_ACTIONS,
     compressed: bool = True,
 ) -> Tuple[ShardHeader, Dict[str, Any]]:
-    """Build a tiny deterministic shard using pure stdlib (for tests without numpy)."""
+    """Build a small deterministic v2 shard using pure stdlib (for tests without numpy)."""
     rng = random.Random(seed)
-    header = ShardHeader(
-        num_samples=num_samples,
-        num_economy=num_economy,
-        num_tactics=num_tactics,
-        compressed=compressed,
-    )
+    header = ShardHeader(num_samples=num_samples, compressed=compressed)
     spatial = [
         [
             [[round(rng.uniform(-1.0, 1.0), 3) for _ in range(SPATIAL_C)] for _ in range(SPATIAL_W)]
@@ -413,50 +457,67 @@ def make_synthetic_shard_stdlib(
         ]
         for _ in range(num_samples)
     ]
-    global_obs = [[round(rng.uniform(-1.0, 1.0), 3) for _ in range(GLOBAL_DIM)] for _ in range(num_samples)]
+    global_obs = [
+        [round(rng.uniform(-1.0, 1.0), 3) for _ in range(GLOBAL_DIM)] for _ in range(num_samples)
+    ]
 
-    mask_research = [[False] * NUM_TECHS for _ in range(num_samples)]
+    mask_research = [[False] * RESEARCH_ACTIONS for _ in range(num_samples)]
     target_research = []
-    mask_economy = [[False] * num_economy for _ in range(num_samples)]
+    mask_economy = [[[False] * CITY_ACTIONS for _ in range(MAX_CITIES)] for _ in range(num_samples)]
     target_economy = []
-    mask_diplomacy = [[[False] * NUM_DIPLOMACY_ACTIONS for _ in range(NUM_RIVALS)] for _ in range(num_samples)]
+    mask_diplomacy = [[[False] * DIPLO_ACTIONS for _ in range(MAX_RIVALS)] for _ in range(num_samples)]
     target_diplomacy = []
-    mask_tactics = [[False] * num_tactics for _ in range(num_samples)]
+    mask_tactics = [[[False] * UNIT_ACTIONS for _ in range(MAX_UNITS)] for _ in range(num_samples)]
     target_tactics = []
     win_label = []
+    game_id = []
 
+    n_games = max(1, num_games)
     for i in range(num_samples):
-        # Research: legal subset + target (or -1 on every 4th sample to test ignore handling)
+        gid = 1000 + (i % n_games)
+        game_id.append(gid)
+        win_label.append(1.0 if gid % 2 == 0 else 0.0)
+
         if i % 4 == 3:
             target_research.append(-1)
         else:
-            t = i % NUM_TECHS
+            t = i % RESEARCH_ACTIONS
             for k in range(3):
-                mask_research[i][(t + k) % NUM_TECHS] = True
+                mask_research[i][(t + k) % RESEARCH_ACTIONS] = True
             target_research.append(t)
 
-        e = (i * 3) % num_economy
-        for k in range(4):
-            mask_economy[i][(e + k) % num_economy] = True
-        target_economy.append(e)
+        eco_targets = []
+        for c in range(MAX_CITIES):
+            if c >= 3:
+                eco_targets.append(-1)
+            else:
+                a = (i + c) % CITY_ACTIONS
+                mask_economy[i][c][0] = True
+                mask_economy[i][c][a] = True
+                eco_targets.append(a)
+        target_economy.append(eco_targets)
 
         dip_targets = []
-        for r in range(NUM_RIVALS):
-            if r == NUM_RIVALS - 1 and i % 2 == 0:
+        for r in range(MAX_RIVALS):
+            if r == MAX_RIVALS - 1 and i % 2 == 0:
                 dip_targets.append(-1)
             else:
-                a = (i + r) % NUM_DIPLOMACY_ACTIONS
+                a = (i + r) % DIPLO_ACTIONS
                 mask_diplomacy[i][r][0] = True
                 mask_diplomacy[i][r][a] = True
                 dip_targets.append(a)
         target_diplomacy.append(dip_targets)
 
-        tac = (i * 2) % num_tactics
-        for k in range(3):
-            mask_tactics[i][(tac + k) % num_tactics] = True
-        target_tactics.append(tac)
-
-        win_label.append(1.0 if i % 2 == 0 else 0.0)
+        tac_targets = []
+        for u in range(MAX_UNITS):
+            if u >= 4:
+                tac_targets.append(-1)
+            else:
+                a = (i + u) % UNIT_ACTIONS
+                mask_tactics[i][u][0] = True
+                mask_tactics[i][u][a] = True
+                tac_targets.append(a)
+        target_tactics.append(tac_targets)
 
     return header, {
         "spatial": spatial,
@@ -470,54 +531,80 @@ def make_synthetic_shard_stdlib(
         "target_diplomacy": target_diplomacy,
         "target_tactics": target_tactics,
         "win_label": win_label,
+        "game_id": game_id,
     }
 
 
 def make_synthetic_smoke_dataset(
     num_samples: int = 256,
+    num_games: int = 16,
     seed: int = 7,
     config: Optional[ModelConfig] = None,
 ) -> Dict[str, Any]:
-    """Generate a synthetic learnable dataset (NumPy) for fast `--smoke-test`."""
+    """Generate a synthetic learnable v2 dataset (NumPy) for fast `--smoke-test`."""
     if not NUMPY_AVAILABLE:
         raise ImportError("NumPy is required for `--smoke-test` PyTorch training.")
     cfg = config or ModelConfig()
     rng = np.random.default_rng(seed)
 
-    spatial = rng.normal(0.0, 0.25, size=(num_samples, cfg.spatial_h, cfg.spatial_w, cfg.spatial_c)).astype(
-        np.float32
-    )
+    n_games = max(2, min(num_games, num_samples))
+    game_id = (7_000_000 + (np.arange(num_samples, dtype=np.uint64) % n_games)).astype(np.uint64)
+    win_label = (game_id % 2 == 0).astype(np.float32)
+
+    spatial = rng.normal(
+        0.0, 0.25, size=(num_samples, cfg.spatial_h, cfg.spatial_w, cfg.spatial_c)
+    ).astype(np.float32)
     global_obs = rng.normal(0.0, 0.25, size=(num_samples, cfg.global_dim)).astype(np.float32)
 
-    # Embed clear, learnable signals into spatial and global features
-    target_research = rng.integers(0, cfg.num_techs, size=(num_samples,), dtype=np.int64)
-    target_economy = rng.integers(0, cfg.num_economy_actions, size=(num_samples,), dtype=np.int64)
-    target_diplomacy = rng.integers(0, cfg.num_diplomacy_actions, size=(num_samples, cfg.num_rivals), dtype=np.int64)
-    target_tactics = rng.integers(0, cfg.tactics_out_dim, size=(num_samples,), dtype=np.int64)
-    win_label = rng.integers(0, 2, size=(num_samples,)).astype(np.float32)
+    target_research = rng.integers(0, cfg.research_actions, size=(num_samples,), dtype=np.int64)
+    target_economy = np.full((num_samples, cfg.max_cities), -1, dtype=np.int64)
+    target_diplomacy = rng.integers(
+        0, cfg.diplo_actions, size=(num_samples, cfg.max_rivals), dtype=np.int64
+    )
+    target_tactics = np.full((num_samples, cfg.max_units), -1, dtype=np.int64)
 
-    mask_research = np.zeros((num_samples, cfg.num_techs), dtype=np.bool_)
-    mask_economy = np.zeros((num_samples, cfg.num_economy_actions), dtype=np.bool_)
-    mask_diplomacy = np.zeros((num_samples, cfg.num_rivals, cfg.num_diplomacy_actions), dtype=np.bool_)
-    mask_tactics = np.zeros((num_samples, cfg.tactics_out_dim), dtype=np.bool_)
+    # Populate 4 active city slots and 6 active unit slots per sample
+    active_cities = 4
+    active_units = 6
+    target_economy[:, :active_cities] = rng.integers(
+        0, cfg.city_actions, size=(num_samples, active_cities), dtype=np.int64
+    )
+    target_tactics[:, :active_units] = rng.integers(
+        0, cfg.unit_actions, size=(num_samples, active_units), dtype=np.int64
+    )
+
+    mask_research = np.zeros((num_samples, cfg.research_actions), dtype=np.bool_)
+    mask_economy = np.zeros((num_samples, cfg.max_cities, cfg.city_actions), dtype=np.bool_)
+    mask_diplomacy = np.zeros((num_samples, cfg.max_rivals, cfg.diplo_actions), dtype=np.bool_)
+    mask_tactics = np.zeros((num_samples, cfg.max_units, cfg.unit_actions), dtype=np.bool_)
 
     idx = np.arange(num_samples)
-    # Mark targets + a few distractors legal
     for offset in range(4):
-        mask_research[idx, (target_research + offset) % cfg.num_techs] = True
-        mask_economy[idx, (target_economy + offset) % cfg.num_economy_actions] = True
-        mask_tactics[idx, (target_tactics + offset) % cfg.tactics_out_dim] = True
-    mask_diplomacy[:, :, 0] = True
-    for r in range(cfg.num_rivals):
-        mask_diplomacy[idx, r, target_diplomacy[:, r]] = True
-        mask_diplomacy[idx, r, (target_diplomacy[:, r] + 1) % cfg.num_diplomacy_actions] = True
+        mask_research[idx, (target_research + offset) % cfg.research_actions] = True
 
-    # Inject signal into global_obs and spatial map so a small net converges quickly
+    for c in range(active_cities):
+        mask_economy[:, c, 0] = True
+        mask_economy[idx, c, target_economy[:, c]] = True
+        mask_economy[idx, c, (target_economy[:, c] + 1) % cfg.city_actions] = True
+
+    mask_diplomacy[:, :, 0] = True
+    for r in range(cfg.max_rivals):
+        mask_diplomacy[idx, r, target_diplomacy[:, r]] = True
+        mask_diplomacy[idx, r, (target_diplomacy[:, r] + 1) % cfg.diplo_actions] = True
+
+    for u in range(active_units):
+        mask_tactics[:, u, 0] = True
+        mask_tactics[idx, u, target_tactics[:, u]] = True
+        mask_tactics[idx, u, (target_tactics[:, u] + 1) % cfg.unit_actions] = True
+
+    # Inject clear signals so a small net converges quickly in smoke tests
     global_obs[idx, target_research] += 3.0
-    global_obs[idx, 50 + (target_economy % 80)] += 3.0
-    for r in range(cfg.num_rivals):
-        global_obs[idx, 130 + r * 5 + target_diplomacy[:, r]] += 2.5
-    spatial[idx, :, :, target_tactics % cfg.spatial_c] += 2.0
+    for c in range(active_cities):
+        global_obs[idx, 50 + c * cfg.city_actions + target_economy[:, c]] += 2.5
+    for r in range(cfg.max_rivals):
+        global_obs[idx, 130 + r * cfg.diplo_actions + target_diplomacy[:, r]] += 2.5
+    for u in range(active_units):
+        spatial[idx, :, :, (u * 5 + target_tactics[:, u]) % cfg.spatial_c] += 1.5
     global_obs[:, 185:190] += (win_label[:, None] * 2.0 - 1.0) * 2.5
 
     return {
@@ -532,6 +619,7 @@ def make_synthetic_smoke_dataset(
         "target_diplomacy": target_diplomacy,
         "target_tactics": target_tactics,
         "win_label": win_label,
+        "game_id": game_id,
     }
 
 
@@ -557,9 +645,9 @@ if TORCH_AVAILABLE:
                 "mask_diplomacy": torch.from_numpy(self.data["mask_diplomacy"][i]),
                 "mask_tactics": torch.from_numpy(self.data["mask_tactics"][i]),
                 "target_research": torch.tensor(self.data["target_research"][i], dtype=torch.long),
-                "target_economy": torch.tensor(self.data["target_economy"][i], dtype=torch.long),
+                "target_economy": torch.from_numpy(self.data["target_economy"][i]).long(),
                 "target_diplomacy": torch.from_numpy(self.data["target_diplomacy"][i]).long(),
-                "target_tactics": torch.tensor(self.data["target_tactics"][i], dtype=torch.long),
+                "target_tactics": torch.from_numpy(self.data["target_tactics"][i]).long(),
                 "win_label": torch.tensor(self.data["win_label"][i], dtype=torch.float32),
             }
 
@@ -571,7 +659,6 @@ def _resolve_amp_dtype(amp_arg: str, device: "torch.device") -> Optional["torch.
         return torch.bfloat16
     if amp_arg == "fp16":
         return torch.float16
-    # auto
     if hasattr(torch.cuda, "is_bf16_supported") and torch.cuda.is_bf16_supported():
         return torch.bfloat16
     return torch.float16
@@ -590,7 +677,6 @@ def _compute_batch_loss(
 
     win_y = batch["win_label"].float()
     if value_activation == "tanh":
-        # Map [0, 1] win_label -> [-1, 1]
         loss_val = F.mse_loss(outputs["value"].float(), win_y * 2.0 - 1.0)
     else:
         loss_val = F.binary_cross_entropy_with_logits(outputs["value_logit"].float(), win_y)
@@ -685,15 +771,14 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
     amp_dtype = _resolve_amp_dtype(args.amp, device)
     use_scaler = amp_dtype == torch.float16
 
+    config = ModelConfig(
+        value_activation=args.value_activation,
+        trunk_channels=args.trunk_channels,
+        num_res_blocks=args.num_res_blocks,
+    )
+    config.validate()
+
     if args.smoke_test:
-        config = ModelConfig(
-            num_economy_actions=args.num_economy,
-            num_tactics_actions=args.num_tactics,
-            tactics_mode=args.tactics_mode,
-            value_activation=args.value_activation,
-            trunk_channels=args.trunk_channels,
-            num_res_blocks=args.num_res_blocks,
-        )
         data = make_synthetic_smoke_dataset(num_samples=args.smoke_samples, seed=args.seed, config=config)
     else:
         shard_paths: List[Path] = []
@@ -705,25 +790,13 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
             shard_paths.extend(sorted(d.glob("*.npz")))
         if not shard_paths:
             raise ValueError("Provide --data-dir, --shards, or --smoke-test.")
-        header, data = load_shard_files(shard_paths)
-        config = ModelConfig(
-            num_techs=header.num_techs,
-            num_economy_actions=header.num_economy,
-            num_rivals=header.num_rivals,
-            num_diplomacy_actions=header.num_diplomacy,
-            num_tactics_actions=header.num_tactics,
-            tactics_mode=args.tactics_mode,
-            value_activation=args.value_activation,
-            trunk_channels=args.trunk_channels,
-            num_res_blocks=args.num_res_blocks,
-        )
+        _, data = load_shard_files(shard_paths)
 
-    n_total = int(data["spatial"].shape[0])
-    perm = np.random.default_rng(args.seed).permutation(n_total).tolist()
-    n_val = max(1, int(round(n_total * args.val_split)))
-    n_train = max(1, n_total - n_val)
-    train_idx = perm[:n_train]
-    val_idx = perm[n_train:] if n_train < n_total else perm[:n_val]
+    train_idx, val_idx = split_indices_by_game_id(
+        data["game_id"].tolist(),
+        val_split=args.val_split,
+        seed=args.seed,
+    )
 
     train_loader = DataLoader(
         TransitionDataset(data, train_idx),
@@ -764,9 +837,12 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    train_games = len(set(int(data["game_id"][i]) for i in train_idx))
+    val_games = len(set(int(data["game_id"][i]) for i in val_idx))
     print(
-        f"[train_bc] device={device} amp={amp_dtype} params={n_params:,} "
-        f"train={len(train_idx)} val={len(val_idx)} epochs={args.epochs}"
+        f"[train_bc] schema=v{SCHEMA_VERSION} device={device} amp={amp_dtype} params={n_params:,} "
+        f"train={len(train_idx)} ({train_games} games) val={len(val_idx)} ({val_games} games) "
+        f"epochs={args.epochs}"
     )
 
     best_val_loss = float("inf")
@@ -817,6 +893,7 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
 
         ckpt = {
             "epoch": epoch,
+            "schema_version": SCHEMA_VERSION,
             "model_config": config.to_dict(),
             "model_state_dict": model.state_dict(),
             "metrics": row,
@@ -828,10 +905,13 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
 
     elapsed = round(time.perf_counter() - t0, 2)
     summary: Dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
         "elapsed_sec": elapsed,
         "params": n_params,
         "device": str(device),
         "amp": str(amp_dtype),
+        "train_games": train_games,
+        "val_games": val_games,
         "best_val_loss": best_val_loss,
         "history": history,
     }
@@ -850,12 +930,12 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Train Legatum multi-head BC + Value network (Spike 3).")
+    p = argparse.ArgumentParser(description="Train Legatum multi-head BC + Value network (Spike 3, v2).")
     p.add_argument("--data-dir", type=str, default=None, help="Directory containing .lbc / .npz shards.")
     p.add_argument("--shards", nargs="*", default=None, help="Explicit list of .lbc / .npz shard paths.")
     p.add_argument("--smoke-test", action="store_true", help="Run fast synthetic convergence check (<10s).")
     p.add_argument("--smoke-samples", type=int, default=256, help="Synthetic samples for --smoke-test.")
-    p.add_argument("--write-smoke-shard", type=str, default=None, help="Write a small stdlib .lbc shard and exit.")
+    p.add_argument("--write-smoke-shard", type=str, default=None, help="Write a small stdlib .lbc v2 shard and exit.")
 
     p.add_argument("--out-dir", type=str, default="runs/bc_spike3", help="Checkpoint and metrics output dir.")
     p.add_argument("--epochs", type=int, default=6, help="Number of training epochs.")
@@ -864,7 +944,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--lr", type=float, default=3e-3, help="Peak learning rate.")
     p.add_argument("--weight-decay", type=float, default=1e-4, help="AdamW weight decay.")
     p.add_argument("--grad-clip", type=float, default=1.0, help="Max gradient L2 norm.")
-    p.add_argument("--val-split", type=float, default=0.15, help="Fraction of samples reserved for validation.")
+    p.add_argument("--val-split", type=float, default=0.15, help="Fraction of distinct games reserved for validation.")
     p.add_argument("--num-workers", type=int, default=0, help="PyTorch DataLoader workers.")
     p.add_argument("--seed", type=int, default=42, help="Random seed.")
 
@@ -872,9 +952,6 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--amp", type=str, default="auto", choices=("auto", "bf16", "fp16", "off"))
     p.add_argument("--export-int8", action="store_true", help="Export INT8 .lqw weights after training.")
 
-    p.add_argument("--num-economy", type=int, default=DEFAULT_ECONOMY_ACTIONS)
-    p.add_argument("--num-tactics", type=int, default=DEFAULT_TACTICS_ACTIONS)
-    p.add_argument("--tactics-mode", type=str, default="macro", choices=("macro", "spatial"))
     p.add_argument("--value-activation", type=str, default="sigmoid", choices=("sigmoid", "tanh"))
     p.add_argument("--trunk-channels", type=int, default=80)
     p.add_argument("--num-res-blocks", type=int, default=4)
@@ -894,12 +971,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.write_smoke_shard:
         header, shard = make_synthetic_shard_stdlib(
             num_samples=min(args.smoke_samples, 32),
+            num_games=4,
             seed=args.seed,
-            num_economy=args.num_economy,
-            num_tactics=args.num_tactics,
         )
         out = write_lbc_shard(args.write_smoke_shard, shard, header)
-        print(f"[train_bc] wrote synthetic .lbc shard ({header.num_samples} samples) -> {out}")
+        print(f"[train_bc] wrote synthetic .lbc v2 shard ({header.num_samples} samples) -> {out}")
         return 0
 
     train(args)
