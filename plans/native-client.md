@@ -31,7 +31,8 @@ Each phase ships on its own and is tested before the next starts.
   the web's own drawing of those layers (`crates/render/tests/overlays.rs`).
 - Still to port from the web map: city banners (raised above the town, as `cityBannerRise`; improvements, wonders
   and names then also step aside for them), units, resource medallions, wonders' name labels (Georgia, not shipped),
-  the Yam Relay Station's rhumb lines and Sakoku's palisade, and every animation.
+  the Yam Relay Station's rhumb lines and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the finished
+  painting; `app-dist.sh` must then also copy `construction/goal-*`), and every animation.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
   colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
 - Exit: the native map looks like the web map at every zoom, and holds 60 fps while chunks paint.

@@ -16,7 +16,8 @@
 //! from the web's at the same camera. Not drawn: what keeps clear of city banners (banners are not ported, so
 //! improvements and wonders choose their places against the towns alone, and names do not step aside for them),
 //! wonders' name labels (Georgia, which the app does not ship), the seals of works left unpainted, the Yam Relay
-//! Station's rhumb lines and Sakoku's palisade, resource medallions, yields and every lens. Payoff-moment reveals and
+//! Station's rhumb lines and Sakoku's palisade, Egypt's Royal Tomb (its stages and finished painting), resource
+//! medallions, yields and every lens. Payoff-moment reveals and
 //! animations stay with the web.
 
 mod improvements;
