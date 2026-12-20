@@ -3,11 +3,14 @@ name: iPhone test build
 # Builds the iPhone app (mobile/: the web build inside a Capacitor shell) and uploads it to TestFlight.
 # Setup, secrets and how to cut a build are described in docs/ops/releasing.md.
 #
-# `changed` decides whether the nightly run has anything to build. Then three jobs, so the job that holds the
+# `changed` decides whether the nightly run has anything to build. Then these jobs, so the job that holds the
 # App Store Connect key runs no repository or dependency code:
-#   web      builds app/dist as the website's deploy does, with the films packed in (app-dist.yml, no secrets)
-#   archive  wraps it in the shell and builds an unsigned archive on a Mac runner (no secrets)
-#   upload   signs that archive and sends it to TestFlight (the only job that reads the key)
+#   web            builds app/dist as the website's deploy does, with the films packed in (app-dist.yml, no secrets)
+#   native-engine  plays that build in Chromium with WebAssembly removed, on the engine compiled as native code,
+#                  as the phone runs it (crates/native, issue 2280; no secrets)
+#   archive        builds the native engine for iPhones, wraps the web build in the shell and builds an unsigned
+#                  archive on a Mac runner (no secrets)
+#   upload         signs that archive and sends it to TestFlight (the only job that reads the key)
 #
 # All three run, from master only, when:
 #   - a merge changes the phone interface (app/src/mobile/) or the shell (mobile/);
@@ -30,6 +33,9 @@ on:
     paths:
       - 'mobile/**'
       - 'app/src/mobile/**'
+      - 'crates/native/**'
+      - 'app/src/platform/nativeEngine.ts'
+      - 'tools/release/ios-engine.sh'
   schedule:
     - cron: '17 8 * * *' # daily 08:17 UTC
   pull_request:
@@ -39,6 +45,12 @@ on:
       - 'tools/release/bundle-films.mjs'
       - 'tools/release/app-dist.sh'
       - '.github/workflows/app-dist.yml'
+      - 'crates/native/**'
+      - 'app/src/platform/nativeEngine.ts'
+      - 'app/src/engineGame.ts'
+      - 'app/src/wasmClient.ts'
+      - 'app/e2e-hosted/native-engine.spec.ts'
+      - 'tools/release/ios-engine.sh'
 
 permissions:
   contents: read
@@ -85,9 +97,50 @@ jobs:
     # Shared with the desktop app (app-dist.yml): the website build, less the website-only files, films packed in.
     uses: ./.github/workflows/app-dist.yml
 
+  native-engine:
+    name: Play the web build on the native engine
+    needs: web
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build the native engine (a stand-in for the phone's, speaking the same requests over stdin)
+        run: cargo build --release --locked -p legatum-native --bin legatum-engine-stdio
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: app-dist
+          path: app/dist
+
+      - name: Install the test's dependencies and Chromium
+        working-directory: app
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+
+      - name: Play turns with WebAssembly removed
+        working-directory: app
+        env:
+          LEGATUM_NATIVE_ENGINE: ${{ github.workspace }}/target/release/legatum-engine-stdio
+        run: npm run e2e:hosted -- native-engine
+
   archive:
     name: Build the app (unsigned)
-    needs: web
+    needs: [web, native-engine]
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -113,6 +166,12 @@ jobs:
         with:
           name: app-dist
           path: app/dist
+
+      - name: Install pinned Rust toolchain
+        run: rustup show
+
+      - name: Build the native engine for iPhones
+        run: tools/release/ios-engine.sh
 
       - name: Install the shell's dependencies
         run: npm ci --ignore-scripts

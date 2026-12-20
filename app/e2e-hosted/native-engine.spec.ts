@@ -39,6 +39,8 @@ test.beforeAll(() => {
 test.afterAll(() => { engine?.kill(); });
 
 test('with no WebAssembly, the native engine plays turns and the game continues after a reload', async ({ page, baseURL }) => {
+  // Skipped where nobody built the engine; CI names it in LEGATUM_NATIVE_ENGINE, and then a missing binary fails.
+  if (process.env.LEGATUM_NATIVE_ENGINE) expect(existsSync(binary), `no native engine at ${binary}`).toBe(true);
   test.skip(!existsSync(binary), `no native engine at ${binary}: run cargo build --release -p legatum-native`);
   test.setTimeout(240_000);
   const origin = new URL(baseURL!).origin;

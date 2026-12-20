@@ -1,6 +1,6 @@
 // The iPhone app's engine runs as native code (crates/native, issue 2280), not WebAssembly: with Lockdown Mode on,
 // iOS turns WebAssembly off in the app's web view, or runs it with no compilers at about 30 s a turn. The app's shell
-// (mobile/ios/App/App/EngineBridge.swift) answers `prompt()` calls that start with PREFIX synchronously, so every
+// (mobile/ios/App/LegatumEngine/Sources/LegatumEngine/EngineBridge.swift) answers `prompt()` calls that start with PREFIX synchronously, so every
 // engine call stays an ordinary function call, as with WebAssembly. Native turns take milliseconds, so the engine
 // runs on the main thread and the background Worker is not used.
 //
@@ -48,7 +48,7 @@ const freeHandle = (h: number): void => { try { send({ m: 'free', h }); } catch 
 const finalizer = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry<number>(freeHandle) : null;
 
 // The methods each game answers (legatum_wasm::Game; crates/native/src/lib.rs dispatches them).
-const GAME_METHODS = [
+export const GAME_METHODS = [
   'archive', 'assault', 'combined_forecast', 'continue_after_victory', 'end_turn', 'forecast', 'fork_archive', 'hash',
   'observer_view', 'observer_view_for', 'plan_ahead', 'player_city_fire_on_unit', 'player_raze_lost_aircraft',
   'player_settlement_site', 'player_settlement_sites', 'player_site_blocker', 'player_site_blockers',
@@ -57,12 +57,12 @@ const GAME_METHODS = [
   'view',
 ] as const;
 // Functions of the Game class that need no game.
-const STATIC_METHODS = [
+export const STATIC_METHODS = [
   'city_fire_on_unit', 'combat_projection', 'known_threats', 'production_cost', 'raze_lost_aircraft', 'replay_tape',
   'settlement_site', 'settlement_sites', 'settlement_sites_full', 'site_blocker', 'site_blockers', 'standard_setup',
   'units_can_reach',
 ] as const;
-const FREE_FUNCTIONS = ['advisor_orders', 'campaign_orders', 'city_automation_orders', 'explore_step', 'visible_events_json'] as const;
+export const FREE_FUNCTIONS = ['advisor_orders', 'campaign_orders', 'city_automation_orders', 'explore_step', 'visible_events_json'] as const;
 
 type Fn = (...a: unknown[]) => unknown;
 

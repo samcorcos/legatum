@@ -50,3 +50,6 @@ tools/art/.cache/
 
 # Film cuts are immutable R2 objects; only prompts, provenance and manifest belong here.
 /app/src/assets/cinematics/**/*.mp4
+
+# The iPhone app's native engine, built from crates/native by tools/release/ios-engine.sh.
+mobile/ios/App/LegatumEngine/LegatumEngineC.xcframework/
