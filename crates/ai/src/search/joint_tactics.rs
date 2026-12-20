@@ -782,7 +782,10 @@ fn score_arena(
             }
         } else if was_mine && !now_mine {
             let mongol_unwalled = start.player(me).faction == legatum_core::Faction::Mongols
-                && !legatum_core::data::has_building(&c.buildings, legatum_core::BuildingKind::Walls);
+                && !legatum_core::data::has_building(
+                    &c.buildings,
+                    legatum_core::BuildingKind::Walls,
+                );
             let base = if is_target { 750 } else { 650 }
                 + 100 * i64::from(c.population)
                 + if mongol_unwalled { 250 } else { 0 };
@@ -808,8 +811,12 @@ fn score_arena(
                     total += hp_delta / 2 + walls_delta;
                 }
                 TheaterKind::Defend => {
-                    let mongol_unwalled = start.player(me).faction == legatum_core::Faction::Mongols
-                        && !legatum_core::data::has_building(&c.buildings, legatum_core::BuildingKind::Walls);
+                    let mongol_unwalled = start.player(me).faction
+                        == legatum_core::Faction::Mongols
+                        && !legatum_core::data::has_building(
+                            &c.buildings,
+                            legatum_core::BuildingKind::Walls,
+                        );
                     let hp_mult = if mongol_unwalled { 3 } else { 2 };
                     let min_hp = if mongol_unwalled { 25 } else { 40 };
                     let gar_bonus = if mongol_unwalled { 120 } else { 40 };
