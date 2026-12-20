@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TERRAIN_VARIANTS, drawFeatureArt, getTerrainVariant, isOrganic, setOrganic, setTerrainVariant } from './terrainVariant';
+import { TERRAIN_VARIANTS, getTerrainVariant, isOrganic, setTerrainVariant } from './terrainVariant';
 import { ATLAS } from './style';
 import { miniatureGeometry } from './sprites';
 
@@ -9,11 +9,9 @@ describe('terrain variant', () => {
     expect([...TERRAIN_VARIANTS]).toEqual(['current', 's2']);
   });
 
-  it('is organic only once the sprites exist, and never on the old look', () => {
+  it('is organic only once the trees have loaded, and never on the old look', () => {
     // Nothing is loaded in unit tests, so the drawn glyphs stand in rather than a blank map.
     expect(isOrganic()).toBe(false);
-    expect(drawFeatureArt({} as CanvasRenderingContext2D, { kind: 'Forest', c: 1, r: 1, zoom: 1, devPerWorld: 1, alpha: 1, tundra: false })).toBe(false);
-    setOrganic(true);
     setTerrainVariant('current');
     expect(isOrganic()).toBe(false);
     setTerrainVariant('s2');

@@ -13,7 +13,7 @@ import { sitesOf } from './constructionSites';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
 import { MAX_CACHED_LEVELS, MAX_CHUNKS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
-import { drawFeatureArt, drawOrganicSprite, getTerrainVariant, isOrganic, organicSide } from './terrainVariant';
+import { getTerrainVariant, isOrganic } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, requestTerrainTexture, terrainArtSettlements, terrainArtEpoch, terrainTextureKey, terrainTexturePending, waterTexture, type GroundKind, type GroundTextureKind, type ImprovementGroundKind } from './groundTerrain';
 import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
 import { mineLayout, minePiecesReady, type MineSpot } from './minePieces';
@@ -1894,7 +1894,7 @@ export class TerrainCache {
       // its art instead (a faint overlay, now the only grid line), so tiles still read inside a wood.
       if (!this.plans) this.drawGrid(g, tiles, px);
       // 8-9. Glyphs, rivers and towns.
-      this.drawGlyphs(g, tiles, s);
+      this.drawGlyphs(g, tiles);
       if (this.plans) {
         this.drawOrganic(g, tiles, s);
         this.drawGrid(g, tiles, px);
@@ -2261,7 +2261,7 @@ export class TerrainCache {
     return !this.loneRock(a ? i : j);
   }
 
-  private drawGlyphs(g: Ctx2D, tiles: number[], s: number) {
+  private drawGlyphs(g: Ctx2D, tiles: number[]) {
     const S = this.style;
     const detail = this.chunkZoom > 0.45;
     g.lineCap = 'round';
@@ -2282,11 +2282,6 @@ export class TerrainCache {
       if ((t.terrain === 'Grassland' || t.terrain === 'Plains' || t.terrain === 'Desert')) {
         if (drawGroundFeature(g, t.terrain as GroundKind, c, r, this.artFade)) { g.restore(); continue; }
       }
-      const art = getTerrainVariant() !== 'current' && (t.terrain === 'Forest' || t.terrain === 'Hills' || t.terrain === 'Mountains');
-      if (art && drawFeatureArt(g, {
-        kind: t.terrain as 'Forest' | 'Hills' | 'Mountains', c, r, zoom: this.chunkZoom, devPerWorld: s, alpha: this.artFade,
-        tundra: t.terrain === 'Forest' && [0, 1, 2, 3, 4, 5].some((e) => { const j = neighborIndex(i, e, this.w, this.h); return j >= 0 && this.tiles[j].terrain === 'Tundra'; }),
-      })) { g.restore(); continue; }
       switch (t.terrain) {
         case 'Forest': {
           const n = 6 + Math.floor(rr(1) * 3);
@@ -2598,37 +2593,9 @@ export class TerrainCache {
     g.restore();
   }
 
-  /** Organic sprites anchored on the chunk's tiles, in the plan's painter order. */
+  /** The organic forests on the chunk's tiles, from the painted tree library. */
   private drawOrganic(g: Ctx2D, tiles: number[], s: number) {
-    const zoom = this.chunkZoom;
-    const far = zoom * 36 < 22;
-    if (this.forest) { this.drawForest(g, this.forest, tiles, s, far); return; }
-    const plan = far ? this.plans!.far : this.plans!.near;
-    const picked: number[] = [];
-    for (const i of tiles) {
-      const l = plan.byTile.get(i);
-      if (l) for (const k of l) picked.push(k);
-    }
-    if (!picked.length) return;
-    picked.sort((a, b) => a - b);
-    const side = organicSide(far);
-    const S = this.style;
-    g.save();
-    g.imageSmoothingEnabled = true;
-    g.imageSmoothingQuality = 'high';
-    for (const k of picked) {
-      const e = plan.elems[k];
-      if (e.kind === 'Forest' && this.impGround[e.tile] === IMP_LUMBER) {
-        const dx = e.x - centerX(e.tile, this.w);
-        const dy = e.y - centerY(e.tile, this.w);
-        const ang = Math.atan2(dy, dx);
-        const gladeR = HEX_SIZE * (0.46 + 0.08 * Math.sin(ang * 3 + e.tile * 1.7));
-        if (dx * dx + dy * dy < gladeR * gladeR) continue;
-      }
-      const t = this.tiles[e.tile];
-      drawOrganicSprite(g, e.kind, e.sprite, far, e.x, e.y, side * e.scale, s, (t.visible ? 1 : S.fog.glyph) * this.artFade);
-    }
-    g.restore();
+    if (this.forest) this.drawForest(g, this.forest, tiles, s, this.chunkZoom * 36 < 22);
   }
 
   /**

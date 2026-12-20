@@ -12,9 +12,8 @@
 //!
 //! Ported for the default look only: S2 organic terrain (`isOrganic()`) with the tree library, painted water
 //! (`getTerrainVariant() !== 'current'`), border variant `c`, the `ATLAS` style, and `artFade = 1` (no lens). In that
-//! look every explored forest, hill and mountain is covered by the organic plan, so `drawFeatureArt` and
-//! `drawOrganicSprite` (and the old `terrain/forests`, `hills`, `mountains` and `far` folders they read) are never
-//! reached and not ported. Also not here: payoff-moment holds (`setHold`: owners are the view's), and the canvas
+//! look every explored forest, hill and mountain is covered by the organic plan, so the web draws no per-hex feature
+//! sprite there (the old `terrain/forests`, `hills`, `mountains` and `far` sprites were deleted on 2026-12-20). Also not here: payoff-moment holds (`setHold`: owners are the view's), and the canvas
 //! loss, retry and worker plumbing. Where the web would wait for a lazy texture or sprite, the art is simply loaded.
 //! The town art is read beside the terrain folder (`../../src/assets` in a checkout; else `terrain/cities` and
 //! `terrain/construction`), so an app bundle must carry it there for towns to show.
