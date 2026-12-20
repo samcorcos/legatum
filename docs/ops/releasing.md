@@ -120,13 +120,14 @@ website. A phone change reaches testers only when a new build is cut.
 
 A build is cut on its own (maintainer, 2026-12-16):
 
-- when a merge to `master` changes the phone interface (`app/src/mobile/`) or the shell (`mobile/`);
+- when a merge to `master` changes the phone interface (`app/src/mobile/`), the shell (`mobile/`) or the phone's
+  native engine (`crates/native/`, `app/src/platform/nativeEngine.ts`, `tools/release/ios-engine.sh`);
 - every night at 08:17 UTC, if anything under `app/`, `crates/` or `mobile/` changed in the last 25 hours, so
   phone work that lives elsewhere in `app/` reaches testers within a day. A failed nightly run is not retried: the
   next night looks back 25 hours again, so run the workflow by hand after fixing it.
 
 To cut one by hand: Actions → **iPhone test build** → Run workflow, on `master`. The version field is optional
-(default: `version` in `app/package.json`). `.github/workflows/ios-testflight.yml` then runs three jobs:
+(default: `version` in `app/package.json`). `.github/workflows/ios-testflight.yml` then runs four jobs:
 
 1. `web` builds `app/dist` through the shared `app-dist.yml` workflow (`tools/release/app-dist.sh`, the same files
    the desktop app gets): `scripts/build-web.sh` as the website's deploy runs it, less the files only the website
@@ -134,15 +135,20 @@ To cut one by hand: Actions → **iPhone test build** → Run workflow, on `mast
    about 270 MB, checked against the manifest's SHA-256). The website streams the
    films; the app carries them so a whole game plays with no connection (maintainer, 2026-12-19,
    `docs/design/decisions/2026-12/19-iphone-app-plays-offline.md`).
-2. `archive` copies that build into the shell on a Mac runner (`npx cap sync ios`), adds Capacitor's licence
+2. `native-engine` plays that build in Chromium with WebAssembly removed, its engine calls answered by the native
+   engine (`crates/native`, built for Linux as `legatum-engine-stdio`; `app/e2e-hosted/native-engine.spec.ts`), and
+   checks a save made that way loads back. The phone runs the engine as native code, not WebAssembly, so the game
+   plays with Lockdown Mode on (maintainer, 2026-12-20, `docs/design/decisions/2026-12/20-iphone-native-engine.md`).
+3. `archive` builds the native engine for iPhones (`tools/release/ios-engine.sh`: the Rust crate as a static library,
+   packed as `LegatumEngineC.xcframework`, which is not in Git), copies the web build into the shell on a Mac runner (`npx cap sync ios`), adds Capacitor's licence
    notices (`mobile/scripts/add-licenses.mjs`) and builds an unsigned archive, failing if any film is missing. The build number is the UTC minute
    (`202612151530`), so each upload is higher than the last.
-3. `upload` signs the archive and sends it to TestFlight. It is the only job that reads the App Store Connect key,
+4. `upload` signs the archive and sends it to TestFlight. It is the only job that reads the App Store Connect key,
    and it checks out and installs nothing. It runs only on `master` (a merge, the nightly run or a manual run),
    never for a pull request.
 
 Apple processes an upload for a few minutes before it shows in TestFlight. A pull request that changes `mobile/`,
-the workflow, `app-dist.yml`, `tools/release/app-dist.sh` or `tools/release/bundle-films.mjs` runs jobs 1 and 2 only, as a build check. Without the secrets below the upload is skipped with a
+the workflow, `app-dist.yml`, `tools/release/app-dist.sh`, `tools/release/bundle-films.mjs` or the native engine runs jobs 1 to 3 only, as a build check. Without the secrets below the upload is skipped with a
 notice.
 
 ### One-time setup

@@ -11,6 +11,14 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
 - `ios/`: the Xcode project, made once by `npx cap add ios` (Capacitor 8, Swift packages, no CocoaPods). The app
   icon comes from `tools/design/app-icon/build.mjs`; the launch image is the page's own boot colour (`#e6dcc4`).
 - `scripts/add-licenses.mjs`: adds Capacitor's licence notices to the build's `THIRD_PARTY_LICENSES.txt`.
+- `ios/App/LegatumEngine/`: the game's engine as native code. The app does not run the engine as WebAssembly, which
+  Lockdown Mode turns off in the app's web view (or runs with no compilers, at about 30 s a turn): it links the Rust
+  crate `crates/native` (the same `legatum_wasm::Game` the website runs, behind a JSON request per call), and
+  `EngineBridge.swift` answers the page's `prompt("legatum-engine:…")` calls with it, synchronously, so the web
+  build's engine calls stay ordinary function calls (`app/src/platform/nativeEngine.ts`). The page knows it is there
+  from `window.legatumNativeEngine`; the website and the desktop app never set it. A turn takes milliseconds this
+  way, so the engine runs on the page's main thread. The one thing this shell adds to the game's code path, by
+  decision (`docs/design/decisions/2026-12/20-iphone-native-engine.md`).
 
 Test builds are cut on GitHub, not here, by the **iPhone test build** workflow
 (`.github/workflows/ios-testflight.yml`): on a merge that changes this folder or `app/src/mobile/`, nightly when
@@ -23,6 +31,7 @@ Needs Xcode and Node (the version in `.nvmrc`).
 ```sh
 scripts/build-web.sh                 # from the repository root: builds app/dist
 node tools/release/bundle-films.mjs app/dist   # packs the cinematics (about 270 MB), so the app plays offline
+tools/release/ios-engine.sh          # builds the native engine (needs Rust from rust-toolchain.toml)
 cd mobile && npm ci && node scripts/add-licenses.mjs && npx cap sync ios
 npx cap open ios                     # then Run in Xcode, on a simulator or a phone
 ```

@@ -31,13 +31,15 @@ Direct dependencies, from the manifests:
 | `archive` | `wasm` |
 | `analysis` | `core`, `wasm`, `archive` |
 | `sim` | `core`, `ai`, `wasm`, `archive`, `analysis` |
+| `native` | `wasm` |
 
 Notes:
 
 - `crates/core` has only `serde` and `serde_json` as dependencies. Outside tests it does no file I/O, spawns no threads and never reads the clock. `lib.rs` also sets `#![deny(clippy::float_arithmetic)]`.
 - `crates/wasm` is both a `cdylib` (for `wasm-pack`) and an `rlib`. The native crates (`sim`, `archive`, `analysis`) link it as a plain Rust library to share the `Session` game loop and the save and tape code. On native targets it adds `rayon` so AI seats plan in parallel; on `wasm32` it stays single-threaded.
+- `crates/native` is the engine the iPhone app runs instead of WebAssembly (issue 2280; Lockdown Mode turns WebAssembly off in the app's web view). It wraps `legatum_wasm::Game` and its free functions behind one JSON request per call (`{"m": method, "h": game handle, "a": arguments}`), exported as the C functions in `crates/native/include/legatum_engine.h` and built as a static library by `tools/release/ios-engine.sh`. In `crates/wasm`, exported functions return `BindErr`: `JsError` on `wasm32` and `String` natively, so native callers get the engine's message (`JsError::new` panics off `wasm32`). `legatum-engine-stdio` speaks the same requests over stdin for tests.
 - `crates/ai` has an optional `parallel-search` feature (rayon) used only by the simulation runner's forward search (`--search`).
-- The game ships only as a static web app (`app/dist`, built by `scripts/build-web.sh`, served by Cloudflare Pages). The native pieces are thin shells around the same `app/dist`, with every cinematic packed in so a whole game plays offline (`tools/release/app-dist.sh`): the iPhone test shell (`mobile/`, Capacitor, cut to TestFlight by `.github/workflows/ios-testflight.yml`) and the desktop app for Windows, macOS and Linux (`desktop/`, Electron, built and tested by `.github/workflows/desktop.yml`); see `docs/ops/releasing.md`. Neither holds game code. There is no server program.
+- The game ships only as a static web app (`app/dist`, built by `scripts/build-web.sh`, served by Cloudflare Pages). The native pieces are thin shells around the same `app/dist`, with every cinematic packed in so a whole game plays offline (`tools/release/app-dist.sh`): the iPhone test shell (`mobile/`, Capacitor, cut to TestFlight by `.github/workflows/ios-testflight.yml`) and the desktop app for Windows, macOS and Linux (`desktop/`, Electron, built and tested by `.github/workflows/desktop.yml`); see `docs/ops/releasing.md`. Neither holds game code; the one exception is the iPhone app's native engine, built from the same Rust (`crates/native`). There is no server program.
 
 ## The turn pipeline
 
@@ -102,7 +104,7 @@ The UI depends on one interface, `GameClient` in `app/src/client.ts`. Local game
 
 | Client | File | Used for |
 | --- | --- | --- |
-| WASM | `app/src/wasmClient.ts` | Single player. The engine runs in the page, loaded from `app/src/wasm-pkg` (built by `scripts/build-wasm.sh`). Views, validation, forecasts, saves and turn resolution are JSON strings across the WASM boundary. |
+| WASM | `app/src/wasmClient.ts` | Single player. The engine runs in the page, loaded from `app/src/wasm-pkg` (built by `scripts/build-wasm.sh`). Views, validation, forecasts, saves and turn resolution are JSON strings across the WASM boundary. In the iPhone app (`window.legatumNativeEngine` set by the shell) the same client uses `app/src/platform/nativeEngine.ts` instead, a stand-in for the package's `Game` that sends each call to the native engine through a synchronous `prompt()`, with no Worker; modules that call `Game` directly import it from `app/src/engineGame.ts`, which routes there. Online hosting (`BrowserHost`) always loads the WebAssembly package. |
 | Remote | `app/src/remote.ts` | Online play. The client is bound to one human seat and talks to the host's tab through the relay's room URL (`setServerBase`); `app/src/relaySocket.ts` reassembles `chunk` messages. The host's own seat uses an in-tab socket instead. |
 
 The game state lives in a Zustand store (`app/src/store.ts`); the map is a 2D canvas (`app/src/map/`, entry points `MapCanvas.tsx` and `render.ts`). Test fixtures in `app/src/test/` start from Rust-generated saves and resolve turns through WASM.
