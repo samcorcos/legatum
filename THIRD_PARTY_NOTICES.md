@@ -70,7 +70,8 @@ binaries, pulled in by Vite, unmodified and build-time only.
 The iPhone test build (`mobile/`) adds Capacitor to the app, under MIT: `@capacitor/core`, `@capacitor/ios` (linked
 as Ionic's `capacitor-swift-pm` Swift package at the same version) and `@capacitor/haptics`. `@capacitor/cli` is a
 build tool and is not shipped. Their notices are added to that build's `THIRD_PARTY_LICENSES.txt` by
-`mobile/scripts/add-licenses.mjs`.
+`mobile/scripts/add-licenses.mjs`. The same script adds the Rust crates that only the app's native engine
+(`crates/native`, built for iPhones) links, through `tools/release/third-party-licenses.mjs --append-native`.
 
 ## Python and other tooling
 
