@@ -31,7 +31,8 @@ Direct dependencies, from the manifests:
 | `archive` | `wasm` |
 | `analysis` | `core`, `wasm`, `archive` |
 | `sim` | `core`, `ai`, `wasm`, `archive`, `analysis` |
-| `native` | `wasm` |
+| `render` | `core` |
+| `native` | `wasm`, `render` |
 
 Notes:
 
