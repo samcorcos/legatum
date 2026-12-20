@@ -3,30 +3,44 @@
 // paintChunk itself, every layer on. Needs a web build in app/dist (scripts/build-web.sh). Optional 6th argument: a
 // view JSON fed to TerrainCache.update (how the rivers-towns fixture was made).
 // usage: node tools/render-golden/web-chunks.cjs <save> <outdir> <chunks json: [[lv,cx,cy],...] or "auto"> [reps] [view]
+// CHROME=<path> picks the browser when the app's Playwright has none of its own (e.g. /opt/pw-browsers/chromium-*/chrome-linux64/chrome).
 // Then: python3 tools/render-golden/blocks.py <fixture> turns the dumps into fixture lines (edit its list).
 const repo = require('path').resolve(__dirname, '../..');
 const { chromium } = require(repo + '/app/node_modules/playwright');
-const http = require('http'), fs = require('fs'), path = require('path');
-const root = repo + '/app/dist';
+const fs = require('fs'), path = require('path');
+const root = fs.realpathSync(repo + '/app/dist');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json' };
-const port = 4190 + Math.floor(Math.random() * 500);
-const srv = http.createServer((q, r) => {
-  let p = decodeURIComponent(q.url.split('?')[0]); if (p.endsWith('/')) p += 'index.html';
-  const f = path.join(root, p);
-  fs.readFile(f, (e, d) => { if (e) { r.writeHead(404); r.end(); return; } r.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' }); r.end(d); });
-}).listen(port);
+// No server: Playwright answers the page's requests from app/dist itself. A path that does not decode, or that
+// resolves (symlinks included) outside app/dist, gets a 404.
+const ORIGIN = 'http://legatum.invalid';
+function serve(url) {
+  let p;
+  try { p = decodeURIComponent(new URL(url).pathname); } catch { return null; }
+  if (p.endsWith('/')) p += 'index.html';
+  let f;
+  try { f = fs.realpathSync(path.join(root, p)); } catch { return null; }
+  if (f !== root && !f.startsWith(root + path.sep)) return null;
+  try { return { body: fs.readFileSync(f), contentType: types[path.extname(f)] || 'application/octet-stream' }; } catch { return null; }
+}
+let b;
 (async () => {
   const save = fs.readFileSync(process.argv[2], 'utf8');
   const out = process.argv[3];
   fs.mkdirSync(out, { recursive: true });
   const spec = process.argv[4] || 'auto';
   const reps = Number(process.argv[5] || 1);
-  const b = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+  b = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await b.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 1 });
+  await page.route('**/*', (route) => {
+    const url = route.request().url();
+    if (!url.startsWith(ORIGIN + '/')) return route.abort();
+    const file = serve(url);
+    return file ? route.fulfill({ status: 200, ...file }) : route.fulfill({ status: 404, body: '' });
+  });
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') console.error('page:', m.text().slice(0, 200)); });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript((s) => { localStorage.setItem('legatum.autosave.v1', s); localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })); }, save);
-  await page.goto(`http://127.0.0.1:${port}/?client=wasm`);
+  await page.goto(`${ORIGIN}/?client=wasm`);
   await page.getByRole('button', { name: /^Continue/ }).click();
   await page.waitForFunction(() => window.legatumMap, null, { timeout: 120000 });
   const mod = fs.readdirSync(path.join(root, 'assets')).find((f) => /^terrain-.*\.js$/.test(f));
@@ -125,5 +139,6 @@ const srv = http.createServer((q, r) => {
     fs.writeFileSync(path.join(out, `web_${r.lv}_${r.cx}_${r.cy}.rgba`), Buffer.from(r.data, 'base64'));
     console.log(`chunk ${r.lv}:${r.cx}:${r.cy} ms ${r.times.map((x) => x.toFixed(1)).join(' ')}`);
   }
-  await b.close(); srv.close();
-})().catch((e) => { console.error(e); process.exit(1); });
+})()
+  .catch((e) => { console.error(e); process.exitCode = 1; })
+  .finally(() => b && b.close());
