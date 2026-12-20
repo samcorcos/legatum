@@ -21,9 +21,13 @@ void legatum_map_resize(LegatumMap *map, uint32_t width, uint32_t height);
 int32_t legatum_map_show(LegatumMap *map, uint32_t owner);
 void legatum_map_pan(LegatumMap *map, float dx, float dy);
 void legatum_map_zoom(LegatumMap *map, float factor, float x, float y);
-// Draw one frame; returns the CPU time it took in microseconds.
+// Draw one frame; returns the CPU time it took in microseconds (at least 1), or 0 if no frame was submitted.
 uint32_t legatum_map_render(LegatumMap *map);
-uint32_t legatum_map_triangles(LegatumMap *map);
+// Draw and count one frame for the display refresh at `now` seconds. Returns the readout text when a second's
+// figures are ready (valid until the next call), else NULL.
+const char *legatum_map_frame(LegatumMap *map, double now);
+// 1 while a game is shown, 0 if there is none (never shown, or the game was closed).
+int32_t legatum_map_showing(LegatumMap *map);
 void legatum_map_free(LegatumMap *map);
 
 #endif

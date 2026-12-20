@@ -10,18 +10,15 @@ final class MetalLayerView: UIView {
 
 /// The map of the game being played, drawn natively by the Rust renderer (crates/render) with Metal: no web view, no
 /// JavaScript, so it runs the same with Lockdown Mode on (plans/native-client.md, phase 1b). Drag to pan, pinch to
-/// zoom. The readout shows frames per second, the slowest frame, and the renderer's CPU time per frame.
+/// zoom. The readout shows frames submitted per second, the longest gap between them, and the renderer's CPU time
+/// per frame.
 public final class NativeMapViewController: UIViewController, UIGestureRecognizerDelegate {
     private let owner: UInt32
     private let mapView = MetalLayerView()
     private let readout = UILabel()
     private var map: OpaquePointer?
     private var link: CADisplayLink?
-    private var frames = 0
-    private var cpuMicros: UInt64 = 0
-    private var slowest: CFTimeInterval = 0
-    private var lastFrame: CFTimeInterval = 0
-    private var windowStart: CFTimeInterval = 0
+    private static let noGame = " No game to show. Start or continue a game first. "
 
     /// Shows the game web view `owner` holds (`EngineBridge.owner(of:)`).
     public init(owner: UInt32) {
@@ -98,8 +95,9 @@ public final class NativeMapViewController: UIViewController, UIGestureRecognize
             let layer = Unmanaged.passUnretained(mapView.metalLayer).toOpaque()
             map = legatum_map_new(layer, width, height)
             if let map, legatum_map_show(map, owner) == 0 {
-                readout.text = " No game to show. Start or continue a game first. "
+                showUnavailable()
             } else if map == nil {
+                mapView.isHidden = true
                 readout.text = " The GPU could not start. "
             }
         }
@@ -121,28 +119,23 @@ public final class NativeMapViewController: UIViewController, UIGestureRecognize
         link = nil
     }
 
+    /// Counting lives in Rust (`legatum_map_frame`), so only frames actually submitted count and a second of
+    /// failures reads 0 fps.
     @objc private func tick(_ link: CADisplayLink) {
-        guard let map else { return }
-        cpuMicros += UInt64(legatum_map_render(map))
-        frames += 1
-        let now = link.timestamp
-        if lastFrame > 0 { slowest = max(slowest, now - lastFrame) }
-        lastFrame = now
-        if windowStart == 0 { windowStart = now }
-        let elapsed = now - windowStart
-        if elapsed >= 1 {
-            let fps = Double(frames) / elapsed
-            let cpu = Double(cpuMicros) / Double(frames) / 1000
-            let triangles = legatum_map_triangles(map)
-            readout.text = String(
-                format: " %.0f fps · slowest %.0f ms · CPU %.1f ms/frame · %u triangles ",
-                fps, slowest * 1000, cpu, triangles
-            )
-            frames = 0
-            cpuMicros = 0
-            slowest = 0
-            windowStart = now
+        guard let map, !mapView.isHidden else { return }
+        guard legatum_map_showing(map) != 0 else {
+            showUnavailable()
+            return
         }
+        if let report = legatum_map_frame(map, link.timestamp) {
+            readout.text = String(cString: report)
+        }
+    }
+
+    /// The game is gone (or never was): hide the last image so a stale map is never shown, and keep saying why.
+    private func showUnavailable() {
+        mapView.isHidden = true
+        readout.text = Self.noGame
     }
 
     private var pixelScale: CGFloat { mapView.contentScaleFactor }

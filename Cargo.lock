@@ -701,6 +701,7 @@ dependencies = [
 name = "legatum-native"
 version = "0.1.0"
 dependencies = [
+ "legatum-core",
  "legatum-render",
  "legatum-wasm",
  "pollster",

@@ -20,8 +20,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   way, so the engine runs on the page's main thread (`docs/design/decisions/2026-12/20-iphone-native-engine.md`).
 - `NativeMapViewController.swift`: the map drawn natively, by the Rust renderer (`crates/render`) into a Metal
   layer, from the game the engine holds: the first step of the native client (`plans/native-client.md`). For now a
-  test screen: hold three fingers on the game to open it; it shows frames per second, the slowest frame and the
-  renderer's time per frame.
+  test screen: hold three fingers on the game to open it; it shows frames actually submitted per second, the longest
+  gap between them and the renderer's time per frame, and hides the map if the game is closed.
 
 Test builds are cut on GitHub, not here, by the **iPhone test build** workflow
 (`.github/workflows/ios-testflight.yml`): on a merge that changes this folder or `app/src/mobile/`, nightly when

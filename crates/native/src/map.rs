@@ -5,6 +5,7 @@
 
 use crate::GAMES;
 use legatum_render::{Camera, MapRenderer, build};
+use std::ffi::{CString, c_char};
 use std::time::Instant;
 
 pub struct NativeMap {
@@ -17,6 +18,9 @@ pub struct NativeMap {
     /// The game shown: (owner, handle, player, the game's change count when the mesh was built).
     shown: Option<(u32, u32, u8, u64)>,
     triangles: u32,
+    stats: FrameStats,
+    /// The last readout `legatum_map_frame` handed out, kept alive until the next one.
+    report: CString,
 }
 
 impl NativeMap {
@@ -80,6 +84,8 @@ impl NativeMap {
             },
             shown: None,
             triangles: 0,
+            stats: FrameStats::default(),
+            report: CString::default(),
         })
     }
 
@@ -105,27 +111,14 @@ impl NativeMap {
         let Some((owner, handle, player, built)) = self.shown else {
             return false;
         };
-        let fresh = GAMES.with(|g| {
-            let games = g.borrow();
-            match games.get(&handle) {
-                Some((o, game)) if *o == owner => Some(
-                    (game.change_count() != built || recentre)
-                        .then(|| {
-                            game.player_view(player)
-                                .ok()
-                                .map(|v| (game.change_count(), v))
-                        })
-                        .flatten(),
-                ),
-                _ => None,
+        let (change, view) = match poll(owner, handle, player, built, recentre) {
+            Poll::Gone => {
+                self.shown = None;
+                self.triangles = 0;
+                return false;
             }
-        });
-        let Some(fresh) = fresh else {
-            self.shown = None;
-            return false;
-        };
-        let Some((change, view)) = fresh else {
-            return true;
+            Poll::Same => return true,
+            Poll::Changed(change, view) => (change, *view),
         };
         let mesh = build(&view);
         self.triangles = (mesh.indices.len() / 3) as u32;
@@ -157,10 +150,13 @@ impl NativeMap {
         true
     }
 
-    /// Draw one frame. Returns the CPU time it took, in microseconds.
+    /// Draw one frame. Returns the CPU time it took in microseconds (at least 1), or 0 if no frame was submitted:
+    /// the game is gone, or the screen had no image to draw into.
     fn render(&mut self) -> u32 {
         let t = Instant::now();
-        self.refresh(false);
+        if !self.refresh(false) {
+            return 0;
+        }
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
             | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
@@ -175,8 +171,104 @@ impl NativeMap {
         self.renderer
             .draw(&self.device, &self.queue, &view, w, h, &self.camera);
         self.queue.present(frame);
-        t.elapsed().as_micros().min(u32::MAX as u128) as u32
+        t.elapsed().as_micros().clamp(1, u32::MAX as u128) as u32
     }
+}
+
+/// The on-screen readout's numbers: frames actually submitted per second, the longest gap between two submitted
+/// frames, and the renderer's CPU time per submitted frame. A display refresh that submitted nothing still moves
+/// the one-second window on, so a second of failures reads 0 fps rather than the last good figure.
+#[derive(Default)]
+pub struct FrameStats {
+    window_start: Option<f64>,
+    last_submitted: Option<f64>,
+    submitted: u32,
+    cpu_micros: u64,
+    slowest: f64,
+}
+
+/// One second's figures.
+#[derive(Debug, PartialEq)]
+pub struct FrameReport {
+    pub fps: f64,
+    /// Longest gap between submitted frames, in seconds; None if fewer than two were submitted in the window.
+    pub slowest: Option<f64>,
+    /// Mean CPU time per submitted frame, in milliseconds; None if none was submitted.
+    pub cpu_ms: Option<f64>,
+}
+
+impl FrameStats {
+    /// Record one display refresh at `now` seconds; `micros` is what `render` returned (0 = nothing submitted).
+    /// Returns the report when a window of at least one second closes.
+    pub fn record(&mut self, now: f64, micros: u32) -> Option<FrameReport> {
+        let start = *self.window_start.get_or_insert(now);
+        if micros > 0 {
+            if let Some(last) = self.last_submitted {
+                self.slowest = self.slowest.max(now - last);
+            }
+            self.last_submitted = Some(now);
+            self.submitted += 1;
+            self.cpu_micros += micros as u64;
+        }
+        let elapsed = now - start;
+        if elapsed < 1.0 {
+            return None;
+        }
+        let gaps = self.slowest > 0.0;
+        let report = FrameReport {
+            fps: self.submitted as f64 / elapsed,
+            slowest: gaps.then_some(self.slowest),
+            cpu_ms: (self.submitted > 0)
+                .then(|| self.cpu_micros as f64 / self.submitted as f64 / 1000.0),
+        };
+        // The next window measures gaps from its own first frame, so one bad second does not colour the next.
+        *self = FrameStats {
+            window_start: Some(now),
+            last_submitted: (micros > 0).then_some(now),
+            ..FrameStats::default()
+        };
+        Some(report)
+    }
+}
+
+impl FrameReport {
+    fn text(&self, triangles: u32) -> String {
+        let ms = |v: Option<f64>, scale: f64, digits: usize| {
+            v.map_or("–".to_string(), |v| format!("{:.*}", digits, v * scale))
+        };
+        format!(
+            " {:.0} submitted fps · slowest {} ms · CPU {} ms/frame · {} triangles ",
+            self.fps,
+            ms(self.slowest, 1000.0, 0),
+            ms(self.cpu_ms, 1.0, 1),
+            triangles
+        )
+    }
+}
+
+/// What became of the shown game since its mesh was built.
+enum Poll {
+    /// Closed, or no longer the web view's: show nothing.
+    Gone,
+    Same,
+    Changed(u64, Box<legatum_core::view::PlayerView>),
+}
+
+/// Check game `handle` of web view `owner`, last built at change count `built`; `force` rebuilds even if unchanged.
+fn poll(owner: u32, handle: u32, player: u8, built: u64, force: bool) -> Poll {
+    GAMES.with(|g| match g.borrow().get(&handle) {
+        Some((o, game)) if *o == owner => {
+            let change = game.change_count();
+            match (change != built || force)
+                .then(|| game.player_view(player).ok())
+                .flatten()
+            {
+                Some(view) => Poll::Changed(change, Box::new(view)),
+                None => Poll::Same,
+            }
+        }
+        _ => Poll::Gone,
+    })
 }
 
 /// The game a native screen shows for web view `owner`: its newest game with a human seat, as that human sees it;
@@ -261,10 +353,26 @@ pub extern "C" fn legatum_map_render(map: *mut NativeMap) -> u32 {
     with_map(map, NativeMap::render)
 }
 
-/// Triangles in the current map, for the on-screen readout.
+/// Draw one frame for the display refresh at `now` seconds and count it. Returns the readout text when a second's
+/// figures are ready (valid until the next call), else null.
 #[unsafe(no_mangle)]
-pub extern "C" fn legatum_map_triangles(map: *mut NativeMap) -> u32 {
-    with_map(map, |m| m.triangles)
+pub extern "C" fn legatum_map_frame(map: *mut NativeMap, now: f64) -> *const c_char {
+    with_map(map, |m| {
+        let micros = m.render();
+        match m.stats.record(now, micros) {
+            Some(report) => {
+                m.report = CString::new(report.text(m.triangles)).unwrap_or_default();
+                m.report.as_ptr()
+            }
+            None => std::ptr::null(),
+        }
+    })
+}
+
+/// 1 while the map is showing a game, 0 once there is none to show (never shown, or the game was closed).
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_map_showing(map: *mut NativeMap) -> i32 {
+    with_map(map, |m| m.shown.is_some() as i32)
 }
 
 /// Free a map from `legatum_map_new`.
@@ -326,7 +434,77 @@ mod tests {
         legatum_map_zoom(map, 2.0, 0.0, 0.0);
         assert_eq!(legatum_map_show(map, 1), 0);
         assert_eq!(legatum_map_render(map), 0);
-        assert_eq!(legatum_map_triangles(map), 0);
+        assert!(legatum_map_frame(map, 1.0).is_null());
+        assert_eq!(legatum_map_showing(map), 0);
         unsafe { legatum_map_free(map) };
+    }
+
+    /// 60 refreshes a second for `seconds`, each submitting a frame if `submits(i)`.
+    fn run(seconds: usize, submits: impl Fn(usize) -> bool) -> Vec<FrameReport> {
+        let mut stats = FrameStats::default();
+        (0..=60 * seconds)
+            .filter_map(|i| stats.record(i as f64 / 60.0, if submits(i) { 500 } else { 0 }))
+            .collect()
+    }
+
+    #[test]
+    fn every_frame_submitted_reads_sixty() {
+        let r = &run(1, |_| true)[0];
+        assert!((r.fps - 61.0).abs() < 0.01, "{r:?}");
+        assert!((r.slowest.unwrap() - 1.0 / 60.0).abs() < 1e-9);
+        assert_eq!(r.cpu_ms, Some(0.5));
+    }
+
+    #[test]
+    fn skipped_refreshes_are_not_counted_as_frames() {
+        // Every second refresh skipped: 30 frames with 33 ms gaps, not 60 with 17 ms.
+        let r = &run(1, |i| i % 2 == 0)[0];
+        assert!((r.fps - 31.0).abs() < 0.01, "{r:?}");
+        assert!((r.slowest.unwrap() - 2.0 / 60.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_second_of_failures_reads_zero() {
+        let reports = run(3, |i| i <= 60 || i > 120);
+        assert_eq!(reports.len(), 3);
+        assert_eq!(
+            reports[1],
+            FrameReport {
+                fps: 0.0,
+                slowest: None,
+                cpu_ms: None
+            }
+        );
+        assert!(
+            reports[1]
+                .text(7)
+                .contains(" 0 submitted fps · slowest – ms · CPU – ms/frame")
+        );
+        assert!(reports[2].fps > 50.0, "recovers: {:?}", reports[2]);
+    }
+
+    #[test]
+    fn a_closed_game_is_no_longer_shown() {
+        let owner = 43;
+        let (handle, player) = {
+            new_game(owner, true);
+            pick_game(owner).unwrap()
+        };
+        let Poll::Changed(change, _) = poll(owner, handle, player, u64::MAX, false) else {
+            panic!("a new game is drawn");
+        };
+        assert!(matches!(
+            poll(owner, handle, player, change, false),
+            Poll::Same
+        ));
+        assert!(matches!(
+            poll(owner + 1, handle, player, change, false),
+            Poll::Gone
+        ));
+        call_as(owner, &json!({ "m": "free", "h": handle }).to_string());
+        assert!(matches!(
+            poll(owner, handle, player, change, false),
+            Poll::Gone
+        ));
     }
 }
