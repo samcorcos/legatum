@@ -1192,18 +1192,29 @@ fn unit_portfolio(
         }
 
         let center_arena = arena.to_arena(theater.center).unwrap_or(u.pos);
+        let my_faction = arena.state.players[u.owner.0 as usize].faction;
         let terrain_def = |h: Hex| -> i32 {
-            arena
-                .state
-                .map
-                .get(h)
-                .map_or(0, |t| t.terrain.defense_bonus())
+            arena.state.map.get(h).map_or(0, |t| {
+                legatum_core::data::terrain_defense_rules(
+                    arena.state.setup.rule_experiments.faction_rules_off,
+                    my_faction,
+                    t.terrain,
+                )
+            })
         };
 
         // Garrison swap: if defending and our city is empty & reachable, offer moving into it.
+        // Unwalled Mongol cities need even wounded units (hp >= 25) to prevent instant capture.
+        let garrison_min_hp = if my_faction == legatum_core::Faction::Mongols
+            && own_city.is_some_and(|oc| !oc.walls)
+        {
+            25
+        } else {
+            50
+        };
         if let Some(oc) = own_city
             && u.pos != oc.pos
-            && u.hp >= 50
+            && u.hp >= garrison_min_hp
             && dist_cost.contains_key(&oc.pos)
         {
             push_unique(Order::MoveUnit { unit, to: oc.pos });
