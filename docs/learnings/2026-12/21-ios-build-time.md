@@ -9,3 +9,7 @@ The fix (`ios-engine` job): build the engine on its own Mac runner as soon as `c
 with `web`; one cargo run for both targets; `Swatinem/rust-cache` saved from `master` only. `archive` then waits
 for `web` and `ios-engine` alone. `native-engine` still gates `upload`, so a TestFlight build still needs the
 Lockdown-mode play test to pass.
+
+Measured on the fix's own pull request run (no cache exists on a pull request, so this is the cold case): pushed
+16:22:44; `ios-engine` ran 16:23:12 to 16:35:34 and `web` 16:23:17 to 16:33:55, side by side; the archive was done at
+16:38:29, about 16 minutes in all, against about 36 before. The Rust cache only helps runs on `master`.

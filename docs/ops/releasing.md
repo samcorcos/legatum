@@ -152,7 +152,7 @@ To cut one by hand: Actions → **iPhone test build** → Run workflow, on `mast
    never for a pull request.
 
 Apple processes an upload for a few minutes before it shows in TestFlight. A pull request that changes `mobile/`,
-the workflow, `app-dist.yml`, `tools/release/app-dist.sh`, `tools/release/bundle-films.mjs` or the native engine runs jobs 1 to 3 only, as a build check. Without the secrets below the upload is skipped with a
+the workflow, `app-dist.yml`, `tools/release/app-dist.sh`, `tools/release/bundle-films.mjs` or the native engine runs jobs 1 to 4 only, as a build check. Without the secrets below the upload is skipped with a
 notice.
 
 ### One-time setup
