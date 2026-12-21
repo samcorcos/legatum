@@ -685,8 +685,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   };
   // The lens tints the land under the roads, so a road stays whole across tinted tiles.
   if (inp.lensTiles?.length) drawLens(ctx, inp.lensTiles, cam, w, h, view.width, dpr, look);
-  // Roads: above terrain and improvements, below everything that stands on the land or marks it (towns, wonders and
-  // their sites, yield icons, resource medallions, banners, units).
+  // Roads: above terrain, natural wonders and improvements, below towns, built wonders and their sites, yield icons,
+  // resource medallions, banners and units.
   const paintRoads = (ctx: CanvasRenderingContext2D) => {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

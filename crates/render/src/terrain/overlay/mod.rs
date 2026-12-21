@@ -4,7 +4,7 @@
 //! 1. natural wonders (`wonderArt.ts` `drawWonderArt`), behind any town beside them;
 //! 2. improvement paintings (`improvementArt.ts` `drawImprovements`), stepping aside for city banners and towns, then
 //!    the visible towns beside an improvement stamped over them again;
-//! 3. roads (`roadArt.ts`), behind the towns they reach and under every wonder, site and medallion;
+//! 3. roads (`roadArt.ts`), behind the towns they reach and under every built wonder, site and medallion;
 //! 4. built wonders (`landmarks.ts` `drawLandmarks`), behind any town beside them, their spots chosen against every
 //!    banner and town at the reference zoom (`referenceBannerCovers`);
 //! 5. wonder sites under construction (`constructionFx.ts` `drawConstructionSites`, the stage paintings);
@@ -764,7 +764,7 @@ impl TerrainPainter {
                 });
             }
         }
-        // 3. Roads, under the wonders, their sites and badges, and the medallions: a road never crosses one.
+        // 3. Roads, under the built wonders, their sites and badges, and the medallions: a road never crosses one.
         if o.road.iter().any(|&r| r != 0) {
             let draw = |pm: &mut Pixmap| roads::paint(pm, &v, o, land);
             if !v.far && !o.road_towns.is_empty() {
