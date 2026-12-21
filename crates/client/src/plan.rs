@@ -1,0 +1,434 @@
+//! A seat's pending orders for the turn and what still needs a decision. Mirrors
+//! `app/src/orders.ts` (`setUnitOrder`, `clearUnitOrder`, `pendingUnitOrder`,
+//! `setProductionQueue`, `productionQueue`, `queueAfterBuild`, `effectiveProduction`,
+//! `pendingResearchQueue`, `effectiveResearchQueue`, `setResearchQueue`, `unitsNeedingOrders`,
+//! `nextUnitNeedingOrders`), `app/src/sweep.ts` and the 2a subset of
+//! `app/src/turnFlow.ts::pendingDecisions` (units, idle cities, research).
+//!
+//! Orders stay pending until the turn ends; every edit goes through here so the plan keeps the
+//! client's rules (one action per unit, one production plan per city, one research plan)
+//! before the core validates it.
+
+use crate::doomed::{city_fire_is_lethal, has_ranged_shot, upgrade_saves};
+use crate::pickers::unit_name;
+use legatum_core::view::{PlayerView, ResearchView, UnitView};
+use legatum_core::{CityId, Hex, Order, ProductionItem, StandingOrder, TechId, UnitId};
+use serde::{Deserialize, Serialize};
+
+/// The unit of a unit action (TS `UNIT_ACTIONS` with `orderUnit`): None for every other order.
+pub fn unit_action(order: &Order) -> Option<UnitId> {
+    match order {
+        Order::SetAutomation { unit, .. }
+        | Order::SetAutoFire { unit, .. }
+        | Order::MoveUnit { unit, .. }
+        | Order::MoveUnitPath { unit, .. }
+        | Order::SleepUnit { unit, .. }
+        | Order::SkipUnit { unit }
+        | Order::FoundCity { unit }
+        | Order::DisbandUnit { unit }
+        | Order::RangedAttack { unit, .. }
+        | Order::UpgradeUnit { unit, .. }
+        | Order::UpgradeSiege { unit, .. }
+        | Order::Pillage { unit, .. } => Some(*unit),
+        _ => None,
+    }
+}
+
+/// TS `pendingUnitOrder`: this turn's action for `unit`, if any.
+pub fn pending_unit_order(orders: &[Order], unit: UnitId) -> Option<&Order> {
+    orders.iter().find(|o| unit_action(o) == Some(unit))
+}
+
+fn is_production_order(order: &Order, city: CityId) -> bool {
+    matches!(order, Order::SetProduction { city: c, .. } | Order::SetProductionQueue { city: c, .. } if *c == city)
+}
+
+fn is_purchase(order: &Order, city: CityId) -> bool {
+    matches!(order, Order::BuyItem { city: c, .. } | Order::BuyTile { city: c, .. } if *c == city)
+}
+
+fn is_research_order(order: &Order) -> bool {
+    matches!(
+        order,
+        Order::SetResearch { .. } | Order::SetResearchQueue { .. }
+    )
+}
+
+/// TS `productionQueue`: the city's plan after this turn's edit, or its current build and queue.
+pub fn production_queue(
+    orders: &[Order],
+    city: CityId,
+    current: Option<ProductionItem>,
+    tail: &[ProductionItem],
+) -> Vec<ProductionItem> {
+    match orders.iter().find(|o| is_production_order(o, city)) {
+        Some(Order::SetProductionQueue { queue, .. }) => queue.clone(),
+        Some(Order::SetProduction { item, .. }) => vec![*item],
+        _ => current.into_iter().chain(tail.iter().copied()).collect(),
+    }
+}
+
+/// TS `effectiveProduction`: the active build after this turn's edit.
+pub fn effective_production(
+    orders: &[Order],
+    city: CityId,
+    current: Option<ProductionItem>,
+) -> Option<ProductionItem> {
+    production_queue(orders, city, current, &[])
+        .first()
+        .copied()
+}
+
+/// TS `queueAfterBuild`: "Build" puts the item first and replaces the current build (whose
+/// progress stays banked with it); a waiting queue behind an idle city keeps its other items. A
+/// building is never queued twice; Upgrade Walls may be queued once per stack left.
+pub fn queue_after_build(
+    queue: &[ProductionItem],
+    producing: Option<ProductionItem>,
+    item: ProductionItem,
+) -> Vec<ProductionItem> {
+    let skip = usize::from(producing.is_some() || queue.first() == Some(&item));
+    let rest = &queue[skip.min(queue.len())..];
+    if item
+        == (ProductionItem::Building {
+            building: legatum_core::BuildingKind::UpgradeWalls,
+        })
+    {
+        let first = if queue.first() == Some(&item) {
+            None
+        } else {
+            rest.iter().position(|q| *q == item)
+        };
+        return std::iter::once(item)
+            .chain(
+                rest.iter()
+                    .enumerate()
+                    .filter(|(i, _)| Some(*i) != first)
+                    .map(|(_, q)| *q),
+            )
+            .collect();
+    }
+    let unique = matches!(
+        item,
+        ProductionItem::Building { .. } | ProductionItem::Improvement { .. }
+    );
+    std::iter::once(item)
+        .chain(rest.iter().copied().filter(|q| !unique || *q != item))
+        .collect()
+}
+
+/// TS `pendingResearchQueue`: None means no edit; an empty queue is an explicit clear.
+pub fn pending_research_queue(orders: &[Order]) -> Option<Vec<TechId>> {
+    match orders.iter().rev().find(|o| is_research_order(o)) {
+        Some(Order::SetResearchQueue { techs }) => Some(techs.clone()),
+        Some(Order::SetResearch { tech }) => Some(vec![*tech]),
+        _ => None,
+    }
+}
+
+/// TS `effectiveResearchQueue`.
+pub fn effective_research_queue(orders: &[Order], research: &ResearchView) -> Vec<TechId> {
+    pending_research_queue(orders).unwrap_or_else(|| {
+        if !research.queue.is_empty() {
+            research.queue.clone()
+        } else {
+            research.current.into_iter().collect()
+        }
+    })
+}
+
+/// One seat's pending orders (TS: `store.orders[seat]`, edited only through these methods).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Plan {
+    pub orders: Vec<Order>,
+}
+
+impl Plan {
+    pub fn new(orders: Vec<Order>) -> Self {
+        Self { orders }
+    }
+
+    /// TS `setUnitOrder`: replace any action for the same unit (one action per unit per turn).
+    /// Refuses an order that is not a unit action.
+    pub fn set_unit_order(&mut self, order: Order) -> Result<(), String> {
+        let Some(unit) = unit_action(&order) else {
+            return Err("not a unit action".into());
+        };
+        self.clear_unit_order(unit);
+        self.orders.push(order);
+        Ok(())
+    }
+
+    /// TS `clearUnitOrder`.
+    pub fn clear_unit_order(&mut self, unit: UnitId) {
+        self.orders.retain(|o| unit_action(o) != Some(unit));
+    }
+
+    /// TS `pendingUnitOrder`.
+    pub fn pending_unit_order(&self, unit: UnitId) -> Option<&Order> {
+        pending_unit_order(&self.orders, unit)
+    }
+
+    /// TS `setProductionQueue`: replace the city's production edit, placed before any purchase
+    /// in the same city (the core checks orders in list order).
+    pub fn set_production_queue(&mut self, city: CityId, queue: Vec<ProductionItem>) {
+        self.orders.retain(|o| !is_production_order(o, city));
+        let at = self
+            .orders
+            .iter()
+            .position(|o| is_purchase(o, city))
+            .unwrap_or(self.orders.len());
+        self.orders
+            .insert(at, Order::SetProductionQueue { city, queue });
+    }
+
+    /// "Build" from the picker: `item` first, the rest of the city's plan kept
+    /// (`queueAfterBuild` over `productionQueue`).
+    pub fn build(&mut self, view: &PlayerView, city: CityId, item: ProductionItem) {
+        let detail = view
+            .cities
+            .iter()
+            .find(|c| c.id == city)
+            .and_then(|c| c.detail.as_ref());
+        let producing = detail.and_then(|d| d.producing);
+        let tail = detail.map_or(&[][..], |d| d.production_queue.as_slice());
+        let queue = production_queue(&self.orders, city, producing, tail);
+        let current = effective_production(&self.orders, city, producing);
+        let next = queue_after_build(&queue, current, item);
+        self.set_production_queue(city, next);
+    }
+
+    /// TS `productionQueue` for a city of the view.
+    pub fn production_queue(&self, view: &PlayerView, city: CityId) -> Vec<ProductionItem> {
+        let detail = view
+            .cities
+            .iter()
+            .find(|c| c.id == city)
+            .and_then(|c| c.detail.as_ref());
+        production_queue(
+            &self.orders,
+            city,
+            detail.and_then(|d| d.producing),
+            detail.map_or(&[][..], |d| d.production_queue.as_slice()),
+        )
+    }
+
+    /// TS `setResearchQueue`: drops the edit when it restores the current plan.
+    pub fn set_research_queue(&mut self, techs: Vec<TechId>, research: &ResearchView) {
+        self.orders.retain(|o| !is_research_order(o));
+        if effective_research_queue(&[], research) != techs {
+            self.orders.push(Order::SetResearchQueue { techs });
+        }
+    }
+
+    /// TS `effectiveResearchQueue`.
+    pub fn research_queue(&self, research: &ResearchView) -> Vec<TechId> {
+        effective_research_queue(&self.orders, research)
+    }
+}
+
+/// TS `unitsNeedingOrders`: the viewer's units waiting for an order, by id. Resting defence
+/// never suspends the cycle, only explicit standing orders; a campaign's members take orders
+/// from it; a unit city fire is sure to destroy this turn is never asked, unless it can still
+/// shoot or an upgrade saves it.
+pub fn units_needing_orders<'v>(view: &'v PlayerView, orders: &[Order]) -> Vec<&'v UnitView> {
+    let mut out: Vec<&UnitView> = view
+        .units
+        .iter()
+        .filter(|u| {
+            if u.owner != view.me {
+                return false;
+            }
+            if let Some(pending) = pending_unit_order(orders, u.id) {
+                return matches!(pending, Order::SetAutomation { automation: None, path, .. } if path.is_empty());
+            }
+            let joined = orders.iter().rev().find_map(|o| match o {
+                Order::SetCampaign { unit, city } if *unit == u.id => Some(*city),
+                _ => None,
+            });
+            if joined.map_or(u.campaign.is_some(), |city| city.is_some()) {
+                return false;
+            }
+            if city_fire_is_lethal(view, u) && !has_ranged_shot(view, u) && !upgrade_saves(view, u)
+            {
+                return false;
+            }
+            if u.standing_order == Some(StandingOrder::AutoFire) {
+                return false;
+            }
+            u.needs_orders
+                || (u.automation.is_none() && u.goto.is_none() && u.standing_order.is_none())
+        })
+        .collect();
+    out.sort_by_key(|u| u.id);
+    out
+}
+
+/// A place on the map for the sweep (TS `Spot`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Spot {
+    pub id: u32,
+    pub at: Option<Hex>,
+}
+
+fn gap(a: Option<Hex>, b: Option<Hex>) -> i32 {
+    match (a, b) {
+        (Some(a), Some(b)) => a.distance(b),
+        _ => 0,
+    }
+}
+
+/// TS `nearest` (one kind of item): the nearest to `from`, lowest id on a tie; with no `from`,
+/// the start of the sweep.
+pub fn nearest(items: &[Spot], from: Option<Hex>) -> Option<Spot> {
+    if from.is_none() {
+        return sweep_order(items).first().copied();
+    }
+    items
+        .iter()
+        .copied()
+        .min_by_key(|it| (gap(it.at, from), it.id))
+}
+
+/// TS `sweepOrder`: start at the west-most item (then north-most, then lowest id), then always
+/// the nearest item not yet visited.
+pub fn sweep_order(items: &[Spot]) -> Vec<Spot> {
+    let mut left = items.to_vec();
+    let west = |it: &Spot| it.at.map_or((0, 0), |h| h.to_offset());
+    left.sort_by_key(|it| (west(it), it.id));
+    let mut out = Vec::with_capacity(left.len());
+    if left.is_empty() {
+        return out;
+    }
+    out.push(left.remove(0));
+    while !left.is_empty() {
+        let last = out[out.len() - 1];
+        let next = nearest(&left, last.at).expect("items left");
+        let k = left.iter().position(|it| *it == next).expect("listed");
+        out.push(left.remove(k));
+    }
+    out
+}
+
+/// TS `sweepNext`: the item after `current` on the tour while it still waits, else the waiting
+/// item nearest to where it was.
+pub fn sweep_next(items: &[Spot], current: Option<Spot>, from: Option<Hex>) -> Option<Spot> {
+    if let Some(current) = current {
+        let tour = sweep_order(items);
+        if let Some(i) = tour.iter().position(|it| *it == current) {
+            return Some(tour[(i + 1) % tour.len()]);
+        }
+    }
+    nearest(items, from)
+}
+
+/// TS `nextUnitNeedingOrders` for land and sea units (aircraft are not part of 2a): the unit
+/// after `current` on the sweep, or the one nearest to it once it is answered.
+pub fn next_unit_needing_orders(
+    view: &PlayerView,
+    orders: &[Order],
+    current: Option<UnitId>,
+) -> Option<UnitId> {
+    let list: Vec<Spot> = units_needing_orders(view, orders)
+        .iter()
+        .map(|u| Spot {
+            id: u.id.0,
+            at: Some(u.pos),
+        })
+        .collect();
+    let here = current.and_then(|c| list.iter().copied().find(|s| s.id == c.0));
+    let from = current.and_then(|c| view.units.iter().find(|u| u.id == c).map(|u| u.pos));
+    sweep_next(&list, here, from).map(|s| UnitId(s.id))
+}
+
+/// What still needs a decision this turn (the 2a subset of TS `PendingDecision`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Decision {
+    Unit { id: UnitId, label: String },
+    City { id: CityId, label: String },
+    Research { label: String },
+}
+
+/// The city's automated build focus after this turn's edit (TS `cityAutomationFocus`).
+fn automated(view: &PlayerView, city: CityId, orders: &[Order]) -> bool {
+    match orders.iter().rev().find_map(|o| match o {
+        Order::SetCityAutomation { city: c, focus, .. } if *c == city => Some(focus.is_some()),
+        _ => None,
+    }) {
+        Some(on) => on,
+        None => view
+            .cities
+            .iter()
+            .find(|c| c.id == city)
+            .and_then(|c| c.detail.as_ref())
+            .is_some_and(|d| d.build_automation.is_some()),
+    }
+}
+
+/// The 2a subset of TS `pendingDecisions`: units needing orders, idle cities and an empty
+/// research queue, in the TS order (on turn 1 the capital's build comes before the units).
+/// Not yet here: offers and calls, sieges, goals, free techs, promotions, the treasury,
+/// aircraft, released garrisons, refused builds and blocked queue heads, the Royal Tomb and
+/// final-turn razes, and automation previews.
+pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
+    let alive = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .is_none_or(|p| p.alive);
+    if view.finished || !alive {
+        return Vec::new();
+    }
+    let mut cities: Vec<&legatum_core::view::CityView> = view
+        .cities
+        .iter()
+        .filter(|c| {
+            c.owner == view.me
+                && c.occupation_lock.is_none()
+                && c.detail.as_ref().is_some_and(|d| {
+                    !automated(view, c.id, orders)
+                        && effective_production(orders, c.id, d.producing).is_none()
+                })
+        })
+        .collect();
+    cities.sort_by_key(|c| c.id);
+    let city_decisions: Vec<Decision> = cities
+        .into_iter()
+        .filter_map(|c| {
+            let d = c.detail.as_ref()?;
+            // A waiting queue head starts by itself when the turn ends, unless a wonder race was lost.
+            let waiting = production_queue(orders, c.id, d.producing, &d.production_queue);
+            (waiting.is_empty() || d.wonder_lost.is_some()).then(|| Decision::City {
+                id: c.id,
+                label: format!("Choose what {} builds", c.name),
+            })
+        })
+        .collect();
+    let units = units_needing_orders(view, orders)
+        .into_iter()
+        .map(|u| Decision::Unit {
+            id: u.id,
+            label: format!(
+                "{} #{}: needs orders",
+                unit_name(view, u.owner, u.kind),
+                u.id.0
+            ),
+        });
+    let mut out = Vec::new();
+    if view.turn == 1 {
+        out.extend(city_decisions.iter().cloned());
+    }
+    out.extend(units);
+    if view.turn != 1 {
+        out.extend(city_decisions);
+    }
+    if effective_research_queue(orders, &view.research).is_empty()
+        && !view.research.available.is_empty()
+    {
+        out.push(Decision::Research {
+            label: "Choose research: the queue is empty".into(),
+        });
+    }
+    out
+}

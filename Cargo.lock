@@ -792,6 +792,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "legatum-client"
+version = "0.1.0"
+dependencies = [
+ "legatum-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "legatum-core"
 version = "0.1.0"
 dependencies = [
@@ -866,6 +875,7 @@ dependencies = [
  "getrandom",
  "js-sys",
  "legatum-ai",
+ "legatum-client",
  "legatum-core",
  "rayon",
  "serde",

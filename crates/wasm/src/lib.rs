@@ -4,6 +4,7 @@
 //! The logic lives in plain-Rust functions (`Result<_, String>`) so it is testable natively;
 //! the `#[wasm_bindgen]` methods only convert errors to `BindErr`.
 
+pub mod client;
 pub mod history;
 pub mod host;
 pub mod json;
@@ -1480,6 +1481,13 @@ impl Game {
         js(guard(|| {
             self.player_units_can_reach_json(player, units_json, q, r)
         }))
+    }
+
+    /// Ask the shared client logic (`legatum-client`: reach, route previews, tap intents, units
+    /// needing orders, pending decisions, founding, pickers) about a view: one request per call,
+    /// as `{"m": "reach_all"}` and the like (`client.rs`).
+    pub fn client_call(view_json: &str, request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| client::client_call(view_json, request_json)))
     }
 
     /// Walled enemy cities that shoot `unit` this turn before it moves, as `[{city, damage}]` JSON.

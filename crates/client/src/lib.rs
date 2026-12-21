@@ -1,0 +1,26 @@
+//! Legatum's player-side UI logic, shared by the native app and (later) the web: pure functions
+//! over a `PlayerView` and the seat's pending orders. No engine session, no rendering, no
+//! bindings: `crates/native` and `crates/wasm` call these and turn the answers into screens.
+//!
+//! Each module mirrors the TypeScript it will replace, named in its doc comment; the parity test
+//! `app/src/client.wasm.test.ts` checks the two agree on real saves until each TS copy is gone.
+
+pub mod doomed;
+pub mod envelope;
+pub mod founding;
+pub mod intent;
+pub mod path;
+pub mod pickers;
+pub mod plan;
+pub mod reach;
+pub mod rel;
+pub mod route;
+
+pub use founding::{FoundBlocker, found_city_blocker};
+pub use intent::{PointerIntent, TapMode, pointer_intent};
+pub use plan::{Decision, Plan, pending_decisions, units_needing_orders};
+pub use reach::reach_tiles;
+pub use route::{RoutePreview, preview_route};
+
+#[cfg(test)]
+mod tests;
