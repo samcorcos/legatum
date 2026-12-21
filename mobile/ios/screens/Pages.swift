@@ -2,11 +2,12 @@
 // what is true once it is on screen (the tour fails when that never happens). `save` names a file in
 // crates/wasm/tests/fixtures/saves; `save: nil` stays on the title.
 let tourPages: [TourPage] = [
+    // First, so a map that cannot start shows at once.
+    TourPage("map", open: { $0.deselect() }, shown: { $0.snapshot?.selected == nil }),
     TourPage("title", save: nil, open: { _ in }, shown: { $0.screen == .title && !$0.refreshing }),
     TourPage("title-continue", open: { $0.backToTitle() }, shown: { $0.screen == .title && $0.saved != nil }),
     TourPage("setup", save: nil, open: { $0.openSetup() }, shown: { $0.screen == .setup && $0.setup.page != nil }),
     TourPage("settings", save: nil, open: { $0.openSettings() }, shown: { $0.sidePage == .settings }),
-    TourPage("map", open: { $0.deselect() }, shown: { $0.snapshot?.selected == nil }),
     TourPage("unit", open: { _ in }, shown: { $0.snapshot?.selected?.isUnit == true }),
     TourPage("production", open: { $0.openProduction($0.firstCity) }, shown: { $0.snapshot?.picker?.isResearch == false }),
     TourPage("research", open: { $0.openResearch() }, shown: { $0.snapshot?.picker?.isResearch == true }),

@@ -118,13 +118,14 @@ for size in "${sizes[@]}"; do
   xcrun simctl install "$udid" "$app"
   documents=$(xcrun simctl get_app_container "$udid" "$id" data)/Documents
   step "Taking the pictures"
+  bad=0
   for page in "${pages[@]}"; do
     png=$out/$page-$size.png
     rm -f "$png" "$out/FAILED-$page-$size".* "$documents/shown" "$documents/failed"
     touch "$build/launched"
     pid=$(xcrun simctl launch --terminate-running-process --stderr="$build/app.log" "$udid" "$id" -page "$page" ${window[@]+"${window[@]}"} | awk '{print $NF}')
     # A simulator's app is a process of this Mac, so a crash ends the wait at once.
-    end=$((SECONDS + 120))
+    end=$((SECONDS + 75))
     until [ -e "$documents/shown" ] || [ -e "$documents/failed" ] || [ $SECONDS -ge $end ] || ! kill -0 "$pid" 2>/dev/null; do
       sleep 0.5
     done
@@ -132,6 +133,7 @@ for size in "${sizes[@]}"; do
       xcrun simctl io "$udid" screenshot "$png" > /dev/null 2> "$build/shot.log" || { cat "$build/shot.log" >&2; exit 1; }
       [ "$size" != 320 ] || sips --cropToHeightWidth 1136 640 --cropOffset 0 0 "$png" > /dev/null
       step "ok      $page-$size.png"
+      bad=0
     else
       failed=1
       if [ -e "$documents/failed" ]; then
@@ -145,9 +147,14 @@ for size in "${sizes[@]}"; do
         find ~/Library/Logs/DiagnosticReports -name 'Screens*' -newer "$build/launched" -exec cat {} + > "$out/FAILED-$page-$size.txt" || true
       fi
       step "FAILED  $page at $size: $why"
+      bad=$((bad + 1))
       xcrun simctl io "$udid" screenshot "$out/FAILED-$page-$size.png" > /dev/null 2>&1 || true
     fi
     sed 's/^/           /' "$build/app.log" 2>/dev/null | tail -n 20 || true
+    if [ $bad -ge 3 ]; then
+      step "Three pages in a row failed: the rest at $size are not tried"
+      break
+    fi
   done
   xcrun simctl shutdown "$udid"
   udid=
