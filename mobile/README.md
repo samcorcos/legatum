@@ -40,7 +40,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
     posts each one to the app), so Continue opens whichever game was played last. The newest game keeps 3 turns
     and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
-  - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
+  - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select (a repeat tap on a tile goes round its units, then its city), preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (Found city,
     Skip, Sleep, Cancel order), the research picker, the forecast strip for a previewed move or attack, and one
     turn button that names the first decision left ("Choose production", "Choose research", "2 units need orders")
@@ -70,7 +70,12 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     once when a line is kept, and turns grey and crossed out if listening stops by itself (the notice line says so
     once, with a warning haptic; a tap on it tries again). The menu shows the last note above Delete my last note,
     and Open Settings when the microphone was refused. Only text is kept;
-  - no Load an earlier turn, Save to file, diplomacy, Guide or advisor yet: use the classic screens.
+  - How to Play and the advisor (`NativeGuide.swift`, `NativeAdvisor.swift`, `crates/client/src/advisor.rs`): How to
+    Play is on the title and in the game menu and reads `guide/phone.json`, the web Guide rendered by
+    `app/src/ui/guideExport.test.tsx` with its `native` wording; the advisor card sits under the top bar and rings
+    the control or map tile to use next (the menu turns it off). Not ported: strategy tips, discovery lessons, the
+    new-era card, ranged attacks, pillage, promotions and automation (`plans/native-client.md`);
+  - no Load an earlier turn, Save to file or diplomacy yet: use the classic screens.
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap
   with a JSON snapshot (`NativeSnapshot.swift` decodes the fields used). Every engine and map call runs on one
