@@ -66,7 +66,7 @@ int32_t legatum_client_autosave(LegatumClient *client, const char *dir, int64_t 
 // Continue the newest saved game (its newest turn that loads). NULL on failure, with the reason in *error.
 LegatumClient *legatum_client_continue(const char *dir, char **error);
 // These two touch no game, so any thread may call them. The newest save's record as JSON ({"campaign",
-// "turn","savedAt","label","faction"}), or NULL if there is none; free it with legatum_engine_free.
+// "turn","savedAt","label","faction","humans"}), or NULL if there is none; free it with legatum_engine_free.
 char *legatum_saves_latest(const char *dir);
 // Keep a save the classic screens made: meta_json is its record less the text, text its len bytes. 1 if kept.
 int32_t legatum_saves_keep(const char *dir, const char *meta_json, const uint8_t *text, size_t len);

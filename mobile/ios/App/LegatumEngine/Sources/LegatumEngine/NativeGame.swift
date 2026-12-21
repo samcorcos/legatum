@@ -29,8 +29,8 @@ final class NativeGame: ObservableObject {
     @Published private(set) var continuing = false
     /// The last Continue failed: starting a new game is the way forward.
     @Published private(set) var continueFailed = false
-    /// Back on the title, the game just left is still being saved: the title waits for it.
-    @Published private(set) var refreshing = false
+    /// The title is still reading the newest save (at launch, or after the game just left was saved): it waits.
+    @Published private(set) var refreshing = true
     /// This game already said once that a turn could not be saved.
     private var toldSaveFailed = false
 
@@ -156,12 +156,17 @@ final class NativeGame: ObservableObject {
         // The title waits for the save of the game just left, so Continue names it from its first frame.
         refreshing = true
         continueFailed = false
+        // The game's notices stay with the game.
+        problem = nil
         let engine = self.engine
         EngineThread.shared.async {
             // Keep this turn's orders, so Continue comes back to them.
-            _ = engine.autosave()
+            let kept = engine.autosave()
             engine.endGame()
-            DispatchQueue.main.async { [weak self] in self?.refreshSaved() }
+            DispatchQueue.main.async { [weak self] in
+                if !kept { self?.problem = "This turn could not be saved." }
+                self?.refreshSaved()
+            }
         }
         snapshot = nil
         summary = []
