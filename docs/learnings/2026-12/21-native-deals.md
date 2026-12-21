@@ -9,5 +9,5 @@
   target to exercise the coalition.
 - The ledger's Gold is `None` for a people that uses no Gold (the web shows 0); the parity test compares names and
   lines, not Gold.
-- The duplicate Swift type check in the native lane checklist uses `git grep`, which skips untracked files: run it
-  after `git add`, or with `grep -r` over the sources, or a new file's clash goes unseen until the iOS build.
+- The duplicate-type check for new Swift types (does the name already exist in `mobile/ios/App/LegatumEngine/Sources`?) must not use `git grep`, which skips untracked files: run it
+  after `git add`, or use `grep -r` over the sources, or a new file's clash goes unseen until the iOS build.
