@@ -53,11 +53,13 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     picker as a page of its own (back returns to the city). Every page shares one frame (`NativeKit.swift`);
   - aircraft (`NativeAir.swift`, `crates/client/src/air.rs`, `crates/native/src/air.rs`): the city page lists its
     aircraft; one opens its air wing page with the targets in reach and each strike's result, Scout, Move to another
-    city, Upgrade (the Biplane's Fighter or Bomber choice) and Stay on guard / Wait; Aim on the map rings the base's
-    ranges. Not yet: Sleep and Heal, disbanding, renaming, promotions;
-  - campaigns (`NativeCampaign.swift`, `crates/client/src/campaigns.rs`): a unit sent at an enemy city shows
-    "Campaign on X"; a member's card has the stage track, Leave campaign and Call off; three units sent at one city
-    from turn 100 or the Medieval era are offered a campaign. At End turn the session adds the AI's orders for each
+    city, Upgrade (the Biplane's Fighter or Bomber choice) and Stay on guard / Wait; the best target is pre-chosen
+    ("Strike Surat" beside a quiet Wait). Aim on the map rings the aiming aircraft's strike range; every queued strike,
+    recon or rebase draws a line from its base. Not yet: Sleep and Heal, disbanding, renaming, promotions;
+  - campaigns (`NativeCampaign.swift`, `crates/client/src/campaigns.rs`): a unit sent at an enemy city gets
+    Start campaign (or Join) in its tray; each running campaign rings its target city, and a tap there selects its
+    first unit; a member's card has the stage track, Call off and Leave campaign; three units sent at one city
+    from turn 100 or the Medieval era are offered a campaign as the one bottom surface (Start campaign, or × for Not now). At End turn the session adds the AI's orders for each
     campaign's members;
   - the turn report (`NativeReport.swift`, `crates/native/src/report.rs`), from the game menu or the end-of-turn
     lines: last turn's events in three sections (War, Your empire, The world), most important first; a line with a
