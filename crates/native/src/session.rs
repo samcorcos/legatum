@@ -1212,9 +1212,9 @@ impl Drop for ClientSession {
 /// Random seats (`app/src/lobby.ts::resolveFactions`, `factionSheets.ts` `beta`).
 const AI_POOL_EXCLUDES: [Faction; 2] = [Faction::Russia, Faction::Inca];
 
-/// The web's quick start for one player (`app/src/lobby.ts::newLobby('solo')` then `buildSetup`): the Standard map,
-/// you and five Hard AI empires, each on its own team, barbarians and deals on. The AI factions are the others,
-/// chosen by the seed.
+/// A quick one-player game for tests (headless and integration): the Standard map, you and five Hard AI empires,
+/// each on its own team, barbarians and deals on, the AI factions chosen by the seed. The app starts games from the
+/// New game page's lobby instead (`legatum_client::lobby`).
 pub fn solo_setup(seed: u64, faction: Faction) -> GameSetup {
     let mut setup = GameSetup::standard(seed, [faction, Faction::Switzerland]);
     let pool: Vec<Faction> = Faction::ALL

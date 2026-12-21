@@ -421,10 +421,10 @@ mod tests {
         GAMES.with(|g| assert!(g.borrow().values().all(|(o, _)| *o != 41 && *o != 42)));
     }
 
-    /// The native title's list and quick start: every faction, and a one-player game like the web's (you and five
-    /// Hard AI empires on their own teams, the Standard map) that the native session can play.
+    /// The native New game page's calls: every faction, and a new lobby whose GameSetup (its seed exact as text) the
+    /// native session can play.
     #[test]
-    fn the_native_title_lists_factions_and_starts_the_quick_game() {
+    fn the_native_title_lists_factions_and_the_lobby_starts_a_game() {
         let factions = ok(json!({ "m": "factions" }));
         let ids: Vec<&str> = factions
             .as_array()
