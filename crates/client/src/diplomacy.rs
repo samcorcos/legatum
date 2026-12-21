@@ -1,0 +1,535 @@
+//! Rivals, the victory race and diplomacy from the player's side: pure functions over a `PlayerView` and the
+//! seat's pending orders. Mirrors `app/src/empires.ts` (`unmetTeam`, `empireNameOf`), `app/src/vp.ts`
+//! (`buildTracks`), `app/src/score.ts` (`isScoreGame`, `teamScores`), `app/src/diplomacy.ts` (`otherTeam`,
+//! `diplomacySlot`, `queueDiplomacy`, `incomingOffers`, `offerSettledBy`, `callEnding`, `warDeclaration`),
+//! `app/src/deals.ts` (`promisedGold`, `canGiftTo`, `giftRecipient`), `app/src/quickTrade.ts`
+//! (`relationMisfit`) and the diplomacy part of `app/src/turnFlow.ts::pendingDecisions`.
+//!
+//! The parity test `app/src/client.wasm.test.ts` checks the offers and calls left to answer against the TS.
+
+use legatum_core::diplomacy::{
+    DiplomaticAction, PeaceProposal, ProposalId, Relation, RelationState, TreatyKind, WarCall,
+};
+use legatum_core::view::{PlayerPublic, PlayerView, TeamStanding};
+use legatum_core::{Faction, Order, PlayerId, TeamId};
+use serde::Serialize;
+
+/// Whether `team` is a rival this seat has not met (TS `unmetTeam`): not met, and no War, Alliance or Peace truce
+/// with it. Such an empire shows only its VP: no name, crest, treaty or numbers. (The TS reads a view with no
+/// contact record at all as every empire met; a view from the core always carries the record.)
+pub fn unmet_team(view: &PlayerView, team: TeamId) -> bool {
+    if team == view.team {
+        return false;
+    }
+    let d = &view.diplomacy;
+    if d.met.contains(&team) {
+        return false;
+    }
+    !d.relations.iter().any(|r| {
+        (r.state == RelationState::War
+            || r.state == RelationState::Alliance
+            || r.guarantee_until > 0)
+            && r.between(team, view.team)
+    })
+}
+
+/// The empire's name everywhere (TS `empireNameOf`): its peoples joined with " & ", a player's own name added
+/// when another team plays the same people.
+pub fn empire_name(view: &PlayerView, team: TeamId) -> String {
+    let members: Vec<&PlayerPublic> = view.players.iter().filter(|p| p.team == team).collect();
+    if members.is_empty() {
+        return format!("Team {}", team.0);
+    }
+    members
+        .iter()
+        .map(|p| {
+            let people = legatum_core::data::faction_name(p.faction);
+            let twin = view
+                .players
+                .iter()
+                .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
+            if twin && p.name != people {
+                format!("{people} · {}", p.name)
+            } else {
+                people.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" & ")
+}
+
+/// The relation between the viewer's team and `team`, if any (TS `relationWith`).
+pub fn relation_with(view: &PlayerView, team: TeamId) -> Option<&Relation> {
+    view.diplomacy
+        .relations
+        .iter()
+        .find(|r| r.between(view.team, team))
+}
+
+/// Whether the viewer's team and `team` have Open Borders (TS `bordersOpen`).
+pub fn borders_open(view: &PlayerView, team: TeamId) -> bool {
+    let pair = if view.team < team {
+        (view.team, team)
+    } else {
+        (team, view.team)
+    };
+    view.diplomacy.open_borders.contains(&pair)
+}
+
+/// "Peace", "Open Borders", "an Alliance" as a treaty reads in a sentence's object (TS `treatyLabel`).
+pub fn treaty_name(kind: TreatyKind) -> &'static str {
+    match kind {
+        TreatyKind::Peace => "Peace",
+        TreatyKind::Alliance => "Alliance",
+        TreatyKind::OpenBorders => "Open Borders",
+        TreatyKind::Trade => "Trade",
+    }
+}
+
+fn living(view: &PlayerView, team: TeamId) -> bool {
+    view.players.iter().any(|p| p.team == team && p.alive)
+}
+
+fn no_gold(view: &PlayerView, player: PlayerId) -> bool {
+    view.players
+        .iter()
+        .find(|p| p.id == player)
+        .is_some_and(|p| {
+            legatum_core::data::no_gold_rules(view.rule_experiments.faction_rules_off, p.faction)
+        })
+}
+
+/// A team in the race, best first (TS `buildTracks` with `aliveOnly`, and `teamScores` in a score game).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RaceTeam {
+    pub team: TeamId,
+    pub you: bool,
+    /// A rival not met yet: only its VP (or score) is public.
+    pub unmet: bool,
+    pub vp: u32,
+    pub target: u32,
+    /// 1-based; ties share a rank.
+    pub rank: u32,
+    /// A score (Blitz) game's score: the highest at the turn limit wins.
+    pub score: Option<u32>,
+    /// Turns held at the target, and the turns it must be held to win.
+    pub hold: Option<(u32, u32)>,
+    pub factions: Vec<Faction>,
+}
+
+/// A score game: the view carries every empire's score parts (TS `isScoreGame`).
+pub fn is_score_game(view: &PlayerView) -> bool {
+    view.players.iter().any(|p| !p.score.is_empty())
+}
+
+/// The living teams (and yours), best first: in a VP game by progress toward each team's own target, then VP,
+/// then team id (TS `buildTracks`); in a score game by score, then VP, then citizens (TS `teamScores`).
+pub fn race(view: &PlayerView) -> Vec<RaceTeam> {
+    let score_game = is_score_game(view);
+    let members = |s: &TeamStanding| -> Vec<&PlayerPublic> {
+        s.members
+            .iter()
+            .filter_map(|m| view.players.iter().find(|p| p.id == *m))
+            .collect()
+    };
+    let score_of = |s: &TeamStanding| -> (u32, u32) {
+        let mut points = 0;
+        let mut citizens = 0;
+        for m in members(s) {
+            for (part, n, pts) in &m.score {
+                points += pts;
+                if matches!(part, legatum_core::scoring::ScorePart::Citizens) {
+                    citizens += n;
+                }
+            }
+        }
+        (points, citizens)
+    };
+    let mut rows: Vec<(RaceTeam, u32)> = view
+        .standings
+        .iter()
+        .filter(|s| s.team == view.team || members(s).iter().any(|p| p.alive))
+        .map(|s| {
+            let (points, citizens) = score_of(s);
+            (
+                RaceTeam {
+                    team: s.team,
+                    you: s.team == view.team,
+                    unmet: unmet_team(view, s.team),
+                    vp: s.vp,
+                    target: s.target,
+                    rank: 0,
+                    score: score_game.then_some(points),
+                    hold: s.victory_hold.map(|h| (h.turns_held, h.turns_needed)),
+                    factions: members(s).iter().map(|p| p.faction).collect(),
+                },
+                citizens,
+            )
+        })
+        .collect();
+    // Progress as a fraction vp/target, compared without rounding: a/b > c/d when a·d > c·b (a target of 0 is 0).
+    let progress = |r: &RaceTeam| -> (u64, u64) {
+        if r.target == 0 {
+            (0, 1)
+        } else {
+            (r.vp.min(r.target) as u64, r.target as u64)
+        }
+    };
+    let cmp_progress = |a: &RaceTeam, b: &RaceTeam| {
+        let (an, ad) = progress(a);
+        let (bn, bd) = progress(b);
+        (bn * ad).cmp(&(an * bd))
+    };
+    if score_game {
+        rows.sort_by(|(a, ac), (b, bc)| {
+            b.score
+                .cmp(&a.score)
+                .then(b.vp.cmp(&a.vp))
+                .then(bc.cmp(ac))
+                .then(a.team.cmp(&b.team))
+        });
+    } else {
+        rows.sort_by(|(a, _), (b, _)| {
+            cmp_progress(a, b)
+                .then(b.vp.cmp(&a.vp))
+                .then(a.team.cmp(&b.team))
+        });
+    }
+    let mut out: Vec<RaceTeam> = Vec::with_capacity(rows.len());
+    let mut prev_citizens = 0;
+    for (i, (mut row, citizens)) in rows.into_iter().enumerate() {
+        let tied = out.last().is_some_and(|p: &RaceTeam| {
+            if score_game {
+                p.score == row.score && p.vp == row.vp && prev_citizens == citizens
+            } else {
+                cmp_progress(p, &row).is_eq() && p.vp == row.vp
+            }
+        });
+        row.rank = if tied {
+            out.last().map_or(1, |p| p.rank)
+        } else {
+            i as u32 + 1
+        };
+        prev_citizens = citizens;
+        out.push(row);
+    }
+    out
+}
+
+/// The team a diplomatic order is about (TS `otherTeam`): a call's answer is about the ally that called.
+pub fn other_team(view: &PlayerView, order: &Order) -> Option<TeamId> {
+    match order {
+        Order::BreakTreaty { with, .. } => Some(*with),
+        Order::DeclareWar { against, .. } => Some(*against),
+        Order::ProposeTreaty { to, .. } => Some(*to),
+        Order::RespondToProposal { proposal, .. } | Order::WithdrawProposal { proposal } => {
+            if let Some(call) = view.diplomacy.calls.iter().find(|c| c.id == *proposal) {
+                return Some(call.ally);
+            }
+            view.diplomacy
+                .proposals
+                .iter()
+                .find(|p| p.id == *proposal)
+                .map(|p| view.diplomacy.counterparty(p, view.team))
+        }
+        _ => None,
+    }
+}
+
+/// One ordinary diplomatic order per empire per turn, and one answer per call to arms (TS `diplomacySlot`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Slot {
+    Team(TeamId),
+    Call(ProposalId),
+}
+
+pub fn diplomacy_slot(view: &PlayerView, order: &Order) -> Option<Slot> {
+    if let Order::RespondToProposal { proposal, .. } = order
+        && view.diplomacy.calls.iter().any(|c| c.id == *proposal)
+    {
+        return Some(Slot::Call(*proposal));
+    }
+    other_team(view, order).map(Slot::Team)
+}
+
+/// War and leaving an Alliance end every offer between the two teams when the turn resolves (TS `endsOffers`).
+pub fn ends_offers(order: &Order) -> bool {
+    match order {
+        Order::DeclareWar { .. } => true,
+        Order::BreakTreaty { agreement, .. } => {
+            *agreement != legatum_core::diplomacy::Agreement::OpenBorders
+        }
+        _ => false,
+    }
+}
+
+/// Queue a diplomatic order, replacing the one already queued in its slot (TS `queueDiplomacy`). Declining an
+/// offer from an empire this plan already declares War on (or leaves) changes nothing: that order ends the offer.
+pub fn queue_diplomacy(view: &PlayerView, orders: &[Order], order: Order) -> Vec<Order> {
+    let slot = diplomacy_slot(view, &order);
+    if let (Order::RespondToProposal { accept: false, .. }, Some(Slot::Team(team))) = (&order, slot)
+        && orders
+            .iter()
+            .any(|o| ends_offers(o) && other_team(view, o) == Some(team))
+    {
+        return orders.to_vec();
+    }
+    let mut out: Vec<Order> = orders
+        .iter()
+        .filter(|o| slot.is_none() || diplomacy_slot(view, o) != slot)
+        .cloned()
+        .collect();
+    out.push(order);
+    out
+}
+
+/// Offers waiting for this team's answer (TS `incomingOffers`).
+pub fn incoming_offers(view: &PlayerView) -> Vec<&PeaceProposal> {
+    view.diplomacy
+        .proposals
+        .iter()
+        .filter(|p| {
+            if p.needs.is_empty() {
+                p.to == view.team
+            } else {
+                p.needs.contains(&view.team)
+            }
+        })
+        .collect()
+}
+
+/// The queued order that already settles offer `p`: an answer to it, or a War or exit toward its sender
+/// (TS `offerSettledBy`).
+pub fn offer_settled_by<'o>(
+    view: &PlayerView,
+    orders: &'o [Order],
+    p: &PeaceProposal,
+) -> Option<&'o Order> {
+    let other = view.diplomacy.counterparty(p, view.team);
+    orders.iter().find(|o| {
+        matches!(o, Order::RespondToProposal { proposal, .. } if *proposal == p.id)
+            || (ends_offers(o) && other_team(view, o) == Some(other))
+    })
+}
+
+/// The queued order that makes a call to arms lapse before it could be answered (TS `callEnding`): a War on the
+/// ally or the target, or leaving the ally.
+pub fn call_ending<'o>(
+    view: &PlayerView,
+    orders: &'o [Order],
+    call: &WarCall,
+) -> Option<&'o Order> {
+    for team in [call.ally, call.target] {
+        let first = orders
+            .iter()
+            .find(|o| diplomacy_slot(view, o) == Some(Slot::Team(team)));
+        if let Some(order) = first {
+            let ends = match order {
+                Order::DeclareWar { against, .. } => {
+                    *against == call.ally || *against == call.target
+                }
+                Order::BreakTreaty {
+                    with, agreement, ..
+                } => {
+                    *agreement != legatum_core::diplomacy::Agreement::OpenBorders
+                        && *with == call.ally
+                }
+                _ => false,
+            };
+            if ends {
+                return Some(order);
+            }
+        }
+    }
+    None
+}
+
+/// An offer or a call to arms still waiting for an answer this turn: the id to answer and the empire it is from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Waiting {
+    pub id: ProposalId,
+    pub team: TeamId,
+    pub call: bool,
+}
+
+/// The offers, then the calls to arms, left to answer, by id (the diplomacy part of TS `pendingDecisions`).
+pub fn waiting_answers(view: &PlayerView, orders: &[Order]) -> Vec<Waiting> {
+    let mut offers: Vec<&PeaceProposal> = incoming_offers(view)
+        .into_iter()
+        .filter(|p| offer_settled_by(view, orders, p).is_none())
+        .collect();
+    offers.sort_by_key(|p| p.id);
+    let mut calls: Vec<&WarCall> = view
+        .diplomacy
+        .calls
+        .iter()
+        .filter(|c| {
+            call_ending(view, orders, c).is_none()
+                && !orders.iter().any(
+                    |o| matches!(o, Order::RespondToProposal { proposal, .. } if *proposal == c.id),
+                )
+        })
+        .collect();
+    calls.sort_by_key(|c| c.id);
+    offers
+        .into_iter()
+        .map(|p| Waiting {
+            id: p.id,
+            team: view.diplomacy.counterparty(p, view.team),
+            call: false,
+        })
+        .chain(calls.into_iter().map(|c| Waiting {
+            id: c.id,
+            team: c.ally,
+            call: true,
+        }))
+        .collect()
+}
+
+/// An offer's Gold from the viewer's side: positive the viewer receives it, negative the viewer pays
+/// (TS `goldForViewer`).
+pub fn gold_for_viewer(view: &PlayerView, p: &PeaceProposal) -> i32 {
+    if p.from == view.team { -p.gold } else { p.gold }
+}
+
+/// Gold that queued orders already promise (TS `promisedGold`): gifts, offers you pay for, accepting an offer
+/// that asks you for Gold, and Byzantium's city purchase.
+pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
+    orders
+        .iter()
+        .map(|o| match o {
+            Order::GiveGold { amount, .. } => *amount,
+            Order::BuyCity { city } => view
+                .city_buys
+                .iter()
+                .find(|b| b.city == *city && b.buyer == view.me)
+                .map_or(0, |b| b.price),
+            Order::ProposeTreaty { gold, .. } => (*gold).max(0),
+            Order::RespondToProposal {
+                proposal,
+                accept: true,
+                ..
+            } => view
+                .diplomacy
+                .proposals
+                .iter()
+                .find(|p| p.id == *proposal)
+                .map_or(0, |p| (-gold_for_viewer(view, p)).max(0)),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// The Gold left to promise: the treasury less what queued orders already promise. The native screens buy
+/// nothing yet, so there are no purchases to count first (TS `freeGold` counts them).
+pub fn free_gold(view: &PlayerView, orders: &[Order]) -> i32 {
+    view.economy.gold - promised_gold(view, orders)
+}
+
+/// The empire on `team` a gift goes to: its first living member that uses Gold (TS `giftRecipient`).
+pub fn gift_recipient(view: &PlayerView, team: TeamId) -> Option<PlayerId> {
+    view.players
+        .iter()
+        .find(|p| p.team == team && p.alive && !no_gold(view, p.id))
+        .map(|p| p.id)
+}
+
+/// A gift to `team` is possible: deals on, met, not at War, and both sides use Gold (TS `canGiftTo`).
+pub fn can_gift_to(view: &PlayerView, team: TeamId) -> bool {
+    if !view.diplomacy.deals || team == view.team || no_gold(view, view.me) {
+        return false;
+    }
+    if gift_recipient(view, team).is_none() {
+        return false;
+    }
+    view.diplomacy.met.contains(&team)
+        && relation_with(view, team).is_some_and(|r| r.state != RelationState::War)
+}
+
+/// The viewer uses Gold (not the Inca's moneyless Mit'a).
+pub fn uses_gold(view: &PlayerView) -> bool {
+    !no_gold(view, view.me)
+}
+
+/// The declaration an attack on `team` needs (TS `warDeclaration`): the plain one, or the paid breach when a
+/// treaty protects them; else why War cannot be declared now.
+pub fn war_declaration(view: &PlayerView, team: TeamId) -> Result<&DiplomaticAction, String> {
+    let all: Vec<&DiplomaticAction> = view
+        .diplomacy
+        .actions
+        .iter()
+        .filter(|a| matches!(a.order, Order::DeclareWar { against, .. } if against == team))
+        .collect();
+    let plain = all
+        .iter()
+        .find(|a| matches!(a.order, Order::DeclareWar { breach: false, .. }));
+    let breach = all
+        .iter()
+        .find(|a| matches!(a.order, Order::DeclareWar { breach: true, .. }));
+    if let Some(a) = plain
+        && a.blocked_reason.is_none()
+    {
+        return Ok(a);
+    }
+    let security = relation_with(view, team).is_some_and(|r| r.security.is_some());
+    if security
+        && let Some(a) = breach
+        && a.blocked_reason.is_none()
+    {
+        return Ok(a);
+    }
+    let reason = |a: Option<&&&DiplomaticAction>| a.and_then(|a| a.blocked_reason.clone());
+    Err(if security {
+        reason(breach.as_ref())
+    } else {
+        None
+    }
+    .or_else(|| reason(plain.as_ref()))
+    .or_else(|| reason(breach.as_ref()))
+    .unwrap_or_else(|| "War cannot be declared on this team now.".into()))
+}
+
+/// The treaty already holds, or the relation rules it out (TS `relationMisfit`).
+pub fn relation_misfit(view: &PlayerView, team: TeamId, kind: TreatyKind) -> Option<&'static str> {
+    let state = relation_with(view, team).map(|r| r.state);
+    match kind {
+        TreatyKind::OpenBorders => match state {
+            Some(RelationState::Alliance) => {
+                Some("Borders are already open through your Alliance.")
+            }
+            _ if borders_open(view, team) => Some("Borders are already open."),
+            Some(RelationState::War) => Some("At War — make Peace first."),
+            _ => None,
+        },
+        TreatyKind::Peace => match state {
+            Some(RelationState::Alliance) => Some("Already allied."),
+            Some(RelationState::Peace) => Some("Already at Peace."),
+            _ => None,
+        },
+        TreatyKind::Alliance => match state {
+            Some(RelationState::Alliance) => Some("Already allied."),
+            Some(RelationState::War) => Some("At War — make Peace first."),
+            _ => None,
+        },
+        TreatyKind::Trade => match state {
+            Some(RelationState::War) => Some("At War — make Peace first."),
+            _ => None,
+        },
+    }
+}
+
+/// The AI seat that answers offers to `team` (TS `aiDealTarget`): its first living member, when every living
+/// member is an AI.
+pub fn ai_deal_target(view: &PlayerView, team: TeamId) -> Option<PlayerId> {
+    let living: Vec<&PlayerPublic> = view
+        .players
+        .iter()
+        .filter(|p| p.team == team && p.alive)
+        .collect();
+    (!living.is_empty() && living.iter().all(|p| !p.is_human)).then(|| living[0].id)
+}
+
+/// Whether `team` is a living rival.
+pub fn living_rival(view: &PlayerView, team: TeamId) -> bool {
+    team != view.team && living(view, team)
+}

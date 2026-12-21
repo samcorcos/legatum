@@ -234,6 +234,11 @@ fn decide(c: &Client, rec: &mut Record, save_after: Option<usize>) {
                 rec.research += 1;
             }
             "unit" => order_unit(c, &d["id"], rec),
+            // An offer or a call to arms: the bot declines (client_diplomacy.rs plays the rest).
+            "diplomacy" => {
+                let after = c.call(json!({ "m": "answer", "proposal": d["id"], "accept": false }));
+                assert!(after["notice"].is_null(), "{after}");
+            }
             other => panic!("unexpected decision {other}"),
         }
         handled += 1;

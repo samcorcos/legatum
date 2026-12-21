@@ -1,0 +1,391 @@
+//! The victory race and diplomacy played only through the native screens' session requests, the way the SwiftUI
+//! pages do (`crates/native/src/rivals.rs`, `NativeRivals.swift`): the race strip and the Rivals page, an
+//! incoming offer as the turn's first decision that opens its empire's page, answering it, declaring War (and
+//! taking it back), an offer at the AI's price, a gift, and End turn with them queued.
+
+use legatum_native::session::ClientSession;
+use serde_json::{Value, json};
+
+fn call(session: &mut ClientSession, request: Value) -> Value {
+    let snapshot = session
+        .call(&request.to_string())
+        .unwrap_or_else(|e| panic!("{request}: {e}"));
+    serde_json::to_value(snapshot).unwrap()
+}
+
+fn load(save: &str) -> ClientSession {
+    ClientSession::load(save).expect("the save loads")
+}
+
+const ALLIANCE_LOOP: &str =
+    include_str!("../../wasm/tests/fixtures/saves/p892-alliance-loop-t20.current.legatum");
+const MID_GAME: &str =
+    include_str!("../../wasm/tests/fixtures/saves/p892-blue-rects-t117.current.legatum");
+
+/// Playtest 8.9.2, turn 20: Switzerland (team 6) offers Sparta's player an Alliance (offer 2).
+const SWITZERLAND: u64 = 6;
+const OFFER: u64 = 2;
+
+fn orders_of(snapshot: &Value, kind: &str) -> Vec<Value> {
+    snapshot["orders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["type"] == kind)
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_new_game_shows_the_race_with_every_rival_unknown() {
+    let setup = legatum_native::session::solo_setup(7, legatum_core::Faction::Rome);
+    let setup = legatum_wasm::json::setup_to_value(&setup).to_string();
+    let mut session = ClientSession::new(&setup).unwrap();
+    let s = call(&mut session, json!({ "m": "snapshot" }));
+    assert_eq!(s["race"]["you"]["name"], "You");
+    assert_eq!(s["race"]["you"]["vp"], 0);
+    assert!(s["race"]["you"]["target"].as_u64().unwrap() > 0);
+    assert_eq!(s["race"]["rival"]["name"], "Unknown", "{}", s["race"]);
+    assert!(s["rivals"].is_null(), "the page opens only when asked");
+
+    let s = call(&mut session, json!({ "m": "open_rivals" }));
+    let rows = s["rivals"]["rows"].as_array().unwrap();
+    // You, then the five AI empires not met yet, folded into one row (they share a target at 0 VP).
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    let you = rows.iter().find(|r| r["you"] == true).unwrap();
+    assert_eq!(you["name"], "You");
+    assert!(you["rank"].is_null(), "no rank while every VP is 0");
+    let fold = rows.iter().find(|r| r["kind"] == "fold").unwrap();
+    assert_eq!(fold["count"], 5);
+
+    // An unknown empire has no page.
+    let s = call(&mut session, json!({ "m": "open_empire", "team": 1 }));
+    assert!(s["empire"].is_null());
+    assert_eq!(s["notice"], "You haven't met this empire yet.");
+
+    let s = call(&mut session, json!({ "m": "close_rivals" }));
+    assert!(s["rivals"].is_null() && s["empire"].is_null());
+}
+
+#[test]
+fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
+    let mut session = load(ALLIANCE_LOOP);
+    let s = call(&mut session, json!({ "m": "snapshot" }));
+    let first = &s["decisions"][0];
+    assert_eq!(first["kind"], "diplomacy", "{}", s["decisions"]);
+    assert_eq!(first["id"], OFFER);
+    assert_eq!(first["team"], SWITZERLAND);
+    assert_eq!(first["label"], "Switzerland offers Alliance");
+    assert_eq!(first["empire"], "Switzerland");
+    assert_eq!(first["what"], "Alliance offered");
+
+    // The turn button goes to it: Switzerland's page, its offer to answer.
+    let s = call(&mut session, json!({ "m": "next_decision" }));
+    let page = &s["empire"];
+    assert_eq!(page["team"], SWITZERLAND, "{page}");
+    assert_eq!(page["name"], "Switzerland");
+    let card = &page["answers"][0];
+    assert_eq!(card["id"], OFFER);
+    assert_eq!(card["title"], "Switzerland offers Alliance");
+    assert_eq!(card["accept"], "Accept Alliance");
+    assert!(card["answered"].is_null());
+
+    // The Rivals page marks Switzerland's row as waiting.
+    let s = call(&mut session, json!({ "m": "open_rivals" }));
+    let row = s["rivals"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["team"] == SWITZERLAND)
+        .unwrap()
+        .clone();
+    assert_eq!(row["waiting"], true);
+    assert_eq!(row["opens"], true);
+    assert_eq!(row["relation"], "Peace");
+
+    // Declining it is queued and settles the decision; cancelling brings it back.
+    call(
+        &mut session,
+        json!({ "m": "open_empire", "team": SWITZERLAND }),
+    );
+    let s = call(
+        &mut session,
+        json!({ "m": "answer", "proposal": OFFER, "accept": false }),
+    );
+    assert!(s["notice"].is_null(), "{}", s["notice"]);
+    assert_eq!(orders_of(&s, "RespondToProposal").len(), 1);
+    assert_eq!(s["empire"]["answers"][0]["answered"], false);
+    assert_eq!(
+        s["empire"]["answers"][0]["answered_line"],
+        "Declined when you end the turn"
+    );
+    // The other actions toward Switzerland say, before the tap, that they would replace the answer.
+    assert_eq!(
+        s["empire"]["war"]["replaces"],
+        "Replaces your answer to their offer."
+    );
+    assert!(
+        s["decisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|d| d["kind"] != "diplomacy")
+    );
+    let s = call(
+        &mut session,
+        json!({ "m": "cancel_diplomacy", "team": SWITZERLAND }),
+    );
+    assert!(orders_of(&s, "RespondToProposal").is_empty());
+    assert_eq!(s["decisions"][0]["kind"], "diplomacy");
+
+    // Declaring War on them settles the offer too (playtest 8.9.2: the offer must not come back as a decision),
+    // and a decline after it leaves the War in place.
+    let s = call(
+        &mut session,
+        json!({ "m": "declare_war", "team": SWITZERLAND }),
+    );
+    assert!(s["notice"].is_null(), "{}", s["notice"]);
+    assert_eq!(orders_of(&s, "DeclareWar").len(), 1);
+    assert!(
+        s["decisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|d| d["kind"] != "diplomacy")
+    );
+    assert_eq!(s["empire"]["war"]["queued"], true);
+    assert_eq!(
+        s["empire"]["war"]["queued_line"],
+        "War on Switzerland when you end the turn."
+    );
+    assert_eq!(
+        s["empire"]["answers"][0]["replaces"],
+        "Replaces your declaration of War."
+    );
+    let s = call(
+        &mut session,
+        json!({ "m": "answer", "proposal": OFFER, "accept": false }),
+    );
+    assert_eq!(orders_of(&s, "DeclareWar").len(), 1, "the war stays");
+    assert!(orders_of(&s, "RespondToProposal").is_empty());
+
+    // Accepting replaces the War (one diplomatic order per empire a turn).
+    let s = call(
+        &mut session,
+        json!({ "m": "answer", "proposal": OFFER, "accept": true }),
+    );
+    assert!(orders_of(&s, "DeclareWar").is_empty());
+    assert_eq!(orders_of(&s, "RespondToProposal").len(), 1);
+    assert_eq!(s["empire"]["answers"][0]["answered"], true);
+
+    // End turn with it: the Alliance is signed and the page is put away.
+    let s = call(&mut session, json!({ "m": "end_turn" }));
+    assert!(s["empire"].is_null() && s["rivals"].is_null());
+    assert_eq!(s["turn"], 21);
+    let s = call(
+        &mut session,
+        json!({ "m": "open_empire", "team": SWITZERLAND }),
+    );
+    assert_eq!(s["empire"]["relation"], "Alliance", "{}", s["empire"]);
+    assert_eq!(s["empire"]["war"]["label"], "Declare War on your ally");
+    assert!(s["empire"]["answers"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn a_met_rival_takes_offers_gifts_and_war_through_its_page() {
+    let mut session = load(MID_GAME);
+    let s = call(&mut session, json!({ "m": "open_rivals" }));
+    let rows = s["rivals"]["rows"].as_array().unwrap().clone();
+    assert!(rows.iter().any(|r| r["you"] == true));
+    // Every unknown empire shows only its VP: no name, no relation, no page.
+    for r in rows.iter().filter(|r| r["unmet"] == true) {
+        assert_eq!(r["name"], "Unknown");
+        assert!(r["relation"].is_null() && r["opens"] == false);
+    }
+    // A met rival at Peace.
+    let rival = rows
+        .iter()
+        .find(|r| r["opens"] == true && r["relation"] == "Peace")
+        .unwrap_or_else(|| panic!("a met rival at Peace in {rows:?}"));
+    let team = rival["team"].as_u64().unwrap();
+    let s = call(&mut session, json!({ "m": "open_empire", "team": team }));
+    let page = s["empire"].clone();
+    assert_eq!(page["team"], team, "{page}");
+    assert_eq!(page["relation"], "Peace");
+    assert!(page["stats"]["cities"].as_u64().is_some());
+    eprintln!("empire page: {page:#}");
+
+    // Peace is already in force: not offered. What is offered has a state the page can act on.
+    let offers = page["offers"].as_array().unwrap();
+    assert!(offers.iter().all(|o| o["kind"] != "Peace"));
+    for o in offers {
+        let state = o["state"].as_str().unwrap();
+        assert!(
+            ["willing", "ask", "refused", "blocked", "queued"].contains(&state),
+            "{o}"
+        );
+        if state == "refused" || state == "blocked" {
+            assert!(o["note"].is_string(), "a refusal says why: {o}");
+        }
+    }
+    // An offer some met rival would agree to now, at its price.
+    let willing = rows.iter().filter(|r| r["opens"] == true).find_map(|r| {
+        let t = r["team"].as_u64().unwrap();
+        let s = call(&mut session, json!({ "m": "open_empire", "team": t }));
+        s["empire"]["offers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|o| o["state"] == "willing")
+            .map(|o| (t, o.clone()))
+    });
+    eprintln!("an offer a rival would agree to: {willing:?}");
+    if let Some((t, o)) = willing {
+        let s = call(
+            &mut session,
+            json!({ "m": "offer", "team": t, "kind": o["kind"] }),
+        );
+        assert!(s["notice"].is_null(), "{}", s["notice"]);
+        let queued = orders_of(&s, "ProposeTreaty");
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0]["kind"], o["kind"]);
+        let row = s["empire"]["offers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["kind"] == o["kind"])
+            .unwrap()
+            .clone();
+        assert_eq!(row["state"], "queued");
+        assert_eq!(row["price"], o["price"], "offered at the price shown");
+        let s = call(&mut session, json!({ "m": "cancel_diplomacy", "team": t }));
+        assert!(orders_of(&s, "ProposeTreaty").is_empty());
+    }
+    call(&mut session, json!({ "m": "open_empire", "team": team }));
+    if let Some(o) = offers.iter().find(|o| o["state"] == "refused") {
+        let s = call(
+            &mut session,
+            json!({ "m": "offer", "team": team, "kind": o["kind"] }),
+        );
+        assert_eq!(s["notice"], o["note"], "a refused offer is never queued");
+        assert!(orders_of(&s, "ProposeTreaty").is_empty());
+    }
+
+    // Give Gold, when deals let it: queued, then counted against the Gold still free.
+    if let Some(free) = page["gift"]["free"].as_i64().filter(|f| *f >= 10) {
+        let s = call(
+            &mut session,
+            json!({ "m": "give_gold", "team": team, "amount": 10 }),
+        );
+        assert!(s["notice"].is_null(), "{}", s["notice"]);
+        assert_eq!(s["empire"]["gift"]["queued"], 10);
+        assert_eq!(s["empire"]["gift"]["free"], free - 10);
+        let s = call(&mut session, json!({ "m": "cancel_gift", "team": team }));
+        assert!(orders_of(&s, "GiveGold").is_empty());
+    }
+
+    // Declare War, then take it back.
+    let war = &page["war"];
+    assert!(war["blocked"].is_null(), "{war}");
+    let s = call(&mut session, json!({ "m": "declare_war", "team": team }));
+    assert!(s["notice"].is_null(), "{}", s["notice"]);
+    let declared = orders_of(&s, "DeclareWar");
+    assert_eq!(declared.len(), 1);
+    assert_eq!(declared[0]["against"], team);
+    let s = call(&mut session, json!({ "m": "open_rivals" }));
+    let row = s["rivals"]["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["team"] == team)
+        .unwrap()
+        .clone();
+    assert_eq!(row["queued"], "Declaring War");
+    let s = call(
+        &mut session,
+        json!({ "m": "cancel_diplomacy", "team": team }),
+    );
+    assert!(orders_of(&s, "DeclareWar").is_empty());
+
+    // War stays queued through End turn: the next turn they are at War.
+    call(&mut session, json!({ "m": "declare_war", "team": team }));
+    let s = call(&mut session, json!({ "m": "end_turn" }));
+    assert!(s["rivals"].is_null());
+    let s = call(&mut session, json!({ "m": "open_empire", "team": team }));
+    assert_eq!(s["empire"]["relation"], "War", "{}", s["empire"]);
+    assert!(s["empire"]["war"].is_null(), "no Declare War while at War");
+    let peace = s["empire"]["offers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|o| o["kind"] == "Peace")
+        .cloned();
+    eprintln!("Peace after the War: {peace:?}");
+}
+
+/// An offer at the AI's price: what the page shows and the order it queues, from a quote (no fixture save has an
+/// AI that would agree to anything today).
+#[test]
+fn an_offer_goes_at_the_price_the_ai_named() {
+    use legatum_core::diplomacy::TreatyKind;
+    use legatum_core::{Order, TeamId};
+    use legatum_native::rivals::{Quote, offer_row};
+    let save: Value = serde_json::from_str(MID_GAME).unwrap();
+    let game = legatum_wasm::Game::from_save_json(save["game"].as_str().unwrap()).unwrap();
+    let me = game.first_human().unwrap();
+    let view = game.player_view(me).unwrap();
+    let sparta = TeamId(7);
+    let quote = |gold: i32| -> Quote {
+        serde_json::from_value(json!({ "acceptable": true, "gold": gold, "affordable": true }))
+            .unwrap()
+    };
+    let gold_of = |order: &Option<Order>| match order {
+        Some(Order::ProposeTreaty { gold, kind, .. }) => {
+            assert_eq!(*kind, TreatyKind::Alliance);
+            *gold
+        }
+        other => panic!("an Alliance offer, not {other:?}"),
+    };
+
+    // They would pay 30 Gold for it: the offer asks for it.
+    let (row, order) = offer_row(&view, &[], sparta, TreatyKind::Alliance, &mut |_, _| {
+        Some(quote(-30))
+    })
+    .unwrap();
+    assert_eq!(
+        (row.state, row.price.as_deref(), row.tone),
+        ("willing", Some("They pay 30 Gold"), Some("gain"))
+    );
+    assert_eq!(gold_of(&order), -30);
+
+    // Free.
+    let (row, order) = offer_row(&view, &[], sparta, TreatyKind::Alliance, &mut |_, _| {
+        Some(quote(0))
+    })
+    .unwrap();
+    assert_eq!(row.price.as_deref(), Some("Free"));
+    assert_eq!(gold_of(&order), 0);
+
+    // You pay 600 of the treasury: offered. With a gift queued that leaves 599 free: refused with the reason,
+    // never queued (the Gold queued orders promise is not yours to offer).
+    let have = view.economy.gold;
+    assert!(have >= 600, "the save's treasury: {have}");
+    let (row, order) = offer_row(&view, &[], sparta, TreatyKind::Alliance, &mut |_, _| {
+        Some(quote(600))
+    })
+    .unwrap();
+    assert_eq!(row.price.as_deref(), Some("You pay 600 Gold"));
+    assert_eq!(row.tone, Some("cost"));
+    assert_eq!(gold_of(&order), 600);
+    let gift = [Order::GiveGold {
+        to: legatum_core::PlayerId(1),
+        amount: have - 599,
+    }];
+    let (row, order) = offer_row(&view, &gift, sparta, TreatyKind::Alliance, &mut |_, _| {
+        Some(quote(600))
+    })
+    .unwrap();
+    assert_eq!(row.state, "refused");
+    assert!(order.is_none());
+    assert_eq!(row.note.as_deref(), Some("Asks 600 Gold: you have 599."));
+}

@@ -536,6 +536,7 @@ final class NativeGame: ObservableObject {
         EngineThread.shared.async { engine.focus(pos) }
     }
 
+    /// One request to the session; the answer is drawn. (Also used by the race and diplomacy pages, NativeRivals.swift.)
     func send(_ request: [String: Any]) {
         guard !busy, snapshot != nil else { return }
         let engine = self.engine

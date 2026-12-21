@@ -368,9 +368,29 @@ pub fn next_unit_needing_orders(
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Decision {
-    Unit { id: UnitId, label: String },
-    City { id: CityId, label: String },
-    Research { label: String },
+    /// An offer or a call to arms waiting for an answer (TS kind `diplomacy`): `id` is the proposal or call to
+    /// answer, `team` the empire it is from.
+    Diplomacy {
+        id: legatum_core::diplomacy::ProposalId,
+        team: legatum_core::TeamId,
+        call: bool,
+        /// The empire it is from, and what it asks in a few words ("Peace offered", "Calls you to war"): the
+        /// turn button reads "Answer Sparta" over it.
+        empire: String,
+        what: String,
+        label: String,
+    },
+    Unit {
+        id: UnitId,
+        label: String,
+    },
+    City {
+        id: CityId,
+        label: String,
+    },
+    Research {
+        label: String,
+    },
 }
 
 /// The city's automated build focus after this turn's edit (TS `cityAutomationFocus`).
@@ -389,9 +409,9 @@ fn automated(view: &PlayerView, city: CityId, orders: &[Order]) -> bool {
     }
 }
 
-/// The 2a subset of TS `pendingDecisions`: units needing orders, idle cities and an empty
-/// research queue, in the TS order (on turn 1 the capital's build comes before the units).
-/// Not yet here: offers and calls, sieges, goals, free techs, promotions, the treasury,
+/// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, units needing
+/// orders, idle cities and an empty research queue, in the TS order (offers first; on turn 1 the
+/// capital's build comes before the units). Not yet here: sieges, goals, free techs, promotions, the treasury,
 /// aircraft, released garrisons, refused builds and blocked queue heads, the Royal Tomb and
 /// final-turn razes, and automation previews.
 pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
@@ -438,7 +458,38 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
                 u.id.0
             ),
         });
-    let mut out = Vec::new();
+    let mut out: Vec<Decision> = crate::diplomacy::waiting_answers(view, orders)
+        .into_iter()
+        .map(|w| {
+            let name = crate::diplomacy::empire_name(view, w.team);
+            let kind = view
+                .diplomacy
+                .proposals
+                .iter()
+                .find(|p| p.id == w.id)
+                .map_or(legatum_core::diplomacy::TreatyKind::Peace, |p| p.kind);
+            let treaty = crate::diplomacy::treaty_name(kind);
+            let (what, label) = if w.call {
+                (
+                    "Calls you to war".to_string(),
+                    format!("{name} calls you to war"),
+                )
+            } else {
+                (
+                    format!("{treaty} offered"),
+                    format!("{name} offers {treaty}"),
+                )
+            };
+            Decision::Diplomacy {
+                id: w.id,
+                team: w.team,
+                call: w.call,
+                empire: name,
+                what,
+                label,
+            }
+        })
+        .collect();
     if view.turn == 1 {
         out.extend(city_decisions.iter().cloned());
     }
