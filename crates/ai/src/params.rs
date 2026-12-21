@@ -1045,6 +1045,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // modern Hard preservation/surplus-buy/peace-credibility/air/era/closeout & post-core conquest.
     (Faction::India, "air_tech", 400),
     (Faction::India, "army_hard_extra", 2),
+    (Faction::India, "army_war_extra", 2),
     (Faction::India, "campaign_contain_only", 0),
     (Faction::India, "chain_press", 1),
     (Faction::India, "conquest_min_cities", 3),
@@ -1063,6 +1064,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "recover_hp", 45),
     (Faction::India, "research_economy_percent", 115),
     (Faction::India, "research_science_percent", 135),
+    (Faction::India, "scribe_bias", 120),
     (Faction::India, "second_front_temperament", -50),
     (Faction::India, "settler_chain_priority", 1200),
     (Faction::India, "settler_max_site_distance", 7),
@@ -1074,7 +1076,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "unit_preservation", 135),
     (Faction::India, "walled_prize", 1),
     (Faction::India, "walls_near_enemy_bonus", 220),
-    (Faction::India, "war_siege", 180),
+    (Faction::India, "war_siege", 220),
 ];
 
 /// Hard Switzerland replacement table (replaces 52 legacy entries; Easy/Normal stay bit-identical).
