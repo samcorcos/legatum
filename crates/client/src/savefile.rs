@@ -12,9 +12,13 @@ pub const DAMAGED_SAVE_MESSAGE: &str = "This save file is damaged and can't be l
 /// The file's format is one this build does not read.
 pub const NEWER_FORMAT_MESSAGE: &str = "This save file was made by a different version of Legatum and can't be loaded. Your save file is kept; choose another file or start a new game.";
 /// A game with more than one human seat: the phone's screens play one. The web's own words point to
-/// hosting it online, which the classic screens do.
-pub const OTHER_PLAYERS_MESSAGE: &str = "This game has other players. Open it in the classic screens: Multiplayer, then Host a saved game.";
-/// "Load an earlier turn" with nothing earlier kept (the phone's store, like the web's, keeps 3 turns).
+/// hosting it online, which the web's screens do: the player reaches them by turning off the switch in the
+/// iPhone's Settings app (`mobile/ios/App/App/Settings.bundle/Root.plist`).
+pub const OTHER_PLAYERS_MESSAGE: &str = "This game has other players. Turn off New game screens (test) in the iPhone's Settings app under Legatum, then open Multiplayer and choose Host a saved game.";
+/// Any other reason a save did not open: the engine's words go to the log, never the screen.
+pub const COULD_NOT_OPEN_MESSAGE: &str = "The saved game could not be opened. Nothing was changed; choose another file or start a new game.";
+/// "Load an earlier turn" with nothing earlier kept. The phone's store keeps 3 turns a game
+/// (`legatum_native::saves::SLOTS`); the web's keeps 10 (`AUTOSAVE_SLOTS` in autosaveStore.ts).
 pub const NO_EARLIER_TURN: &str = "No earlier turn is saved yet. The game keeps the last 3 turns.";
 
 /// TS `olderRulesMessage`: the file was saved under older rules.
@@ -82,7 +86,8 @@ pub fn human_seats(game: &str) -> usize {
         .unwrap_or(0)
 }
 
-/// TS `loadErrorMessage`: the player's line for the engine's reason a save did not load.
+/// TS `loadErrorMessage`: the player's line for the engine's reason a save did not load. Unlike the web,
+/// an unknown reason is logged and the player gets one plain sentence.
 pub fn load_error_message(detail: &str, playtest: Option<&str>) -> String {
     let detail = detail.strip_prefix("Error: ").unwrap_or(detail);
     if detail.starts_with("This game was saved by ") || detail == NOT_A_SAVE_MESSAGE {
@@ -98,7 +103,8 @@ pub fn load_error_message(detail: &str, playtest: Option<&str>) -> String {
     if lower.contains("unsupported save version") {
         return NEWER_FORMAT_MESSAGE.into();
     }
-    format!("Could not load the save: {detail}")
+    eprintln!("A save could not be opened: {detail}");
+    COULD_NOT_OPEN_MESSAGE.into()
 }
 
 /// TS `earlierTurnForecast`: which turns are played again, and that what was done in them is lost.
@@ -201,7 +207,7 @@ mod tests {
         );
         assert_eq!(
             load_error_message("Error: something odd", None),
-            "Could not load the save: something odd"
+            COULD_NOT_OPEN_MESSAGE
         );
     }
 
