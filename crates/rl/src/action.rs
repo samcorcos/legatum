@@ -521,10 +521,9 @@ pub fn compute_hybrid_action_masks(state: &GameState, player: PlayerId) -> Playe
         return masks;
     }
 
-    // Only choose a new tech when not already mid-research (prevents stochastic thrashing).
-    if state.player(player).researching.is_none() {
-        masks.research = research_mask(state, player);
-    }
+    // Keep Hard AI's tech queue (steered via the strategic posture head in units[0])
+    // so Step-0 hybrid policy matches Hard AI's exact research path instead of random techs.
+    // (masks.research stays all-zeros -> no-op).
 
     let gold = state.player(player).gold;
     for (idx, city) in state.cities_of(player).take(MAX_CITIES).enumerate() {

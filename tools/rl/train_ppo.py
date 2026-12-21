@@ -232,7 +232,7 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
         )
 
     ref_model: Optional[LegatumPolicyValueNet] = None
-    if args.bc_kl_coef > 0.0 and args.init_checkpoint:
+    if args.bc_kl_coef > 0.0:
         ref_model = copy.deepcopy(model).eval()
         for p in ref_model.parameters():
             p.requires_grad_(False)
@@ -298,6 +298,26 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
         env.reset(seed=args.seed)
 
         act_full = np.zeros((n_envs, 6, ACTION_DIM), dtype=np.int32)
+
+        if args.eval_every > 0 and args.eval_games > 0:
+            ev0 = evaluate_model_vs_hard(
+                model=model,
+                device=device,
+                games=args.eval_games,
+                num_envs=min(12, args.eval_games),
+                seed=args.eval_seed,
+                turn_limit=args.turn_limit,
+                opponent=args.eval_opponent,
+                agent_mode=args.eval_agent_mode or args.agent_mode,
+                deterministic=True,
+            )
+            best_eval_score = ev0["win_rate"] * 10.0 - ev0["mean_rank"]
+            print(
+                f"  [eval@000] vs {ev0['opponent']}: "
+                f"win={ev0['wins']}/{ev0['games']} ({ev0['win_rate']*100:.1f}%) "
+                f"top2={ev0['top2_rate']*100:.1f}% rank={ev0['mean_rank']:.2f}",
+                flush=True,
+            )
 
         for update in range(1, args.updates + 1):
             u_t0 = time.perf_counter()
