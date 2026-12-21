@@ -104,7 +104,7 @@ Pull requests, each shipped and tested on its own:
    on it); the picker takes the tray's place and the turn row's (the rows and their refusals come from
    `crates/client/src/pickers.rs`, less the rows it cannot build that already stand somewhere or that this people never builds, with the
    current choice marked and its turns beside "Building now"), a refused choice is said under its title and the picker stays open, and a map tap
-   while it is open only puts it away; the city tray opens it, the research line on the top bar opens research,
+   while it is open only puts it away; the city page's Change production opens it (phase 2b; step 5 had a city tray), the research line on the top bar opens research,
    and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
    Picker items go back to the session as the JSON it sent.
 6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
