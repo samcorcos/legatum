@@ -49,6 +49,22 @@ it('glides to an off-screen loss when its beat starts, despite a jump the game m
   stop();
 });
 
+it('reaches an off-screen fight before its first blow lands (#2241)', () => {
+  // A musket shot flies for under 0.2 s, less than the glide: it must not land while the camera is on its way.
+  const armed = { ...view, units: view.units.map((u) => (u.id === 9 ? { ...u, kind: 'Musketman' } : u)) } as PlayerView;
+  const hit = [{ ...events[0], damage_to_defender: 20, defender_hp_after: 80 }] as Event[];
+  const plan = buildCombatPlan(hit, armed, armed, { queue: true })!;
+  const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
+  useGame.setState({ views: [armed], anim });
+  const cam = { x: 0, y: 0, zoom: 1 };
+  const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {} });
+  const blow = Math.min(...plan.shots.map((s) => s.launch), ...plan.clashes.map((c) => c.t));
+  vi.advanceTimersByTime(blow);
+  const fight = world({ q: 40, r: 30 });
+  expect(Math.hypot(cam.x - fight.x, cam.y - fight.y)).toBeLessThan(5);
+  stop();
+});
+
 it('stops for good once the player zooms or arms an order', () => {
   const { cam, stop } = resolve();
   canvas.dispatchEvent(new Event('wheel'));

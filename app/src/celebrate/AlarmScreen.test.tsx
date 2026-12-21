@@ -5,6 +5,10 @@ import { expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import { ageView } from './ageCardFixture';
 import { AlarmScreen } from './AlarmScreen';
+import { buildCombatPlan } from '../map/combatFx';
+import { useCombatFx } from '../feel';
+import type { Alarm } from './alarms';
+import type { Event } from '../types';
 
 it.each([false, true])('offers a peaceful exit alongside Declare War (near: %s)', (near) => {
   const vp = near ? 8 : 10;
@@ -27,6 +31,41 @@ it.each([false, true])('offers a peaceful exit alongside Declare War (near: %s)'
   } finally {
     act(() => root.unmount());
     host.remove();
+    useGame.setState(useGame.getInitialState(), true);
+    vi.unstubAllGlobals();
+  }
+});
+
+// A city taken from you: its fight plays first, then the plate comes up; End turn meanwhile brings the plate, not the next turn (#2241).
+it('waits for your fights, and End turn skips to it instead of ending the turn', async () => {
+  const view = ageView({ vp: [4, 5, 3] });
+  const pos = { q: 5, r: 5 };
+  const alarm = { kind: 'cityLost', team: 1, events: [0], city: { name: 'Lugano', pos, owner: 0 }, line: { text: 'Lugano was captured', details: [], players: [1], weight: 9, category: 'losses' } } as unknown as Alarm;
+  const events = [{ type: 'Battle', attacker: 90, attacker_owner: 1, defender: { kind: 'City', city: 80, owner: 0 }, at: pos, attacker_at: { q: 6, r: 5 },
+    damage_to_attacker: 0, damage_to_defender: 40, attacker_hp_after: 100, defender_hp_after: 0, ranged: true, meeting: false }] as unknown as Event[];
+  const plan = buildCombatPlan(events, view, view, { queue: true })!;
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  useCombatFx.setState({ enabled: true });
+  const show = () => useGame.setState({ ...useGame.getInitialState(), seat: 0, views: [view], orders: [[]], ready: [false], errors: [[]],
+    report: { turn: 1, hash: '', lines: [[]], events: [events], moments: [[]], alarms: [[alarm]] } as never,
+    anim: { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null } }, true);
+  try {
+    show();
+    act(() => root.render(<AlarmScreen />));
+    expect(plan.queue!.beats).toHaveLength(1);
+    expect(host.querySelector('.alarm-screen')).toBeNull();
+    await act(async () => { await useGame.getState().toggleReady(); });
+    expect(useGame.getState().ready).toEqual([false]);
+    expect(host.querySelector('.alarm-screen')?.textContent).toContain('Lugano');
+    // With map animations off there is no queue to wait for.
+    act(() => { useCombatFx.setState({ enabled: false }); show(); });
+    expect(host.querySelector('.alarm-screen')).not.toBeNull();
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    useCombatFx.setState({ enabled: true });
     useGame.setState(useGame.getInitialState(), true);
     vi.unstubAllGlobals();
   }

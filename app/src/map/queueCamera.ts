@@ -17,8 +17,8 @@ export interface QueueCameraHost {
   redraw(): void;
 }
 
-/** How long a glide to the next fight takes (ms). */
-const GLIDE_MS = 380;
+/** How long a glide to the next fight takes (ms): within the beat's quiet opening (`BEAT_LEAD_MS`), so no blow lands on the way. */
+export const GLIDE_MS = 380;
 
 /** Follows the queue of `anim` on `host` until it ends; returns the cleanup. Nothing for a skipped queue. */
 export function followQueue(anim: Anim, host: QueueCameraHost): () => void {

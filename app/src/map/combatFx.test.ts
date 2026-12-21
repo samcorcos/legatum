@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BEAT_FLOOR_MS, BEAT_MAX_MS, beatAt, beatGaps, buildCombatPlan, cityShotKind, DEATH_MS, QUEUE_BUDGET_MS, replayPlan, skipQueue, fxUnits, glideMoveMotion, hpAt, HP_DRAIN_MS, lungeAmount, shotKindFor, stepPos, world } from './combatFx';
+import { BEAT_FLOOR_MS, BEAT_LEAD_MS, BEAT_MAX_MS, beatAt, beatGaps, buildCombatPlan, cityShotKind, DEATH_MS, QUEUE_BUDGET_MS, replayPlan, skipQueue, fxUnits, glideMoveMotion, hpAt, HP_DRAIN_MS, lungeAmount, shotKindFor, stepPos, world } from './combatFx';
 import { observerAnimElapsedMs } from '../observer';
 import { selectAnimCell, type UnitAnimMeta } from '../unitAnim';
 import { bannerBarOf } from './render';
@@ -465,13 +465,13 @@ describe('engagement queue', () => {
   });
 
   it('never drops a fight: beats shorten to the floor to fit the budget, and longer if the floor needs it', () => {
-    expect(beatGaps([3000, 3000])).toEqual([BEAT_MAX_MS, BEAT_MAX_MS]);
-    expect(beatGaps([100])).toEqual([BEAT_FLOOR_MS]);
+    expect(beatGaps([3000, 3000])).toEqual([BEAT_LEAD_MS + BEAT_MAX_MS, BEAT_LEAD_MS + BEAT_MAX_MS]);
+    expect(beatGaps([100])).toEqual([BEAT_LEAD_MS + BEAT_FLOOR_MS]);
     const many = beatGaps(Array(6).fill(2500));
     expect(many.reduce((a, b) => a + b, 0)).toBeCloseTo(QUEUE_BUDGET_MS);
     const lots = beatGaps(Array(20).fill(2500));
     expect(lots).toHaveLength(20);
-    expect(Math.min(...lots)).toBe(BEAT_FLOOR_MS);
+    expect(Math.min(...lots)).toBe(BEAT_LEAD_MS + BEAT_FLOOR_MS);
   });
 
   it('is off without the option (an observer) and keeps one clock', () => {
