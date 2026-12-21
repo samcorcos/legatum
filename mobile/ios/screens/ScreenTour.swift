@@ -5,8 +5,8 @@ import UIKit
 // own Swift files, so it can open any page through `NativeGame` without a hook in the shipped app, which never
 // contains this file.
 //
-// Launch arguments: `-page <name>`, and `-width <points> -height <points>` to lay the screens out in the top left
-// corner of a bigger device. The app writes Documents/shown (or Documents/failed, with the reason) and run.sh takes the picture.
+// Launch arguments: `-page <name>`, and `-width <points> -height <points>` to lay the screens out as on a smaller phone,
+// in the top left corner of this one. The app writes Documents/shown (or Documents/failed, with the reason) and run.sh takes the picture.
 
 /// One page of the tour (Pages.swift).
 struct TourPage {
@@ -79,15 +79,23 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
         let height = defaults.double(forKey: "height")
         if let id = Bundle.main.bundleIdentifier { defaults.removePersistentDomain(forName: id) }
 
+        Self.log("launched")
         let game = NativeGame(onClassic: { reason in Self.finish(failed: reason ?? "It left for the classic screens.") })
         let window = UIWindow(windowScene: scene)
-        let screens = UIHostingController(rootView: NativeGameRoot(game: game))
         window.rootViewController = width > 0 && height > 0
-            ? CornerController(screens, size: CGSize(width: width, height: height)) : screens
+            ? UIHostingController(rootView: SmallPhone(game: game, width: width, height: height))
+            : UIHostingController(rootView: NativeGameRoot(game: game))
         window.makeKeyAndVisible()
         self.window = window
         Task { @MainActor in await Self.show(page, in: game) }
     }
+
+    /// A line in the page's log (run.sh), with the seconds since the app started.
+    static func log(_ line: String) {
+        FileHandle.standardError.write(Data(String(format: "%6.1f s  %@\n", ProcessInfo.processInfo.systemUptime - started, line).utf8))
+    }
+
+    private static let started = ProcessInfo.processInfo.systemUptime
 
     @MainActor
     private static func show(_ name: String, in game: NativeGame) async {
@@ -105,7 +113,9 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
                 return finish(failed: "The save did not open: \(game.problem ?? "no answer").")
             }
         }
+        log("ready")
         await page.open(game)
+        log("opened")
         guard await game.wait({ !game.busy && page.shown(game) }) else {
             return finish(failed: "The page never opened. Notice: \(game.snapshot?.notice ?? game.problem ?? "none").")
         }
@@ -122,34 +132,23 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
     private static func finish(failed reason: String?) {
         guard !finished else { return }
         finished = true
+        log(reason ?? "shown")
         let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let file = folder.appendingPathComponent(reason == nil ? "shown" : "failed")
         try? Data((reason ?? "").utf8).write(to: file, options: .atomic)
     }
 }
 
-/// Holds the screens in the top left corner of the device, at the size of a smaller one.
-private final class CornerController: UIViewController {
-    private let screens: UIViewController
-    private let size: CGSize
+/// The screens at the size of a smaller phone, in the top left corner of this one. Laid out by SwiftUI in a full-size
+/// host: a host (or a window) smaller than the scene draws its content off centre on iOS 26.
+private struct SmallPhone: View {
+    let game: NativeGame
+    let width: CGFloat
+    let height: CGFloat
 
-    init(_ screens: UIViewController, size: CGSize) {
-        self.screens = screens
-        self.size = size
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    required init?(coder: NSCoder) { fatalError("not used") }
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        addChild(screens)
-        view.addSubview(screens.view)
-        screens.didMove(toParent: self)
-    }
-
-    override func viewWillLayoutSubviews() {
-        super.viewWillLayoutSubviews()
-        screens.view.frame = CGRect(origin: .zero, size: size)
+    var body: some View {
+        GeometryReader { geo in
+            NativeGameRoot(game: game).frame(width: width, height: height - geo.safeAreaInsets.top)
+        }
     }
 }

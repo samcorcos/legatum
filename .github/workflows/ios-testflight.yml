@@ -33,6 +33,14 @@ on:
         description: 'Version shown in TestFlight (default: the version in app/package.json)'
         required: false
         type: string
+      screens_of:
+        description: 'Only take pictures of the native screens of this branch (merged into the one chosen above, never master)'
+        required: false
+        type: string
+      screens_pages:
+        description: 'With it: the lines to add to mobile/ios/screens/Pages.swift'
+        required: false
+        type: string
   push:
     branches: [master]
     paths:
@@ -67,7 +75,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-testflight-${{ github.ref }}
+  group: ios-testflight-${{ github.ref }}-${{ inputs.screens_of }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -83,8 +91,14 @@ jobs:
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          SCREENS_OF: ${{ inputs.screens_of }}
         run: |
           set -euo pipefail
+          # Another branch's code never runs on master, where the caches of the signed build are saved.
+          if [ -n "$SCREENS_OF" ] && [ "$GITHUB_REF" = "refs/heads/master" ]; then
+            echo "::error title=Native screens::Choose a branch other than master to run screens_of."
+            exit 1
+          fi
           if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -104,7 +118,8 @@ jobs:
   web:
     name: Build the web version
     needs: changed
-    if: needs.changed.outputs.build == 'true'
+    # Without this job, `native-engine`, `archive` and `upload` do not run either.
+    if: needs.changed.outputs.build == 'true' && !inputs.screens_of
     # Shared with the desktop app (app-dist.yml): the website build, less the website-only files, films packed in.
     uses: ./.github/workflows/app-dist.yml
 
@@ -160,6 +175,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+
+      - name: Merge in the branch to photograph
+        if: inputs.screens_of
+        env:
+          SCREENS_OF: ${{ inputs.screens_of }}
+        run: mobile/ios/screens/merge-branch.sh "$SCREENS_OF"
 
       - name: Install pinned Rust toolchain
         run: rustup show
@@ -273,9 +294,9 @@ jobs:
 
   screens:
     name: Screenshots of the native screens
-    # For reviewers, so on pull requests only. Mac runners cost nothing only while the repository is public: this job
-    # does nothing in a private one.
-    if: github.event_name == 'pull_request' && !github.event.repository.private
+    # For reviewers, so on pull requests (or by hand, for `screens_of`) only. Mac runners cost nothing only while the
+    # repository is public: this job does nothing in a private one.
+    if: (github.event_name == 'pull_request' || inputs.screens_of) && !github.event.repository.private
     needs: ios-engine
     runs-on: macos-26
     timeout-minutes: 45
@@ -283,6 +304,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+
+      - name: Merge in the branch to photograph
+        if: inputs.screens_of
+        env:
+          SCREENS_OF: ${{ inputs.screens_of }}
+        run: mobile/ios/screens/merge-branch.sh "$SCREENS_OF"
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -292,7 +319,13 @@ jobs:
       - name: Take a picture of every page at 320x568 and 390x844
         # Shorter than the job's limit, so the pictures taken so far are still uploaded.
         timeout-minutes: 35
+        env:
+          SCREENS_PAGES: ${{ inputs.screens_pages }}
         run: |
+          if [ -n "$SCREENS_PAGES" ]; then # before the closing bracket
+            sed -i '' '$d' mobile/ios/screens/Pages.swift
+            printf '%s\n]\n' "$SCREENS_PAGES" >> mobile/ios/screens/Pages.swift
+          fi
           LEGATUM_ENGINE_LIB="$(find "$RUNNER_TEMP/engine" -path '*simulator*' -name liblegatum_native.a)"
           export LEGATUM_ENGINE_LIB
           mobile/ios/screens/run.sh --out "$RUNNER_TEMP/native-screens"

@@ -112,6 +112,14 @@ gh run list --workflow ios-testflight.yml --branch <branch> --limit 1   # the ru
 gh run download <run id> --name native-screens --dir <folder>           # race-320.png, race-390.png, ...
 ```
 
+A branch that does not have the job yet is photographed by running the workflow by hand on one that has it (not `master`),
+which merges the other branch in for that run only and builds nothing to sign or upload. `screens_pages` holds the lines
+its new pages need in `Pages.swift`:
+
+```sh
+gh workflow run ios-testflight.yml --ref <branch with the job> -f screens_of=<branch> -f screens_pages='    TourPage(...),'
+```
+
 On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race city` takes only those pages, and
 `--size 320` only that width.
 

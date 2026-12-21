@@ -80,7 +80,8 @@ cat > "$app/Info.plist" <<EOF
   <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
 </dict></plist>
 EOF
-echo "Compiling the screens"
+step() { printf '%5d s  %s\n' "$SECONDS" "$*"; } # with the time, so a slow run shows where it went
+step "Compiling the screens"
 ${LEGATUM_BUILD_QUEUE:-} xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -Onone -module-name Screens \
   -target arm64-apple-ios15.0-simulator -I crates/native/include "$lib" -lc++ \
   -framework Metal -framework QuartzCore -framework CoreGraphics -framework Foundation -framework Speech \
@@ -101,7 +102,7 @@ basename "$root" > "$lock/owner"
 failed=0
 for size in "${sizes[@]}"; do
   case $size in
-    # No iPhone that runs these systems is 320 points wide, so the screens get a 320x568 window in the top left of an
+    # No iPhone that runs these systems is 320 points wide, so the screens are laid out at 320x568 in the top left of an
     # iPhone SE (same 2x pixels, status bar and lack of a home indicator), and the picture is cut to it.
     320) type=com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation; window=(-width 320 -height 568) ;;
     390) type=com.apple.CoreSimulator.SimDeviceType.iPhone-14; window=() ;;
@@ -110,28 +111,43 @@ for size in "${sizes[@]}"; do
   name=legatum-screens-$size
   udid=$(device_udid "$name")
   [ -n "$udid" ] || udid=$(xcrun simctl create "$name" "$type")
+  step "Starting the $size pt simulator"
   xcrun simctl bootstatus "$udid" -b > /dev/null
   xcrun simctl ui "$udid" appearance light
   xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100
   xcrun simctl install "$udid" "$app"
   documents=$(xcrun simctl get_app_container "$udid" "$id" data)/Documents
+  step "Taking the pictures"
   for page in "${pages[@]}"; do
     png=$out/$page-$size.png
-    rm -f "$png" "$documents/shown" "$documents/failed"
-    xcrun simctl launch --terminate-running-process --stderr="$build/app.log" "$udid" "$id" -page "$page" ${window[@]+"${window[@]}"} > /dev/null
-    for _ in $(seq 1 480); do
-      [ ! -e "$documents/shown" ] && [ ! -e "$documents/failed" ] || break
-      sleep 0.25
+    rm -f "$png" "$out/FAILED-$page-$size".* "$documents/shown" "$documents/failed"
+    touch "$build/launched"
+    pid=$(xcrun simctl launch --terminate-running-process --stderr="$build/app.log" "$udid" "$id" -page "$page" ${window[@]+"${window[@]}"} | awk '{print $NF}')
+    # A simulator's app is a process of this Mac, so a crash ends the wait at once.
+    end=$((SECONDS + 120))
+    until [ -e "$documents/shown" ] || [ -e "$documents/failed" ] || [ $SECONDS -ge $end ] || ! kill -0 "$pid" 2>/dev/null; do
+      sleep 0.5
     done
     if [ -e "$documents/shown" ]; then
       xcrun simctl io "$udid" screenshot "$png" > /dev/null 2> "$build/shot.log" || { cat "$build/shot.log" >&2; exit 1; }
       [ "$size" != 320 ] || sips --cropToHeightWidth 1136 640 --cropOffset 0 0 "$png" > /dev/null
-      echo "ok      $png"
+      step "ok      $page-$size.png"
     else
       failed=1
-      echo "FAILED  $page at $size: $(cat "$documents/failed" 2>/dev/null || echo "the app crashed or never answered")"
-      tail -n 20 "$build/app.log" 2>/dev/null || true
+      if [ -e "$documents/failed" ]; then
+        why=$(cat "$documents/failed")
+      elif kill -0 "$pid" 2>/dev/null; then
+        why="the app never answered; what it was doing is in FAILED-$page-$size.txt"
+        sample "$pid" 3 -file "$out/FAILED-$page-$size.txt" > /dev/null 2>&1 || true
+      else
+        why="the app crashed; its crash report, if any, is in FAILED-$page-$size.txt"
+        sleep 5 # the report is written after the crash
+        find ~/Library/Logs/DiagnosticReports -name 'Screens*' -newer "$build/launched" -exec cat {} + > "$out/FAILED-$page-$size.txt" || true
+      fi
+      step "FAILED  $page at $size: $why"
+      xcrun simctl io "$udid" screenshot "$out/FAILED-$page-$size.png" > /dev/null 2>&1 || true
     fi
+    sed 's/^/           /' "$build/app.log" 2>/dev/null | tail -n 20 || true
   done
   xcrun simctl shutdown "$udid"
   udid=

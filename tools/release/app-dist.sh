@@ -8,14 +8,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 if [ "${1:-}" != --art-only ]; then
-  scripts/build-web.sh "$@"
-  # The README's teaser video, and the host files a static web host reads (headers, the not-found page).
-  rm -rf app/dist/media app/dist/_headers app/dist/404.html
-  # The game-upload server the web build was made with (scripts/build-web.sh checked it), for the iPhone app's own game
-  # screens, which send games the way the web build does (mobile/ios/.../NativeUploads.swift). Empty: no uploads.
-  games_url="${LEGATUM_GAMES_URL:-}"
-  printf '{"gamesUrl":"%s"}\n' "${games_url%/}" > app/dist/app-config.json
-  node tools/release/bundle-films.mjs app/dist
+scripts/build-web.sh "$@"
+# The README's teaser video, and the host files a static web host reads (headers, the not-found page).
+rm -rf app/dist/media app/dist/_headers app/dist/404.html
+# The game-upload server the web build was made with (scripts/build-web.sh checked it), for the iPhone app's own game
+# screens, which send games the way the web build does (mobile/ios/.../NativeUploads.swift). Empty: no uploads.
+games_url="${LEGATUM_GAMES_URL:-}"
+printf '{"gamesUrl":"%s"}\n' "${games_url%/}" > app/dist/app-config.json
+node tools/release/bundle-films.mjs app/dist
 fi
 # The native map (crates/render, the iPhone app) paints towns from the same city art the web map imports
 # (app/src/map/cityArt.ts); Vite renames those files, so the apps also carry them under their own names.
