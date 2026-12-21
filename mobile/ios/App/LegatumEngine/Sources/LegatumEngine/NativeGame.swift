@@ -336,12 +336,12 @@ final class EngineSide: NSObject {
         var error: UnsafeMutablePointer<CChar>?
         let made = NativeSaves.folder.path.withCString { legatum_client_continue($0, &error) }
         guard let made else {
-            var reason = "The saved game could not be opened."
+            // The engine's reason names files and formats: it goes to the log, and the player gets a plain sentence.
             if let error {
-                reason = String(cString: error)
+                NSLog("Continue failed: %@", String(cString: error))
                 legatum_engine_free(error)
             }
-            return .failure(EngineError(reason))
+            return .failure(EngineError("The saved game could not be opened."))
         }
         return adopt(made)
     }
