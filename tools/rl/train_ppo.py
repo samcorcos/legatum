@@ -27,7 +27,9 @@ import torch  # noqa: E402
 import torch.nn.functional as F  # noqa: E402
 from eval_vs_hard import evaluate_model_vs_hard  # noqa: E402
 from legatum_env import (  # noqa: E402
+    AGENT_MODE_MAP,
     MASK_LEN,
+    OPPONENT_MODE_MAP,
     SEAT_MODE_HARD_SCRIPTED,
     SEAT_MODE_NEURAL,
     LegatumVecEnv,
@@ -212,9 +214,19 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
     else:
         config = ModelConfig(entity_aligned=args.entity_aligned)
         model = LegatumPolicyValueNet(config).to(device)
+        if args.init_keep_bias != 0.0:
+            with torch.no_grad():
+                b = float(args.init_keep_bias)
+                model.diplomacy_head.bias[0::config.diplo_actions] += b
+                if config.entity_aligned:
+                    model.city_entity_head[-1].bias[0] += b
+                    model.unit_entity_head[-1].bias[0] += b
+                else:
+                    model.economy_head.bias[0::config.city_actions] += b
+                    model.tactics_head.bias[0::config.unit_actions] += b
         print(
             f"[ppo] initialized fresh model (entity_aligned={config.entity_aligned}, "
-            f"params={model.count_parameters():,})",
+            f"keep_bias={args.init_keep_bias}, params={model.count_parameters():,})",
             flush=True,
         )
 
@@ -233,14 +245,16 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
     n_envs = args.num_envs
     hard_seats = max(0, min(5, args.hard_seats))
     n_neural_per_env = 6 - hard_seats
-    modes = np.full((n_envs, 6), SEAT_MODE_NEURAL, dtype=np.uint8)
+    agent_seat_mode = AGENT_MODE_MAP[args.agent_mode]
+    opp_seat_mode = OPPONENT_MODE_MAP[args.opponent]
+    modes = np.full((n_envs, 6), agent_seat_mode, dtype=np.uint8)
     neural_mask_np = np.ones((n_envs, 6), dtype=bool)
     if hard_seats > 0:
         for e in range(n_envs):
             # Rotate which seats are neural so seat order is balanced across envs
             for k in range(hard_seats):
                 s = (e + n_neural_per_env + k) % 6
-                modes[e, s] = SEAT_MODE_HARD_SCRIPTED
+                modes[e, s] = opp_seat_mode
                 neural_mask_np[e, s] = False
 
     # Precompute flat (env_idx, seat_idx) indices for neural seats
@@ -496,6 +510,7 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
                     seed=args.eval_seed,
                     turn_limit=args.turn_limit,
                     opponent=args.eval_opponent,
+                    agent_mode=args.eval_agent_mode or args.agent_mode,
                     deterministic=True,
                 )
                 row["eval"] = ev
@@ -589,10 +604,42 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--vp-reward-scale", type=float, default=0.003)
     p.add_argument("--win-reward", type=float, default=1.0)
     p.add_argument("--rank2-reward", type=float, default=0.3)
+    p.add_argument(
+        "--agent-mode",
+        type=str,
+        default="neural",
+        choices=("neural", "hybrid_fast", "hybrid_full"),
+        help="Neural seat controller mode (pure neural vs hybrid macro-commander).",
+    )
+    p.add_argument(
+        "--opponent",
+        type=str,
+        default="hard_scripted",
+        choices=("hard_scripted", "hard_fast_full", "hard_full"),
+        help="Opponent AI mode for non-neural seats.",
+    )
+    p.add_argument(
+        "--eval-agent-mode",
+        type=str,
+        default=None,
+        choices=("neural", "hybrid_fast", "hybrid_full"),
+        help="Optional override agent mode during periodic eval (defaults to --agent-mode).",
+    )
+    p.add_argument(
+        "--init-keep-bias",
+        type=float,
+        default=0.0,
+        help="Initial logit bias added to action 0 (Keep Hard AI) on fresh hybrid policies.",
+    )
     p.add_argument("--eval-every", type=int, default=10)
     p.add_argument("--eval-games", type=int, default=24)
     p.add_argument("--eval-seed", type=int, default=8200001)
-    p.add_argument("--eval-opponent", type=str, default="hard_scripted", choices=("hard_scripted", "hard_full"))
+    p.add_argument(
+        "--eval-opponent",
+        type=str,
+        default="hard_scripted",
+        choices=("hard_scripted", "hard_fast_full", "hard_full"),
+    )
     p.add_argument("--export-int8", action="store_true")
     p.add_argument("--device", type=str, default="auto", choices=("auto", "cpu", "cuda"))
     p.add_argument("--amp", type=str, default="auto", choices=("auto", "bf16", "off"))

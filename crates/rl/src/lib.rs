@@ -9,15 +9,16 @@ pub mod ffi;
 pub use action::{
     ACTION_DIM, CITY_ACTIONS, DIPLO_ACTIONS, MASK_LEN, MAX_CITIES, MAX_RIVALS, MAX_UNITS,
     PlayerAction, PlayerActionMasks, RESEARCH_ACTIONS, UNIT_ACTIONS, compute_action_masks,
-    decode_orders, sample_masked_action,
+    compute_hybrid_action_masks, decode_orders, merge_hybrid_orders, sample_masked_action,
 };
 pub use encoder::{
     GLOBAL_LEN, MAX_HEIGHT, MAX_RIVAL_SLOTS, MAX_TILES, MAX_WIDTH, SPATIAL_CHANNELS, SPATIAL_LEN,
     encode_observation,
 };
 pub use env::{
-    MAX_ENVS, NUM_PLAYERS, SEAT_MODE_HARD_FULL, SEAT_MODE_HARD_SCRIPTED, SEAT_MODE_NEURAL,
-    VectorEnv, six_player_setup,
+    MAX_ENVS, NUM_PLAYERS, SEAT_MODE_HARD_FAST_FULL, SEAT_MODE_HARD_FULL, SEAT_MODE_HARD_SCRIPTED,
+    SEAT_MODE_NEURAL, SEAT_MODE_NEURAL_HYBRID_FAST, SEAT_MODE_NEURAL_HYBRID_FULL, VectorEnv,
+    six_player_setup,
 };
 
 #[cfg(test)]

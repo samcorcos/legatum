@@ -23,6 +23,8 @@ if str(_THIS_DIR) not in sys.path:
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from legatum_env import (  # noqa: E402
+    AGENT_MODE_MAP,
+    OPPONENT_MODE_MAP,
     SEAT_MODE_HARD_FULL,
     SEAT_MODE_HARD_SCRIPTED,
     SEAT_MODE_NEURAL,
@@ -57,19 +59,21 @@ def evaluate_model_vs_hard(
     seed: int = 8100001,
     turn_limit: int = 300,
     opponent: str = "hard_full",
+    agent_mode: str = "neural",
     deterministic: bool = True,
     temperature: float = 1.0,
     use_bf16: bool = True,
     lib_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Evaluate `model` (1 seat) vs 5 Hard AI seats across `games` completed 6p games."""
-    opp_mode = SEAT_MODE_HARD_FULL if opponent == "hard_full" else SEAT_MODE_HARD_SCRIPTED
+    opp_mode = OPPONENT_MODE_MAP[opponent]
+    ag_mode = AGENT_MODE_MAP[agent_mode]
     n_envs = max(1, min(num_envs, games))
     # Rotate neural seat across 0..5 across parallel envs
     neural_seats = np.array([i % 6 for i in range(n_envs)], dtype=np.int64)
     modes = np.full((n_envs, 6), opp_mode, dtype=np.uint8)
     for i, s in enumerate(neural_seats):
-        modes[i, s] = SEAT_MODE_NEURAL
+        modes[i, s] = ag_mode
 
     if model is not None:
         model.eval()
@@ -226,7 +230,18 @@ def main() -> int:
     p.add_argument("--num-envs", type=int, default=12, help="Parallel environments.")
     p.add_argument("--seed", type=int, default=8100001)
     p.add_argument("--turn-limit", type=int, default=300)
-    p.add_argument("--opponent", type=str, default="hard_full", choices=("hard_full", "hard_scripted"))
+    p.add_argument(
+        "--opponent",
+        type=str,
+        default="hard_full",
+        choices=("hard_full", "hard_fast_full", "hard_scripted"),
+    )
+    p.add_argument(
+        "--agent-mode",
+        type=str,
+        default="neural",
+        choices=("neural", "hybrid_fast", "hybrid_full"),
+    )
     p.add_argument("--stochastic", action="store_true", help="Sample from policy instead of argmax.")
     p.add_argument("--temperature", type=float, default=1.0)
     p.add_argument("--device", type=str, default="auto", choices=("auto", "cpu", "cuda"))
@@ -255,6 +270,7 @@ def main() -> int:
         seed=args.seed,
         turn_limit=args.turn_limit,
         opponent=args.opponent,
+        agent_mode=args.agent_mode,
         deterministic=not args.stochastic,
         temperature=args.temperature,
     )

@@ -14,12 +14,12 @@
 //!   beyond 16 or unit beyond 32 receives no decoded order from the action vector.
 
 use crate::action::{
-    ACTION_DIM, MASK_LEN, MAX_CITIES, MAX_UNITS, PlayerAction, compute_action_masks, decode_orders,
-    sample_masked_action,
+    ACTION_DIM, MASK_LEN, MAX_CITIES, MAX_UNITS, PlayerAction, compute_action_masks,
+    compute_hybrid_action_masks, decode_orders, merge_hybrid_orders, sample_masked_action,
 };
 use crate::encoder::{GLOBAL_LEN, MAX_HEIGHT, MAX_WIDTH, SPATIAL_LEN, encode_observation};
 use legatum_ai::search::{SearchBrain, SearchConfig};
-use legatum_ai::{Brain, ScriptedBrain};
+use legatum_ai::{AiParams, Brain, DecisionParams, Knobs, ScriptedBrain};
 use legatum_core::data::{MAP_HEIGHT, MAP_WIDTH};
 use legatum_core::game;
 use legatum_core::orders::Order;
@@ -43,6 +43,125 @@ pub const SEAT_MODE_NEURAL: u8 = 0;
 pub const SEAT_MODE_HARD_SCRIPTED: u8 = 1;
 /// Seat controlled by full shipped Hard AI (`SearchBrain` + `ScriptedBrain`).
 pub const SEAT_MODE_HARD_FULL: u8 = 2;
+/// Hybrid Neural Commander backed by fast Hard AI (`win_plan + value_fn`, no `joint_tactics`).
+pub const SEAT_MODE_NEURAL_HYBRID_FAST: u8 = 3;
+/// Hybrid Neural Commander backed by full shipped Hard AI (`win_plan + value_fn + joint_tactics`).
+pub const SEAT_MODE_NEURAL_HYBRID_FULL: u8 = 4;
+/// Fast strong Hard AI opponent (`win_plan + value_fn`, no `joint_tactics`) for high-throughput RL.
+pub const SEAT_MODE_HARD_FAST_FULL: u8 = 5;
+
+#[inline]
+fn is_neural_mode(mode: u8) -> bool {
+    matches!(
+        mode,
+        SEAT_MODE_NEURAL | SEAT_MODE_NEURAL_HYBRID_FAST | SEAT_MODE_NEURAL_HYBRID_FULL
+    )
+}
+
+#[inline]
+fn is_hybrid_mode(mode: u8) -> bool {
+    matches!(
+        mode,
+        SEAT_MODE_NEURAL_HYBRID_FAST | SEAT_MODE_NEURAL_HYBRID_FULL
+    )
+}
+
+fn fast_full_search_config() -> SearchConfig {
+    SearchConfig {
+        candidates: 0,
+        joint_tactics: false,
+        value_fn: true,
+        win_plan: true,
+        ..SearchConfig::default()
+    }
+}
+
+struct HybridSeatBrain {
+    inner: ScriptedBrain,
+    base_decisions: DecisionParams,
+    base_knobs: Knobs,
+}
+
+impl HybridSeatBrain {
+    fn new(faction: Faction, seed: u64, pid: PlayerId, joint_tactics: bool) -> Self {
+        let cfg = if joint_tactics {
+            SearchConfig::experimental_full()
+        } else {
+            fast_full_search_config()
+        };
+        let inner =
+            ScriptedBrain::with_difficulty(faction, seed, pid, AiDifficulty::Hard).with_search(cfg);
+        let base_decisions = AiParams::builtin().decisions_for(faction, AiDifficulty::Hard);
+        let base_knobs = inner.knobs;
+        Self {
+            inner,
+            base_decisions,
+            base_knobs,
+        }
+    }
+
+    fn plan_with_mode(&mut self, view: &legatum_core::view::PlayerView, mode: i32) -> Vec<Order> {
+        let mut d = self.base_decisions;
+        let mut k = self.base_knobs;
+        let posture = match mode {
+            1 | 6 => 1, // Rapid Expand
+            2 | 7 => 2, // Econ & Science Boom
+            3 | 8 => 3, // Siege & Conquest Press
+            4 | 9 => 4, // Air & Tech Push
+            5 => 5,     // Turtle & VP Hold Defense
+            _ => 0,     // Stock Hard AI
+        };
+        match posture {
+            1 => {
+                d.production_settler_percent = d.production_settler_percent.max(160);
+                d.settler_open_cities = d.settler_open_cities.max(8);
+                d.surplus_purchase_percent = d.surplus_purchase_percent.max(260);
+                k.expansion = 100;
+                k.aggression = k.aggression.min(25);
+            }
+            2 => {
+                d.production_building_percent = d.production_building_percent.max(145);
+                d.research_science_percent = d.research_science_percent.max(145);
+                d.surplus_purchase_percent = d.surplus_purchase_percent.max(300);
+                k.economy = 100;
+                k.science = 100;
+                k.aggression = k.aggression.min(30);
+            }
+            3 => {
+                d.war_siege = d.war_siege.max(260);
+                d.army_war_extra = d.army_war_extra.max(4);
+                d.chain_press = 1;
+                d.open_followup = 1;
+                d.surplus_purchase_percent = d.surplus_purchase_percent.max(280);
+                k.military = 100;
+                k.aggression = k.aggression.max(85);
+            }
+            4 => {
+                d.air_tech = d.air_tech.max(450);
+                d.research_science_percent = d.research_science_percent.max(140);
+                d.surplus_purchase_percent = d.surplus_purchase_percent.max(300);
+                k.science = 100;
+                k.economy = 100;
+            }
+            5 => {
+                d.walls_near_enemy_bonus = d.walls_near_enemy_bonus.max(300);
+                d.unit_preservation = d.unit_preservation.max(140);
+                k.military = 90;
+                k.aggression = 10;
+            }
+            _ => {}
+        }
+        self.inner.decisions = d;
+        self.inner.knobs = k.clamped();
+        self.inner.plan(view)
+    }
+}
+
+enum SeatController {
+    None,
+    Ai(Box<dyn Brain>),
+    Hybrid(HybridSeatBrain),
+}
 
 /// Build a deterministic 6-player all-AI FFA `GameSetup` for RL rollouts.
 pub fn six_player_setup(seed: u64, width: i32, height: i32, turn_limit: Option<u32>) -> GameSetup {
@@ -123,28 +242,38 @@ fn snapshot_alive(state: &GameState) -> [bool; NUM_PLAYERS] {
     out
 }
 
-fn make_seat_brain(state: &GameState, pid: PlayerId, mode: u8) -> Option<Box<dyn Brain>> {
+fn make_seat_brain(state: &GameState, pid: PlayerId, mode: u8) -> SeatController {
     let faction = state.player(pid).faction;
     let seed = state
         .setup
         .seed
         .wrapping_add((pid.0 as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15));
     match mode {
-        SEAT_MODE_HARD_SCRIPTED => Some(Box::new(ScriptedBrain::with_difficulty(
+        SEAT_MODE_HARD_SCRIPTED => SeatController::Ai(Box::new(ScriptedBrain::with_difficulty(
             faction,
             seed,
             pid,
             AiDifficulty::Hard,
         ))),
-        SEAT_MODE_HARD_FULL => Some(Box::new(SearchBrain::new(
+        SEAT_MODE_HARD_FULL => SeatController::Ai(Box::new(SearchBrain::new(
             ScriptedBrain::with_difficulty(faction, seed, pid, AiDifficulty::Hard),
             SearchConfig::experimental_full(),
         ))),
-        _ => None,
+        SEAT_MODE_HARD_FAST_FULL => SeatController::Ai(Box::new(SearchBrain::new(
+            ScriptedBrain::with_difficulty(faction, seed, pid, AiDifficulty::Hard),
+            fast_full_search_config(),
+        ))),
+        SEAT_MODE_NEURAL_HYBRID_FAST => {
+            SeatController::Hybrid(HybridSeatBrain::new(faction, seed, pid, false))
+        }
+        SEAT_MODE_NEURAL_HYBRID_FULL => {
+            SeatController::Hybrid(HybridSeatBrain::new(faction, seed, pid, true))
+        }
+        _ => SeatController::None,
     }
 }
 
-fn build_env_brains(state: &GameState, modes: &[u8]) -> Vec<Option<Box<dyn Brain>>> {
+fn build_env_brains(state: &GameState, modes: &[u8]) -> Vec<SeatController> {
     (0..NUM_PLAYERS)
         .map(|p| make_seat_brain(state, PlayerId(p as u8), modes[p]))
         .collect()
@@ -218,7 +347,7 @@ pub struct VectorEnv {
     prev_vp: Vec<[u32; NUM_PLAYERS]>,
     prev_alive: Vec<[bool; NUM_PLAYERS]>,
     seat_modes: Vec<u8>,
-    brains: Vec<Vec<Option<Box<dyn Brain>>>>,
+    brains: Vec<Vec<SeatController>>,
     spatial: Vec<f32>,
     global: Vec<f32>,
     masks: Vec<u8>,
@@ -265,8 +394,8 @@ impl VectorEnv {
             .collect();
 
         let seat_modes = vec![SEAT_MODE_NEURAL; num_envs * NUM_PLAYERS];
-        let brains: Vec<Vec<Option<Box<dyn Brain>>>> = (0..num_envs)
-            .map(|_| (0..NUM_PLAYERS).map(|_| None).collect())
+        let brains: Vec<Vec<SeatController>> = (0..num_envs)
+            .map(|_| (0..NUM_PLAYERS).map(|_| SeatController::None).collect())
             .collect();
 
         let mut vec_env = Self {
@@ -307,14 +436,15 @@ impl VectorEnv {
         if modes.len() != self.num_envs * NUM_PLAYERS {
             return Err("seat modes length must equal num_envs * NUM_PLAYERS");
         }
-        if modes.iter().any(|&m| m > SEAT_MODE_HARD_FULL) {
-            return Err("invalid seat mode (expected 0=neural, 1=hard_scripted, 2=hard_full)");
+        if modes.iter().any(|&m| m > SEAT_MODE_HARD_FAST_FULL) {
+            return Err("invalid seat mode (expected 0..=5)");
         }
         self.seat_modes.copy_from_slice(modes);
         for env_idx in 0..self.num_envs {
             let m_slice = &self.seat_modes[env_idx * NUM_PLAYERS..(env_idx + 1) * NUM_PLAYERS];
             self.brains[env_idx] = build_env_brains(&self.envs[env_idx], m_slice);
         }
+        self.encode_all_observations();
         Ok(())
     }
 
@@ -462,29 +592,52 @@ impl VectorEnv {
                         if !env.player(pid).alive {
                             continue;
                         }
-                        if modes[p] != SEAT_MODE_NEURAL
-                            && let Some(brain) = env_brains[p].as_mut()
-                        {
-                            let view = player_view(env, pid);
-                            let ai_orders = brain.plan(&view);
-                            if !ai_orders.is_empty() {
-                                orders.insert(pid, ai_orders);
+                        match &mut env_brains[p] {
+                            SeatController::Ai(brain) => {
+                                let view = player_view(env, pid);
+                                let ai_orders = brain.plan(&view);
+                                if !ai_orders.is_empty() {
+                                    orders.insert(pid, ai_orders);
+                                }
                             }
-                            continue;
-                        }
-                        let act = match actions {
-                            Some(all_actions) => {
-                                let start = env_idx * env_action_stride + p * ACTION_DIM;
-                                PlayerAction::from_slice(&all_actions[start..start + ACTION_DIM])
+                            SeatController::Hybrid(hybrid) => {
+                                let act = match actions {
+                                    Some(all_actions) => {
+                                        let start = env_idx * env_action_stride + p * ACTION_DIM;
+                                        PlayerAction::from_slice(
+                                            &all_actions[start..start + ACTION_DIM],
+                                        )
+                                    }
+                                    None => {
+                                        let masks = compute_hybrid_action_masks(env, pid);
+                                        sample_masked_action(&masks, rng)
+                                    }
+                                };
+                                let view = player_view(env, pid);
+                                let base_orders = hybrid.plan_with_mode(&view, act.units[0]);
+                                let merged = merge_hybrid_orders(env, pid, &act, base_orders);
+                                if !merged.is_empty() {
+                                    orders.insert(pid, merged);
+                                }
                             }
-                            None => {
-                                let masks = compute_action_masks(env, pid);
-                                sample_masked_action(&masks, rng)
+                            SeatController::None => {
+                                let act = match actions {
+                                    Some(all_actions) => {
+                                        let start = env_idx * env_action_stride + p * ACTION_DIM;
+                                        PlayerAction::from_slice(
+                                            &all_actions[start..start + ACTION_DIM],
+                                        )
+                                    }
+                                    None => {
+                                        let masks = compute_action_masks(env, pid);
+                                        sample_masked_action(&masks, rng)
+                                    }
+                                };
+                                let decoded = decode_orders(env, pid, &act);
+                                if !decoded.is_empty() {
+                                    orders.insert(pid, decoded);
+                                }
                             }
-                        };
-                        let decoded = decode_orders(env, pid, &act);
-                        if !decoded.is_empty() {
-                            orders.insert(pid, decoded);
                         }
                     }
 
@@ -531,8 +684,8 @@ impl VectorEnv {
                     for p in 0..NUM_PLAYERS {
                         let pid = PlayerId(p as u8);
                         alive_chunk[p] = u8::from(env.player(pid).alive);
-                        if modes[p] != SEAT_MODE_NEURAL {
-                            // Skip expensive spatial/mask encoding for Hard AI seats.
+                        if !is_neural_mode(modes[p]) {
+                            // Skip expensive spatial/mask encoding for pure Hard AI seats.
                             continue;
                         }
                         let sp_off = p * SPATIAL_LEN;
@@ -546,8 +699,12 @@ impl VectorEnv {
                             &mut sp_chunk[sp_off..sp_off + SPATIAL_LEN],
                             &mut gl_chunk[gl_off..gl_off + GLOBAL_LEN],
                         );
-                        compute_action_masks(env, pid)
-                            .write_flat(&mut mask_chunk[mk_off..mk_off + MASK_LEN]);
+                        let masks = if is_hybrid_mode(modes[p]) {
+                            compute_hybrid_action_masks(env, pid)
+                        } else {
+                            compute_action_masks(env, pid)
+                        };
+                        masks.write_flat(&mut mask_chunk[mk_off..mk_off + MASK_LEN]);
                         write_entity_tiles(
                             env,
                             pid,
@@ -569,6 +726,7 @@ impl VectorEnv {
 
         self.envs
             .par_iter()
+            .zip(self.seat_modes.par_chunks(NUM_PLAYERS))
             .zip(self.spatial.par_chunks_mut(env_spatial_stride))
             .zip(self.global.par_chunks_mut(env_global_stride))
             .zip(self.masks.par_chunks_mut(env_mask_stride))
@@ -577,12 +735,15 @@ impl VectorEnv {
             .zip(self.alive.par_chunks_mut(NUM_PLAYERS))
             .for_each(
                 |(
-                    (((((env, sp_chunk), gl_chunk), mask_chunk), ct_chunk), ut_chunk),
+                    ((((((env, modes), sp_chunk), gl_chunk), mask_chunk), ct_chunk), ut_chunk),
                     alive_chunk,
                 )| {
                     for (p, alive_slot) in alive_chunk.iter_mut().enumerate().take(NUM_PLAYERS) {
                         let pid = PlayerId(p as u8);
                         *alive_slot = u8::from(env.player(pid).alive);
+                        if !is_neural_mode(modes[p]) {
+                            continue;
+                        }
                         let sp_off = p * SPATIAL_LEN;
                         let gl_off = p * GLOBAL_LEN;
                         let mk_off = p * MASK_LEN;
@@ -594,8 +755,12 @@ impl VectorEnv {
                             &mut sp_chunk[sp_off..sp_off + SPATIAL_LEN],
                             &mut gl_chunk[gl_off..gl_off + GLOBAL_LEN],
                         );
-                        compute_action_masks(env, pid)
-                            .write_flat(&mut mask_chunk[mk_off..mk_off + MASK_LEN]);
+                        let masks = if is_hybrid_mode(modes[p]) {
+                            compute_hybrid_action_masks(env, pid)
+                        } else {
+                            compute_action_masks(env, pid)
+                        };
+                        masks.write_flat(&mut mask_chunk[mk_off..mk_off + MASK_LEN]);
                         write_entity_tiles(
                             env,
                             pid,

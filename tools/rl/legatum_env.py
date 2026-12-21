@@ -79,6 +79,21 @@ def find_library(explicit_path: Optional[str] = None) -> Path:
 SEAT_MODE_NEURAL = 0
 SEAT_MODE_HARD_SCRIPTED = 1
 SEAT_MODE_HARD_FULL = 2
+SEAT_MODE_NEURAL_HYBRID_FAST = 3
+SEAT_MODE_NEURAL_HYBRID_FULL = 4
+SEAT_MODE_HARD_FAST_FULL = 5
+
+AGENT_MODE_MAP = {
+    "neural": SEAT_MODE_NEURAL,
+    "hybrid_fast": SEAT_MODE_NEURAL_HYBRID_FAST,
+    "hybrid_full": SEAT_MODE_NEURAL_HYBRID_FULL,
+}
+
+OPPONENT_MODE_MAP = {
+    "hard_scripted": SEAT_MODE_HARD_SCRIPTED,
+    "hard_fast_full": SEAT_MODE_HARD_FAST_FULL,
+    "hard_full": SEAT_MODE_HARD_FULL,
+}
 
 RESEARCH_ACTIONS = 50
 MAX_CITIES = 16

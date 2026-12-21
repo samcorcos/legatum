@@ -249,12 +249,35 @@ fn best_project(state: &GameState, city: &City) -> Option<ProductionItem> {
     None
 }
 
+fn best_air_or_scout(state: &GameState, city: &City) -> Option<ProductionItem> {
+    for kind in [
+        UnitKind::Bomber,
+        UnitKind::Fighter,
+        UnitKind::Biplane,
+        UnitKind::Scout,
+    ] {
+        let item = ProductionItem::Unit { unit: kind };
+        if economy::can_produce(state, city, item) {
+            return Some(item);
+        }
+    }
+    None
+}
+
 fn best_buy_item(
     state: &GameState,
     city: &City,
     remaining_gold: i32,
 ) -> Option<(ProductionItem, i32)> {
     let candidates = [
+        best_air_or_scout(state, city).filter(|item| {
+            !matches!(
+                item,
+                ProductionItem::Unit {
+                    unit: UnitKind::Scout
+                }
+            )
+        }),
         best_melee_or_mounted(state, city),
         best_ranged(state, city),
         best_building(state, city),
@@ -289,13 +312,7 @@ pub fn city_mask(state: &GameState, city: &City, remaining_gold: i32) -> [u8; CI
     ) {
         mask[3] = 1;
     }
-    if economy::can_produce(
-        state,
-        city,
-        ProductionItem::Unit {
-            unit: UnitKind::Scout,
-        },
-    ) {
+    if best_air_or_scout(state, city).is_some() {
         mask[4] = 1;
     }
     if best_building(state, city).is_some() {
@@ -494,6 +511,247 @@ pub fn compute_action_masks(state: &GameState, player: PlayerId) -> PlayerAction
     masks
 }
 
+/// Compute exact legality masks for a Hybrid Neural Commander seat:
+/// - `research`, `cities`, `diplomacy`: exact macro legality masks (`0 = Keep Hard AI`)
+/// - `units[0]`: all 10 empire strategic posture / upgrade modes (`0 = Stock Hard`)
+/// - `units[1..MAX_UNITS]`: forced `[1, 0, ...]` (no 1-hex micro; Hard AI handles tactics)
+pub fn compute_hybrid_action_masks(state: &GameState, player: PlayerId) -> PlayerActionMasks {
+    let mut masks = PlayerActionMasks::default();
+    if !state.player(player).alive {
+        return masks;
+    }
+
+    masks.research = research_mask(state, player);
+
+    let gold = state.player(player).gold;
+    for (idx, city) in state.cities_of(player).take(MAX_CITIES).enumerate() {
+        masks.cities[idx] = city_mask(state, city, gold);
+        masks.num_cities = idx + 1;
+    }
+
+    let mut rival_idx = 0usize;
+    for other in &state.players {
+        if other.id == player {
+            continue;
+        }
+        if rival_idx >= MAX_RIVALS {
+            break;
+        }
+        masks.diplomacy[rival_idx] = diplomacy_mask(state, player, other.id);
+        rival_idx += 1;
+    }
+    masks.num_rivals = rival_idx;
+
+    masks.units[0] = [1u8; UNIT_ACTIONS];
+    for slot in masks.units.iter_mut().skip(1) {
+        *slot = [0u8; UNIT_ACTIONS];
+        slot[0] = 1;
+    }
+    masks.num_units = 1;
+
+    masks
+}
+
+/// Merge a Hybrid Neural Commander's macro overrides on top of a backing Hard AI's orders.
+///
+/// Any slot set to `0` (`Keep`) preserves the Hard AI's exact order. Non-zero overrides
+/// replace only the corresponding Research, City Production/Buy, or Diplomacy order while
+/// keeping all Hard AI tactical movement, attacks, air ops, tile buys, and promotions intact.
+pub fn merge_hybrid_orders(
+    state: &GameState,
+    player: PlayerId,
+    action: &PlayerAction,
+    mut orders: Vec<Order>,
+) -> Vec<Order> {
+    let p = state.player(player);
+    if !p.alive {
+        return Vec::new();
+    }
+
+    // 1. Research override
+    if action.research >= 0 && (action.research as usize) < RESEARCH_ACTIONS {
+        let tech = TechId::ALL[action.research as usize];
+        if economy::tech_available(state, player, tech) {
+            orders.retain(|o| {
+                !matches!(
+                    o,
+                    Order::SetResearch { .. } | Order::SetResearchQueue { .. }
+                )
+            });
+            if p.researching != Some(tech) {
+                orders.push(Order::SetResearch { tech });
+            }
+        }
+    }
+
+    // 2. Per-city production & gold-buy overrides (0 = keep Hard AI's choice)
+    let mut remaining_gold = p.gold;
+    for (idx, city) in state.cities_of(player).take(MAX_CITIES).enumerate() {
+        let choice = action.cities[idx];
+        if choice == 0 {
+            continue;
+        }
+        let override_order = match choice {
+            1 => best_melee_or_mounted(state, city).map(|item| Order::SetProduction {
+                city: city.id,
+                item,
+            }),
+            2 => best_ranged(state, city).map(|item| Order::SetProduction {
+                city: city.id,
+                item,
+            }),
+            3 => {
+                let item = ProductionItem::Unit {
+                    unit: UnitKind::Settler,
+                };
+                if economy::can_produce(state, city, item) {
+                    Some(Order::SetProduction {
+                        city: city.id,
+                        item,
+                    })
+                } else {
+                    None
+                }
+            }
+            4 => best_air_or_scout(state, city).map(|item| Order::SetProduction {
+                city: city.id,
+                item,
+            }),
+            5 => best_building(state, city).map(|item| Order::SetProduction {
+                city: city.id,
+                item,
+            }),
+            6 => best_project(state, city).map(|item| Order::SetProduction {
+                city: city.id,
+                item,
+            }),
+            7 => best_buy_item(state, city, remaining_gold).map(|(item, cost)| {
+                remaining_gold = remaining_gold.saturating_sub(cost);
+                Order::BuyItem {
+                    city: city.id,
+                    item,
+                }
+            }),
+            _ => None,
+        };
+        if let Some(new_order) = override_order {
+            orders.retain(|o| match o {
+                Order::SetProduction { city: cid, .. } | Order::BuyItem { city: cid, .. } => {
+                    *cid != city.id
+                }
+                _ => true,
+            });
+            let redundant = matches!(
+                new_order,
+                Order::SetProduction { item, .. } if city.producing == Some(item)
+            );
+            if !redundant {
+                orders.push(new_order);
+            }
+        }
+    }
+
+    // 3. Per-rival diplomacy overrides (0 = keep Hard AI's diplomacy)
+    let my_team = p.team;
+    let mut rival_idx = 0usize;
+    for other in &state.players {
+        if other.id == player {
+            continue;
+        }
+        if rival_idx >= MAX_RIVALS {
+            break;
+        }
+        let choice = action.diplomacy[rival_idx];
+        rival_idx += 1;
+        if choice == 0 || !other.alive {
+            continue;
+        }
+        let rival_team = state.team_of(other.id);
+        if my_team == rival_team {
+            continue;
+        }
+        match choice {
+            1 => {
+                let order = Order::DeclareWar {
+                    against: rival_team,
+                    breach: false,
+                };
+                if diplomacy::check_order(state, player, &order).is_ok() {
+                    orders.retain(|o| !matches!(
+                        o,
+                        Order::DeclareWar { against, .. } if *against == rival_team
+                    ));
+                    orders.push(order);
+                }
+            }
+            2 => {
+                let order = Order::ProposeTreaty {
+                    to: rival_team,
+                    kind: TreatyKind::Peace,
+                    gold: 0,
+                    gold_per_turn: 0,
+                    resources: Vec::new(),
+                };
+                if diplomacy::check_order(state, player, &order).is_ok() {
+                    orders.retain(|o| !matches!(
+                        o,
+                        Order::ProposeTreaty { to, .. } if *to == rival_team
+                    ));
+                    orders.push(order);
+                }
+            }
+            3 => {
+                if let Some(d) = state.diplomacy.as_ref()
+                    && let Some(prop) = d
+                        .proposals
+                        .iter()
+                        .find(|pr| pr.from == rival_team && pr.to == my_team)
+                {
+                    let order = Order::RespondToProposal {
+                        proposal: prop.id,
+                        accept: true,
+                        explanation: None,
+                    };
+                    if diplomacy::check_order(state, player, &order).is_ok() {
+                        orders.retain(|o| !matches!(
+                            o,
+                            Order::RespondToProposal { proposal, .. } if *proposal == prop.id
+                        ));
+                        orders.push(order);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // 4. Optional force-upgrade pass when strategic_mode (units[0]) >= 6
+    if action.units[0] >= 6
+        && !matches!(
+            p.faction,
+            legatum_core::types::Faction::Inca
+                | legatum_core::types::Faction::Switzerland
+                | legatum_core::types::Faction::Byzantium
+        )
+        && remaining_gold > 250
+    {
+        for u in state.units_of(player) {
+            let already_upgrading = orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == u.id));
+            if already_upgrading {
+                continue;
+            }
+            let upg = Order::UpgradeUnit { unit: u.id };
+            if rules::validate_orders(state, player, &[upg.clone()]).is_empty() {
+                orders.push(upg);
+            }
+        }
+    }
+
+    orders
+}
+
 /// Deterministically decode a `PlayerAction` into legal `legatum_core::orders::Order`s.
 ///
 /// Any illegal or out-of-range action index is cleanly ignored (no-op), guaranteeing
@@ -551,10 +809,9 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                 }
             }
             4 => {
-                let item = ProductionItem::Unit {
-                    unit: UnitKind::Scout,
-                };
-                if economy::can_produce(state, city, item) && city.producing != Some(item) {
+                if let Some(item) = best_air_or_scout(state, city)
+                    && city.producing != Some(item)
+                {
                     orders.push(Order::SetProduction {
                         city: city.id,
                         item,
