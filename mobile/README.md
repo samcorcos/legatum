@@ -85,6 +85,11 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - Settings (`NativeSettings.swift`, from the title and the game menu): Sound, Effects and Music volumes, Vibration,
     Show the advisor and Show every step again, and the version line (the web build's Playtest label from `buildLabel` in `public/app-config.json` when the app carries one, else the app version); Settings has the filled Back button in its dock; the native screens play the web's sounds and
     music from the bundled `public/audio` (`NativeSound.swift`; the music yields to the player's own audio and resumes after interruptions; war music and the era shelf are still to come);
+  - signing in and synced games (`NativeAccount.swift`, `NativeAccountPage.swift`, `crates/native/src/cloud.rs`):
+    Settings' Account row, as on the web's phone page, against the same accounts server (`infra/accounts`; its address
+    is `accountsUrl` in `public/app-config.json`, from `LEGATUM_ACCOUNTS_URL`; empty means no accounts). The session
+    token is kept only in the iOS Keychain, on this phone only, and goes only to that server over HTTPS; Sign out
+    deletes it. What is synced is in Application Support/Cloud, without the token or the email;
   - saves to and from files (`NativeSaveFiles.swift`, `crates/client/src/savefile.rs`): Load an earlier turn (this
     game's kept turns, "Go back to turn N"), Save to file (the web's `legatum-turn-N.legatum.json`, to the share
     sheet) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged, has older rules or has
