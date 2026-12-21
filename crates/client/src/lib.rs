@@ -8,6 +8,7 @@
 pub mod city;
 pub mod diplomacy;
 pub mod doomed;
+pub mod empire_lists;
 pub mod envelope;
 pub mod founding;
 pub mod goals;

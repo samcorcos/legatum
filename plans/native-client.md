@@ -199,6 +199,15 @@ refused in the web's words when it is not a save, is damaged, has older rules or
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
 
+As built (2026-12-21): the lists of your cities and your units (`crates/client/src/empire_lists.rs`, parity in
+`app/src/client.wasm.test.ts`; `crates/native/src/lists.rs`, `NativeLists.swift`), the web phone's Cities and Army list
+as two pages, opened by Cities and Army in the game menu. Both keep the web's Needs you order. A city's row is its
+name, what it makes with its turns (red when it needs you) and its Production, and opens the city's page; a unit's is
+its name, its status and place, and its health, and selects it on the map. The dock answers the first decision in the
+list (Choose production, Give orders), whose row has the accent outline, else Back to the map. Not yet: the web's
+other sorts, a city's other numbers (they are on its page), the row pictures, a unit's Upgrade button (with the unit
+orders, #2360) and aircraft (with the air lane, #2362).
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.

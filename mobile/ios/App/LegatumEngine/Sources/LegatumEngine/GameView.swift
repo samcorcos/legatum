@@ -11,6 +11,7 @@ struct GameView: View {
     private var pageOpen: Bool {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
             || game.snapshot?.empire != nil || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
+            || game.snapshot?.citiesPage != nil || game.snapshot?.armyPage != nil
     }
 
     var body: some View {
@@ -66,6 +67,9 @@ struct GameView: View {
                 } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil {
                     // The race and diplomacy pages (NativeRivals.swift).
                     RivalsLayer(snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, snapshot.citiesPage != nil || snapshot.armyPage != nil {
+                    // Your cities or your units (NativeLists.swift).
+                    ListsLayer(snapshot: snapshot, game: game)
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -146,6 +150,9 @@ struct TopBar: View {
             Spacer(minLength: 0)
             FeedbackIndicator(feedback: game.feedback)
             Menu {
+                Section {
+                    ListMenuItems(game: game)
+                }
                 if snapshot.lastTurn != nil {
                     Section {
                         Button("Turn report") { game.openReport() }

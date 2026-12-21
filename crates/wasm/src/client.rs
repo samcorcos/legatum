@@ -48,6 +48,11 @@ enum Request {
         city: CityId,
     },
     ResearchRows,
+    /// Your cities and your units as the native lists show them (`legatum_client::empire_lists`).
+    EmpireLists {
+        #[serde(default)]
+        orders: Vec<Order>,
+    },
     /// The race, best first: `[{team, rank, unmet, ...}]` (`legatum_client::diplomacy::race`).
     Race,
 }
@@ -115,6 +120,14 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             json!(legatum_client::pickers::production_rows(&view, city))
         }
         Request::ResearchRows => json!(legatum_client::pickers::research_rows(&view)),
+        Request::EmpireLists { orders } => {
+            let plan = legatum_client::Plan::new(orders);
+            let decisions = legatum_client::pending_decisions(&view, &plan.orders);
+            json!({
+                "cities": legatum_client::empire_lists::city_list(&view, &plan, &decisions),
+                "army": legatum_client::empire_lists::army_list(&view, &plan.orders, &decisions),
+            })
+        }
         Request::Race => json!(legatum_client::diplomacy::race(&view)),
     };
     Ok(answer.to_string())

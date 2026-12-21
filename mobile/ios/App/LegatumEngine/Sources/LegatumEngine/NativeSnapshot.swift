@@ -37,6 +37,9 @@ struct Snapshot: Decodable {
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?
+    /// The open list of your cities, or of your units (NativeLists.swift).
+    let citiesPage: CitiesPage?
+    let armyPage: ArmyPage?
     /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
     let economy: EconomySnapshot?
 }

@@ -170,6 +170,9 @@ pub enum Request {
     },
     /// Open the last turn's report (`report` in the snapshot).
     OpenReport,
+    /// Open the list of your cities, or of your units (`crate::lists`).
+    OpenCities,
+    OpenArmy,
     /// Put the open page away (a city page puts its city down).
     ClosePage,
     /// Buy `tile` for `city` at the end of this turn, or cancel it when it is the one queued.
@@ -200,6 +203,9 @@ enum Page {
     Rivals,
     /// A met rival's page.
     Empire(TeamId),
+    /// Your cities, and your units (`crate::lists`).
+    Cities,
+    Army,
 }
 
 enum Planner {
@@ -252,6 +258,9 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// The open list of your cities, or of your units.
+    pub cities_page: Option<crate::lists::CitiesPage>,
+    pub army_page: Option<crate::lists::ArmyPage>,
     /// Buying, automation, the faction goal, research extras and Buy a city (`economy.rs`).
     pub economy: economy::EconomySnapshot,
 }
@@ -967,6 +976,10 @@ impl ClientSession {
                     .iter()
                     .any(|c| c.id == city && c.owner == self.view.me)
                 {
+                    // From the list of cities, the choice opens over its city's page.
+                    if self.page == Some(Page::Cities) {
+                        self.select(Some(Selection::City(city)));
+                    }
                     self.picker = Some(Picker::Production(city));
                     self.tap = None;
                 } else {
@@ -1083,6 +1096,8 @@ impl ClientSession {
                     self.notice = Some("No turn has ended yet.".into());
                 }
             }
+            Request::OpenCities => self.open_list(Page::Cities),
+            Request::OpenArmy => self.open_list(Page::Army),
             Request::ClosePage => self.close_page(),
             Request::BuyTile { city, tile } => {
                 if self.own_city(city) {
@@ -1176,7 +1191,15 @@ impl ClientSession {
             .any(|c| c.id == city && c.owner == self.view.me)
     }
 
-    /// Selecting your city opens its page; selecting anything else closes it.
+    /// Open the list of your cities or of your units, in place of any other page.
+    fn open_list(&mut self, page: Page) {
+        self.close_page();
+        self.page = Some(page);
+        self.picker = None;
+        self.tap = None;
+    }
+
+    /// Selecting your city opens its page; selecting anything else closes it, or the list it was chosen from.
     fn select(&mut self, selection: Option<Selection>) {
         if self.selected != selection {
             self.tap = None;
@@ -1184,7 +1207,9 @@ impl ClientSession {
         self.selected = selection;
         match selection {
             Some(Selection::City(c)) => self.page = Some(Page::City(c)),
-            _ if matches!(self.page, Some(Page::City(_))) => self.page = None,
+            _ if matches!(self.page, Some(Page::City(_) | Page::Cities | Page::Army)) => {
+                self.page = None;
+            }
             _ => {}
         }
     }
@@ -1792,6 +1817,10 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
+            cities_page: (self.page == Some(Page::Cities))
+                .then(|| crate::lists::cities_page(view, &self.plan)),
+            army_page: (self.page == Some(Page::Army))
+                .then(|| crate::lists::army_page(view, orders)),
             economy: self.economy_snapshot(),
         })
     }
