@@ -157,7 +157,12 @@ fn queued_word(view: &PlayerView, orders: &[Order], team: TeamId) -> Option<Stri
 
 /// What a new order toward `team` would replace (one diplomatic order per empire a turn), said before the tap:
 /// "Replaces your Peace offer". None when the slot is free or holds this very order.
-fn replaces(view: &PlayerView, orders: &[Order], team: TeamId, this: &Order) -> Option<String> {
+pub(crate) fn replaces(
+    view: &PlayerView,
+    orders: &[Order],
+    team: TeamId,
+    this: &Order,
+) -> Option<String> {
     let queued = orders
         .iter()
         .find(|o| diplomacy_slot(view, o) == Some(Slot::Team(team)))?;
@@ -638,7 +643,11 @@ fn answered(orders: &[Order], id: ProposalId) -> Option<bool> {
 }
 
 /// Lines under Declare War or Leave the Alliance: what it costs, the betrayal, the wars it starts.
-fn action_lines(view: &PlayerView, team: TeamId, action: &DiplomaticAction) -> Vec<String> {
+pub(crate) fn action_lines(
+    view: &PlayerView,
+    team: TeamId,
+    action: &DiplomaticAction,
+) -> Vec<String> {
     let mut lines = Vec::new();
     if action.cost > 0 {
         lines.push(format!(
