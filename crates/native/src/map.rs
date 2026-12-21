@@ -64,6 +64,11 @@ impl NativeMap {
             ..Default::default()
         }))
         .ok()?;
+        // TEMPORARY (PR 2383): what wgpu's default limits, which the app asked for until now, get here.
+        match pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())) {
+            Ok(_) => eprintln!("legatum map: the default limits are granted"),
+            Err(e) => eprintln!("legatum map: the default limits are refused: {e}"),
+        }
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("legatum map"),
             // Only what the renderer needs (as its headless tests ask, crates/render/src/headless.rs): the defaults

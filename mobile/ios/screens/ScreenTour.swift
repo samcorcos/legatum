@@ -79,6 +79,8 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
         let height = defaults.double(forKey: "height")
         if let id = Bundle.main.bundleIdentifier { defaults.removePersistentDomain(forName: id) }
 
+        // What the app, the engine and a panic say goes to the page's log.
+        freopen(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("log").path, "a", stderr)
         Self.log("launched")
         let game = NativeGame(onClassic: { reason in Self.finish(failed: reason ?? "It left for the classic screens.") })
         let window = UIWindow(windowScene: scene)

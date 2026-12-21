@@ -80,6 +80,19 @@ cat > "$app/Info.plist" <<EOF
   <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string></array>
 </dict></plist>
 EOF
+crash() { # REPORT: why the app crashed and where, from the Mac's crash report
+  python3 - "$1" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    next(f)
+    report = json.load(f)
+print({k: report.get(k) for k in ("exception", "termination", "asi")})
+thread = next((t for t in report["threads"] if t.get("triggered")), report["threads"][0])
+print("Thread", thread.get("name") or thread.get("queue"))
+for frame in thread["frames"][:40]:
+    print("  ", report["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol", hex(frame["imageOffset"])))
+PY
+}
 step() { printf '%5d s  %s\n' "$SECONDS" "$*"; } # with the time, so a slow run shows where it went
 step "Compiling the screens"
 ${LEGATUM_BUILD_QUEUE:-} xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -Onone -module-name Screens \
@@ -121,9 +134,9 @@ for size in "${sizes[@]}"; do
   bad=0
   for page in "${pages[@]}"; do
     png=$out/$page-$size.png
-    rm -f "$png" "$out/FAILED-$page-$size".* "$documents/shown" "$documents/failed"
+    rm -f "$png" "$out/FAILED-$page-$size".* "$documents/shown" "$documents/failed" "$documents/log"
     touch "$build/launched"
-    pid=$(xcrun simctl launch --terminate-running-process --stderr="$build/app.log" "$udid" "$id" -page "$page" ${window[@]+"${window[@]}"} | awk '{print $NF}')
+    pid=$(xcrun simctl launch --terminate-running-process "$udid" "$id" -page "$page" ${window[@]+"${window[@]}"} | awk '{print $NF}')
     # A simulator's app is a process of this Mac, so a crash ends the wait at once.
     end=$((SECONDS + 75))
     until [ -e "$documents/shown" ] || [ -e "$documents/failed" ] || [ $SECONDS -ge $end ] || ! kill -0 "$pid" 2>/dev/null; do
@@ -142,15 +155,15 @@ for size in "${sizes[@]}"; do
         why="the app never answered; what it was doing is in FAILED-$page-$size.txt"
         sample "$pid" 3 -file "$out/FAILED-$page-$size.txt" > /dev/null 2>&1 || true
       else
-        why="the app crashed; its crash report, if any, is in FAILED-$page-$size.txt"
         sleep 5 # the report is written after the crash
-        find ~/Library/Logs/DiagnosticReports -name 'Screens*' -newer "$build/launched" -exec cat {} + > "$out/FAILED-$page-$size.txt" || true
+        report=$(find ~/Library/Logs/DiagnosticReports -name 'Screens*.ips' -newer "$build/launched" | tail -n 1)
+        why="the app crashed. $([ -z "$report" ] || crash "$report" || true)"
       fi
       step "FAILED  $page at $size: $why"
       bad=$((bad + 1))
       xcrun simctl io "$udid" screenshot "$out/FAILED-$page-$size.png" > /dev/null 2>&1 || true
     fi
-    sed 's/^/           /' "$build/app.log" 2>/dev/null | tail -n 20 || true
+    sed 's/^/           /' "$documents/log" 2>/dev/null | tail -n 20 || true
     if [ $bad -ge 3 ]; then
       step "Three pages in a row failed: the rest at $size are not tried"
       break
