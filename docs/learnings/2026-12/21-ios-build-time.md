@@ -10,6 +10,6 @@ with `web`; one cargo run for both targets; `Swatinem/rust-cache` saved from `ma
 for `web` and `ios-engine` alone. `native-engine` still gates `upload`, so a TestFlight build still needs the
 Lockdown-mode play test to pass.
 
-Measured on the fix's own pull request run (no cache exists on a pull request, so this is the cold case): pushed
+Measured on the fix's own pull request run (cold: no `ios` cache had been saved yet): pushed
 16:22:44; `ios-engine` ran 16:23:12 to 16:35:34 and `web` 16:23:17 to 16:33:55, side by side; the archive was done at
-16:38:29, about 16 minutes in all, against about 36 before. The Rust cache only helps runs on `master`.
+16:38:29, about 16 minutes in all, against about 36 before. Only `master` saves the Rust cache (`save-if`); pull requests restore it, so later runs are warm. The job's restore log says which, so read it before comparing timings.
