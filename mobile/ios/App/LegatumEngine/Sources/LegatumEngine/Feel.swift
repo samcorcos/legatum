@@ -2,15 +2,26 @@ import SwiftUI
 import UIKit
 
 /// Haptics for the native screens, from the game-event map in docs/design/haptics.md (the same calls the web's
-/// `app/src/feel/haptics.ts` makes in the app): one per action, at most, and none on pans or pinches.
+/// `app/src/feel/haptics.ts` makes in the app): one per action, at most, and none on pans or pinches. Each also
+/// plays the event's sound (`NativeSound`), as the web's do; Settings turns either off.
 enum Feel {
-    static func select() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-    static func preview() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
-    static func commit() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
-    static func commitAttack() { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
-    static func ready() { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
-    static func turnResolved() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
-    static func invalid() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+    static func select() { impact(.light, "select") }
+    static func preview() { impact(.soft, "preview") }
+    static func commit() { impact(.medium, "commit") }
+    static func commitAttack() { impact(.rigid, "commitAttack") }
+    static func ready() { impact(.heavy, "ready") }
+    static func turnResolved() { impact(.soft, "turnResolved") }
+    static func invalid() {
+        NativeSound.shared.play("invalid")
+        guard NativeSettingsStore.shared.vibration else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+
+    private static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle, _ sound: String) {
+        NativeSound.shared.play(sound)
+        guard NativeSettingsStore.shared.vibration else { return }
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
 
     /// The one haptic for what a tap or button did, read from the snapshot before and after it.
     static func after(_ before: Snapshot?, _ after: Snapshot) {
