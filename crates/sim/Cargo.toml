@@ -18,15 +18,18 @@ clap.workspace = true
 legatum-wasm = { path = "../wasm" }
 legatum-archive = { path = "../archive" }
 legatum-analysis = { path = "../analysis" }
+legatum-rl = { path = "../rl" }
+flate2 = "1"
 # Faster allocator for the native simulator only (the engine allocates heavily); WASM and the
 # app keep the system allocator. Allocation never affects results.
 mimalloc = { version = "0.1", default-features = false }
 libc = "0.2"
 
-[dev-dependencies]
-flate2 = "1"
-
 # These examples contain unit tests; include them in `cargo test --workspace`.
 [[example]]
 name = "hard_vs_human"
+test = true
+
+[[example]]
+name = "export_bc_shards"
 test = true

@@ -849,6 +849,7 @@ dependencies = [
  "legatum-analysis",
  "legatum-archive",
  "legatum-core",
+ "legatum-rl",
  "legatum-wasm",
  "libc",
  "mimalloc",

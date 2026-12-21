@@ -36,10 +36,13 @@ python3 -m unittest discover -s tools/rl -p "test_*.py" -v
 # 2. Fast synthetic convergence smoke test (<10s on CPU or GPU; requires torch + numpy)
 python3 tools/rl/train_bc.py --smoke-test --epochs 6 --out-dir /tmp/bc_smoke --export-int8
 
-# 3. Train on exported .lbc v2 or .npz shards (split strictly by game_id)
+# 3. Export Hard AI self-play games to .lbc v2 shards
+cargo run --release -p legatum-sim --example export_bc_shards -- --games 200 --seed 7000001 --max-turns 300 --out /path/to/shards/hard_bc.lbc
+
+# 4. Train on exported .lbc v2 or .npz shards (split strictly by game_id)
 python3 tools/rl/train_bc.py --data-dir /path/to/shards --out-dir runs/bc_v2 --epochs 20 --amp auto --export-int8
 
-# 4. Build Spike 2 C-ABI library and benchmark vectorized stepping (once crates/rl is merged)
+# 5. Build Spike 2 C-ABI library and benchmark vectorized stepping (once crates/rl is merged)
 cargo build --release -p legatum-rl
 python3 tools/rl/bench_vec_env.py
 ```
