@@ -2511,7 +2511,7 @@ mod tests {
             let before = s.view.clone();
             s.end_turn().unwrap();
             let seen = |h: Hex| {
-                let on = |v: &PlayerView| v.tiles.iter().any(|t| t.pos == h && t.visible);
+                let on = |v: &PlayerView| v.tile(h).is_some_and(|t| t.visible);
                 on(&before) || on(&s.view)
             };
             for at in playback::fights(s.handle) {
