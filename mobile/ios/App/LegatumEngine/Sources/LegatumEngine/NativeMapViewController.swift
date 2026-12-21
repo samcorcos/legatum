@@ -3,7 +3,7 @@ import QuartzCore
 import UIKit
 
 /// A view whose layer is a `CAMetalLayer`, for the Rust renderer to draw into.
-final class MetalLayerView: UIView {
+class MetalLayerView: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
     var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
 }

@@ -18,22 +18,45 @@ use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
 use legatum_client::pickers::{PickerRow, item_name, production_rows, research_rows, unit_name};
 use legatum_client::plan::{Decision, next_unit_needing_orders, unit_action};
-use legatum_client::route::RoutePreview;
+use legatum_client::route::{RoutePreview, RouteRisk};
 use legatum_client::{
     Plan, PointerIntent, found_city_blocker, pending_decisions, pointer_intent, preview_route,
     reach_tiles, units_needing_orders,
 };
+use legatum_core::forecast::{BattleForecast, city_fire_outcome};
 use legatum_core::view::{PlayerView, UnitView};
-use legatum_core::{CityId, Hex, Order, OrderError, PlayerId, ProductionItem, TechId, UnitId};
+use legatum_core::{
+    AiDifficulty, CityId, Event, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
+    ProductionItem, TeamId, TechId, UnitId,
+};
+use legatum_render::overlay::{Marks, PendingLine, Route, RouteStep};
 use legatum_wasm::{Game, PlannedTurn};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
 /// The `GAMES` owner of games the native screens play (never a web view's number).
 pub const CLIENT_OWNER: u32 = u32::MAX;
+
+thread_local! {
+    /// What each session's map overlay shows, by game handle, with a version bumped on every change: the map reads it
+    /// each frame for the game it shows (`map.rs`), so a tap needs no call of its own to redraw the marks.
+    static MARKS: RefCell<HashMap<u32, (u64, Marks)>> = RefCell::new(HashMap::new());
+}
+
+/// The version of the marks for game `handle`, if a session plays it.
+pub fn marks_version(handle: u32) -> Option<u64> {
+    MARKS.with(|m| m.borrow().get(&handle).map(|(v, _)| *v))
+}
+
+/// The marks for game `handle` and their version, if a session plays it.
+pub fn marks(handle: u32) -> Option<(u64, Marks)> {
+    MARKS.with(|m| m.borrow().get(&handle).cloned())
+}
 
 /// One request from the native screens (`{"m": "tap", "hex": {"q": 3, "r": 4}}`).
 #[derive(Debug, Deserialize)]
@@ -54,6 +77,8 @@ pub enum Request {
     Deselect,
     /// Select the next unit waiting for orders (after the selected one).
     NextUnit,
+    /// The turn button while decisions are left: go to the first of them (the web's Next).
+    NextDecision,
     /// Queue the previewed move or attack (the Move or Attack button).
     Confirm,
     /// The selected unit founds a city where it stands.
@@ -213,16 +238,31 @@ pub struct Preview {
     pub route: RoutePreview,
     /// The fight, when the move is an attack.
     pub forecast: Option<ForecastSummary>,
+    /// What may stop the route this turn, in the web's words (`path.ts::routeRiskText`).
+    pub risk_text: Option<String>,
+    /// The risk is only a note (following a friend through a tile), not a warning.
+    pub risk_calm: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+/// The fight as the web's forecast card counts it (`forecastModel.ts`, a lone attack): a walled
+/// city's shot is folded in when it falls on this unit (`city_fire_outcome`).
+#[derive(Debug, Serialize)]
 pub struct ForecastSummary {
     pub win_chance: u32,
     pub loss_chance: u32,
+    /// Health the attacker loses this turn, the city's shot included.
     pub expected_damage_to_attacker: i32,
+    /// Damage to the target's health (a city's, after its Walls bar took its share).
     pub expected_damage_to_defender: i32,
     pub attacker_hp: i32,
+    pub attacker_hp_after: i32,
     pub defender_hp: i32,
+    pub defender_hp_after: i32,
+    /// Health the city's shot takes from this unit (0 when it does not fire at it).
+    pub city_fire: i32,
+    /// The web's warning lines, in its words (`attackerRisk`, `cityStrikeWarning`).
+    pub risk: Option<String>,
+    pub strike: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -231,9 +271,13 @@ pub enum PickerSnapshot {
     Production {
         city: CityId,
         rows: Vec<PickerRow<ProductionItem>>,
+        /// The row the city builds now (the plan's head), if it is listed.
+        current: Option<usize>,
     },
     Research {
         rows: Vec<PickerRow<TechId>>,
+        /// The row researched now (the plan's head), if it is listed.
+        current: Option<usize>,
     },
 }
 
@@ -252,6 +296,23 @@ pub struct ClientSession {
     planner: Planner,
     /// The game's save at the start of this turn (nothing changes the game until End turn).
     turn_save: Option<String>,
+    /// The game's autosaves share this id (`crate::saves`): a new one for a new or loaded game, the save's own
+    /// on Continue.
+    campaign: String,
+}
+
+/// A new campaign id for the autosave store: `native-` and hex, unique on this phone.
+fn new_campaign() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    format!(
+        "native-{nanos:x}-{:x}",
+        COUNT.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 impl ClientSession {
@@ -306,6 +367,7 @@ impl ClientSession {
             last_turn: None,
             planner: Planner::Idle,
             turn_save: None,
+            campaign: new_campaign(),
         };
         if !orders.is_empty() {
             // Keep the saved orders that are still valid, in order.
@@ -318,6 +380,7 @@ impl ClientSession {
                 .collect();
         }
         session.start_planner()?;
+        session.publish_marks();
         Ok(session)
     }
 
@@ -375,6 +438,56 @@ impl ClientSession {
         Ok(envelope.to_text())
     }
 
+    /// The game's autosave id (`crate::saves`).
+    pub fn campaign(&self) -> &str {
+        &self.campaign
+    }
+
+    /// Keep this moment (this turn's orders included) in the autosave store at `dir`, stamped `saved_at_ms`.
+    pub fn autosave(&mut self, dir: &std::path::Path, saved_at_ms: i64) -> Result<(), String> {
+        let text = self.save(saved_at_ms)?;
+        let humans: Vec<_> = self.view.players.iter().filter(|p| p.is_human).collect();
+        let faction = humans
+            .iter()
+            .filter_map(|p| {
+                serde_json::to_value(p.faction)
+                    .ok()?
+                    .as_str()
+                    .map(str::to_string)
+            })
+            .collect::<Vec<_>>()
+            .join(" & ");
+        let meta = crate::saves::SaveMeta {
+            campaign: self.campaign.clone(),
+            turn: self.view.turn.max(1),
+            saved_at: legatum_client::envelope::iso_timestamp(saved_at_ms),
+            label: humans
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>()
+                .join(" & "),
+            faction: (!faction.is_empty()).then_some(faction),
+            humans: None,
+        };
+        crate::saves::keep(dir, &meta, &text)
+    }
+
+    /// Continue the newest game in the autosave store at `dir`: its newest turn that loads, under its own
+    /// campaign id, so its next autosaves go on from it.
+    pub fn continue_newest(dir: &std::path::Path) -> Result<ClientSession, String> {
+        let mut why = "There is no saved game.".to_string();
+        for meta in crate::saves::newest_game(dir) {
+            match crate::saves::read(dir, &meta).and_then(|text| Self::load(&text)) {
+                Ok(mut session) => {
+                    session.campaign = meta.campaign;
+                    return Ok(session);
+                }
+                Err(e) => why = e,
+            }
+        }
+        Err(why)
+    }
+
     /// Start planning this turn's AI orders on a background thread, if plan-ahead is on.
     fn start_planner(&mut self) -> Result<(), String> {
         if !matches!(self.planner, Planner::Idle) || self.view.finished {
@@ -403,7 +516,9 @@ impl ClientSession {
     pub fn call(&mut self, request: &str) -> Result<Snapshot, String> {
         let request: Request =
             serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
-        self.handle_request(request)?;
+        let done = self.handle_request(request);
+        self.publish_marks();
+        done?;
         self.snapshot()
     }
 
@@ -411,7 +526,13 @@ impl ClientSession {
         self.notice = None;
         match request {
             Request::Snapshot => {}
-            Request::Tap { hex } => self.tap(hex)?,
+            // A tap on the map while a picker covers the tray only puts the picker away: no order is
+            // ever given with its forecast hidden.
+            Request::Tap { hex } => {
+                if self.picker.take().is_none() {
+                    self.tap(hex)?;
+                }
+            }
             Request::SelectUnit { unit } => {
                 if self.own_unit(unit).is_some() {
                     self.select(Some(Selection::Unit(unit)));
@@ -433,6 +554,7 @@ impl ClientSession {
             }
             Request::Deselect => self.select(None),
             Request::NextUnit => self.next_unit(),
+            Request::NextDecision => self.next_decision(),
             Request::Confirm => self.confirm()?,
             Request::Found => self.unit_command(|u| Order::FoundCity { unit: u })?,
             Request::Skip => self.unit_command(|u| Order::SkipUnit { unit: u })?,
@@ -453,11 +575,15 @@ impl ClientSession {
                     .any(|c| c.id == city && c.owner == self.view.me)
                 {
                     self.picker = Some(Picker::Production(city));
+                    self.tap = None;
                 } else {
                     self.notice = Some("That city is not yours.".into());
                 }
             }
-            Request::OpenResearch => self.picker = Some(Picker::Research),
+            Request::OpenResearch => {
+                self.picker = Some(Picker::Research);
+                self.tap = None;
+            }
             Request::ClosePicker => self.picker = None,
             Request::Build { city, item } => {
                 self.edit_plan(|plan, view| plan.build(view, city, item))?;
@@ -670,6 +796,38 @@ impl ClientSession {
         Ok(())
     }
 
+    /// The first decision left, as the web's Next: a city's build or the research opens its
+    /// picker; for units, the first waiting one unless a waiting unit is already in hand, then the
+    /// sweep goes on from it (so Next reaches every waiting unit, not two in turn). With the only
+    /// waiting unit in hand nothing changes; the screens re-centre on it.
+    fn next_decision(&mut self) {
+        let decisions = pending_decisions(&self.view, &self.plan.orders);
+        let Some(first) = decisions.first() else {
+            return;
+        };
+        match first {
+            Decision::City { id, .. } => {
+                self.picker = Some(Picker::Production(*id));
+                self.tap = None;
+            }
+            Decision::Research { .. } => {
+                self.picker = Some(Picker::Research);
+                self.tap = None;
+            }
+            Decision::Unit { id, .. } => {
+                let waiting = |u: UnitId| {
+                    decisions
+                        .iter()
+                        .any(|d| matches!(d, Decision::Unit { id, .. } if *id == u))
+                };
+                match self.selected_unit().map(|u| u.id).filter(|u| waiting(*u)) {
+                    Some(_) => self.next_unit(),
+                    None => self.select(Some(Selection::Unit(*id))),
+                }
+            }
+        }
+    }
+
     fn next_unit(&mut self) {
         let current = self.selected_unit().map(|u| u.id);
         match next_unit_needing_orders(&self.view, &self.plan.orders, current) {
@@ -716,7 +874,9 @@ impl ClientSession {
         self.start_planner()?;
         let plan_start_ms = ms(step);
         let events = result["events_by_player"][self.me.to_string()].take();
+        let lines = turn_lines(&self.view, &events);
         self.last_turn = Some(json!({
+            "lines": lines,
             "turn": result["turn"],
             "hash": result["hash"],
             "finished": result["finished"],
@@ -735,13 +895,110 @@ impl ClientSession {
         Ok(())
     }
 
+    /// The overlay's marks for this moment: the selection, the selected unit's reach and its previewed (or ordered)
+    /// route, and lines to where the other units' pending orders go (`MapCanvas.tsx` `pathInfo`, `pendingLines`).
+    pub fn marks(&self) -> Marks {
+        let view = &self.view;
+        let unit = self.selected_unit();
+        let selected = match self.selected {
+            Some(Selection::Unit(_)) => unit.map(|u| u.pos),
+            Some(Selection::City(id)) => view.cities.iter().find(|c| c.id == id).map(|c| c.pos),
+            None => None,
+        };
+        let w = view.width.max(1) as usize;
+        let reach = unit
+            .filter(|u| u.max_moves > 0)
+            .map(|u| {
+                reach_tiles(view, u, None)
+                    .into_iter()
+                    .map(|i| Hex::from_offset((i % w) as i32, (i / w) as i32))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let route = unit.and_then(|u| {
+            let (to, confirm) = match self.tap {
+                Some(tap) if tap.unit == u.id => (tap.target, true),
+                _ => match self.plan.pending_unit_order(u.id) {
+                    Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) => {
+                        (*to, false)
+                    }
+                    _ => return None,
+                },
+            };
+            let preview = self.route(u.id, to);
+            (preview.path.is_some() && !preview.steps.is_empty()).then(|| Route {
+                from: u.pos,
+                steps: preview
+                    .steps
+                    .iter()
+                    .map(|s| RouteStep {
+                        hex: s.hex,
+                        turn: s.turn,
+                        ends_turn: s.ends_turn,
+                    })
+                    .collect(),
+                attack: preview.attack,
+                confirm,
+            })
+        });
+        let pending = self
+            .plan
+            .orders
+            .iter()
+            .filter_map(|o| {
+                let (id, to, ranged) = match o {
+                    Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
+                        (*unit, *to, false)
+                    }
+                    Order::RangedAttack { unit, target } => (*unit, *target, true),
+                    _ => return None,
+                };
+                let u = self
+                    .own_unit(id)
+                    .filter(|u| Some(u.id) != unit.map(|s| s.id))?;
+                Some(PendingLine {
+                    from: u.pos,
+                    to,
+                    attack: ranged || legatum_client::intent::enemy_at(view, to),
+                })
+            })
+            .collect();
+        Marks {
+            selected,
+            reach_from: unit.filter(|u| u.max_moves > 0).map(|u| u.pos),
+            reach,
+            route,
+            pending,
+        }
+    }
+
+    /// Publish the marks for the map, bumping their version if they changed.
+    fn publish_marks(&self) {
+        let marks = self.marks();
+        MARKS.with(|m| {
+            let mut all = m.borrow_mut();
+            match all.get_mut(&self.handle) {
+                Some((_, old)) if *old == marks => {}
+                Some((v, old)) => {
+                    *v += 1;
+                    *old = marks;
+                }
+                None => {
+                    all.insert(self.handle, (1, marks));
+                }
+            }
+        });
+    }
+
     fn forecast(&self, unit: UnitId, to: Hex) -> Option<ForecastSummary> {
         let answer = self
             .with_game(|g| g.forecast_json(self.me, unit.0, to.q, to.r, "Melee"))
             .ok()?;
-        serde_json::from_str::<Option<ForecastSummary>>(&answer)
+        let f = serde_json::from_str::<Option<BattleForecast>>(&answer)
             .ok()
-            .flatten()
+            .flatten()?;
+        let u = self.own_unit(unit)?;
+        Some(forecast_summary(&self.view, u, to, &f))
     }
 
     /// What the screens draw now.
@@ -786,7 +1043,11 @@ impl ClientSession {
                                 item,
                             })
                             .collect(),
-                        turns_to_complete: c.detail.as_ref().and_then(|d| d.turns_to_complete),
+                        turns_to_complete: self
+                            .plan
+                            .production_queue(view, c.id)
+                            .first()
+                            .and_then(|head| head_turns(c, *head)),
                     })
             }
             None => None,
@@ -809,22 +1070,46 @@ impl ClientSession {
                 .attack
                 .then(|| self.forecast(tap.unit, tap.target))
                 .flatten();
+            let risk = route.risk.as_ref().map(|r| risk_text(view, r));
             Preview {
                 unit: tap.unit,
                 to: tap.target,
                 route,
                 forecast,
+                risk_calm: risk.as_ref().is_some_and(|(_, calm)| *calm),
+                risk_text: risk.map(|(text, _)| text),
             }
         });
         let decisions = pending_decisions(view, orders);
         let picker = self.picker.map(|p| match p {
-            Picker::Production(city) => PickerSnapshot::Production {
-                city,
-                rows: production_rows(view, city),
-            },
-            Picker::Research => PickerSnapshot::Research {
-                rows: research_rows(view),
-            },
+            Picker::Production(city) => {
+                let head = self.plan.production_queue(view, city).first().copied();
+                // As the web phone's cards (`cityCards.ts`): of the rows it cannot build, none that
+                // already stands somewhere ("The Yam Relay Station already stands in …") and none this
+                // people can never build. A row it can build is always listed.
+                let rows: Vec<_> = production_rows(view, city)
+                    .into_iter()
+                    .filter(|r| match r.blocked.as_deref() {
+                        None => true,
+                        Some(reason) => {
+                            !reason.contains(" already stands in ")
+                                && legatum_core::data::available_to_faction(faction, r.item)
+                        }
+                    })
+                    .collect();
+                let current = rows.iter().position(|r| Some(r.item) == head);
+                PickerSnapshot::Production {
+                    city,
+                    rows,
+                    current,
+                }
+            }
+            Picker::Research => {
+                let rows = research_rows(view);
+                let head = self.plan.research_queue(&view.research).first().copied();
+                let current = rows.iter().position(|r| Some(r.item) == head);
+                PickerSnapshot::Research { rows, current }
+            }
         });
         Ok(Snapshot {
             turn: view.turn,
@@ -849,7 +1134,21 @@ impl ClientSession {
                         name: legatum_core::data::tech_name(t).into(),
                     })
                     .collect(),
-                turns_left: view.research.turns_left,
+                turns_left: self
+                    .plan
+                    .research_queue(&view.research)
+                    .first()
+                    .and_then(|head| {
+                        if view.research.current == Some(*head) {
+                            view.research.turns_left
+                        } else {
+                            view.research
+                                .available
+                                .iter()
+                                .find(|t| t.tech == *head)
+                                .and_then(|t| t.turns)
+                        }
+                    }),
             },
             cities: {
                 let mut cities: Vec<CitySummary> = view
@@ -900,6 +1199,7 @@ impl ClientSession {
 impl Drop for ClientSession {
     fn drop(&mut self) {
         // A plan still running finishes on its own and is dropped.
+        MARKS.with(|m| m.borrow_mut().remove(&self.handle));
         GAMES.with(|g| {
             if let Ok(mut games) = g.try_borrow_mut() {
                 games.remove(&self.handle);
@@ -908,7 +1208,191 @@ impl Drop for ClientSession {
     }
 }
 
-// ---- C entry points (`include/legatum_engine.h`). Main thread only, like the engine calls. ----
+/// The factions a native game's AI seats are drawn from: every faction but the beta ones, as the web's
+/// Random seats (`app/src/lobby.ts::resolveFactions`, `factionSheets.ts` `beta`).
+const AI_POOL_EXCLUDES: [Faction; 2] = [Faction::Russia, Faction::Inca];
+
+/// The web's quick start for one player (`app/src/lobby.ts::newLobby('solo')` then `buildSetup`): the Standard map,
+/// you and five Hard AI empires, each on its own team, barbarians and deals on. The AI factions are the others,
+/// chosen by the seed.
+pub fn solo_setup(seed: u64, faction: Faction) -> GameSetup {
+    let mut setup = GameSetup::standard(seed, [faction, Faction::Switzerland]);
+    let pool: Vec<Faction> = Faction::ALL
+        .into_iter()
+        .filter(|f| *f != faction && !AI_POOL_EXCLUDES.contains(f))
+        .collect();
+    let start = (seed % pool.len() as u64) as usize;
+    let you = PlayerSetup {
+        name: "Player 1".into(),
+        faction,
+        team: TeamId(0),
+        is_human: true,
+        difficulty: AiDifficulty::Normal,
+        search: false,
+        experimental: false,
+    };
+    setup.players = std::iter::once(you)
+        .chain((1..6u8).map(|i| PlayerSetup {
+            name: format!("AI {}", i + 1),
+            faction: pool[(start + i as usize - 1) % pool.len()],
+            team: TeamId(i),
+            is_human: false,
+            difficulty: AiDifficulty::Hard,
+            search: false,
+            experimental: false,
+        }))
+        .collect();
+    setup.deals = true;
+    setup.barbarians = true;
+    setup
+}
+
+/// "Your", "Sparta's", "the Mongols'": whose unit it is, as `path.ts::routeRiskText` says it.
+fn whose(view: &PlayerView, owner: PlayerId) -> String {
+    if owner == view.me {
+        return "your".into();
+    }
+    if !view.players.iter().any(|p| p.id == owner) {
+        return "an ally's".into();
+    }
+    let empire = legatum_core::data::faction_name(view.faction_of(owner));
+    if empire.ends_with('s') {
+        format!("{empire}'")
+    } else {
+        format!("{empire}'s")
+    }
+}
+
+fn capitalised(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
+/// What may stop a previewed route this turn, and whether it is only a note (TS `path.ts::routeRiskText`,
+/// `isCalmRouteNote`).
+fn risk_text(view: &PlayerView, risk: &RouteRisk) -> (String, bool) {
+    let friend = view.units.iter().find(|u| u.id == risk.unit);
+    let (name, whose_lower, military) = match friend {
+        Some(u) => (
+            unit_name(view, u.owner, u.kind),
+            whose(view, u.owner),
+            u.military,
+        ),
+        None => ("unit", "a friendly".into(), true),
+    };
+    let whose_upper = capitalised(&whose_lower);
+    let kind = if military {
+        "military units"
+    } else {
+        "civilians"
+    };
+    let text = if risk.destination {
+        format!(
+            "{whose_upper} {name} is already on that tile. Two {kind} can't share a tile, so this unit stops next to it."
+        )
+    } else if risk.reserved && risk.persistent && !risk.detour {
+        format!(
+            "{whose_upper} {name} is stopping on this tile this turn, so this unit waits behind it."
+        )
+    } else if risk.reserved && risk.detour {
+        format!(
+            "{whose_upper} {name} is using the direct path this turn, so this unit takes another route."
+        )
+    } else if risk.reserved {
+        return (
+            format!("Moves through this tile right behind {whose_lower} {name}."),
+            true,
+        );
+    } else if risk.detour {
+        format!(
+            "{whose_upper} {name} is in the way and stays there this turn, so this unit takes a longer route."
+        )
+    } else if risk.stays {
+        format!(
+            "{whose_upper} {name} is in the way and stays there this turn, so this unit waits behind it."
+        )
+    } else {
+        format!(
+            "{whose_upper} {name} is in the way. This unit gets through only if it moves away first."
+        )
+    };
+    (text, false)
+}
+
+/// The most this turn's summary says; the full report is the web's for now.
+const TURN_LINES: usize = 4;
+
+/// A few lines about what happened to the player this turn, in the web report's words (`format.ts`): cities
+/// founded, captured and lost, growth, builds, research and eras, and units lost. Other events are left to the
+/// web's full report.
+fn turn_lines(view: &PlayerView, events: &Value) -> Vec<String> {
+    use legatum_core::data::{era_name, faction_name, tech_name};
+    let me = view.me;
+    let faction = view.faction_of(me);
+    let city = |id: CityId| {
+        view.cities
+            .iter()
+            .find(|c| c.id == id)
+            .map_or_else(|| "a city".to_string(), |c| c.name.clone())
+    };
+    let empire = |p: PlayerId| faction_name(view.faction_of(p));
+    let events: Vec<Event> = events
+        .as_array()
+        .map(|all| {
+            all.iter()
+                .filter_map(|e| serde_json::from_value(e.clone()).ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::CityFounded { owner, name, .. } if *owner == me => {
+                Some(format!("You founded {name}"))
+            }
+            Event::CityCaptured {
+                city: c, from, to, ..
+            } if *to == me => Some(format!("You captured {} from {}", city(*c), empire(*from))),
+            Event::CityCaptured {
+                city: c, from, to, ..
+            } if *from == me => Some(format!("{} captured {} from you", empire(*to), city(*c))),
+            Event::UnitDestroyed {
+                owner, unit_kind, ..
+            } if *owner == me => Some(format!(
+                "Your {} was destroyed",
+                unit_name(view, me, *unit_kind)
+            )),
+            Event::ProductionCompleted {
+                city: c,
+                owner,
+                item,
+            } if *owner == me => Some(format!(
+                "{} completed {}",
+                city(*c),
+                item_name(item, Some(faction))
+            )),
+            Event::TechResearched { player, tech } if *player == me => {
+                Some(format!("You researched {}", tech_name(*tech)))
+            }
+            Event::EraEntered { player, era, .. } if *player == me => {
+                Some(format!("You entered the {} era", era_name(*era)))
+            }
+            Event::CityGrew {
+                city: c,
+                owner,
+                population,
+            } if *owner == me => Some(format!("{} grew to {population} population", city(*c))),
+            _ => None,
+        })
+        .take(TURN_LINES)
+        .collect()
+}
+
+// ---- C entry points (`include/legatum_engine.h`). One thread, like the engine calls: the native screens' engine
+// thread. ----
 
 /// Run `f`, turning a panic into an error.
 fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
@@ -1043,6 +1527,106 @@ pub unsafe extern "C" fn legatum_client_save(
         .unwrap_or(std::ptr::null_mut())
 }
 
+/// A NUL-terminated UTF-8 path, or why not.
+///
+/// # Safety
+/// `dir` null or a valid NUL-terminated string.
+unsafe fn c_dir(dir: *const c_char) -> Result<std::path::PathBuf, String> {
+    if dir.is_null() {
+        return Err("no folder".into());
+    }
+    // SAFETY: the caller passes a valid NUL-terminated string.
+    let text = unsafe { CStr::from_ptr(dir) }
+        .to_str()
+        .map_err(|_| "the folder is not UTF-8".to_string())?;
+    Ok(std::path::PathBuf::from(text))
+}
+
+/// Keep this moment as an autosave in the store at `dir` (`crate::saves`), stamped `saved_at_ms`. 1 if
+/// kept, else 0.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed; `dir` a valid
+/// NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_autosave(
+    client: *mut ClientSession,
+    dir: *const c_char,
+    saved_at_ms: i64,
+) -> i32 {
+    if client.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a live session and a valid string.
+    let (session, dir) = (unsafe { &mut *client }, unsafe { c_dir(dir) });
+    i32::from(guarded(|| session.autosave(&dir?, saved_at_ms)).is_ok())
+}
+
+/// Continue the newest game in the autosave store at `dir`. Null on failure, with the reason in `*error`.
+///
+/// # Safety
+/// `dir` must be a valid NUL-terminated string; `error` null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_continue(
+    dir: *const c_char,
+    error: *mut *mut c_char,
+) -> *mut ClientSession {
+    // SAFETY: as the caller promised.
+    let dir = unsafe { c_dir(dir) };
+    let made = guarded(|| ClientSession::continue_newest(&dir?));
+    // SAFETY: as the caller promised.
+    unsafe { c_session(made, error) }
+}
+
+/// What the title shows about the newest save in the store at `dir` (`SaveMeta` as JSON), or null if there
+/// is none. Touches no game: any thread. Free it with `legatum_engine_free`.
+///
+/// # Safety
+/// `dir` must be a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_saves_latest(dir: *const c_char) -> *mut c_char {
+    // SAFETY: as the caller promised.
+    let dir = unsafe { c_dir(dir) };
+    guarded(|| {
+        let meta = crate::saves::latest(&dir?).ok_or("none")?;
+        serde_json::to_string(&meta).map_err(|e| e.to_string())
+    })
+    .map(c_text)
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Keep a save the classic screens made (their autosave record: `meta_json` is its fields less the text,
+/// `text` its `len` bytes) in the store at `dir`. 1 if kept, else 0. Touches no game: any thread.
+///
+/// # Safety
+/// `dir` and `meta_json` must be valid NUL-terminated strings; `text` must point to `len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_saves_keep(
+    dir: *const c_char,
+    meta_json: *const c_char,
+    text: *const u8,
+    len: usize,
+) -> i32 {
+    let kept = guarded(|| {
+        // SAFETY: as the caller promised.
+        let dir = unsafe { c_dir(dir) }?;
+        if meta_json.is_null() || text.is_null() {
+            return Err("no save".into());
+        }
+        // SAFETY: as the caller promised.
+        let meta = unsafe { CStr::from_ptr(meta_json) }
+            .to_str()
+            .map_err(|_| "not UTF-8".to_string())?;
+        let meta: crate::saves::SaveMeta =
+            serde_json::from_str(meta).map_err(|e| format!("not a save record: {e}"))?;
+        // SAFETY: the caller passes `len` readable bytes.
+        let bytes = unsafe { std::slice::from_raw_parts(text, len) };
+        let text = std::str::from_utf8(bytes).map_err(|_| "the save is not UTF-8".to_string())?;
+        crate::saves::keep(&dir, &meta, text)
+    });
+    i32::from(kept.is_ok())
+}
+
 /// End the session and close its game.
 ///
 /// # Safety
@@ -1052,5 +1636,524 @@ pub unsafe extern "C" fn legatum_client_free(client: *mut ClientSession) {
     if !client.is_null() {
         // SAFETY: the pointer came from `Box::into_raw` in `c_session`.
         drop(unsafe { Box::from_raw(client) });
+    }
+}
+
+/// The shot of the city under attack lands on your team's military unit with the least health
+/// within two tiles, ties to the lowest id, and only while its owner is at war with you
+/// (`forecastWarnings.ts::cityShotTarget`).
+fn city_shot_target(view: &PlayerView, city: &legatum_core::view::CityView) -> Option<UnitId> {
+    if !legatum_client::rel::at_war(view, city.owner) {
+        return None;
+    }
+    let team: Vec<PlayerId> = view
+        .players
+        .iter()
+        .filter(|p| p.team == view.team)
+        .map(|p| p.id)
+        .collect();
+    view.units
+        .iter()
+        .filter(|o| {
+            o.military
+                && o.hp > 0
+                && team.contains(&o.owner)
+                && (1..=2).contains(&o.pos.distance(city.pos))
+        })
+        .min_by_key(|o| (o.hp, o.id))
+        .map(|o| o.id)
+}
+
+/// A lone attack's card numbers, as `forecastModel.ts` folds them (no partners, no pooled assault).
+fn forecast_summary(
+    view: &PlayerView,
+    u: &UnitView,
+    to: Hex,
+    f: &BattleForecast,
+) -> ForecastSummary {
+    let faction = view.faction_of(u.owner);
+    let label = unit_name(view, u.owner, u.kind);
+    let city = view.cities.iter().find(|c| c.pos == to);
+    let fire = city
+        .filter(|c| f.city_strike.is_some() && city_shot_target(view, c) == Some(u.id))
+        .and_then(|_| city_fire_outcome(f, faction, u.kind));
+    let military_defender = view
+        .units
+        .iter()
+        .any(|o| o.pos == to && o.owner != u.owner && o.military);
+    let own_walls = match (city, &fire) {
+        (Some(_), Some(fire)) if !military_defender => fire.walls,
+        (Some(_), None) if !military_defender => f.walls.as_ref().map_or(0, |w| w.expected_damage),
+        _ => 0,
+    };
+    let (win, loss, taken, dealt, hp_after) = match &fire {
+        Some(fire) => (
+            fire.win.max(0) as u32,
+            fire.loss.max(0) as u32,
+            fire.fire + fire.attack,
+            fire.dealt + fire.walls,
+            fire.hp_after,
+        ),
+        None => (
+            f.win_chance,
+            f.loss_chance,
+            f.expected_damage_to_attacker,
+            f.expected_damage_to_defender,
+            (f.attacker_hp - f.expected_damage_to_attacker).max(0),
+        ),
+    };
+    let hp_dealt = (dealt - own_walls).max(0);
+    let risk = match &fire {
+        Some(fire) => fire
+            .can_die
+            .then(|| format!("Your {label} will be destroyed (city fire included).")),
+        None => {
+            (!f.ranged && f.loss_chance > 0).then(|| format!("Your {label} will be destroyed."))
+        }
+    };
+    let strike = match (city, &fire, &f.city_strike) {
+        (Some(c), Some(fire), Some(cs)) => {
+            let deadly = legatum_core::combat::damage(
+                cs.city_strength.total,
+                cs.attacker_defense.total,
+                legatum_core::combat::ROLL_MAX,
+            ) >= f.attacker_hp;
+            Some(format!(
+                "{} will fire back: −{} health to your {label}{}. It fires at the unit with the least health in range.",
+                c.name,
+                fire.fire,
+                if deadly { ", which destroys it" } else { "" }
+            ))
+        }
+        _ => None,
+    };
+    ForecastSummary {
+        win_chance: win,
+        loss_chance: loss,
+        expected_damage_to_attacker: taken,
+        expected_damage_to_defender: hp_dealt,
+        attacker_hp: f.attacker_hp,
+        attacker_hp_after: hp_after,
+        defender_hp: f.defender_hp,
+        defender_hp_after: (f.defender_hp - hp_dealt).max(0),
+        city_fire: fire.map_or(0, |fire| fire.fire),
+        risk,
+        strike,
+    }
+}
+
+/// Turns to finish `head` in `city`: the city's own count while it is what the city was already
+/// making (stored progress counts), else the picker's figure for it; None when neither knows.
+fn head_turns(city: &legatum_core::view::CityView, head: ProductionItem) -> Option<i32> {
+    let d = city.detail.as_ref()?;
+    if d.producing == Some(head) {
+        return d.turns_to_complete;
+    }
+    d.options
+        .iter()
+        .find(|o| o.item == head)
+        .and_then(|o| (o.turns > 0).then_some(o.turns))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A walled enemy city two columns from a Spearman: the card must count the city's shot
+    /// when it falls on that Spearman, and leave it out when a weaker unit of yours draws it.
+    #[test]
+    fn the_attack_card_counts_the_walled_citys_shot() {
+        use legatum_core::forecast::{AttackMode, forecast_attack_mode};
+        use legatum_core::game::{blank_game, spawn_unit};
+        use legatum_core::state::Map;
+        use legatum_core::{BuildingKind, Terrain, UnitKind};
+        let mut setup = GameSetup::standard(1, [Faction::Switzerland, Faction::Byzantium]);
+        (setup.width, setup.height) = (24, 16);
+        let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+        for r in &mut state.diplomacy.as_mut().unwrap().relations {
+            r.state = legatum_core::diplomacy::RelationState::War;
+        }
+        let (me, foe) = (PlayerId(0), PlayerId(2));
+        let at = |c, r| Hex::from_offset(c, r);
+        let settler = spawn_unit(&mut state, foe, UnitKind::Settler, at(7, 5));
+        let city = legatum_core::rules::cities::found_city(&mut state, settler, &mut Vec::new())
+            .expect("the city is founded");
+        state
+            .cities
+            .get_mut(&city)
+            .unwrap()
+            .buildings
+            .insert(BuildingKind::Walls);
+        let spear = spawn_unit(&mut state, me, UnitKind::Spearman, at(6, 5));
+        let card = |state: &mut legatum_core::GameState| {
+            legatum_core::visibility::update_explored(state);
+            let view = legatum_core::view::player_view(state, me);
+            let f = forecast_attack_mode(&view, spear, at(7, 5), AttackMode::Melee)
+                .expect("the Spearman can attack the city");
+            let u = view.units.iter().find(|u| u.id == spear).unwrap();
+            (forecast_summary(&view, u, at(7, 5), &f), f)
+        };
+
+        let (card_alone, f) = card(&mut state);
+        let faction = state.player(me).faction;
+        let fire = city_fire_outcome(&f, faction, UnitKind::Spearman).expect("the city fires");
+        assert!(fire.fire > 0);
+        assert_eq!(card_alone.city_fire, fire.fire);
+        assert_eq!(
+            card_alone.expected_damage_to_attacker,
+            fire.fire + fire.attack
+        );
+        assert_eq!(card_alone.attacker_hp_after, fire.hp_after);
+        assert_eq!(card_alone.win_chance, fire.win as u32);
+        assert!(
+            card_alone
+                .strike
+                .as_deref()
+                .unwrap()
+                .contains("will fire back")
+        );
+
+        // A wounded Spearman of yours in range draws the shot instead.
+        let warrior = spawn_unit(&mut state, me, UnitKind::Spearman, at(8, 5));
+        state.units.get_mut(&warrior).unwrap().hp = 40;
+        let (card_shielded, f) = card(&mut state);
+        assert_eq!(card_shielded.city_fire, 0);
+        assert!(card_shielded.strike.is_none());
+        assert_eq!(
+            card_shielded.expected_damage_to_attacker,
+            f.expected_damage_to_attacker
+        );
+        assert_eq!(card_shielded.win_chance, f.win_chance);
+    }
+
+    fn session() -> ClientSession {
+        let setup =
+            legatum_wasm::standard_setup_json("11", "Egypt", "Rome", "Player", "B").unwrap();
+        let mut setup: Value = serde_json::from_str(&setup).unwrap();
+        setup["players"][1]["is_human"] = json!(false);
+        let mut s = ClientSession::new(&setup.to_string()).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        s
+    }
+
+    /// Continue picks up the newest autosave exactly: the same game, this turn's orders, and its own
+    /// campaign, so the next autosave goes on from it; a classic-screens save in the store continues too.
+    #[test]
+    fn continue_picks_up_the_newest_autosave_with_its_orders() {
+        let dir = std::env::temp_dir().join(format!("legatum-continue-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ClientSession::continue_newest(&dir).is_err());
+
+        let mut s = session();
+        s.call(r#"{"m":"end_turn"}"#).unwrap();
+        s.call(r#"{"m":"next_unit"}"#).unwrap();
+        s.call(r#"{"m":"skip"}"#).unwrap();
+        assert!(!s.plan.orders.is_empty());
+        s.autosave(&dir, 2_000).unwrap();
+        let game = s.game_save().unwrap();
+        let orders = s.plan.orders.clone();
+        let campaign = s.campaign().to_string();
+        let meta = crate::saves::latest(&dir).unwrap();
+        assert_eq!((meta.turn, meta.faction.as_deref()), (2, Some("Egypt")));
+        drop(s);
+
+        let mut c = ClientSession::continue_newest(&dir).unwrap();
+        assert_eq!(c.game_save().unwrap(), game);
+        assert_eq!(c.plan.orders, orders);
+        assert_eq!(c.campaign(), campaign);
+        c.call(r#"{"m":"end_turn"}"#).unwrap();
+        c.autosave(&dir, 3_000).unwrap();
+        assert_eq!(crate::saves::newest_game(&dir).len(), 2);
+
+        // A game the classic screens saved later (the web's record and text) is the one Continue opens.
+        let mut web = session();
+        let text = web.save(4_000).unwrap();
+        let record = crate::saves::SaveMeta {
+            campaign: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d".into(),
+            turn: 1,
+            saved_at: legatum_client::envelope::iso_timestamp(4_000),
+            label: "Player".into(),
+            faction: Some("Egypt".into()),
+            humans: None,
+        };
+        crate::saves::keep(&dir, &record, &text).unwrap();
+        let w = ClientSession::continue_newest(&dir).unwrap();
+        assert_eq!((w.campaign(), w.view.turn), (record.campaign.as_str(), 1));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A map tap with a picker open only puts it away (no order behind a hidden forecast); the
+    /// picker marks the current choice; the top bar's turns follow the chosen technology.
+    #[test]
+    fn a_picker_absorbs_map_taps_and_turns_follow_the_choice() {
+        let mut s = session();
+        let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
+        let orders = snap.orders.len();
+        let snap = s.call(r#"{"m":"open_research"}"#).unwrap();
+        let Some(PickerSnapshot::Research { rows, .. }) = snap.picker else {
+            panic!("the research picker is open");
+        };
+        let unit = s.selected_unit().expect("a unit is selected").pos;
+        let tap = json!({ "m": "tap", "hex": { "q": unit.q + 1, "r": unit.r } }).to_string();
+        let snap = s.call(&tap).unwrap();
+        assert!(snap.picker.is_none(), "the tap put the picker away");
+        assert!(snap.preview.is_none(), "and previewed nothing");
+        assert_eq!(snap.orders.len(), orders, "and gave no order");
+
+        let pick = rows
+            .iter()
+            .find(|r| r.blocked.is_none() && r.turns.is_some())
+            .expect("a technology to research");
+        let snap = s
+            .call(&json!({ "m": "research", "tech": pick.item }).to_string())
+            .unwrap();
+        assert_eq!(snap.research.queue[0].item, pick.item);
+        assert_eq!(snap.research.turns_left, pick.turns);
+        let snap = s.call(r#"{"m":"open_research"}"#).unwrap();
+        let Some(PickerSnapshot::Research { rows, current }) = snap.picker else {
+            panic!("the research picker is open");
+        };
+        assert_eq!(current.map(|i| rows[i].item), Some(pick.item));
+    }
+
+    /// The turn button reaches every waiting unit: with three waiting and none given orders,
+    /// pressing it from the first goes round all three, never two in turn.
+    #[test]
+    fn next_decision_goes_round_every_waiting_unit() {
+        let mut s = session();
+        // Settle the cities and research so only units are left to decide, ending turns until
+        // three units or more wait for orders.
+        for _ in 0..30 {
+            // Found a city with any unit that can, so the cities train more units.
+            let snap = s.call(r#"{"m":"snapshot"}"#).unwrap();
+            for d in &snap.decisions {
+                if let Decision::Unit { id, .. } = d {
+                    let picked = s
+                        .call(&json!({ "m": "select_unit", "unit": id }).to_string())
+                        .unwrap();
+                    if let Some(Selected::Unit {
+                        found: Some(FoundState { ok: true, .. }),
+                        ..
+                    }) = picked.selected
+                    {
+                        s.call(r#"{"m":"found"}"#).unwrap();
+                    }
+                }
+            }
+            for _ in 0..8 {
+                let snap = s.call(r#"{"m":"snapshot"}"#).unwrap();
+                match snap.decisions.first() {
+                    Some(Decision::City { id, .. }) => {
+                        let id = *id;
+                        let snap = s.call(r#"{"m":"next_decision"}"#).unwrap();
+                        let Some(PickerSnapshot::Production { rows, .. }) = snap.picker else {
+                            panic!("the city's picker opens");
+                        };
+                        let row = rows.iter().find(|r| r.blocked.is_none()).unwrap();
+                        s.call(&json!({ "m": "build", "city": id, "item": row.item }).to_string())
+                            .unwrap();
+                    }
+                    Some(Decision::Research { .. }) => {
+                        let snap = s.call(r#"{"m":"next_decision"}"#).unwrap();
+                        let Some(PickerSnapshot::Research { rows, .. }) = snap.picker else {
+                            panic!("the research picker opens");
+                        };
+                        let row = rows.iter().find(|r| r.blocked.is_none()).unwrap();
+                        s.call(&json!({ "m": "research", "tech": row.item }).to_string())
+                            .unwrap();
+                    }
+                    _ => break,
+                }
+            }
+            let snap = s.call(r#"{"m":"snapshot"}"#).unwrap();
+            let units = snap
+                .decisions
+                .iter()
+                .filter(|d| matches!(d, Decision::Unit { .. }))
+                .count();
+            if units >= 3 {
+                break;
+            }
+            s.call(r#"{"m":"end_turn"}"#).unwrap();
+        }
+        let snap = s.call(r#"{"m":"deselect"}"#).unwrap();
+        let waiting: Vec<UnitId> = snap
+            .decisions
+            .iter()
+            .filter_map(|d| match d {
+                Decision::Unit { id, .. } => Some(*id),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            waiting.len() >= 3,
+            "the start has three units or more waiting: {waiting:?}"
+        );
+        let mut seen = Vec::new();
+        for _ in 0..waiting.len() {
+            s.call(r#"{"m":"next_decision"}"#).unwrap();
+            seen.push(s.selected_unit().expect("a unit in hand").id);
+        }
+        seen.sort();
+        seen.dedup();
+        assert_eq!(
+            seen.len(),
+            waiting.len(),
+            "Next reached every waiting unit: {seen:?}"
+        );
+    }
+
+    fn changes(s: &ClientSession) -> u64 {
+        s.with_game(|g| Ok(g.change_count())).unwrap()
+    }
+
+    /// Selecting, previewing and ordering change the map's marks (and their version) but never the game, so the map
+    /// redraws its overlay without taking in a new view or repainting land.
+    #[test]
+    fn taps_move_the_marks_and_never_the_game() {
+        let mut s = session();
+        let h = s.handle();
+        let game_changes = changes(&s);
+        let v0 = marks_version(h).expect("published at the start");
+        assert_eq!(
+            marks(h).unwrap().1,
+            Marks::default(),
+            "nothing selected yet"
+        );
+
+        let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
+        let Some(Selected::Unit { id, pos, .. }) = snap.selected else {
+            panic!("a unit is selected");
+        };
+        let v1 = marks_version(h).unwrap();
+        assert!(v1 > v0);
+        let m = marks(h).unwrap().1;
+        assert_eq!(m.selected, Some(pos));
+        assert_eq!(m.reach.len(), snap.reach.len());
+        assert!(!m.reach.is_empty(), "a unit with moves reaches somewhere");
+        assert_eq!(m.reach_from, Some(pos));
+        assert!(m.route.is_none());
+
+        // A request that changes nothing leaves the version alone.
+        s.call(r#"{"m":"snapshot"}"#).unwrap();
+        assert_eq!(marks_version(h), Some(v1));
+
+        // Preview the farthest reachable tile: a route waiting for its second tap.
+        let far = *snap
+            .reach
+            .iter()
+            .max_by_key(|t| (t.distance(pos), t.q, t.r))
+            .unwrap();
+        let tap = json!({ "m": "tap", "hex": far }).to_string();
+        s.call(&tap).unwrap();
+        let m = marks(h).unwrap().1;
+        let route = m.route.expect("a previewed route");
+        assert!(route.confirm);
+        assert_eq!(route.from, pos);
+        assert_eq!(route.steps.last().unwrap().hex, far);
+        assert!(route.steps.last().unwrap().ends_turn);
+
+        // The second tap orders it; the next unit is selected and the order shows as a pending line.
+        s.call(&tap).unwrap();
+        let m = marks(h).unwrap().1;
+        assert!(m.selected != Some(pos) || m.route.is_none());
+        let line = m
+            .pending
+            .iter()
+            .find(|l| l.from == pos)
+            .expect("a pending line");
+        assert_eq!(line.to, far);
+        assert!(!line.attack);
+        // Selecting the ordered unit again shows its route (no longer waiting for a tap) and no line of its own.
+        s.call(&json!({ "m": "select_unit", "unit": id }).to_string())
+            .unwrap();
+        let m = marks(h).unwrap().1;
+        assert!(!m.route.expect("its ordered route").confirm);
+        assert!(m.pending.iter().all(|l| l.from != pos));
+
+        s.call(r#"{"m":"deselect"}"#).unwrap();
+        let m = marks(h).unwrap().1;
+        assert_eq!((m.selected, m.reach.len(), m.route), (None, 0, None));
+        assert_eq!(m.pending.len(), 1);
+        assert_eq!(changes(&s), game_changes, "no tap changed the game");
+        drop(s);
+        assert_eq!(marks_version(h), None, "a closed session's marks go");
+    }
+
+    /// End turn's summary names what happened to the player in the web report's words ("Bern grew to 2
+    /// population"), a few lines at most.
+    #[test]
+    fn the_turn_summary_says_what_happened() {
+        let setup = solo_setup(7, Faction::Switzerland);
+        let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        let capital = s
+            .view
+            .cities
+            .iter()
+            .find(|c| c.owner == s.view.me)
+            .unwrap()
+            .name
+            .clone();
+        let mut seen = Vec::new();
+        for _ in 0..15 {
+            let snap = s.call(r#"{"m":"end_turn"}"#).unwrap();
+            let lines = snap.last_turn.expect("a resolved turn")["lines"].clone();
+            let lines: Vec<String> = serde_json::from_value(lines).unwrap();
+            assert!(lines.len() <= TURN_LINES);
+            seen.extend(lines);
+        }
+        assert!(
+            seen.iter()
+                .any(|l| l == &format!("{capital} grew to 2 population")),
+            "{seen:?}"
+        );
+    }
+
+    /// A route's risk is told in the web's words (`path.ts::routeRiskText`), naming whose unit is in the way.
+    #[test]
+    fn route_risks_are_told_as_the_web_tells_them() {
+        let s = session();
+        let unit = s.view.units.iter().find(|u| u.owner == s.view.me).unwrap();
+        let name = unit_name(&s.view, unit.owner, unit.kind);
+        let kind = if unit.military {
+            "military units"
+        } else {
+            "civilians"
+        };
+        let mut risk = RouteRisk {
+            hex: unit.pos,
+            unit: unit.id,
+            stays: true,
+            detour: false,
+            reserved: false,
+            persistent: false,
+            destination: true,
+        };
+        assert_eq!(
+            risk_text(&s.view, &risk),
+            (
+                format!(
+                    "Your {name} is already on that tile. Two {kind} can't share a tile, so this unit stops next to it."
+                ),
+                false
+            )
+        );
+        risk.destination = false;
+        risk.reserved = true;
+        assert_eq!(
+            risk_text(&s.view, &risk),
+            (
+                format!("Moves through this tile right behind your {name}."),
+                true
+            )
+        );
+        risk.reserved = false;
+        assert_eq!(
+            risk_text(&s.view, &risk).0,
+            format!(
+                "Your {name} is in the way and stays there this turn, so this unit waits behind it."
+            )
+        );
     }
 }

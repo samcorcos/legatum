@@ -83,6 +83,7 @@ To find the full entry for a line, search `docs/learnings/` for the words in the
 ## Web build, tests and deploy
 
 - The game is web-only (2026-11-22): the engine runs as WASM in the browser, served from Cloudflare Pages; playtests are Pages previews. Native speedups do not reach players, except in the iPhone app, which runs the engine natively (`crates/native`) because Lockdown Mode turns WebAssembly off; a new `legatum_wasm::Game` method needs a native dispatcher arm too. [2026-10, 2026-11, 2026-12]
+- Engine games are thread-local (`Game` is not `Send`), so native callers use one fixed `Thread` with its own run loop (`EngineThread.swift`), never a serial `DispatchQueue` (it hops pool threads and loses games); give it a 16 MB stack, since a secondary thread defaults to 512 KB. [2026-12]
 - The hosted page's CSP allows `connect-src 'self'` only; any off-site endpoint goes in `app/hosted/_headers` (`scripts/build-web.sh` adds the games upload Worker when `LEGATUM_GAMES_URL` is set). Games upload to R2 through `infra/games`. [2026-11]
 - The web build must work with no backend: `npm run e2e:hosted` plays `app/dist` from static files. Some browsers expose no `indexedDB` at all; guard every storage call. [2026-11, 2026-09]
 - `scripts/build-wasm.sh` keys its cache on everything under `crates/`; a stale `app/src/wasm-pkg` fails WASM parity tests, so rebuild it after engine changes. [2026-10]

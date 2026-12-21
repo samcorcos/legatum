@@ -24,6 +24,32 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   gap between them and the renderer's time per frame, and hides the map if the game is closed.
   The land is painted with the web build's art (`public/terrain/`, which `tools/release/app-dist.sh` fills: city, improvement, landmark, ruin and resource art, the unit
   miniatures and roundels, every icon and the faction glyphs; the fonts the names and banners are lettered in are checked in at `public/terrain/fonts`) through `legatum_map_set_art`; without it the map falls back to flat colours.
+- **New game screens (test)**: a switch in iOS Settings → Legatum (`App/Settings.bundle`, UserDefaults
+  `nativeUI`, off by default; read when the app opens). Off, nothing changes. On, `SceneDelegate.swift` opens SwiftUI
+  screens instead of the web view, which is then never created, so the game plays with Lockdown Mode on
+  (`plans/native-client.md`, Phase 2a). If the native side cannot start (no GPU, or the engine does not answer), the
+  classic screens open with a short notice; the title and the game's menu have a "Classic screens" row that turns
+  the switch off. What the native screens cover so far, in `ios/App/LegatumEngine/Sources/LegatumEngine/`:
+  - the title (`NativeGameRoot.swift`): Continue the newest saved game, or choose your people and start a game like
+    the web's quick start (you and five Hard AI empires on the Standard map);
+  - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
+    after a game starts, after each turn, when the app goes to the background and on Back to the title (this
+    turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
+    posts each one to the app), so Continue opens whichever game was played last. The newest game keeps 3 turns
+    and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
+  - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
+    second tap), turn, Gold and Science on top (the research line opens research), the unit tray (Found city,
+    Skip, Sleep, Cancel order), the city tray with its production picker, the research picker, the forecast strip
+    for a previewed move or attack, and one turn button that names the first decision left ("Choose production",
+    "Choose research", "2 units need orders") and goes to it, with End turn anyway beside it, then End turn; a few
+    lines about the turn that ended;
+  - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
+  - no Load an earlier turn, Save to file, diplomacy, reports, Guide or advisor yet: use the classic screens.
+
+  The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap
+  with a JSON snapshot (`NativeSnapshot.swift` decodes the fields used). Every engine and map call runs on one
+  thread of its own (`EngineThread.swift`, which also runs the map's display link), never the main thread: the
+  engine keeps its games per thread. Haptics follow `docs/design/haptics.md` (`Feel.swift`).
 
 Test builds are cut on GitHub, not here, by the **iPhone test build** workflow
 (`.github/workflows/ios-testflight.yml`): on a merge that changes this folder or `app/src/mobile/`, nightly when

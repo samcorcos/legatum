@@ -51,8 +51,8 @@ Each phase ships on its own and is tested before the next starts.
   no changed chunk is missed. Taking the view in costs 5 to 25 ms off the drawing thread, mostly the painter's copy.
 - Still to port from the web map: wonders' name labels (Georgia, not shipped), the Yam Relay Station's rhumb lines
   and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
-  finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, selection (the
-  mark, the movement reach), pending orders and routes, lenses and previews, siege rings and bars, veteran name
+  finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, the selection
+  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), lenses and previews, siege rings and bars, veteran name
   ribbons, the strength cue, occupation padlocks, air wings, Rome's Colonia and Egypt's tomb seals; yields; and every
   animation.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
@@ -83,14 +83,54 @@ Pull requests, each shipped and tested on its own:
    answering a snapshot; the AI's turn planned on a background thread from a copy of the state and the AI's memory
    while the player plans (not idle slices on the main thread), its brains adopted at End turn; a headless 40-turn
    game played only through that ABI, with determinism, a save round trip and End turn timings.
-3. The renderer's overlay layer (selection, reach, route with turn pips, targets, pending orders), map picking and
-   focus, and the chunk swap moved off the main thread.
+3. The renderer's overlay layer (`crates/render/src/overlay.rs`: selection, reach, route with turn pips and attack
+   end, pending orders), drawn over the land and under the pieces as the web does, from marks the session
+   publishes (attack targets on the map are PR 4, with the forecast strip); `legatum_map_pick` and
+   `legatum_map_focus`; chunk uploads capped per frame (the view take-in was already off the main thread). Golden
+   against the web's drawing (`crates/render/tests/marks.rs`).
 4. The SwiftUI shell behind the switch: the switch and fallback, title, game screen, unit tray, forecast strip, End
-   turn. The iPhone workflow's path filters gain `crates/render/**` and `crates/client/**` (a governance path:
-   maintainer merge).
-5. City and research pickers and the decision flow ("Next" / "End turn anyway"), with inline refusals.
-6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror.
-7. Turn transitions under 1 s on the maintainer's phone, measured and recorded; then 2a is done.
+   turn. The iPhone workflow's path filters gain `crates/render/**`, `crates/client/**` and `crates/wasm/**` (a
+   governance path: maintainer merge, in its own commit). As built: every engine and map call runs on one engine
+   thread with its own run loop, which also drives the map's display link, not on the main thread (the games are
+   thread-local, so a serial dispatch queue would not do); the title's factions and quick-start setup come from
+   the engine (`factions`, `solo_setup`); the snapshot gained the route risk in words and a few lines about the
+   turn that ended; the test screen keeps its own map view controller.
+5. City and research pickers and the decision flow ("Next" / "End turn anyway"), with inline refusals. As built:
+   the turn button names the first decision left in the web's words ("Choose production" with the city, "Choose
+   research", "2 units need orders") and goes to it, with End turn anyway beside it (armed by a first tap, as the
+   spec says, disarming after 4 s unless a later tap re-armed it, and on a new turn or when no decision is left; the session
+   chooses where the button goes (`next_decision`: with a waiting unit in hand it sweeps on, so it reaches every
+   waiting unit); when the unit it names is the only one left and already in hand, the button re-centres the map
+   on it); the picker takes the tray's place and the turn row's (the rows and their refusals come from
+   `crates/client/src/pickers.rs`, less the rows it cannot build that already stand somewhere or that this people never builds, with the
+   current choice marked and its turns beside "Building now"), a refused choice is said under its title and the picker stays open, and a map tap
+   while it is open only puts it away; the city tray opens it, the research line on the top bar opens research,
+   and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
+   Picker items go back to the session as the JSON it sent.
+6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
+   Rust (`crates/native/src/saves.rs`, tested on Linux), files in Application Support/Autosaves, each save the
+   web's envelope text plus a small record (the web's `AutosaveRecord` less its text), written to a temporary
+   name and renamed; it keeps the newest game's newest 3 turns, none after a turn written again, and the game
+   before it (so one side's game is never deleted by the other's). The native screens save after a game starts,
+   after each End turn (once the new turn is on screen), when the app goes to the background and on Back to the
+   title, this turn's orders included; the classic screens post each autosave to the app's `legatumAutosave`
+   handler (`app/src/platform/appSaves.ts`), kept on a queue of its own. Continue, the title's primary when
+   there is a save, opens the newest game's newest turn that loads, under its own campaign id, and says so when
+   that is an older turn than it named; with a save, the people list waits behind New game; a game with other
+   human players is not continued here ("This game has other players"); a failed Continue gives the primary to
+   New game with one plain line; a turn that could not be saved says so once per game. Native to classic
+   (the classic title seeing a game played natively) is left for when the classic screens are retired or a player
+   needs it.
+7. Turn transitions under 1 s on the maintainer's phone, measured and recorded; then 2a is done. As built so far:
+   the game menu shows "Turn times" (the latest End turn and the slowest this game, from the tap until the
+   map's first frame drawn from the new turn is shown, at that frame's display refresh, and the panels have it, with
+   the engine's part), and each turn is logged. Ground the turn changed and a unit seen for the first time are
+   painted off the drawing thread, so they can follow a frame or two later. It is a diagnostic: when these screens become the
+   default, it moves behind an explicit opt-in or goes. Headless on a 4-core Linux machine
+   (`crates/native/tests/client_turn_loop.rs`): End turn about 7 ms early (40 turns) and about 33 ms at turn 141 with
+   the AI planned ahead (120 to 140 ms without); the AI's plan still running 0 to about 100 ms after the player's
+   orders at turn 141; a save (each autosave) about 14 ms and 1 MB there (runs vary by a few ms; two runs on
+   2026-12-21). The phone's figures go here once measured.
 
 Exit: on TestFlight with Lockdown on and the switch on, start a game, move, attack, found, build, research and end
 turns with no web view; Continue picks up a game last played in the classic screens.

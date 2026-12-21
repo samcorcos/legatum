@@ -1,0 +1,85 @@
+// The turn's marks as the web map draws them (render.ts `draw`): the selected unit's reach, the other units' pending
+// lines, the route with its turn roundels and the selection mark, in that order, onto a transparent canvas. The golden
+// source of the native overlay (crates/render/src/overlay.rs). The marks themselves (reach tiles, route steps) come
+// from the fixture, so this checks the drawing only; crates/client's parity tests check how they are worked out.
+import '../../../app/src/brand/fonts';
+import type { Hex } from '../../../app/src/types';
+import type { PathStep } from '../../../app/src/path';
+import { MAP_STYLES } from '../../../app/src/map/style';
+import { HEX_SIZE, K, boundary, centerX, centerY, hexPath, tracePolylines } from '../../../app/src/map/grid';
+import { hexToPixel, tileIndex } from '../../../app/src/hex';
+import { rgba } from '../../../app/src/theme';
+import * as render from '../../../app/src/map/render';
+
+type Marks = {
+  width: number; height: number;
+  selected: Hex | null; reach: Hex[]; reach_from: Hex | null;
+  route: { from: Hex; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; confirm: boolean } | null;
+  pending: { from: Hex; to: Hex; attack: boolean }[];
+};
+type Cam = { x: number; y: number; zoom: number };
+
+function paint(ctx: CanvasRenderingContext2D, m: Marks, cam: Cam, w: number, h: number, dpr: number) {
+  const S = MAP_STYLES.atlas;
+  const W = m.width, H = m.height;
+  const z = cam.zoom, hexPx = HEX_SIZE * z, px = 1 / z;
+  const worldT = () => ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - cam.x * z), dpr * (h / 2 - cam.y * z));
+  const screenT = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const S2 = (hx: Hex) => { const p = hexToPixel(hx, HEX_SIZE); return render.worldToScreen(cam, w, h, p.x, p.y); };
+  worldT();
+  // Movement reach: a wash plus an edge.
+  if (m.reach.length) {
+    const reach = new Set(m.reach.map((t) => tileIndex(t, W, H)));
+    ctx.beginPath();
+    for (const i of reach) hexPath(ctx, centerX(i, W), centerY(i, W), HEX_SIZE - 2 * K);
+    ctx.fillStyle = S.ink.reachFill;
+    ctx.fill();
+    const start = tileIndex(m.reach_from!, W, H);
+    const lines = boundary([...reach, start], (i) => reach.has(i) || i === start, W, H);
+    ctx.beginPath();
+    tracePolylines(ctx, lines);
+    ctx.strokeStyle = S.ink.reachEdge;
+    ctx.lineWidth = 1.2 * px;
+    ctx.lineCap = 'round';
+    ctx.setLineDash(S.ink.reachDash ? S.ink.reachDash.map((d) => d * px) : []);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  screenT();
+  // Pending move lines for other units.
+  for (const l of m.pending) {
+    const a = S2(l.from);
+    const b = S2(l.to);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = rgba(l.attack ? S.ink.attack : S.ink.route, 0.6);
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, 3.5, 0, Math.PI * 2);
+    ctx.fillStyle = l.attack ? S.ink.attack : S.ink.route;
+    ctx.fill();
+  }
+  // Path preview with turn markers (a still map: no marching dashes, the tap-again ring at rest).
+  if (m.route) {
+    const path: PathStep[] = m.route.steps.map((s) => ({ hex: s.hex, turn: s.turn, endsTurn: s.ends_turn }) as PathStep);
+    const inp = { path, pathAttack: m.route.attack, pathDoomed: false, routeStops: [], pathConfirm: m.route.confirm, time: 0 };
+    const unit = { pos: m.route.from };
+    (render.drawRoute as (...a: unknown[]) => unknown)(ctx, inp, S, 'atlas', S2, unit);
+  }
+  // The selection mark, held still.
+  if (m.selected) {
+    const p = S2(m.selected);
+    (render as unknown as { drawSelection: (...a: unknown[]) => void }).drawSelection(ctx, p.x, p.y, hexPx, 0.5, null, null);
+  }
+}
+
+async function ready() {
+  for (const f of ['700 13px "Cormorant"', '600 13px "Libre Franklin"']) await document.fonts.load(f);
+  await document.fonts.ready;
+}
+
+(window as unknown as { golden: unknown }).golden = { paint, ready };

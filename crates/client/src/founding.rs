@@ -75,11 +75,7 @@ pub fn found_blocker_text(view: &PlayerView, blocker: &FoundBlocker, brief: bool
             }
             SiteBlocker::Wonder(_) => "A natural wonder occupies this tile.".into(),
             SiteBlocker::Foreign(owner) => {
-                let empire = view
-                    .players
-                    .iter()
-                    .find(|p| p.id == *owner)
-                    .map_or_else(|| "another empire".to_string(), |p| p.name.clone());
+                let empire = empire_of_player(view, *owner);
                 if brief {
                     format!("This tile belongs to {empire}")
                 } else {
@@ -111,5 +107,23 @@ pub fn found_blocker_text(view: &PlayerView, blocker: &FoundBlocker, brief: bool
             }
             SiteBlocker::FailedBefore => String::new(),
         },
+    }
+}
+
+/// `empires.ts` `empireOfPlayer`: an empire is named by its faction; the seat name is added only when a rival on
+/// another team plays the same faction and the seat has a name of its own.
+pub fn empire_of_player(view: &PlayerView, id: legatum_core::PlayerId) -> String {
+    let Some(p) = view.players.iter().find(|p| p.id == id) else {
+        return format!("Empire {}", id.0 as u32 + 1);
+    };
+    let faction = legatum_core::data::faction_name(p.faction);
+    let twin = view
+        .players
+        .iter()
+        .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
+    if twin && p.name != faction {
+        format!("{faction} · {}", p.name)
+    } else {
+        faction.to_string()
     }
 }

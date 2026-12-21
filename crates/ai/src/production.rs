@@ -2974,7 +2974,23 @@ impl Planner<'_> {
                         && o.item != diwan
                         && self.gold_swap_allows(o.item)
                 })
-                .max_by_key(|o| (o.yields.total.gold, -o.turns, std::cmp::Reverse(o.item)))
+                .max_by_key(|o| {
+                    let save = if matches!(
+                        o.item,
+                        ProductionItem::Building {
+                            building: BuildingKind::Market
+                        }
+                    ) {
+                        self.india_office_savings(c)
+                    } else {
+                        0
+                    };
+                    (
+                        o.yields.total.gold + save,
+                        -o.turns,
+                        std::cmp::Reverse(o.item),
+                    )
+                })
                 .map(|o| o.item)
                 .or_else(|| self.idle_project_when_full(detail))
         } else {
@@ -3091,6 +3107,17 @@ impl Planner<'_> {
             }
         }
         chosen
+    }
+
+    fn india_office_savings(&self, c: &CityView) -> i32 {
+        if self.faction == Faction::India
+            && self.difficulty == AiDifficulty::Hard
+            && self.decisions.india_office_savings > 0
+        {
+            c.revenue_office_upkeep_savings.unwrap_or(0).max(0)
+        } else {
+            0
+        }
     }
 
     /// Gene `troop_runway`: training this troop here would leave fewer than the gene's turns of
@@ -5387,7 +5414,10 @@ impl Planner<'_> {
                             {
                                 base /= 3;
                             }
-                            base + toll + self.swiss_market_priority() + goal
+                            base + toll
+                                + self.swiss_market_priority()
+                                + goal
+                                + self.india_office_savings(c) * 80
                         }
                         BuildingKind::Library => 80 + k.science * 4,
                         BuildingKind::YamRelayStation => self.hall_value(c, opt.turns),
@@ -11585,6 +11615,34 @@ mod coastal_fish_tests {
             et_val >= ti_val,
             "Hard EarlyTank item_base_value ({et_val}) should not trail TrenchInfantry ({ti_val}) by -575",
         );
+    }
+
+    #[test]
+    fn hard_india_revenue_office_scores_upkeep_savings_and_ablates() {
+        let mut v = crate::fixture::ViewBuilder::new(8, 8)
+            .faction(Faction::India)
+            .city(0, crate::fixture::ME, crate::fixture::off(3, 3), 4)
+            .build();
+        v.cities[0].revenue_office_upkeep_savings = Some(6);
+        let mut hard = crate::scripted::Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        hard.difficulty = AiDifficulty::Hard;
+        hard.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::India, AiDifficulty::Hard);
+        assert_eq!(hard.india_office_savings(&v.cities[0]), 6);
+        hard.decisions.india_office_savings = 0;
+        assert_eq!(hard.india_office_savings(&v.cities[0]), 0);
+        let normal = crate::scripted::Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        assert_eq!(normal.india_office_savings(&v.cities[0]), 0);
     }
 }
 

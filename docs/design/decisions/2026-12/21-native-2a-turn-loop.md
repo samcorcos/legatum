@@ -7,7 +7,7 @@ start or continue a game, select a unit, see its reach and route, move, attack, 
 research, end the turn. Diplomacy, reports, the Guide, settings, online play and the advisor stay in the web
 screens for now.
 
-- **Behind a test switch.** An iOS Settings toggle, "Native game screens (test)", default off. Off, the app is
+- **Behind a test switch.** An iOS Settings toggle, "New game screens (test)", default off. Off, the app is
   unchanged (the web view). On, the app opens native SwiftUI screens and never creates the web view. A menu row goes
   back to the classic screens, and a native start failure falls back to them.
 - **Rust owns the UI state; Swift draws it.** Selection, the pending orders, route previews and what still needs a

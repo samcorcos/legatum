@@ -20,6 +20,7 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /\bnative (?:game )?screens\b|\bweb view\b/i, reason: 'how the app is built is not the player\'s business (plain-language review of PR 2328, 2026-12-21)', instead: '"New game screens", "classic screens"' },
   { pattern: /\bunchoose\b/i, reason: 'not a word (plain-language review of PR 2151, 2026-12-17)', instead: '"Remove", "2 chosen. Remove one first"', source: true },
   { pattern: /\b(?:Switzerland|Germany|Egypt|Greece|Rome|India|Japan|China|Russia|England|France|Spain|Persia|Celts|Mongols|Sparta|Byzantium|Inca|Aztecs|Carthage|Mali) city\b/, reason: 'a country name is not an adjective (city review, 2026-12-17, issue 2138)', instead: '"a Swiss city"', source: true },
   { pattern: /\bNo eligible\b/, reason: 'eligible is form language (plain-language review, 2026-12-17, issue 2138)', instead: '"No land tile of yours within 3 tiles can hold it."', source: true },

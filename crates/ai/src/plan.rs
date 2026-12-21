@@ -1276,20 +1276,13 @@ impl Planner<'_> {
         defended: Option<&PlayerView>,
     ) -> Option<Forecast> {
         let v = self.view();
-        let mut prospective;
+        let prospective;
         let view = if let Some(defended) = defended {
             defended
         } else if v.at_war(v.me, city.owner) {
             v
         } else {
-            prospective = v.clone();
-            let team = v.team_of(city.owner);
-            prospective
-                .diplomacy
-                .relations
-                .iter_mut()
-                .find(|r| r.between(v.team, team))?
-                .state = RelationState::War;
+            prospective = self.war_view_with(v.team_of(city.owner))?;
             &prospective
         };
         if open_front {
@@ -1427,6 +1420,7 @@ impl Planner<'_> {
     /// since the odds fall with every turn on the road).
     fn earliest_winning_march(&self, view: &PlayerView, city: &CityView) -> Option<Forecast> {
         let mut best: Option<Forecast> = None;
+        let mut prev_force: Vec<(UnitId, Hex, i32)> = Vec::new();
         for window in self.decisions.approach_turns..=self.decisions.march_turns {
             let far = self.strike_force_within(view, city, window);
             if !far
@@ -1439,6 +1433,16 @@ impl Planner<'_> {
             {
                 continue;
             }
+            if far.len() == prev_force.len()
+                && far
+                    .iter()
+                    .zip(&prev_force)
+                    .all(|((u, h, t), (pu, ph, pt))| u.id == *pu && h == ph && t == pt)
+            {
+                continue;
+            }
+            prev_force.clear();
+            prev_force.extend(far.iter().map(|(u, h, t)| (u.id, *h, *t)));
             let march = far.iter().map(|(_, _, t)| *t).max().unwrap_or(0);
             let placed: Vec<_> = far.iter().map(|(u, h, _)| (*u, *h, 0)).collect();
             let Some(siege) = self.forecast_siege(view, city, &placed) else {
@@ -1976,6 +1980,18 @@ impl Planner<'_> {
 
     /// The forecast campaign against one city (at war, or prospectively), if it can open.
     pub(crate) fn campaign_outlook(&self, city: &CityView) -> Option<CampaignOutlook> {
+        let cacheable = self.outlook_memo_active.get() && !self.stance_forecast.get();
+        if cacheable && let Some(&cached) = self.outlook_cache.borrow().get(&city.id) {
+            return cached;
+        }
+        let result = self.campaign_outlook_uncached(city);
+        if cacheable {
+            self.outlook_cache.borrow_mut().insert(city.id, result);
+        }
+        result
+    }
+
+    fn campaign_outlook_uncached(&self, city: &CityView) -> Option<CampaignOutlook> {
         let v = self.view();
         if city.owner.is_barbarian() || v.same_team(v.me, city.owner) {
             return None;
@@ -3555,78 +3571,87 @@ impl Planner<'_> {
             return;
         }
         let v = self.view();
-        let mut candidates = self.plan_candidates();
-        let leader = self.runaway_read().map(|r| r.team);
-        let leader_front = (self.decisions.reachable_wars > 0)
-            .then(|| {
-                leader.filter(|team| {
-                    v.teams_at_war(v.team, *team)
-                        || self
-                            .operation_strike()
-                            .is_some_and(|(against, _)| against == *team)
+        let (mut candidates, leader_front) = {
+            // Pure read-only scoring scope: `_memo` holds `&*self` so no `&mut self` mutation
+            // of `campaigns` or `orders` can occur while `outlook_cache` is active.
+            let _memo = self.enter_outlook_memo();
+            let mut candidates = self.plan_candidates();
+            let leader = self.runaway_read().map(|r| r.team);
+            let leader_front = (self.decisions.reachable_wars > 0)
+                .then(|| {
+                    leader.filter(|team| {
+                        v.teams_at_war(v.team, *team)
+                            || self
+                                .operation_strike()
+                                .is_some_and(|(against, _)| against == *team)
+                    })
                 })
+                .flatten();
+            let other_front = v
+                .players
+                .iter()
+                .any(|p| p.alive && p.team != v.team && v.teams_at_war(v.team, p.team));
+            let recent_other_campaign = |target| {
+                self.campaigns.plan.events.iter().any(|event| {
+                matches!(event, PlanEvent::Switch { turn, to: PlanKind::Campaign { against, .. }, .. }
+                    if *against != target && v.turn.saturating_sub(*turn) <= crate::runaway::FRONT_TURNS)
             })
-            .flatten();
-        let other_front = v
-            .players
-            .iter()
-            .any(|p| p.alive && p.team != v.team && v.teams_at_war(v.team, p.team));
-        let recent_other_campaign = |target| {
-            self.campaigns.plan.events.iter().any(|event| {
-            matches!(event, PlanEvent::Switch { turn, to: PlanKind::Campaign { against, .. }, .. }
-                if *against != target && v.turn.saturating_sub(*turn) <= crate::runaway::FRONT_TURNS)
-        })
-        };
-        // A decisive public race can outrank the next conquest even while our army
-        // is committed elsewhere. Require a clear valuation gap and a marchable
-        // front; an ordinary speculative war still uses every reachable_wars gate.
-        let urgent_front = if self.decisions.leader_war > 0 && self.decisions.reachable_wars > 0 {
-            let top = candidates.iter().max_by_key(|c| c.value);
-            top.and_then(|c| match &c.kind {
-                PlanKind::Contain { against } if !v.teams_at_war(v.team, *against) => {
-                    let standing = v.standings.iter().find(|s| s.team == *against)?;
-                    let highest = v.standings.iter().map(|s| s.vp).max().unwrap_or(0);
-                    let next = candidates
-                        .iter()
-                        .filter(|other| other.kind != c.kind)
-                        .map(|other| other.value)
-                        .max()
-                        .unwrap_or(0);
-                    let race = standing.victory_hold.is_some()
-                        || ((self.contain_leader() == Some(*against)
-                            || self.urgent_vp_contender() == Some(*against))
-                            && standing.vp * 5 >= standing.target * 2
-                            && standing.vp + 2 >= highest);
-                    let turns = crate::hold::rival_hold_of(v, *against)
-                        .map_or(self.plan_horizon(), |h| h.turns_left as i32);
-                    (race && c.value >= next + 100 && self.reachable_war_force_by(*against, turns))
+            };
+            // A decisive public race can outrank the next conquest even while our army
+            // is committed elsewhere. Require a clear valuation gap and a marchable
+            // front; an ordinary speculative war still uses every reachable_wars gate.
+            let urgent_front = if self.decisions.leader_war > 0 && self.decisions.reachable_wars > 0
+            {
+                let top = candidates.iter().max_by_key(|c| c.value);
+                top.and_then(|c| match &c.kind {
+                    PlanKind::Contain { against } if !v.teams_at_war(v.team, *against) => {
+                        let standing = v.standings.iter().find(|s| s.team == *against)?;
+                        let highest = v.standings.iter().map(|s| s.vp).max().unwrap_or(0);
+                        let next = candidates
+                            .iter()
+                            .filter(|other| other.kind != c.kind)
+                            .map(|other| other.value)
+                            .max()
+                            .unwrap_or(0);
+                        let race = standing.victory_hold.is_some()
+                            || ((self.contain_leader() == Some(*against)
+                                || self.urgent_vp_contender() == Some(*against))
+                                && standing.vp * 5 >= standing.target * 2
+                                && standing.vp + 2 >= highest);
+                        let turns = crate::hold::rival_hold_of(v, *against)
+                            .map_or(self.plan_horizon(), |h| h.turns_left as i32);
+                        (race
+                            && c.value >= next + 100
+                            && self.reachable_war_force_by(*against, turns))
                         .then_some(*against)
-                }
-                _ => None,
-            })
-        } else {
-            None
+                    }
+                    _ => None,
+                })
+            } else {
+                None
+            };
+            if self.decisions.reachable_wars > 0 {
+                candidates.retain(|c| match &c.kind {
+                    PlanKind::Contain { against } => {
+                        v.teams_at_war(v.team, *against)
+                            || urgent_front == Some(*against)
+                            || ((self.reachable_war_force(*against)
+                                || self.busy_leader_front(*against))
+                                && !recent_other_campaign(*against)
+                                && (!other_front || self.campaign_against(*against).is_ok()))
+                    }
+                    PlanKind::Campaign { against, .. } => {
+                        leader_front.is_none_or(|t| t == *against)
+                            && (v.teams_at_war(v.team, *against)
+                                || (!recent_other_campaign(*against)
+                                    && (leader != Some(*against)
+                                        || self.reachable_war_force(*against))))
+                    }
+                    _ => true,
+                });
+            }
+            (candidates, leader_front)
         };
-        if self.decisions.reachable_wars > 0 {
-            candidates.retain(|c| match &c.kind {
-                PlanKind::Contain { against } => {
-                    v.teams_at_war(v.team, *against)
-                        || urgent_front == Some(*against)
-                        || ((self.reachable_war_force(*against)
-                            || self.busy_leader_front(*against))
-                            && !recent_other_campaign(*against)
-                            && (!other_front || self.campaign_against(*against).is_ok()))
-                }
-                PlanKind::Campaign { against, .. } => {
-                    leader_front.is_none_or(|t| t == *against)
-                        && (v.teams_at_war(v.team, *against)
-                            || (!recent_other_campaign(*against)
-                                && (leader != Some(*against)
-                                    || self.reachable_war_force(*against))))
-                }
-                _ => true,
-            });
-        }
         // Highest value first; ties keep the stable generation order.
         candidates.sort_by_key(|c| std::cmp::Reverse(c.value));
         let best = candidates
@@ -5007,6 +5032,121 @@ mod march_past_reach_tests {
             f.march > 0 && f.force.len() >= 3,
             "{:?}",
             (f.march, f.force.len())
+        );
+    }
+
+    #[test]
+    fn earliest_winning_march_dedupe_matches_unfiltered_windows() {
+        let v = ViewBuilder::new(24, 12)
+            .faction(Faction::Sparta)
+            .city(1, ME, off(2, 5), 3)
+            .city(2, ENEMY, off(14, 5), 3)
+            // Two close Spearmen (arrive in approach_turns) + two farther Spearmen (arrive later,
+            // leaving intermediate windows with an identical force).
+            .unit(1, ME, UnitKind::Spearman, off(11, 5))
+            .unit(2, ME, UnitKind::Spearman, off(11, 6))
+            .unit(3, ME, UnitKind::Spearman, off(5, 5))
+            .unit(4, ME, UnitKind::Spearman, off(5, 6))
+            .build();
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
+        p.difficulty = AiDifficulty::Hard;
+        let city = v.cities.iter().find(|c| c.id == CityId(2)).unwrap();
+
+        let fast = p.earliest_winning_march(&v, city);
+
+        // Reference: evaluate every window independently without force deduplication.
+        let mut reference: Option<Forecast> = None;
+        let mut saw_duplicate_window = false;
+        let mut prev_ids: Vec<(UnitId, Hex, i32)> = Vec::new();
+        for window in p.decisions.approach_turns..=p.decisions.march_turns {
+            let far = p.strike_force_within(&v, city, window);
+            if !far
+                .iter()
+                .any(|(u, _, _)| crate::composition::charges(u.kind))
+                || city.walls
+                    && !far
+                        .iter()
+                        .any(|(u, _, _)| crate::composition::shooter_only(u.kind, u.ranged))
+            {
+                continue;
+            }
+            let cur: Vec<_> = far.iter().map(|(u, h, t)| (u.id, *h, *t)).collect();
+            if cur == prev_ids {
+                saw_duplicate_window = true;
+            }
+            prev_ids = cur;
+            let march = far.iter().map(|(_, _, t)| *t).max().unwrap_or(0);
+            let placed: Vec<_> = far.iter().map(|(u, h, _)| (*u, *h, 0)).collect();
+            let Some(siege) = p.forecast_siege(&v, city, &placed) else {
+                continue;
+            };
+            let f = Forecast {
+                turns: march + siege.turns,
+                losses: siege.losses,
+                force: far.iter().map(|(u, _, _)| u.id).collect(),
+                march,
+            };
+            if reference
+                .as_ref()
+                .is_none_or(|b| capture_odds(f.turns, f.march) > capture_odds(b.turns, b.march))
+            {
+                reference = Some(f);
+            }
+        }
+        assert!(
+            saw_duplicate_window,
+            "fixture should exercise at least one duplicate consecutive march window"
+        );
+        assert_eq!(
+            fast.as_ref()
+                .map(|f| (f.turns, f.losses, f.march, f.force.clone())),
+            reference
+                .as_ref()
+                .map(|f| (f.turns, f.losses, f.march, f.force.clone())),
+            "earliest_winning_march dedupe must match evaluating every window"
+        );
+    }
+
+    #[test]
+    fn outlook_memo_guard_matches_uncached_and_clears_on_drop() {
+        let v = ViewBuilder::new(20, 12)
+            .faction(Faction::Sparta)
+            .city(1, ME, off(2, 5), 3)
+            .city(2, ENEMY, off(10, 5), 3)
+            .unit(1, ME, UnitKind::Spearman, off(8, 5))
+            .unit(2, ME, UnitKind::Spearman, off(8, 6))
+            .unit(3, ME, UnitKind::Spearman, off(7, 5))
+            .build();
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Sparta), Faction::Sparta, 1);
+        p.difficulty = AiDifficulty::Hard;
+        let city = v.cities.iter().find(|c| c.id == CityId(2)).unwrap();
+
+        // Outside the guard, memoization is inactive and does not populate the cache.
+        assert!(!p.outlook_memo_active.get());
+        let outside = p.campaign_outlook(city);
+        assert!(p.outlook_cache.borrow().is_empty());
+
+        // Inside the RAII guard, cached calls match uncached and populate the cache.
+        {
+            let _guard = p.enter_outlook_memo();
+            assert!(p.outlook_memo_active.get());
+            let first = p.campaign_outlook(city);
+            let second = p.campaign_outlook(city);
+            let uncached = p.campaign_outlook_uncached(city);
+            assert_eq!(first, outside);
+            assert_eq!(second, uncached);
+            assert_eq!(p.outlook_cache.borrow().len(), 1);
+        }
+
+        // Dropping the guard disables memoization and clears the cache, so subsequent
+        // mutations to `campaigns` can never observe a stale outlook.
+        assert!(!p.outlook_memo_active.get());
+        assert!(p.outlook_cache.borrow().is_empty());
+        p.campaigns.held_capture = Some((CityId(1), Vec::new()));
+        assert_eq!(
+            p.campaign_outlook(city),
+            p.campaign_outlook_uncached(city),
+            "post-mutation outlook must reflect held_capture without stale cache hits"
         );
     }
 }

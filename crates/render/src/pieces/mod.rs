@@ -7,10 +7,11 @@
 //! web's screen sizes, so they are laid out again for every camera ([`layout`]), cheaply; a piece at a new size is
 //! painted on rayon's threads, and until it is back the same piece at its last size stands in, scaled.
 //!
-//! Not drawn yet: selection, pending orders and every lens or preview; combat, movement and idle animation; siege
-//! rings and bars; veteran name ribbons; the strength cue; occupation padlocks; air wings over banners; Rome's
-//! Colonia and Egypt's tomb seals; the Yam station badge. A banner with a unit behind it stays whole, as the web
-//! draws it on a touch screen (`bannerUnitOverlapAlpha`); with a mouse the web fades it to 42%.
+//! Selection, reach, routes and pending orders are `crate::overlay`'s. Not drawn yet: every lens and attack preview;
+//! combat, movement and idle animation; siege rings and bars; veteran name ribbons; the strength cue; occupation
+//! padlocks; air wings over banners; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A banner with a unit
+//! behind it stays whole, as the web draws it on a touch screen (`bannerUnitOverlapAlpha`); with a mouse the web fades
+//! it to 42%.
 
 pub mod art;
 pub mod banners;

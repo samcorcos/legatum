@@ -53,6 +53,17 @@ impl Headless {
         self.renderer.set_sprites(&self.device, &self.queue, quads);
     }
 
+    /// Show the turn's marks over the mesh (see [`MapRenderer::set_overlay`]).
+    pub fn set_overlay(&mut self, mesh: &Mesh, quads: &[crate::pieces::SpriteQuad]) {
+        self.renderer
+            .set_overlay(&self.device, &self.queue, mesh, quads);
+    }
+
+    /// The renderer, for what the wrappers above do not reach.
+    pub fn renderer(&mut self) -> &mut MapRenderer {
+        &mut self.renderer
+    }
+
     /// Render `mesh` at `w` x `h` and read it back as tightly packed RGBA rows.
     pub fn render(&mut self, mesh: &Mesh, camera: &Camera, w: u32, h: u32) -> Vec<u8> {
         self.renderer.set_mesh(&self.device, mesh);
