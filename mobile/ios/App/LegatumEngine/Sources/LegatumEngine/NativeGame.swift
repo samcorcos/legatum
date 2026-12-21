@@ -33,9 +33,12 @@ final class NativeGame: ObservableObject {
     @Published private(set) var refreshing = true
     /// This game already said once that a turn could not be saved.
     private var toldSaveFailed = false
-    /// How long each End turn of this game took, from the tap to the new turn on screen (plans/native-client.md,
-    /// PR 7: under 1 s). The game menu shows the latest and the slowest.
+    /// How long each End turn of this game took, from the tap to the new turn on screen: the map's first frame drawn
+    /// from it and the panels showing it (plans/native-client.md, PR 7: under 1 s). The game menu shows the latest
+    /// and the slowest.
     @Published private(set) var turnTimes: [TurnTime] = []
+    /// The End turn being timed: when it was tapped, then when the panels and the map each showed the new turn.
+    private var timing: TurnTiming?
 
     /// The map view the engine draws into. It lives as long as the model, so its Metal layer outlives the map.
     let mapView: GameMapView
@@ -53,6 +56,12 @@ final class NativeGame: ObservableObject {
         let engine = self.engine
         engine.onMapFailure = { [weak self] reason in
             DispatchQueue.main.async { self?.onClassic(reason) }
+        }
+        engine.onTurnShown = { [weak self] at in
+            DispatchQueue.main.async {
+                self?.timing?.mapShown = at
+                self?.recordTurn()
+            }
         }
         EngineThread.shared.async {
             let choices = engine.factions()
@@ -127,6 +136,7 @@ final class NativeGame: ObservableObject {
                 case .success(let snapshot):
                     self.continueFailed = false
                     self.turnTimes = []
+                    self.timing = nil
                     self.snapshot = snapshot
                     self.summary = []
                     self.summaryTurn = snapshot.lastTurn?.turn
@@ -147,10 +157,15 @@ final class NativeGame: ObservableObject {
         }
     }
 
-    private func recordTurn(_ next: Snapshot, tapped: CFTimeInterval) {
+    /// Time the End turn once both the panels and the map show the new turn.
+    private func recordTurn() {
+        guard let timing, let next = timing.snapshot, let panels = timing.panelsShown, let map = timing.mapShown else {
+            return
+        }
+        self.timing = nil
         let time = TurnTime(
             turn: next.lastTurn?.turn ?? next.turn - 1,
-            seconds: CACurrentMediaTime() - tapped,
+            seconds: max(panels, map) - timing.tapped,
             engineSeconds: (next.lastTurn?.ms?.total ?? 0) / 1000,
             waitSeconds: (next.lastTurn?.ms?.wait ?? 0) / 1000
         )
@@ -277,8 +292,8 @@ final class NativeGame: ObservableObject {
     func endTurn() {
         guard !busy, snapshot != nil else { return }
         busy = true
+        timing = TurnTiming(tapped: CACurrentMediaTime())
         Feel.ready()
-        let tapped = CACurrentMediaTime()
         let engine = self.engine
         EngineThread.shared.async {
             let result = engine.endTurn()
@@ -286,11 +301,16 @@ final class NativeGame: ObservableObject {
                 guard let self else { return }
                 self.busy = false
                 self.apply(result, haptic: false)
-                guard case .success(let next) = result else { return }
+                guard case .success(let next) = result else {
+                    self.timing = nil
+                    return
+                }
                 Feel.turnResolved()
-                // Timed once SwiftUI has committed the new turn: the next pass of the main run loop.
+                self.timing?.snapshot = next
+                // SwiftUI commits the new turn at the end of this pass; it is drawn with the next display refresh.
                 DispatchQueue.main.async { [weak self] in
-                    self?.recordTurn(next, tapped: tapped)
+                    self?.timing?.panelsShown = CACurrentMediaTime()
+                    self?.recordTurn()
                 }
                 // The new turn is on screen first; then it is kept.
                 EngineThread.shared.async {
@@ -340,6 +360,15 @@ final class NativeGame: ObservableObject {
     }
 }
 
+/// An End turn being timed (`NativeGame.timing`). The map's time is the display refresh its first frame drawn from
+/// the new turn is shown at; the panels' is the main thread's next pass after SwiftUI was given the new turn.
+private struct TurnTiming {
+    let tapped: CFTimeInterval
+    var snapshot: Snapshot?
+    var panelsShown: CFTimeInterval?
+    var mapShown: CFTimeInterval?
+}
+
 /// One End turn, timed from the tap to the new turn on screen.
 struct TurnTime {
     let turn: Int
@@ -363,6 +392,10 @@ final class EngineSide: NSObject {
     /// A unit to centre the map on once the map exists (a game starts before its screen is laid out).
     private var pendingFocus: HexPos?
     var onMapFailure: ((String) -> Void)?
+    /// The display refresh at which the map's first frame drawn after an End turn is shown (`tick`).
+    var onTurnShown: ((CFTimeInterval) -> Void)?
+    /// Frames the map had presented when the last End turn changed the game; nil once its first frame is out.
+    private var turnPresented: UInt64?
 
     // MARK: Engine
 
@@ -455,6 +488,8 @@ final class EngineSide: NSObject {
 
     func endTurn() -> Result<Snapshot, EngineError> {
         let ended = call(["m": "end_turn"])
+        // Any frame presented from here on looks for the change first, so it shows the new turn.
+        if case .success = ended, let map { turnPresented = legatum_map_presented(map) }
         guard case .success(let snapshot) = ended, !snapshot.finished, !snapshot.unitsNeedingOrders.isEmpty else {
             return ended
         }
@@ -555,6 +590,10 @@ final class EngineSide: NSObject {
         guard let map, client != nil, legatum_map_showing(map) != 0 else { return }
         // The readout (frames per second and frame times) is for the test screen; PR 7 measures turn times.
         _ = legatum_map_frame(map, link.timestamp)
+        if let before = turnPresented, legatum_map_presented(map) > before {
+            turnPresented = nil
+            onTurnShown?(link.targetTimestamp)
+        }
     }
 
     func close() {

@@ -38,6 +38,8 @@ pub struct NativeMap {
     dims: (i32, i32),
     /// An eased move of the camera to a tile (`legatum_map_focus`).
     glide: Option<Glide>,
+    /// Frames presented so far, to tell when the first frame after a change to the game is on its way to the screen.
+    presented: u64,
     /// The last readout `legatum_map_frame` handed out, kept alive until the next one.
     report: CString,
 }
@@ -120,6 +122,7 @@ impl NativeMap {
             marks_seen: None,
             dims: (0, 0),
             glide: None,
+            presented: 0,
             report: CString::default(),
         })
     }
@@ -273,6 +276,7 @@ impl NativeMap {
         self.renderer
             .draw(&self.device, &self.queue, &view, w, h, &self.camera);
         self.queue.present(frame);
+        self.presented += 1;
         t.elapsed().as_micros().clamp(1, u32::MAX as u128) as u32
     }
 }
@@ -605,6 +609,13 @@ pub extern "C" fn legatum_map_frame(map: *mut NativeMap, now: f64) -> *const c_c
             None => std::ptr::null(),
         }
     })
+}
+
+/// How many frames the map has presented. A frame presented after a change to the shown game (an End turn, say)
+/// was drawn from the changed game: every frame looks for changes before it draws.
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_map_presented(map: *mut NativeMap) -> u64 {
+    with_map(map, |m| m.presented)
 }
 
 /// Paint the map with the art in `terrain_dir` (the web build's `terrain/` folder, a UTF-8 path), at `dpr` device

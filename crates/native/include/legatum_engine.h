@@ -34,6 +34,8 @@ uint32_t legatum_map_render(LegatumMap *map);
 // Draw and count one frame for the display refresh at `now` seconds. Returns the readout text when a second's
 // figures are ready (valid until the next call), else NULL.
 const char *legatum_map_frame(LegatumMap *map, double now);
+// How many frames the map has presented. A frame presented after a change to the shown game was drawn from it.
+uint64_t legatum_map_presented(LegatumMap *map);
 // Paint the map with the art in `terrain_dir` (the web build's terrain/ folder) at `dpr` device pixels per point.
 // 1 if the art loaded, else 0 (the map stays in flat colours). The painting is set up off the main thread.
 int32_t legatum_map_set_art(LegatumMap *map, const char *terrain_dir, double dpr);

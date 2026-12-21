@@ -122,8 +122,10 @@ Pull requests, each shipped and tested on its own:
    (the classic title seeing a game played natively) is left for when the classic screens are retired or a player
    needs it.
 7. Turn transitions under 1 s on the maintainer's phone, measured and recorded; then 2a is done. As built so far:
-   the game menu shows "Turn times" (the latest End turn and the slowest this game, from the tap to the new turn
-   on screen, with the engine's part), and each turn is logged. It is a diagnostic: when these screens become the
+   the game menu shows "Turn times" (the latest End turn and the slowest this game, from the tap until the
+   map's first frame drawn from the new turn is shown, at that frame's display refresh, and the panels have it, with
+   the engine's part), and each turn is logged. Ground the turn changed and a unit seen for the first time are
+   painted off the drawing thread, so they can follow a frame or two later. It is a diagnostic: when these screens become the
    default, it moves behind an explicit opt-in or goes. Headless on a 4-core Linux machine
    (`crates/native/tests/client_turn_loop.rs`): End turn about 7 ms early (40 turns) and about 33 ms at turn 141 with
    the AI planned ahead (120 to 140 ms without); the AI's plan still running 0 to about 100 ms after the player's
