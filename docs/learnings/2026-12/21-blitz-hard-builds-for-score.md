@@ -7,3 +7,4 @@
 - **Why 15 turns.** Tuning seeds 80001 on, 200 games each, plain Hard: 6 turns won 61.5%, 10 won 68%, 15 won 73.4%. A window of 20 (tested with the buying below) won 79%, but wars fell to 80.5% on 400 games, the edge of the bar.
 - **Tried and deleted: buying buildings with spare Gold in the last 3 turns.** 309 wins of 600 against the same AI without it. Hard ends with about 90 Gold, which buys 0.4 of a building an empire on average.
 - **Test an AI step against the shipped layers.** `legatum-sim --difficulty hard` runs plain Hard; players meet Hard with the three search layers, which edit the planner's orders afterwards. Pass `--search k=0,jt,vf,wp` to measure what ships.
+- **The last turn's builds count.** Cities build before the final turn is scored, so on turn T of a game that ends after turn L there are L - T + 1 turn ends left. The player's Automate used L - T and turned down a building that would finish on the last turn; fixed in the same change.
