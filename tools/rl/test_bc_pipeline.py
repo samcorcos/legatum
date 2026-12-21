@@ -331,6 +331,27 @@ class TestPyTorchPipeline(unittest.TestCase):
         self.assertEqual(tuple(flat_act.shape), (2, 56))
         self.assertEqual(flat_act.dtype, torch.int32)
 
+    def test_entity_aligned_spatial_gather_forward_and_export(self) -> None:
+        import torch
+
+        cfg = model.ModelConfig(entity_aligned=True)
+        net = model.LegatumPolicyValueNet(cfg)
+        spatial = torch.randn(2, 32, 48, 32)
+        global_obs = torch.randn(2, 192)
+        city_tiles = torch.full((2, 16), -1, dtype=torch.int32)
+        city_tiles[0, 0] = 0
+        city_tiles[0, 1] = 48 * 5 + 7
+        unit_tiles = torch.full((2, 32), -1, dtype=torch.int32)
+        unit_tiles[:, 0] = 48 * 2 + 3
+
+        out = net(spatial, global_obs, city_tiles=city_tiles, unit_tiles=unit_tiles)
+        self.assertEqual(tuple(out["economy"].shape), (2, 16, 8))
+        self.assertEqual(tuple(out["tactics"].shape), (2, 32, 10))
+        self.assertEqual(tuple(out["value"].shape), (2,))
+        with tempfile.TemporaryDirectory() as tmpdir:
+            info = model.export_quantized_weights(net, Path(tmpdir) / "ea.lqw")
+            self.assertLess(info["quantized_bytes"], 3_000_000)
+
     def test_masked_cross_entropy_and_backward(self) -> None:
         import torch
 
