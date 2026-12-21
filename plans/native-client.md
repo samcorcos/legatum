@@ -172,20 +172,22 @@ name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requ
 iPhone app played (on either screens) were named `native-...` and never uploaded.
 
 As built (2026-12-21): online games (`crates/native/src/online.rs` and `online/`; `OnlineGame.swift`,
-`OnlineScreens.swift`). The title has Play online: your name, the relay's list of games (the website's games too: the
+`OnlineScreens.swift`). The title has Multiplayer: your name, the relay's list of games (the website's games too: the
 app announces the web build's label, `buildLabel` and `relayUrl` in `app-config.json` from
 `tools/release/app-dist.sh`), joining (with a private code), and Host a game, which runs the website's own host
 engine (`legatum_wasm::host::net::NetHost`) on the phone behind one relay tunnel. The game room has the seats, your
-people, Ready, and for the host the map size, AI level, seat kinds and teams, Remove and Open seat, and Start game.
+people, Ready, and for the host the map size, AI level, seat kinds and teams, Remove (asked first) and Open seat, and Start game; the host's leaving asks "End the game for everyone?" once
+guests are in.
 In the game the native session runs in online mode: its view comes from the host, its orders go to the host as they
-change, End turn is Ready (again: Keep planning), a seat bar shows who is Ready or away, a Ready that would end the
+change, End turn is Ready (again: Keep planning), one hairline line on the map says who is still planning or away (a tap opens the Players page), a Ready that would end the
 turn without away players asks first, and forecasts are asked of the host. A guest reconnects by itself with its
 seat's credential (kept between launches); another device taking the seat stops it; the host can remove a player
 or open a seat, and a late guest takes an open seat from the list. Rust holds the protocol and the screens' state;
 Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Linux against an in-test relay with the
 relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
-taken over, removal and leaving, a late guest, a Large map. Not ported yet: map pings, deal quotes, the observer's
-perspective, invite links, hosting from a save, and the host's game history. A host's game stops when the app
+taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
+link (the web's link needs the site's address and build id, which the app does not carry), map pings, deal quotes,
+the observer's perspective, hosting from a save, and the host's game history. A host's game stops when the app
 leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
 
 ## Phase 3. Web and desktop use the Rust map

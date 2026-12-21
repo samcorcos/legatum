@@ -1,8 +1,10 @@
 import SwiftUI
+import UIKit
 
-// The online screens (OnlineGame.swift has the connection): the list of games with Host a game, the game room with
-// its seats and Ready, and on the game screen the seat bar showing who is Ready. Words follow the web's online
-// screens (app/src/mobile/pregame/MultiplayerHome.tsx, GameRoom.tsx).
+// The online screens (OnlineGame.swift has the connection): Multiplayer (the list of games, with Host a game), the
+// game room with its seats and Ready, and on the game screen one line on the other players that opens the players
+// page. Words follow the web's (app/src/mobile/pregame/MultiplayerHome.tsx, GameRoom.tsx). Every page keeps the
+// native page kit: one filled button, bottom right in the dock, with the notice above it.
 
 /// The online page now: the list, joining, or the game room. The game itself is `GameView`.
 struct OnlineScreen: View {
@@ -10,36 +12,144 @@ struct OnlineScreen: View {
     @ObservedObject var online: OnlineModel
 
     var body: some View {
-        if let view = online.view {
-            if let ended = view.ended, view.screen == "home" {
-                OnlineEnded(text: ended) { game.leaveOnlineGame() }
-            } else if view.screen == "room" || view.screen == "joining", let room = view.room {
-                OnlineRoomPage(game: game, online: online, view: view, room: room)
-            } else if view.screen == "joining" {
-                OnlineWaiting(title: "Joining", line: "Joining the game…") { game.leaveOnlineGame() }
+        Group {
+            if let view = online.view {
+                if let ended = view.ended, view.screen == "home" {
+                    OnlineEnded(text: ended) { game.leaveOnlineGame() }
+                } else if view.screen == "room" || view.screen == "joining", let room = view.room {
+                    OnlineRoomPage(game: game, online: online, view: view, room: room)
+                } else if view.screen == "joining" {
+                    OnlineWaiting(title: "Joining") { game.leaveOnlineGame() }
+                } else {
+                    OnlineHome(game: game, online: online, view: view)
+                }
             } else {
-                OnlineHome(game: game, online: online, view: view)
+                OnlineWaiting(title: "Multiplayer") { game.closeOnline() }
             }
-        } else {
-            OnlineWaiting(title: "Play online", line: "Opening…") { game.closeOnline() }
+        }
+        .modifier(OnlineAskDialog(game: game))
+    }
+}
+
+// MARK: Kit
+
+/// A filled dock button's label: the same minimum width on every page.
+struct OnlineDockLabel: View {
+    let text: String
+    var wide = true
+
+    var body: some View {
+        Text(text).frame(minWidth: wide ? 132 : nil)
+    }
+}
+
+/// A dock: the notice (why the last tap did nothing) or a note above the buttons, the filled one on the right.
+struct OnlineDock<Buttons: View>: View {
+    var notice: String?
+    var note: String?
+    @ViewBuilder let buttons: () -> Buttons
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            if let notice {
+                Text(notice)
+                    .font(Atlas.body(14))
+                    .foregroundColor(Atlas.bad)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let note {
+                Text(note)
+                    .font(Atlas.body(13))
+                    .foregroundColor(Atlas.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 8) {
+                buttons()
+            }
         }
     }
 }
 
-/// A page with one line while something opens.
-struct OnlineWaiting: View {
-    let title: String
-    let line: String
-    let onBack: () -> Void
+/// A text field in an outlined group.
+struct OnlineField: View {
+    let placeholder: String
+    @Binding var text: String
+    var characters = false
 
     var body: some View {
-        PageFrame(title: title, onBack: onBack) {
-            HStack(spacing: 10) {
-                ProgressView()
-                Text(line).font(Atlas.body(16)).foregroundColor(Atlas.muted)
+        TextField(placeholder, text: $text)
+            .font(Atlas.body(17))
+            .textInputAutocapitalization(characters ? .characters : .words)
+            .disableAutocorrection(true)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 48)
+            .rowGroup()
+    }
+}
+
+/// A host action that affects other players, asked first (`NativeGame.onlineAsk`).
+enum OnlineAsk {
+    case endGame
+    case remove(seat: Int, name: String)
+
+    var title: String {
+        switch self {
+        case .endGame: return "End the game for everyone?"
+        case .remove(_, let name): return "Remove \(name)?"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .endGame: return "Every player leaves and the game stops."
+        case .remove: return "Their seat stays closed until you open it."
+        }
+    }
+}
+
+/// The host's confirmation: the safe choice is the cancel button.
+struct OnlineAskDialog: ViewModifier {
+    @ObservedObject var game: NativeGame
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            game.onlineAsk?.title ?? "",
+            isPresented: Binding(get: { game.onlineAsk != nil }, set: { if !$0 { game.onlineAsk = nil } }),
+            titleVisibility: .visible,
+            presenting: game.onlineAsk
+        ) { ask in
+            switch ask {
+            case .endGame:
+                Button("End the game", role: .destructive) { game.leaveOnlineGame() }
+                Button("Keep playing", role: .cancel) {}
+            case .remove(let seat, let name):
+                Button("Remove", role: .destructive) { game.onlineSeat(seat, remove: true) }
+                Button("Keep \(name)", role: .cancel) {}
             }
+        } message: { ask in
+            Text(ask.message)
+        }
+    }
+}
+
+/// A page with only a spinner while something opens; Cancel goes back.
+struct OnlineWaiting: View {
+    let title: String
+    let onCancel: () -> Void
+
+    var body: some View {
+        PageFrame(title: title, onBack: onCancel) {
+            ProgressView()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel("Opening")
         } dock: {
-            EmptyView()
+            Button {
+                Feel.select()
+                onCancel()
+            } label: { OnlineDockLabel(text: "Cancel") }
+            .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }
 }
@@ -56,7 +166,7 @@ struct OnlineEnded: View {
                 .foregroundColor(Atlas.ink)
                 .fixedSize(horizontal: false, vertical: true)
         } dock: {
-            Button("Back to the games") { onBack() }
+            Button { onBack() } label: { OnlineDockLabel(text: "Back to the games") }
                 .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }
@@ -64,7 +174,8 @@ struct OnlineEnded: View {
 
 // MARK: The list
 
-/// Your name, the games you can join, and Host a game. When there is no game to join, hosting is the call to action.
+/// Your name, the games you can join, and Host a game. The dock joins the first game open to you, with Host a game
+/// beside it; with none, hosting is the call to action.
 struct OnlineHome: View {
     @ObservedObject var game: NativeGame
     @ObservedObject var online: OnlineModel
@@ -73,22 +184,23 @@ struct OnlineHome: View {
     @State private var code = ""
     @FocusState private var typing: Bool
 
+    /// The row the dock answers.
+    private var lead: OnlineGameRow? {
+        view.games.rows.first { $0.canJoin && !$0.full && !$0.joining }
+    }
+
+    private var codeHint: String {
+        if let problem = view.codeProblem { return problem }
+        return view.code.isEmpty ? "Add a code to lock your game." : "Friends type this code to take a seat."
+    }
+
     var body: some View {
-        PageFrame(title: "Play online", kicker: "Up to 8 players", onBack: { game.closeOnline() }) {
-            if let notice = view.notice {
-                NoticeLine(text: notice)
-            }
+        PageFrame(title: "Multiplayer", onBack: { game.closeOnline() }) {
             VStack(alignment: .leading, spacing: 8) {
                 SectionHeading(title: "Your name")
-                TextField("A Legatum player", text: $name)
-                    .font(Atlas.body(17))
-                    .textInputAutocapitalization(.words)
-                    .disableAutocorrection(true)
+                OnlineField(placeholder: "A Legatum player", text: $name)
                     .submitLabel(.done)
                     .focused($typing)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 48)
-                    .rowGroup()
                     .onSubmit { online.setName(name) }
                     .onChange(of: typing) { focused in if !focused { online.setName(name) } }
                 Text("Other players see this name.")
@@ -101,64 +213,68 @@ struct OnlineHome: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 SectionHeading(title: "Host a game")
-                Text("Your game runs on this phone. Keep the app open while you play: other players lose the game if it closes.")
+                Text("Keep the app open while you play: if it closes, the game stops for everyone.")
                     .font(Atlas.body(14))
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                TextField("Private code (optional)", text: $code)
-                    .font(Atlas.body(17))
-                    .textInputAutocapitalization(.characters)
-                    .disableAutocorrection(true)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 48)
-                    .rowGroup()
+                OnlineField(placeholder: "Private code (optional)", text: $code, characters: true)
                     .onChange(of: code) { online.setCode($0) }
-                Text(view.codeProblem ?? "With a code, only friends you tell it to can join.")
+                Text(codeHint)
                     .font(Atlas.body(13))
                     .foregroundColor(view.codeProblem == nil ? Atlas.muted : Atlas.bad)
             }
         } dock: {
-            Button {
-                Feel.commit()
-                online.setName(name)
-                online.send(["m": "host"])
-            } label: {
-                VStack(spacing: 1) {
-                    Text(view.hostBusy ? "Opening…" : "Host a game")
-                    Text(view.hostLine).font(.system(size: 12)).opacity(0.8)
+            OnlineDock(notice: view.notice) {
+                if let row = lead {
+                    hostButton(filled: false)
+                    Button { join(row) } label: { OnlineDockLabel(text: "Join \(row.name)", wide: false) }
+                        .buttonStyle(AtlasButtonStyle(filled: true))
+                } else {
+                    hostButton(filled: true)
                 }
             }
-            .buttonStyle(AtlasButtonStyle(filled: view.hostLeads))
-            .disabled(view.hostBusy || view.codeProblem != nil)
         }
+    }
+
+    private func hostButton(filled: Bool) -> some View {
+        Button {
+            Feel.commit()
+            online.setName(name)
+            online.send(["m": "host"])
+        } label: {
+            OnlineDockLabel(text: view.hostBusy ? "Opening…" : "Host a game", wide: filled)
+        }
+        .buttonStyle(AtlasButtonStyle(filled: filled))
+        .disabled(view.hostBusy || view.codeProblem != nil)
+    }
+
+    private func join(_ row: OnlineGameRow) {
+        Feel.commit()
+        online.setName(name)
+        online.send(["m": "join", "room": row.room, "playing": row.playing, "locked": row.locked])
     }
 
     @ViewBuilder private var gameList: some View {
         switch view.games.state {
         case "loading":
-            HStack(spacing: 8) {
-                ProgressView()
-                Text("Looking for games…").font(Atlas.body(15)).foregroundColor(Atlas.muted)
-            }
+            ProgressView()
+                .accessibilityLabel("Looking for games")
         case "failed":
-            Text("The list of games could not be loaded. It tries again by itself.")
+            Text("The list of games could not be loaded. Trying again…")
                 .font(Atlas.body(15))
                 .foregroundColor(Atlas.muted)
                 .fixedSize(horizontal: false, vertical: true)
         default:
             if view.games.rows.isEmpty {
-                Text("No games right now. Host one and tell a friend.")
+                Text("No games are being hosted right now. Host one, or ask a friend to.")
                     .font(Atlas.body(15))
                     .foregroundColor(Atlas.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(view.games.rows.enumerated()), id: \.element.id) { index, row in
                         if index > 0 { RowSeparator() }
-                        OnlineGameRowView(row: row, leads: !view.hostLeads && index == view.games.rows.firstIndex(where: { $0.canJoin })) {
-                            Feel.commit()
-                            online.setName(name)
-                            online.send(["m": "join", "room": row.room, "playing": row.playing, "locked": row.locked])
-                        }
+                        OnlineGameRowView(row: row, answered: row.room == lead?.room) { join(row) }
                     }
                 }
                 .rowGroup()
@@ -167,22 +283,20 @@ struct OnlineHome: View {
     }
 }
 
+/// One hosted game: its name, Locked, its line, and Join (outlined; the dock's own game in the accent).
 struct OnlineGameRowView: View {
     let row: OnlineGameRow
-    let leads: Bool
+    let answered: Bool
     let onJoin: () -> Void
 
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(row.name).font(Atlas.body(16)).foregroundColor(Atlas.ink)
-                    if row.locked {
-                        Image(systemName: "lock.fill")
-                            .font(.system(size: 12))
-                            .foregroundColor(Atlas.muted)
-                            .accessibilityLabel("Private code needed")
-                    }
+                Text(row.name).font(Atlas.body(16)).foregroundColor(Atlas.ink)
+                if row.locked {
+                    Label("Locked", systemImage: "lock.fill")
+                        .font(Atlas.body(12))
+                        .foregroundColor(Atlas.muted)
                 }
                 Text(row.line).font(Atlas.body(13)).foregroundColor(Atlas.muted)
                 if let note = row.note {
@@ -192,10 +306,14 @@ struct OnlineGameRowView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
-            Button(row.joining ? "Joining…" : row.verb, action: onJoin)
-                .buttonStyle(AtlasButtonStyle(filled: leads))
-                .disabled(!row.canJoin || row.joining)
+            if !row.full {
+                Button(row.joining ? "Joining…" : row.verb, action: onJoin)
+                    .buttonStyle(AtlasButtonStyle())
+                    .overlay(Capsule().stroke(answered ? Atlas.accent : Color.clear, lineWidth: 2))
+                    .disabled(!row.canJoin || row.joining)
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -217,6 +335,15 @@ struct OnlineRoomPage: View {
     private static let mapSizes = ["Small", "Standard", "Large"]
     private static let levels = ["Easy", "Normal", "Hard"]
 
+    /// Other players sit in the room: the host's leaving ends it for them, so it asks first.
+    private var hasGuests: Bool {
+        room.seats.contains { $0.kind == "human" && $0.occupant != nil && !$0.mine }
+    }
+
+    private var firstOpen: OnlineRoomSeat? {
+        room.seats.first { $0.canTake }
+    }
+
     var body: some View {
         if pickingPeople {
             PeoplePicker(game: game, title: "Your people", allowsRandom: true, chosen: room.myPeople ?? "Random") { faction in
@@ -230,17 +357,16 @@ struct OnlineRoomPage: View {
         }
     }
 
-    /// The dock: Start game for the host, Ready for a seated guest, a line for a guest still choosing.
-    private var hasDock: Bool {
-        room.gameSeats == nil && (room.host || !room.seats.isEmpty)
+    private func back() {
+        if room.host, hasGuests {
+            game.askEndOnlineGame()
+        } else {
+            game.leaveOnlineGame()
+        }
     }
 
     private var page: some View {
-        PageFrame(title: room.title, kicker: room.host ? "You are hosting" : room.settingsLine, showsDock: hasDock,
-                  onBack: { game.leaveOnlineGame() }) {
-            if let notice = view.notice {
-                NoticeLine(text: notice)
-            }
+        PageFrame(title: room.title, kicker: room.host ? "You are hosting" : room.settingsLine, onBack: back) {
             if let waiting = room.waiting {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -248,20 +374,15 @@ struct OnlineRoomPage: View {
                 }
             }
             if let invite = room.inviteCode {
-                Text("Private code: \(invite). Friends need it to join.")
-                    .font(Atlas.body(15))
-                    .foregroundColor(Atlas.ink)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Private code: \(invite)").font(Atlas.body(16)).foregroundColor(Atlas.ink)
+                    Text("Friends type this code to take a seat.").font(Atlas.body(13)).foregroundColor(Atlas.muted)
+                }
             }
             if room.needCode {
                 VStack(alignment: .leading, spacing: 6) {
                     SectionHeading(title: "Private code")
-                    TextField("The host's code", text: $code)
-                        .font(Atlas.body(17))
-                        .textInputAutocapitalization(.characters)
-                        .disableAutocorrection(true)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 48)
-                        .rowGroup()
+                    OnlineField(placeholder: "The host's code", text: $code, characters: true)
                         .onChange(of: code) { online.setCode($0) }
                     Text(room.codeHint)
                         .font(Atlas.body(13))
@@ -287,8 +408,6 @@ struct OnlineRoomPage: View {
                 }
                 if room.host {
                     settings
-                } else {
-                    Text(room.settingsLine).font(Atlas.body(14)).foregroundColor(Atlas.muted)
                 }
                 if let note = room.leaveNote {
                     Text(note).font(Atlas.body(13)).foregroundColor(Atlas.muted).fixedSize(horizontal: false, vertical: true)
@@ -300,95 +419,150 @@ struct OnlineRoomPage: View {
     }
 
     @ViewBuilder private var dock: some View {
-        if !hasDock {
-            EmptyView()
-        } else if room.host {
-            HStack(spacing: 8) {
-                if let problem = room.startProblem {
-                    Text(problem)
-                        .font(Atlas.body(12))
-                        .foregroundColor(Atlas.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+        if let open = room.gameSeats {
+            OnlineDock(notice: view.notice) {
+                if let seat = open.first {
+                    Button { takeGameSeat(seat) } label: { OnlineDockLabel(text: "Take \(seat.people)’s seat", wide: false) }
+                        .buttonStyle(AtlasButtonStyle(filled: true))
+                } else {
+                    cancel
                 }
+            }
+        } else if room.host {
+            OnlineDock(notice: view.notice, note: room.startProblem) {
                 Button {
                     Feel.commit()
                     online.send(["m": "start"])
-                } label: {
-                    VStack(spacing: 1) {
-                        Text("Start game")
-                        Text(room.startLine).font(.system(size: 12)).opacity(0.8)
-                    }
-                }
+                } label: { OnlineDockLabel(text: "Start game") }
                 .buttonStyle(AtlasButtonStyle(filled: true))
                 .disabled(room.startProblem != nil)
             }
         } else if room.mySeat != nil {
-            Button {
-                Feel.ready()
-                online.send(["m": "room_ready", "ready": !room.myReady])
-            } label: {
-                VStack(spacing: 1) {
-                    Text(room.myReady ? "Not ready" : "Ready")
-                    Text(room.readySub).font(.system(size: 12)).opacity(0.8)
+            OnlineDock(notice: view.notice, note: room.readySub) {
+                if !room.myReady {
+                    Button("Leave seat") {
+                        Feel.select()
+                        online.send(["m": "room_leave"])
+                    }
+                    .buttonStyle(AtlasButtonStyle())
                 }
+                Button {
+                    if room.myReady { Feel.select() } else { Feel.ready() }
+                    online.send(["m": "room_ready", "ready": !room.myReady])
+                } label: { OnlineDockLabel(text: room.myReady ? "Ready ✓" : "Ready", wide: room.myReady) }
+                .buttonStyle(AtlasButtonStyle(filled: true))
             }
-            .buttonStyle(AtlasButtonStyle(filled: !room.myReady))
-        } else {
-            Text("Pick an open seat to play.").font(Atlas.body(14)).foregroundColor(Atlas.muted)
-        }
-    }
-
-    private func seatRow(_ seat: OnlineRoomSeat) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(seat.title).font(Atlas.body(16)).foregroundColor(seat.kind == "closed" ? Atlas.muted : Atlas.ink)
-                Text("\(seat.who) · \(seat.team)").font(Atlas.body(13)).foregroundColor(Atlas.muted)
-            }
-            Spacer(minLength: 8)
-            if seat.ready {
-                Label("Ready", systemImage: "checkmark").font(Atlas.body(13)).foregroundColor(Atlas.good)
-            }
-            if seat.mine, !room.myReady {
-                Button("People") { pickingPeople = true }
-                    .buttonStyle(AtlasButtonStyle())
-            }
-            if seat.mine, !room.host {
-                Button("Leave seat") { online.send(["m": "room_leave"]) }
-                    .buttonStyle(AtlasButtonStyle())
-            }
-            if seat.canTake {
-                Button("Take seat") {
+        } else if let seat = firstOpen {
+            OnlineDock(notice: view.notice, note: "Take an open seat to play.") {
+                Button {
                     Feel.commit()
                     online.send(["m": "room_take", "seat": seat.index])
-                }
-                .buttonStyle(AtlasButtonStyle(filled: room.mySeat == nil))
+                } label: { OnlineDockLabel(text: "Take seat") }
+                .buttonStyle(AtlasButtonStyle(filled: true))
             }
-            if room.host, seat.canRemove {
-                Button("Remove") { online.send(["m": "remove", "seat": seat.index]) }
-                    .buttonStyle(AtlasButtonStyle())
-            }
-            if room.host, seat.canOpen {
-                Button("Open seat") { online.send(["m": "open_seat", "seat": seat.index]) }
-                    .buttonStyle(AtlasButtonStyle())
-            }
-            if room.host, !seat.mine, seat.occupant == nil || seat.kind == "ai" {
-                seatMenu(seat)
-            }
+        } else {
+            OnlineDock(notice: view.notice) { cancel }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(minHeight: 56)
     }
 
-    /// The host sets a seat: a player's seat, an AI empire or closed, and its team.
+    private var cancel: some View {
+        Button { back() } label: { OnlineDockLabel(text: "Cancel") }
+            .buttonStyle(AtlasButtonStyle(filled: true))
+    }
+
+    private func takeGameSeat(_ seat: OnlineGameSeat) {
+        Feel.commit()
+        online.send(["m": "game_take", "seat": seat.seat])
+    }
+
+    /// One seat: at most one button besides the host's ⋯ (it fits at 320 pt). Your own seat's row opens the people
+    /// picker until you are Ready.
+    @ViewBuilder private func seatRow(_ seat: OnlineRoomSeat) -> some View {
+        if seat.mine, !room.myReady {
+            Button {
+                Feel.select()
+                pickingPeople = true
+            } label: {
+                HStack(spacing: 10) {
+                    seatText(seat, chevron: true)
+                    Spacer(minLength: 8)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(minHeight: 56)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(RowStyle())
+            .accessibilityHint("Choose your people")
+        } else {
+            HStack(alignment: .center, spacing: 10) {
+                seatText(seat, chevron: false)
+                Spacer(minLength: 8)
+                if seat.ready {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Atlas.good)
+                        .accessibilityLabel("Ready")
+                }
+                if seat.canTake {
+                    Button("Take seat") {
+                        Feel.commit()
+                        online.send(["m": "room_take", "seat": seat.index])
+                    }
+                    .buttonStyle(AtlasButtonStyle())
+                }
+                if room.host, !seat.mine {
+                    seatMenu(seat)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(minHeight: 56)
+        }
+    }
+
+    private func seatText(_ seat: OnlineRoomSeat, chevron: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Text(seat.title).font(Atlas.body(16)).foregroundColor(seat.kind == "closed" ? Atlas.muted : Atlas.ink)
+                if chevron {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Atlas.muted)
+                }
+            }
+            Text("\(seat.who) · \(seat.team)").font(Atlas.body(13)).foregroundColor(Atlas.muted)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The host's seat menu: remove its player or open it, its kind, and its team (the teams in use, or a new one).
     private func seatMenu(_ seat: OnlineRoomSeat) -> some View {
-        Menu {
-            Button("A player's seat") { setSlot(seat.index, ["kind": "human"]) }
-            Button("AI empire") { setSlot(seat.index, ["kind": "ai"]) }
-            Button("Closed") { setSlot(seat.index, ["kind": "closed"]) }
-            Section("Team") {
-                ForEach(0..<8, id: \.self) { team in
-                    Button("Team \(team + 1)") { setSlot(seat.index, ["team": team]) }
+        let name = seat.occupant ?? "this player"
+        let teams = room.seats.filter { $0.kind != "closed" }.reduce(into: [(Int, String)]()) { list, s in
+            if !list.contains(where: { $0.0 == s.teamId }) { list.append((s.teamId, s.team)) }
+        }
+        let newTeam = (room.seats.map(\.teamId).max() ?? 0) + 1
+        return Menu {
+            if seat.canRemove {
+                Button("Remove \(name)", role: .destructive) { game.askRemove(seat: seat.index, name: name) }
+            }
+            if seat.canOpen {
+                Button("Open \(name)’s seat") { game.onlineSeat(seat.index, remove: false) }
+            }
+            if seat.occupant == nil || seat.kind == "ai" {
+                Section("Seat") {
+                    Button("Online player") { setSlot(seat.index, ["kind": "human"]) }
+                    Button("AI") { setSlot(seat.index, ["kind": "ai"]) }
+                    Button("Closed") { setSlot(seat.index, ["kind": "closed"]) }
+                }
+            }
+            if seat.kind != "closed" {
+                Section("Team") {
+                    ForEach(teams.indices, id: \.self) { i in
+                        Button(teams[i].1) { setSlot(seat.index, ["team": teams[i].0]) }
+                    }
+                    Button("New") { setSlot(seat.index, ["team": newTeam]) }
                 }
             }
         } label: {
@@ -398,7 +572,7 @@ struct OnlineRoomPage: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel("Change seat")
+        .accessibilityLabel("Change \(seat.title)")
     }
 
     private var settings: some View {
@@ -454,12 +628,12 @@ struct OnlineRoomPage: View {
                                 Text(seat.people).font(Atlas.body(16)).foregroundColor(Atlas.ink)
                                 Text(seat.name).font(Atlas.body(13)).foregroundColor(Atlas.muted)
                             }
+                            .accessibilityElement(children: .combine)
                             Spacer()
-                            Button("Take seat") {
-                                Feel.commit()
-                                online.send(["m": "game_take", "seat": seat.seat])
+                            if index > 0 {
+                                Button("Take seat") { takeGameSeat(seat) }
+                                    .buttonStyle(AtlasButtonStyle())
                             }
-                            .buttonStyle(AtlasButtonStyle(filled: index == 0))
                         }
                         .padding(.horizontal, 12)
                         .frame(minHeight: 56)
@@ -482,85 +656,158 @@ struct OnlineRoomPage: View {
 
 // MARK: On the game screen
 
-/// Who is Ready this turn: one chip per player, then who is away and what happens to their empire.
+/// The other players on the map: one hairline line ("1:23 · 2 planning · Ada away"), shown only while someone is
+/// still planning or away, the timer runs, or the connection is down. A tap opens the players page.
 struct OnlineSeatBar: View {
     let status: OnlineTurnStatus
+    let open: () -> Void
+
+    private var planning: Int {
+        status.seats.filter { !$0.me && $0.connected && !$0.ready && $0.status != "Out of the game" }.count
+    }
 
     private var connectionLine: String? {
         switch status.connection {
         case "open": return nil
-        case "taken": return "This seat was opened on another device. Leave the game to play here again."
+        case "taken": return "You opened this seat on another device. To play here, leave the game and rejoin."
         case "closed": return status.host ? "Other players cannot reach your game right now." : "Disconnected from the game."
         default: return status.host ? "Other players cannot reach your game right now. Reconnecting…" : "Reconnecting…"
         }
     }
 
+    var shown: Bool {
+        planning > 0 || !status.awayNames.isEmpty || status.secondsLeft != nil || connectionLine != nil
+    }
+
+    private var awayText: String? {
+        guard !status.awayNames.isEmpty else { return nil }
+        return "\(OnlineWords.names(status.awayNames)) away"
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+        Button(action: open) {
+            HStack(spacing: 6) {
+                if let line = connectionLine {
+                    Text(line).foregroundColor(Atlas.bad).lineLimit(2)
+                } else {
                     if let seconds = status.secondsLeft {
-                        Text(String(format: "%ld:%02ld", seconds / 60, seconds % 60))
-                            .font(Atlas.number(13))
-                            .foregroundColor(Atlas.ink)
-                            .accessibilityLabel("\(seconds) seconds left this turn")
+                        Image(systemName: "clock").foregroundColor(Atlas.ink)
+                        Text(String(format: "%ld:%02ld", seconds / 60, seconds % 60)).font(Atlas.number(13))
                     }
-                    ForEach(status.seats) { seat in
-                        HStack(spacing: 4) {
-                            Image(systemName: seat.ready ? "checkmark.circle.fill" : seat.connected ? "circle" : "wifi.slash")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(seat.ready ? Atlas.good : Atlas.muted)
-                            Text(seat.me ? "You" : seat.name)
-                                .font(Atlas.body(13))
-                                .foregroundColor(Atlas.ink)
-                                .lineLimit(1)
-                        }
-                        .padding(.horizontal, 8)
-                        .frame(minHeight: 28)
-                        .background(Capsule().fill(Atlas.vellum))
-                        .overlay(Capsule().stroke(Atlas.rule, lineWidth: 1))
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(seat.me ? "You" : seat.name), \(seat.people): \(seat.status)")
+                    if planning > 0 {
+                        if status.secondsLeft != nil { Text("·") }
+                        Text("\(planning) planning")
+                    }
+                    if let away = awayText {
+                        if planning > 0 || status.secondsLeft != nil { Text("·") }
+                        Text(away).foregroundColor(Atlas.accent).lineLimit(1)
                     }
                 }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(Atlas.muted)
             }
-            if let line = connectionLine ?? status.away {
-                Text(line)
-                    .font(Atlas.body(12))
-                    .foregroundColor(status.connection == "open" ? Atlas.muted : Atlas.bad)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            .font(Atlas.body(13))
+            .foregroundColor(Atlas.ink)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.paper))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Atlas.rule, lineWidth: 1))
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .plaque(corner: 14)
+        .buttonStyle(RowStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibility)
+        .accessibilityHint("Shows the players")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var accessibility: String {
+        if let line = connectionLine { return line }
+        var parts: [String] = []
+        if let seconds = status.secondsLeft { parts.append(OnlineWords.timeLeft(seconds)) }
+        if planning > 0 { parts.append("\(planning) still planning") }
+        if let away = awayText { parts.append(away) }
+        return parts.joined(separator: ", ")
     }
 }
 
-/// The game menu's online part: the seats, and for the host who to remove or whose seat to open.
+/// The players page over the map: each seat with Ready or away, and the host's Remove and Open seat.
+struct OnlineSeatsPage: View {
+    let status: OnlineTurnStatus
+    @ObservedObject var game: NativeGame
+
+    var body: some View {
+        PageFrame(title: "Players", dismiss: .close, onBack: { game.closeOnlineSeats() }) {
+            if let away = status.away {
+                Text(away).font(Atlas.body(14)).foregroundColor(Atlas.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(status.seats.enumerated()), id: \.element.id) { index, seat in
+                    if index > 0 { RowSeparator() }
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(seat.me ? "You" : seat.name).font(Atlas.body(16)).foregroundColor(Atlas.ink)
+                            Text("\(seat.people) · \(seat.status)").font(Atlas.body(13))
+                                .foregroundColor(seat.connected ? Atlas.muted : Atlas.accent)
+                        }
+                        .accessibilityElement(children: .combine)
+                        Spacer(minLength: 8)
+                        if seat.canRemove {
+                            Button("Remove") { game.askRemove(seat: seat.seat, name: seat.name) }
+                                .buttonStyle(AtlasButtonStyle())
+                        } else if seat.canOpen {
+                            Button("Open \(seat.name)’s seat") { game.onlineSeat(seat.seat, remove: false) }
+                                .buttonStyle(AtlasButtonStyle())
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 56)
+                }
+            }
+            .rowGroup()
+        } dock: {
+            Button { game.closeOnlineSeats() } label: { OnlineDockLabel(text: "Back to the map") }
+                .buttonStyle(AtlasButtonStyle(filled: true))
+        }
+    }
+}
+
+/// The game menu's online part: the players, and ending or leaving the game.
 struct OnlineMenuItems: View {
     let status: OnlineTurnStatus
     let game: NativeGame
 
     var body: some View {
+        Button("Players") { game.openOnlineSeats() }
         if status.host {
-            let actions = status.seats.filter { $0.canRemove || $0.canOpen }
-            if !actions.isEmpty {
-                Section("Players") {
-                    ForEach(actions) { seat in
-                        if seat.canRemove {
-                            Button("Remove \(seat.name)", role: .destructive) { game.onlineSeat(seat.seat, remove: true) }
-                        }
-                        if seat.canOpen {
-                            Button("Open \(seat.name)’s seat for another player") { game.onlineSeat(seat.seat, remove: false) }
-                        }
-                    }
-                }
-            }
-            Button("End the game for everyone", role: .destructive) { game.leaveOnlineGame() }
+            Button("End the game for everyone", role: .destructive) { game.askEndOnlineGame() }
         } else {
             Button("Leave the game") { game.leaveOnlineGame() }
         }
+    }
+}
+
+enum OnlineWords {
+    /// "Ada", "Ada and Bo", "Ada, Bo and Cy".
+    static func names(_ names: [String]) -> String {
+        guard let last = names.last else { return "" }
+        return names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
+    }
+
+    /// "1 minute 35 seconds left this turn".
+    static func timeLeft(_ seconds: Int) -> String {
+        let m = seconds / 60
+        let s = seconds % 60
+        var parts: [String] = []
+        if m > 0 { parts.append(m == 1 ? "1 minute" : "\(m) minutes") }
+        if s > 0 || m == 0 { parts.append(s == 1 ? "1 second" : "\(s) seconds") }
+        return parts.joined(separator: " ") + " left this turn"
+    }
+
+    /// Say a change on the game screen to VoiceOver.
+    static func announce(_ text: String) {
+        UIAccessibility.post(notification: .announcement, argument: text)
     }
 }

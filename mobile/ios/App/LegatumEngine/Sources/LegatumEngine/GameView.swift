@@ -10,7 +10,7 @@ struct GameView: View {
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
-            || game.snapshot?.empire != nil
+            || game.snapshot?.empire != nil || (game.onlineSeatsOpen && game.snapshot?.online != nil)
     }
 
     var body: some View {
@@ -22,7 +22,8 @@ struct GameView: View {
                 VStack(spacing: 8) {
                     TopBar(snapshot: snapshot, game: game)
                     if let online = snapshot.online {
-                        OnlineSeatBar(status: online)
+                        let bar = OnlineSeatBar(status: online, open: game.openOnlineSeats)
+                        if bar.shown { bar }
                     }
                     if !game.summary.isEmpty {
                         TurnSummary(lines: game.summary) {
@@ -45,6 +46,8 @@ struct GameView: View {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if game.onlineSeatsOpen, let online = game.snapshot?.online {
+                    OnlineSeatsPage(status: online, game: game)
                 } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil {
                     // The race and diplomacy pages (NativeRivals.swift).
                     RivalsLayer(snapshot: snapshot, game: game)
@@ -54,6 +57,15 @@ struct GameView: View {
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
         .modifier(FeedbackConsent(feedback: game.feedback))
+        .modifier(OnlineAskDialog(game: game))
+        // VoiceOver hears when the turn stops waiting and when a player drops.
+        .onChange(of: game.snapshot?.online?.waitingFor.isEmpty ?? false) { done in
+            if done, game.snapshot?.online?.ready == true { OnlineWords.announce("Everyone is Ready.") }
+        }
+        .onChange(of: game.snapshot?.online?.awayNames ?? []) { [before = game.snapshot?.online?.awayNames ?? []] now in
+            let dropped = now.filter { !before.contains($0) }
+            if !dropped.isEmpty { OnlineWords.announce("\(OnlineWords.names(dropped)) lost the connection.") }
+        }
     }
 }
 
@@ -257,7 +269,8 @@ struct Foot: View {
                 Button {
                     if armed {
                         armed = false
-                        endTurn()
+                        // Two taps already confirmed it: no away question on top.
+                        game.endTurn()
                     } else {
                         armed = true
                         arming += 1

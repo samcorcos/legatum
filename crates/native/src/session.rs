@@ -522,6 +522,8 @@ impl ClientSession {
             planner: Planner::Off,
             turn_save: None,
             campaign: new_campaign(),
+            // Deal prices come from the host's game, which this phone does not hold: none are asked here.
+            quotes: RefCell::new(BTreeMap::new()),
             notes: Vec::new(),
             feedback_on: false,
             uploaded_turn: None,
@@ -566,6 +568,7 @@ impl ClientSession {
         }
         self.view = view;
         if new_turn {
+            self.quotes.borrow_mut().clear();
             self.tap = None;
             self.picker = None;
             self.page = None;

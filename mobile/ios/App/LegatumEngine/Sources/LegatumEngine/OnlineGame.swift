@@ -77,6 +77,7 @@ struct OnlineRoomSeat: Decodable, Identifiable {
     let title: String
     let who: String
     let team: String
+    let teamId: Int
     /// "you", "human", "ai" or "closed".
     let kind: String
     let faction: String?

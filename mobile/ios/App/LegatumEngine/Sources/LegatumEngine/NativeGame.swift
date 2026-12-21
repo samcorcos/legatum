@@ -52,6 +52,10 @@ final class NativeGame: ObservableObject {
     let feedback = LiveFeedback()
     /// Online games (OnlineGame.swift): the connection, the list and the room, then the game with other players.
     let online = OnlineModel()
+    /// A host action that affects other players, waiting for the host to confirm it (`OnlineAskDialog`).
+    @Published var onlineAsk: OnlineAsk?
+    /// The online game's players page is open over the map (OnlineScreens.swift).
+    @Published private(set) var onlineSeatsOpen = false
     private let engine = EngineSide()
     /// Asks the scene to go back to the classic (web) screens; the reason is shown there when the native side failed.
     let onClassic: (String?) -> Void
@@ -346,6 +350,8 @@ final class NativeGame: ObservableObject {
     func leaveOnlineGame() {
         Feel.select()
         problem = nil
+        onlineSeatsOpen = false
+        onlineAsk = nil
         feedback.closed()
         let engine = self.engine
         let side = online.side
@@ -358,6 +364,28 @@ final class NativeGame: ObservableObject {
         snapshot = nil
         summary = []
         screen = .online
+    }
+
+    /// Ask before ending the game for every player.
+    func askEndOnlineGame() {
+        Feel.select()
+        onlineAsk = .endGame
+    }
+
+    /// Ask before taking a player out of the game or the room.
+    func askRemove(seat: Int, name: String) {
+        Feel.select()
+        onlineAsk = .remove(seat: seat, name: name)
+    }
+
+    /// The players page: every seat, Ready or away, and the host's Remove and Open seat.
+    func openOnlineSeats() {
+        Feel.select()
+        onlineSeatsOpen = true
+    }
+
+    func closeOnlineSeats() {
+        onlineSeatsOpen = false
     }
 
     /// The host: take a player out of an online game, or open a seat whose player left for someone else.
@@ -386,7 +414,7 @@ final class NativeGame: ObservableObject {
                 guard let self else { return }
                 switch result {
                 case .success(let snapshot):
-                    Feel.commit()
+                    // Start, Join or Take seat already gave the haptic.
                     self.problem = nil
                     self.turnTimes = []
                     self.timing = nil
@@ -494,7 +522,7 @@ final class NativeGame: ObservableObject {
         guard !busy, snapshot != nil else { return }
         if isOnline {
             // Online, End turn is Ready (again to keep planning): the turn ends when every player is Ready.
-            Feel.ready()
+            if snapshot?.online?.ready == true { Feel.select() } else { Feel.ready() }
             send(["m": "end_turn"])
             return
         }

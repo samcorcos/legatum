@@ -127,7 +127,7 @@ struct TitleView: View {
                 Button {
                     game.openOnline()
                 } label: {
-                    Text("Play online").frame(maxWidth: .infinity)
+                    Text("Multiplayer").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(waiting)

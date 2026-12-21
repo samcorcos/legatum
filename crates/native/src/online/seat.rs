@@ -24,7 +24,7 @@ const CLOSE_TOO_FAST: u16 = 4029;
 const TOO_FAST_PAUSE_MS: f64 = 30_000.0;
 pub const PING_MS: f64 = 20_000.0;
 
-pub const MSG_TOO_MANY_WINDOWS: &str = "Too many people on your internet connection have joined this game. Close any extra windows, then pick your seat again.";
+pub const MSG_TOO_MANY_WINDOWS: &str = "Too many people on your internet connection have joined this game. Close the game on your other devices, then pick your seat again.";
 pub const MSG_TOO_FAST: &str =
     "You are sending too much, too fast. Pausing for 30 seconds, then reconnecting.";
 pub const MSG_STILL_TOO_FAST: &str =
@@ -236,8 +236,7 @@ impl SeatLink {
                     json!({ "type": "join", "seat": seat, "name": self.name, "token": token }),
                 ),
                 _ => {
-                    self.notice =
-                        Some("The seat claim was interrupted. Join again to retry.".into());
+                    self.notice = Some("Taking your seat was cut off. Join again.".into());
                 }
             },
             Opening::Take(seat) => {
@@ -412,7 +411,7 @@ impl SeatLink {
                     return;
                 }
                 let Ok(view) = serde_json::from_value::<PlayerView>(msg["view"].clone()) else {
-                    self.notice = Some("The host sent a game this version cannot show.".into());
+                    self.notice = Some("This game needs a newer version of Legatum. Update the app, then join again.".into());
                     return;
                 };
                 let resync = self
@@ -469,7 +468,7 @@ impl SeatLink {
             Some("seat_taken") => {
                 self.taken = true;
                 self.notice =
-                    Some("Your seat was taken from another window. Rejoin to take it back.".into());
+                    Some("Your seat was opened on another device. Rejoin to take it back.".into());
             }
             Some("wrong_join_code") => {
                 self.code_refused = Some(self.code.clone());
@@ -477,7 +476,8 @@ impl SeatLink {
             }
             Some("join_code_needed") => {
                 self.code_needed = true;
-                self.notice = Some("This game needs a private code.".into());
+                // The code field's hint says it: no notice as well.
+                self.notice = None;
             }
             Some("join_code_busy") => {
                 self.code_refused = Some(self.code.clone());

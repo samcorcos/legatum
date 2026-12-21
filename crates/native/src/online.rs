@@ -234,11 +234,7 @@ impl RemoteTurn {
                 };
                 SeatLine {
                     seat: s.seat,
-                    name: if s.name.is_empty() {
-                        "A player".into()
-                    } else {
-                        s.name.clone()
-                    },
+                    name: shown_name(s),
                     people: people(s),
                     me,
                     ready,
@@ -252,16 +248,22 @@ impl RemoteTurn {
         TurnStatus {
             seats,
             ready: self.ready,
-            waiting_for: others()
-                .filter(|s| !s.ready)
-                .map(|s| s.name.clone())
-                .collect(),
+            waiting_for: others().filter(|s| !s.ready).map(shown_name).collect(),
             away: away_line(view, &away),
-            away_names: away.iter().map(|s| s.name.clone()).collect(),
+            away_names: away.iter().map(|s| shown_name(s)).collect(),
             connection: self.conn,
             host: self.host,
             seconds_left: self.seconds_left,
         }
+    }
+}
+
+/// A seat's player as the screens name them: "A player" when they gave no name.
+fn shown_name(s: &SeatStatus) -> String {
+    if s.name.is_empty() {
+        "A player".into()
+    } else {
+        s.name.clone()
     }
 }
 
@@ -279,7 +281,7 @@ fn away_line(view: &PlayerView, away: &[&SeatStatus]) -> Option<String> {
             return None;
         }
         let one = group.len() == 1;
-        let who = names_list(group.iter().map(|s| s.name.clone()).collect());
+        let who = names_list(group.iter().map(|s| shown_name(s)).collect());
         let empires = names_list(group.iter().map(|s| empire(s)).collect());
         let verb = if one { "is" } else { "are" };
         Some(if stand_in {
@@ -603,6 +605,8 @@ pub struct RoomSeat {
     pub title: String,
     pub who: String,
     pub team: String,
+    /// The team's number in the room's settings (what a team change sends).
+    pub team_id: i64,
     /// "you", "human", "ai" or "closed".
     pub kind: &'static str,
     pub faction: Option<String>,
@@ -836,7 +840,9 @@ impl Online {
                             }
                         }
                         Err(e) => {
-                            self.problem = Some(format!("That change could not be made: {e}"))
+                            // The reason is for the log; the player gets the plain line.
+                            eprintln!("online room change refused: {e}");
+                            self.problem = Some("That change could not be made.".into());
                         }
                     }
                 }
@@ -1700,6 +1706,7 @@ impl Online {
                 title,
                 who,
                 team: format!("Team {label}"),
+                team_id: team,
                 kind: slot_kind,
                 faction: (kind != "closed").then_some(faction),
                 ready: ready || (i == 0 && connected),
@@ -1975,5 +1982,31 @@ pub unsafe extern "C" fn legatum_online_free(online: *mut Online) {
     if !online.is_null() {
         // SAFETY: made by `Box::into_raw`.
         drop(unsafe { Box::from_raw(online) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_player_without_a_name_is_a_player() {
+        let seat = |name: &str| SeatStatus {
+            seat: 1,
+            player: 1,
+            name: name.into(),
+            faction: "Sparta".into(),
+            connected: false,
+            reserved: true,
+            ready: false,
+            orders: 0,
+            stand_in: false,
+        };
+        assert_eq!(shown_name(&seat("")), "A player");
+        assert_eq!(shown_name(&seat("Ada")), "Ada");
+        assert_eq!(
+            names_list(vec!["Ada".into(), shown_name(&seat("")), "Cy".into()]),
+            "Ada, A player and Cy"
+        );
     }
 }
