@@ -12,7 +12,7 @@ const { chromium } = require(repo + '/app/node_modules/playwright');
 const fs = require('fs'), path = require('path');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff': 'font/woff', '.woff2': 'font/woff2' };
 const ORIGIN = 'http://legatum.invalid';
-const ALL = ['wonders', 'improvements', 'landmarks', 'sites', 'resources', 'roads', 'labels', 'ruins', 'camps'];
+const ALL = ['wonders', 'improvements', 'landmarks', 'sites', 'roads', 'resources', 'labels', 'ruins', 'camps'];
 const PAD = 1;
 let b;
 (async () => {
