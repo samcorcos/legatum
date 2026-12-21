@@ -320,7 +320,25 @@ const caches = new Map<string, TerrainCache>();
 let lastView: PlayerView | null = null;
 let labelCache: { view: PlayerView; labels: MapLabel[] } | null = null;
 
-function terrainFor(view: PlayerView, style: MapStyle, dpr: number): TerrainCache {
+let surfaceMarks: { view: PlayerView; cache: TerrainCache; dpr: number; variant: ReturnType<typeof getBorderVariant> } | null = null;
+
+export function releaseSurfaceMarks() {
+  surfaceMarks = null;
+}
+
+function terrainFor(view: PlayerView, style: MapStyle, dpr: number, underlay: boolean): TerrainCache {
+  if (underlay) {
+    const variant = getBorderVariant();
+    if (!surfaceMarks || surfaceMarks.cache.style.id !== style.id || surfaceMarks.dpr !== dpr || surfaceMarks.variant !== variant ||
+        surfaceMarks.view.me !== view.me || surfaceMarks.view.width !== view.width || surfaceMarks.view.height !== view.height) {
+      surfaceMarks = { view, cache: new TerrainCache(view, style, dpr, variant, true), dpr, variant };
+    } else if (surfaceMarks.view !== view) {
+      surfaceMarks.cache.update(view);
+      surfaceMarks.view = view;
+    }
+    return surfaceMarks.cache;
+  }
+  surfaceMarks = null;
   const key = `${style.id}|${view.me}|${view.width}x${view.height}|${dpr}|${getBorderVariant()}|${getTerrainVariant()}`;
   let c = caches.get(key);
   if (!c) {
@@ -415,13 +433,13 @@ export const perf = { frames: 0, partialFrames: 0, drawMs: 0, maxMs: 0, workMs: 
 
 // ---- movement reach for the selected unit ----
 
-let reachCache: { key: string; tiles: Set<number> } | null = null;
+let reachCache: { view: PlayerView; key: string; tiles: Set<number> } | null = null;
 function reachOf(view: PlayerView, u: UnitView, from?: { pos: Hex; moves: number } | null): Set<number> {
   const at = from ? { ...u, pos: from.pos } : u;
   const key = `${u.id}|${at.pos.q},${at.pos.r}|${from?.moves ?? 'full'}|${view.turn}|${view.me}`;
-  if (reachCache && reachCache.key === key && lastView === view) return reachCache.tiles;
+  if (reachCache && reachCache.key === key && reachCache.view === view) return reachCache.tiles;
   const tiles = reachTiles(view, at, from?.moves);
-  reachCache = { key, tiles };
+  reachCache = { view, key, tiles };
   return tiles;
 }
 
@@ -546,7 +564,7 @@ function viewCacheOf(view: PlayerView): ViewRenderCache {
 // ---- main draw ----
 
 /** Draw a frame, returning visible label bounds and whether terrain needs another frame. */
-export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; idle: boolean; spriteIdle: boolean; ring: SelectionRing | null; ambient: Rect[]; ribbonIds: number[] } {
+export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay = false): { pending: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; idle: boolean; spriteIdle: boolean; ring: SelectionRing | null; ambient: Rect[]; ribbonIds: number[] } {
   const t0 = performance.now();
   const { view, cam, width: w, height: h, dpr } = inp;
   const look: LookId = 'atlas';
@@ -556,13 +574,14 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const hexPx = HEX_SIZE * z;
   const factionOf = vc.factionOf;
 
-  const terrain = terrainFor(view, S, dpr);
+  const terrain = terrainFor(view, S, dpr, underlay);
   const overlays = inp.overlays ?? DEFAULT_OVERLAYS;
   terrain.setArtFade(artFadeFor(inp.lens, overlays));
   const moments = inp.moments ?? null;
   terrain.setHold(moments?.hold ?? null);
-  lastTerrain = terrain;
-  const pending = terrain.draw(ctx, cam, w, h, TERRAIN_BUDGET_MS);
+  lastTerrain = underlay ? null : terrain;
+  if (underlay) terrain.drawMarks(ctx, cam, w, h);
+  const pending = !underlay && terrain.draw(ctx, cam, w, h, TERRAIN_BUDGET_MS);
   // During combat playback the HP bars drop as each blow lands (combatFx.ts), not all at once.
   const fxNow = inp.fx;
   const cityWalls = (c: CityView) => {
@@ -672,8 +691,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // New improvements and roads draw themselves in (momentFx.ts): the land from before outside what they have reached.
   const reveal = moments && momentView ? revealAt(moments.plan, moments.t, view, momentView) : null;
   let displacedImpCovers: Rect[] = [];
-  if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => { displacedImpCovers = drawImprovements(ctx, v, cam, w, h, dpr, look, mapCovers); });
-  else displacedImpCovers = drawImprovements(ctx, view, cam, w, h, dpr, look, mapCovers);
+  if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => { displacedImpCovers = drawImprovements(ctx, v, cam, w, h, dpr, look, mapCovers, underlay); });
+  else displacedImpCovers = drawImprovements(ctx, view, cam, w, h, dpr, look, mapCovers, underlay);
   // Detailed towns overhang neighbouring tiles. Restore visible roofs above improvements painted in screen space.
   if (!isFar(hexPx) && vc.besideImprovement.size) {
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => vc.besideImprovement.has(tile) && view.tiles[tile]?.visible === true);

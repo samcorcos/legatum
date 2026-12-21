@@ -10,7 +10,7 @@ import type { Hex, Order, PlayerView, UnitView } from '../types';
 import { distance, hexEq, hexToPixel, pixelToHex, tileIndex, within } from '../hex';
 import { cityFireIsLethal, routeCityFireText, upgradeSaves } from '../cityFire';
 import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
-import { draw, HEX_SIZE, perf, recoverTerrainCaches, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type SelectionRing, type TerritoryOverlay } from './render';
+import { draw, HEX_SIZE, perf, recoverTerrainCaches, releaseSurfaceMarks, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
 import { onIconLoad } from '../icons';
 import { tileCycle } from './tileCycle';
@@ -136,6 +136,20 @@ function peaceTapAsksWar(v: PlayerView, orders: Order[], unit: UnitView, hex: He
   const peace = shoots ? (inRange ? peacefulRangedAt(wv, hex) : null) : peacefulAt(wv, hex);
   if (!peace || warQueuedLater(v, orders, peace.team)) return null;
   return shoots ? 'shot' : 'attack';
+}
+
+// Keep the clip of a pulse-only repaint. Never retain an image from an
+// earlier camera or player. The live WebGPU canvas is the only source.
+function compositeGround(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement) {
+  ctx.save();
+  try {
+    ctx.resetTransform();
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(layer, 0, 0);
+  } finally {
+    ctx.restore();
+  }
 }
 
 /** `shell`: drawn under the phone-native shell (GameScreen passes it; every phone gets the shell). */
@@ -264,6 +278,128 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const ribbonLast = useRef<{ seat: number; units: PlayerView['units'] } | null>(null);
   const busy = useGame((s) => s.busy);
   const view: PlayerView | null = views ? views[seat] : null;
+  // Internal opt-in only. The match, camera, animation clock and event targets
+  // belong to this map for the lifetime of both surfaces.
+  const [requested3d, request3d] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('map3d') === '1');
+  const [retry, setRetry] = useState(0);
+  const surface = useRef<((input: RenderInput) => boolean) | null>(null);
+  useEffect(() => {
+    const toggle = (e: Event) => {
+      const mode = (e as CustomEvent<unknown>).detail;
+      if (mode === '3d') {
+        if (canvasRef.current?.dataset.mapStatus === 'failed') setRetry(n => n + 1);
+        request3d(true);
+      }
+      if (mode === '2d') request3d(false);
+    };
+    window.addEventListener('legatum-map-mode', toggle);
+    return () => window.removeEventListener('legatum-map-mode', toggle);
+  }, []);
+  const recordingGround = useRef<(() => void) | null>(null);
+  const viewer = view?.me;
+  // Omniscient and player zero can share the same seat and PlayerView.me.
+  const perspective = useGame(s => s.observer.active ? 'observe:' + s.observer.perspective
+    : s.spectator.watching ? 'spectate:' + s.spectator.perspective : 'play');
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current!;
+    canvas.dataset.mapMode = '2d';
+    canvas.dataset.mapStatus = 'off';
+    if (!requested3d || viewer == null) return;
+
+    // A fresh canvas per request prevents a late device callback from painting
+    // another seat. Only a synchronous draw of the current frame can reveal it.
+    const layer = document.createElement('canvas');
+    layer.setAttribute('aria-hidden', 'true');
+    layer.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+    let disposed = false;
+    let renderer: import('./mapSurface').MapSurface | undefined;
+    function retire(status: 'off' | 'failed') {
+      if (disposed) return;
+      disposed = true;
+      clearTimeout(timer);
+      surface.current = null;
+      releaseSurfaceMarks();
+      recordingGround.current = null;
+      layer.remove();
+      canvas.dataset.mapMode = '2d';
+      canvas.dataset.mapStatus = status;
+      dirty.current = true;
+      renderer?.dispose();
+    }
+    const lost = () => retire('failed');
+    let timer = window.setTimeout(lost, 15000);
+    canvas.dataset.mapStatus = 'loading';
+    layer.width = canvas.width;
+    layer.height = canvas.height;
+    void import('./mapSurface').then(async ({ createMapSurface }) => {
+      if (disposed) return;
+      renderer = await createMapSurface(layer, lost);
+      if (disposed) { renderer.dispose(); return; }
+      const active = renderer;
+      surface.current = (input) => {
+        if (layer.width !== canvas.width) layer.width = canvas.width;
+        if (layer.height !== canvas.height) layer.height = canvas.height;
+        let presented: boolean;
+        try { presented = active.draw(input); }
+        catch { lost(); return false; }
+        if (disposed) return false;
+        if (!presented) {
+          if (layer.isConnected) {
+            recordingGround.current = null;
+            layer.remove();
+            timer = window.setTimeout(lost, 15000);
+            canvas.dataset.mapMode = '2d';
+            canvas.dataset.mapStatus = 'loading';
+          }
+          dirty.current = true;
+          return false;
+        }
+        if (!layer.isConnected) {
+          clearTimeout(timer);
+          layer.dataset.mapSurface = '3d';
+          canvas.before(layer);
+          recordingGround.current = composite;
+          canvas.dataset.mapMode = '3d';
+          canvas.dataset.mapStatus = 'active';
+        }
+        return true;
+      };
+      dirty.current = true;
+    }).catch(lost);
+    // captureStream sees a single canvas. Paint the current ground behind
+    // the marks before capture, keeping the same stream when modes change.
+    const composite = () => {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      try { compositeGround(ctx, layer); }
+      catch { lost(); }
+    };
+    const recordingChanged = () => {
+      dirty.current = true;
+    };
+    canvas.addEventListener('legatum-map-recording', recordingChanged);
+    const flights = flightRef.current;
+    return () => {
+      canvas.removeEventListener('legatum-map-recording', recordingChanged);
+      retire('off');
+      labels.current = [];
+      banners.current = [];
+      bannerHits.current = [];
+      liftedHits.current = [];
+      // On seat or match replacement, even the transparent marks belong to
+      // the previous player. Wipe them before the browser can composite again.
+      for (const target of [canvas, flights]) {
+        const g = target?.getContext('2d');
+        if (!g || !target) continue;
+        g.save();
+        g.resetTransform();
+        g.clearRect(0, 0, target.width, target.height);
+        g.restore();
+      }
+      dirty.current = true;
+    };
+  }, [requested3d, client, seat, viewer, perspective, retry]);
+
   // Noted as the view arrives (not in an effect), so the draw loop never shows a new name open for a frame first.
   if (view && (ribbonLast.current?.units !== view.units || ribbonLast.current.seat !== seat)) {
     const last = ribbonLast.current;
@@ -1351,7 +1487,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         for (const box of clipBoxes) ctx.rect(box.x, box.y, box.w, box.h);
         ctx.clip();
       }
-      const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, {
+      const input: RenderInput = {
         view: f.view,
         cam: cam.current,
         width: size.current.w,
@@ -1417,7 +1553,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         seatColor: mapPlayerColor(f.view?.me),
         siege: f.siege,
         reducedMotion: still,
-      });
+      };
+      // A clipped frame only repaints marks. Surface lifecycle changes and
+      // camera moves always request a full frame.
+      const underlay = pulseOnly ? canvas.dataset.mapMode === '3d' : surface.current?.(input) ?? false;
+      const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input, underlay);
+      if (underlay && canvas.hasAttribute('data-map-recording')) recordingGround.current?.();
       if (pulseOnly) ctx.restore();
       // A waiting ribbon drawn (closed) this frame starts opening now; the next frame picks it up.
       if (ribbonWait.current.size) for (const id of ribbonIds) if (ribbonWait.current.delete(id)) { ribbonStart.current.set(id, t); dirty.current = true; }
