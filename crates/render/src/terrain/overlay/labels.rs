@@ -6,7 +6,7 @@
 //! rasterized by `ab_glyph`, not by Chromium's font stack, so their edges differ a little from the web's.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont, point};
@@ -483,24 +483,16 @@ pub struct Fonts {
 }
 
 impl Fonts {
-    /// The faces beside a `terrain/` folder: `<terrain>/fonts` (an app bundle), else the checkout's
-    /// `app/node_modules/@fontsource/*/files`. None when either is missing: the map is then unlettered.
+    /// The faces in `<terrain>/fonts` (`app/public/terrain/fonts`, copied into every build). None when they are
+    /// missing: the map is then unlettered.
     pub fn locate(terrain: &Path) -> Option<Fonts> {
-        let find = |family: &str, file: &str| -> Option<FontVec> {
-            let candidates: [PathBuf; 2] = [
-                terrain.join("fonts").join(file),
-                terrain
-                    .join("../../node_modules/@fontsource")
-                    .join(family)
-                    .join("files")
-                    .join(file),
-            ];
-            let bytes = candidates.iter().find_map(|p| std::fs::read(p).ok())?;
+        let find = |file: &str| -> Option<FontVec> {
+            let bytes = std::fs::read(terrain.join("fonts").join(file)).ok()?;
             FontVec::try_from_vec(sfnt_from_woff(&bytes)?).ok()
         };
         Some(Fonts {
-            sea: find("cormorant", "cormorant-latin-500-italic.woff")?,
-            land: find("libre-franklin", "libre-franklin-latin-600-normal.woff")?,
+            sea: find("cormorant-latin-500-italic.woff")?,
+            land: find("libre-franklin-latin-600-normal.woff")?,
             cache: Mutex::new(HashMap::new()),
         })
     }

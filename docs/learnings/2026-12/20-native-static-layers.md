@@ -26,6 +26,5 @@ Date: 2026-12-20 (`crates/render/src/terrain/overlay/`, tests in `crates/render/
   before the first paint. Otherwise the first paint silently skips them.
 - **Labels cross chunk edges**: the kept-clear pass runs over every name in the same order in each chunk, so a name
   split across two chunks is placed the same way in both. Only names that touch the chunk are drawn.
-- **The Rust CI jobs do not run `npm ci`**, so the `@fontsource` faces are missing there and the map is unlettered.
-  The faint names alone stay inside the general golden bound, so `tests/overlays.rs` holds blocks to 2.5 only when the
-  fonts are installed, and says so on stderr when they are not. Installed apps get the faces from `app-dist.sh`.
+- **The Rust CI jobs do not run `npm ci`**, so the faces now live in `app/public/terrain/fonts` (see
+  `21-native-fonts-in-checkout.md`).

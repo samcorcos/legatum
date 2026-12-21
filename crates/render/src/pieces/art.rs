@@ -62,7 +62,7 @@ fn rasterise(data: &[u8], size: u32) -> Option<Pixmap> {
 impl PieceArt {
     /// Beside a `terrain/` folder: the checkout's `app/src/assets` (`<terrain>/../../src/assets`), else the app
     /// bundle's `<terrain>/units`, `<terrain>/icons` and `<terrain>/heraldry`, as `tools/release/app-dist.sh` lays
-    /// them out. The faces: `<terrain>/fonts`, else the checkout's `@fontsource` packages.
+    /// them out. The faces: `<terrain>/fonts` (`app/public/terrain/fonts`, so the checkout and every build alike).
     pub fn locate(terrain: &Path) -> PieceArt {
         let repo = terrain.join("../../src/assets");
         let base = if repo.join("units").is_dir() {
@@ -89,25 +89,14 @@ impl PieceArt {
                 icons.insert(name, path);
             }
         }
-        let find = |family: &str, file: &str| -> Option<FontVec> {
-            let candidates = [
-                terrain.join("fonts").join(file),
-                terrain
-                    .join("../../node_modules/@fontsource")
-                    .join(family)
-                    .join("files")
-                    .join(file),
-            ];
-            let bytes = candidates.iter().find_map(|p| std::fs::read(p).ok())?;
+        let find = |file: &str| -> Option<FontVec> {
+            let bytes = std::fs::read(terrain.join("fonts").join(file)).ok()?;
             FontVec::try_from_vec(sfnt_from_woff(&bytes)?).ok()
         };
         let faces = (|| {
             Some(Faces {
-                display: Face::new(find("cormorant", "cormorant-latin-700-normal.woff")?),
-                sans: Face::new(find(
-                    "libre-franklin",
-                    "libre-franklin-latin-700-normal.woff",
-                )?),
+                display: Face::new(find("cormorant-latin-700-normal.woff")?),
+                sans: Face::new(find("libre-franklin-latin-700-normal.woff")?),
             })
         })();
         PieceArt {

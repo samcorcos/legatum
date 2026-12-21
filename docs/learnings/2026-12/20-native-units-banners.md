@@ -27,10 +27,8 @@ Date: 2026-12-20 (`crates/render/src/pieces/`, test `crates/render/tests/pieces.
   resamples the 256 px paintings differently.
 - **Leave out what the native map does not draw yet**: crops must avoid resource medallions, the selected unit's hex
   and range, the selected city's panel bar and the strength cue.
-- **A git worktree has no `app/node_modules`**, so the faces are missing and banners render blank. Symlink the main
-  checkout's (`ln -s <checkout>/app/node_modules app/node_modules`) and never commit it: the `node_modules/` ignore
-  rule matches directories, not a symlink. The Rust CI jobs have no fonts either: the test then checks only the
-  units, more loosely.
+- **A git worktree has no `app/node_modules`**, so the faces were missing and banners rendered blank. Fixed 2026-12-21:
+  the faces live in `app/public/terrain/fonts` (`21-native-fonts-in-checkout.md`).
 - **The installed apps need the art under its own names** (`tools/release/app-dist.sh`): `terrain/units/*-256.png`
   and `*-roundel.svg`, every `icons/*.svg`, `heraldry/glyph-*.svg` (also looked up as `faction-*`) and the two 700
   faces. In a checkout, `PieceArt::locate` reads `app/src/assets` directly.

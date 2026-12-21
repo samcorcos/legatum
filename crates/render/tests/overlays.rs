@@ -6,9 +6,8 @@
 //! camera, laid over flat grey. The native layers are painted on a clear chunk and laid over the same grey.
 //! `OVERLAY_DUMP=<dir>` writes the native layers there (`native_<level>_<cx>_<cy>.rgba`, straight alpha).
 //!
-//! The names are lettered only when the app's fonts are installed (`npm ci` in `app/`, which the Rust CI jobs do
-//! not run). Without them the faint names stay inside the general bound, so when the fonts are there the test also
-//! holds every block within 2.5 (the names off, the chunks they cross read 3 to 4).
+//! The fonts the names and banners are lettered in live in `app/public/terrain/fonts`, so the checkout always has
+//! them; without them the names would vanish and built wonders, which step aside for the banners, would move.
 
 mod common;
 
@@ -46,11 +45,11 @@ fn blocks_over_grey(pm: &[u8]) -> Vec<f64> {
 fn overlays_match_the_web_map() {
     let text = include_str!("fixtures/overlay-web-blocks.txt");
     let dump = std::env::var("OVERLAY_DUMP").ok();
-    let lettered = common::art().overlay.fonts.is_some();
-    if !lettered {
-        eprintln!("the app's fonts are not installed (npm ci in app/): names not checked");
-    }
-    let bound = if lettered { 2.5 } else { 8.0 };
+    assert!(
+        common::art().overlay.fonts.is_some(),
+        "app/public/terrain/fonts is missing a face"
+    );
+    let bound = 2.5;
     let mut failures = Vec::new();
     for line in text.lines().filter(|l| !l.is_empty()) {
         let parts: Vec<&str> = line.split(' ').collect();

@@ -4,8 +4,8 @@
 //! (`tools/render-golden/web-map.cjs`, then `tools/render-golden/blocks.py --crops`). The native frame (painted land
 //! plus pieces) is rendered offscreen for the same camera. The land under the pieces differs a little from the
 //! web's, so the bound is on the mean and the worst block of each crop. Needs a GPU adapter (lavapipe will do):
-//! without one it says so and passes, unless LEGATUM_REQUIRE_GPU is set. The names are lettered only when the app's
-//! fonts are installed (`npm ci` in `app/`); without them only the units are checked, more loosely.
+//! without one it says so and passes, unless LEGATUM_REQUIRE_GPU is set. The banners are lettered with the faces in
+//! `app/public/terrain/fonts`.
 //! `PIECES_DUMP=<file.rgba>` writes the native frame.
 
 mod common;
@@ -24,10 +24,10 @@ fn units_and_banners_match_the_web_map() {
     };
     let view = common::view("p892-sea-rect-t141");
     let art = common::art();
-    let lettered = art.pieces.faces.is_some();
-    if !lettered {
-        eprintln!("the app's fonts are not installed (npm ci in app/): banner text not checked");
-    }
+    assert!(
+        art.pieces.faces.is_some(),
+        "app/public/terrain/fonts is missing a face"
+    );
     let (w, h) = (1200u32, 800u32);
     let cam = Camera::on_tile(20, 23, 1.2);
     let mut chunks = Chunks::new(&view, art.clone(), 1.0, false);
@@ -43,13 +43,7 @@ fn units_and_banners_match_the_web_map() {
     }
     // Banners: the land under them and the text's antialiasing. Units: the figures are resampled from the 256 px
     // paintings differently and the web draws them at fractional positions, so their edges differ by a pixel.
-    // Unlettered, the banners are not checked and the units' rank numerals are missing.
-    let bounds = |unit: bool| match (unit, lettered) {
-        (true, true) => Some((6.5, 18.0)),
-        (true, false) => Some((7.0, 70.0)),
-        (false, true) => Some((3.0, 12.0)),
-        (false, false) => None,
-    };
+    let bounds = |unit: bool| if unit { (6.5, 18.0) } else { (3.0, 12.0) };
     let mut failures = Vec::new();
     for line in include_str!("fixtures/pieces-web-blocks.txt")
         .lines()
@@ -82,9 +76,7 @@ fn units_and_banners_match_the_web_map() {
         }
         let mean = sum / k as f64;
         eprintln!("{name}: mean {mean:.2}, worst {worst:.1}");
-        let Some((mean_bound, worst_bound)) = bounds(name.contains("unit")) else {
-            continue;
-        };
+        let (mean_bound, worst_bound) = bounds(name.contains("unit"));
         if mean > mean_bound || worst > worst_bound {
             failures.push(format!("{name}: mean {mean:.2}, worst block {worst:.1}"));
         }
