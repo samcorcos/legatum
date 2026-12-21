@@ -15,7 +15,7 @@ import type { BuildingKind, Resource, TechId, Terrain } from '../src/types';
 const output = process.env.MAP_SCALE_SHOTS;
 /** The world wonder to stand beside the town (MAP_SCALE_WONDER, default the Grand Canal). */
 const wonder = (process.env.MAP_SCALE_WONDER ?? 'GrandCanal') as BuildingKind;
-type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void } };
+type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; terrain: { missing: number; level: number; wanted: number } } };
 
 const test = base.extend<{}, { devURL: string }>({
   devURL: [async ({}, use) => {
@@ -74,6 +74,16 @@ async function open(page: Page, game: string) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
 
+/** Waits until the zoom's own chunk level is drawn with none missing or stale. A failure carries the cache's counters. */
+async function settle(page: Page) {
+  // The counters are the last draw's: let the redraw at the new camera happen first.
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  const stats = () => page.evaluate(() => (window as unknown as MapWindow).legatumMap.terrain);
+  try {
+    await expect.poll(async () => { const t = await stats(); return t.missing === 0 && t.level === t.wanted; }, { timeout: 30_000 }).toBe(true);
+  } catch (e) { throw new Error(`map did not settle: ${(e as Error).message}\n${JSON.stringify(await stats())}`); }
+}
+
 test.use({ viewport: { width: 1440, height: 900 }, browserName: 'chromium', deviceScaleFactor: 2, ...(process.env.PW_CHROMIUM ? { launchOptions: { executablePath: process.env.PW_CHROMIUM } } : {}) });
 
 test('map world scale: town, wonder, improvements and a unit', async ({ page }) => {
@@ -92,7 +102,7 @@ test('map world scale: town, wonder, improvements and a unit', async ({ page }) 
       w.legatumMap.camera.zoom = zoom;
       w.legatumMap.redraw();
     }, { at, zoom });
-    await page.waitForTimeout(1200);
+    await settle(page);
     await page.screenshot({ path: path.join(output!, `scale-${wonder}-${name}.png`), clip: { x: 300, y: 120, width: 840, height: 620 }, animations: 'disabled' });
   }
 });

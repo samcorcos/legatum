@@ -3,11 +3,12 @@
 Phase 2a PR 3 (`plans/native-client.md`): `crates/render/src/overlay.rs`, `legatum_map_pick`, `legatum_map_focus`
 and the bounded chunk swap.
 
-- **The marks go under the pieces, as on the web.** The plan said "above chunks and pieces"; the web's `draw`
-  paints reach, pending lines, route and selection before the units, so a unit stands on its own ring and roundels.
-  The native layer order is chunks, flat mesh, marks, units and banners. One small difference remains: the native
-  static layers (roads, names) are inside the chunks, so the reach wash covers them, where the web draws its reach
-  under the roads, so a road or name inside the reach is a little paler than on the web (not in the golden cases).
+- **The marks go under the pieces, as on the web.** The plan said "above chunks and pieces"; the web's `draw` paints
+  reach, pending lines, route and selection before the units, so a unit stands on its own ring and roundels. The
+  native layer order is chunks, flat mesh, marks, units and banners. One small difference remains: the native static
+  layers are inside the chunks, so the reach wash covers the names, where the web letters them after the reach, so a
+  name inside the reach is a little paler than on the web (not in the golden cases). Roads are under the reach on both
+  since 2026-12-21 (issue 2322).
 - **The selection ring sits on the tile centre, not yet on a lifted token.** Zoomed in, the web raises a token that
   a city banner would cover (`bannerLift`) and draws its selection mark on the raised token; the native pieces
   raise the token too (`pieces/layout.rs::banner_lift`), but the overlay does not know the lift yet, so the ring of
