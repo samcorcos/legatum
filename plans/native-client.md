@@ -145,6 +145,14 @@ cards, score checks, wonders, losses); How to Play, the advisor and Settings; Lo
 online games. Each ships to TestFlight on its own. Exit: the new screens become the default, the app no longer
 loads the web view, and the test switch and the Turn times diagnostic go.
 
+As built:
+- Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
+  `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
+  page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
+  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with Cancel;
+  headless in `crates/native/tests/client_diplomacy.rs`. Not yet: the deal table (Gold per turn, resources, What
+  would it take?), the coalition pact and the Score ledger.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.

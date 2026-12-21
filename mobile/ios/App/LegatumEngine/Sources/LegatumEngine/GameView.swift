@@ -22,6 +22,10 @@ struct GameView: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
+                // The race and diplomacy pages cover the map (NativeRivals.swift).
+                if snapshot.rivals != nil || snapshot.empire != nil {
+                    RivalsLayer(snapshot: snapshot, game: game)
+                }
             }
         }
     }
@@ -77,6 +81,9 @@ struct TopBar: View {
                 .accessibilityHint("Choose research")
             }
             Spacer(minLength: 0)
+            if let race = snapshot.race {
+                RaceChip(race: race, game: game)
+            }
             Menu {
                 Button("Back to the title") { game.backToTitle() }
                 Button("Classic screens") { game.useClassicScreens() }
@@ -155,6 +162,8 @@ struct Foot: View {
             return ("Choose production", name)
         case "research":
             return ("Choose research", nil)
+        case "diplomacy":
+            return ("Answer the offer", first.label)
         default:
             let units = snapshot.decisions.filter { $0.kind == "unit" }.count
             return (units == 1 ? "1 unit needs orders" : "\(units) units need orders", nil)

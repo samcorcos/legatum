@@ -44,7 +44,14 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     "Choose research", "2 units need orders") and goes to it, with End turn anyway beside it, then End turn; a few
     lines about the turn that ended;
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
-  - no Load an earlier turn, Save to file, diplomacy, reports, Guide or advisor yet: use the classic screens.
+  - the victory race and diplomacy (`NativeRivals.swift`, `crates/native/src/rivals.rs`): your VP of your target and
+    the best rival's on the top bar (scores in a score game); a tap opens the race (living teams ranked, Peace, War
+    or Alliance in words, empires not met yet "Unknown" with only their VP, folded into one row at 0 VP); a met
+    rival's row opens its page: where you stand, its numbers, offers to answer (an offer is the turn button's first
+    decision and opens this page, Accept filled bottom right), Peace, Alliance and Open Borders at the price its AI
+    would accept now (or why not), Give Gold, leaving an Alliance or closing borders, and Declare War last, armed by
+    a first tap; every queued order has Cancel;
+  - no Load an earlier turn, Save to file, deal table, reports, Guide or advisor yet: use the classic screens.
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap
   with a JSON snapshot (`NativeSnapshot.swift` decodes the fields used). Every engine and map call runs on one

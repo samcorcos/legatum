@@ -28,6 +28,10 @@ struct Snapshot: Decodable {
     let orders: [OrderTag]
     let notice: String?
     let lastTurn: LastTurn?
+    /// The victory race in one line, the Rivals page and a rival's page when open (NativeRivals.swift).
+    let race: RaceStrip?
+    let rivals: RivalsPage?
+    let empire: EmpirePage?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).
@@ -35,6 +39,8 @@ struct Decision: Decodable {
     let kind: String
     let id: UInt32?
     let label: String
+    /// An offer or a call to arms ("diplomacy"): the empire it is from.
+    let team: Int?
 }
 
 struct CitySummary: Decodable {
