@@ -26,3 +26,8 @@ Science conversion, and Byzantium's Buy a city on the native screens (`crates/na
   `pending_decisions` now lists them first, as `Decision::FreeTechs` (`kind: "free_techs"`), and Next opens the
   choice. The goal action is not a decision on native (the web asks once per game with `goalDecisionSeen`); it is a
   row over the turn button instead.
+
+## From the #2359 reviews (2026-12-21)
+
+- `NativeGame.send` already plays the haptic (`Feel.after` commits when `snapshot.orders` changes, buzzes on a notice). A view that also calls `Feel.commit()` before an order request plays two; a success that sets `snapshot.notice` plays the refusal buzz. A success closes its page and leaves the order's own trace instead (the goal row's "Kindling the New Fire", "Retiring Hoplite at turn end" with its ×). Rule now in `legatum-ui`.
+- The core's research goal (`eras::research_path`) queues every prerequisite plus the two-era foundation, oldest era first: not "the goal's era first". Copy that describes a core rule has to be read against the core, not the web panel it ports.

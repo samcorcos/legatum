@@ -304,58 +304,18 @@ pub fn goal_dialog_scores(dialog: GoalDialog) -> bool {
     !matches!(dialog, GoalDialog::TombPause | GoalDialog::SakokuReopen)
 }
 
-/// TS `goalDialogOrder`: the action the plate orders, and the line said once it is ordered.
-pub fn goal_dialog_order(
-    view: &PlayerView,
-    dialog: GoalDialog,
-    unit: Option<UnitId>,
-) -> Option<(Action, String)> {
+/// TS `goalDialogOrder`: the action the plate orders (the goal row's queued line is its trace, so no line is said).
+pub fn goal_dialog_order(dialog: GoalDialog, unit: Option<UnitId>) -> Option<Action> {
     Some(match dialog {
-        GoalDialog::RetireVeteran => {
-            let unit = unit?;
-            let name = view
-                .units
-                .iter()
-                .find(|u| u.id == unit)
-                .map_or("Veteran", |u| unit_name(view, u.owner, u.kind));
-            (
-                Action::RetireVeteran { unit },
-                format!("{name} is ordered to retire: it happens when the turn ends"),
-            )
-        }
-        GoalDialog::Tomb => (
-            Action::Tomb { build: true },
-            "Work on the Royal Tomb is ordered: it starts when the turn ends".into(),
-        ),
-        GoalDialog::TombPause => (
-            Action::Tomb { build: false },
-            "The pause is ordered: your cities build and grow again when the turn ends".into(),
-        ),
-        GoalDialog::Sakoku => (
-            Action::Sakoku { close: true },
-            "Sakoku is ordered: the country closes when the turn ends".into(),
-        ),
-        GoalDialog::SakokuReopen => (
-            Action::Sakoku { close: false },
-            "The country is ordered to reopen: it happens when the turn ends".into(),
-        ),
-        GoalDialog::Swarm => (
-            Action::Swarm,
-            "The New Fire is ordered: it happens when the turn ends".into(),
-        ),
-        GoalDialog::ScorchedEarth => (
-            Action::ScorchedEarth,
-            "Scorched Earth is ordered: all owned improvements will be destroyed when the turn ends"
-                .into(),
-        ),
-        GoalDialog::Broadcast => (
-            Action::Broadcast,
-            "Share the Learning is ordered: it goes out when the turn ends".into(),
-        ),
-        GoalDialog::CallTheWild => (
-            Action::CallTheWild,
-            "Raise the Warbands is ordered: camps rise when the turn ends".into(),
-        ),
+        GoalDialog::RetireVeteran => Action::RetireVeteran { unit: unit? },
+        GoalDialog::Tomb => Action::Tomb { build: true },
+        GoalDialog::TombPause => Action::Tomb { build: false },
+        GoalDialog::Sakoku => Action::Sakoku { close: true },
+        GoalDialog::SakokuReopen => Action::Sakoku { close: false },
+        GoalDialog::Swarm => Action::Swarm,
+        GoalDialog::ScorchedEarth => Action::ScorchedEarth,
+        GoalDialog::Broadcast => Action::Broadcast,
+        GoalDialog::CallTheWild => Action::CallTheWild,
     })
 }
 
@@ -380,6 +340,8 @@ pub enum GoalRow {
         dialog: GoalDialog,
         goal_name: String,
         label: String,
+        /// The ordered action in the present tense ("Kindling the New Fire"): the row's title once ordered.
+        doing: String,
         vp: u32,
         scores: bool,
         /// Ordered this turn: a tap on its × cancels it.
@@ -405,7 +367,16 @@ pub enum GoalRow {
         retired: u8,
         target: u8,
         why: Option<String>,
+        /// The veterans ordered to retire this turn: each is a line with its own cancel.
+        retiring: Vec<Retiring>,
     },
+}
+
+/// A veteran ordered to retire this turn.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Retiring {
+    pub unit: UnitId,
+    pub name: String,
 }
 
 /// TS `goalRow`.
@@ -422,11 +393,20 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
             .iter()
             .filter(|v| v.blocker.is_none() && !pending_retire(orders, v.unit))
             .collect();
-        let retiring = r
+        let retiring: Vec<Retiring> = r
             .veterans
             .iter()
             .filter(|v| pending_retire(orders, v.unit))
-            .count();
+            .map(|v| Retiring {
+                unit: v.unit,
+                name: view
+                    .units
+                    .iter()
+                    .find(|u| u.id == v.unit)
+                    .map_or("Veteran", |u| unit_name(view, u.owner, u.kind))
+                    .into(),
+            })
+            .collect();
         let why = if !free.is_empty() {
             None
         } else if r.veterans.iter().any(|v| v.blocker.is_none()) {
@@ -445,10 +425,11 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
             goal_name: goal_words(me.faction, None).name.into(),
             vp,
             unit: free.first().map(|v| v.unit),
-            again: retiring > 0,
+            again: !retiring.is_empty(),
             retired: r.retired,
             target: r.target,
             why,
+            retiring,
         });
     };
     let words = goal_words(me.faction, Some(kind));
@@ -489,6 +470,18 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
         GoalKind::Tomb if tomb.is_some_and(|t| t.turns > 0) => "Resume the Royal Tomb".into(),
         _ => words.action.unwrap_or_default().into(),
     };
+    let doing = match kind {
+        GoalKind::Swarm => "Kindling the New Fire",
+        GoalKind::Sakoku if sakoku_closed => "Reopening the country",
+        GoalKind::Sakoku => "Closing the country",
+        GoalKind::Broadcast => "Sharing the Learning",
+        GoalKind::CallTheWild => "Raising the Warbands",
+        GoalKind::Tomb if tomb.is_some_and(|t| t.working) => "Pausing the Royal Tomb",
+        GoalKind::Tomb if tomb.is_some_and(|t| t.turns > 0) => "Resuming the Royal Tomb",
+        GoalKind::Tomb => "Building the Royal Tomb",
+        GoalKind::ScorchedEarth => "Enacting Scorched Earth",
+    }
+    .to_string();
     let dialog = goal_dialog_for(view, kind);
     let progress = match kind {
         // The Royal Tomb's row says how far its work is (the phone's This turn row).
@@ -537,6 +530,7 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
             words.name.into()
         },
         label,
+        doing,
         vp,
         scores: goal_dialog_scores(dialog),
         ordered,
@@ -688,7 +682,7 @@ pub fn goal_plate(
                         "You can't declare war or join an Alliance".into(),
                         if techs > 0 {
                             format!(
-                                "Lose +{science} Science of tech diffusion on {}",
+                                "Others' technologies stop getting cheaper: +{science} Science to research {}",
                                 plural(techs, "technology", "technologies")
                             )
                         } else {
@@ -706,9 +700,9 @@ pub fn goal_plate(
                 (
                     vec!["War, Alliances and tech diffusion again".into()],
                     vec![if s.holding {
-                        format!("−{vp} VP now, and your {turns} no longer count")
+                        format!("−{vp} VP now, and your {turns} are lost")
                     } else {
-                        format!("Your {turns} no longer count")
+                        format!("Your {turns} are lost")
                     }],
                     vec![],
                     vec![],
@@ -858,7 +852,7 @@ pub fn goal_plate(
             GoalDialog::ScorchedEarth => {
                 let s = a.scorched_earth.as_ref()?;
                 let mut costs = vec![format!(
-                    "{} destroyed at once",
+                    "{} destroyed",
                     plural(
                         s.improvements as i64,
                         "tile improvement",
@@ -867,12 +861,17 @@ pub fn goal_plate(
                 )];
                 if s.strategic_deposits > 0 {
                     costs.push(format!(
-                        "{} its supply bonus until rebuilt",
+                        "{} {} supply bonus until rebuilt",
                         plural(
                             s.strategic_deposits as i64,
                             "strategic deposit loses",
                             "strategic deposits lose"
-                        )
+                        ),
+                        if s.strategic_deposits == 1 {
+                            "its"
+                        } else {
+                            "their"
+                        }
                     ));
                 }
                 (vec![kept], costs, vec![], vec![])
@@ -987,20 +986,24 @@ pub struct FreeTechRow {
     pub tech: TechId,
     pub name: String,
     pub era: u8,
-    /// "chosen", "open" or "blocked" (known technologies are left out).
+    /// Its era's name, the heading it is listed under.
+    pub era_name: &'static str,
+    /// "chosen" or "open" (known technologies are left out, and those not open yet are only counted).
     pub state: &'static str,
 }
 
 /// The free-technology page: who granted them, how many to choose, and every technology not yet known.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct FreeTechs {
-    /// "Sparta shared its learning", "Taking Thebes".
+    /// "Sparta shared its learning", "For taking Thebes".
     pub from: String,
     pub target: usize,
     pub chosen: Vec<TechId>,
     /// The choice is already ordered this turn.
     pub ordered: bool,
     pub rows: Vec<FreeTechRow>,
+    /// The technologies not open yet (a pick can open them): one "Later technologies" line.
+    pub later: usize,
 }
 
 /// The free choice as the page shows it, with `chosen` picked so far.
@@ -1008,7 +1011,7 @@ pub fn free_techs(view: &PlayerView, chosen: &[TechId], orders: &[Order]) -> Opt
     let free = view.actions.free_techs.as_ref()?;
     let from = match (free.captured, free.from) {
         (Some(city), _) => format!(
-            "Taking {}",
+            "For taking {}",
             view.cities
                 .iter()
                 .find(|c| c.id == city)
@@ -1030,11 +1033,13 @@ pub fn free_techs(view: &PlayerView, chosen: &[TechId], orders: &[Order]) -> Opt
             tech: o.tech,
             name: legatum_core::data::tech_name(o.tech).into(),
             era: o.era,
+            era_name: legatum_core::data::tech_era(o.tech),
             state: pick_state(view, chosen, o.tech),
         })
         .collect();
-    // What can be chosen first, then the rest, each by era.
-    rows.sort_by_key(|r| (r.state == "blocked", r.era));
+    let later = rows.iter().filter(|r| r.state == "blocked").count();
+    rows.retain(|r| r.state != "blocked");
+    rows.sort_by_key(|r| r.era);
     let ordered = ordered_free_techs(orders);
     Some(FreeTechs {
         from,
@@ -1042,6 +1047,7 @@ pub fn free_techs(view: &PlayerView, chosen: &[TechId], orders: &[Order]) -> Opt
         chosen: chosen.to_vec(),
         ordered: ordered.is_some(),
         rows,
+        later,
     })
 }
 

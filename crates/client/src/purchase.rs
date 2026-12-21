@@ -140,10 +140,7 @@ pub fn buy_offer(
     let reason = if other {
         Some(ONE_PURCHASE.to_string())
     } else if let Some(price) = price.filter(|p| *p > gold) {
-        Some(format!(
-            "Not enough Gold: costs {price} Gold; you have {}",
-            gold.max(0)
-        ))
+        Some(format!("Costs {price} Gold. You have {}.", gold.max(0)))
     } else if let Some(b) = option
         .buy_blocker
         .clone()
@@ -157,7 +154,7 @@ pub fn buy_offer(
                     building: legatum_core::BuildingKind::WallsOfConstantinople,
                 })
             {
-                "The Walls of Constantinople cannot be bought: they are only built".into()
+                "The Walls of Constantinople can't be bought.".into()
             } else {
                 "World wonders cannot be bought".into()
             },
@@ -447,6 +444,8 @@ pub struct GoalTech {
     pub tech: TechId,
     pub name: String,
     pub era: u8,
+    /// Its era's name, the heading it is listed under.
+    pub era_name: &'static str,
     pub chosen: bool,
 }
 
@@ -462,6 +461,7 @@ pub fn goal_techs(view: &PlayerView, orders: &[Order]) -> Vec<GoalTech> {
             tech: t.tech,
             name: legatum_core::data::tech_name(t.tech).into(),
             era: t.era,
+            era_name: legatum_core::data::tech_era(t.tech),
             chosen: goal == Some(t.tech),
         })
         .collect();

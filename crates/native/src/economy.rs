@@ -187,7 +187,7 @@ impl ClientSession {
                 let Some(EconomyPage::Goal { dialog, unit }) = self.economy.page.clone() else {
                     return Ok(());
                 };
-                let Some((action, said)) = goal_dialog_order(&self.view, dialog, unit) else {
+                let Some(action) = goal_dialog_order(dialog, unit) else {
                     return Ok(());
                 };
                 let retiring = match action {
@@ -201,9 +201,9 @@ impl ClientSession {
                     }
                     set_action(&mut plan.orders, action);
                 })?;
+                // Ordered: the page closes and the goal row's queued line is the trace (notice is for refusals).
                 if self.notice.is_none() {
                     self.economy.page = None;
-                    self.notice = Some(said);
                 }
             }
             EconomyRequest::CancelGoal { unit } => match unit {
@@ -456,11 +456,7 @@ mod tests {
         assert!(!plate.gains.is_empty() || !plate.notes.is_empty());
         let snap = call(s, json!({ "m": "confirm_goal" }));
         assert!(snap.economy.goal_plate.is_none(), "the plate closes");
-        assert!(
-            snap.notice
-                .as_deref()
-                .is_some_and(|n| n.contains("ordered"))
-        );
+        assert_eq!(snap.notice, None, "a success is not a refusal");
         assert_eq!(actions(&snap).len(), 1, "{:?}", snap.orders);
         snap
     }
@@ -489,10 +485,15 @@ mod tests {
         });
         let snap = order_goal(&mut s, None);
         assert_eq!(actions(&snap), [&Action::Swarm]);
-        assert!(matches!(
-            snap.economy.goal,
-            Some(GoalRow::Action { ordered: true, .. })
-        ));
+        let Some(GoalRow::Action {
+            ordered: true,
+            doing,
+            ..
+        }) = &snap.economy.goal
+        else {
+            panic!("{:?}", snap.economy.goal);
+        };
+        assert_eq!(doing, "Kindling the New Fire");
         // Cancel, then order again and end the turn: the goal is done and the row goes.
         let snap = call(&mut s, json!({ "m": "cancel_goal" }));
         assert!(actions(&snap).is_empty());
@@ -572,6 +573,15 @@ mod tests {
         };
         let snap = order_goal(&mut s, Some(unit.0));
         assert_eq!(actions(&snap), [&Action::RetireVeteran { unit }]);
+        // The retiring veteran is a line on the goal row with its own cancel.
+        let Some(GoalRow::Retire { retiring, .. }) = &snap.economy.goal else {
+            panic!("{:?}", snap.economy.goal);
+        };
+        assert_eq!(retiring.iter().map(|r| r.unit).collect::<Vec<_>>(), [unit]);
+        assert!(!retiring[0].name.is_empty());
+        let snap = call(&mut s, json!({ "m": "cancel_goal", "unit": unit.0 }));
+        assert!(actions(&snap).is_empty());
+        order_goal(&mut s, Some(unit.0));
         let snap = call(&mut s, json!({ "m": "end_turn" }));
         assert!(
             matches!(snap.economy.goal, Some(GoalRow::Retire { retired: 1, .. })),
@@ -720,7 +730,7 @@ mod tests {
         assert!(
             buy.reason
                 .as_deref()
-                .is_some_and(|r| r.starts_with("Not enough Gold")),
+                .is_some_and(|r| r.starts_with("Costs ")),
             "{buy:?}"
         );
         let snap = call(

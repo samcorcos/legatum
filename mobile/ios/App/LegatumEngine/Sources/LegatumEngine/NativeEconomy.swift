@@ -33,6 +33,8 @@ struct GoalRowInfo: Decodable {
     let vp: Int
     // An action.
     let label: String?
+    /// The ordered action in the present tense ("Kindling the New Fire").
+    let doing: String?
     let scores: Bool?
     let ordered: Bool?
     let why: String?
@@ -46,6 +48,13 @@ struct GoalRowInfo: Decodable {
     let again: Bool?
     let retired: Int?
     let target: Int?
+    /// The veterans ordered to retire this turn, each with its own cancel.
+    let retiring: [GoalRetiring]?
+}
+
+struct GoalRetiring: Decodable {
+    let unit: UInt32
+    let name: String
 }
 
 struct GoalPlateInfo: Decodable {
@@ -73,13 +82,16 @@ struct GoalFreeTechs: Decodable {
     let chosen: [String]
     let ordered: Bool
     let rows: [GoalFreeTechRow]
+    /// Technologies not open yet: one "Later technologies" line.
+    let later: Int
 }
 
 struct GoalFreeTechRow: Decodable {
     let tech: String
     let name: String
     let era: Int
-    /// "chosen", "open" or "blocked".
+    let eraName: String
+    /// "chosen" or "open".
     let state: String
 }
 
@@ -94,7 +106,28 @@ struct EconomyGoalTech: Decodable {
     let tech: String
     let name: String
     let era: Int
+    let eraName: String
     let chosen: Bool
+}
+
+/// One era's rows, under its heading.
+private struct EconomyEra<Row>: Identifiable {
+    let id: Int
+    let name: String
+    var rows: [Row]
+}
+
+/// Rows grouped under their era's heading, in the order given.
+private func economyEras<Row>(_ rows: [Row], era: (Row) -> Int, name: (Row) -> String) -> [EconomyEra<Row>] {
+    var out: [EconomyEra<Row>] = []
+    for row in rows {
+        if let last = out.indices.last, out[last].id == era(row) {
+            out[last].rows.append(row)
+        } else {
+            out.append(EconomyEra(id: era(row), name: name(row), rows: [row]))
+        }
+    }
+    return out
 }
 
 struct EconomyCity: Decodable {
@@ -146,7 +179,11 @@ extension NativeGame {
         send(request)
     }
     func confirmGoal() { send(["m": "confirm_goal"]) }
-    func cancelGoal() { send(["m": "cancel_goal"]) }
+    func cancelGoal(unit: UInt32? = nil) {
+        var request: [String: Any] = ["m": "cancel_goal"]
+        if let unit { request["unit"] = Int(unit) }
+        send(request)
+    }
     func openFreeTechs() { send(["m": "open_free_techs"]) }
     func pickFreeTech(_ tech: String) { send(["m": "pick_free_tech", "tech": tech]) }
     func confirmFreeTechs() { send(["m": "confirm_free_techs"]) }
@@ -160,7 +197,7 @@ extension NativeGame {
     func closeEconomy() { send(["m": "close_economy"]) }
 }
 
-/// A line that says why something can't be done now, or what the last tap did.
+/// A line that says why something can't be done now (refusals only: a success leaves its own trace).
 private struct EconomyNotice: View {
     let text: String
 
@@ -175,99 +212,117 @@ private struct EconomyNotice: View {
 
 // MARK: The goal on the foot
 
-/// The faction goal's row over the turn button: its action and what it scores, or what is ordered (with Cancel), or
-/// why it can't be taken yet. A tap opens its plate; it is never ink-filled (the turn button keeps that).
+/// The faction goal's row over the turn button: its action and what it scores, or what is ordered (with its ×), and
+/// each veteran retiring this turn (with its own ×). A tap opens its plate; it is never ink-filled (the turn button
+/// keeps that). It shows only when it can be acted on or holds a queued order (`GoalStrip.shows`).
 struct GoalStrip: View {
     let row: GoalRowInfo
     @ObservedObject var game: NativeGame
 
-    private var title: String {
+    /// Over the turn button only when it can be acted on or holds a queued order: no status lines.
+    static func shows(_ row: GoalRowInfo) -> Bool {
         switch row.type {
-        case "standing": return row.goalName
-        case "retire": return row.again == true ? "Retire another veteran" : "Retire a veteran"
-        default: return row.ordered == true ? "\(row.label ?? row.goalName) ordered" : (row.label ?? row.goalName)
+        case "action": return row.ordered == true || row.why == nil
+        case "retire": return row.unit != nil || !(row.retiring ?? []).isEmpty
+        default: return false
         }
+    }
+
+    private var ordered: Bool { row.type == "action" && row.ordered == true }
+
+    /// The main row: an action (ordered or ready), or a veteran ready to retire.
+    private var hasMain: Bool { row.type == "action" || row.unit != nil }
+
+    private var title: String {
+        if row.type == "retire" { return row.again == true ? "Retire another veteran" : "Retire a veteran" }
+        if ordered { return row.doing ?? row.label ?? row.goalName }
+        return row.label ?? row.goalName
     }
 
     private var line: String {
-        switch row.type {
-        case "standing": return row.line ?? ""
-        case "retire":
-            if row.unit == nil, let why = row.why { return why }
-            return "\(row.retired ?? 0) of \(row.target ?? 0) veterans retired"
-        default:
-            if row.ordered == true { return "Happens when the turn ends" }
-            return row.why ?? row.progress ?? "\(row.goalName): your faction goal"
-        }
-    }
-
-    /// The row can be tapped: an action not yet ordered and not blocked, a veteran ready, or a standing goal's place.
-    private var tappable: Bool {
-        if game.busy { return false }
-        switch row.type {
-        case "standing": return row.at != nil
-        case "retire": return row.unit != nil
-        default: return row.ordered != true && row.why == nil
-        }
+        if row.type == "retire" { return "\(row.retired ?? 0) of \(row.target ?? 0) veterans retired" }
+        if ordered { return "Happens when the turn ends" }
+        return row.progress ?? "\(row.goalName): your faction goal"
     }
 
     private var scores: Bool { row.type != "action" || row.scores == true }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Button {
-                Feel.select()
-                if row.type == "standing", let at = row.at {
-                    game.focus(at)
-                } else if row.type == "retire" {
-                    game.openGoal(unit: row.unit)
-                } else {
-                    game.openGoal()
-                }
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: row.ordered == true || row.held == true ? "checkmark.seal" : "rosette")
-                        .font(.system(size: 18))
-                        .foregroundColor(row.ordered == true || row.held == true ? Atlas.good : Atlas.ink)
-                        .frame(width: 24)
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 4) {
-                            Text(title)
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(Atlas.ink)
-                            if scores && row.ordered != true {
-                                Text("· +\(row.vp) VP")
-                                    .font(Atlas.number(13))
+        VStack(spacing: 0) {
+            if hasMain {
+                HStack(spacing: 8) {
+                    Button {
+                        Feel.select()
+                        game.openGoal(unit: row.type == "retire" ? row.unit : nil)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: ordered ? "checkmark.seal" : "rosette")
+                                .font(.system(size: 18))
+                                .foregroundColor(ordered ? Atlas.good : Atlas.ink)
+                                .frame(width: 24)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 4) {
+                                    Text(title)
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundColor(Atlas.ink)
+                                    if scores && !ordered {
+                                        Text("· +\(row.vp) VP")
+                                            .font(Atlas.number(13))
+                                            .foregroundColor(Atlas.gold)
+                                    }
+                                }
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                Text(line)
+                                    .font(Atlas.body(12))
                                     .foregroundColor(Atlas.muted)
+                                    .lineLimit(2)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 0)
+                            if !ordered {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(Atlas.muted)
+                                    .accessibilityHidden(true)
                             }
                         }
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        Text(line)
-                            .font(Atlas.body(12))
-                            .foregroundColor(Atlas.muted)
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 8)
+                        .padding(.leading, 14)
+                        .padding(.trailing, ordered ? 0 : 14)
+                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    Spacer(minLength: 0)
-                    if tappable {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(Atlas.muted)
+                    .buttonStyle(RowStyle())
+                    .disabled(ordered || game.busy)
+                    if ordered {
+                        CloseButton { game.cancelGoal() }
+                            .accessibilityLabel("Cancel the order")
+                            .disabled(game.busy)
                     }
                 }
-                .padding(.vertical, 8)
-                .padding(.leading, 14)
-                .padding(.trailing, row.ordered == true ? 0 : 14)
-                .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(RowStyle())
-            .disabled(!tappable)
-            if row.ordered == true {
-                CloseButton { game.cancelGoal() }
-                    .accessibilityLabel("Cancel the order")
-                    .disabled(game.busy)
+            ForEach(Array((row.retiring ?? []).enumerated()), id: \.offset) { index, retiring in
+                if index > 0 || hasMain { RowSeparator() }
+                HStack(spacing: 8) {
+                    Image(systemName: "checkmark.seal")
+                        .font(.system(size: 18))
+                        .foregroundColor(Atlas.good)
+                        .frame(width: 24)
+                        .accessibilityHidden(true)
+                    Text("Retiring \(retiring.name) at turn end")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Atlas.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    CloseButton { game.cancelGoal(unit: retiring.unit) }
+                        .accessibilityLabel("Cancel retiring \(retiring.name)")
+                        .disabled(game.busy)
+                }
+                .padding(.leading, 14)
+                .frame(minHeight: 52)
             }
         }
         .plaque(corner: 14)
@@ -341,7 +396,6 @@ struct GoalPlateView: View {
                     EconomyNotice(text: why)
                 }
                 Button {
-                    Feel.commit()
                     game.confirmGoal()
                 } label: {
                     Text(plate.button).frame(minWidth: 132)
@@ -365,51 +419,69 @@ struct GoalFreeTechPage: View {
         free.target == 1 ? "Choose 1 free technology" : "Choose \(free.target) free technologies"
     }
 
+    private func row(_ row: GoalFreeTechRow) -> some View {
+        let chosen = row.state == "chosen"
+        return Button {
+            Feel.select()
+            game.pickFreeTech(row.tech)
+        } label: {
+            HStack {
+                Text(row.name)
+                    .font(Atlas.body(16))
+                    .foregroundColor(Atlas.ink)
+                Spacer(minLength: 8)
+                if chosen {
+                    Label("Chosen", systemImage: "checkmark")
+                        .font(Atlas.body(13))
+                        .foregroundColor(Atlas.good)
+                }
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowStyle())
+        .disabled(!chosen && free.chosen.count >= free.target)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
     var body: some View {
         PageFrame(title: title, kicker: free.from, dismiss: .close, onBack: { game.closeEconomy() }) {
-            Text("\(free.chosen.count) of \(free.target) chosen. Pick one you could research now; a pick can open the next.")
+            Text("Pick a technology you can research now. Each pick can unlock the next.")
                 .font(Atlas.body(14))
                 .foregroundColor(Atlas.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(free.rows.enumerated()), id: \.offset) { index, row in
-                    if index > 0 { RowSeparator() }
-                    let chosen = row.state == "chosen"
-                    Button {
-                        Feel.select()
-                        game.pickFreeTech(row.tech)
-                    } label: {
-                        HStack {
-                            Text(row.name)
-                                .font(Atlas.body(16))
-                                .foregroundColor(row.state == "blocked" ? Atlas.muted : Atlas.ink)
-                            Spacer(minLength: 8)
-                            if chosen {
-                                Label("Chosen", systemImage: "checkmark")
-                                    .font(Atlas.body(13))
-                                    .foregroundColor(Atlas.good)
-                            } else if row.state == "blocked" {
-                                Text("Not yet")
-                                    .font(Atlas.body(13))
-                                    .foregroundColor(Atlas.muted)
-                            }
+            ForEach(economyEras(free.rows, era: { $0.era }, name: { $0.eraName })) { era in
+                VStack(alignment: .leading, spacing: 6) {
+                    SectionHeading(title: era.name)
+                    VStack(spacing: 0) {
+                        ForEach(Array(era.rows.enumerated()), id: \.offset) { index, tech in
+                            if index > 0 { RowSeparator() }
+                            row(tech)
                         }
-                        .padding(.vertical, 10)
-                        .padding(.horizontal, 12)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(RowStyle())
-                    .disabled(row.state == "blocked" || (!chosen && free.chosen.count >= free.target))
-                    .accessibilityAddTraits(chosen ? .isSelected : [])
+                    .rowGroup()
                 }
             }
-            .rowGroup()
+            if free.later > 0 {
+                HStack {
+                    Text("Later technologies")
+                        .font(Atlas.body(15))
+                        .foregroundColor(Atlas.muted)
+                    Spacer(minLength: 8)
+                    Text("\(free.later)")
+                        .font(Atlas.number(14))
+                        .foregroundColor(Atlas.muted)
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .accessibilityElement(children: .combine)
+            }
         } dock: {
             VStack(alignment: .trailing, spacing: 8) {
                 if let notice = snapshot.notice { EconomyNotice(text: notice) }
                 Button {
-                    Feel.commit()
                     game.confirmFreeTechs()
                 } label: {
                     Text(free.chosen.count == 1 ? "Take this technology" : "Take these technologies").frame(minWidth: 132)
@@ -423,85 +495,115 @@ struct GoalFreeTechPage: View {
 
 // MARK: Research extras
 
-/// On the research picker: the research goal (a later era's technology to head for) and, once every technology is
-/// known, what half the Science becomes.
-struct EconomyResearchExtras: View {
-    let economy: EconomySnapshot
+/// On the research picker once every technology is known, in place of the list: what half the Science becomes.
+struct EconomyConversionPanel: View {
+    let options: [EconomyConversion]
     @ObservedObject var game: NativeGame
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let options = economy.conversion {
-                Text("Every technology is known. Half your Science becomes Gold, Food or Production; change it each turn.")
-                    .font(Atlas.body(13))
-                    .foregroundColor(Atlas.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
-                    ForEach(options, id: \.to) { option in
-                        Button {
-                            Feel.select()
-                            game.scienceConversion(option.to)
-                        } label: {
-                            VStack(spacing: 2) {
-                                Text("+\(option.gain)")
-                                    .font(Atlas.number(17))
-                                Text(option.name)
-                                    .font(Atlas.body(12))
-                            }
-                            .foregroundColor(Atlas.ink)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .strokeBorder(option.chosen ? Atlas.ink : Atlas.rule, lineWidth: option.chosen ? 1.5 : 1)
-                            )
-                            .contentShape(Rectangle())
+            Text("Half your Science now becomes Gold, Food or Production. You can switch each turn.")
+                .font(Atlas.body(13))
+                .foregroundColor(Atlas.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                ForEach(options, id: \.to) { option in
+                    Button {
+                        game.scienceConversion(option.to)
+                    } label: {
+                        VStack(spacing: 2) {
+                            Text("+\(option.gain)")
+                                .font(Atlas.number(17))
+                            Text(option.name)
+                                .font(Atlas.body(12))
                         }
-                        .buttonStyle(.plain)
-                        .disabled(game.busy)
-                        .accessibilityLabel("\(option.name), +\(option.gain) a turn")
-                        .accessibilityAddTraits(option.chosen ? .isSelected : [])
+                        .foregroundColor(Atlas.ink)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(option.chosen ? Atlas.ink : Atlas.rule, lineWidth: option.chosen ? 1.5 : 1)
+                        )
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(RowStyle())
+                    .disabled(game.busy)
+                    .accessibilityLabel("\(option.name), +\(option.gain) a turn")
+                    .accessibilityAddTraits(option.chosen ? .isSelected : [])
                 }
-            } else {
-                Button {
-                    Feel.select()
-                    game.openResearchGoal()
-                } label: {
-                    HStack {
-                        Text("Goal")
-                            .font(Atlas.body(14))
-                            .foregroundColor(Atlas.muted)
-                        Text(economy.researchGoal?.name ?? "None")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(Atlas.ink)
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundColor(Atlas.muted)
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(RowStyle())
-                .rowGroup()
-                .accessibilityHint("A later technology your research heads for")
             }
         }
     }
 }
 
-/// The research goal: a technology of a later era. When the queue runs out, research heads for it.
+/// The research picker's last row: the research goal, a later technology research heads for. A tap pushes its page.
+struct EconomyResearchGoalRow: View {
+    let goal: Named?
+    @ObservedObject var game: NativeGame
+
+    var body: some View {
+        Button {
+            Feel.select()
+            game.openResearchGoal()
+        } label: {
+            HStack {
+                Text("Research goal · \(goal?.name ?? "None")")
+                    .font(Atlas.body(16))
+                    .foregroundColor(Atlas.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Atlas.muted)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowStyle())
+        .disabled(game.busy)
+        .accessibilityHint("A later technology your research heads for")
+    }
+}
+
+/// The research goal: a technology of a later era. When the queue is empty, research heads for it.
 struct EconomyResearchGoalPage: View {
     let techs: [EconomyGoalTech]
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
 
+    private func row(_ tech: EconomyGoalTech) -> some View {
+        Button {
+            game.researchGoal(tech.chosen ? nil : tech.tech)
+        } label: {
+            HStack {
+                Text(tech.name)
+                    .font(Atlas.body(16))
+                    .foregroundColor(Atlas.ink)
+                Spacer(minLength: 8)
+                if tech.chosen {
+                    Label("Your goal", systemImage: "checkmark")
+                        .font(Atlas.body(13))
+                        .foregroundColor(Atlas.good)
+                }
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowStyle())
+        .disabled(game.busy)
+        .accessibilityAddTraits(tech.chosen ? .isSelected : [])
+        .accessibilityHint(tech.chosen ? "Tap to clear" : "")
+    }
+
     var body: some View {
-        PageFrame(title: "Research goal", kicker: "A later technology to head for", onBack: { game.closeEconomy() }) {
-            if let notice = snapshot.notice { EconomyNotice(text: notice) }
-            Text("When your queue runs out, research heads for the goal: its era's technologies first, cheapest first.")
+        PageFrame(title: "Research goal", onBack: { game.closeEconomy() }) {
+            Text("When your queue is empty, you research toward this technology: everything it needs, oldest first.")
                 .font(Atlas.body(14))
                 .foregroundColor(Atlas.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -510,38 +612,29 @@ struct EconomyResearchGoalPage: View {
                     .font(Atlas.body(15))
                     .foregroundColor(Atlas.muted)
             } else {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(techs.enumerated()), id: \.offset) { index, tech in
-                        if index > 0 { RowSeparator() }
-                        Button {
-                            Feel.select()
-                            game.researchGoal(tech.chosen ? nil : tech.tech)
-                        } label: {
-                            HStack {
-                                Text(tech.name)
-                                    .font(Atlas.body(16))
-                                    .foregroundColor(Atlas.ink)
-                                Spacer(minLength: 8)
-                                if tech.chosen {
-                                    Label("Goal · tap to clear", systemImage: "checkmark")
-                                        .font(Atlas.body(13))
-                                        .foregroundColor(Atlas.good)
-                                }
+                ForEach(economyEras(techs, era: { $0.era }, name: { $0.eraName })) { era in
+                    VStack(alignment: .leading, spacing: 6) {
+                        SectionHeading(title: era.name)
+                        VStack(spacing: 0) {
+                            ForEach(Array(era.rows.enumerated()), id: \.offset) { index, tech in
+                                if index > 0 { RowSeparator() }
+                                row(tech)
                             }
-                            .padding(.vertical, 10)
-                            .padding(.horizontal, 12)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
                         }
-                        .buttonStyle(RowStyle())
-                        .disabled(game.busy)
-                        .accessibilityAddTraits(tech.chosen ? .isSelected : [])
+                        .rowGroup()
                     }
                 }
-                .rowGroup()
             }
         } dock: {
-            EmptyView()
+            VStack(alignment: .trailing, spacing: 8) {
+                if let notice = snapshot.notice { EconomyNotice(text: notice) }
+                Button {
+                    game.closeEconomy()
+                } label: {
+                    Text("Back to research").frame(minWidth: 132)
+                }
+                .buttonStyle(AtlasButtonStyle(filled: true))
+            }
         }
     }
 }
@@ -562,20 +655,19 @@ struct EconomyCityRows: View {
                 RowSeparator()
             }
             Toggle(isOn: Binding(get: { city.automated }, set: { on in
-                Feel.select()
                 game.automate(city.city, on: on)
             })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Automate")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(Atlas.ink)
-                    Text(city.automated ? "Your queue first, then builds that grow your economy" : "Picks builds that grow your economy when the queue is empty")
+                    Text("Picks a build that grows your economy when the queue is empty")
                         .font(Atlas.body(12))
                         .foregroundColor(Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .tint(Atlas.ink)
+            .tint(Atlas.good)
             .disabled(game.busy || finished)
             .padding(.vertical, 8)
             .padding(.horizontal, 12)
@@ -587,7 +679,6 @@ struct EconomyCityRows: View {
     private func buyRow(_ buy: EconomyBuyOffer) -> some View {
         let off = !buy.queued && buy.reason != nil
         return Button {
-            Feel.commit()
             game.buyItem(city.city, buy.item)
         } label: {
             HStack(alignment: .center, spacing: 8) {
@@ -595,14 +686,14 @@ struct EconomyCityRows: View {
                     Text(buy.queued ? "Buying \(buy.name)" : "Buy \(buy.name) now")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(off ? Atlas.muted : Atlas.ink)
-                    Text(buy.queued ? "Arrives at turn end · tap to cancel" : buy.reason ?? "Finishes it at turn end. You have \(buy.gold) Gold.")
+                    Text(buy.queued ? "Done at turn end · Tap to cancel" : buy.reason ?? "Finishes it at turn end. You have \(buy.gold) Gold.")
                         .font(Atlas.body(12))
                         .foregroundColor(buy.queued ? Atlas.good : Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
                 if buy.queued {
-                    Image(systemName: "checkmark").foregroundColor(Atlas.good)
+                    Image(systemName: "checkmark").foregroundColor(Atlas.good).accessibilityHidden(true)
                 }
                 if let price = buy.price {
                     Text("\(price) Gold")
@@ -629,8 +720,7 @@ struct EconomyCityBuyPage: View {
     @ObservedObject var game: NativeGame
 
     var body: some View {
-        PageFrame(title: offer.name, kicker: offer.owner, dismiss: .close, showsDock: !offer.never,
-                  onBack: { game.closeEconomy() }) {
+        PageFrame(title: offer.name, kicker: offer.owner, dismiss: .close, onBack: { game.closeEconomy() }) {
             if offer.never {
                 Text("A capital is never for sale.")
                     .font(Atlas.body(15))
@@ -669,28 +759,53 @@ struct EconomyCityBuyPage: View {
                         .frame(minHeight: 44)
                     }
                     .rowGroup()
-                    Text("Units in or next to it and Walls raise the price. The city is yours at turn end.")
+                    Text("The city is yours at turn end.")
                         .font(Atlas.body(13))
                         .foregroundColor(Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
         } dock: {
-            if !offer.never {
-                VStack(alignment: .trailing, spacing: 8) {
-                    if let why = (offer.queued ? nil : offer.reason) ?? snapshot.notice {
+            VStack(alignment: .trailing, spacing: 8) {
+                if offer.never {
+                    backToMap
+                } else if offer.queued {
+                    Text("Buying \(offer.name) at turn end")
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.good)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 8) {
+                        Button {
+                            game.buyCity(offer.city)
+                        } label: {
+                            Text("Cancel the purchase")
+                        }
+                        .buttonStyle(AtlasButtonStyle(filled: false))
+                        .disabled(game.busy)
+                        backToMap
+                    }
+                } else {
+                    if let why = offer.reason ?? snapshot.notice {
                         EconomyNotice(text: why)
                     }
                     Button {
-                        Feel.commit()
                         game.buyCity(offer.city)
                     } label: {
-                        Text(offer.queued ? "Cancel the purchase" : "Buy for \(offer.price) Gold").frame(minWidth: 132)
+                        Text("Buy for \(offer.price) Gold").frame(minWidth: 132)
                     }
-                    .buttonStyle(AtlasButtonStyle(filled: !offer.queued))
-                    .disabled((!offer.queued && offer.reason != nil) || game.busy)
+                    .buttonStyle(AtlasButtonStyle(filled: true))
+                    .disabled(offer.reason != nil || game.busy)
                 }
             }
         }
+    }
+
+    private var backToMap: some View {
+        Button {
+            game.closeEconomy()
+        } label: {
+            Text("Back to the map").frame(minWidth: 132)
+        }
+        .buttonStyle(AtlasButtonStyle(filled: true))
     }
 }

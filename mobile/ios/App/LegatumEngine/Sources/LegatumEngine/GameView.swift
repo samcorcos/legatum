@@ -39,13 +39,14 @@ struct GameView: View {
             // A page covers the map: your city's, the turn report, the race or a rival's.
             Group {
                 if let snapshot = game.snapshot, let economy = snapshot.economy, economy.pageOpen {
-                    // The goal plate, free technologies, the research goal or a city to buy (NativeEconomy.swift).
+                    // The goal plate, free technologies or a city to buy (NativeEconomy.swift); the research goal is
+                    // pushed from the research picker (below).
                     if let plate = economy.goalPlate {
                         GoalPlateView(plate: plate, snapshot: snapshot, game: game)
                     } else if let free = economy.freeTechs {
                         GoalFreeTechPage(free: free, snapshot: snapshot, game: game)
-                    } else if let techs = economy.goalTechs {
-                        EconomyResearchGoalPage(techs: techs, snapshot: snapshot, game: game)
+                    } else if economy.goalTechs != nil {
+                        EmptyView()
                     } else if let offer = economy.cityBuy {
                         EconomyCityBuyPage(offer: offer, snapshot: snapshot, game: game)
                     }
@@ -59,6 +60,11 @@ struct GameView: View {
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            if let snapshot = game.snapshot, let techs = snapshot.economy?.goalTechs {
+                // Pushed from the research picker: it enters from the side.
+                EconomyResearchGoalPage(techs: techs, snapshot: snapshot, game: game)
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+            }
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
         .modifier(FeedbackConsent(feedback: game.feedback))
@@ -232,7 +238,7 @@ struct Foot: View {
             } else if let selected = snapshot.selected, selected.isUnit {
                 // Your city opens its page (NativeCity.swift), not a tray.
                 UnitTray(unit: selected, game: game)
-            } else if let goal = snapshot.economy?.goal, !snapshot.finished {
+            } else if let goal = snapshot.economy?.goal, !snapshot.finished, GoalStrip.shows(goal) {
                 // The faction goal's action, over the turn button (NativeEconomy.swift).
                 GoalStrip(row: goal, game: game)
             }
@@ -521,17 +527,25 @@ struct PickerSheet: View {
                     .foregroundColor(Atlas.bad)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if picker.isResearch, let economy = snapshot.economy {
-                // The research goal, or the Science conversion once every technology is known.
-                EconomyResearchExtras(economy: economy, game: game)
+            if picker.isResearch, let options = snapshot.economy?.conversion {
+                // Every technology is known: the Science conversion takes the list's place (NativeEconomy.swift).
+                EconomyConversionPanel(options: options, game: game)
                     .padding(.trailing, 10)
-            }
-            ScrollView {
-                PickerList(picker: picker, game: game)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        PickerList(picker: picker, game: game)
+                        if picker.isResearch, let economy = snapshot.economy {
+                            // The research goal, the list's last row (NativeEconomy.swift).
+                            if !picker.rows.isEmpty { RowSeparator() }
+                            EconomyResearchGoalRow(goal: economy.researchGoal, game: game)
+                        }
+                    }
                     .rowGroup()
+                }
+                // About five and a half rows: the cut row says the list scrolls, and the map stays in view.
+                .frame(maxHeight: 250)
             }
-            // About five and a half rows: the cut row says the list scrolls, and the map stays in view.
-            .frame(maxHeight: 250)
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
