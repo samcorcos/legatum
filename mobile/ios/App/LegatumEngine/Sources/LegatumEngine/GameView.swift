@@ -55,6 +55,7 @@ struct GameView: View {
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
         .animation(.easeOut(duration: 0.22), value: game.snapshot?.moment?.id)
+        .modifier(FeedbackConsent(feedback: game.feedback))
     }
 }
 
@@ -108,12 +109,14 @@ struct TopBar: View {
                 .accessibilityHint("Choose research")
             }
             Spacer(minLength: 0)
+            FeedbackIndicator(feedback: game.feedback)
             Menu {
                 if snapshot.lastTurn != nil {
                     Button("Turn report") { game.openReport() }
                 }
                 Button("Back to the title") { game.backToTitle() }
                 Button("Classic screens") { game.useClassicScreens() }
+                FeedbackMenuItems(feedback: game.feedback)
                 if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {
                     // The test screens' turn timer (plans/native-client.md, PR 7).
                     Section("Turn times") {

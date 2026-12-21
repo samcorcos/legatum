@@ -45,6 +45,10 @@
       </array>
     </dict>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>When you turn on Live game feedback, Legatum listens so you can say what you think of the game. Only the text is kept.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Live game feedback turns what you say into text and sends that text with your game. Legatum never keeps your voice.</string>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

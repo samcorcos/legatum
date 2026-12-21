@@ -21,6 +21,9 @@ let package = Package(
                 .linkedFramework("QuartzCore"),
                 .linkedFramework("CoreGraphics"),
                 .linkedFramework("Foundation"),
+                // Live game feedback (LiveFeedback.swift): speech to text from the microphone.
+                .linkedFramework("Speech"),
+                .linkedFramework("AVFoundation"),
             ]
         )
     ]

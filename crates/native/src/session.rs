@@ -342,6 +342,19 @@ pub struct ClientSession {
     films: std::collections::HashSet<String>,
     /// The id the next queued moment gets.
     next_moment: u32,
+    /// The player's spoken notes for this game (`crate::feedback`), kept in its saves and uploads.
+    notes: Vec<Value>,
+    /// Live game feedback is on for this game: Continue turns it back on.
+    feedback_on: bool,
+    /// The turn whose record was last queued for upload, so one moment is queued once.
+    uploaded_turn: Option<u32>,
+}
+
+/// What a save carries besides the game and its orders: the spoken notes, and whether they were being taken.
+#[derive(Default)]
+struct Extras {
+    notes: Vec<Value>,
+    feedback_on: bool,
 }
 
 /// A new campaign id for the autosave store: `native-` and hex, unique on this phone.
@@ -362,13 +375,17 @@ impl ClientSession {
     /// Start a game from GameSetup JSON (`Game::new`'s, e.g. from the engine's `standard_setup` with the
     /// second seat made AI). The player is the first human seat.
     pub fn new(setup_json: &str) -> Result<ClientSession, String> {
-        Self::start(Game::from_setup_json(setup_json)?, Vec::new())
+        Self::start(
+            Game::from_setup_json(setup_json)?,
+            Vec::new(),
+            Extras::default(),
+        )
     }
 
     /// Continue a saved game: a `legatum-save` envelope (the web's file and autosave format) or a bare
     /// engine save. The envelope's pending orders for the player come back if they are still valid.
     pub fn load(save: &str) -> Result<ClientSession, String> {
-        let (game, orders) = match parse_envelope(save) {
+        let (game, orders, extras) = match parse_envelope(save) {
             Ok(envelope) => {
                 let game = Game::from_save_json(&envelope.game)?;
                 let seat = game.first_human().unwrap_or(0) as usize;
@@ -376,20 +393,26 @@ impl ClientSession {
                     .pending_orders()
                     .and_then(|mut seats| (seat < seats.len()).then(|| seats.swap_remove(seat)))
                     .unwrap_or_default();
-                (game, orders)
+                // The web's save keeps the notes under the same names (app/src/store.ts `saveFile`).
+                let extras = Extras {
+                    notes: crate::feedback::sanitize(envelope.extra.get("liveFeedback")),
+                    feedback_on: envelope.extra.get("liveFeedbackEnabled")
+                        == Some(&Value::Bool(true)),
+                };
+                (game, orders, extras)
             }
             Err(envelope_error) => match Game::from_save_json(save) {
-                Ok(game) => (game, Vec::new()),
+                Ok(game) => (game, Vec::new(), Extras::default()),
                 Err(_) if save.trim_start().starts_with("{\"format\"") => {
                     return Err(envelope_error);
                 }
                 Err(e) => return Err(e),
             },
         };
-        Self::start(game, orders)
+        Self::start(game, orders, extras)
     }
 
-    fn start(game: Game, orders: Vec<Order>) -> Result<ClientSession, String> {
+    fn start(game: Game, orders: Vec<Order>, extras: Extras) -> Result<ClientSession, String> {
         let me = game
             .first_human()
             .ok_or("this game has no human seat to play")?;
@@ -416,6 +439,9 @@ impl ClientSession {
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
             next_moment: 1,
+            notes: extras.notes,
+            feedback_on: extras.feedback_on,
+            uploaded_turn: None,
         };
         // A finished game opens on its end, as the web's end plate does.
         if session.view.finished {
@@ -477,7 +503,7 @@ impl ClientSession {
             .collect();
         let mut pending = vec![Vec::new(); self.me as usize + 1];
         pending[self.me as usize] = self.plan.orders.clone();
-        let envelope = build_envelope(
+        let mut envelope = build_envelope(
             game,
             EnvelopeInfo {
                 turn: self.view.turn,
@@ -488,7 +514,115 @@ impl ClientSession {
                 pending_orders: Some(pending),
             },
         );
+        if self.feedback_on {
+            envelope
+                .extra
+                .insert("liveFeedbackEnabled".into(), Value::Bool(true));
+        }
+        if !self.notes.is_empty() {
+            envelope
+                .extra
+                .insert("liveFeedback".into(), Value::Array(self.notes.clone()));
+        }
         Ok(envelope.to_text())
+    }
+
+    /// Live game feedback is on for this game.
+    pub fn feedback_on(&self) -> bool {
+        self.feedback_on
+    }
+
+    pub fn set_feedback_on(&mut self, on: bool) {
+        self.feedback_on = on;
+    }
+
+    /// The player's spoken notes so far.
+    pub fn notes(&self) -> &[Value] {
+        &self.notes
+    }
+
+    /// Keep one spoken note, stamped with this turn, `now_ms` and what the player is looking at. False when
+    /// nothing is left of it once cleaned.
+    pub fn add_note(&mut self, text: &str, now_ms: i64) -> bool {
+        let Some(note) = crate::feedback::entry(self.view.turn, text, &self.focus(), now_ms) else {
+            return false;
+        };
+        self.notes.push(note);
+        let excess = self
+            .notes
+            .len()
+            .saturating_sub(crate::feedback::MAX_LIVE_FEEDBACK);
+        self.notes.drain(..excess);
+        true
+    }
+
+    /// Take back the last note (the player said something they did not mean to keep). False if there is none.
+    pub fn drop_last_note(&mut self) -> bool {
+        self.notes.pop().is_some()
+    }
+
+    /// What the player is looking at (`currentFocus` in app/src/useLiveFeedback.ts): the open picker, else the
+    /// selected unit or city and its tile.
+    fn focus(&self) -> crate::feedback::Focus {
+        use crate::feedback::Focus;
+        match (self.picker, self.selected) {
+            (Some(Picker::Research), _) => Focus {
+                panel: Some("tech".into()),
+                ..Focus::default()
+            },
+            (Some(Picker::Production(city)), _) => Focus {
+                hex: self
+                    .view
+                    .cities
+                    .iter()
+                    .find(|c| c.id == city)
+                    .map(|c| (c.pos.q, c.pos.r)),
+                selection: Some(format!("city:{}", city.0)),
+                panel: Some("production".into()),
+            },
+            (None, Some(Selection::Unit(id))) => Focus {
+                hex: self
+                    .view
+                    .units
+                    .iter()
+                    .find(|u| u.id == id)
+                    .map(|u| (u.pos.q, u.pos.r)),
+                selection: Some(format!("unit:{}", id.0)),
+                panel: Some("unit".into()),
+            },
+            (None, Some(Selection::City(id))) => Focus {
+                hex: self
+                    .view
+                    .cities
+                    .iter()
+                    .find(|c| c.id == id)
+                    .map(|c| (c.pos.q, c.pos.r)),
+                selection: Some(format!("city:{}", id.0)),
+                panel: Some("city".into()),
+            },
+            (None, None) => Focus::default(),
+        }
+    }
+
+    /// Queue this moment's record for upload in folder `dir` (`crate::feedback::queue`) when it is one of the web's
+    /// checkpoints: the game's start, each of its first five ended turns, every fifth after, and its end. Returns
+    /// whether a record was queued. A game with no record (a save from another version of the game) has none.
+    pub fn queue_upload(&mut self, dir: &std::path::Path) -> Result<bool, String> {
+        let turn = self.view.turn;
+        let due = !self.view.continued_after_victory
+            && (self.view.finished || crate::feedback::is_checkpoint(turn.saturating_sub(1)))
+            && self.uploaded_turn != Some(turn);
+        if !due {
+            return Ok(false);
+        }
+        let Ok(archive) = self.with_game(|g| g.public_archive()) else {
+            return Ok(false);
+        };
+        self.uploaded_turn = Some(turn);
+        match crate::feedback::upload_record(&archive, &self.notes)? {
+            Some((id, record)) => crate::feedback::queue(dir, &id, &record).map(|_| true),
+            None => Ok(false),
+        }
     }
 
     /// The game's autosave id (`crate::saves`).
@@ -1760,6 +1894,104 @@ pub unsafe extern "C" fn legatum_saves_keep(
     i32::from(kept.is_ok())
 }
 
+/// Queue this moment's game record for upload in folder `dir` if it is a checkpoint
+/// (`ClientSession::queue_upload`). 1 if a record was queued, 0 if none is due, -1 if it could not be written.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed; `dir` a valid
+/// NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_queue_upload(
+    client: *mut ClientSession,
+    dir: *const c_char,
+) -> i32 {
+    if client.is_null() {
+        return -1;
+    }
+    // SAFETY: the caller passes a live session and a valid string.
+    let (session, dir) = (unsafe { &mut *client }, unsafe { c_dir(dir) });
+    match guarded(|| session.queue_upload(&dir?)) {
+        Ok(true) => 1,
+        Ok(false) => 0,
+        Err(_) => -1,
+    }
+}
+
+/// Live game feedback for this game: `set` 1 turns it on, 0 off, -1 only asks. Returns 1 if it is on, else 0.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_feedback(client: *mut ClientSession, set: i32) -> i32 {
+    if client.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a live session.
+    let session = unsafe { &mut *client };
+    if set >= 0 {
+        session.set_feedback_on(set != 0);
+    }
+    i32::from(session.feedback_on())
+}
+
+/// Keep one spoken note (`text`, UTF-8), stamped with this turn, `now_ms` (ms since 1970, UTC) and what the
+/// player is looking at. Returns how many notes the game has; the same count as before when nothing was kept.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed; `text` a valid
+/// NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_add_note(
+    client: *mut ClientSession,
+    text: *const c_char,
+    now_ms: i64,
+) -> i32 {
+    if client.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a live session.
+    let session = unsafe { &mut *client };
+    if !text.is_null() {
+        // SAFETY: the caller passes a valid NUL-terminated string.
+        if let Ok(text) = unsafe { CStr::from_ptr(text) }.to_str() {
+            let _ = guarded(|| Ok(session.add_note(text, now_ms)));
+        }
+    }
+    i32::try_from(session.notes().len()).unwrap_or(i32::MAX)
+}
+
+/// Take back the last spoken note. Returns how many notes are left.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_drop_last_note(client: *mut ClientSession) -> i32 {
+    if client.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a live session.
+    let session = unsafe { &mut *client };
+    session.drop_last_note();
+    i32::try_from(session.notes().len()).unwrap_or(i32::MAX)
+}
+
+/// The text of the game's last spoken note, or null if it has none. Free it with `legatum_engine_free`.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_last_note(client: *mut ClientSession) -> *mut c_char {
+    if client.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: the caller passes a live session.
+    let session = unsafe { &*client };
+    match session.notes().last().and_then(|n| n["text"].as_str()) {
+        Some(text) => c_text(text.to_string()),
+        None => std::ptr::null_mut(),
+    }
+}
+
 /// End the session and close its game.
 ///
 /// # Safety
@@ -2012,6 +2244,122 @@ mod tests {
         crate::saves::keep(&dir, &record, &text).unwrap();
         let w = ClientSession::continue_newest(&dir).unwrap();
         assert_eq!((w.campaign(), w.view.turn), (record.campaign.as_str(), 1));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Uploads (`crate::feedback`) follow the web's checkpoints, carry the spoken notes, and are named as the
+    /// upload server requires; the notes and the feedback switch survive a save and Continue.
+    #[test]
+    fn uploads_follow_the_checkpoints_and_carry_spoken_notes() {
+        use std::io::Read;
+        let dir = std::env::temp_dir().join(format!("legatum-uploads-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let read = |dir: &std::path::Path| -> Vec<Value> {
+            let mut out = Vec::new();
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                assert!(path.to_str().unwrap().ends_with(".json.gz"), "{path:?}");
+                let mut text = String::new();
+                flate2::read::GzDecoder::new(std::fs::File::open(&path).unwrap())
+                    .read_to_string(&mut text)
+                    .unwrap();
+                out.push(serde_json::from_str(&text).unwrap());
+            }
+            out
+        };
+
+        // The app's own setup: every seat under its default name, as the upload needs.
+        let setup = serde_json::to_string(&solo_setup(11, Faction::Egypt)).unwrap();
+        let mut s = ClientSession::new(&setup).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        // The game's start is a checkpoint, queued once.
+        assert!(s.queue_upload(&dir).unwrap());
+        assert!(!s.queue_upload(&dir).unwrap());
+        let records = read(&dir);
+        assert_eq!(records.len(), 1);
+        let id = records[0]["metadata"]["game_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        // infra/games GAME_ID_RE: web-<13 digits>-<16 hex>-<16 hex>.
+        let parts: Vec<&str> = id.split('-').collect();
+        assert_eq!(parts.len(), 4, "{id}");
+        assert_eq!(
+            (parts[0], parts[1].len(), parts[2].len(), parts[3].len()),
+            ("web", 13, 16, 16)
+        );
+        assert!(parts[2..].iter().all(|p| {
+            p.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        }));
+        // Every seat under its default name.
+        for seat in records[0]["metadata"]["seats"].as_array().unwrap() {
+            let name = seat["name"].as_str().unwrap();
+            assert!(
+                name.starts_with("Player ") || name.starts_with("AI "),
+                "{name}"
+            );
+        }
+        assert!(records[0].get("live_feedback").is_none());
+
+        // A note, stamped with the turn and the selected unit.
+        assert!(!s.feedback_on());
+        s.set_feedback_on(true);
+        s.call(r#"{"m":"next_unit"}"#).unwrap();
+        assert!(s.add_note("  the settler   should go north ", 1_795_000_000_000));
+        assert!(!s.add_note("   ", 1_795_000_000_000));
+        assert!(s.add_note("oops", 1_795_000_000_000));
+        assert!(s.drop_last_note());
+        assert_eq!(s.notes().len(), 1);
+        // SAFETY: a live session; the answer is a string the engine made, freed once.
+        unsafe {
+            let last = legatum_client_last_note(&mut s);
+            assert_eq!(
+                CStr::from_ptr(last).to_str().unwrap(),
+                "the settler should go north"
+            );
+            crate::legatum_engine_free(last);
+        }
+        let note = s.notes()[0].clone();
+        assert_eq!(
+            (note["turn"].as_u64(), note["text"].as_str()),
+            (Some(1), Some("the settler should go north"))
+        );
+        assert_eq!(note["focus"]["panel"], "unit");
+        assert!(
+            note["focus"]["selection"]
+                .as_str()
+                .unwrap()
+                .starts_with("unit:")
+        );
+        assert!(note["focus"]["hex"].is_array());
+
+        // Turns 1 to 5 each upload, 6 to 9 do not, 10 does; each replaces the game's file waiting to be sent.
+        let mut queued = Vec::new();
+        for _ in 0..10 {
+            s.call(r#"{"m":"end_turn"}"#).unwrap();
+            if s.queue_upload(&dir).unwrap() {
+                queued.push(s.view.turn - 1);
+            }
+        }
+        assert_eq!(queued, vec![1, 2, 3, 4, 5, 10]);
+        let records = read(&dir);
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0]["metadata"]["game_id"], id.as_str());
+        assert_eq!(records[0]["metadata"]["turn_count"], 10);
+        assert_eq!(records[0]["live_feedback"], json!([&note]));
+
+        // The save keeps the notes and the switch as the web's does, and Continue brings both back.
+        let text = s.save(5_000).unwrap();
+        let envelope: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(envelope["liveFeedbackEnabled"], true);
+        assert_eq!(envelope["liveFeedback"], json!([&note]));
+        let back = ClientSession::load(&text).unwrap();
+        assert!(back.feedback_on());
+        assert_eq!(back.notes(), s.notes());
+        s.set_feedback_on(false);
+        let off: Value = serde_json::from_str(&s.save(6_000).unwrap()).unwrap();
+        assert!(off.get("liveFeedbackEnabled").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
