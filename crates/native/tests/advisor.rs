@@ -206,7 +206,11 @@ fn the_advisor_can_be_turned_off_and_remembers_across_games() {
     let snap = call(&mut s, json!({"m": "advisor_memory", "memory": memory}));
     assert!(snap["advisor"].is_null());
     let snap = call(&mut s, json!({"m": "advisor_on", "on": true}));
-    assert_eq!(snap["advisor_pending"], true);
+    // Its plan is being worked out, or (a fast machine) already done.
+    assert!(
+        snap["advisor_pending"] == true || !snap["advisor"].is_null(),
+        "{snap}"
+    );
     s.wait_for_advice();
     let first = call(&mut s, json!({"m": "snapshot"}))["advisor"]["id"].clone();
     let snap = call(&mut s, json!({"m": "advisor_skip", "id": first}));
