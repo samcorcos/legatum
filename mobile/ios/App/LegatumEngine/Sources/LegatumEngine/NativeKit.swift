@@ -11,21 +11,24 @@ enum PageDismiss {
 
 /// A page: the leave control top left and the title (a kicker under it), a scrolling body, and a dock whose call to
 /// action sits bottom right. Rules are 1 pt `Atlas.rule` hairlines. Over the map it is modal for VoiceOver.
-/// A page with no dock passes a literal `EmptyView()` as its dock: only that type hides the dock bar (an `if` that
-/// yields nothing still draws an empty bar).
+/// The dock bar draws only when `showsDock` is true and the dock is not a literal `EmptyView()`. A dock that is an
+/// `if` with no else still draws an empty bar when the `if` yields nothing: pass `showsDock` with the same condition.
 struct PageFrame<Content: View, Dock: View>: View {
     let title: String
     let kicker: String?
     let dismiss: PageDismiss
+    let showsDock: Bool
     let onBack: () -> Void
     let content: () -> Content
     let dock: () -> Dock
 
-    init(title: String, kicker: String? = nil, dismiss: PageDismiss = .back, onBack: @escaping () -> Void,
+    init(title: String, kicker: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
+         onBack: @escaping () -> Void,
          @ViewBuilder content: @escaping () -> Content, @ViewBuilder dock: @escaping () -> Dock) {
         self.title = title
         self.kicker = kicker
         self.dismiss = dismiss
+        self.showsDock = showsDock
         self.onBack = onBack
         self.content = content
         self.dock = dock
@@ -71,7 +74,7 @@ struct PageFrame<Content: View, Dock: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             let docked = dock()
-            if !(docked is EmptyView) {
+            if showsDock, !(docked is EmptyView) {
                 HStack {
                     Spacer(minLength: 0)
                     docked

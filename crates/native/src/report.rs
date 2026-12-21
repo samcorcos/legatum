@@ -350,7 +350,9 @@ fn line(c: &Ctx, e: &Event) -> Option<(Part, Row)> {
                 legatum_core::BuildingKind::Walls,
             );
             let text = if c.mine(*owner) {
-                format!("{name}'s {walls} fell. Build it again when the attack is over.")
+                // Plain "Walls" is plural; a people's own name for them ("Alpine Redoubt") is one.
+                let it = if walls == "Walls" { "them" } else { "it" };
+                format!("{name}'s {walls} fell. Build {it} again when the attack is over.")
             } else if by.is_some_and(|b| c.mine(b)) {
                 format!("You broke {name}'s {walls}. {name} can no longer fire.")
             } else {
