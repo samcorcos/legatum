@@ -178,6 +178,7 @@ app announces the web build's label, `buildLabel` and `relayUrl` in `app-config.
 engine (`legatum_wasm::host::net::NetHost`) on the phone behind one relay tunnel. The game room has the seats, your
 people, Ready, and for the host the map size, AI level, seat kinds and teams, Remove (asked first) and Open seat, and Start game; the host's leaving asks "End the game for everyone?" once
 guests are in. A game whose host is away shows a waiting line with a spinner in its room (not a refusal).
+A refused Host a game (the relay's "too fast" wait, or a minute when it names none) stays tappable but quiet and works again by itself once the wait has passed (`Hosting::Failed` in `online.rs`, cleared in `tick`); a running game the relay stops listing shows "Your game is not on the game list right now. Trying again in {n} minutes." (`Refusal::relisting_line`) while the app retries.
 In the game the native session runs in online mode: its view comes from the host, its orders go to the host as they
 change, End turn is Ready (again: Keep planning), one hairline line on the map says who is away, and who is still planning once you are Ready (a tap opens the Players page), a Ready that would end the
 turn without away players asks first, and forecasts are asked of the host. A guest reconnects by itself with its
