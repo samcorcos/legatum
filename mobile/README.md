@@ -77,13 +77,20 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     once when a line is kept, and turns grey and crossed out if listening stops by itself (the notice line says so
     once, with a warning haptic; a tap on it tries again). The menu shows the last note above Delete my last note,
     and Open Settings when the microphone was refused. Only text is kept;
+  - Settings (`NativeSettings.swift`, from the title and the game menu): Sound, Effects and Music volumes, Vibration,
+    Show the advisor and Show every step again, and the version line (the web build's Playtest label from `buildLabel` in `public/app-config.json` when the app carries one, else the app version); Settings has the filled Back button in its dock; the native screens play the web's sounds and
+    music from the bundled `public/audio` (`NativeSound.swift`; the music yields to the player's own audio and resumes after interruptions; war music and the era shelf are still to come);
+  - saves to and from files (`NativeSaveFiles.swift`, `crates/client/src/savefile.rs`): Load an earlier turn (this
+    game's kept turns, "Go back to turn N"), Save to file (the web's `legatum-turn-N.legatum.json`, to the share
+    sheet) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged, has older rules or has
+    other human players is refused in the web's words). Fields of a web save the phone does not use ride through
+    its saves unchanged;
   - How to Play and the advisor (`NativeGuide.swift`, `NativeAdvisor.swift`, `crates/client/src/advisor.rs`): How to
     Play is on the title and in the game menu and reads `guide/phone.json`, the web Guide rendered by
     `app/src/ui/guideExport.test.tsx` with its `native` wording (a test keeps it to controls native has); the
-    advisor is a one-line tip with your seal and × (spec §6) that rings the control or map tile to use next (the
-    menu turns it off). Not ported: strategy tips, discovery lessons, the new-era card, ranged attacks, pillage,
-    promotions and automation (`docs/design/advisor-discovery.md`, Native screens);
-  - no Load an earlier turn or Save to file yet: use the classic screens.
+    advisor is a one-line tip with your seal and × (spec §6) that rings the control or map tile to use next (Settings
+    turns it off). Not ported: strategy tips, discovery lessons, the new-era card, ranged attacks, pillage,
+    promotions and automation (`docs/design/advisor-discovery.md`, Native screens).
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap
   with a JSON snapshot (`NativeSnapshot.swift` decodes the fields used). Every engine and map call runs on one

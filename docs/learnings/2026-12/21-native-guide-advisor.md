@@ -43,3 +43,9 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
   there, so the advisor gives the plain "Give your X an order" step instead of a two-tap move.
 - **Swift must not reuse a top-level type name across files.** All the new types carry `Guide` or `Advisor`
   prefixes; check with the duplicate-name grep before each push, because Linux cannot compile Swift.
+
+- CI runs the Rust tests with nextest on fast runners: a test that reads `advisor_pending` right after
+  `advisor_on` failed there because the background plan had already finished (local `cargo test` always saw it
+  pending). Assert "pending or present", or `wait_for_advice` first; never assert the plan is still running.
+- Settings (#2352) and the session share one stored memory (`legatum.native.advisor.v1`); Settings may write a
+  partial object (`{"enabled": false}`), which `AdvisorMemory`'s `#[serde(default)]` fills in.

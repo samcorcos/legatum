@@ -61,10 +61,10 @@ describe('the native Guide export', () => {
   });
 
   // The native screens have only some of the web's controls (plans/native-client.md, Phase 2b). Each lane that lands
-  // one on native (unit orders, Settings and saves, online, the economy) writes its native Guide lines in
+  // one on native (unit orders, online, the economy) writes its native Guide lines in
   // GuideContent.tsx (the `native` flag) and takes its words off this list.
   it('names only controls the native screens have', () => {
-    const absent = /Confirm|Hold a tile|Double-tap|double-tap|ⓘ|Full screen|Install Legatum|This Turn|Skip this turn|Ping|Quick deals|Relations tab|deal table|Make a deal|Score ledger|Save to file|Load an earlier turn|Load Game|Auto-fire|Auto-explore|Ranged attack\b(?!s)|\+ Queue|Settings|Join the coalition|Launch campaign|Air wing|observer/;
+    const absent = /Confirm|Hold a tile|Double-tap|double-tap|ⓘ|Full screen|Install Legatum|This Turn|Skip this turn|Ping|Quick deals|Relations tab|deal table|Make a deal|Score ledger|Load Game|Auto-fire|Auto-explore|Ranged attack\b(?!s)|\+ Queue|Join the coalition|Launch campaign|Air wing|observer/;
     // A sentence that sends the player to Classic screens may name what is there.
     const sentences = live.chapters.flatMap((c) => c.blocks.flatMap((b) => b.t.split(/(?<=[.:!?])\s+/).map((t) => `${c.id}: ${t}`)));
     const hits = sentences.filter((t) => !t.includes('Classic screens') && absent.test(t));

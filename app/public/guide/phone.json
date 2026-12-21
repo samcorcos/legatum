@@ -28,7 +28,7 @@
     },
     {
      "k": "p",
-     "t": "Multiplayer, saving to a file and the observer are in the classic screens (Menu → Classic screens)."
+     "t": "Multiplayer and the observer are in the classic screens (Menu → Classic screens)."
     },
     {
      "k": "h",
@@ -2204,7 +2204,11 @@
     },
     {
      "k": "p",
-     "t": "Games autosave after every turn. Continue on the title carries on your last game, with the orders you gave this turn. Going back a turn and saving to a file are in the classic screens (Menu → Classic screens)."
+     "t": "Games autosave after every turn. Continue on the title carries on your last game, with the orders you gave this turn. Menu → Save to file keeps a copy as a file; Open a saved file on the title opens one, and replaces your last game."
+    },
+    {
+     "k": "p",
+     "t": "To undo a mistake, choose Menu → Load an earlier turn and pick a turn. The game opens at the start of that turn, and you lose the turns after it."
     },
     {
      "k": "h",
@@ -2212,7 +2216,7 @@
     },
     {
      "k": "p",
-     "t": "Open How to Play from the title or Menu. The advisor is on by default. It shows one step at a time in a line on the map and rings what to tap. It never gives orders for you: you make each move yourself. Its steps draw on a strong AI empire’s plan. Tap the line to read why; × puts it away. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Turn it off from Menu."
+     "t": "Open How to Play from the title or Menu. The advisor is on by default. It shows one step at a time in a line on the map and rings what to tap. It never gives orders for you: you make each move yourself. Its steps draw on a strong AI empire’s plan. Tap the line to read why; × puts it away. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Settings turns it off and has Show every step again."
     }
    ]
   },

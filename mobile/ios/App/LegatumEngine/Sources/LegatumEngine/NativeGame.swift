@@ -26,7 +26,7 @@ final class NativeGame: ObservableObject {
     /// The last resolved turn's lines, shown for a moment.
     @Published private(set) var summary: [String] = []
     /// Why starting a game failed, on the title.
-    @Published private(set) var problem: String?
+    @Published var problem: String?
     /// The newest saved game, for Continue on the title (`NativeSaves`).
     @Published private(set) var saved: SaveRecord?
     /// Continue was pressed and the game is opening.
@@ -44,6 +44,12 @@ final class NativeGame: ObservableObject {
     private var advisorSealFaction: String?
     /// A snapshot is already asked for while the advisor's plan is worked out (`adviseAfter`).
     var advisorPolling = false
+    /// Settings or Load an earlier turn, over the title or the map (`NativeSaveFiles.swift`).
+    @Published var sidePage: NativeSidePage?
+    /// Why the side page's action failed, said on that page.
+    @Published var sideProblem: String?
+    /// The earliest turn Load an earlier turn can go back to (0: none kept yet; nil: not known), for the menu.
+    @Published var earliestKeptTurn: Int?
     /// This game already said once that a turn could not be saved.
     private var toldSaveFailed = false
     /// How long each End turn of this game took, from the tap to the new turn on screen: the map's first frame drawn
@@ -57,7 +63,7 @@ final class NativeGame: ObservableObject {
     let mapView: GameMapView
     /// Live game feedback: the player's spoken notes for this game (LiveFeedback.swift).
     let feedback = LiveFeedback()
-    private let engine = EngineSide()
+    let engine = EngineSide()
     /// Asks the scene to go back to the classic (web) screens; the reason is shown there when the native side failed.
     let onClassic: (String?) -> Void
     private var summaryTurn: Int?
@@ -75,6 +81,10 @@ final class NativeGame: ObservableObject {
         engine.onAdvisorLow = { [weak self] low in
             DispatchQueue.main.async { self?.advisorTileLow = low }
         }
+        // Settings' Show the advisor and Show every step again reach an open game (they also write the memory the
+        // next game reads).
+        NativeSettingsStore.onAdvisor = { [weak self] on in self?.send(["m": "advisor_on", "on": on]) }
+        NativeSettingsStore.onAdvisorReset = { [weak self] in self?.send(["m": "advisor_reset"]) }
         engine.onTurnShown = { [weak self] at in
             DispatchQueue.main.async {
                 self?.timing?.mapShown = at
@@ -185,20 +195,23 @@ final class NativeGame: ObservableObject {
     }
 
     /// Open a game on the engine thread. `expecting` is the turn Continue named, to say so if an older one opened.
-    private func launch(expecting: Int? = nil, _ start: @escaping (EngineSide) -> Result<Snapshot, EngineError>) {
+    /// With `then`, a failure goes to it (nil on success) instead of the title's problem line.
+    func launch(expecting: Int? = nil, then done: ((EngineError?) -> Void)? = nil,
+                _ start: @escaping (EngineSide) -> Result<Snapshot, EngineError>) {
         guard !busy, !refreshing else { return }
         busy = true
         problem = nil
         toldSaveFailed = false
-        Feel.commit()
         let engine = self.engine
         EngineThread.shared.async {
             let result = start(engine)
             let noted: (on: Bool, notes: Int, last: String?)
+            var earliest: Int?
             if case .success = result {
                 _ = engine.autosave()
                 engine.queueUpload()
                 noted = engine.feedbackState()
+                earliest = engine.earliestKeptTurn()
             } else {
                 noted = (false, 0, nil)
             }
@@ -210,6 +223,8 @@ final class NativeGame: ObservableObject {
                 self.continuing = false
                 switch result {
                 case .success(let snapshot):
+                    Feel.commit()
+                    self.earliestKeptTurn = earliest
                     self.continueFailed = false
                     self.turnTimes = []
                     self.timing = nil
@@ -222,7 +237,13 @@ final class NativeGame: ObservableObject {
                     if let named = expecting, snapshot.turn < named {
                         self.problem = "Your latest save (turn \(named)) could not be opened. Continue opened turn \(snapshot.turn) instead."
                     }
+                    done?(nil)
                 case .failure(let error):
+                    if let done {
+                        done(error)
+                        Feel.invalid()
+                        return
+                    }
                     self.problem = error.message
                     if continued {
                         // The save that failed no longer leads: a new game is the way forward.
@@ -312,6 +333,8 @@ final class NativeGame: ObservableObject {
         }
         snapshot = nil
         summary = []
+        sidePage = nil
+        sideProblem = nil
         screen = .title
     }
 
@@ -427,8 +450,11 @@ final class NativeGame: ObservableObject {
                 EngineThread.shared.async {
                     let kept = engine.autosave()
                     engine.queueUpload()
-                    guard !kept else { return }
-                    DispatchQueue.main.async { [weak self] in self?.saveFailed() }
+                    let earliest = engine.earliestKeptTurn()
+                    DispatchQueue.main.async { [weak self] in
+                        self?.earliestKeptTurn = earliest
+                        if !kept { self?.saveFailed() }
+                    }
                 }
             }
         }
@@ -563,6 +589,64 @@ final class EngineSide: NSObject {
             }
             return .failure(EngineError("The saved game could not be opened."))
         }
+        return adopt(made)
+    }
+
+    /// This game's kept turns before this one ("Load an earlier turn"), or nil if they could not be read.
+    func earlierTurns() -> EarlierTurnsList? {
+        guard let client else { return nil }
+        let offset = Int32(TimeZone.current.secondsFromGMT())
+        guard let answer = NativeSaves.folder.path.withCString({
+            legatum_client_earlier_turns(client, $0, NativeSaves.nowMs, offset)
+        }) else { return nil }
+        defer { legatum_engine_free(answer) }
+        return try? JSONDecoder().decode(EarlierTurnsList.self, from: Data(String(cString: answer).utf8))
+    }
+
+    /// The earliest kept turn before this one (0 if there is none), or nil if the saves could not be read.
+    func earliestKeptTurn() -> Int? {
+        guard let list = earlierTurns() else { return nil }
+        return list.turns.map(\.turn).min() ?? 0
+    }
+
+    /// Go back to the start of this game's kept turn `turn`; this game stays open if that fails.
+    func loadEarlier(turn: Int) -> Result<Snapshot, EngineError> {
+        guard let client, turn > 0 else { return .failure(EngineError("There is no game open.")) }
+        var error: UnsafeMutablePointer<CChar>?
+        let made = NativeSaves.folder.path.withCString {
+            legatum_client_load_earlier(client, $0, UInt32(turn), NativeSaves.nowMs, &error)
+        }
+        return replace(with: made, error: error, fallback: "Turn \(turn) could not be opened. Choose another turn.")
+    }
+
+    /// Open a save file's bytes in place of any game open (kept first in the autosaves); it stays if that fails.
+    func openFile(_ data: Data) -> Result<Snapshot, EngineError> {
+        var error: UnsafeMutablePointer<CChar>?
+        let made = data.withUnsafeBytes { bytes in
+            legatum_client_open_file(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &error)
+        }
+        if made != nil { _ = autosave() }
+        return replace(with: made, error: error, fallback: "This file could not be opened.")
+    }
+
+    /// The game as save-file text (the web's `legatum-save` envelope, this turn's orders included).
+    func saveText() -> String? {
+        guard let client, let text = legatum_client_save(client, NativeSaves.nowMs) else { return nil }
+        defer { legatum_engine_free(text) }
+        return String(cString: text)
+    }
+
+    /// Put a newly made session in place of the open game, or say why there is none (the engine's words are the
+    /// player's here: `savefile.rs`).
+    private func replace(with made: OpaquePointer?, error: UnsafeMutablePointer<CChar>?,
+                         fallback: String) -> Result<Snapshot, EngineError> {
+        var reason = fallback
+        if let error {
+            reason = String(cString: error)
+            legatum_engine_free(error)
+        }
+        guard let made else { return .failure(EngineError(reason)) }
+        endGame()
         return adopt(made)
     }
 

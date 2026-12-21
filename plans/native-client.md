@@ -185,6 +185,22 @@ uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech
 name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
 iPhone app played (on either screens) were named `native-...` and never uploaded.
 
+As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
+`NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,
+`earlier_turns`, `load_earlier`). Settings (title and game menu) is the web phone page less Full screen, Install,
+campaigns and map animations: Sound, Effects and Music volumes, Vibration, Show the advisor and Show every step
+again, in the one `NativeSettingsStore` (UserDefaults; the advisor rows act on the advisor's own memory,
+`legatum.native.advisor.v1`, and tell an open game through `onAdvisor` / `onAdvisorReset`); the version line at the
+foot. The native screens now play the web's sounds and music from the bundled `public/audio` and its manifest
+(effects through `Feel`, the title's music and your people's peace music; war music and the era shelf are still to
+come). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
+dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
+rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
+share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
+refused in the web's words when it is not a save, is damaged, has older rules or other human players. Fields of a
+web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
+switch and Turn times stay until native is the default.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.

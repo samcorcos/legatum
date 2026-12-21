@@ -236,3 +236,34 @@ fn the_advisors_poll_keeps_a_refusal_on_screen() {
     let snap = call(&mut s, json!({"m": "advisor_seen", "id": "nothing"}));
     assert!(snap["notice"].is_null());
 }
+
+#[test]
+fn settings_turn_the_advisor_off_and_show_every_step_again() {
+    // Settings writes the kept memory itself (`NativeSettings.swift`), on a fresh phone just {"enabled": false}:
+    // the next game starts with the advisor off.
+    let setup = serde_json::to_string(&solo_setup(5, Faction::Mongols)).unwrap();
+    let mut s = ClientSession::new(&setup).unwrap();
+    call(&mut s, json!({"m": "plan_ahead", "on": false}));
+    let snap = call(
+        &mut s,
+        json!({"m": "advisor_memory", "memory": {"enabled": false}}),
+    );
+    assert!(snap["advisor"].is_null());
+    assert_eq!(snap["advisor_memory"]["enabled"], false);
+    // In an open game the switch sends advisor_on, and Show every step again sends advisor_reset.
+    let mut memory = snap["advisor_memory"].clone();
+    memory["enabled"] = json!(true);
+    memory["practice"] = json!({"endTurn": 3, "move": 3});
+    call(&mut s, json!({"m": "advisor_memory", "memory": memory}));
+    let snap = call(&mut s, json!({"m": "advisor_reset"}));
+    assert_eq!(snap["advisor_memory"]["practice"], json!({}));
+    assert_eq!(snap["advisor_memory"]["enabled"], true);
+    let snap = call(&mut s, json!({"m": "advisor_on", "on": false}));
+    assert!(snap["advisor"].is_null());
+    // What the session keeps after Settings' change carries into a new game.
+    let memory = snap["advisor_memory"].clone();
+    let mut s = ClientSession::new(&setup).unwrap();
+    let snap = call(&mut s, json!({"m": "advisor_memory", "memory": memory}));
+    assert!(snap["advisor"].is_null());
+    assert_eq!(snap["advisor_memory"]["enabled"], false);
+}

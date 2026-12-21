@@ -82,12 +82,6 @@ extension NativeGame {
     /// The control the advisor rings now, if any.
     var ringed: String? { snapshot?.advisor?.ringed }
 
-    /// The advisor is on (it is unless the player turned it off).
-    var advisorOn: Bool {
-        if case .object(let memory)? = snapshot?.advisorMemory, case .bool(let on)? = memory["enabled"] { return on }
-        return true
-    }
-
     /// Got it: a lesson is learned.
     func advisorSeen(_ id: String) {
         Feel.select()
@@ -113,11 +107,6 @@ extension NativeGame {
     func advisorSkip(_ id: String) {
         Feel.select()
         send(["m": "advisor_skip", "id": id])
-    }
-
-    func setAdvisor(_ on: Bool) {
-        Feel.select()
-        send(["m": "advisor_on", "on": on])
     }
 
     func openGuide() {

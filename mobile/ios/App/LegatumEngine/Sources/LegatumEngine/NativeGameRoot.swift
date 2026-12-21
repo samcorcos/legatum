@@ -25,7 +25,12 @@ public enum NativeScreens {
     /// The native screens' root. `onClassic` is called on the main thread to go back to the classic screens, with
     /// the reason when the native side failed (nil when the player chose to).
     public static func makeRoot(onClassic: @escaping (String?) -> Void) -> UIViewController {
-        let game = NativeGame(onClassic: onClassic)
+        // Every way off these screens passes here: the native music stops, so the classic screens' music plays alone
+        // and the app-return and interruption observers find no track to resume.
+        let game = NativeGame(onClassic: { reason in
+            NativeSound.shared.stopMusic()
+            onClassic(reason)
+        })
         return UIHostingController(rootView: NativeGameRoot(game: game))
     }
 }
@@ -67,6 +72,10 @@ extension NativeGame {
 /// left out when there is none.
 struct TitleView: View {
     @ObservedObject var game: NativeGame
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+
+    /// Settings covers the title: the title leaves VoiceOver's reach.
+    private var settingsOpen: Bool { game.sidePage == .settings }
 
     /// "Switzerland · Turn 12": the game by its people, as the web's title names it.
     private func describe(_ save: SaveRecord) -> String {
@@ -88,6 +97,19 @@ struct TitleView: View {
     private var waiting: Bool { game.busy || game.refreshing }
 
     var body: some View {
+        ZStack {
+            titleStack
+                .accessibilityHidden(settingsOpen)
+            if settingsOpen {
+                SettingsPage(leaveLabel: "Back to the title") { game.closeSidePage() }
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.22), value: settingsOpen)
+        .onAppear { NativeSound.shared.playMusic(people: nil) }
+    }
+
+    private var titleStack: some View {
         VStack(spacing: 0) {
             Text("Legatum")
                 .font(Atlas.title(44))
@@ -136,6 +158,23 @@ struct TitleView: View {
                     Text("How to Play").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(AtlasButtonStyle())
+                .disabled(waiting)
+
+                Button {
+                    game.openSavedFile()
+                } label: {
+                    Text("Open a saved file").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AtlasButtonStyle())
+                .disabled(waiting)
+
+                Button {
+                    game.openSettings()
+                } label: {
+                    Text("Settings").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AtlasButtonStyle())
+                .disabled(waiting)
 
                 Button("Classic screens") { game.useClassicScreens() }
                     .buttonStyle(AtlasButtonStyle())
