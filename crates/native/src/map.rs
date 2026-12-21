@@ -139,13 +139,15 @@ impl NativeMap {
                 return false;
             }
             Poll::Same => return true,
-            Poll::Changed(change, view) => (change, *view),
+            Poll::Changed(change, view) => (change, Arc::new(*view)),
         };
         let painted = matches!(self.land, Land::Ready(_));
         match &mut self.land {
             Land::Ready(land) => {
-                land.0.update(&view);
-                land.1.update(&view);
+                // Neither waits: the land takes the view in on its own thread and keeps showing the chunks it has
+                // until the ones the view changed are repainted; the pieces only lay out from it.
+                land.0.update_shared(view.clone());
+                land.1.update_shared(view.clone());
             }
             Land::Building(_) => {}
             Land::None => {
@@ -155,7 +157,7 @@ impl NativeMap {
                     self.land = Land::Building(std::thread::spawn(move || {
                         let art = Arc::new(TerrainArt::load(&dir).ok()?);
                         let mut pieces = Pieces::new(art.clone(), dpr, true);
-                        pieces.update(&view);
+                        pieces.update_shared(view.clone());
                         Some((Chunks::new(&view, art, dpr, true), pieces))
                     }));
                 }

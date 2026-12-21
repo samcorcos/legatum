@@ -467,7 +467,7 @@ pub(crate) fn sfnt_from_woff(woff: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// A name lettered on its own canvas (`drawLabel`'s cached sprite), and its size in CSS px.
-struct Lettered {
+pub(super) struct Lettered {
     sprite: Sprite,
     w: f64,
     h: f64,
@@ -579,13 +579,17 @@ impl Fonts {
     }
 }
 
-/// Paint the names that keep clear of each other (`draw`'s lettering pass), at the chunk's zoom. Zoomed out the web
-/// also keeps them clear of the city banners' seals, which are not ported.
-pub(super) fn paint(out: &mut Pixmap, v: &View, labels: &[Label], fonts: &Fonts) {
-    if labels.is_empty() {
-        return;
-    }
-    let lscale = (v.zoom / 0.9).sqrt().clamp(0.8, 1.35);
+/// The names `draw`'s lettering pass keeps at `zoom` CSS px per world px (`dpr` device px per CSS px), in its order
+/// (seas, then ranges, then regions, none over another or over `avoid`, in world units), each with its lettering and
+/// its box in world units. It depends on the zoom alone, not on the pan, so every chunk of a level keeps the same.
+pub(super) fn kept<'a>(
+    zoom: f64,
+    dpr: f64,
+    labels: &'a [Label],
+    fonts: &Fonts,
+    avoid: &[[f64; 4]],
+) -> Vec<(&'a Label, Arc<Lettered>, [f64; 4])> {
+    let lscale = (zoom / 0.9).sqrt().clamp(0.8, 1.35);
     let rank = |k: Kind| match k {
         Kind::Sea => 0,
         Kind::Range => 1,
@@ -593,7 +597,18 @@ pub(super) fn paint(out: &mut Pixmap, v: &View, labels: &[Label], fonts: &Fonts)
     };
     let mut sorted: Vec<&Label> = labels.iter().collect();
     sorted.sort_by_key(|l| rank(l.kind));
-    let mut kept: Vec<[f64; 4]> = Vec::new();
+    // CSS px boxes (x, y, w, h) at this zoom, from the world origin.
+    let avoid: Vec<[f64; 4]> = avoid
+        .iter()
+        .map(|c| {
+            [
+                c[0] * zoom,
+                c[1] * zoom,
+                (c[2] - c[0]) * zoom,
+                (c[3] - c[1]) * zoom,
+            ]
+        })
+        .collect();
     let clear = |r: [f64; 4], others: &[[f64; 4]]| {
         others.iter().all(|o| {
             r[0] + r[2] + 4.0 <= o[0]
@@ -602,19 +617,48 @@ pub(super) fn paint(out: &mut Pixmap, v: &View, labels: &[Label], fonts: &Fonts)
                 || o[1] + o[3] + 2.0 <= r[1]
         })
     };
-    let side = super::CHUNK as f64 / v.dpr;
-    let d = v.dpr;
+    let mut kept: Vec<[f64; 4]> = Vec::new();
+    let mut out = Vec::new();
     for l in sorted {
         let px = js_round((if l.kind == Kind::Sea { 20.0 } else { 13.0 }) * lscale) as u32;
-        let sp = fonts.lettered(l.kind, &l.text, px, d);
+        let sp = fonts.lettered(l.kind, &l.text, px, dpr);
+        let (x, y) = (l.x * zoom, l.y * zoom);
+        let (cos, sin) = (l.angle.cos().abs(), l.angle.sin().abs());
+        let (bw, bh) = (sp.w * cos + sp.h * sin, sp.w * sin + sp.h * cos);
+        let rect = [x - bw / 2.0, y - bh / 2.0, bw, bh];
+        if !clear(rect, &kept) || !clear(rect, &avoid) {
+            continue;
+        }
+        kept.push(rect);
+        let world = [
+            rect[0] / zoom,
+            rect[1] / zoom,
+            (rect[0] + rect[2]) / zoom,
+            (rect[1] + rect[3]) / zoom,
+        ];
+        out.push((l, sp, world));
+    }
+    out
+}
+
+/// Paint the names [`kept`] at the chunk's zoom (`avoid`: zoomed out, the city seals and their names; world units).
+pub(super) fn paint(
+    out: &mut Pixmap,
+    v: &View,
+    labels: &[Label],
+    fonts: &Fonts,
+    avoid: &[[f64; 4]],
+) {
+    if labels.is_empty() {
+        return;
+    }
+    let side = super::CHUNK as f64 / v.dpr;
+    let d = v.dpr;
+    for (l, sp, _) in kept(v.zoom, d, labels, fonts, avoid) {
         let (x, y) = v.at(l.x, l.y);
         let (cos, sin) = (l.angle.cos().abs(), l.angle.sin().abs());
         let (bw, bh) = (sp.w * cos + sp.h * sin, sp.w * sin + sp.h * cos);
         let rect = [x - bw / 2.0, y - bh / 2.0, bw, bh];
-        if !clear(rect, &kept) {
-            continue;
-        }
-        kept.push(rect);
         if rect[0] > side || rect[1] > side || rect[0] + rect[2] < 0.0 || rect[1] + rect[3] < 0.0 {
             continue;
         }

@@ -202,8 +202,13 @@ impl Pieces {
 
     /// Show this view from now on.
     pub fn update(&mut self, view: &PlayerView) {
-        self.seats = Some(Seats::of(view));
-        self.view = Some(Arc::new(view.clone()));
+        self.update_shared(Arc::new(view.clone()));
+    }
+
+    /// [`Pieces::update`] with a view the caller already shares (no copy).
+    pub fn update_shared(&mut self, view: Arc<PlayerView>) {
+        self.seats = Some(Seats::of(&view));
+        self.view = Some(view);
     }
 
     /// Whether no piece is still painting.

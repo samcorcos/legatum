@@ -18,6 +18,7 @@ const SC_SOFT: f64 = 0.25;
 
 /// One soft layer: `c` channels (4 premultiplied RGBA, or 1 alpha) at `scale` px per world px, pixel (0, 0) at
 /// world `(ox, oy)`.
+#[derive(Clone)]
 pub struct Soft {
     pub w: usize,
     pub h: usize,
@@ -36,6 +37,7 @@ pub const GROUND_KINDS: [Terrain; 4] = [
     Terrain::Tundra,
 ];
 
+#[derive(Clone)]
 pub struct Softs {
     pub color: Soft,
     pub relief: Soft,

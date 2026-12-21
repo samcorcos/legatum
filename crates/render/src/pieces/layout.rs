@@ -356,14 +356,47 @@ struct BannerItem<'a> {
     look: Option<BannerLook>,
 }
 
-/// Everything drawn for units and city banners, in the web's order, for this camera.
-pub fn layout(
-    view: &PlayerView,
+/// `bannerBlock`: a zoomed-in banner of `look` for the city whose hex centre is at (`px`, `py`) CSS px, its town
+/// drawn at `scale`: the whole-px anchor and the block's cover (plate, damage bar and meters).
+fn banner_block(
+    art: &PieceArt,
+    look: &BannerLook,
+    px: f64,
+    py: f64,
+    hex_px: f64,
+    scale: f64,
+) -> (f64, f64, Rect) {
+    let fs = look.fs2 as f64 / 2.0;
+    let (_, mh) = banners::meters_size(art, &look.meters);
+    let meters_h = if mh > 0.0 { mh + 1.0 } else { 0.0 };
+    let damage_h = if look.bar.is_some() { 6.0 } else { 0.0 };
+    let y = py - banner_rise(scale) * hex_px / HEX_SIZE - meters_h - damage_h;
+    // The web rounds the plate's corner (`bannerRect`: round(x - ax)), not the anchor: pick the whole-px anchor
+    // that puts the plate where the web does.
+    let (_, _, tax, tay) = banners::plate_size(art, &look.spec, fs);
+    let (ax, ay) = (
+        js_round(px - tax) - js_round(-tax),
+        js_round(y - tay) - js_round(-tay),
+    );
+    let b = banners::block(art, look);
+    (
+        ax,
+        ay,
+        (ax + b.cover.0, ay + b.cover.1, b.cover.2, b.cover.3),
+    )
+}
+
+/// `cityBanners`: every city's banner (zoomed in) or seal and name (zoomed out) and what it covers. `cull` drops the
+/// cities well off screen, as the web does; without it every city is placed (for the land chunks, which outlive
+/// the camera).
+fn banner_items<'a>(
+    view: &'a PlayerView,
     seats: &Seats,
     art: &PieceArt,
     towns: Option<&CityArt>,
     cam: CssCamera,
-) -> Vec<Placed> {
+    cull: bool,
+) -> Vec<BannerItem<'a>> {
     let hex_px = HEX_SIZE * cam.zoom;
     let far = hex_px < FAR_HEX_PX;
     let fs = js_round((hex_px * 0.42).clamp(11.0, 16.0) * 2.0) / 2.0;
@@ -371,7 +404,7 @@ pub fn layout(
     let mut banners: Vec<BannerItem> = Vec::new();
     for c in view.cities.iter() {
         let (px, py) = cam.screen(crate::geom::hex_center(c.pos));
-        if px < -200.0 || px > w + 200.0 || py < -80.0 || py > h + 120.0 {
+        if cull && (px < -200.0 || px > w + 200.0 || py < -80.0 || py > h + 120.0) {
             continue;
         }
         let spec = spec(view, seats, c);
@@ -415,27 +448,10 @@ pub fn layout(
             meters,
             bar: hurt_bar(c),
         };
-        let era = view
-            .players
-            .iter()
-            .find(|p| p.id == c.owner)
-            .map_or(1, |p| p.era)
-            .max(1) as usize
-            - 1;
-        let scale = towns.map_or(1.0, |t| t.banner_scale(era, city_tier(c.population)));
-        let (_, mh) = banners::meters_size(art, &look.meters);
-        let meters_h = if mh > 0.0 { mh + 1.0 } else { 0.0 };
-        let damage_h = if look.bar.is_some() { 6.0 } else { 0.0 };
-        let y = py - banner_rise(scale) * hex_px / HEX_SIZE - meters_h - damage_h;
-        // The web rounds the plate's corner (`bannerRect`: round(x - ax)), not the anchor: pick the whole-px anchor
-        // that puts the plate where the web does.
-        let (_, _, tax, tay) = banners::plate_size(art, &look.spec, fs);
-        let (ax, ay) = (
-            js_round(px - tax) - js_round(-tax),
-            js_round(y - tay) - js_round(-tay),
-        );
-        let b = banners::block(art, &look);
-        let cover = (ax + b.cover.0, ay + b.cover.1, b.cover.2, b.cover.3);
+        let scale = towns.map_or(1.0, |t| {
+            t.banner_scale(era_of(view, c), city_tier(c.population))
+        });
+        let (ax, ay, cover) = banner_block(art, &look, px, py, hex_px, scale);
         banners.push(BannerItem {
             city: c,
             x: ax,
@@ -450,6 +466,95 @@ pub fn layout(
     if far {
         place_far_names(&mut banners, art, view.me);
     }
+    banners
+}
+
+/// The city's owner's era, 0-based.
+fn era_of(view: &PlayerView, c: &CityView) -> usize {
+    view.players
+        .iter()
+        .find(|p| p.id == c.owner)
+        .map_or(1, |p| p.era)
+        .max(1) as usize
+        - 1
+}
+
+/// What the city banners cover at `zoom` CSS px per world px, in world units (min x, min y, max x, max y): what
+/// improvements and resource medallions keep clear of, and zoomed out (`.0` true) the names too. A banner keeps its
+/// screen size, so its world cover depends on the zoom alone, not on the pan (to a CSS px of rounding).
+pub fn banner_covers(
+    view: &PlayerView,
+    seats: &Seats,
+    art: &PieceArt,
+    towns: Option<&CityArt>,
+    zoom: f64,
+) -> (bool, Vec<[f64; 4]>) {
+    let cam = CssCamera {
+        center: [0.0, 0.0],
+        zoom,
+        w: 0.0,
+        h: 0.0,
+    };
+    let far = HEX_SIZE * zoom < FAR_HEX_PX;
+    let covers = banner_items(view, seats, art, towns, cam, false)
+        .iter()
+        .map(|b| {
+            let c = b.cover;
+            [
+                c.0 / zoom,
+                c.1 / zoom,
+                (c.0 + c.2) / zoom,
+                (c.1 + c.3) / zoom,
+            ]
+        })
+        .collect();
+    (far, covers)
+}
+
+/// `referenceBannerCovers` without the town: city `c`'s banner block as it stands at `ref_zoom` (dpr 1, an own city
+/// with its meters, nothing selected) with its town placed at `town_scale`, in world units. What a wonder's
+/// footprint is chosen against, so the choice depends on neither the camera nor what is on screen.
+pub fn reference_banner_cover(
+    view: &PlayerView,
+    seats: &Seats,
+    art: &PieceArt,
+    c: &CityView,
+    town_scale: f64,
+    ref_zoom: f64,
+) -> [f64; 4] {
+    let hex_px = HEX_SIZE * ref_zoom;
+    let fs = js_round((hex_px * 0.42).clamp(11.0, 16.0) * 2.0) / 2.0;
+    let [wx, wy] = crate::geom::hex_center(c.pos);
+    let meters = if c.owner == view.me && c.visible {
+        banner_meters(c, seats.player_faction(c.owner))
+    } else {
+        Vec::new()
+    };
+    let look = BannerLook {
+        fs2: (fs * 2.0) as u32,
+        spec: spec(view, seats, c),
+        meters,
+        bar: hurt_bar(c),
+    };
+    let (px, py) = (wx as f64 * ref_zoom, wy as f64 * ref_zoom);
+    let (_, _, cv) = banner_block(art, &look, px, py, hex_px, town_scale);
+    [
+        cv.0 / ref_zoom,
+        cv.1 / ref_zoom,
+        (cv.0 + cv.2) / ref_zoom,
+        (cv.1 + cv.3) / ref_zoom,
+    ]
+}
+
+/// Everything drawn for units and city banners, in the web's order, for this camera.
+pub fn layout(
+    view: &PlayerView,
+    seats: &Seats,
+    art: &PieceArt,
+    towns: Option<&CityArt>,
+    cam: CssCamera,
+) -> Vec<Placed> {
+    let banners = banner_items(view, seats, art, towns, cam, true);
     let mut out = Vec::new();
     for b in &banners {
         if let Some((seal, sx, sy, _)) = &b.far {

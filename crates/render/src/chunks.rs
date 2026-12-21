@@ -2,6 +2,10 @@
 //! `TerrainCache` (`app/src/map/terrain.ts`). The [`TerrainPainter`] paints 512 px chunks on rayon's threads; the
 //! drawing thread asks for the chunks the camera needs each frame and shows what is ready. Until a chunk is
 //! ready, the stand-in layer (the whole map at overview scale, painted up front) shows beneath it, as on the web.
+//!
+//! A new view never makes the drawing thread wait: it is taken into a copy of the painter on its own thread and
+//! swapped in when ready, while paints in flight finish from the painter they started with. Chunks it changed stay
+//! on screen, marked stale, until their repaint arrives.
 
 use crate::camera::Camera;
 use crate::terrain::{
@@ -9,7 +13,7 @@ use crate::terrain::{
 };
 use legatum_core::view::PlayerView;
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, RwLock, mpsc};
+use std::sync::{Arc, mpsc};
 use tiny_skia::Pixmap;
 
 /// A chunk: its level (an index into [`LEVELS`], or [`STANDIN`]) and its place on that level's grid.
@@ -27,11 +31,21 @@ const KEEP: usize = 48;
 
 type Done = (u64, Key, Pixmap);
 
+/// A new view taken in off the drawing thread: the painter that holds it, the world rects it changed, and the
+/// stand-in chunks repainted for it.
+struct Swap {
+    painter: Arc<TerrainPainter>,
+    rects: Vec<WorldRect>,
+    standin: Vec<(Key, Pixmap)>,
+}
+
 pub struct Chunks {
-    /// The painter and the generation of the view it holds (bumped by every update that changed the land).
-    painter: Arc<RwLock<(u64, TerrainPainter)>>,
+    /// The painter of the newest view taken in. Workers paint from the `Arc` they were handed, so a new view never
+    /// waits for a paint in flight, and a paint never sees a half-updated painter.
+    painter: Arc<TerrainPainter>,
+    /// Bumped by every view taken in that changed the land.
     generation: u64,
-    standin: Vec<Painted>,
+    standin: Vec<(Key, Painted)>,
     /// Painted chunks with the frame they were last shown.
     ready: HashMap<Key, (Painted, u64)>,
     /// Asked for and not back yet.
@@ -40,6 +54,9 @@ pub struct Chunks {
     stale: HashSet<Key>,
     tx: mpsc::Sender<Done>,
     rx: mpsc::Receiver<Done>,
+    /// A view being taken in on its own thread, and the newest view that arrived meanwhile (taken in next).
+    updating: Option<mpsc::Receiver<Swap>>,
+    queued: Option<Arc<PlayerView>>,
     frame: u64,
     /// Paint on rayon's threads (the app) or on the caller's thread before returning (tests, the PNG tool).
     background: bool,
@@ -50,63 +67,109 @@ impl Chunks {
     /// stand-in layer painted.
     pub fn new(view: &PlayerView, art: Arc<TerrainArt>, dpr: f64, background: bool) -> Chunks {
         let painter = TerrainPainter::new(view, art, dpr);
+        let b = painter.bounds();
+        let standin = grid(STANDIN, b)
+            .map(|(cx, cy)| {
+                let key = (STANDIN, cx, cy);
+                (key, painted(key, painter.paint_chunk(STANDIN, cx, cy)))
+            })
+            .collect();
         let (tx, rx) = mpsc::channel();
-        let mut chunks = Chunks {
-            painter: Arc::new(RwLock::new((0, painter))),
+        Chunks {
+            painter: Arc::new(painter),
             generation: 0,
-            standin: Vec::new(),
+            standin,
             ready: HashMap::new(),
             pending: HashSet::new(),
             stale: HashSet::new(),
             tx,
             rx,
+            updating: None,
+            queued: None,
             frame: 0,
             background,
-        };
-        chunks.paint_standin();
-        chunks
+        }
     }
 
-    fn paint_standin(&mut self) {
-        let guard = self.painter.read().expect("painter");
-        let b = guard.1.bounds();
-        self.standin = grid(STANDIN, b)
-            .map(|(cx, cy)| Painted {
-                rect: rect_of((STANDIN, cx, cy)),
-                pixels: Arc::new(guard.1.paint_chunk(STANDIN, cx, cy)),
-            })
-            .collect();
-    }
-
-    /// Take a new view of the same game. Chunks it changed stay on screen until repainted.
+    /// Take a new view of the same game. Returns at once: the view is taken in on its own thread (on the caller's
+    /// when not painting in the background), and until then, and until each changed chunk is repainted, the chunks
+    /// already painted stay on screen. Views that arrive while one is being taken in are coalesced to the newest.
     pub fn update(&mut self, view: &PlayerView) {
-        let rects = {
-            let mut guard = self.painter.write().expect("painter");
-            let rects = guard.1.update(view);
-            if !rects.is_empty() {
-                guard.0 += 1;
-                self.generation = guard.0;
-            }
-            rects
-        };
-        if rects.is_empty() {
+        self.update_shared(Arc::new(view.clone()));
+    }
+
+    /// [`Chunks::update`] with a view the caller already shares.
+    pub fn update_shared(&mut self, view: Arc<PlayerView>) {
+        if !self.background {
+            let swap = take_in(&self.painter, &view);
+            self.swap(swap);
             return;
         }
+        if self.updating.is_some() {
+            self.queued = Some(view);
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let painter = self.painter.clone();
+        std::thread::Builder::new()
+            .name("legatum map update".into())
+            .spawn(move || {
+                let _ = tx.send(take_in(&painter, &view));
+            })
+            .expect("map update thread");
+        self.updating = Some(rx);
+    }
+
+    /// Whether a view is still being taken in.
+    pub fn updating(&self) -> bool {
+        self.updating.is_some() || self.queued.is_some()
+    }
+
+    /// Take in a finished update, if any, and start the queued one.
+    fn take_update(&mut self) {
+        let Some(rx) = &self.updating else { return };
+        let swap = match rx.try_recv() {
+            Ok(swap) => swap,
+            Err(mpsc::TryRecvError::Empty) => return,
+            // The update thread panicked: keep the old view rather than lose the map.
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.updating = None;
+                return;
+            }
+        };
+        self.updating = None;
+        self.swap(swap);
+        if let Some(view) = self.queued.take() {
+            self.update_shared(view);
+        }
+    }
+
+    fn swap(&mut self, swap: Swap) {
+        self.painter = swap.painter;
+        for (key, pixmap) in swap.standin {
+            if let Some(slot) = self.standin.iter_mut().find(|(k, _)| *k == key) {
+                slot.1 = painted(key, pixmap);
+            }
+        }
+        if swap.rects.is_empty() {
+            return;
+        }
+        self.generation += 1;
         for level in 0..LEVELS.len() {
-            for (cx, cy) in TerrainPainter::stale_chunks(&rects, level) {
+            for (cx, cy) in TerrainPainter::stale_chunks(&swap.rects, level) {
                 let key = (level, cx, cy);
                 if self.ready.contains_key(&key) || self.pending.contains(&key) {
                     self.stale.insert(key);
                 }
             }
         }
-        self.paint_standin();
     }
 
     /// The chunks to draw for `camera` on a `w` x `h` target, bottom first: the stand-in, then every ready chunk of
     /// the camera's level. Asks for the ones missing or stale.
     pub fn visible(&mut self, camera: &Camera, w: f32, h: f32) -> Vec<Painted> {
         self.frame += 1;
+        self.take_update();
         self.collect();
         let level = level_for(camera.zoom as f64);
         let a = camera.screen_to_world(0.0, 0.0, w, h);
@@ -117,14 +180,14 @@ impl Chunks {
             a[0].max(b[0]) as f64,
             a[1].max(b[1]) as f64,
         ];
-        let bounds = self.painter.read().expect("painter").1.bounds();
+        let bounds = self.painter.bounds();
         let clip = [
             view[0].max(bounds[0]),
             view[1].max(bounds[1]),
             view[2].min(bounds[2]),
             view[3].min(bounds[3]),
         ];
-        let mut out = self.standin.clone();
+        let mut out: Vec<Painted> = self.standin.iter().map(|(_, p)| p.clone()).collect();
         let mut wanted = Vec::new();
         if clip[0] < clip[2] && clip[1] < clip[3] {
             for (cx, cy) in grid(level, clip) {
@@ -167,19 +230,19 @@ impl Chunks {
         out
     }
 
-    /// Whether every chunk asked for has come back (for tests and the PNG tool).
+    /// Whether every chunk asked for has come back and no view is still being taken in (for tests and the PNG
+    /// tool).
     pub fn settled(&self) -> bool {
-        self.pending.is_empty()
+        self.pending.is_empty() && !self.updating()
     }
 
     fn request(&mut self, key: Key) {
         self.pending.insert(key);
-        let painter = self.painter.clone();
+        let (painter, generation) = (self.painter.clone(), self.generation);
         let tx = self.tx.clone();
         let job = move || {
-            let guard = painter.read().expect("painter");
-            let pixmap = guard.1.paint_chunk(key.0, key.1, key.2);
-            let _ = tx.send((guard.0, key, pixmap));
+            let pixmap = painter.paint_chunk(key.0, key.1, key.2);
+            let _ = tx.send((generation, key, pixmap));
         };
         if self.background {
             rayon::spawn(job);
@@ -198,11 +261,7 @@ impl Chunks {
             } else if self.ready.contains_key(&key) {
                 continue;
             }
-            let painted = Painted {
-                rect: rect_of(key),
-                pixels: Arc::new(pixmap),
-            };
-            self.ready.insert(key, (painted, self.frame));
+            self.ready.insert(key, (painted(key, pixmap), self.frame));
         }
     }
 
@@ -224,6 +283,36 @@ impl Chunks {
             self.ready.remove(&key);
             self.stale.remove(&key);
         }
+    }
+}
+
+/// Take `view` into a copy of `painter` (off the drawing thread: rebuilding the land fields and relief takes a while
+/// on a big map), and repaint the stand-in chunks it changed.
+fn take_in(painter: &Arc<TerrainPainter>, view: &PlayerView) -> Swap {
+    let mut next = TerrainPainter::clone(painter);
+    let rects = next.update(view);
+    let standin = if rects.is_empty() {
+        Vec::new()
+    } else {
+        let b = next.bounds();
+        let on_map: HashSet<(i32, i32)> = grid(STANDIN, b).collect();
+        TerrainPainter::stale_chunks(&rects, STANDIN)
+            .into_iter()
+            .filter(|c| on_map.contains(c))
+            .map(|(cx, cy)| ((STANDIN, cx, cy), next.paint_chunk(STANDIN, cx, cy)))
+            .collect()
+    };
+    Swap {
+        painter: Arc::new(next),
+        rects,
+        standin,
+    }
+}
+
+fn painted(key: Key, pixmap: Pixmap) -> Painted {
+    Painted {
+        rect: rect_of(key),
+        pixels: Arc::new(pixmap),
     }
 }
 

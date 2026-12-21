@@ -990,7 +990,7 @@ fn relief_sig(
 }
 
 /// Built patches kept between views, so a turn rebuilds only the highlands whose land changed.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct ReliefCache {
     patches: HashMap<Vec<(usize, Option<Terrain>)>, Arc<ReliefPatch>>,
 }

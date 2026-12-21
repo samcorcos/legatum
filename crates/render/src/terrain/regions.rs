@@ -16,6 +16,7 @@ pub fn organic_kind(t: Option<Terrain>) -> Option<Terrain> {
     t.filter(|t| matches!(t, Terrain::Forest | Terrain::Hills | Terrain::Mountains))
 }
 
+#[derive(Clone)]
 pub struct Regions {
     /// Region id per tile, -1 for none.
     pub id: Vec<i32>,

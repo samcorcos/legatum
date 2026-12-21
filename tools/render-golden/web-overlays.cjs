@@ -1,6 +1,6 @@
 // The native overlay painter's golden source (crates/render/tests/overlays.rs): the web map's static layers over the
-// land (roads, improvements, natural wonders, built wonders and their construction sites, ruins, camps, sea and
-// region names), drawn in headless Chromium by the web's own functions (overlays/main.ts) for the camera of each
+// land (roads, improvements, natural wonders, built wonders and their construction sites, resource medallions, ruins,
+// camps, sea and region names), drawn in headless Chromium by the web's own functions (overlays/main.ts) for the camera of each
 // chunk, onto a transparent canvas, then laid over flat grey. No server: Playwright answers from the page's own build
 // and app/public.
 // usage: (cd app && npx vite build --config ../tools/render-golden/overlays/vite.config.mjs --outDir <page>)
@@ -12,7 +12,7 @@ const { chromium } = require(repo + '/app/node_modules/playwright');
 const fs = require('fs'), path = require('path');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff': 'font/woff', '.woff2': 'font/woff2' };
 const ORIGIN = 'http://legatum.invalid';
-const ALL = ['wonders', 'improvements', 'landmarks', 'sites', 'roads', 'labels', 'ruins', 'camps'];
+const ALL = ['wonders', 'improvements', 'landmarks', 'sites', 'resources', 'roads', 'labels', 'ruins', 'camps'];
 const PAD = 1;
 let b;
 (async () => {

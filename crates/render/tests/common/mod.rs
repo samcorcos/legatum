@@ -120,7 +120,8 @@ pub fn art() -> Arc<TerrainArt> {
 }
 
 /// The composite view with `fixtures/terrain-overlay-extras.txt` laid over it: roads between neighbouring cities,
-/// built wonders, wonder sites at every stage, natural wonders, ruins and a few units on improved tiles. The overlay
+/// built wonders, wonder sites at every stage, natural wonders, ruins, a few units on improved tiles and known
+/// resources of every kind (some dormant, some pillaged, some on or beside towns). The overlay
 /// harness (`tools/render-golden/web-overlays.cjs`) draws the same JSON.
 pub fn overlay_json() -> String {
     let mut v: serde_json::Value = serde_json::from_str(&composite_json()).unwrap();
@@ -156,6 +157,13 @@ pub fn overlay_json() -> String {
             }
             "wonder" => v["tiles"][n(1) as usize]["wonder"] = t[2].into(),
             "ruin" => v["tiles"][n(1) as usize]["ruin"] = true.into(),
+            "resource" => {
+                let tile = &mut v["tiles"][n(1) as usize];
+                tile["resource"] = t[2].into();
+                if t.get(3) == Some(&"pillaged") {
+                    tile["improvement"]["pillaged"] = true.into();
+                }
+            }
             "unit" => {
                 let mut u = unit.clone();
                 u["id"] = (9000 + units.len() as i64).into();

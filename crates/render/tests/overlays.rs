@@ -90,3 +90,46 @@ fn overlays_match_the_web_map() {
         "static layers drifted from the web map: {failures:?}"
     );
 }
+
+/// An installed app's art folder paints exactly what the checkout paints: `APP_TERRAIN=<app>/terrain cargo test
+/// --release --test overlays -- --ignored`, where `<app>` is `app/dist` after `tools/release/app-dist.sh` (or
+/// `app/public` with that script's copies laid into it). The app has no `src/assets`, so every file the native map
+/// paints must reach the app under its own name.
+#[test]
+#[ignore]
+fn an_app_bundle_paints_as_the_checkout_does() {
+    let dir = std::env::var("APP_TERRAIN").expect("APP_TERRAIN=<app>/terrain");
+    let art = std::sync::Arc::new(
+        legatum_render::terrain::TerrainArt::load(std::path::Path::new(&dir)).expect("app art"),
+    );
+    assert_eq!(
+        art.overlay.fonts.is_some(),
+        common::art().overlay.fonts.is_some(),
+        "the app has the faces the checkout has"
+    );
+    let v = serde_json::from_str(&common::overlay_json()).unwrap();
+    let app = TerrainPainter::new(&v, art, 1.0);
+    let text = include_str!("fixtures/overlay-web-blocks.txt");
+    for line in text.lines().filter(|l| !l.is_empty()) {
+        let p: Vec<i64> = line
+            .split(' ')
+            .skip(1)
+            .take(3)
+            .map(|s| s.parse().unwrap())
+            .collect();
+        let (lv, cx, cy) = (p[0] as usize, p[1] as i32, p[2] as i32);
+        let ours = app.paint_chunk(lv, cx, cy);
+        let checkout = painter().paint_chunk(lv, cx, cy);
+        let differ = ours
+            .data()
+            .iter()
+            .zip(checkout.data())
+            .filter(|(a, b)| a != b)
+            .count();
+        eprintln!("{lv}:{cx}:{cy}: {differ} bytes differ");
+        assert_eq!(
+            differ, 0,
+            "chunk {lv}:{cx}:{cy} paints differently from the app's art"
+        );
+    }
+}

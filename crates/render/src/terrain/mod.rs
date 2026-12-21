@@ -184,6 +184,7 @@ impl ImpKind {
 }
 
 /// What the painter knows of each tile, and the map's organic regions.
+#[derive(Clone)]
 pub struct Land {
     pub w: i32,
     pub h: i32,
@@ -314,6 +315,7 @@ fn rgb(c: u32) -> [u8; 3] {
 
 /// The blurred land field the coastline is traced from, on a `G` world px grid, and a summed-area table of its
 /// coastal cells.
+#[derive(Clone)]
 pub struct Field {
     pub fx0: f64,
     pub fy0: f64,
@@ -367,6 +369,7 @@ impl Field {
 }
 
 /// One highland's relief, premultiplied as the canvas holds it.
+#[derive(Clone)]
 struct Relief {
     patch: Arc<ReliefPatch>,
     rgba: Image,
@@ -383,6 +386,7 @@ impl Relief {
 }
 
 /// Paints the land map's chunks for one player's view. `Send + Sync`: chunks can be painted on worker threads.
+#[derive(Clone)]
 pub struct TerrainPainter {
     /// Device pixels per CSS pixel: strokes floored at CSS pixels, the fog hatch and the veil scale with it.
     pub dpr: f64,
@@ -620,8 +624,13 @@ impl TerrainPainter {
                 })
                 .collect();
         }
-        let overlays = overlay::Overlays::new(view, &self.art);
-        rects.extend(overlays.changes(&self.overlays, w, self.land.bounds));
+        let overlays = overlay::Overlays::new(view, &self.art, self.dpr);
+        rects.extend(overlays.changes(
+            &self.overlays,
+            w,
+            self.dpr,
+            self.art.overlay.fonts.as_ref(),
+        ));
         self.overlays = overlays;
         rects
     }

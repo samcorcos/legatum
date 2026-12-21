@@ -17,11 +17,14 @@ mkdir -p app/dist/terrain/construction
 done
 cp app/src/assets/construction/*-walls-stage1*.png app/dist/terrain/construction/
 # ...and the art of the layers it paints over the land (crates/render/src/terrain/overlay): improvements, ruins and
-# camps, built wonders and their sites, the far-zoom seals' icons, and the two faces the map's names are lettered in
-# (the .woff of each face the web loads as .woff2).
+# camps, built wonders and their sites, resource medallions, the far-zoom seals' icons, and the two faces the map's
+# names are lettered in (the .woff of each face the web loads as .woff2).
 for d in improvements map-features landmarks; do
   mkdir -p "app/dist/terrain/$d" && cp app/src/assets/$d/*.png "app/dist/terrain/$d/"
 done
+mkdir -p app/dist/terrain/resources
+cp app/src/assets/resources/*-32.png app/src/assets/resources/*-64.png app/src/assets/resources/*-256.png \
+  app/dist/terrain/resources/
 mkdir -p app/dist/terrain/unlocks app/dist/terrain/icons app/dist/terrain/fonts
 cp app/src/assets/unlocks/building-*.png app/dist/terrain/unlocks/
 cp app/src/assets/construction/building-*.png app/dist/terrain/construction/

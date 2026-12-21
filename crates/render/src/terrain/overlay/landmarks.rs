@@ -10,7 +10,7 @@ use super::{OverlayArt, Overlays, View, Work, canvas};
 use crate::noise::{HEX_SIZE, center_x, center_y, neighbor_index};
 
 /// `LANDMARK_REF_ZOOM`: the zoom a wonder's footprint is chosen at.
-const REF_ZOOM: f64 = 0.9;
+pub(super) const REF_ZOOM: f64 = 0.9;
 const OLD_BOX: f64 = 3.0;
 const GROUND_DROP: f64 = 0.1;
 const SPOTS: [[f64; 2]; 8] = [
@@ -47,7 +47,7 @@ fn overlap(a: Rect, b: Rect) -> f64 {
 }
 
 /// `landmarkBoxes` at the reference zoom: for each work (tile, slug), in the given order, its spot and world scale.
-/// `covers` are the towns' footprints in world units (the web also counts every city banner; banners are not ported).
+/// `covers` are every city's banner block at the reference zoom and its town, in world units.
 pub(super) fn place(
     works: &[(usize, String, Option<u8>)],
     covers: &[Rect],

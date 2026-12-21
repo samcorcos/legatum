@@ -300,9 +300,11 @@ pub(super) fn paint(
     }
     let size = r * 1.7;
     let dpr = v.dpr;
+    // `mapCovers`: the banners as they stand at this zoom, then the painted towns.
     let covers: Vec<R> = o
-        .covers
+        .banner_covers(v.level)
         .iter()
+        .chain(&o.covers)
         .map(|c| {
             let (x0, y0) = v.at(c[0], c[1]);
             let (x1, y1) = v.at(c[2], c[3]);

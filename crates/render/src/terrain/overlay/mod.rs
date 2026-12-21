@@ -2,27 +2,30 @@
 //! of `app/src/map/render.ts` `draw` between the terrain cache and the units, in its order:
 //!
 //! 1. natural wonders (`wonderArt.ts` `drawWonderArt`), behind any town beside them;
-//! 2. improvement paintings (`improvementArt.ts` `drawImprovements`), then the visible towns beside an improvement
-//!    stamped over them again;
-//! 3. built wonders (`landmarks.ts` `drawLandmarks`), behind any town beside them;
+//! 2. improvement paintings (`improvementArt.ts` `drawImprovements`), stepping aside for city banners and towns, then
+//!    the visible towns beside an improvement stamped over them again;
+//! 3. built wonders (`landmarks.ts` `drawLandmarks`), behind any town beside them, their spots chosen against every
+//!    banner and town at the reference zoom (`referenceBannerCovers`);
 //! 4. wonder sites under construction (`constructionFx.ts` `drawConstructionSites`, the stage paintings);
-//! 5. roads (`roadArt.ts`), behind the towns they reach;
-//! 6. sea, range and region names (`labels.ts`, `sprites.ts` `drawLabel`);
-//! 7. ruins and barbarian camps (`mapFeatures.ts` art, placed as `draw` places them).
+//! 5. known resources (`resourceIcons.ts` `drawResourceIcons`): medallions beside banners and towns, dots zoomed out;
+//! 6. roads (`roadArt.ts`), behind the towns they reach;
+//! 7. sea, range and region names (`labels.ts`, `sprites.ts` `drawLabel`), zoomed out clear of the seals and their
+//!    names;
+//! 8. ruins and barbarian camps (`mapFeatures.ts` art, placed as `draw` places them).
 //!
 //! These change only with the view, so they are painted once per chunk like the land. Each layer is drawn at the
 //! chunk level's zoom, the way the web draws it at the camera's: the web sizes some of them in screen pixels (road
-//! widths, the far-zoom marks, names), so a chunk shows them at its level's size, at most a level step (about 1.4x)
-//! from the web's at the same camera. Not drawn: what keeps clear of city banners (banners are drawn by `pieces`, but
-//! improvements and wonders still choose their places against the towns alone, and names do not step aside for them),
-//! wonders' name labels (Georgia, which the app does not ship), the seals of works left unpainted, the Yam Relay
-//! Station's rhumb lines and Sakoku's palisade, Egypt's Royal Tomb (its stages and finished painting), resource
-//! medallions, yields and every lens. Payoff-moment reveals and
-//! animations stay with the web.
+//! widths, the far-zoom marks, medallions, names, and the banners things keep clear of), so a chunk shows them at its
+//! level's size, at most a level step (about 1.4x) from the web's at the same camera. The banners' covers are
+//! `cityBanners`' at the level's zoom, every city placed (the web places those near the screen); they depend on the
+//! zoom alone. Not drawn: wonders' name labels (Georgia, which the app does not ship), the seals of works left
+//! unpainted, the Yam Relay Station's rhumb lines, badge and Sakoku's palisade, Egypt's Royal Tomb (its stages and
+//! finished painting), yields and every lens. Payoff-moment reveals and animations stay with the web.
 
 mod improvements;
 mod labels;
 mod landmarks;
+mod resources;
 mod roads;
 
 use std::collections::HashMap;
@@ -30,7 +33,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use legatum_core::hex::Hex;
-use legatum_core::types::{BuildingKind, ImprovementKind, ProductionItem, Terrain};
+use legatum_core::resources::Resource;
+use legatum_core::types::{
+    BuildingKind, Faction, ImprovementKind, ProductionItem, TechId, Terrain,
+};
 use legatum_core::view::PlayerView;
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
@@ -38,6 +44,7 @@ use super::sprite::{Canvas, Sprite};
 use super::towns;
 use super::{CHUNK, Ctx, TerrainPainter};
 use crate::noise::{HEX_SIZE, center_x, center_y, neighbor_index};
+use crate::pieces::layout;
 
 pub use labels::Fonts;
 pub(crate) use labels::sfnt_from_woff;
@@ -98,6 +105,8 @@ pub struct OverlayArt {
     unlocks: Files,
     construction: Files,
     wonders: Files,
+    /// The resource medallions (`assets/resources`).
+    resources: resources::ResourceArt,
     /// The icon set's building icons (`assets/icons/building-*.svg`), for the far-zoom seals.
     icons: HashMap<String, PathBuf>,
     /// Icons tinted ink, by name and device size.
@@ -128,6 +137,7 @@ impl OverlayArt {
             unlocks: Files::dir(&base.join("unlocks"), |s| s.starts_with("building-")),
             construction: Files::dir(&base.join("construction"), |s| s.starts_with("building-")),
             wonders: Files::dir(&terrain.join("../wonders"), |s| s.contains("-b-")),
+            resources: resources::ResourceArt::new(Files::dir(&base.join("resources"), all)),
             icons: std::fs::read_dir(base.join("icons"))
                 .map(|rd| {
                     rd.flatten()
@@ -251,7 +261,7 @@ struct Work {
 }
 
 /// What the static layers draw for one view.
-#[derive(Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub(super) struct Overlays {
     road: Vec<u8>,
     town: Vec<bool>,
@@ -264,8 +274,17 @@ pub(super) struct Overlays {
     /// Built wonders then sites, in the web's order.
     works: Vec<Work>,
     sites: Vec<Work>,
-    /// Each explored town's painted footprint (`cityArtCovers`), in world units.
+    /// Each explored town's painted footprint (`cityArtCovers`), in world units, and its tile.
     covers: Vec<[f64; 4]>,
+    cover_tiles: Vec<usize>,
+    /// The known resource on each tile.
+    res: Vec<Option<resources::Mark>>,
+    /// Every city's banner block at the landmarks' reference zoom and its town (`referenceBannerCovers`), in world
+    /// units: what built wonders choose their spot against.
+    ref_covers: Vec<[f64; 4]>,
+    /// For each chunk level: whether it is zoomed out (seals and names), and what each city's banner covers at its
+    /// zoom, in world units (`cityBanners` covers).
+    banners: Vec<(bool, Vec<[f64; 4]>)>,
     beside_imp: Vec<usize>,
     road_towns: Vec<usize>,
     labels: Vec<labels::Label>,
@@ -340,7 +359,12 @@ fn construction_stage(k: f64) -> u8 {
 }
 
 impl Overlays {
-    pub(super) fn new(view: &PlayerView, art: &super::TerrainArt) -> Overlays {
+    /// What the banners cover at a chunk's level (world units), as `cityBanners` gives it.
+    fn banner_covers(&self, level: usize) -> &[[f64; 4]] {
+        self.banners.get(level).map_or(&[], |b| &b.1)
+    }
+
+    pub(super) fn new(view: &PlayerView, art: &super::TerrainArt, dpr: f64) -> Overlays {
         let (w, h) = (view.width, view.height);
         let n = (w * h) as usize;
         let tiles = &view.tiles;
@@ -351,13 +375,35 @@ impl Overlays {
             units: vec![0; n],
             wonder: vec![None; n],
             ruin: vec![None; n],
+            res: vec![None; n],
             ..Default::default()
+        };
+        let me = view.players.iter().find(|p| p.id == view.me);
+        let known = &view.research.known;
+        // `offersImprovement`: Egypt's Nile has no Quarry on Stone; the Inca's Mit'a no Mine on Copper before Steam
+        // Power.
+        let offers = |r: Resource| match me.map(|p| p.faction) {
+            Some(Faction::Egypt) => r != Resource::Stone,
+            Some(Faction::Inca) => r != Resource::Copper || known.contains(&TechId::SteamPower),
+            _ => true,
         };
         for (i, t) in tiles.iter().enumerate() {
             if !t.explored {
                 continue;
             }
             o.road[i] = t.road;
+            if let Some(r) = t.resource {
+                let imp = t.improvement.as_ref();
+                o.res[i] = Some(resources::Mark {
+                    res: r,
+                    visible: t.visible,
+                    dormant: t.owner == Some(view.me)
+                        && imp.is_none_or(|m| m.kind != legatum_core::improvements::kind_for(r))
+                        && offers(r),
+                    pillaged: imp.is_some_and(|m| m.pillaged),
+                    improved: imp.is_some_and(|m| !m.pillaged),
+                });
+            }
             if let Some(imp) = &t.improvement
                 && !fields_only(imp.kind, imp.pillaged, t.terrain)
             {
@@ -383,6 +429,7 @@ impl Overlays {
         let player = |id| view.players.iter().find(|p| p.id == id);
         let era_of = |id| player(id).map_or(0, |p| p.era.max(1) as usize - 1);
         let any_road = tiles.iter().any(|t| t.road != 0);
+        let seats = crate::pieces::Seats::of(view);
         // Sites (`sitesOf`): a chosen wonder tile, own or public; else Walls being built (drawn with the town).
         let mut sites: Vec<(usize, BuildingKind, f64)> = Vec::new();
         for c in view.cities.iter() {
@@ -433,7 +480,18 @@ impl Overlays {
                         towns::place_city(ca, era_of(c.owner), tier, c.id.0 as i64, ring, &blocked);
                     let f = towns::footprint(if ring { p.ring_scale } else { p.town_scale });
                     let (x, y) = (center_x(ct, w) + p.dx, center_y(ct, w) + p.dy);
-                    o.covers.push([x + f[0], y + f[1], x + f[2], y + f[3]]);
+                    let town = [x + f[0], y + f[1], x + f[2], y + f[3]];
+                    o.covers.push(town);
+                    o.cover_tiles.push(ct);
+                    o.ref_covers.push(layout::reference_banner_cover(
+                        view,
+                        &seats,
+                        &art.pieces,
+                        c,
+                        p.town_scale,
+                        landmarks::REF_ZOOM,
+                    ));
+                    o.ref_covers.push(town);
                 }
             }
             let near = |f: &dyn Fn(usize) -> bool| {
@@ -464,7 +522,7 @@ impl Overlays {
         for &(t, b, k) in &sites {
             works.push((t, building_slug(b), Some(construction_stage(k))));
         }
-        let placed = landmarks::place(&works, &o.covers, w, |slug| {
+        let placed = landmarks::place(&works, &o.ref_covers, w, |slug| {
             art.overlay.landmark_scale(slug)
         });
         for (wk, (spot, k)) in works.into_iter().zip(placed) {
@@ -491,18 +549,89 @@ impl Overlays {
             }
         }
         o.labels = labels::compute(view);
+        o.banners = super::LEVELS
+            .iter()
+            .map(|s| layout::banner_covers(view, &seats, &art.pieces, art.cities.as_ref(), s / dpr))
+            .collect();
         o
     }
 
-    /// World rects whose chunks must repaint going from `old` to `self`.
-    pub(super) fn changes(&self, old: &Overlays, w: i32, bounds: [f64; 4]) -> Vec<[f64; 4]> {
-        if self == old {
+    /// World rects whose chunks must repaint going from `old` to `self`, for a painter at `dpr` lettering names
+    /// in `fonts`.
+    pub(super) fn changes(
+        &self,
+        old: &Overlays,
+        w: i32,
+        dpr: f64,
+        fonts: Option<&Fonts>,
+    ) -> Vec<[f64; 4]> {
+        // The first view: the land painter's own diff already reaches every tile.
+        if self == old || old.road.len() != self.road.len() {
             return Vec::new();
         }
-        if self.labels != old.labels || self.camps != old.camps || self.covers != old.covers {
-            return vec![bounds];
-        }
         let mut rects = Vec::new();
+        // Names: at each level, the boxes of the names kept in one view and not the other (a new name, one gone,
+        // or one a seal now pushes out or lets in, and any name that frees or takes the room of).
+        if let Some(fonts) = fonts
+            && (self.labels != old.labels || self.banners != old.banners)
+        {
+            for (k, s) in super::LEVELS.iter().enumerate() {
+                let avoid = |o: &'_ Overlays| -> Vec<[f64; 4]> {
+                    match o.banners.get(k) {
+                        Some((true, c)) => c.clone(),
+                        _ => Vec::new(),
+                    }
+                };
+                let (a, b) = (avoid(self), avoid(old));
+                if self.labels == old.labels && a == b {
+                    continue;
+                }
+                let zoom = s / dpr;
+                let now: Vec<(&labels::Label, [f64; 4])> =
+                    labels::kept(zoom, dpr, &self.labels, fonts, &a)
+                        .into_iter()
+                        .map(|(l, _, r)| (l, r))
+                        .collect();
+                let was: Vec<(&labels::Label, [f64; 4])> =
+                    labels::kept(zoom, dpr, &old.labels, fonts, &b)
+                        .into_iter()
+                        .map(|(l, _, r)| (l, r))
+                        .collect();
+                // A rotated name's sprite reaches a little past its box; a CSS px either side covers its rounding.
+                let m = 2.0 / zoom;
+                for (_, r) in now
+                    .iter()
+                    .filter(|x| !was.contains(x))
+                    .chain(was.iter().filter(|x| !now.contains(x)))
+                {
+                    rects.push([r[0] - m, r[1] - m, r[2] + m, r[3] + m]);
+                }
+            }
+        }
+        // Camps found, razed or seen again.
+        for c in self
+            .camps
+            .iter()
+            .filter(|c| !old.camps.contains(c))
+            .chain(old.camps.iter().filter(|c| !self.camps.contains(c)))
+        {
+            rects.push([c.0, c.1, c.0, c.1]);
+        }
+        // A town or banner that changed its footprint moves the improvements beside it (they look a hex around).
+        let m = HEX_SIZE * 2.5;
+        let mut moved = |a: &[[f64; 4]], b: &[[f64; 4]]| {
+            for c in a
+                .iter()
+                .filter(|c| !b.contains(c))
+                .chain(b.iter().filter(|c| !a.contains(c)))
+            {
+                rects.push([c[0] - m, c[1] - m, c[2] + m, c[3] + m]);
+            }
+        };
+        moved(&self.covers, &old.covers);
+        for (a, b) in self.banners.iter().zip(&old.banners) {
+            moved(&a.1, &b.1);
+        }
         let mut at = |i: usize| {
             let (x, y) = (center_x(i, w), center_y(i, w));
             rects.push([x, y, x, y]);
@@ -514,6 +643,7 @@ impl Overlays {
                 || self.wonder[i] != old.wonder[i]
                 || self.ruin[i] != old.ruin[i]
                 || self.town[i] != old.town[i]
+                || self.res[i] != old.res[i]
             {
                 at(i);
             }
@@ -551,6 +681,8 @@ struct View {
     dpr: f64,
     hex_px: f64,
     far: bool,
+    /// The chunk's level (an index into [`super::LEVELS`]).
+    level: usize,
 }
 
 impl View {
@@ -598,6 +730,7 @@ impl TerrainPainter {
             dpr: self.dpr,
             hex_px: HEX_SIZE * c.zoom,
             far: super::geom::is_far(HEX_SIZE * c.zoom),
+            level: super::LEVELS.iter().position(|&l| l == c.s).unwrap_or(0),
         };
         let art = &self.art.overlay;
         let land = &self.land;
@@ -653,6 +786,8 @@ impl TerrainPainter {
         if !o.sites.is_empty() {
             landmarks::paint_sites(out, &v, &o.sites, art, land);
         }
+        // Known resources (`drawResourceIcons`), drawn after the sites and before the roads, as `draw` does.
+        resources::paint(out, &v, o, &art.resources, land.w, tiles);
         // 5. Roads.
         if o.road.iter().any(|&r| r != 0) {
             let draw = |pm: &mut Pixmap| roads::paint(pm, &v, o, land);
@@ -670,7 +805,12 @@ impl TerrainPainter {
         }
         // 6. Names.
         if let Some(fonts) = &art.fonts {
-            labels::paint(out, &v, &o.labels, fonts);
+            // Zoomed out, names keep clear of the city seals and their names.
+            let avoid: &[[f64; 4]] = match o.banners.get(v.level) {
+                Some((true, covers)) => covers,
+                _ => &[],
+            };
+            labels::paint(out, &v, &o.labels, fonts, avoid);
         }
         // 7. Ruins and camps.
         landmarks::paint_features(out, &v, o, art, land, &self.towns);
