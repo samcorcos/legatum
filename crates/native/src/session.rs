@@ -679,6 +679,7 @@ impl ClientSession {
             uploaded_turn: None,
             // Nothing is saved on this phone for an online game: the host keeps it.
             carried: Carried::default(),
+            economy: economy::Economy::default(),
             online: Some(remote),
         };
         crate::online::publish_view(session.handle, &session.view);
