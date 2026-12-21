@@ -22,6 +22,7 @@ pub mod rel;
 pub mod report;
 pub mod route;
 pub mod savefile;
+pub mod unit_orders;
 
 pub use founding::{FoundBlocker, found_city_blocker};
 pub use intent::{PointerIntent, TapMode, pointer_intent};

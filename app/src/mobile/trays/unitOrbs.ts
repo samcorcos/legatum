@@ -30,7 +30,7 @@ export function shortBlocker(why: string): string {
   if (needs) return `Needs ${needs[1]}`;
   const spare = /^No (\w+) to spare/.exec(why);
   if (spare) return `No spare ${spare[1]}`;
-  if (/territory/i.test(why)) return 'Not in your land';
+  if (/territory/i.test(why)) return 'Not in your territory';
   if (/own city/i.test(why)) return 'Not in a city';
   return 'Not now';
 }
