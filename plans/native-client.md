@@ -166,6 +166,13 @@ the top-bar research line or the menu, and on the advised picker row. The Hard A
 background thread. Not ported yet: strategy tips, discovery lessons, the new-era card, ranged attacks, pillage,
 promotions and automation.
 
+As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
+checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried
+until acknowledged), and the game menu has a Live game feedback switch whose spoken notes go into the save and the
+uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech framework). Native engines now
+name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
+iPhone app played (on either screens) were named `native-...` and never uploaded.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.
