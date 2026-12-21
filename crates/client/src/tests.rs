@@ -687,6 +687,7 @@ fn decisions_list_units_then_idle_cities_then_research() {
                 Decision::Air { id, .. } => format!("air {}", id.0),
                 Decision::City { id, .. } => format!("city {}", id.0),
                 Decision::Research { .. } => "research".into(),
+                Decision::FreeTechs { .. } => "free techs".into(),
                 Decision::Diplomacy { id, .. } => format!("diplomacy {}", id.0),
             })
             .collect::<Vec<_>>()

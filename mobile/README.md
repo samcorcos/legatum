@@ -61,6 +61,11 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     first unit; a member's card has the stage track, Call off and Leave campaign; three units sent at one city
     from turn 100 or the Medieval era are offered a campaign as the one bottom surface (Start campaign, or × for Not now). At End turn the session adds the AI's orders for each
     campaign's members;
+  - the economy and empire orders (`NativeEconomy.swift`, `crates/native/src/economy.rs`): Buy beside the city's
+    build (its price, or why not) and an Automate switch on the city page (automated cities choose at End turn);
+    the faction goal's action as a row over the turn button, opening a plate that orders it; a broadcast's free
+    technologies; the research goal and, after the last technology, the Science conversion on the research
+    picker; Byzantium's offer for a rival city, from a tap on it;
   - the turn report (`NativeReport.swift`, `crates/native/src/report.rs`), from the game menu or the end-of-turn
     lines: last turn's events in three sections (War, Your empire, The world), most important first; a line with a
     place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns

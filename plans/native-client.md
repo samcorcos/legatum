@@ -171,6 +171,18 @@ uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech
 name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
 iPhone app played (on either screens) were named `native-...` and never uploaded.
 
+As built (2026-12-21): the economy and empire orders (`crates/native/src/economy.rs`, `crates/client/src/goals.rs`
+and `purchase.rs`, `NativeEconomy.swift`). The city page has Buy beside the build (its price, or why not: the
+city's one purchase, the Gold after the turn's other spending, the core's own reason) and an Automate switch;
+automated cities choose their builds at End turn through the web's chooser (`city_automation_orders`). The faction
+goal's action is a row over the turn button (the Aztecs' New Fire, Egypt's Royal Tomb and its pause, Athens'
+Share the Learning, Sparta's retiring veterans, the Celts' warbands, Russia's Scorched Earth, Sakoku), opening a
+plate with what it gains and costs and the one filled button; ordered, the row says so with a ×. A broadcast's free
+technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
+research goal (a later era's technology, its own list) and, once every technology is known, the Science
+conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
+build (the web's catalogue Buy), the turn report's lines for purchases, and the Age card payment (the moments lane).
+
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
 doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to

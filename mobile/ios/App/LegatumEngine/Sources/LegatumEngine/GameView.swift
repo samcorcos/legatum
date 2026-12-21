@@ -11,7 +11,7 @@ struct GameView: View {
     private var pageOpen: Bool {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
             || game.snapshot?.empire != nil || game.snapshot?.airPage != nil
-            || game.sidePage != nil
+            || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
     }
 
     var body: some View {
@@ -46,6 +46,20 @@ struct GameView: View {
                     case .earlierTurns(let list):
                         EarlierTurnsPage(list: list, game: game)
                     }
+                } else if let snapshot = game.snapshot, let economy = snapshot.economy, economy.pageOpen {
+                    // The goal plate, free technologies or a city to buy (NativeEconomy.swift); the research goal is
+                    // pushed from the research picker (below).
+                    if let plate = economy.goalPlate {
+                        GoalPlateView(plate: plate, snapshot: snapshot, game: game)
+                    } else if let free = economy.freeTechs {
+                        GoalFreeTechPage(free: free, snapshot: snapshot, game: game)
+                    } else if economy.goalTechs != nil {
+                        EmptyView()
+                    } else if let offer = economy.cityBuy {
+                        EconomyCityBuyPage(offer: offer, snapshot: snapshot, game: game)
+                    } else if let queued = economy.queued {
+                        EconomyQueuedPageView(page: queued, game: game)
+                    }
                 } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
@@ -58,6 +72,11 @@ struct GameView: View {
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            if let snapshot = game.snapshot, let techs = snapshot.economy?.goalTechs {
+                // Pushed from the research picker: it enters from the side.
+                EconomyResearchGoalPage(techs: techs, snapshot: snapshot, game: game)
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+            }
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
         .onAppear { NativeSound.shared.playMusic(people: game.snapshot?.faction) }
@@ -101,14 +120,24 @@ struct TopBar: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 Button { game.openResearch() } label: {
-                    HStack(spacing: 4) {
-                        Text(research)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 4) {
+                            Text(research)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .accessibilityHidden(true)
+                        }
+                        .foregroundColor(snapshot.research.queue.isEmpty ? Atlas.accent : Atlas.science)
+                        if let goal = snapshot.economy?.researchGoal {
+                            // The research goal's trace (NativeEconomy.swift).
+                            Text("Research goal: \(goal.name)")
+                                .font(Atlas.body(12))
+                                .foregroundColor(Atlas.muted)
+                                .lineLimit(1)
+                        }
                     }
                     .font(Atlas.body(12))
-                    .foregroundColor(snapshot.research.queue.isEmpty ? Atlas.accent : Atlas.science)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
@@ -138,6 +167,12 @@ struct TopBar: View {
                 Section {
                     Button("Back to the title") { game.backToTitle() }
                     Button("Classic screens") { game.useClassicScreens() }
+                }
+                if let goal = snapshot.economy?.goalMenu {
+                    // The faction goal's standing switch (NativeEconomy.swift).
+                    Section("Faction goal") {
+                        Button(goal) { game.openGoal() }
+                    }
                 }
                 if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {
                     // The test screens' turn timer (plans/native-client.md, PR 7).
@@ -223,6 +258,8 @@ struct Foot: View {
             return ("Choose research", nil)
         case "air":
             return ("Aircraft ready", first.label)
+        case "free_techs":
+            return ("Choose free technologies", nil)
         case "diplomacy":
             return ("Answer \(first.empire ?? "the offer")", first.what)
         default:
@@ -256,6 +293,9 @@ struct Foot: View {
                 } else {
                     UnitTray(unit: selected, game: game, campaign: snapshot.campaign)
                 }
+            } else if let rows = snapshot.economy?.strip, !snapshot.finished, GoalStrip.shows(rows) {
+                // The faction goal's action and the queued orders, over the turn button (NativeEconomy.swift).
+                GoalStrip(rows: rows, game: game)
             }
             // The open picker is the decision: no turn row under it (its × puts it away).
             if snapshot.picker == nil {
@@ -338,6 +378,8 @@ struct NoticeLine: View {
 
 /// The × at a tray's top right: puts the selection down.
 struct CloseButton: View {
+    /// What VoiceOver says it does.
+    var label = "Close"
     let action: () -> Void
 
     var body: some View {
@@ -349,7 +391,7 @@ struct CloseButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(RowStyle())
-        .accessibilityLabel("Close")
+        .accessibilityLabel(label)
     }
 }
 
@@ -551,12 +593,25 @@ struct PickerSheet: View {
                     .foregroundColor(Atlas.bad)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            ScrollView {
-                PickerList(picker: picker, game: game)
+            if picker.isResearch, let options = snapshot.economy?.conversion {
+                // Every technology is known: the Science conversion takes the list's place (NativeEconomy.swift).
+                EconomyConversionPanel(options: options, game: game)
+                    .padding(.trailing, 10)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        PickerList(picker: picker, game: game)
+                        if picker.isResearch, let economy = snapshot.economy {
+                            // The research goal, the list's last row (NativeEconomy.swift).
+                            if !picker.rows.isEmpty { RowSeparator() }
+                            EconomyResearchGoalRow(goal: economy.researchGoal, game: game)
+                        }
+                    }
                     .rowGroup()
+                }
+                // About five and a half rows: the cut row says the list scrolls, and the map stays in view.
+                .frame(maxHeight: 250)
             }
-            // About five and a half rows: the cut row says the list scrolls, and the map stays in view.
-            .frame(maxHeight: 250)
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)

@@ -187,8 +187,8 @@ describe('short reasons', () => {
   });
 
   it('says why a purchase is refused, with the Gold still needed', () => {
-    expect(shortBuyWhy('Not enough Gold: costs 120 Gold; you have 60', 120, 60)).toBe('Need 60 more Gold');
-    expect(shortBuyWhy('One purchase per city per turn; cancel the current purchase first', 40, 200)).toBe('Already bought this turn');
+    expect(shortBuyWhy('Costs 120 Gold. You have 60.', 120, 60)).toBe('Need 60 more Gold');
+    expect(shortBuyWhy('One purchase per city per turn; cancel the current purchase first.', 40, 200)).toBe('Already bought this turn');
     expect(shortBuyWhy('World wonders cannot be bought', null, 200)).toBe("Can't be bought");
   });
 });

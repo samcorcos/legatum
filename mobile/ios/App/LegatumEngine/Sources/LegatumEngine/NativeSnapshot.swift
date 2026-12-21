@@ -44,6 +44,8 @@ struct Snapshot: Decodable {
     let campaign: CampaignCard?
     let campaignOffer: CampaignOffer?
     let campaigns: [CampaignRow]?
+    /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
+    let economy: EconomySnapshot?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).
