@@ -54,6 +54,7 @@ pub struct WinPlanMemory {
     prev_posture: WinPosture,
     prev_committed_turn: u32,
     pub(crate) byz_city_buy_reserve: i32,
+    pub(crate) air_offense_v2: i32,
 }
 
 impl WinPlanMemory {
@@ -272,6 +273,7 @@ pub fn refine_turn(
         faction,
         posture,
         memory.byz_city_buy_reserve,
+        memory.air_offense_v2,
         &mut orders,
     );
 
@@ -751,6 +753,7 @@ fn refine_gold_spending(
     faction: Faction,
     posture: WinPosture,
     byz_city_buy_reserve: i32,
+    air_offense_v2: i32,
     orders: &mut Vec<Order>,
 ) {
     if view.turn < 15 {
@@ -827,11 +830,28 @@ fn refine_gold_spending(
             + swiss_interest_at(after_spend);
         after_spend >= hoard && after_spend + post_gpt >= hoard
     };
-    let upgrade_reserve = if net_gpt < 0 {
+    let supplied_oil = view
+        .supply
+        .iter()
+        .find(|s| s.resource == Resource::Oil)
+        .map_or(0, |s| s.supplied.total);
+    let pre_air_gold_reserve = if (air_offense_v2 & 8) != 0
+        && !view.research.known.contains(&TechId::AirPower)
+        && (view.research.known.contains(&TechId::Flight)
+            || view.research.current == Some(TechId::AirPower))
+        && supplied_oil >= 4
+        && ctx.threatened_cities == 0
+    {
+        1_200
+    } else {
+        0
+    };
+    let upgrade_reserve = (if net_gpt < 0 {
         140 + (-net_gpt) * 6
     } else {
         80
-    };
+    })
+    .max(pre_air_gold_reserve);
 
     // Track remaining spare strategic supply after orders already in `orders`.
     let mut spare_supply: BTreeMap<Resource, i32> =
@@ -858,15 +878,45 @@ fn refine_gold_spending(
             }
         }
 
-        let air_oil_reserve = if view.research.known.contains(&TechId::AirPower)
-            || view.research.current == Some(TechId::AirPower)
+        let air_ready = view.research.known.contains(&TechId::AirPower)
+            || view.research.current == Some(TechId::AirPower);
+        let air_oil_reserve = if (air_offense_v2 & 2) != 0
+            && view.research.known.contains(&TechId::Combustion)
+            && !air_ready
         {
+            let own_air_oil = view
+                .aircraft
+                .iter()
+                .filter(|a| {
+                    a.owner == me
+                        && legatum_core::resources::unit_need(a.kind) == Some(Resource::Oil)
+                })
+                .count() as i32
+                + view
+                    .cities
+                    .iter()
+                    .filter(|c| c.owner == me)
+                    .filter(|c| {
+                        c.detail.as_ref().is_some_and(|d| {
+                            matches!(d.producing, Some(ProductionItem::Unit { unit })
+                                if data::is_aircraft(unit)
+                                    && legatum_core::resources::unit_need(unit) == Some(Resource::Oil))
+                        })
+                    })
+                    .count() as i32;
+            ((supplied_oil / 2).clamp(0, 4) - own_air_oil).max(0)
+        } else if air_ready {
             let own_bombers = view
                 .aircraft
                 .iter()
                 .filter(|a| a.owner == me && data::is_bomber(a.kind))
                 .count() as i32;
-            (3 - own_bombers).max(0)
+            let cap = if (air_offense_v2 & 2) != 0 {
+                (supplied_oil / 2).clamp(3, 4)
+            } else {
+                3
+            };
+            (cap - own_bombers).max(0)
         } else {
             0
         };
@@ -1062,11 +1112,12 @@ fn refine_gold_spending(
 
     // Case 2: Large treasury surplus at peace -> invest in highest-ROI Science/Production building.
     let econ_buy_reserve =
-        if faction == Faction::Byzantium && ctx.active_wars == 0 && ctx.threatened_cities == 0 {
+        (if faction == Faction::Byzantium && ctx.active_wars == 0 && ctx.threatened_cities == 0 {
             220.max(byz_city_buy_reserve)
         } else {
             220
-        };
+        })
+        .max(pre_air_gold_reserve);
     let techs_done = view.research.current.is_none() && view.research.available.is_empty();
     let germ_goal_open =
         faction == Faction::Germany && view.faction_goal.as_ref().is_some_and(|g| !g.done);

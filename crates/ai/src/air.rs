@@ -116,6 +116,8 @@ pub(crate) struct FrontPolicy {
     pub hold: u8,
     /// `air_guard_upgrade`: a Biplane becomes a Fighter at once while that threat exists.
     pub upgrade: bool,
+    /// `air_offense_v2` bit 1 (#2237): split Biplane upgrades into Bombers once minimum Fighters exist.
+    pub bomber_split: bool,
 }
 
 /// What a Fighter on guard is worth while an enemy Bomber could strike near its city, in the same
@@ -410,14 +412,19 @@ pub(crate) fn air_orders_with_offense(
         let threatened_by_air = rival_air_evidence
             || base_city.is_some_and(|c| bombers_likely(view, c, UnitKind::Fighter));
         let to_guard = policy.upgrade && front.is_some() && plane.kind == UnitKind::Biplane;
-        let prefer_bomber = forward_rebase
-            && !to_guard
-            && plane.kind == UnitKind::Biplane
-            && if threatened_by_air {
-                no_gold && own_bombers < own_fighters
-            } else {
-                own_bombers <= own_fighters
-            };
+        let split_bomber = policy.bomber_split && plane.kind == UnitKind::Biplane && {
+            let min_fighters = if rival_air_evidence { 2 } else { 1 };
+            own_fighters >= min_fighters && own_bombers < 4 && own_bombers <= own_fighters
+        };
+        let prefer_bomber = split_bomber
+            || (forward_rebase
+                && !to_guard
+                && plane.kind == UnitKind::Biplane
+                && if threatened_by_air {
+                    no_gold && own_bombers < own_fighters
+                } else {
+                    own_bombers <= own_fighters
+                });
         if let Some((order, cost, to_kind)) = hold_or_upgrade(
             view,
             plane,

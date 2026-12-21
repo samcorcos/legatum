@@ -1561,8 +1561,8 @@ impl Planner<'_> {
         (base - used).max(0)
     }
 
-    /// Reserve up to 3 Oil for Bombers once AirPower is known or being researched, so ground
-    /// Oil units and upgrades (Trench Infantry, Early Tank, Howitzer) do not starve Bomber builds.
+    /// Reserve Oil for Bombers/aircraft so ground Oil units and upgrades (Trench Infantry, Early
+    /// Tank, Howitzer) do not starve Bomber builds.
     pub(crate) fn bomber_oil_reserved(&self, need: Option<legatum_core::Resource>) -> bool {
         if need != Some(legatum_core::Resource::Oil)
             || self.difficulty != AiDifficulty::Hard
@@ -1573,6 +1573,48 @@ impl Planner<'_> {
         let v = self.view();
         let air_ready = v.research.known.contains(&legatum_core::TechId::AirPower)
             || v.research.current == Some(legatum_core::TechId::AirPower);
+        let supplied_oil = v
+            .supply
+            .iter()
+            .find(|s| s.resource == legatum_core::Resource::Oil)
+            .map_or(0, |s| s.supplied.total);
+        if (self.decisions.air_offense_v2 & 2) != 0
+            && v.research.known.contains(&legatum_core::TechId::Combustion)
+            && !air_ready
+        {
+            let own_air_oil = v
+                .aircraft
+                .iter()
+                .filter(|a| {
+                    a.owner == v.me
+                        && legatum_core::resources::unit_need(a.kind)
+                            == Some(legatum_core::Resource::Oil)
+                })
+                .count() as i32
+                + self
+                    .ctx
+                    .own_cities
+                    .iter()
+                    .filter(|c| {
+                        self.orders
+                            .iter()
+                            .rev()
+                            .find_map(|o| match o {
+                                Order::SetProduction { city, item } if *city == c.id => Some(*item),
+                                _ => None,
+                            })
+                            .or_else(|| c.detail.as_ref().and_then(|d| d.producing))
+                            .is_some_and(|item| {
+                                matches!(item, ProductionItem::Unit { unit }
+                                    if data::is_aircraft(unit)
+                                        && legatum_core::resources::unit_need(unit)
+                                            == Some(legatum_core::Resource::Oil))
+                            })
+                    })
+                    .count() as i32;
+            let want = ((supplied_oil / 2).clamp(0, 4) - own_air_oil).max(0);
+            return want > 0 && self.remaining_spare_oil() <= want;
+        }
         if !air_ready {
             return false;
         }
@@ -1581,7 +1623,12 @@ impl Planner<'_> {
             .iter()
             .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
             .count() as i32;
-        let want = (3 - own_bombers).max(0);
+        let cap = if (self.decisions.air_offense_v2 & 2) != 0 {
+            (supplied_oil / 2).clamp(3, 4)
+        } else {
+            3
+        };
+        let want = (cap - own_bombers).max(0);
         want > 0 && self.remaining_spare_oil() <= want
     }
 
@@ -1754,18 +1801,23 @@ impl Planner<'_> {
             return;
         }
         let v = self.view();
+        let burst = (self.decisions.air_offense_v2 & 4) != 0;
         let own_bombers = v
             .aircraft
             .iter()
             .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
             .count();
-        if own_bombers >= 4 {
-            return;
-        }
         let any_war = v.players.iter().any(|p| {
             p.alive && !p.id.is_barbarian() && !v.same_team(v.me, p.id) && v.at_war(v.me, p.id)
         });
-        if !any_war && own_bombers >= 2 {
+        let target = if any_war {
+            4
+        } else if burst {
+            3
+        } else {
+            2
+        };
+        if own_bombers >= target {
             return;
         }
         let floor = 100.max(self.ordinary_gold_reserve());
@@ -1778,84 +1830,103 @@ impl Planner<'_> {
         } else {
             data::AIR_BASE_CAP
         };
-        let mut best: Option<(i32, i32, legatum_core::CityId, ProductionItem)> = None;
-        for c in &self.ctx.own_cities {
-            let Some(detail) = c.detail.as_ref() else {
-                continue;
-            };
-            if detail.resistance > 0 {
-                continue;
+        let max_buys = if burst { target - own_bombers } else { 1 };
+        for _ in 0..max_buys {
+            if burst && self.remaining_spare_oil() <= 0 {
+                break;
             }
-            let based = v
-                .aircraft
-                .iter()
-                .filter(|a| a.owner == v.me && a.city == c.id)
-                .count()
-                + self
-                    .orders
-                    .iter()
-                    .filter(|o| {
-                        matches!(
-                            o,
-                            Order::BuyItem {
-                                city,
-                                item: ProductionItem::Unit { unit }
-                            } if *city == c.id && data::is_aircraft(*unit)
-                        )
-                    })
-                    .count();
-            if based >= cap {
-                continue;
-            }
-            for opt in &detail.options {
-                let ProductionItem::Unit { unit } = opt.item else {
+            let v = self.view();
+            let mut best: Option<(i32, i32, legatum_core::CityId, ProductionItem)> = None;
+            for c in &self.ctx.own_cities {
+                let Some(detail) = c.detail.as_ref() else {
                     continue;
                 };
-                if !data::is_bomber(unit) || opt.buy_block.is_some() {
+                if detail.resistance > 0 {
                     continue;
                 }
-                let Some(cost) = opt.buy_cost else {
-                    continue;
-                };
-                if self.gold_left - cost < floor {
-                    continue;
-                }
-                let unlimited = data::has_unlimited_air_range(unit);
-                let reach = data::unit_stats(unit).range;
-                let war_dist = v
-                    .cities
-                    .iter()
-                    .filter(|e| v.at_war(v.me, e.owner))
-                    .map(|e| c.pos.distance(e.pos))
-                    .min();
-                let rival_dist = war_dist.or_else(|| {
-                    v.cities
+                if burst
+                    && self
+                        .orders
                         .iter()
-                        .filter(|e| {
-                            !e.owner.is_barbarian()
-                                && !v.same_team(v.me, e.owner)
-                                && !v.allied(v.me, e.owner)
-                        })
-                        .map(|e| c.pos.distance(e.pos))
-                        .min()
-                });
-                let Some(dist) = rival_dist else {
-                    continue;
-                };
-                if !unlimited && dist > reach {
+                        .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == c.id))
+                {
                     continue;
                 }
-                let score = data::unit_stats(unit).ranged * 10 - dist;
-                if best.is_none_or(|(s, _, id, _)| {
-                    (score, std::cmp::Reverse(c.id)) > (s, std::cmp::Reverse(id))
-                }) {
-                    best = Some((score, cost, c.id, opt.item));
+                let based = v
+                    .aircraft
+                    .iter()
+                    .filter(|a| a.owner == v.me && a.city == c.id)
+                    .count()
+                    + self
+                        .orders
+                        .iter()
+                        .filter(|o| {
+                            matches!(
+                                o,
+                                Order::BuyItem {
+                                    city,
+                                    item: ProductionItem::Unit { unit }
+                                } if *city == c.id && data::is_aircraft(*unit)
+                            )
+                        })
+                        .count();
+                if based >= cap {
+                    continue;
+                }
+                for opt in &detail.options {
+                    let ProductionItem::Unit { unit } = opt.item else {
+                        continue;
+                    };
+                    if !data::is_bomber(unit) || opt.buy_block.is_some() {
+                        continue;
+                    }
+                    let Some(cost) = opt.buy_cost else {
+                        continue;
+                    };
+                    if self.gold_left - cost < floor {
+                        continue;
+                    }
+                    let unlimited = data::has_unlimited_air_range(unit);
+                    let reach = data::unit_stats(unit).range;
+                    let war_dist = v
+                        .cities
+                        .iter()
+                        .filter(|e| v.at_war(v.me, e.owner))
+                        .map(|e| c.pos.distance(e.pos))
+                        .min();
+                    let rival_dist = war_dist.or_else(|| {
+                        v.cities
+                            .iter()
+                            .filter(|e| {
+                                !e.owner.is_barbarian()
+                                    && !v.same_team(v.me, e.owner)
+                                    && !v.allied(v.me, e.owner)
+                            })
+                            .map(|e| c.pos.distance(e.pos))
+                            .min()
+                    });
+                    let Some(dist) = rival_dist else {
+                        continue;
+                    };
+                    let in_reach = unlimited || dist <= reach;
+                    if !in_reach && !burst {
+                        continue;
+                    }
+                    let reach_bonus = if in_reach { 1000 } else { 0 };
+                    let score = data::unit_stats(unit).ranged * 10 + reach_bonus - dist;
+                    if best.is_none_or(|(s, _, id, _)| {
+                        (score, std::cmp::Reverse(c.id)) > (s, std::cmp::Reverse(id))
+                    }) {
+                        best = Some((score, cost, c.id, opt.item));
+                    }
                 }
             }
-        }
-        if let Some((_, cost, city, item)) = best {
-            self.gold_left -= cost;
-            self.orders.push(Order::BuyItem { city, item });
+            if let Some((_, cost, city, item)) = best {
+                self.gold_left -= cost;
+                self.orders.push(Order::BuyItem { city, item });
+            } else {
+                break;
+            }
         }
     }
 
@@ -6770,6 +6841,32 @@ impl Planner<'_> {
         {
             self.buy_strategic_tiles(reserve);
         }
+        let pre_air_gold = if self.difficulty == AiDifficulty::Hard
+            && (self.decisions.air_offense_v2 & 8) != 0
+            && !self
+                .view()
+                .research
+                .known
+                .contains(&legatum_core::TechId::AirPower)
+            && (self
+                .view()
+                .research
+                .known
+                .contains(&legatum_core::TechId::Flight)
+                || self.view().research.current == Some(legatum_core::TechId::AirPower))
+            && self.ctx.threat.iter().all(|&t| t <= 0)
+            && self
+                .view()
+                .supply
+                .iter()
+                .find(|s| s.resource == legatum_core::Resource::Oil)
+                .is_some_and(|s| s.supplied.total >= 4)
+        {
+            1_200
+        } else {
+            0
+        };
+        let reserve = reserve.max(pre_air_gold);
         let mut bought_any = false;
         let max_buys = self.ctx.own_cities.len();
         for _ in 0..max_buys {
