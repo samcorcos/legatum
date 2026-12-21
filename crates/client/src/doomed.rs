@@ -82,7 +82,7 @@ pub fn upgrade_saves(view: &PlayerView, unit: &UnitView) -> bool {
 
 /// TS `canShoot`: the viewer's ranged unit with moves, not holding a city down, not embarked,
 /// standing where it may be.
-fn can_shoot(view: &PlayerView, unit: &UnitView) -> bool {
+pub(crate) fn can_shoot(view: &PlayerView, unit: &UnitView) -> bool {
     if unit.owner != view.me
         || unit.ranged <= 0
         || unit.moves_left <= 0
@@ -126,7 +126,7 @@ pub fn has_ranged_shot(view: &PlayerView, unit: &UnitView) -> bool {
 }
 
 /// TS `shotBlockReason(...) === null` for the viewer's own unit.
-fn shot_clear(view: &PlayerView, unit: &UnitView, to: Hex) -> bool {
+pub(crate) fn shot_clear(view: &PlayerView, unit: &UnitView, to: Hex) -> bool {
     let terrain = |h: Hex| view.tile(h).and_then(|t| t.terrain);
     let air = legatum_core::data::unit_class(unit.kind) == Some(UnitClass::Air);
     if !air && terrain(unit.pos) == Some(Terrain::Coast) {
