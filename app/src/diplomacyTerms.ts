@@ -127,13 +127,13 @@ export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[
             {
               tone: 'note',
               text: allied
-                ? `War begins turn ${action.effective_turn}; the Alliance ends`
+                ? `War starts turn ${action.effective_turn}; the Alliance ends`
                 : action.effective_turn === view.turn
                   ? 'War starts now: attacks you order this turn happen this turn; active deals end'
-                  : `War begins turn ${action.effective_turn}; active deals end`,
+                  : `War starts turn ${action.effective_turn}; active deals end`,
             },
           ]
-        : [...warLines(action, view), { tone: 'note', text: action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn' : `War begins turn ${action.effective_turn}` }];
+        : [...warLines(action, view), { tone: 'note', text: action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn' : `War starts turn ${action.effective_turn}` }];
     }
     default:
       return [];
