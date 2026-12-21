@@ -290,6 +290,8 @@ jobs:
           path: ${{ runner.temp }}/engine
 
       - name: Take a picture of every page at 320x568 and 390x844
+        # Shorter than the job's limit, so the pictures taken so far are still uploaded.
+        timeout-minutes: 35
         run: |
           LEGATUM_ENGINE_LIB="$(find "$RUNNER_TEMP/engine" -path '*simulator*' -name liblegatum_native.a)"
           export LEGATUM_ENGINE_LIB
