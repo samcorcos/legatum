@@ -14,7 +14,7 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
 - **Native wording goes through a `native` flag, never the JSON.** The web phone layout reads the same `phone`
   lines, so where the native screens differ (the turn button instead of Next and This Turn, research as a list, a
   city's page from the map) `GuideContent.tsx` takes `native` (only the export passes it) and branches there.
-  Lines about screens native has not built yet (the Victory race, This Turn goals, queues) still read as the web's.
+  Lines about screens native has not built (This Turn, queues, goal actions, the Pay button) are replaced by a line that points at the classic screens, or read as the web's.
 - **The advisor's choice is Rust; the wording is for taps.** `crates/client/src/advisor.rs` ports the core of
   `advisorSuggestion` (lessons, build, research, moves, Found, Sleep, End turn, three turns of practice) against
   native controls. Each step names a target (a tile, or a control such as `turn`, `changeProduction`, `research`,
