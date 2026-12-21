@@ -11,8 +11,6 @@ Run the Legatum loop "Weekly player performance report" for samcorcos/legatum. F
 ## Prompt
 
 ```text
-Budget gate first: run `python3 /mnt/project-files/budget/claude_budget.py status`. If it prints `"mode": "daily"` or `"mode": "4h"`, or the script is missing or crashes, skip this week's run and end with no reply.
-
 Weekly player performance report (Monday). In /home/user/legatum, `git fetch origin master` and `git checkout -q --detach origin/master` (clone fresh if missing). Then:
 
 1. Run `LEGATUM_GAMES_READ_TOKEN=set-by-proxy LEGATUM_GAMES_URL=https://games.playlegatum.com python3 tools/games/analyse_games.py perf-report --hours 168` for the Markdown table, and the same with `--json` for the numbers (the token placeholder is not a secret: the environment's network secret makes the proxy add the real header; never print or ask for it; a 404 means the secret is missing, so report that and stop). Save both to /mnt/project-files/perf/players/<YYYY-MM-DD>.md and .json, and read last week's file from the same folder.
