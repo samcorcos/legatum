@@ -307,7 +307,7 @@ pub fn army_words(view: &PlayerView, units: &[&UnitView]) -> String {
             None => counts.push((n, 1)),
         }
     }
-    counts.sort_by(|a, b| b.1.cmp(&a.1));
+    counts.sort_by_key(|c| std::cmp::Reverse(c.1));
     counts
         .into_iter()
         .map(|(n, k)| {
@@ -319,4 +319,19 @@ pub fn army_words(view: &PlayerView, units: &[&UnitView]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plural_unit;
+
+    #[test]
+    fn unit_names_pluralise_as_the_web() {
+        assert_eq!(plural_unit("Rifleman"), "Riflemen");
+        assert_eq!(plural_unit("Cavalry"), "Cavalry");
+        assert_eq!(plural_unit("Mechanised Infantry"), "Mechanised Infantry");
+        assert_eq!(plural_unit("Spearman"), "Spearmen");
+        assert_eq!(plural_unit("Cannon"), "Cannons");
+        assert_eq!(plural_unit("Horse Archers"), "Horse Archers");
+    }
 }

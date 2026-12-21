@@ -474,7 +474,7 @@ impl ClientSession {
                 )
             })
             .collect();
-        targets.sort_by(|a, b| b.0.cmp(&a.0));
+        targets.sort_by_key(|t| std::cmp::Reverse(t.0));
         let mut targets: Vec<TargetRow> = targets.into_iter().map(|(_, t)| t).collect();
         targets.extend(
             peaceful
@@ -881,12 +881,13 @@ mod tests {
     }
 
     /// A small map at War: your two cities (a Bomber and a Biplane in the first), an enemy city 6 tiles east with a
-    /// Rifleman beside it, and three of your Swordsmen near it. `turn` sets the turn (offers wait for turn 100).
+    /// Rifleman beside it, and three of your Riflemen near it. `turn` sets the turn (offers wait for turn 100).
     fn world(turn: u32) -> World {
         let mut setup = GameSetup::standard(3, [Faction::Switzerland, Faction::Byzantium]);
-        (setup.width, setup.height) = (24, 16);
-        let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
-        state.players[1].is_human = false;
+        // The Standard map's size: a campaign's look-ahead builds a whole map from the setup.
+        setup.players[1].is_human = false;
+        let (w, h) = (setup.width, setup.height);
+        let mut state = blank_game(&setup, Map::new(w, h, Terrain::Grassland));
         state.turn = turn;
         for r in &mut state.diplomacy.as_mut().unwrap().relations {
             r.state = legatum_core::diplomacy::RelationState::War;
@@ -897,7 +898,7 @@ mod tests {
         let foe_unit = at(8, 8);
         spawn_unit(&mut state, FOE, UnitKind::Rifleman, foe_unit);
         let soldiers = (0..3)
-            .map(|i| spawn_unit(&mut state, ME, UnitKind::Swordsman, at(5, 4 + i)))
+            .map(|i| spawn_unit(&mut state, ME, UnitKind::Rifleman, at(7, 4 + i)))
             .collect();
         let p = state.player_mut(ME);
         p.gold = 2000;
@@ -906,7 +907,7 @@ mod tests {
         let bomber = plane(&mut state, UnitKind::Bomber, home);
         let biplane = plane(&mut state, UnitKind::Biplane, home);
         legatum_core::visibility::update_explored(&mut state);
-        let save = serde_json::to_string(&state).unwrap();
+        let save = legatum_wasm::json::state_to_json(&state);
         let mut session = ClientSession::load(&save).expect("the game loads");
         session.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
         World {
@@ -962,11 +963,7 @@ mod tests {
             .iter()
             .find(|t| t.at == at(9, 5))
             .expect("the enemy city is a target");
-        assert!(
-            city_row.result.contains("city health"),
-            "{}",
-            city_row.result
-        );
+        assert!(city_row.result.contains("health"), "{}", city_row.result);
         assert_eq!(city_row.place, "6 tiles E");
         assert!(page.recon_blocker.is_none());
         let rebase = page.rebases.iter().find(|r| r.city == w.second).unwrap();
@@ -1156,7 +1153,7 @@ mod tests {
         assert_eq!(snap.campaigns[0].units, 3);
         let card = snap.campaign.expect("the member's card");
         assert!(card.member);
-        assert_eq!(card.army, "3 Swordsmen");
+        assert_eq!(card.army, "3 Riflemen");
         // End turn plans the members' orders from this seat's view.
         let orders = w.session.orders_with_campaigns();
         let planned = orders

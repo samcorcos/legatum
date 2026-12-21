@@ -163,6 +163,20 @@ uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech
 name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
 iPhone app played (on either screens) were named `native-...` and never uploaded.
 
+As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
+`NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
+doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
+another city (hangar room shown), Upgrade (the Biplane's Fighter or Bomber choice, Gold and supply checked), and the
+filled button bottom right gives the chosen order, Cancel order, or Stay on guard / Wait. Aim on the map rings the
+base's ranges (`Marks::air`, drawn in `crates/render/src/overlay.rs` as the web's `airOverlay.ts`) and marks the
+candidates; a first tap on a target shows the strike's forecast and a second (or Strike) orders it. Every base has a
+small wing mark on the map. An aircraft with a target in reach is a decision ("Aircraft ready"). Campaigns: a unit
+sent at an enemy city gets "Campaign on X" above its tray; a member's card replaces the tray (stage track, army, the
+city's health, Leave campaign, Call off); three units sent at one city from turn 100 or the Medieval era are offered
+a campaign (Launch campaign or Not now); at End turn the session adds the AI's orders for each campaign's members.
+Not yet: aircraft Sleep and Heal, the ring labels and off-screen rebase pointer on the map, disbanding or renaming an
+aircraft, promotions, the campaign dispatches after a turn (city taken, stalled) and This Turn's campaign rows.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.

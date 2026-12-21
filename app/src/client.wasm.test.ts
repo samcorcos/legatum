@@ -11,6 +11,8 @@ import { planTurns, previewRoute } from './path';
 import { pointerIntent } from './map/intent';
 import { nextUnitNeedingOrders, unitsNeedingOrders } from './orders';
 import { pendingDecisions } from './turnFlow';
+import { spotsIn } from './airWing';
+import { campaignsOf, phaseLabel } from './campaigns';
 import { distance, hexAt, tileIndex } from './hex';
 import type { Hex, Order, PlayerView, UnitView } from './types';
 
@@ -145,6 +147,21 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         const tsDecisions = pendingDecisions(view, []).filter((d) => d.kind === 'unit' || d.kind === 'city' || d.kind === 'research');
         expect(rustDecisions.filter((d) => d.kind === 'unit').map((d) => d.id)).toEqual(tsDecisions.filter((d) => d.kind === 'unit' && !d.released).map((d) => 'id' in d && d.id));
         expect(rustDecisions.some((d) => d.kind === 'research')).toBe(tsDecisions.some((d) => d.kind === 'research'));
+        // Air targets around each own city (the air wing's target list), and the campaigns.
+        type RustSpot = { at: Hex; name: string; owner: number; city: boolean; camp: boolean; surprise: boolean };
+        const ranges = [3, 8];
+        const spots = call<{ city: number; range: number; hostile: RustSpot[]; peaceful: RustSpot[] }[]>(view, { m: 'air_spots', orders: [], ranges });
+        const strip = (s: { at: Hex; name: string; owner: number; city: boolean }) => ({ at: s.at, name: s.name, owner: s.owner, city: s.city });
+        spots.forEach((r) => {
+          const city = view.cities.find((c) => c.id === r.city)!;
+          const ts = spotsIn(view, city, r.range, []);
+          const label = `air targets within ${r.range} of ${city.name} (player ${view.me})`;
+          expect(r.hostile.map(strip), label).toEqual(ts.hostile.map(strip));
+          expect(r.peaceful.map(strip), label).toEqual(ts.peaceful.map(strip));
+        });
+        expect(spots.length).toBe(view.cities.filter((c) => c.owner === view.me).length * ranges.length);
+        expect(call<{ city: number; members: number[]; label: string }[]>(view, { m: 'campaigns', orders: [] }))
+          .toEqual(campaignsOf(view, []).map((c) => ({ city: c.city, members: c.members.map((u) => u.id), label: phaseLabel(c) })));
         units += own.length;
       }
       expect(units).toBeGreaterThan(0);

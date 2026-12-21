@@ -782,6 +782,43 @@ fn paint_selection(hex_px: f64, dpr: f64) -> Painted {
 mod tests {
     use super::*;
 
+    /// A base's wing mark, its rings and an aim's candidates all draw into the mesh, more for more of them.
+    #[test]
+    fn air_marks_draw_rings_candidates_and_base_marks() {
+        let mut o = Overlay::new(None, 2.0);
+        let (empty, _) = o.build(2.0);
+        let base = Hex::from_offset(8, 8);
+        o.set(Marks {
+            air_bases: vec![base],
+            ..Marks::default()
+        });
+        let (marked, _) = o.build(2.0);
+        assert!(marked.vertices.len() > empty.vertices.len());
+        let ring = |radius, guard, dotted| AirRingMark {
+            radius,
+            guard,
+            dotted,
+        };
+        let air = AirMarks {
+            center: base,
+            rings: vec![ring(8, false, false), ring(4, true, false)],
+            candidates: vec![Hex::from_offset(10, 8), Hex::from_offset(12, 9)],
+            hot: Some(Hex::from_offset(10, 8)),
+            attack: true,
+            colour: [10, 20, 30, 255],
+        };
+        o.set(Marks {
+            air_bases: vec![base],
+            air: Some(air.clone()),
+            ..Marks::default()
+        });
+        let (ringed, _) = o.build(2.0);
+        assert!(ringed.vertices.len() > marked.vertices.len());
+        // The rings are the edge of every tile within their radius: one closed loop each.
+        assert_eq!(boundary(&hexes_within(base, 4)).len(), 1);
+        assert_eq!(hexes_within(base, 4).len(), 61);
+    }
+
     #[test]
     fn dashes_split_a_line_into_its_pieces() {
         let pieces = dashes(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]], &[6.0, 4.0]);

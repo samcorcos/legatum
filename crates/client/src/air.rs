@@ -70,15 +70,15 @@ fn wars_declared(orders: &[Order]) -> Vec<TeamId> {
         .collect()
 }
 
-/// An empire's name for a target row ("Barbarians" for barbarians).
+/// TS `ownerName`: "Barbarians", "You", or the empire's name ("Byzantium", "Athens · AI 7" for a twin).
 pub fn owner_name(view: &PlayerView, owner: PlayerId) -> String {
     if owner.is_barbarian() {
-        return "Barbarians".into();
+        "Barbarians".into()
+    } else if owner == view.me {
+        "You".into()
+    } else {
+        crate::founding::empire_of_player(view, owner)
     }
-    view.players
-        .iter()
-        .find(|p| p.id == owner)
-        .map_or_else(|| "Unknown empire".into(), |p| p.name.clone())
 }
 
 /// One target tile (TS `Spot`): a city and its garrison are one target.
@@ -153,7 +153,14 @@ pub fn spots_in(
         }
         spots.push(Spot {
             at: u.pos,
-            name: format!("{} · {}", kinds_at(u.pos), owner_name(view, u.owner)),
+            name: format!(
+                "{} · {}",
+                kinds_at(u.pos),
+                owner_name(view, u.owner)
+                    .split(" · ")
+                    .next()
+                    .unwrap_or_default()
+            ),
             owner: u.owner,
             city: false,
             camp: false,
@@ -318,7 +325,7 @@ pub fn air_headline(plane: &AircraftView, city: &CityView, state: &AirState) -> 
 /// map for unlimited-range aircraft).
 pub fn recon_targets(view: &PlayerView, from: Hex, kind: UnitKind) -> Vec<Hex> {
     let range = reach(kind);
-    let w = view.width.max(1) as i32;
+    let w = view.width.max(1);
     (0..view.tiles.len() as i32)
         .map(|i| Hex::from_offset(i % w, i / w))
         .filter(|at| {
@@ -577,7 +584,7 @@ pub fn air_rings(kinds: &[UnitKind]) -> Vec<AirRing> {
             });
         }
     }
-    rings.sort_by(|a, b| b.radius.cmp(&a.radius));
+    rings.sort_by_key(|r| std::cmp::Reverse(r.radius));
     rings
 }
 
@@ -667,4 +674,37 @@ pub fn strike_outcome(
         ));
     }
     parts.join(" · ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rings_follow_the_web_widest_first() {
+        let rings = air_rings(&[UnitKind::Fighter, UnitKind::Bomber]);
+        let got: Vec<(i32, bool, bool, &str)> = rings
+            .iter()
+            .map(|r| (r.radius, r.guard, r.dotted, r.label.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (8, false, false, "Bomber strikes 8 tiles"),
+                (5, false, true, "Fighter strikes 5 tiles"),
+                (4, true, false, "Fighter guards 4 tiles"),
+            ]
+        );
+        // A Stealth Bomber reaches the whole map: no ring.
+        assert!(air_rings(&[UnitKind::StealthBomber]).is_empty());
+    }
+
+    #[test]
+    fn upgrade_effects_say_the_new_reach() {
+        assert_eq!(
+            upgrade_effect(UnitKind::Fighter),
+            "Guards 4 tiles; strikes 5 tiles away"
+        );
+        assert!(upgrade_effect(UnitKind::Bomber).starts_with("Strikes 8 tiles away, +"));
+    }
 }

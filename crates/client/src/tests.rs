@@ -684,6 +684,7 @@ fn decisions_list_units_then_idle_cities_then_research() {
         d.iter()
             .map(|d| match d {
                 Decision::Unit { id, .. } => format!("unit {}", id.0),
+                Decision::Air { id, .. } => format!("air {}", id.0),
                 Decision::City { id, .. } => format!("city {}", id.0),
                 Decision::Research { .. } => "research".into(),
             })
