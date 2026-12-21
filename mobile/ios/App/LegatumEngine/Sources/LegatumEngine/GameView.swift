@@ -11,7 +11,7 @@ struct GameView: View {
     private var pageOpen: Bool {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
             || game.snapshot?.empire != nil || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
-            || game.snapshot?.warPrompt != nil
+            || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil
     }
 
     var body: some View {
@@ -62,6 +62,9 @@ struct GameView: View {
                     }
                 } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     CityPageView(page: page, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, let page = snapshot.unitPage {
+                    // What the unit tray's More opens (NativeUnitPage.swift).
+                    UnitPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let prompt = snapshot.warPrompt {

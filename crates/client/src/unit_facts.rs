@@ -1,0 +1,474 @@
+//! What the unit page says about a unit: its stats as tiles, its class, its rank, its battle record, its rules text
+//! and what its upgrade gains. Mirrors `app/src/mobile/pages/unitFacts.ts` (`statTiles`, `classWords`, `rankLine`),
+//! `app/src/unitNotes.ts` (`classRule`, `siegeNote`), `app/src/battleRecord.ts::recordLine`,
+//! `app/src/ui/UnitImprovements.tsx` (`upgradeGain`, `upgradeStepBreakdown`) and the standing notes of
+//! `app/src/mobile/pages/UnitPage.tsx`. Parity: `app/src/client.wasm.test.ts`.
+
+use crate::city::YieldPart;
+use crate::path::TurnStart;
+use crate::pickers::unit_name;
+use crate::rel::can_enter;
+use legatum_core::combat::{
+    CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, TRIANGLE_END_ERA_TIER,
+};
+use legatum_core::data;
+use legatum_core::rules::promotion::{SPARTA_MAX_LEVEL, strength_bonus};
+use legatum_core::view::{PlayerView, UnitView};
+use legatum_core::{Faction, Terrain, UnitClass, UnitKind};
+use serde::Serialize;
+use std::collections::BTreeSet;
+
+/// One stat: the figure, one word, its one-line rule, and what adds up to it when more than one thing does.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct StatTile {
+    /// "strength", "ranged", "moves", "health" or "sight".
+    pub key: &'static str,
+    pub value: String,
+    pub word: String,
+    pub tip: String,
+    /// Shown in red: strength short of supply, a badly hurt unit.
+    pub bad: bool,
+    /// Empty when the figure has one source.
+    pub parts: Vec<YieldPart>,
+}
+
+/// A unit's class and what it does in the triangle.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ClassRule {
+    pub name: &'static str,
+    pub rule: String,
+}
+
+/// Everything the page says that needs only the view.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct UnitFacts {
+    pub tiles: Vec<StatTile>,
+    /// "Ranged · Industrial era"; "Civilian" for a unit that does not fight.
+    pub class_words: String,
+    /// None for a unit with no class (Scouts, civilians).
+    pub class_rule: Option<ClassRule>,
+    /// "Level 2 · +20% strength"; None before the first level.
+    pub rank: Option<String>,
+    /// What the next level needs; None for another empire's unit and a civilian.
+    pub next: Option<String>,
+    /// "4 battles · 2 enemies destroyed"; None for a unit that has not fought.
+    pub record: Option<String>,
+    /// Its rules text: what is true of its kind, then of where it stands.
+    pub notes: Vec<String>,
+}
+
+fn part(label: impl Into<String>, amount: i32) -> YieldPart {
+    YieldPart {
+        label: label.into(),
+        amount,
+    }
+}
+
+fn plural(n: i32, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+pub fn unit_facts(view: &PlayerView, unit: &UnitView) -> UnitFacts {
+    let faction = view.faction_of(unit.owner);
+    let (rank, next) = rank_line(unit, faction);
+    UnitFacts {
+        tiles: stat_tiles(view, unit),
+        class_words: class_words(unit.kind, unit.military),
+        class_rule: class_rule(unit.kind).filter(|_| unit.military),
+        rank,
+        next,
+        record: record_line(unit),
+        notes: notes(view, unit),
+    }
+}
+
+/// TS `statTiles`, with the parts of each figure beside its tip. One difference: extra moves from starting the turn on a
+/// road or the Coast are in the figure, and named (the web's tile keeps the unit's own moves).
+fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
+    let mine = unit.owner == view.me;
+    let level = unit.level;
+    let name = unit_name(view, unit.owner, unit.kind);
+    let sourced = |base: i32, more: &[(String, i32)]| -> Vec<YieldPart> {
+        let more: Vec<YieldPart> = more
+            .iter()
+            .filter(|(_, n)| *n != 0)
+            .map(|(label, n)| part(label.as_str(), *n))
+            .collect();
+        if more.is_empty() {
+            return more;
+        }
+        std::iter::once(part(name, base)).chain(more).collect()
+    };
+    let mut tiles = Vec::new();
+    let bonus = strength_bonus(unit.strength, level);
+    let full = unit.strength + bonus;
+    let short = unit.unsupplied.map(legatum_core::resources::name);
+    let lost = short.and(unit.unsupplied_loss).unwrap_or(0);
+    if unit.military && full > 0 {
+        let strength = full - lost;
+        let mut tip = format!("Strength {strength} in attack and defence");
+        if level > 0 {
+            tip += &format!(": +{bonus} from level {level}");
+        }
+        tip.push('.');
+        let mut more = vec![(format!("Level {level}"), bonus)];
+        if let Some(short) = short.filter(|_| lost > 0) {
+            tip += &format!(" Short of {short}: {full} once supplied.");
+            more.push((format!("Short of {short}"), -lost));
+        }
+        tiles.push(StatTile {
+            key: "strength",
+            value: strength.to_string(),
+            word: "strength".into(),
+            tip,
+            bad: lost > 0,
+            parts: sourced(unit.strength, &more),
+        });
+    }
+    if unit.ranged > 0 {
+        let bonus = strength_bonus(unit.ranged, level);
+        let ranged = unit.ranged + bonus;
+        let reach = if unit.range == 1 {
+            "at the next tile".into()
+        } else {
+            format!("up to {} tiles away", unit.range)
+        };
+        tiles.push(StatTile {
+            key: "ranged",
+            value: ranged.to_string(),
+            word: format!("range {}", unit.range),
+            tip: format!("Ranged strength {ranged}, {reach}. The target can't hit back."),
+            bad: false,
+            parts: sourced(unit.ranged, &[(format!("Level {level}"), bonus)]),
+        });
+    }
+    let start = TurnStart::new(view, unit.owner);
+    let extra = start.bonus(unit.pos);
+    let moves = unit.max_moves + extra;
+    let from = if start.road(unit.pos) {
+        "Starts on a road"
+    } else {
+        "Starts on the Coast"
+    };
+    tiles.push(StatTile {
+        key: "moves",
+        value: moves.to_string(),
+        word: "moves".into(),
+        tip: format!("{moves} of {moves} moves this turn."),
+        bad: false,
+        parts: sourced(unit.max_moves, &[(from.into(), extra)]),
+    });
+    let unhurt = data::ignores_wounds_rules(
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(unit.owner),
+        unit.kind,
+    );
+    tiles.push(StatTile {
+        key: "health",
+        value: unit.hp.to_string(),
+        word: "health".into(),
+        tip: format!(
+            "Health {} of 100. {}",
+            unit.hp,
+            if unhurt {
+                "Its wounds cost it no strength."
+            } else {
+                "Strength drops by 1 for every 10 health lost."
+            }
+        ),
+        bad: unit.hp < 35,
+        parts: Vec::new(),
+    });
+    if let Some(sight) = unit.sight.filter(|_| mine) {
+        tiles.push(StatTile {
+            key: "sight",
+            value: sight.to_string(),
+            word: "sight".into(),
+            tip: format!("Sees {sight} tiles (Hills add 1)."),
+            bad: false,
+            parts: Vec::new(),
+        });
+    }
+    tiles
+}
+
+fn class_name(class: UnitClass) -> &'static str {
+    match class {
+        UnitClass::Melee => "Melee line",
+        UnitClass::Ranged => "Ranged",
+        UnitClass::Mounted => "Mounted",
+        UnitClass::Air => "Air",
+    }
+}
+
+/// TS `classWords`.
+fn class_words(kind: UnitKind, military: bool) -> String {
+    if !military {
+        return "Civilian".into();
+    }
+    let era = format!(
+        "{} era",
+        legatum_core::eras::era_name(data::unit_era_tier(kind))
+    );
+    match data::unit_class(kind) {
+        Some(class) => format!("{} · {era}", class_name(class)),
+        None => era,
+    }
+}
+
+/// TS `classRule`.
+fn class_rule(kind: UnitKind) -> Option<ClassRule> {
+    let class = data::unit_class(kind)?;
+    let rule = if data::unit_era_tier(kind) >= TRIANGLE_END_ERA_TIER {
+        "No class bonuses from the World War era: it differs by strength, cost and moves.".into()
+    } else {
+        match class {
+            UnitClass::Melee => format!(
+                "Beats mounted: +{CLASS_BONUS_PERCENT}% strength against mounted units, attacking or defending."
+            ),
+            UnitClass::Ranged => {
+                "Beats the melee line: strikes from range, and the target can't hit back.".into()
+            }
+            UnitClass::Mounted => format!(
+                "Beats ranged: +{CLASS_BONUS_PERCENT}% strength charging ranged units. Horses have −{MOUNTED_CITY_PENALTY_PERCENT}% strength charging a city."
+            ),
+            UnitClass::Air => "Based in a city; strikes from the air.".into(),
+        }
+    };
+    Some(ClassRule {
+        name: class_name(class),
+        rule,
+    })
+}
+
+/// TS `rankLine`: the rank, and what the next level needs.
+fn rank_line(unit: &UnitView, faction: Faction) -> (Option<String>, Option<String>) {
+    let level = unit.level;
+    let sparta = faction == Faction::Sparta;
+    let top = level == if sparta { SPARTA_MAX_LEVEL } else { 5 };
+    let rank = (level > 0).then(|| {
+        let name = match (top, sparta) {
+            (true, true) => "Spartan veteran".into(),
+            (true, false) => "Veteran".into(),
+            _ => format!("Level {level}"),
+        };
+        format!(
+            "{name} · +{}% strength",
+            i32::from(level) * data::PROMOTION_STRENGTH_PERCENT
+        )
+    });
+    let next = unit.xp.and_then(|xp| match unit.xp_next {
+        Some(at) => Some(format!(
+            "{} more experience to level {}",
+            at.saturating_sub(xp),
+            level + 1
+        )),
+        None => (level > 0).then(|| "Highest level".into()),
+    });
+    (rank, next)
+}
+
+/// TS `recordLine`.
+fn record_line(unit: &UnitView) -> Option<String> {
+    let r = unit
+        .record
+        .as_ref()
+        .filter(|r| r.battles > 0 || r.cities > 0)?;
+    let counts = [
+        (r.battles, "battle", "battles", ""),
+        (r.kills, "enemy", "enemies", " destroyed"),
+        (r.cities, "city", "cities", " taken"),
+    ];
+    let said: Vec<String> = counts
+        .iter()
+        .filter(|(n, ..)| *n > 0)
+        .map(|(n, one, many, did)| format!("{}{did}", plural(i32::from(*n), one, many)))
+        .collect();
+    Some(said.join(" · "))
+}
+
+/// TS `siegeNote`.
+fn siege_note(view: &PlayerView, unit: &UnitView) -> String {
+    if data::built_in_siege(unit.kind) {
+        return format!(
+            "Siege built in: full damage to Walls up to level {}.",
+            data::wall_level_label(data::unit_era_tier(unit.kind))
+        );
+    }
+    let tier = if unit.owner == view.me {
+        data::siege_tier(&view.research.known.iter().copied().collect::<BTreeSet<_>>())
+    } else {
+        0
+    };
+    format!(
+        "Siege: full damage to Walls up to level {}.",
+        data::wall_level_label(tier.max(1))
+    )
+}
+
+/// The page's rules text, in the web page's order: Harrying, Siege and indirect fire by kind, then what holds where the
+/// unit stands.
+fn notes(view: &PlayerView, unit: &UnitView) -> Vec<String> {
+    let mut notes: Vec<String> = Vec::new();
+    if data::is_horse_mounted(unit.kind) {
+        notes.push("Harrying: a charge on a reachable enemy overtakes it if it flees.".into());
+    }
+    if unit.siege || data::built_in_siege(unit.kind) {
+        notes.push(siege_note(view, unit));
+    }
+    if data::indirect_fire(unit.kind, true) {
+        notes.push("Fires over terrain at targets your team can see, with built-in Siege.".into());
+    }
+    if unit.owner != view.me {
+        return notes;
+    }
+    let tile = view.tile(unit.pos);
+    if tile.is_some_and(|t| t.terrain == Some(Terrain::Coast)) {
+        notes.push("Embarked on Coast: no terrain defence or fortification bonus.".into());
+    }
+    if !can_enter(view, unit.kind, tile.and_then(|t| t.owner), false) {
+        notes.push(
+            "Closed foreign territory: no attacks, healing or fortification. Every move must bring it closer to an exit."
+                .into(),
+        );
+    }
+    if unit.military && unit.fortify > 0 {
+        notes.push(format!("Resting defence +{}.", unit.fortify));
+    }
+    notes
+}
+
+/// TS `upgradeGain`: what `unit` gains as a `to`, its level counted ("+10 Strength · +12 ranged").
+pub fn upgrade_gain(view: &PlayerView, unit: &UnitView, to: UnitKind) -> String {
+    let next = data::unit_stats_for_rules(
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(unit.owner),
+        to,
+    );
+    let total = |n: i32| n + strength_bonus(n, unit.level);
+    let mut gain = format!("{:+} Strength", total(next.strength) - total(unit.strength));
+    if next.ranged > 0 {
+        gain += &format!(" · {:+} ranged", total(next.ranged) - total(unit.ranged));
+    } else if unit.ranged > 0 {
+        gain += " · Loses its bow";
+    }
+    gain
+}
+
+/// TS `upgradeStepBreakdown`: the upgrade's price, one part per form on the way ("Spearman → Phalangite 80"), each
+/// step's faction and technology parts folded in. Empty when the upgrade is free or has no price yet.
+pub fn upgrade_steps(view: &PlayerView, unit: &UnitView) -> Vec<YieldPart> {
+    let (Some(price), Some(to)) = (&unit.upgrade_breakdown, unit.upgrade_to) else {
+        return Vec::new();
+    };
+    if price.total <= 0 {
+        return Vec::new();
+    }
+    const BASE: &str = "Base upgrade Gold";
+    let mut groups: Vec<i32> = Vec::new();
+    for (i, (label, n)) in price.parts.iter().enumerate() {
+        match groups.last_mut() {
+            Some(last) if i > 0 && label != BASE => *last += n,
+            _ => groups.push(*n),
+        }
+    }
+    let name = |kind| unit_name(view, unit.owner, kind);
+    let steps = &unit.upgrade_steps;
+    if groups.len() != steps.len() || price.parts.first().is_none_or(|p| p.0 != BASE) {
+        return vec![part(
+            format!("{} → {}", name(unit.kind), name(to)),
+            price.total,
+        )];
+    }
+    let from = std::iter::once(&unit.kind).chain(steps);
+    from.zip(steps)
+        .zip(groups)
+        .map(|((from, to), n)| part(format!("{} → {}", name(*from), name(*to)), n))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::game::{blank_game, spawn_unit};
+    use legatum_core::state::Map;
+    use legatum_core::{GameSetup, Hex, PlayerId};
+
+    /// A Spearman of the viewer's, as its view shows it.
+    fn spearman() -> (PlayerView, UnitView) {
+        let setup = GameSetup::standard(1, [Faction::Switzerland, Faction::Byzantium]);
+        let mut state = blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
+        let at = Hex::from_offset(4, 4);
+        let id = spawn_unit(&mut state, PlayerId(0), UnitKind::Spearman, at);
+        let view = legatum_core::view::player_view(&state, PlayerId(0));
+        let unit = view.units.iter().find(|u| u.id == id).unwrap().clone();
+        (view, unit)
+    }
+
+    fn tile(facts: &UnitFacts, key: &str) -> StatTile {
+        facts.tiles.iter().find(|t| t.key == key).unwrap().clone()
+    }
+
+    #[test]
+    fn strength_names_its_level_and_its_missing_supply() {
+        let (view, mut u) = spearman();
+        assert!(tile(&unit_facts(&view, &u), "strength").parts.is_empty());
+        u.level = 1;
+        u.unsupplied = Some(legatum_core::Resource::Iron);
+        u.unsupplied_loss = Some(5);
+        let bonus = strength_bonus(u.strength, 1);
+        let t = tile(&unit_facts(&view, &u), "strength");
+        assert!(t.bad);
+        assert_eq!(t.value, (u.strength + bonus - 5).to_string());
+        assert_eq!(
+            t.parts,
+            [
+                part("Spearman", u.strength),
+                part("Level 1", bonus),
+                part("Short of Iron", -5)
+            ]
+        );
+    }
+
+    #[test]
+    fn moves_count_the_road_it_starts_on() {
+        let (mut view, u) = spearman();
+        assert_eq!(
+            tile(&unit_facts(&view, &u), "moves").value,
+            u.max_moves.to_string()
+        );
+        let i = view.index(u.pos).unwrap();
+        view.tiles[i].road = 1;
+        let t = tile(&unit_facts(&view, &u), "moves");
+        assert_eq!(t.value, (u.max_moves + 1).to_string());
+        assert_eq!(
+            t.parts,
+            [part("Spearman", u.max_moves), part("Starts on a road", 1)]
+        );
+    }
+
+    #[test]
+    fn an_upgrade_price_folds_each_step() {
+        let (view, mut u) = spearman();
+        u.upgrade_to = Some(UnitKind::Pikeman);
+        u.upgrade_steps = vec![UnitKind::Phalangite, UnitKind::Pikeman];
+        let mut price = legatum_core::Breakdown::default();
+        price.add("Base upgrade Gold", 80);
+        price.add("Faction", -10);
+        price.add("Base upgrade Gold", 100);
+        u.upgrade_breakdown = Some(price);
+        let name = |kind| unit_name(&view, u.owner, kind);
+        let (a, b, c) = (
+            name(UnitKind::Spearman),
+            name(UnitKind::Phalangite),
+            name(UnitKind::Pikeman),
+        );
+        assert_eq!(
+            upgrade_steps(&view, &u),
+            [
+                part(format!("{a} → {b}"), 70),
+                part(format!("{b} → {c}"), 100)
+            ]
+        );
+    }
+}

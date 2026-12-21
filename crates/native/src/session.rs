@@ -195,10 +195,12 @@ enum Picker {
     Research,
 }
 
-/// A page over the map: a city's, the turn report, the race or a rival's.
+/// A page over the map: a city's, a unit's, the turn report, the race or a rival's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     City(CityId),
+    /// The selected unit's (`unit_page.rs`).
+    Unit(UnitId),
     Report,
     /// The victory race (`crate::rivals`).
     Rivals,
@@ -1200,7 +1202,7 @@ impl ClientSession {
         self.selected = selection;
         match selection {
             Some(Selection::City(c)) => self.page = Some(Page::City(c)),
-            _ if matches!(self.page, Some(Page::City(_))) => self.page = None,
+            _ if matches!(self.page, Some(Page::City(_) | Page::Unit(_))) => self.page = None,
             _ => {}
         }
     }

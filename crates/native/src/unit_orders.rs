@@ -14,6 +14,9 @@
 //! A child of `session`, so it works on the session's own state without widening it.
 
 use super::*;
+/// The unit page (`unit_page.rs`).
+#[path = "unit_page.rs"]
+pub mod unit_page;
 use legatum_client::doomed::{city_fire_is_lethal, upgrade_saves};
 use legatum_client::unit_orders::{
     RazeOffer, RazeStep, exploring_units, heal_blocker, heal_forecast, is_exploring, join_route,
@@ -30,6 +33,8 @@ const TRAY_BUTTONS: usize = 4;
 #[derive(Debug, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum UnitRequest {
+    /// Open the selected unit's page (the tray's More).
+    Page,
     /// Choose one of the selected unit's two veteran perks (free: the unit still acts).
     Promote { perk: VeteranPerk },
     /// Put the promotion off for this turn: the tray shows the unit's orders, with Promote among them.
@@ -85,7 +90,7 @@ struct WarAsk {
     ranged: bool,
 }
 
-/// One button of the unit tray (or a line of its More pop-up).
+/// One button of the unit tray (or a row of its page).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnitAction {
     /// What the button sends: `{"m": "unit_order", "do": key}`, except `cancel`, `skip`, `sleep` and `found` (their
@@ -96,7 +101,7 @@ pub struct UnitAction {
     pub sub: Option<String>,
     /// Why it cannot be given now, in a few words (the button is greyed).
     pub why: Option<String>,
-    /// The core's full reason, for VoiceOver and the More pop-up.
+    /// The core's full reason, for VoiceOver and the unit page.
     pub why_full: Option<String>,
     /// This turn's order (or the unit's standing order) is this one.
     pub on: bool,
@@ -161,7 +166,7 @@ pub struct PromotionOffer {
 pub struct UnitOrders {
     /// The tray's buttons, in order.
     pub actions: Vec<UnitAction>,
-    /// The More pop-up's lines (rare orders, and orders that cannot be given now with the reason).
+    /// The orders More opens the unit page for (rare orders, and orders that cannot be given now with the reason).
     pub more: Vec<UnitAction>,
     pub promotion: Option<PromotionOffer>,
     /// What the unit was told this turn (or stands doing), in words; None when it waits for orders.
@@ -211,6 +216,8 @@ pub struct RazeControl {
 #[derive(Debug, Default, Serialize)]
 pub struct UnitOrderSnapshot {
     pub war_prompt: Option<WarPrompt>,
+    /// The open unit page.
+    pub unit_page: Option<unit_page::UnitPage>,
     /// The open city page's raze toggle, when the city is one you captured.
     pub raze: Option<RazeControl>,
 }
@@ -290,6 +297,12 @@ impl ClientSession {
         let pending = self.plan.pending_unit_order(unit.id).cloned();
         let id = unit.id;
         match request {
+            UnitRequest::Page => {
+                self.page = Some(Page::Unit(id));
+                self.picker = None;
+                self.tap = None;
+                return Ok(());
+            }
             UnitRequest::Promote { perk } => {
                 if !unit.promotion_choices.is_some_and(|c| c.contains(&perk)) {
                     self.notice = Some("That promotion is not on offer.".into());
@@ -374,6 +387,10 @@ impl ClientSession {
             }
             UnitRequest::Aim => self.aim(&unit, &pending)?,
             UnitRequest::DeclareWar | UnitRequest::KeepPeace | UnitRequest::Raze { .. } => {}
+        }
+        // Given from the unit page: back to the tray, which shows the order (or its chooser). A refusal stays on the page.
+        if self.notice.is_none() && matches!(self.page, Some(Page::Unit(_))) {
+            self.page = None;
         }
         Ok(())
     }
@@ -992,7 +1009,11 @@ impl ClientSession {
                 }),
             _ => None,
         };
-        UnitOrderSnapshot { war_prompt, raze }
+        UnitOrderSnapshot {
+            war_prompt,
+            unit_page: self.unit_page(),
+            raze,
+        }
     }
 
     /// You took `city` in the turn just resolved (its `CityCaptured` event is in this turn's report).

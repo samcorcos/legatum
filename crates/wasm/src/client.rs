@@ -50,6 +50,8 @@ enum Request {
     ResearchRows,
     /// The race, best first: `[{team, rank, unmet, ...}]` (`legatum_client::diplomacy::race`).
     Race,
+    /// What the unit page says about every unit in sight, with what its upgrade gains and costs step by step.
+    UnitFacts,
 }
 
 /// Answer one request about `view` as JSON.
@@ -116,6 +118,21 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
         }
         Request::ResearchRows => json!(legatum_client::pickers::research_rows(&view)),
         Request::Race => json!(legatum_client::diplomacy::race(&view)),
+        Request::UnitFacts => Value::Object(
+            view.units
+                .iter()
+                .map(|u| {
+                    (
+                        u.id.0.to_string(),
+                        json!({
+                            "facts": legatum_client::unit_facts::unit_facts(&view, u),
+                            "gain": u.upgrade_to.map(|to| legatum_client::unit_facts::upgrade_gain(&view, u, to)),
+                            "steps": legatum_client::unit_facts::upgrade_steps(&view, u),
+                        }),
+                    )
+                })
+                .collect(),
+        ),
     };
     Ok(answer.to_string())
 }

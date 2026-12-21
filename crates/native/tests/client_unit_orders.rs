@@ -60,7 +60,7 @@ fn select(s: &mut ClientSession, unit: UnitId) -> Value {
     call(s, json!({"m": "select_unit", "unit": unit.0}))
 }
 
-/// The keys of the tray's buttons, and of the More pop-up's lines.
+/// The keys of the tray's buttons, and of the orders More opens the unit page for.
 fn keys(snap: &Value, list: &str) -> Vec<String> {
     snap["selected"][list]
         .as_array()
@@ -186,6 +186,123 @@ fn upgrade_costs_gold_and_says_why_when_it_cannot() {
     let snap = order(&mut s, "upgrade");
     assert!(!has_order(&snap, "UpgradeUnit"));
     assert!(snap["notice"].is_string());
+}
+
+#[test]
+fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
+    let mut home = UnitId(0);
+    let mut away = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        home = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+        away = spawn_unit(state, ME, UnitKind::Spearman, at(16, 10));
+        let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
+        mine.resource = Some(legatum_core::resources::Resource::Iron);
+        mine.improved = true;
+        let p = state.player_mut(ME);
+        p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+        p.gold = 500;
+    });
+    assert!(select(&mut s, home)["unit_page"].is_null());
+    let snap = order(&mut s, "page");
+    let page = &snap["unit_page"];
+    assert_eq!(page["name"], "Spearman");
+    assert_eq!(page["kicker"], "Melee line · Ancient era");
+    let tiles: Vec<_> = page["tiles"].as_array().unwrap().iter().collect();
+    assert_eq!(tiles[0]["key"], "strength");
+    let upgrade = &page["upgrade"];
+    assert!(upgrade["why"].is_null(), "{upgrade}");
+    // The price is the sum of its steps.
+    let steps = upgrade["steps"].as_array().unwrap();
+    let total: i64 = steps.iter().map(|p| p["amount"].as_i64().unwrap()).sum();
+    assert_eq!(upgrade["price"], format!("{total} Gold"));
+    assert_eq!(upgrade["uses"], "Uses 1 Iron");
+    assert_eq!(page["call"]["key"], "upgrade");
+    // The call is not listed again; Disband is.
+    let listed = |page: &Value| -> Vec<String> {
+        page["orders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["key"].as_str().unwrap().into())
+            .collect()
+    };
+    assert_eq!(listed(page), ["disband"]);
+
+    // Upgrading puts the page away: the tray shows the order, pressed.
+    let snap = order(&mut s, "upgrade");
+    assert!(has_order(&snap, "UpgradeUnit"), "{}", snap["notice"]);
+    assert!(snap["unit_page"].is_null());
+    assert_eq!(action(&snap, "upgrade")["on"], true);
+    // Opened again, it says so and asks nothing.
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert_eq!(page["upgrade"]["queued"], true);
+    assert!(page["call"].is_null());
+    // Put away, the unit is still in hand.
+    let snap = call(&mut s, json!({"m": "close_page"}));
+    assert!(snap["unit_page"].is_null());
+    assert_eq!(snap["selected"]["id"], home.0);
+
+    // Away from home the page says why; the refused order leaves it open.
+    select(&mut s, away);
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert!(page["upgrade"]["why"].is_string());
+    assert!(page["call"].is_null());
+    assert_eq!(listed(&page), ["disband"]);
+    let snap = order(&mut s, "upgrade");
+    assert!(snap["notice"].is_string());
+    assert!(snap["unit_page"].is_object());
+    // Selecting another unit puts it away.
+    assert!(select(&mut s, home)["unit_page"].is_null());
+}
+
+#[test]
+fn the_unit_page_names_what_the_upgrade_still_needs() {
+    let mut unit = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        unit = spawn_unit(state, ME, UnitKind::Spearman, at(4, 4));
+    });
+    select(&mut s, unit);
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert!(page["upgrade"]["price"].is_null());
+    let why = page["upgrade"]["why"].as_str().unwrap();
+    assert!(why.contains("needs"), "{why}");
+    assert!(page["city"]["name"].is_string());
+}
+
+#[test]
+fn the_unit_page_lists_promotions_held_and_on_offer() {
+    let mut unit = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        unit = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+        state.units.get_mut(&unit).unwrap().xp = 20;
+    });
+    select(&mut s, unit);
+    order(&mut s, "put_off_promotion");
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert_eq!(page["rank"], "Level 1 · +10% strength");
+    let strength = &page["tiles"][0];
+    let parts = strength["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 2, "{strength}");
+    let sum: i64 = parts.iter().map(|p| p["amount"].as_i64().unwrap()).sum();
+    assert_eq!(strength["value"], sum.to_string());
+    let choices = page["choices"].as_array().unwrap();
+    assert_eq!(choices.len(), 2);
+    // Promote brings back the tray's chooser, the one place a promotion is chosen.
+    assert_eq!(page["call"]["key"], "show_promotion");
+    let snap = order(&mut s, "show_promotion");
+    assert!(snap["unit_page"].is_null());
+    assert_eq!(snap["selected"]["promotion"]["open"], true);
+    call(
+        &mut s,
+        json!({"m": "unit_order", "do": "promote", "perk": choices[0]["perk"]}),
+    );
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert_eq!(page["perks"][0]["name"], choices[0]["name"]);
+    assert_eq!(page["perks"][0]["chosen_now"], true);
+    assert!(page["choices"].as_array().unwrap().is_empty());
 }
 
 #[test]
