@@ -136,6 +136,11 @@ struct CityPageView: View {
         .animation(.easeOut(duration: 0.22), value: picker != nil)
     }
 
+    /// The raze control, when this page's city is one you captured.
+    private var raze: UnitOrderRaze? {
+        snapshot.raze.flatMap { $0.city == page.id ? $0 : nil }
+    }
+
     private var city: some View {
         PageFrame(
             title: page.name,
@@ -151,8 +156,11 @@ struct CityPageView: View {
                 EconomyCityRows(city: economy, game: game, finished: snapshot.finished)
             }
             if let tiles = page.tiles { buy(tiles) }
+            // A city taken this turn asks about razing first, above its defence.
+            if let raze, raze.capturedThisTurn { UnitOrderRazeSection(raze: raze, game: game) }
             defence
             built
+            if let raze, !raze.capturedThisTurn { UnitOrderRazeSection(raze: raze, game: game) }
         } dock: {
             VStack(alignment: .trailing, spacing: 8) {
                 if let notice {

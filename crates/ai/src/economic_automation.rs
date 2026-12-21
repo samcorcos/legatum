@@ -79,7 +79,8 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
     if view.rule_experiments.score_victory
         && let Some(limit) = view.turn_limit
     {
-        let left = limit.saturating_sub(view.turn) as i32;
+        // This turn's own end counts: cities build before the last turn is scored.
+        let left = limit.saturating_sub(view.turn) as i32 + 1;
         let quickest = d
             .options
             .iter()
@@ -460,7 +461,7 @@ mod tests {
         v.turn_limit = Some(40);
         v.rule_experiments.score_victory = true;
         // Too late to repay as an investment, but it finishes in time and scores 50.
-        set_market_turns(&mut v, 3);
+        set_market_turns(&mut v, 4);
         assert_eq!(
             choose(&v, CityId(1)),
             Some(ProductionItem::Building {
@@ -483,7 +484,7 @@ mod tests {
         );
         v.cities[0].detail.as_mut().unwrap().options.pop();
         // A building that cannot finish before the limit is not picked.
-        set_market_turns(&mut v, 4);
+        set_market_turns(&mut v, 5);
         assert!(matches!(
             choose(&v, CityId(1)),
             Some(ProductionItem::Project { .. })

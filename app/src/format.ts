@@ -1384,7 +1384,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         case 'LostSight': return line('orders', `${prey} slipped away; ${own} lost sight of it and needs orders`, {
           ...base, at: e.at, weight: 2, tone: toneFor(e.owner, false),
         });
-        case 'AwaitingWar': return line('combat', `${own.replace(/^your /, 'Your ')} will attack ${prey}${where} when War begins next turn`, { ...base, weight: 1 });
+        case 'AwaitingWar': return line('combat', `${own.replace(/^your /, 'Your ')} will attack ${prey}${where} when War starts next turn`, { ...base, weight: 1 });
       }
       break;
     }
