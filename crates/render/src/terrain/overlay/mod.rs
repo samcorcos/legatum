@@ -7,8 +7,8 @@
 //! 3. built wonders (`landmarks.ts` `drawLandmarks`), behind any town beside them, their spots chosen against every
 //!    banner and town at the reference zoom (`referenceBannerCovers`);
 //! 4. wonder sites under construction (`constructionFx.ts` `drawConstructionSites`, the stage paintings);
-//! 5. known resources (`resourceIcons.ts` `drawResourceIcons`): medallions beside banners and towns, dots zoomed out;
-//! 6. roads (`roadArt.ts`), behind the towns they reach;
+//! 5. roads (`roadArt.ts`), behind the towns they reach;
+//! 6. known resources (`resourceIcons.ts` `drawResourceIcons`): medallions beside banners and towns, dots zoomed out;
 //! 7. sea, range and region names (`labels.ts`, `sprites.ts` `drawLabel`), zoomed out clear of the seals and their
 //!    names;
 //! 8. ruins and barbarian camps (`mapFeatures.ts` art, placed as `draw` places them).
@@ -779,8 +779,6 @@ impl TerrainPainter {
         if !o.sites.is_empty() {
             landmarks::paint_sites(out, &v, &o.sites, art, land);
         }
-        // Known resources (`drawResourceIcons`), drawn after the sites and before the roads, as `draw` does.
-        resources::paint(out, &v, o, &art.resources, land.w, tiles);
         // 5. Roads.
         if o.road.iter().any(|&r| r != 0) {
             let draw = |pm: &mut Pixmap| roads::paint(pm, &v, o, land);
@@ -796,7 +794,9 @@ impl TerrainPainter {
                 draw(out);
             }
         }
-        // 6. Names.
+        // 6. Known resources, over the roads: a road never crosses a medallion.
+        resources::paint(out, &v, o, &art.resources, land.w, tiles);
+        // 7. Names.
         if let Some(fonts) = &art.fonts {
             // Zoomed out, names keep clear of the city seals and their names.
             let avoid: &[[f64; 4]] = match o.banners.get(v.level) {
@@ -805,7 +805,7 @@ impl TerrainPainter {
             };
             labels::paint(out, &v, &o.labels, fonts, avoid);
         }
-        // 7. Ruins and camps.
+        // 8. Ruins and camps.
         landmarks::paint_features(out, &v, o, art, land, &self.towns);
     }
 
