@@ -59,10 +59,21 @@ fn play_until(
                             units: Vec::new(),
                         },
                     };
-                    assert!(
-                        next.orders.contains(&pay) || next.notice.is_some(),
-                        "paid, or told why not: {next:?}"
-                    );
+                    assert_ne!(m.primary, "Pay the price", "the button names the price");
+                    if next.orders.contains(&pay) {
+                        // A trace that says what it does, and takes it back.
+                        let trace = next.age_payment.as_ref().expect("the payment is shown");
+                        assert!(
+                            trace.text.contains(&m.card.as_ref().unwrap().name),
+                            "{trace:?}"
+                        );
+                        let cancelled = call(s, json!({ "m": "cancel_age_payment" }));
+                        assert!(
+                            !cancelled.orders.contains(&pay) && cancelled.age_payment.is_none()
+                        );
+                    } else {
+                        assert!(next.notice.is_some(), "told why not: {next:?}");
+                    }
                     next
                 }
                 // Choose research opens the research picker.
@@ -162,7 +173,12 @@ fn a_city_lost_and_the_end_fire_when_a_neighbour_takes_everything() {
         .unwrap_or_else(|| panic!("your fall: {seen:?}"));
     assert_eq!((end.kind, end.title.as_str()), ("defeat", "Mongols win"));
     assert_eq!(end.lines[0], "Mongols are the last empire standing.");
-    assert_eq!((end.primary, end.action), ("Back to title", Some("title")));
+    assert_eq!(
+        (end.primary.as_str(), end.later, end.later_action),
+        ("View the map", Some("Back to title"), Some("title"))
+    );
+    // Its place numbers come from the ranking.
+    assert_eq!(end.standings[0].rank, 1);
     assert!(
         end.film
             .as_deref()
@@ -198,14 +214,21 @@ fn your_fall_fires_when_the_game_goes_on_without_you() {
         "{fallen:?}"
     );
     assert_eq!(
-        (fallen.primary, fallen.later),
-        ("Back to title", Some("View the map"))
+        (fallen.primary.as_str(), fallen.later, fallen.later_action),
+        ("View the map", Some("Back to title"), Some("title"))
+    );
+    assert!(
+        fallen
+            .lines
+            .iter()
+            .any(|l| l.starts_with("You were ") && l.ends_with(" when you fell.")),
+        "{fallen:?}"
     );
     assert!(!s.snapshot().unwrap().finished, "the game goes on");
 }
 
 /// A game at its turn limit ends on the turn it reaches it: Victory, a winner, or a draw, with the reason, the
-/// first three, and Back to title; loading the finished game opens on its end again.
+/// first three, View the map and Back to title; Final standings shows it again; loading the finished game opens on its end again.
 #[test]
 fn the_end_of_the_game_fires_at_the_turn_limit_and_on_loading_it() {
     let mut setup = solo_setup(9, Faction::Rome);
@@ -230,9 +253,23 @@ fn the_end_of_the_game_fires_at_the_turn_limit_and_on_loading_it() {
         "{end:?}"
     );
     assert_eq!(
-        (end.primary, end.later),
-        ("Back to title", Some("View the map"))
+        (end.primary.as_str(), end.later),
+        ("View the map", Some("Back to title"))
     );
+    assert!(
+        end.standings.iter().all(|r| r.rank >= 1 && r.rank <= 6),
+        "{end:?}"
+    );
+    // Final standings in the game menu shows the end again, once.
+    let snap = call(&mut s, json!({ "m": "show_end" }));
+    assert_eq!(snap.moment.as_ref().map(|m| m.kind), Some(end.kind));
+    assert!(
+        snap.moment.unwrap().film.is_none(),
+        "its film played already"
+    );
+    let snap = call(&mut s, json!({ "m": "show_end" }));
+    assert_eq!(snap.moments_waiting, 0);
+    call(&mut s, json!({ "m": "dismiss_moment" }));
 
     let save = s.save(1_000).unwrap();
     let mut again = ClientSession::load(&save).unwrap();

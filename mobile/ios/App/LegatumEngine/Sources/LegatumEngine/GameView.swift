@@ -114,7 +114,10 @@ struct TopBar: View {
                 if snapshot.lastTurn != nil {
                     Button("Turn report") { game.openReport() }
                 }
-                Button("Back to the title") { game.backToTitle() }
+                if snapshot.finished {
+                    Button("Final standings") { game.momentShowEnd() }
+                }
+                Button("Back to title") { game.backToTitle() }
                 Button("Classic screens") { game.useClassicScreens() }
                 FeedbackMenuItems(feedback: game.feedback)
                 if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {
@@ -211,7 +214,40 @@ struct Foot: View {
                 NoticeLine(text: line)
             }
             if snapshot.finished {
-                NoticeLine(text: "The game is over.")
+                // The end's plate again (NativeMoments.swift).
+                Button { game.momentShowEnd() } label: {
+                    HStack(spacing: 6) {
+                        Text("The game is over.")
+                            .foregroundColor(Atlas.bad)
+                        Spacer(minLength: 4)
+                        Text("Final standings")
+                            .foregroundColor(Atlas.accent)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(Atlas.accent)
+                    }
+                    .font(Atlas.body(14))
+                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                    .plaque(corner: 14)
+                }
+                .buttonStyle(RowStyle())
+            } else if let payment = snapshot.agePayment {
+                // The Age card paid from its plate: what it costs this turn, and Cancel takes it back.
+                HStack(spacing: 8) {
+                    Text(payment.text)
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
+                    Button("Cancel") { game.send(["m": "cancel_age_payment"]) }
+                        .buttonStyle(AtlasButtonStyle())
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .plaque(corner: 14)
             }
             if let picker = snapshot.picker {
                 PickerSheet(picker: picker, snapshot: snapshot, game: game)

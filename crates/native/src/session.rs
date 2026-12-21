@@ -137,6 +137,10 @@ pub enum Request {
         #[serde(default)]
         act: bool,
     },
+    /// Show the end of a finished game again (Final standings in the game menu).
+    ShowEnd,
+    /// Take back this turn's payment of an Age card (`age_payment` in the snapshot).
+    CancelAgePayment,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -206,6 +210,14 @@ pub struct Snapshot {
     pub moment: Option<crate::moments::Moment>,
     /// Moments waiting behind it, shown one at a time.
     pub moments_waiting: usize,
+    /// An Age card this turn's orders pay, and what that does, until it is cancelled or the turn ends.
+    pub age_payment: Option<AgePayment>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AgePayment {
+    pub era: u8,
+    pub text: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -826,6 +838,21 @@ impl ClientSession {
                 }
             }
             Request::DismissMoment { act } => self.dismiss_moment(act)?,
+            Request::ShowEnd => {
+                if self.view.finished
+                    && !self
+                        .moments
+                        .iter()
+                        .any(|m| matches!(m.kind, "victory" | "defeat" | "draw"))
+                {
+                    let end = crate::moments::end_moment(&self.view, None);
+                    self.queue_moments(vec![end]);
+                }
+            }
+            Request::CancelAgePayment => self
+                .plan
+                .orders
+                .retain(|o| Self::age_payment_era(o).is_none()),
             Request::PlanAhead { on } => {
                 if !on {
                     // A plan still running is let go: End turn plans as usual, the same orders.
@@ -874,6 +901,16 @@ impl ClientSession {
     }
 
     /// Put the open page away; a city page puts its city (and its open picker) down too.
+    /// The Age an order pays the card of, if it is a payment.
+    fn age_payment_era(order: &Order) -> Option<u8> {
+        match order {
+            Order::Action {
+                action: legatum_core::orders::Action::PayAgeCard { era, .. },
+            } => Some(*era),
+            _ => None,
+        }
+    }
+
     /// Queue moments behind any still waiting; a film already queued this session is left out.
     fn queue_moments(&mut self, moments: Vec<crate::moments::Moment>) {
         for mut m in moments {
@@ -1495,6 +1532,13 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
+            age_payment: orders
+                .iter()
+                .find_map(Self::age_payment_era)
+                .map(|era| AgePayment {
+                    era,
+                    text: crate::moments::pay_trace(view, era),
+                }),
             moment: self.moments.front().cloned(),
             moments_waiting: self.moments.len().saturating_sub(1),
         })
@@ -2599,7 +2643,7 @@ mod tests {
         let mut s = session();
         let mut era = Moment::new("era", "Era II".into(), "The Classical Era".into(), "good");
         era.film = crate::moments::film("classical");
-        era.primary = "Choose research";
+        era.primary = "Choose research".into();
         era.action = Some("research");
         let again = era.clone();
         let lost = Moment::new("city_lost", "A city is lost".into(), "Thebes".into(), "bad");

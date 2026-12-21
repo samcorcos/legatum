@@ -43,7 +43,7 @@ pub struct Moment {
     /// The end of the game: the first three, the winner first.
     pub standings: Vec<MomentStanding>,
     /// The filled button's words.
-    pub primary: &'static str,
+    pub primary: String,
     /// What the filled button does after putting the moment away: "research" opens the research picker,
     /// "production" the city's production picker, "pay" pays the Age's card this turn, "title" leaves the game.
     /// None: just put it away.
@@ -52,8 +52,10 @@ pub struct Moment {
     pub city: Option<CityId>,
     /// The Age whose card `action` "pay" pays (1-based).
     pub era: Option<u8>,
-    /// The quiet link beside the filled button that only puts the moment away ("Later", "View the map").
+    /// The quiet button beside the filled one ("Later", "Not now", "Back to title").
     pub later: Option<&'static str>,
+    /// What the quiet button does after putting the moment away: "title" leaves the game. None: nothing more.
+    pub later_action: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -77,7 +79,11 @@ pub struct MomentCard {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct MomentStanding {
     pub name: String,
+    /// Its place, 1-based, ties sharing one (from the ranking, never the row's index).
+    pub rank: usize,
     pub vp: u32,
+    /// A score game's score (Blitz), which decides it: shown in place of the VP.
+    pub score: Option<u32>,
     pub mine: bool,
     pub alive: bool,
 }
@@ -102,11 +108,12 @@ impl Moment {
             vp: None,
             card: None,
             standings: Vec::new(),
-            primary: "Continue",
+            primary: "Continue".into(),
             action: None,
             city: None,
             era: None,
             later: None,
+            later_action: None,
         }
     }
 }
@@ -294,6 +301,49 @@ fn teams_named(view: &PlayerView, teams: &[TeamId]) -> String {
     and(&names)
 }
 
+/// The score check's filled button, with the price on it: "Pay 600 Gold", "Give up your Iron".
+pub fn pay_label(price: &legatum_core::objectives::Price) -> String {
+    use legatum_core::objectives::Price;
+    match price {
+        Price::Gold { amount } => format!("Pay {amount} Gold"),
+        Price::Food { amount } => format!("Pay {amount} Food"),
+        Price::Science { amount } => format!("Pay {amount} Science"),
+        Price::Veterans { units, .. } => {
+            format!(
+                "Retire {units} {}",
+                if *units == 1 { "veteran" } else { "veterans" }
+            )
+        }
+        Price::Supply { resources, .. } => match resources.as_slice() {
+            [one] => format!("Give up your {one:?}"),
+            _ => "Give up your resources".into(),
+        },
+        Price::People { cities: 1 } => "Halve your largest city".into(),
+        Price::People { cities } => format!("Halve your {cities} largest cities"),
+        Price::Captures { .. } => "Pay the price".into(),
+    }
+}
+
+/// What an Age card queued for payment does when the turn ends, for the line under the map that can cancel it.
+pub fn pay_trace(view: &PlayerView, era: u8) -> String {
+    use legatum_core::objectives::Price;
+    let card = view
+        .eras
+        .iter()
+        .find(|e| e.era == era)
+        .and_then(|e| e.objectives.first());
+    let name = card.map_or_else(|| "The Age card".to_string(), |c| c.name.clone());
+    match card.and_then(|c| c.price.as_ref()) {
+        Some(Price::Science { .. }) => {
+            format!("{name}: from the end of this turn your Science pays it, and research waits.")
+        }
+        Some(Price::Food { .. }) => {
+            format!("{name}: from the end of this turn your cities' spare Food pays it.")
+        }
+        _ => format!("{name} is paid when you end the turn."),
+    }
+}
+
 /// An empire by name, or "an unknown empire" when this seat has not met it; "Barbarians" for barbarians.
 fn empire(view: &PlayerView, p: PlayerId) -> String {
     if p.is_barbarian() {
@@ -308,12 +358,33 @@ fn empire(view: &PlayerView, p: PlayerId) -> String {
 
 /// The standings, ranked: (team, VP, rank 1-based, alive), most VP first.
 fn ranked(view: &PlayerView) -> Vec<(TeamId, u32, usize, bool)> {
+    ranked_by(view, |s| s.vp)
+}
+
+/// A team's score in a score game (Blitz): its members' points (`score.ts` `playerScore`).
+fn team_score(view: &PlayerView, team: TeamId) -> u32 {
+    view.players
+        .iter()
+        .filter(|p| p.team == team)
+        .flat_map(|p| p.score.iter().map(|(_, _, points)| *points))
+        .sum()
+}
+
+fn is_score_game(view: &PlayerView) -> bool {
+    view.players.iter().any(|p| !p.score.is_empty())
+}
+
+/// The standings ranked by `value` (VP, or a score game's score): (team, value, rank 1-based, alive).
+fn ranked_by(
+    view: &PlayerView,
+    value: impl Fn(&legatum_core::view::TeamStanding) -> u32,
+) -> Vec<(TeamId, u32, usize, bool)> {
     let mut rows: Vec<(TeamId, u32, bool)> = view
         .standings
         .iter()
         .map(|s| {
             let alive = view.players.iter().any(|p| p.team == s.team && p.alive);
-            (s.team, s.vp, alive)
+            (s.team, value(s), alive)
         })
         .collect();
     // Yours first among equals, as the race sorts it.
@@ -401,13 +472,9 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                     kicker.push_str(&format!(" · +{vp} VP while you hold it"));
                 }
                 let mut m = Moment::new("wonder", kicker, name, "good");
-                m.lines = vec![
-                    format!("You built {} in {place}.", the(&m.title)),
-                    "Only one in the world: no other empire can build it.".into(),
-                    format!(
-                        "Hold {place} to keep the point. Losing it denies your point without awarding VP to the captor."
-                    ),
-                ];
+                m.lines = vec![format!(
+                    "Hold {place} to keep the VP. If it falls, you lose it and the taker gains nothing."
+                )];
                 m.art = Some(era_art(world_era(after)));
                 m.film = film(&format!("wonders/{building:?}"));
                 m.at = Some(*tile);
@@ -472,8 +539,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                     .and_then(|x| x.detail.as_ref())
                     .is_some_and(|d| d.wonder_lost.is_some());
                 if idle {
-                    m.lines.push(format!("Choose what {place} builds next."));
-                    m.primary = "Choose production";
+                    m.primary = "Choose production".into();
                     m.action = Some("production");
                     m.city = Some(*city);
                     m.later = Some("Later");
@@ -509,7 +575,12 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                 let mut m = if lost.is_empty() {
                     let mut m = Moment::new(
                         "city_lost",
-                        if point { "A loss" } else { "A city is lost" }.into(),
+                        if point {
+                            "A capital is lost"
+                        } else {
+                            "A city is lost"
+                        }
+                        .into(),
                         place.clone(),
                         "bad",
                     );
@@ -518,7 +589,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                         if point { "−1 VP · " } else { "" }
                     ));
                     m.lines.push(if point {
-                        "It was a rival capital you held. Retake it and the point returns.".into()
+                        "It was a rival's capital. Retake it to win the VP back.".into()
                     } else {
                         "Retake it to win back its territory and yields.".into()
                     });
@@ -536,10 +607,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                         "bad",
                     );
                     m.lines.push(format!("−{vp} VP · taken by {taker}."));
-                    m.lines
-                        .push("Only one in the world: no other empire can build it.".into());
-                    m.lines
-                        .push(format!("Retake {place} to restore your builder point."));
+                    m.lines.push(format!("Retake {place} to win the VP back."));
                     m
                 };
                 m.art = Some(era_art(world_era(after)));
@@ -581,8 +649,6 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                         ""
                     }
                 ));
-                m.lines
-                    .push("Only one in the world: no other empire can build it.".into());
                 if razed.is_some() {
                     m.lines.push("It can never be built again.".into());
                 }
@@ -631,16 +697,12 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                     city_name(*capital),
                     "bad",
                 );
-                m.lines.push(format!(
-                    "Taken by {}{}.",
-                    empire(after, *captor),
-                    if cities.is_empty() {
-                        ""
-                    } else {
-                        " with every other city of yours"
-                    }
-                ));
-                m.lines.push("With the capital, every city fell.".into());
+                m.lines
+                    .push(format!("Taken by {}.", empire(after, *captor)));
+                if !cities.is_empty() {
+                    m.lines
+                        .push("Every other city of yours fell with it.".into());
+                }
                 m.art = Some(era_art(world_era(after)));
                 m.at = city_pos(*capital);
                 out.push(m);
@@ -657,16 +719,18 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                 if let Some((_, _, rank, _)) = ranked(after).into_iter().find(|r| r.0 == after.team)
                 {
                     m.lines.push(format!(
-                        "{} stood {} at elimination.",
+                        "{} {} {} when you fell.",
                         you(after),
+                        if you(after) == "You" { "were" } else { "was" },
                         ordinal(rank)
                     ));
                 }
                 m.art = Some(era_art(world_era(after)));
                 m.film = film("defeat");
-                m.primary = "Back to title";
-                m.action = Some("title");
-                m.later = Some("View the map");
+                // Leaving is never the filled button: the map first, the title beside it.
+                m.primary = "View the map".into();
+                m.later = Some("Back to title");
+                m.later_action = Some("title");
                 out.push(m);
             }
             _ => {}
@@ -689,7 +753,7 @@ fn era_moment(view: &PlayerView, era: u8, first: bool) -> Moment {
         |x| x.name.clone(),
     );
     let kicker = if first {
-        format!("Era {} · you are the first into it", roman(era))
+        format!("Era {} · you got there first", roman(era))
     } else {
         format!("Era {}", roman(era))
     };
@@ -735,17 +799,17 @@ fn era_moment(view: &PlayerView, era: u8, first: bool) -> Moment {
     m.lines.push(if remaining == 0 {
         "Every technology of this era is already known.".into()
     } else if techs.len() == 1 {
-        "Its one technology is still to research.".into()
+        "1 technology in this era is still to research.".into()
     } else {
         format!(
-            "{remaining} of its {} technologies still to research.",
+            "{remaining} of this era's {} technologies are still to research.",
             techs.len()
         )
     });
     m.art = Some(era_art(usize::from(zero)));
     m.film = ERA_SLUGS.get(usize::from(zero)).and_then(|slug| film(slug));
     if r.queue.is_empty() {
-        m.primary = "Choose research";
+        m.primary = "Choose research".into();
         m.action = Some("research");
         m.later = Some("Later");
     }
@@ -843,7 +907,7 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             )
         });
     }
-    let score_game = view.players.iter().any(|p| !p.score.is_empty());
+    let score_game = is_score_game(view);
     m.lines.push(if score_game {
         "Each VP adds to your score: the highest score wins.".into()
     } else {
@@ -866,7 +930,7 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             "Paid. Yours for good.".to_string()
         } else if scores_itself {
             match progress {
-                _ if ready => "Met: it scores when the turn ends.".to_string(),
+                _ if ready => "Done: it scores when you end the turn.".to_string(),
                 Some(p) if p.target > 1 => {
                     format!("{} of {} captured.", p.current.min(p.target), p.target)
                 }
@@ -880,7 +944,7 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             let b = blocker.trim_end_matches('.');
             format!("{b}.")
         } else {
-            "Not ready yet.".to_string()
+            "You can't pay it yet.".to_string()
         };
         // The card's rule, without its name in front ("Treatise: spend 130 Science." under "Age card: Treatise").
         let rule = card
@@ -895,7 +959,10 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             Some(legatum_core::objectives::Price::Veterans { .. })
         );
         if !paid && ready && !choose && !scores_itself {
-            m.primary = "Pay the price";
+            m.primary = card
+                .price
+                .as_ref()
+                .map_or_else(|| "Pay the price".into(), pay_label);
             m.action = Some("pay");
             m.era = Some(era);
             m.later = Some("Not now");
@@ -937,7 +1004,13 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         })
     });
     let reason_text = won.map(str::to_string).or(chronicle);
-    let rows = ranked(view);
+    // A score game is decided by score: its ranking, its gap and its podium are in points.
+    let score_game = is_score_game(view);
+    let rows = if score_game {
+        ranked_by(view, |s| team_score(view, s.team))
+    } else {
+        ranked(view)
+    };
     let winner = view.winner;
     let mine_won = winner == Some(view.team);
     let turn = view.turn_limit.map_or(view.turn, |l| view.turn.min(l));
@@ -961,7 +1034,11 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         kind,
         format!("Turn {turn}"),
         title,
-        if mine_won { "good" } else { "bad" },
+        match kind {
+            "victory" => "good",
+            "draw" => "neutral",
+            _ => "bad",
+        },
     );
     if let Some(team) = winner {
         let name = if mine_won {
@@ -1002,7 +1079,13 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
             if let Some(&(_, vp, rank, _)) = rows.iter().find(|r| r.0 == view.team) {
                 let tied = rows.iter().any(|r| r.0 != view.team && r.1 == vp);
                 let short = if winner_vp > vp {
-                    format!(", {} VP short", winner_vp - vp)
+                    let gap = winner_vp - vp;
+                    let unit = match (score_game, gap) {
+                        (false, _) => "VP",
+                        (true, 1) => "point",
+                        _ => "points",
+                    };
+                    format!(", {gap} {unit} short")
                 } else {
                     String::new()
                 };
@@ -1028,13 +1111,22 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         .into_iter()
         .filter(|r| r.3 || r.0 == view.team || Some(r.0) == winner)
         .take(3)
-        .map(|(team, vp, _, alive)| MomentStanding {
+        .map(|(team, value, rank, alive)| MomentStanding {
             name: if team == view.team {
                 you.to_string()
             } else {
                 team_label(view, team)
             },
-            vp,
+            rank,
+            vp: if score_game {
+                view.standings
+                    .iter()
+                    .find(|s| s.team == team)
+                    .map_or(0, |s| s.vp)
+            } else {
+                value
+            },
+            score: score_game.then_some(value),
             mine: team == view.team,
             alive,
         })
@@ -1045,9 +1137,9 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         "defeat" => film("defeat"),
         _ => None,
     };
-    m.primary = "Back to title";
-    m.action = Some("title");
-    m.later = Some("View the map");
+    m.primary = "View the map".into();
+    m.later = Some("Back to title");
+    m.later_action = Some("title");
     m
 }
 
@@ -1106,11 +1198,10 @@ mod tests {
             format!("World wonder · {name} · +1 VP while you hold it")
         );
         assert_eq!(
-            m.lines[0],
-            format!(
-                "You built the {} in {name}.",
-                m.title.trim_start_matches("The ")
-            )
+            m.lines,
+            vec![format!(
+                "Hold {name} to keep the VP. If it falls, you lose it and the taker gains nothing."
+            )]
         );
         assert!(
             m.film
@@ -1168,7 +1259,8 @@ mod tests {
             m.lines[1],
             format!("You got 60 Gold back, half the 120 Production {name} had put into it.")
         );
-        assert_eq!((m.primary, m.action), ("Continue", None));
+        assert_eq!((m.primary.as_str(), m.action), ("Continue", None));
+        assert_eq!(m.lines.len(), 2, "no Choose what it builds next: {m:?}");
     }
 
     /// A city taken from you is a sober plate; a capital point you held goes with it; your rival's capture of
@@ -1252,5 +1344,17 @@ mod tests {
             assert!(film(id).is_some(), "{id}");
         }
         assert!(film("ancient").is_none(), "the first era has no film");
+    }
+
+    /// Pay's button names the price, in the resource's own words.
+    #[test]
+    fn the_pay_button_names_the_price() {
+        use legatum_core::objectives::Price;
+        assert_eq!(pay_label(&Price::Gold { amount: 60 }), "Pay 60 Gold");
+        assert_eq!(pay_label(&Price::Science { amount: 90 }), "Pay 90 Science");
+        assert_eq!(
+            pay_label(&Price::People { cities: 1 }),
+            "Halve your largest city"
+        );
     }
 }

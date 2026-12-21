@@ -30,18 +30,22 @@ struct MomentInfo: Decodable, Equatable {
     let standings: [MomentStandingInfo]
     /// The filled button's words.
     let primary: String
-    /// "research", "production" or "title"; nil puts the moment away.
+    /// "research", "production", "pay" (queue the Age card's payment) or "title"; nil puts the moment away.
     let action: String?
-    /// The quiet button beside it, which only puts the moment away.
+    /// The quiet button beside it.
     let later: String?
+    /// "title" when the quiet button leaves for the title screen; nil when it only puts the moment away.
+    let laterAction: String?
 
     var isLoss: Bool { tone == "bad" }
+    /// Some quiet button shows beside the filled one.
+    var hasQuiet: Bool { later != nil || at != nil }
 }
 
 struct MomentVpInfo: Decodable, Equatable {
     let have: Int
     let target: Int
-    /// The new Age card's VP, outlined until paid.
+    /// The new Age card's VP, ringed until paid.
     let fresh: Int
 }
 
@@ -54,26 +58,44 @@ struct MomentCardInfo: Decodable, Equatable {
 
 struct MomentStandingInfo: Decodable, Equatable {
     let name: String
+    /// The place, from the game's ranking (ties share one).
+    let rank: Int
     let vp: Int
+    /// The score, in a game decided on score at its turn limit.
+    let score: Int?
     let mine: Bool
     let alive: Bool
 }
 
+/// This turn's queued Age card payment, shown in the foot with Cancel (`AgePayment` in crates/native/src/session.rs).
+struct MomentPaymentInfo: Decodable, Equatable {
+    let era: Int
+    let text: String
+}
+
 extension NativeGame {
-    /// The filled button: put the moment away and do what it says (choose research or production, or leave).
+    /// The filled button: put the moment away and do what it says. One haptic each: leaving has its own, paying
+    /// gets the order's (`Feel.after`), the rest a light tap.
     func momentPrimary(_ moment: MomentInfo) {
-        Feel.select()
-        if moment.action == "title" {
+        switch moment.action {
+        case "title":
             backToTitle()
-        } else {
+        case "pay":
+            send(["m": "dismiss_moment", "act": true])
+        default:
+            Feel.select()
             send(["m": "dismiss_moment", "act": true])
         }
     }
 
-    /// The quiet button: only put the moment away.
-    func momentLater() {
-        Feel.select()
-        send(["m": "dismiss_moment"])
+    /// The quiet button: leave for the title, or only put the moment away.
+    func momentLater(_ moment: MomentInfo) {
+        if moment.laterAction == "title" {
+            backToTitle()
+        } else {
+            Feel.select()
+            send(["m": "dismiss_moment"])
+        }
     }
 
     /// Put the moment away and glide the map to where it happened.
@@ -83,8 +105,24 @@ extension NativeGame {
         focus(at)
     }
 
-    /// The moment's haptic as it comes on screen (docs/design/haptics.md: cityLost, vpLost, eliminated, victory,
-    /// defeat); a good moment that is not the end is a firm tap.
+    /// Escape (VoiceOver's two-finger scrub): the quiet button, or Continue when there is none.
+    func momentEscape(_ moment: MomentInfo) {
+        if moment.later != nil {
+            momentLater(moment)
+        } else {
+            Feel.select()
+            send(["m": "dismiss_moment"])
+        }
+    }
+
+    /// Final standings again, once the game is over.
+    func momentShowEnd() {
+        Feel.select()
+        send(["m": "show_end"])
+    }
+
+    /// The moment's haptic as it comes on screen (docs/design/haptics.md: greatWork, cityLost, vpLost, eliminated,
+    /// victory, defeat); a good moment that is not the end is a firm tap.
     static func momentFeel(_ moment: MomentInfo) {
         let note = UINotificationFeedbackGenerator()
         switch moment.kind {
@@ -92,6 +130,9 @@ extension NativeGame {
             note.notificationOccurred(.success)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { Feel.commitAttack() }
+        case "wonder":
+            note.notificationOccurred(.success)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
         case "defeat":
             Feel.ready()
         case "fallen":
@@ -114,6 +155,19 @@ private func momentBundled(_ path: String?) -> URL? {
     return FileManager.default.fileExists(atPath: url.path) ? url : nil
 }
 
+/// The era paintings, decoded once each (never in a view's body).
+enum MomentPaintingCache {
+    private static var kept: [String: UIImage] = [:]
+
+    static func image(_ path: String?) -> UIImage? {
+        guard let path else { return nil }
+        if let image = kept[path] { return image }
+        guard let url = momentBundled(path), let image = UIImage(contentsOfFile: url.path) else { return nil }
+        kept[path] = image
+        return image
+    }
+}
+
 /// The moment on screen: its film first (none under Reduce Motion, or once it has played or been skipped), then the
 /// plate.
 struct MomentView: View {
@@ -123,36 +177,69 @@ struct MomentView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     /// The moment whose film is done: its plate shows.
     @State private var filmDone: Int?
+    /// The plate ignores taps for a moment after a film, so a tap meant for the film does not press its buttons.
+    @State private var settling = false
+    /// The moment whose haptic has played: each plays once.
+    @State private var felt: Int?
+
+    private var filmURL: URL? {
+        reduceMotion || filmDone == moment.id ? nil : momentBundled(moment.film)
+    }
 
     var body: some View {
-        Group {
-            if !reduceMotion, filmDone != moment.id, let film = momentBundled(moment.film) {
-                MomentFilmView(url: film, kicker: moment.kicker, title: moment.title) {
-                    filmDone = moment.id
+        ZStack {
+            if let film = filmURL {
+                MomentFilmView(url: film, kicker: moment.kicker, title: moment.title, game: game) {
+                    filmEnded()
                 }
+                .transition(.opacity)
             } else {
                 MomentPlate(moment: moment, waiting: waiting, game: game)
+                    .allowsHitTesting(!settling)
+                    .transition(.opacity)
             }
         }
-        .onAppear { NativeGame.momentFeel(moment) }
-        .onChange(of: moment.id) { _ in NativeGame.momentFeel(moment) }
+        .accessibilityAction(.escape) { game.momentEscape(moment) }
+        .onAppear { arrived() }
+        .onChange(of: moment.id) { _ in arrived() }
+    }
+
+    /// A new moment: its haptic once, a beat after the turn's own, and VoiceOver moves to it.
+    private func arrived() {
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+        guard felt != moment.id else { return }
+        felt = moment.id
+        let shown = moment
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { NativeGame.momentFeel(shown) }
+    }
+
+    private func filmEnded() {
+        settling = true
+        withAnimation(.easeOut(duration: 0.22)) { filmDone = moment.id }
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { settling = false }
     }
 }
 
 /// A film, the whole landscape frame letterboxed on a dark backdrop (legatum-ui, Cinematics), its kicker and title
-/// above, and Skip in the quiet style below. A tap anywhere also ends it.
+/// above, and Skip in the quiet style below. A tap anywhere also ends it, and so does a film that cannot play. Live
+/// feedback stops listening while it plays.
 struct MomentFilmView: View {
     let url: URL
     let kicker: String
     let title: String
+    @ObservedObject var game: NativeGame
     let done: () -> Void
     @State private var player: AVPlayer?
     @State private var ended = false
+    @State private var watch: AnyCancellable?
 
     private func finish() {
         guard !ended else { return }
         ended = true
         player?.pause()
+        watch = nil
+        game.feedback.setPaused(false)
         done()
     }
 
@@ -193,12 +280,22 @@ struct MomentFilmView: View {
         .contentShape(Rectangle())
         .onTapGesture { finish() }
         .onAppear {
+            game.feedback.setPaused(true)
             let made = AVPlayer(url: url)
             player = made
+            watch = made.currentItem?.publisher(for: \.status)
+                .receive(on: DispatchQueue.main)
+                .sink { status in if status == .failed { finish() } }
             made.play()
         }
-        .onDisappear { player?.pause() }
+        .onDisappear {
+            player?.pause()
+            game.feedback.setPaused(false)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { note in
+            if let item = note.object as? AVPlayerItem, item == player?.currentItem { finish() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemFailedToPlayToEndTime)) { note in
             if let item = note.object as? AVPlayerItem, item == player?.currentItem { finish() }
         }
         .accessibilityElement(children: .contain)
@@ -228,75 +325,100 @@ private struct MomentPlayerLayer: UIViewRepresentable {
     }
 }
 
-/// The plate: the era painting faded into the paper (greyed for a loss), the kicker, the title, at most three lines,
-/// the score check's boxes and card or the end's first three, then the quiet button and the filled one bottom right.
+/// The height of the plate's words, so the painting takes the rest.
+struct MomentTextHeight: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// The plate: the era painting filling the free height up to the top edge, faded into the paper (greyed for a
+/// loss); at the bottom the kicker, the title, at most three lines, the score check's boxes and card or the end's
+/// first three; then the quiet button and the filled one bottom right.
 struct MomentPlate: View {
     let moment: MomentInfo
     let waiting: Int
     @ObservedObject var game: NativeGame
-
-    private var painting: UIImage? {
-        momentBundled(moment.art).flatMap { UIImage(contentsOfFile: $0.path) }
-    }
+    @State private var painting: UIImage?
+    @State private var textHeight: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let painting {
-                        Image(uiImage: painting)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(height: 220)
-                            .frame(maxWidth: .infinity)
-                            .clipped()
-                            .grayscale(moment.isLoss ? 1 : 0)
-                            .overlay(
-                                LinearGradient(colors: [Atlas.paper.opacity(0), Atlas.paper], startPoint: .center, endPoint: .bottom)
-                            )
-                            .accessibilityHidden(true)
-                    } else {
-                        Color.clear.frame(height: 24)
+            GeometryReader { outer in
+                let top = outer.safeAreaInsets.top
+                ScrollView {
+                    VStack(spacing: 0) {
+                        art(height: top + max(220, outer.size.height - textHeight))
+                        words
+                            .background(GeometryReader { inner in
+                                Color.clear.preference(key: MomentTextHeight.self, value: inner.size.height)
+                            })
                     }
-                    VStack(alignment: .leading, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(moment.kicker)
-                                .font(Atlas.body(14))
-                                .foregroundColor(moment.isLoss ? Atlas.bad : Atlas.muted)
-                            Text(moment.title)
-                                .font(Atlas.title(30))
-                                .foregroundColor(Atlas.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                        if let vp = moment.vp {
-                            MomentBoxes(vp: vp)
-                        }
-                        ForEach(Array(moment.lines.enumerated()), id: \.offset) { _, line in
-                            Text(line)
-                                .font(Atlas.body(16))
-                                .foregroundColor(Atlas.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        if let card = moment.card {
-                            MomentCardRow(card: card)
-                        }
-                        if !moment.standings.isEmpty {
-                            MomentPodium(standings: moment.standings)
-                        }
-                    }
-                    .padding(.horizontal, 20)
                 }
-                .padding(.bottom, 16)
+                .ignoresSafeArea(edges: .top)
             }
+            .onPreferenceChange(MomentTextHeight.self) { textHeight = $0 }
             dock
         }
         .background(Atlas.paper.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        .onAppear { painting = MomentPaintingCache.image(moment.art) }
+        .onChange(of: moment.art) { painting = MomentPaintingCache.image($0) }
     }
 
-    /// The quiet buttons left, the filled one bottom right (legatum-ui: one call to action, bottom right).
+    @ViewBuilder private func art(height: CGFloat) -> some View {
+        if let painting {
+            Image(uiImage: painting)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(height: height)
+                .frame(maxWidth: .infinity)
+                .clipped()
+                .grayscale(moment.isLoss ? 1 : 0)
+                .overlay(
+                    LinearGradient(colors: [Atlas.paper.opacity(0), Atlas.paper], startPoint: .center, endPoint: .bottom)
+                )
+                .accessibilityHidden(true)
+        } else {
+            Color.clear.frame(height: height)
+        }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(moment.kicker)
+                    .font(Atlas.body(14))
+                    .foregroundColor(moment.isLoss ? Atlas.bad : Atlas.muted)
+                Text(moment.title)
+                    .font(Atlas.title(30))
+                    .foregroundColor(Atlas.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if let vp = moment.vp {
+                MomentBoxes(vp: vp)
+            }
+            ForEach(Array(moment.lines.enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .font(Atlas.body(16))
+                    .foregroundColor(Atlas.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let card = moment.card {
+                MomentCardRow(card: card)
+            }
+            if !moment.standings.isEmpty {
+                MomentPodium(standings: moment.standings)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
+    }
+
+    /// The quiet buttons left, the filled one bottom right (legatum-ui: one call to action, bottom right). The filled
+    /// one keeps a minimum width only when it stands alone, so all fit at 320 pt.
     private var dock: some View {
         HStack(spacing: 8) {
             if let at = moment.at, moment.later == nil {
@@ -304,7 +426,7 @@ struct MomentPlate: View {
                     .buttonStyle(AtlasButtonStyle())
             }
             if let later = moment.later {
-                Button(later) { game.momentLater() }
+                Button(later) { game.momentLater(moment) }
                     .buttonStyle(AtlasButtonStyle())
             }
             Spacer(minLength: 0)
@@ -318,7 +440,7 @@ struct MomentPlate: View {
                             .font(Atlas.body(12))
                     }
                 }
-                .frame(minWidth: 132)
+                .frame(minWidth: moment.hasQuiet ? nil : 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
             .accessibilityHint(waiting > 0 ? "\(waiting) more after this" : "")
@@ -329,7 +451,7 @@ struct MomentPlate: View {
     }
 }
 
-/// Your VP as the target's boxes: filled for what you hold, the new Age card outlined, the rest open.
+/// Your VP as the target's boxes: gold for what you hold, the new Age card ringed in gold, the rest open (dashed).
 struct MomentBoxes: View {
     let vp: MomentVpInfo
 
@@ -340,26 +462,39 @@ struct MomentBoxes: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 ForEach(0..<target, id: \.self) { i in
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(i < have ? Atlas.ink : Atlas.vellum)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 3)
-                                .stroke(i >= have && i < have + fresh ? Atlas.accent : Atlas.rule,
-                                        lineWidth: i >= have && i < have + fresh ? 2 : 1)
-                        )
-                        .frame(height: 22)
+                    let box = RoundedRectangle(cornerRadius: 3)
+                    if i < have {
+                        box.fill(Atlas.vp).frame(height: 22)
+                    } else if i < have + fresh {
+                        box.fill(Atlas.paper)
+                            .overlay(box.stroke(Atlas.vp, lineWidth: 2))
+                            .frame(height: 22)
+                    } else {
+                        box.fill(Atlas.paper)
+                            .overlay(box.stroke(Atlas.rule, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                            .frame(height: 22)
+                    }
                 }
             }
             Text("\(vp.have) of \(vp.target) VP")
                 .font(Atlas.number(14))
-                .foregroundColor(Atlas.muted)
+                .foregroundColor(Atlas.vp)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("You hold \(vp.have) of \(vp.target) VP")
     }
 }
 
-/// The new Age's card as one row: its name, its rule and whether you can pay it, its VP.
+/// The plate's framed panel: paper inside an ink hairline (not the tappable rows' group).
+private struct MomentFramed: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background(Atlas.paper)
+            .overlay(Rectangle().stroke(Atlas.ink, lineWidth: 1))
+    }
+}
+
+/// The new Age's card as one panel: its name, its rule and whether you can pay it, its VP.
 struct MomentCardRow: View {
     let card: MomentCardInfo
 
@@ -377,16 +512,16 @@ struct MomentCardRow: View {
             Spacer(minLength: 4)
             Text("+\(card.vp) VP")
                 .font(Atlas.number(15))
-                .foregroundColor(card.paid ? Atlas.good : Atlas.ink)
+                .foregroundColor(Atlas.good)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .rowGroup()
+        .modifier(MomentFramed())
         .accessibilityElement(children: .combine)
     }
 }
 
-/// The end's first three: the winner first, then by VP.
+/// The end's first three: the winner first, then by VP (by score in a game decided on score), each with its place.
 struct MomentPodium: View {
     let standings: [MomentStandingInfo]
 
@@ -395,22 +530,28 @@ struct MomentPodium: View {
             SectionHeading(title: "Final standings")
             VStack(spacing: 0) {
                 ForEach(Array(standings.enumerated()), id: \.offset) { index, row in
-                    if index > 0 { RowSeparator() }
+                    if index > 0 { Rectangle().fill(Atlas.rule).frame(height: 1) }
                     HStack {
-                        Text("\(index + 1). \(row.name)")
+                        Text("\(row.rank). \(row.name)")
                             .font(Atlas.body(16).weight(row.mine ? .semibold : .regular))
                             .foregroundColor(row.alive ? Atlas.ink : Atlas.muted)
                         Spacer(minLength: 8)
-                        Text("\(row.vp) VP")
-                            .font(Atlas.number(15))
-                            .foregroundColor(Atlas.ink)
+                        if let score = row.score {
+                            Text("Score \(score)")
+                                .font(Atlas.number(15))
+                                .foregroundColor(Atlas.ink)
+                        } else {
+                            Text("\(row.vp) VP")
+                                .font(Atlas.number(15))
+                                .foregroundColor(Atlas.vp)
+                        }
                     }
                     .padding(.vertical, 10)
                     .padding(.horizontal, 12)
                     .accessibilityElement(children: .combine)
                 }
             }
-            .rowGroup()
+            .modifier(MomentFramed())
         }
     }
 }

@@ -34,6 +34,8 @@ struct Snapshot: Decodable {
     /// The game moment on screen, over everything (NativeMoments.swift), and how many wait behind it.
     let moment: MomentInfo?
     let momentsWaiting: Int?
+    /// This turn's queued Age card payment, shown in the foot with Cancel.
+    let agePayment: MomentPaymentInfo?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).

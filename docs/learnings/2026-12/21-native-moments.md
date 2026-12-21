@@ -23,7 +23,13 @@
   `terrain/eras/<era>-1280.jpg`): Vite hashes the names the web imports, as it does for the map's art.
 - **Pay the price only queues the order.** The score check's filled button adds `Action::PayAgeCard { era }` to the
   turn's orders (validated like any order; a refusal is the session's notice). A Triumph (which chooses its
-  veterans) and the capture cards are left to Continue: the native screens have no veteran chooser yet.
+  veterans) and the capture cards are left to Continue: the native screens have no veteran chooser yet. The
+  button shows the price ("Pay 60 Gold"), and the queued payment is in the snapshot (`age_payment`) as a line in the
+  foot with Cancel (`cancel_age_payment`), since paying happens only when the turn ends.
+- **A haptic in a moment's `onAppear` alone fires twice or never.** SwiftUI keeps the view when the next moment
+  replaces it, so the plate keys its haptic on the moment's id (`onChange(of: id)` plus a remembered id), delays it
+  120 ms so it lands after the turn's own soft tap, and a button that leaves the game (`backToTitle`, which taps
+  itself) or gives an order (`Feel.after` taps for it) adds no tap of its own.
 - **The web lists every tied or unknown empire by name.** Its score check said "tied 1st with an unknown empire,
   Athens, an unknown empire, Egypt and an unknown empire. Leaders: Switzerland, ..." at the first Age of a six-empire
   game; the native plate counts the unknown ones ("Athens, Egypt and 3 unknown empires") and drops the leaders

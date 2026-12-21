@@ -166,11 +166,14 @@ iPhone app played (on either screens) were named `native-...` and never uploaded
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
 resolved turn's events and queues them, one on screen at a time over everything: your new era (what it brings, the
 era's film, Choose research when nothing is queued), a new Age's score check (your VP as the target's boxes, where
-you stand, the Age card, Pay the price when it can be paid now), a world wonder you built (its film), a wonder race
+you stand, the Age card, its price on the filled button when it can be paid now, then a line in the foot with
+Cancel until the turn ends), a world wonder you built (its film), a wonder race
 lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, your empire's
 fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
 plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
-the quiet one beside it; films play once a session, letterboxed, with Skip. Not ported yet: first contact, a first
+the quiet one beside it; the end and your fall offer View the map, with Back to title as the quiet button, and
+Final standings (the game menu, or the foot's "The game is over.") shows the end again. Films play once a session,
+letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
 unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
 Read more, the Game report and One more turn.
 
