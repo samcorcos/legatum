@@ -9,8 +9,11 @@ struct GameView: View {
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
-        game.snapshot?.cityPage != nil || game.snapshot?.report != nil
+        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || momentOpen
     }
+
+    /// A game moment covers everything, pages included (NativeMoments.swift).
+    private var momentOpen: Bool { game.snapshot?.moment != nil }
 
     var body: some View {
         ZStack {
@@ -44,8 +47,14 @@ struct GameView: View {
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            .accessibilityHidden(momentOpen)
+            if let snapshot = game.snapshot, let moment = snapshot.moment {
+                MomentView(moment: moment, waiting: snapshot.momentsWaiting ?? 0, game: game)
+                    .transition(.opacity)
+            }
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
+        .animation(.easeOut(duration: 0.22), value: game.snapshot?.moment?.id)
     }
 }
 

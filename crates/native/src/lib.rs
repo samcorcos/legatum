@@ -16,6 +16,7 @@
 
 pub mod city;
 pub mod map;
+pub mod moments;
 pub mod report;
 pub mod saves;
 pub mod session;

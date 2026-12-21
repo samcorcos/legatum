@@ -131,6 +131,12 @@ pub enum Request {
         city: CityId,
         tile: Hex,
     },
+    /// Put the moment on screen away (`moment` in the snapshot). With `act`, also do what its filled button says:
+    /// open the research picker, or the production picker of its city.
+    DismissMoment {
+        #[serde(default)]
+        act: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -196,6 +202,10 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// The game moment on screen (an era, a score check, a wonder, a loss, the end), over everything else.
+    pub moment: Option<crate::moments::Moment>,
+    /// Moments waiting behind it, shown one at a time.
+    pub moments_waiting: usize,
 }
 
 #[derive(Debug, Serialize)]
@@ -326,6 +336,12 @@ pub struct ClientSession {
     /// The game's autosaves share this id (`crate::saves`): a new one for a new or loaded game, the save's own
     /// on Continue.
     campaign: String,
+    /// The game moments still to show (`crate::moments`), the one on screen first.
+    moments: std::collections::VecDeque<crate::moments::Moment>,
+    /// The films already queued this session: each plays once (`momentFilms.ts`, `eraCinematic.ts`).
+    films: std::collections::HashSet<String>,
+    /// The id the next queued moment gets.
+    next_moment: u32,
 }
 
 /// A new campaign id for the autosave store: `native-` and hex, unique on this phone.
@@ -397,7 +413,15 @@ impl ClientSession {
             planner: Planner::Idle,
             turn_save: None,
             campaign: new_campaign(),
+            moments: std::collections::VecDeque::new(),
+            films: std::collections::HashSet::new(),
+            next_moment: 1,
         };
+        // A finished game opens on its end, as the web's end plate does.
+        if session.view.finished {
+            let end = crate::moments::end_moment(&session.view, None);
+            session.queue_moments(vec![end]);
+        }
         if !orders.is_empty() {
             // Keep the saved orders that are still valid, in order.
             let errors = session.validate(&orders)?;
@@ -558,8 +582,11 @@ impl ClientSession {
             // A tap on the map while a picker covers the tray only puts the picker away: no order is
             // ever given with its forecast hidden.
             Request::Tap { hex } => {
-                // A page covers the map: a tap that reaches it only puts the page away.
-                if self.page.is_some() {
+                // A moment covers everything: a tap that reaches the map under it does nothing.
+                if !self.moments.is_empty() {
+                    // Nothing.
+                } else if self.page.is_some() {
+                    // A page covers the map: a tap that reaches it only puts the page away.
                     self.close_page();
                 } else if self.picker.take().is_none() {
                     self.tap(hex)?;
@@ -664,6 +691,7 @@ impl ClientSession {
                     self.notice = Some("That city is not yours.".into());
                 }
             }
+            Request::DismissMoment { act } => self.dismiss_moment(act)?,
             Request::PlanAhead { on } => {
                 if !on {
                     // A plan still running is let go: End turn plans as usual, the same orders.
@@ -712,6 +740,59 @@ impl ClientSession {
     }
 
     /// Put the open page away; a city page puts its city (and its open picker) down too.
+    /// Queue moments behind any still waiting; a film already queued this session is left out.
+    fn queue_moments(&mut self, moments: Vec<crate::moments::Moment>) {
+        for mut m in moments {
+            if let Some(film) = m.film.take()
+                && self.films.insert(film.clone())
+            {
+                m.film = Some(film);
+            }
+            m.id = self.next_moment;
+            self.next_moment += 1;
+            self.moments.push_back(m);
+        }
+    }
+
+    fn dismiss_moment(&mut self, act: bool) -> Result<(), String> {
+        let Some(m) = self.moments.pop_front() else {
+            return Ok(());
+        };
+        if !act {
+            return Ok(());
+        }
+        if let (Some("pay"), Some(era)) = (m.action, m.era) {
+            // Paid when the turn ends, like any order; a card the rules refuse says why.
+            let pay = Order::Action {
+                action: legatum_core::orders::Action::PayAgeCard {
+                    era,
+                    units: Vec::new(),
+                },
+            };
+            return self.edit_plan(|plan, _| {
+                if !plan.orders.contains(&pay) {
+                    plan.orders.push(pay);
+                }
+            });
+        }
+        match (m.action, m.city) {
+            (Some("research"), _) => {
+                self.close_page();
+                self.page = None;
+                self.picker = Some(Picker::Research);
+                self.tap = None;
+            }
+            (Some("production"), Some(city)) if self.own_city(city) => {
+                self.close_page();
+                self.page = None;
+                self.picker = Some(Picker::Production(city));
+                self.tap = None;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
     fn close_page(&mut self) {
         if let Some(Page::City(_)) = self.page.take() {
             self.picker = None;
@@ -944,7 +1025,8 @@ impl ClientSession {
         let mut result: Value = serde_json::from_str(&result).map_err(|e| e.to_string())?;
         let resolve_ms = ms(step);
         let step = Instant::now();
-        self.view = self.with_game(|g| g.player_view(self.me))?;
+        let after = self.with_game(|g| g.player_view(self.me))?;
+        let before = std::mem::replace(&mut self.view, after);
         let view_ms = ms(step);
         self.plan = Plan::default();
         self.selected = None;
@@ -957,6 +1039,8 @@ impl ClientSession {
         let plan_start_ms = ms(step);
         let events = result["events_by_player"][self.me.to_string()].take();
         let report = turn_report(&self.view, &result, &events);
+        let moments = crate::moments::moments(&before, &self.view, &parse_events(&events));
+        self.queue_moments(moments);
         let lines = crate::report::summary(&report, TURN_LINES);
         self.report = Some(report);
         self.last_turn = Some(json!({
@@ -1277,6 +1361,8 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
+            moment: self.moments.front().cloned(),
+            moments_waiting: self.moments.len().saturating_sub(1),
         })
     }
 
@@ -1419,18 +1505,23 @@ const TURN_LINES: usize = 4;
 
 /// The report of the turn `result` resolved, from the events the player saw.
 fn turn_report(view: &PlayerView, result: &Value, events: &Value) -> crate::report::Report {
-    let events: Vec<Event> = events
+    let events = parse_events(events);
+    let turn = result["turn"]
+        .as_u64()
+        .map_or(view.turn.saturating_sub(1), |t| t as u32);
+    crate::report::report(view, turn, &events)
+}
+
+/// The events the player saw, as the engine sent them (one that does not parse is left out).
+fn parse_events(events: &Value) -> Vec<Event> {
+    events
         .as_array()
         .map(|all| {
             all.iter()
                 .filter_map(|e| serde_json::from_value(e.clone()).ok())
                 .collect()
         })
-        .unwrap_or_default();
-    let turn = result["turn"]
-        .as_u64()
-        .map_or(view.turn.saturating_sub(1), |t| t as u32);
-    crate::report::report(view, turn, &events)
+        .unwrap_or_default()
 }
 
 // ---- C entry points (`include/legatum_engine.h`). One thread, like the engine calls: the native screens' engine
@@ -2149,6 +2240,59 @@ mod tests {
             seen.iter()
                 .any(|l| l == &format!("{capital} grew to 2 population")),
             "{seen:?}"
+        );
+    }
+
+    /// Moments show one at a time, the first queued first, over everything: a map tap under one does nothing, its
+    /// quiet button puts it away, and Choose research opens the research picker. A film plays once a session.
+    #[test]
+    fn moments_queue_and_go_away_one_at_a_time() {
+        use crate::moments::Moment;
+        let mut s = session();
+        let mut era = Moment::new("era", "Era II".into(), "The Classical Era".into(), "good");
+        era.film = crate::moments::film("classical");
+        era.primary = "Choose research";
+        era.action = Some("research");
+        let again = era.clone();
+        let lost = Moment::new("city_lost", "A city is lost".into(), "Thebes".into(), "bad");
+        s.queue_moments(vec![era, lost, again]);
+        let snap = s.call(r#"{"m":"snapshot"}"#).unwrap();
+        let first = snap.moment.expect("the first moment is on screen");
+        assert_eq!((first.kind, first.id, snap.moments_waiting), ("era", 1, 2));
+        assert!(first.film.is_some());
+
+        let unit = s
+            .view
+            .units
+            .iter()
+            .find(|u| u.owner == s.view.me)
+            .unwrap()
+            .pos;
+        let tap = json!({ "m": "tap", "hex": unit }).to_string();
+        let snap = s.call(&tap).unwrap();
+        assert!(snap.selected.is_none() || snap.moment.is_some());
+        assert_eq!(
+            snap.moment.map(|m| m.id),
+            Some(1),
+            "a tap under the moment does nothing"
+        );
+
+        let snap = s.call(r#"{"m":"dismiss_moment","act":true}"#).unwrap();
+        assert!(matches!(snap.picker, Some(PickerSnapshot::Research { .. })));
+        let next = snap.moment.expect("the next moment");
+        assert_eq!((next.kind, snap.moments_waiting), ("city_lost", 1));
+        let snap = s.call(r#"{"m":"dismiss_moment"}"#).unwrap();
+        let last = snap.moment.expect("the last moment");
+        assert_eq!(last.kind, "era");
+        assert!(last.film.is_none(), "its film already played this session");
+        let snap = s.call(r#"{"m":"dismiss_moment"}"#).unwrap();
+        assert!(snap.moment.is_none() && snap.moments_waiting == 0);
+        // Nothing to put away: nothing happens.
+        assert!(
+            s.call(r#"{"m":"dismiss_moment","act":true}"#)
+                .unwrap()
+                .moment
+                .is_none()
         );
     }
 

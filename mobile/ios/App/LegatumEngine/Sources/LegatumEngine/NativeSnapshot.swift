@@ -31,6 +31,9 @@ struct Snapshot: Decodable {
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?
+    /// The game moment on screen, over everything (NativeMoments.swift), and how many wait behind it.
+    let moment: MomentInfo?
+    let momentsWaiting: Int?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).
