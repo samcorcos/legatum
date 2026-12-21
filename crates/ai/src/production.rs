@@ -2844,7 +2844,25 @@ impl Planner<'_> {
                         && o.item != diwan
                         && self.gold_swap_allows(o.item)
                 })
-                .max_by_key(|o| (o.yields.total.gold, -o.turns, std::cmp::Reverse(o.item)))
+                .max_by_key(|o| {
+                    let office_save = if self.faction == Faction::India
+                        && self.difficulty == AiDifficulty::Hard
+                        && matches!(
+                            o.item,
+                            ProductionItem::Building {
+                                building: BuildingKind::Market,
+                            }
+                        ) {
+                        c.revenue_office_upkeep_savings.unwrap_or(0).max(0)
+                    } else {
+                        0
+                    };
+                    (
+                        o.yields.total.gold + office_save,
+                        -o.turns,
+                        std::cmp::Reverse(o.item),
+                    )
+                })
                 .map(|o| o.item)
                 .or_else(|| self.idle_project_when_full(detail))
         } else {

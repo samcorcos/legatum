@@ -917,7 +917,7 @@ pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(72, 68, 95, 100, 52);
 /// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(85, 72, 98, 100, 52);
+pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 /// Hard Germany base knobs (#1351/#1160; Easy/Normal keep stock knobs).
 pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 60, 95, 100, 32);
 /// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
@@ -1044,15 +1044,15 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // Hard India (#1151/#2276): tight core, deferred Currency/Diwan push, frontier Walls,
     // modern Hard preservation/surplus-buy/peace-credibility/air/era/closeout & post-core conquest.
     (Faction::India, "air_tech", 400),
+    (Faction::India, "army_hard_extra", 2),
     (Faction::India, "campaign_contain_only", 0),
     (Faction::India, "chain_press", 1),
-    (Faction::India, "chivalry_bias", 120),
     (Faction::India, "conquest_min_cities", 3),
     (Faction::India, "currency_bias", 100),
     (Faction::India, "era_entry_percent", 45),
     (Faction::India, "feudalism_bias", 140),
     (Faction::India, "india_diwan_commit", 1),
-    (Faction::India, "india_diwan_defer_turn", 85),
+    (Faction::India, "india_diwan_defer_turn", 120),
     (Faction::India, "india_last_office_value", 1600),
     (Faction::India, "industry_tech_bonus", 140),
     (Faction::India, "law_tech_bonus", 0),
