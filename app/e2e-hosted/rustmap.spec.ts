@@ -5,6 +5,7 @@
 // LEGATUM_WEBGPU=1 also runs the map on it.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { clearOverlays } from './clearOverlays';
 import type { useGame } from '../src/store';
 
 type Stats = { backend: string; frames: number; settled: boolean };
@@ -41,9 +42,8 @@ const settled = (page: Page) => page.waitForFunction(() => (window as unknown as
 const stats = (page: Page) => page.evaluate(() => { const { backend, frames } = (window as unknown as MapWindow).legatumRustMap!.stats; return { backend, frames }; });
 const camera = (page: Page) => page.evaluate(() => ({ ...(window as unknown as MapWindow).legatumRustMap!.camera }));
 
-/** How many different colours the map shows on a grid of points clear of the panels: a blank canvas has one. */
+/** How many different colours the map shows on a grid of points: a blank canvas has one. */
 async function colours(page: Page): Promise<number> {
-  await page.addStyleTag({ content: '.game > *:not(.map-wrap) { visibility: hidden !important; }' });
   const shot = (await page.screenshot()).toString('base64');
   return page.evaluate(async (b64) => {
     const img = new Image();
@@ -79,6 +79,9 @@ for (const [query, backend] of [['webgl2', 'webgl2'], ...(webgpu ? [['1', 'webgp
     const seen = await open(page, `&rustmap=${query}`);
     await settled(page);
     expect((await stats(page)).backend).toBe(backend);
+    // Leave only the map on screen.
+    await clearOverlays(page);
+    await page.addStyleTag({ content: '.game > *:not(.map-wrap) { visibility: hidden !important; }' });
     // A pan by the pointer: the land under it moves with it.
     const before = await camera(page);
     await page.mouse.move(500, 300);

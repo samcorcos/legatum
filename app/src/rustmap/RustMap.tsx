@@ -37,7 +37,7 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
       console.warn('The Rust map stopped:', why);
       onFail();
     };
-    const stats = { backend: '', frames: 0, settled: false, ms: [] as number[] };
+    const stats = { backend: '', frames: 0, settled: false, drawMs: 0 };
     worker.onerror = (e) => fail(e.message);
     worker.onmessage = ({ data }: MessageEvent<FromMap>) => {
       if (data.type === 'failed') fail(data.why);
@@ -45,7 +45,7 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
       else {
         stats.frames++;
         stats.settled = data.settled;
-        stats.ms.push(data.ms);
+        stats.drawMs += data.ms;
       }
     };
     const offscreen = canvas.transferControlToOffscreen();
