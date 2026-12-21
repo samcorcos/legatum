@@ -2,6 +2,7 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
+import { useStoryWaits } from '../celebrate/FightStrip';
 import { useActivePlayClock, useCelebration, useStoryHolds } from './shared';
 import { NamePlate } from './moments/NamePlate';
 import { PayLayer } from './moments/PayPlate';
@@ -88,6 +89,9 @@ export default function MobileShell() {
   useEffect(() => { if (reviewing) openTurn(); }, [reviewing, openTurn]);
   // The sheet waits behind the turn's story and any card that asks for a choice: it would cover their buttons.
   const waiting = useStoryHolds();
+  // While your fights play, a This turn that has to wait (an alarm or the story comes first) leaves the dock in place;
+  // the medallion then skips to what it waits for (#2241).
+  const fightsHoldTurn = useStoryWaits() && waiting;
   // Selecting anything puts away This turn and a unit's full card: the selection owns the bottom surface.
   useEffect(() => {
     setMore(false);
@@ -166,12 +170,12 @@ export default function MobileShell() {
   const city = view && selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : undefined;
   const ownCity = city && city.owner === view?.me && city.detail && !readOnly ? city : undefined;
   if (!view) return null;
-  const bottom = racing ? 'race' : menuOpen ? 'menu' : listOpen ? 'list' : turnOpen ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : aim ? 'forecast' : 'tray')
+  const bottom = racing ? 'race' : menuOpen ? 'menu' : listOpen ? 'list' : turnOpen && !fightsHoldTurn ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : aim ? 'forecast' : 'tray')
     : plane ? (promotingPlane ? 'promote' : 'air') : ownCity ? 'city' : city ? 'look' : 'command';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
       <Hud menu={<MenuMedallion open={menuOpen} onOpen={menuOpen ? closeMenu : openMenu} />} extras={<><RailReadouts view={view} /><AwayPlaque onOpen={openPlayers} /></>} />
-      {bottom === 'command' && (watching ? <PlaybackBar onOpenTurn={() => openTurn()} /> : <CommandCluster onOpenTurn={() => openTurn()} />)}
+      {bottom === 'command' && (watching ? <PlaybackBar onOpenTurn={() => openTurn()} /> : <CommandCluster onOpenTurn={() => { if (fightsHoldTurn) useGame.getState().skipFights(); openTurn(); }} />)}
       {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
       {bottom === 'promote' && unit && <PromotionTray key={unit.id} unit={unit} view={view} />}
       {bottom === 'promote' && plane && <PromotionTray key={plane.id} unit={plane} view={view} air />}
