@@ -8,7 +8,7 @@ struct CitiesPage: Decodable {
     /// "6 cities · 2 need you".
     let summary: String?
     let rows: [CityListRow]
-    /// The first city whose build is left to choose.
+    /// The first row, when its build is left to choose.
     let next: UInt32?
 }
 
@@ -25,10 +25,10 @@ struct CityListRow: Decodable {
 }
 
 struct ArmyPage: Decodable {
-    /// "23 units · 4 idle".
+    /// "23 units · 4 need orders".
     let summary: String?
     let rows: [ArmyListRow]
-    /// The first unit that needs orders.
+    /// The first row, when it needs orders.
     let next: UInt32?
 }
 
@@ -42,6 +42,8 @@ struct ArmyListRow: Decodable {
     /// "In Bern", "2 tiles NE of Bern".
     let place: String?
     let pos: HexPos
+    /// It needs orders.
+    let waits: Bool
 }
 
 extension NativeGame {
@@ -50,6 +52,8 @@ extension NativeGame {
 
     /// Close the list and select the unit, with the map centred on it (also when it was already in hand).
     func showUnit(_ row: ArmyListRow) {
+        // `Feel.after` answers a change of selection; the unit already in hand changes nothing.
+        if snapshot?.selected?.id == row.id { Feel.select() }
         selectUnit(row.id)
         focus(row.pos)
     }
@@ -90,9 +94,9 @@ struct ListsLayer: View {
                         if index > 0 { RowSeparator() }
                         Button { game.openCity(row.id) } label: { cityRow(row) }
                             .buttonStyle(RowStyle())
-                            .overlay(answered(row.id == page.next))
                             .accessibilityLabel(spoken(row))
                             .accessibilityHint("Opens the city")
+                            .overlay(answered(row.id == page.next))
                     }
                 }
                 .rowGroup()
@@ -159,9 +163,9 @@ struct ListsLayer: View {
                         if index > 0 { RowSeparator() }
                         Button { game.showUnit(row) } label: { unitRow(row) }
                             .buttonStyle(RowStyle())
-                            .overlay(answered(row.id == page.next))
                             .accessibilityLabel(spoken(row))
                             .accessibilityHint("Selects it on the map")
+                            .overlay(answered(row.id == page.next))
                     }
                 }
                 .rowGroup()
@@ -178,7 +182,8 @@ struct ListsLayer: View {
     }
 
     private func spoken(_ row: ArmyListRow) -> String {
-        "\([row.name, row.named].compactMap { $0 }.joined(separator: ", ")). \(status(row)). Health \(row.hp)"
+        "\([row.name, row.named].compactMap { $0 }.joined(separator: ", ")). "
+            + "\(row.waits ? "Needs orders: " : "")\(status(row)). Health \(row.hp)"
     }
 
     private func unitRow(_ row: ArmyListRow) -> some View {
@@ -190,7 +195,7 @@ struct ListsLayer: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(status(row))
                     .font(Atlas.body(13))
-                    .foregroundColor(row.status == "Idle" ? Atlas.ink : Atlas.muted)
+                    .foregroundColor(row.waits ? Atlas.ink : Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 4)

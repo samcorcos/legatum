@@ -4,5 +4,8 @@
   call `focus` with the row's tile, or tapping the unit that was already selected closes the list and nothing moves.
 - `select` in `crates/native/src/session.rs` closes only the pages it names. A new page whose rows select something has
   to be added there, or the selection happens under a page that stays open.
-- A list's "Idle" is wider than the turn button's "needs orders": a unit that city fire is sure to destroy, or one a
-  campaign leads, reads Idle but is never asked. The dock therefore uses the session's decisions, not the row's status.
+- A row's status is not the turn button's "needs orders", in either direction. A unit that city fire is sure to destroy,
+  or one a campaign leads, reads Idle but is never asked; a Hoplite that holds its place reads Fortified and is asked
+  (`p894-rects-t36`: "8 idle", nine waiting). The web's order put that Hoplite last, so once the idle ones had orders the
+  button would have pointed at a row off the screen. The pages therefore sort, count and outline by the session's
+  decisions (`crates/native/src/lists.rs`), over the web's order.

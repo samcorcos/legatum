@@ -1,6 +1,7 @@
 //! Your cities and your army, as the native screens list them (`plans/native-client.md` Phase 2b): the web phone's
-//! Cities and Army list (`app/src/mobile/pages/EmpireListPage.tsx`), under its "Needs you" order. The rows are
-//! `legatum_client::empire_lists`; the session sends a list in the snapshot while its page is open, and Swift draws
+//! Cities and Army list (`app/src/mobile/pages/EmpireListPage.tsx`), under its "Needs you" order with this turn's
+//! decisions ahead of the rest (a unit can hold its place and still need orders), so the row the dock answers is
+//! always the first. The rows are `legatum_client::empire_lists`; the session sends a list in the snapshot while its page is open, and Swift draws
 //! it (`NativeLists.swift`).
 
 use legatum_client::empire_lists::{ArmyRow, CityRow, army_list, city_list};
@@ -14,21 +15,22 @@ pub struct CitiesPage {
     /// "6 cities · 2 need you"; None with no cities.
     pub summary: Option<String>,
     pub rows: Vec<CityRow>,
-    /// The first city listed whose build is left to choose: the dock goes to it.
+    /// The first city, when its build is left to choose: the dock goes to it.
     pub next: Option<CityId>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct ArmyPage {
-    /// "23 units · 4 idle"; None with no units.
+    /// "23 units · 4 need orders", the turn button's count; None with no units.
     pub summary: Option<String>,
     pub rows: Vec<ArmyRow>,
-    /// The first unit listed that needs orders: the dock goes to it.
+    /// The first unit, when it needs orders: the dock goes to it.
     pub next: Option<UnitId>,
 }
 
 pub fn cities_page(view: &PlayerView, plan: &Plan) -> CitiesPage {
-    let rows = city_list(view, plan, &pending_decisions(view, &plan.orders));
+    let mut rows = city_list(view, plan, &pending_decisions(view, &plan.orders));
+    rows.sort_by_key(|r| !r.waits);
     let count = match rows.len() {
         1 => "1 city".to_string(),
         n => format!("{n} cities"),
@@ -40,24 +42,26 @@ pub fn cities_page(view: &PlayerView, plan: &Plan) -> CitiesPage {
     };
     CitiesPage {
         summary: (!rows.is_empty()).then_some(summary),
-        next: rows.iter().find(|r| r.waits).map(|r| r.id),
+        next: rows.first().filter(|r| r.waits).map(|r| r.id),
         rows,
     }
 }
 
 pub fn army_page(view: &PlayerView, orders: &[Order]) -> ArmyPage {
-    let rows = army_list(view, orders, &pending_decisions(view, orders));
+    let mut rows = army_list(view, orders, &pending_decisions(view, orders));
+    rows.sort_by_key(|r| !r.waits);
     let count = match rows.len() {
         1 => "1 unit".to_string(),
         n => format!("{n} units"),
     };
-    let summary = match rows.iter().filter(|r| r.status == "Idle").count() {
+    let summary = match rows.iter().filter(|r| r.waits).count() {
         0 => count,
-        n => format!("{count} · {n} idle"),
+        1 => format!("{count} · 1 needs orders"),
+        n => format!("{count} · {n} need orders"),
     };
     ArmyPage {
         summary: (!rows.is_empty()).then_some(summary),
-        next: rows.iter().find(|r| r.waits).map(|r| r.id),
+        next: rows.first().filter(|r| r.waits).map(|r| r.id),
         rows,
     }
 }
@@ -65,25 +69,17 @@ pub fn army_page(view: &PlayerView, orders: &[Order]) -> ArmyPage {
 #[cfg(test)]
 mod tests {
     use crate::session::{ClientSession, PickerSnapshot, Selected, Snapshot, solo_setup};
-    use legatum_core::{Faction, GameState, PlayerId, UnitKind};
+    use legatum_client::Decision;
+    use legatum_core::{Faction, PlayerId};
     use serde_json::{Value, json};
+
+    /// A later game with long lists: 45 units (hurt, named, sleeping, moving, with nothing to do) and eight cities, two
+    /// of them idle. The screenshot tour draws it too.
+    const LONG: &str = include_str!("../../wasm/tests/fixtures/saves/lists-long.current.legatum");
 
     fn session() -> ClientSession {
         let setup = solo_setup(7, Faction::Switzerland);
         let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
-        call(&mut s, json!({ "m": "plan_ahead", "on": false }));
-        s
-    }
-
-    fn edited(s: &mut ClientSession, edit: impl FnOnce(&mut GameState)) -> ClientSession {
-        let mut save: Value = serde_json::from_str(&s.game_save().unwrap()).unwrap();
-        let fields = save.as_object_mut().unwrap();
-        fields.remove("archive");
-        fields.remove("ai_opponent_memory");
-        let mut state = legatum_wasm::json::state_from_value(save, true).unwrap();
-        edit(&mut state);
-        let text = legatum_wasm::json::state_to_value(&state).to_string();
-        let mut s = ClientSession::load(&text).unwrap();
         call(&mut s, json!({ "m": "plan_ahead", "on": false }));
         s
     }
@@ -142,56 +138,42 @@ mod tests {
         assert_eq!(line.value, production);
     }
 
-    /// 45 units: the idle ones first, then by name; the dock answers the first that needs orders, and a row closes
-    /// the list and selects its unit.
+    /// Every unit that needs orders comes first, idle or not, as many as the turn button counts; the dock answers the
+    /// first, and a row closes the list and selects its unit.
     #[test]
-    fn a_long_army_lists_the_idle_first_and_a_row_selects_its_unit() {
-        let mut s = session();
-        let mut s = edited(&mut s, |state| {
-            let at = state
-                .cities
-                .values()
-                .find(|c| c.owner == PlayerId(0))
-                .unwrap()
-                .pos;
-            for i in 0..40 {
-                let kind = if i % 2 == 0 {
-                    UnitKind::Spearman
-                } else {
-                    UnitKind::Archer
-                };
-                legatum_core::game::spawn_unit(state, PlayerId(0), kind, at);
-            }
-        });
-        let page = call(&mut s, json!({ "m": "open_army" })).army_page.unwrap();
-        let n = page.rows.len();
-        assert!(n >= 40, "{n}");
-        assert_eq!(page.summary, Some(format!("{n} units · {n} idle")));
-        assert!(
-            page.rows
-                .windows(2)
-                .all(|w| (&w[0].name, w[0].id) < (&w[1].name, w[1].id))
+    fn a_long_army_lists_the_waiting_first_and_a_row_selects_its_unit() {
+        let mut s = ClientSession::open_file(LONG).unwrap();
+        call(&mut s, json!({ "m": "plan_ahead", "on": false }));
+        let snap = call(&mut s, json!({ "m": "open_army" }));
+        let asked = snap
+            .decisions
+            .iter()
+            .filter(|d| matches!(d, Decision::Unit { .. }))
+            .count();
+        let page = snap.army_page.unwrap();
+        assert_eq!(page.rows.len(), 45);
+        assert_eq!(
+            page.summary,
+            Some(format!("45 units · {asked} need orders"))
         );
-        assert!(
-            page.rows
-                .iter()
-                .any(|r| r.place.as_deref().is_some_and(|p| p.starts_with("In ")))
-        );
+        assert!(page.rows[..asked].iter().all(|r| r.waits));
+        assert!(page.rows[asked..].iter().all(|r| !r.waits));
 
         let first = page.next.expect("a unit that needs orders");
+        assert_eq!(first, page.rows[0].id);
         let snap = call(&mut s, json!({ "m": "select_unit", "unit": first }));
         assert!(snap.army_page.is_none());
         assert!(matches!(snap.selected, Some(Selected::Unit { id, .. }) if id == first));
 
         call(&mut s, json!({ "m": "sleep" }));
         let page = call(&mut s, json!({ "m": "open_army" })).army_page.unwrap();
-        let last = page.rows.last().unwrap();
-        assert_eq!(
-            (last.id, last.status, last.waits),
-            (first, "Order queued", false)
-        );
+        let row = page.rows.iter().find(|r| r.id == first).unwrap();
+        assert_eq!((row.status, row.waits), ("Order queued", false));
         assert_ne!(page.next, Some(first));
-        assert_eq!(page.summary, Some(format!("{n} units · {} idle", n - 1)));
+        assert_eq!(
+            page.summary,
+            Some(format!("45 units · {} need orders", asked - 1))
+        );
 
         // The unit already in hand can be chosen again: the list still closes.
         call(&mut s, json!({ "m": "select_unit", "unit": first }));
@@ -202,15 +184,14 @@ mod tests {
 
     #[test]
     fn an_empire_with_nothing_has_empty_lists() {
-        let mut s = session();
-        edited(&mut s, |state| {
-            let mut view = legatum_core::view::player_view(state, PlayerId(0));
-            view.units.clear();
-            view.cities.clear();
-            let army = super::army_page(&view, &[]);
-            assert!(army.rows.is_empty() && army.next.is_none() && army.summary.is_none());
-            let cities = super::cities_page(&view, &Default::default());
-            assert!(cities.rows.is_empty() && cities.next.is_none() && cities.summary.is_none());
-        });
+        let save: Value = serde_json::from_str(&session().game_save().unwrap()).unwrap();
+        let state = legatum_wasm::json::state_from_value(save, true).unwrap();
+        let mut view = legatum_core::view::player_view(&state, PlayerId(0));
+        view.units.clear();
+        view.cities.clear();
+        let army = super::army_page(&view, &[]);
+        assert!(army.rows.is_empty() && army.next.is_none() && army.summary.is_none());
+        let cities = super::cities_page(&view, &Default::default());
+        assert!(cities.rows.is_empty() && cities.next.is_none() && cities.summary.is_none());
     }
 }

@@ -1193,6 +1193,7 @@ impl ClientSession {
 
     /// Open the list of your cities or of your units, in place of any other page.
     fn open_list(&mut self, page: Page) {
+        self.economy.page = None;
         self.close_page();
         self.page = Some(page);
         self.picker = None;
