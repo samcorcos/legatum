@@ -429,7 +429,7 @@ Every word a player reads (sheets, cards, the Guide, tooltips, breakdowns, repor
 - A refusal shown to a player about their own faction uses "you", not the faction name ("You use no Gold, so you can't break an Alliance in its first 10 turns.", not "The Inca use no Gold, so they..."; 2026-12-11).
 - A part of a time or total is named by what it is ("0.03 s of it working out the turn"), never "game" or "engine": on a game screen "game" means the whole thing (plain-language review, PR #2335).
 - An error from the engine, the OS or a file (a path, an OS error, a format name, "not a save record") never reaches the screen: the player gets one plain sentence ("The saved game could not be opened.") and the reason goes to the log (plain-language review, PR #2334).
-- When a line sends the player to another way of playing, name the screen or menu item they see, never a name that exists only in code comments (e.g. 'classic screens'). (PR #2352)
+- When a line sends the player to another way of playing, name the button or menu item they see (e.g. 'Classic screens'), never a name that exists only in code. (PR #2352)
 - Never shorten a unit's name in one line to avoid repeating the owner's adjective; the name matches the other lines on the same screen (#2174).
 - When code scrolls an expanded detail into view, bring the container's padding with it (`scroll-margin`), so the detail never sits flush against the edge (#2184).
 - One card gives a thing one name: a city's garrison is "Spearman garrison" in the headline, the row and the result line ("Thessalonica's Spearman garrison", "its Spearman garrison"), never "Spearman" in one and "Spearman garrison" in the next. A row whose numbers do not change ("Health 0 → 0") is dropped (#2180).
