@@ -2,9 +2,10 @@
 
 PR #2383, issue 2374. `mobile/ios/screens/run.sh` photographs the SwiftUI pages.
 
-- **The map did not start in the Simulator**, so the app left for the classic screens. `request_device` with wgpu's default
-  limits asks for more than the Simulator's Metal offers (Apple's lowest GPU family). `crates/native/src/map.rs` now asks
-  only for what the renderer's headless tests ask, and logs the refusal instead of dropping it.
+- **The map did not start in one Simulator run** (iPhone SE, iOS 26.5, a very busy Mac), so the app left for the classic
+  screens. The reason was dropped by an `.ok()?`. The likely one, not confirmed: `request_device` with wgpu's default
+  limits asks for more than the Simulator's Metal offers. `crates/native/src/map.rs` now asks only for what the
+  renderer's headless tests ask, and logs a refusal.
 - **A `UIWindow` smaller than the screen is not a small phone.** On iOS 26 the window was drawn shifted up and left by half
   the difference. A child view controller in the corner of a full-size window is used instead.
 - **No Xcode project is needed.** Compiling the package's Swift files and the tour's own in one `swiftc` call gives the tour

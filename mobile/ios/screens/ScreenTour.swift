@@ -116,7 +116,12 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
         finish(failed: nil)
     }
 
+    private static var finished = false
+
+    /// The first answer stands: a page that opened after the map failed is still a failure.
     private static func finish(failed reason: String?) {
+        guard !finished else { return }
+        finished = true
         let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let file = folder.appendingPathComponent(reason == nil ? "shown" : "failed")
         try? Data((reason ?? "").utf8).write(to: file, options: .atomic)
