@@ -294,7 +294,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 
 ## Map
 
-- No 3D map (2026-12-02): the opt-in real-time 3D map was removed with its M key, minimap switch and three.js; the 2D map is the only map. Don't propose a 3D map again without a new decision. A picker or instruction panel that stands over the map still has an opaque background of its own (UI review, PR 283).
+- Map views (2026-12-21). Keep 2D as the default and fallback. Limit optional 3D to a presentation mode of the shared Rust renderer under `docs/design/decisions/2026-12/21-optional-3d-map.md`. Reuse interaction, previews, overlays and playback. A picker or instruction panel that stands over the map still has an opaque background of its own (UI review, PR 283).
 
 - The selection is unmistakable (a new player could not find the selected unit under the old thin red ring): one mark (`map/selectionMark.ts`), a white tile edge on a dark halo with a breathing white wash and a white ring round the unit, plus a burst that grows out of the tile whenever the selection changes. White, never gilt (the advisor's ring), red (routes, enemies) or an empire colour (a teal border looked like an azure mark), and it needs no colour vision; the dark halo keeps it visible on pale ground. The breathing and burst follow `motionStill` (still mark with reduced motion or Animations off). Picking the next unit (or the first at turn start) still centres the camera on it.
 
