@@ -56,6 +56,8 @@ pub struct Moment {
     pub later: Option<&'static str>,
     /// What the quiet button does after putting the moment away: "title" leaves the game. None: nothing more.
     pub later_action: Option<&'static str>,
+    /// Shown again from Final standings: no arrival haptic and no film.
+    pub replay: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -114,6 +116,7 @@ impl Moment {
             era: None,
             later: None,
             later_action: None,
+            replay: false,
         }
     }
 }
@@ -315,11 +318,11 @@ pub fn pay_label(price: &legatum_core::objectives::Price) -> String {
             )
         }
         Price::Supply { resources, .. } => match resources.as_slice() {
-            [one] => format!("Give up your {one:?}"),
-            _ => "Give up your resources".into(),
+            [one] => format!("Give up {one:?}"),
+            _ => "Give up resources".into(),
         },
-        Price::People { cities: 1 } => "Halve your largest city".into(),
-        Price::People { cities } => format!("Halve your {cities} largest cities"),
+        Price::People { cities: 1 } => "Halve 1 city".into(),
+        Price::People { cities } => format!("Halve {cities} cities"),
         Price::Captures { .. } => "Pay the price".into(),
     }
 }
@@ -334,13 +337,16 @@ pub fn pay_trace(view: &PlayerView, era: u8) -> String {
         .and_then(|e| e.objectives.first());
     let name = card.map_or_else(|| "The Age card".to_string(), |c| c.name.clone());
     match card.and_then(|c| c.price.as_ref()) {
+        // The engine: Gold is taken when the order resolves; a Treatise takes all Science until paid
+        // (research waits); the Inca's Food Tribute takes each city's surplus Food, so cities don't grow (rules 136).
+        Some(Price::Gold { amount }) => format!("Paying {name}: {amount} Gold when the turn ends."),
         Some(Price::Science { .. }) => {
-            format!("{name}: from the end of this turn your Science pays it, and research waits.")
+            format!("Paying {name}: your Science goes to it; no research until it's paid.")
         }
-        Some(Price::Food { .. }) => {
-            format!("{name}: from the end of this turn your cities' spare Food pays it.")
-        }
-        _ => format!("{name} is paid when you end the turn."),
+        Some(Price::Food { .. }) => format!(
+            "Paying {name} in Food: your surplus Food goes to it; cities don't grow until it's paid."
+        ),
+        _ => format!("Paying {name} when the turn ends."),
     }
 }
 
@@ -1012,6 +1018,21 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         ranked(view)
     };
     let winner = view.winner;
+    // The winner is 1st whatever its count; the others shift down behind it.
+    let rows: Vec<_> = match winner {
+        Some(w) => rows
+            .iter()
+            .map(|&(team, value, _, alive)| {
+                let rank = if team == w {
+                    1
+                } else {
+                    2 + rows.iter().filter(|r| r.0 != w && r.1 > value).count()
+                };
+                (team, value, rank, alive)
+            })
+            .collect(),
+        None => rows,
+    };
     let mine_won = winner == Some(view.team);
     let turn = view.turn_limit.map_or(view.turn, |l| view.turn.min(l));
     let kind = match winner {
@@ -1077,15 +1098,16 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         if !mine_won {
             let winner_vp = rows.iter().find(|r| r.0 == team).map_or(0, |r| r.1);
             if let Some(&(_, vp, rank, _)) = rows.iter().find(|r| r.0 == view.team) {
-                let tied = rows.iter().any(|r| r.0 != view.team && r.1 == vp);
+                let tied = rows
+                    .iter()
+                    .any(|r| r.0 != view.team && Some(r.0) != winner && r.1 == vp);
                 let short = if winner_vp > vp {
                     let gap = winner_vp - vp;
-                    let unit = match (score_game, gap) {
-                        (false, _) => "VP",
-                        (true, 1) => "point",
-                        _ => "points",
-                    };
-                    format!(", {gap} {unit} short")
+                    if score_game {
+                        format!(", {gap} short of their score")
+                    } else {
+                        format!(", {gap} VP short")
+                    }
                 } else {
                     String::new()
                 };
@@ -1352,9 +1374,33 @@ mod tests {
         use legatum_core::objectives::Price;
         assert_eq!(pay_label(&Price::Gold { amount: 60 }), "Pay 60 Gold");
         assert_eq!(pay_label(&Price::Science { amount: 90 }), "Pay 90 Science");
-        assert_eq!(
-            pay_label(&Price::People { cities: 1 }),
-            "Halve your largest city"
+        // Short enough to sit beside Not now at 320 pt.
+        assert_eq!(pay_label(&Price::People { cities: 3 }), "Halve 3 cities");
+    }
+
+    /// The winner is 1st even with fewer VP (it won another way); the rest shift down behind it.
+    #[test]
+    fn the_winner_is_first_and_the_rest_shift_down() {
+        let (mut view, me, rival) = views();
+        let rival_team = view.players.iter().find(|p| p.id == rival).unwrap().team;
+        let my_team = view.players.iter().find(|p| p.id == me).unwrap().team;
+        for s in view.standings.iter_mut() {
+            s.vp = if s.team == rival_team {
+                3
+            } else if s.team == my_team {
+                8
+            } else {
+                0
+            };
+        }
+        view.winner = Some(rival_team);
+        view.finished = true;
+        let end = end_moment(&view, None);
+        let places: Vec<_> = end.standings.iter().map(|r| (r.rank, r.mine)).collect();
+        assert_eq!(places[..2], [(1, false), (2, true)], "{end:?}");
+        assert!(
+            end.lines.iter().any(|l| l == "You finished 2nd."),
+            "{end:?}"
         );
     }
 }

@@ -36,7 +36,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     (`crates/client/src/lobby.rs`, called through the engine's `lobby_call`) and kept in step with
     `app/src/lobby.ts` by `app/src/lobby.wasm.test.ts`; watching an all-AI game is not offered yet;
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
-    after a game starts, after each turn, when the app goes to the background and on Back to the title (this
+    after a game starts, after each turn, when the app goes to the background and on Back to title (this
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
     posts each one to the app), so Continue opens whichever game was played last. The newest game keeps 3 turns
     and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
@@ -60,6 +60,13 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     empire's fall and the end of the game, one plate at a time over the game, with the era's film where the web
     plays one. Smaller moments (first contact, a technology, a city founded) stay in the turn report;
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
+  - the victory race and diplomacy (`NativeRivals.swift`, `crates/native/src/rivals.rs`): your VP of your target and
+    the leader's at the right of the top bar's research line (scores in a score game); a tap opens the race (living teams ranked, Peace, War
+    or Alliance in words, empires not met yet "Unknown" with only their VP, folded into one row at 0 VP); a met
+    rival's row opens its page: where you stand, its numbers, offers to answer (an offer is the turn button's first
+    decision, "Answer Sparta", and opens this page, Accept filled bottom right), Peace, Alliance and Open Borders at the price its AI
+    would accept now (or why not), Give Gold, leaving an Alliance or closing borders, and Declare War last, armed by
+    a first tap; an action that would replace the order queued toward them says so; every queued order has Cancel;
   - game uploads (`NativeUploads.swift`, `crates/native/src/feedback.rs`): at the web's checkpoints (the start,
     each of the first five ended turns, every fifth after, the end) the engine writes the game's public record
     (every seat under its default name), gzipped, to Application Support/Uploads, and the app sends it with
@@ -74,7 +81,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     once when a line is kept, and turns grey and crossed out if listening stops by itself (the notice line says so
     once, with a warning haptic; a tap on it tries again). The menu shows the last note above Delete my last note,
     and Open Settings when the microphone was refused. Only text is kept;
-  - no Load an earlier turn, Save to file, diplomacy, Guide or advisor yet: use the classic screens.
+  - no Load an earlier turn, Save to file, Guide or advisor yet: use the classic screens.
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap
   with a JSON snapshot (`NativeSnapshot.swift` decodes the fields used). Every engine and map call runs on one

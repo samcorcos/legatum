@@ -25,7 +25,11 @@
   turn's orders (validated like any order; a refusal is the session's notice). A Triumph (which chooses its
   veterans) and the capture cards are left to Continue: the native screens have no veteran chooser yet. The
   button shows the price ("Pay 60 Gold"), and the queued payment is in the snapshot (`age_payment`) as a line in the
-  foot with Cancel (`cancel_age_payment`), since paying happens only when the turn ends.
+  foot with Cancel (`cancel_age_payment`), since paying happens only when the turn ends. Its words follow the
+  engine (rules 136 and `objectives::pay`): Gold is taken when the turn resolves, a Treatise takes all Science until
+  paid (no research meanwhile), and the Inca's Food Tribute takes each city's surplus Food (no growth meanwhile).
+- **The winner is not always first by VP.** A capital or last-standing win can go to a team with fewer VP, so the end
+  re-ranks with the winner 1st and the rest shifted down behind it, in the podium and in "You finished Nth".
 - **A haptic in a moment's `onAppear` alone fires twice or never.** SwiftUI keeps the view when the next moment
   replaces it, so the plate keys its haptic on the moment's id (`onChange(of: id)` plus a remembered id), delays it
   120 ms so it lands after the turn's own soft tap, and a button that leaves the game (`backToTitle`, which taps

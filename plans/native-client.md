@@ -143,11 +143,19 @@ turns with no web view; Continue picks up a game last played in the classic scre
 Order (maintainer's priority is the phone): the rest of game setup (map size, AI level, empires, teams); the city
 screen with its breakdowns and tile buying, and the turn report; diplomacy and the victory race; game moments (Age
 cards, score checks, wonders, losses); How to Play, the advisor and Settings; Load an earlier turn and Save to file;
-online games. Each ships to TestFlight on its own. As built: New game (`NativeSetup.swift`) with your
-people, Standard or Blitz, opponents (count, people, teams), AI level, map size and seed, on the web's lobby rules
-ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity: `app/src/lobby.wasm.test.ts`, 400 random runs
-of 30 changes); the title is Continue, New game and Classic screens. Exit: the new screens become the default, the app no longer
+online games. Each ships to TestFlight on its own. Exit: the new screens become the default, the app no longer
 loads the web view, and the test switch and the Turn times diagnostic go.
+
+As built:
+- New game (`NativeSetup.swift`) with your people, Standard or Blitz, opponents (count, people, teams), AI level,
+  map size and seed, on the web's lobby rules ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity:
+  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game and Classic screens.
+- Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
+  `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
+  page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
+  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with Cancel;
+  headless in `crates/native/tests/client_diplomacy.rs`. Not yet: the deal table (Gold per turn, resources, What
+  would it take?), the coalition pact and the Score ledger.
 
 As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
 `NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
@@ -172,7 +180,8 @@ lost (the refund, Choose production when the city is left idle), a wonder or cit
 fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
 plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
 the quiet one beside it; the end and your fall offer View the map, with Back to title as the quiet button, and
-Final standings (the game menu, or the foot's "The game is over.") shows the end again. Films play once a session,
+Final standings (the game menu, or the filled turn button once the game is over) shows the end again, without its
+film or haptic. Films play once a session,
 letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
 unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
 Read more, the Game report and One more turn.

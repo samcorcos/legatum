@@ -263,10 +263,12 @@ fn the_end_of_the_game_fires_at_the_turn_limit_and_on_loading_it() {
     // Final standings in the game menu shows the end again, once.
     let snap = call(&mut s, json!({ "m": "show_end" }));
     assert_eq!(snap.moment.as_ref().map(|m| m.kind), Some(end.kind));
+    let again_shown = snap.moment.unwrap();
     assert!(
-        snap.moment.unwrap().film.is_none(),
-        "its film played already"
+        again_shown.replay && again_shown.film.is_none(),
+        "shown again: no film, no arrival haptic"
     );
+    assert!(!end.replay);
     let snap = call(&mut s, json!({ "m": "show_end" }));
     assert_eq!(snap.moments_waiting, 0);
     call(&mut s, json!({ "m": "dismiss_moment" }));

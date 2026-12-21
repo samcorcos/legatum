@@ -9,7 +9,8 @@ struct GameView: View {
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
-        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || momentOpen
+        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
+            || game.snapshot?.empire != nil || momentOpen
     }
 
     /// A game moment covers everything, pages included (NativeMoments.swift).
@@ -38,12 +39,15 @@ struct GameView: View {
                 .animation(.easeOut(duration: 0.18), value: game.summary)
                 .accessibilityHidden(pageOpen)
             }
-            // A page covers the map: your city's, or the turn report.
+            // A page covers the map: your city's, the turn report, the race or a rival's.
             Group {
                 if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil {
+                    // The race and diplomacy pages (NativeRivals.swift).
+                    RivalsLayer(snapshot: snapshot, game: game)
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -107,6 +111,8 @@ struct TopBar: View {
                 }
                 .buttonStyle(RowStyle())
                 .accessibilityHint("Choose research")
+                // The victory race shares the research line, on the right (NativeRivals.swift).
+                .modifier(RaceBeside(race: snapshot.race, game: game))
             }
             Spacer(minLength: 0)
             FeedbackIndicator(feedback: game.feedback)
@@ -194,6 +200,7 @@ struct Foot: View {
     /// The turn button's words: the first decision left, in the web's words, or End turn.
     private var turnLabel: (title: String, sub: String?) {
         if game.busy { return ("Ending turn…", nil) }
+        if snapshot.finished { return ("Final standings", nil) }
         guard let first = snapshot.decisions.first else { return ("End turn", nil) }
         switch first.kind {
         case "city":
@@ -201,6 +208,8 @@ struct Foot: View {
             return ("Choose production", name)
         case "research":
             return ("Choose research", nil)
+        case "diplomacy":
+            return ("Answer \(first.empire ?? "the offer")", first.what)
         default:
             let units = snapshot.decisions.filter { $0.kind == "unit" }.count
             return (units == 1 ? "1 unit needs orders" : "\(units) units need orders", nil)
@@ -213,37 +222,21 @@ struct Foot: View {
             if snapshot.picker == nil, let line = snapshot.notice ?? game.problem {
                 NoticeLine(text: line)
             }
-            if snapshot.finished {
-                // The end's plate again (NativeMoments.swift).
-                Button { game.momentShowEnd() } label: {
-                    HStack(spacing: 6) {
-                        Text("The game is over.")
-                            .foregroundColor(Atlas.bad)
-                        Spacer(minLength: 4)
-                        Text("Final standings")
-                            .foregroundColor(Atlas.accent)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(Atlas.accent)
-                    }
-                    .font(Atlas.body(14))
-                    .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .contentShape(Rectangle())
-                    .plaque(corner: 14)
-                }
-                .buttonStyle(RowStyle())
-            } else if let payment = snapshot.agePayment {
-                // The Age card paid from its plate: what it costs this turn, and Cancel takes it back.
+            if !snapshot.finished, snapshot.picker == nil, snapshot.preview == nil, snapshot.selected == nil,
+               let payment = snapshot.agePayment {
+                // The Age card paid from its plate: one line on what it costs, and Cancel takes it back. It steps back
+                // while a tray or picker is up.
                 HStack(spacing: 8) {
                     Text(payment.text)
                         .font(Atlas.body(14))
                         .foregroundColor(Atlas.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .accessibilityLabel(payment.text)
                     Spacer(minLength: 4)
                     Button("Cancel") { game.send(["m": "cancel_age_payment"]) }
                         .buttonStyle(AtlasButtonStyle())
+                        .accessibilityHint("Takes back the payment")
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
@@ -299,7 +292,12 @@ struct Foot: View {
             }
             Spacer(minLength: 0)
             Button {
-                game.next()
+                // After the game ends, the filled button shows the end again (NativeMoments.swift).
+                if snapshot.finished {
+                    game.momentShowEnd()
+                } else {
+                    game.next()
+                }
             } label: {
                 HStack(spacing: 8) {
                     if game.busy { ProgressView().tint(trayLeads ? Atlas.ink : Atlas.paper) }
@@ -315,7 +313,7 @@ struct Foot: View {
                 .frame(minWidth: 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: !trayLeads))
-            .disabled(game.busy || snapshot.finished)
+            .disabled(game.busy)
         }
     }
 }

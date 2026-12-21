@@ -36,6 +36,8 @@ struct MomentInfo: Decodable, Equatable {
     let later: String?
     /// "title" when the quiet button leaves for the title screen; nil when it only puts the moment away.
     let laterAction: String?
+    /// Shown again from Final standings: no arrival haptic and no film.
+    let replay: Bool?
 
     var isLoss: Bool { tone == "bad" }
     /// Some quiet button shows beside the filled one.
@@ -105,9 +107,9 @@ extension NativeGame {
         focus(at)
     }
 
-    /// Escape (VoiceOver's two-finger scrub): the quiet button, or Continue when there is none.
+    /// Escape (VoiceOver's two-finger scrub): the quiet button unless it leaves the game, else Continue.
     func momentEscape(_ moment: MomentInfo) {
-        if moment.later != nil {
+        if moment.later != nil, moment.laterAction != "title" {
             momentLater(moment)
         } else {
             Feel.select()
@@ -183,12 +185,13 @@ struct MomentView: View {
     @State private var felt: Int?
 
     private var filmURL: URL? {
-        reduceMotion || filmDone == moment.id ? nil : momentBundled(moment.film)
+        reduceMotion || filmDone == moment.id || moment.replay == true ? nil : momentBundled(moment.film)
     }
 
     var body: some View {
         ZStack {
             if let film = filmURL {
+                // During a film, escape only ends the film (MomentFilmView).
                 MomentFilmView(url: film, kicker: moment.kicker, title: moment.title, game: game) {
                     filmEnded()
                 }
@@ -196,10 +199,10 @@ struct MomentView: View {
             } else {
                 MomentPlate(moment: moment, waiting: waiting, game: game)
                     .allowsHitTesting(!settling)
+                    .accessibilityAction(.escape) { game.momentEscape(moment) }
                     .transition(.opacity)
             }
         }
-        .accessibilityAction(.escape) { game.momentEscape(moment) }
         .onAppear { arrived() }
         .onChange(of: moment.id) { _ in arrived() }
     }
@@ -209,6 +212,7 @@ struct MomentView: View {
         UIAccessibility.post(notification: .screenChanged, argument: nil)
         guard felt != moment.id else { return }
         felt = moment.id
+        if moment.replay == true { return }
         let shown = moment
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { NativeGame.momentFeel(shown) }
     }
@@ -300,6 +304,7 @@ struct MomentFilmView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { finish() }
     }
 }
 
@@ -512,7 +517,7 @@ struct MomentCardRow: View {
             Spacer(minLength: 4)
             Text("+\(card.vp) VP")
                 .font(Atlas.number(15))
-                .foregroundColor(Atlas.good)
+                .foregroundColor(Atlas.vp)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
