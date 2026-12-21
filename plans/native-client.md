@@ -153,9 +153,17 @@ As built:
 - Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
   `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
-  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with Cancel;
-  headless in `crates/native/tests/client_diplomacy.rs`. Not yet: the deal table (Gold per turn, resources, What
-  would it take?), the coalition pact and the Score ledger.
+  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×;
+  headless in `crates/native/tests/client_diplomacy.rs`.
+- The deal table, the coalition's call and the Score ledger (`crates/native/src/deal.rs`, `NativeDeals.swift`; the
+  rules in `crates/client/src/{deals,coalition,ledger}.rs`, parity in `app/src/client.wasm.test.ts`, headless in
+  `crates/native/tests/client_deals.rs`): a rival's page opens the deal table (agreement chips, Gold, Gold a turn and
+  strategic resources on either side with steppers and ×, the forecasts, their live answer, What would it take? and
+  Offer deal); the Rivals page's dock carries the coalition against a runaway (Join the coalition, or Declare War
+  armed by a first tap, with Alliance offers to its enemies), each queued part with ×; your own row opens the Score
+  ledger, one empire a page. Not yet: the Quick deals tab, Counter on an offer, the war plate's army comparison,
+  goal controls, portraits and treaty marks, online games' quotes, and the full consequence lines on the deal table
+  (what an Alliance costs, the wars it joins beyond the first line).
 
 As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
 `NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap

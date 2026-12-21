@@ -15,6 +15,7 @@
 //! `legatum_engine_release` when a web view goes away. A handle answers only its own web view.
 
 pub mod city;
+pub mod deal;
 pub mod feedback;
 pub mod map;
 pub mod report;

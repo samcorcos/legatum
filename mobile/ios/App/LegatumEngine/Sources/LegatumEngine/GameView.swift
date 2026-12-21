@@ -10,7 +10,8 @@ struct GameView: View {
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
-            || game.snapshot?.empire != nil || game.sidePage != nil
+            || game.snapshot?.empire != nil || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
+            || game.sidePage != nil
     }
 
     var body: some View {
@@ -49,7 +50,8 @@ struct GameView: View {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
-                } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil {
+                } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil
+                            || snapshot.deal != nil || snapshot.ledger != nil {
                     // The race and diplomacy pages (NativeRivals.swift).
                     RivalsLayer(snapshot: snapshot, game: game)
                 }

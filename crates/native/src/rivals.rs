@@ -87,6 +87,10 @@ pub fn strip(view: &PlayerView) -> RaceStrip {
 pub struct RivalsPage {
     pub score_game: bool,
     pub rows: Vec<RivalRow>,
+    /// The coalition's call against a runaway leader, in the dock (`crate::deal::coalition_dock`).
+    pub coalition: Option<crate::deal::CoalitionDock>,
+    /// "Score ledger" ("VP ledger" in a score game): what your own row opens.
+    pub ledger: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -155,7 +159,12 @@ fn queued_word(view: &PlayerView, orders: &[Order], team: TeamId) -> Option<Stri
 
 /// What a new order toward `team` would replace (one diplomatic order per empire a turn), said before the tap:
 /// "Replaces your Peace offer". None when the slot is free or holds this very order.
-fn replaces(view: &PlayerView, orders: &[Order], team: TeamId, this: &Order) -> Option<String> {
+pub(crate) fn replaces(
+    view: &PlayerView,
+    orders: &[Order],
+    team: TeamId,
+    this: &Order,
+) -> Option<String> {
     let queued = orders
         .iter()
         .find(|o| diplomacy_slot(view, o) == Some(Slot::Team(team)))?;
@@ -245,6 +254,12 @@ pub fn rivals_page(view: &PlayerView, orders: &[Order]) -> RivalsPage {
     RivalsPage {
         score_game,
         rows: out,
+        coalition: crate::deal::coalition_dock(view, orders),
+        ledger: if score_game {
+            "VP ledger"
+        } else {
+            "Score ledger"
+        },
     }
 }
 
@@ -274,6 +289,10 @@ pub struct EmpirePage {
     pub endings: Vec<EndingRow>,
     /// Declare War, last; none while at War.
     pub war: Option<WarRow>,
+    /// An agreement can be drafted on the deal table now (the dock's Make a deal).
+    pub can_deal: bool,
+    /// A deal queued to them with terms the offer rows don't show (a Trade, Gold a turn, leases), in words.
+    pub deal_queued: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -901,5 +920,67 @@ pub fn empire_page(
         gift,
         endings,
         war,
+        can_deal: legatum_client::deals::first_deal_kind(view, team, None).is_some(),
+        deal_queued: orders.iter().find_map(|o| match o {
+            Order::ProposeTreaty {
+                to,
+                kind,
+                gold_per_turn,
+                resources,
+                ..
+            } if *to == team
+                && (*kind == TreatyKind::Trade || *gold_per_turn != 0 || !resources.is_empty()) =>
+            {
+                Some(deal_words(*kind, o))
+            }
+            _ => None,
+        }),
     })
+}
+
+/// A queued deal in the present tense: "Offering Trade: you give 40 Gold; they give 2 Iron for 30 turns".
+fn deal_words(kind: TreatyKind, order: &Order) -> String {
+    let Order::ProposeTreaty {
+        gold,
+        gold_per_turn,
+        resources,
+        ..
+    } = order
+    else {
+        return String::new();
+    };
+    let turns = legatum_core::data::GPT_DEAL_TURNS;
+    let side = |sign: i32| -> Vec<String> {
+        let mut out = Vec::new();
+        if gold * sign > 0 {
+            out.push(format!("{} Gold", gold_text(gold * sign)));
+        }
+        if gold_per_turn * sign > 0 {
+            out.push(format!(
+                "{} Gold a turn for {turns} turns",
+                gold_per_turn * sign
+            ));
+        }
+        for t in resources.iter().filter(|t| t.amount * sign > 0) {
+            out.push(format!(
+                "{} {} for {turns} turns",
+                t.amount * sign,
+                legatum_client::deals::resource_name(t.resource)
+            ));
+        }
+        out
+    };
+    let (give, get) = (side(1), side(-1));
+    let mut parts = Vec::new();
+    if !give.is_empty() {
+        parts.push(format!("you give {}", give.join(" and ")));
+    }
+    if !get.is_empty() {
+        parts.push(format!("they give {}", get.join(" and ")));
+    }
+    if parts.is_empty() {
+        format!("Offering {}", treaty_name(kind))
+    } else {
+        format!("Offering {}: {}", treaty_name(kind), parts.join("; "))
+    }
 }
