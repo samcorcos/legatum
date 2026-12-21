@@ -148,6 +148,7 @@ struct CityPageView: View {
             production
             if let tiles = page.tiles { buy(tiles) }
             defence
+            AirCitySection(city: page.id, snapshot: snapshot, game: game)
             built
         } dock: {
             VStack(alignment: .trailing, spacing: 8) {

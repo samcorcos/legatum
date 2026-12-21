@@ -9,7 +9,7 @@ struct GameView: View {
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
-        game.snapshot?.cityPage != nil || game.snapshot?.report != nil
+        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.airPage != nil
     }
 
     var body: some View {
@@ -41,6 +41,8 @@ struct GameView: View {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, let page = snapshot.airPage {
+                    AirWingPageView(page: page, snapshot: snapshot, game: game)
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -173,6 +175,7 @@ struct Foot: View {
 
     private var trayLeads: Bool {
         if snapshot.picker != nil || snapshot.preview != nil { return true }
+        if snapshot.airAim?.target != nil || snapshot.campaignOffer != nil { return true }
         if let selected = snapshot.selected, selected.isUnit, selected.order == nil, selected.found?.ok == true {
             return true
         }
@@ -189,6 +192,8 @@ struct Foot: View {
             return ("Choose production", name)
         case "research":
             return ("Choose research", nil)
+        case "air":
+            return ("Aircraft ready", first.label)
         default:
             let units = snapshot.decisions.filter { $0.kind == "unit" }.count
             return (units == 1 ? "1 unit needs orders" : "\(units) units need orders", nil)
@@ -204,13 +209,26 @@ struct Foot: View {
             if snapshot.finished {
                 NoticeLine(text: "The game is over.")
             }
+            if let offer = snapshot.campaignOffer, snapshot.picker == nil, snapshot.preview == nil,
+               snapshot.airAim == nil {
+                CampaignOfferPlate(offer: offer, game: game)
+            }
             if let picker = snapshot.picker {
                 PickerSheet(picker: picker, snapshot: snapshot, game: game)
             } else if let preview = snapshot.preview {
                 ForecastStrip(preview: preview, game: game)
+            } else if let aim = snapshot.airAim {
+                AirAimBar(aim: aim, game: game)
             } else if let selected = snapshot.selected, selected.isUnit {
-                // Your city opens its page (NativeCity.swift), not a tray.
-                UnitTray(unit: selected, game: game)
+                // Your city opens its page (NativeCity.swift), not a tray. A campaign's member shows its campaign.
+                if let card = snapshot.campaign, card.member {
+                    CampaignCardView(card: card, unit: selected, game: game)
+                } else {
+                    if let card = snapshot.campaign {
+                        CampaignChoiceRow(card: card, unit: selected, game: game)
+                    }
+                    UnitTray(unit: selected, game: game)
+                }
             }
             // The open picker is the decision: no turn row under it (its × puts it away).
             if snapshot.picker == nil {

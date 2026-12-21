@@ -38,6 +38,37 @@ pub struct Marks {
     pub route: Option<Route>,
     /// The other units' pending moves and attacks.
     pub pending: Vec<PendingLine>,
+    /// Your cities with aircraft in their hangars: a small wing mark on each.
+    #[serde(default)]
+    pub air_bases: Vec<Hex>,
+    /// The open aircraft's base: its range rings and, while it aims, the tiles it can pick.
+    #[serde(default)]
+    pub air: Option<AirMarks>,
+}
+
+/// A base's range rings and an aim's candidates (`app/src/map/airOverlay.ts`, `AirOverlay`).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct AirMarks {
+    pub center: Hex,
+    /// Widest first.
+    pub rings: Vec<AirRingMark>,
+    /// The tiles the aim can pick: strike targets or recon tiles.
+    pub candidates: Vec<Hex>,
+    /// The tapped candidate: heavy and washed.
+    pub hot: Option<Hex>,
+    /// A strike: candidates in attack ink; otherwise in the seat's colour.
+    pub attack: bool,
+    /// The seat's colour, for the strike rings.
+    pub colour: Rgba,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AirRingMark {
+    pub radius: i32,
+    /// A Fighter's guard ring: dashed, in the neutral guard ink.
+    pub guard: bool,
+    /// A Fighter's strike ring is dotted; a Bomber's is solid.
+    pub dotted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -78,6 +109,9 @@ pub mod inks {
     pub const REACH_EDGE: Ink = Ink::hex(0x2b2419);
     pub const SELECT_INK: Ink = Ink::hex(0xffffff);
     pub const SELECT_HALO: Ink = Ink::hex(0x0b1924);
+    /// `GUARD_INK` in `airOverlay.ts`: defence and offence never share a colour.
+    pub const GUARD: Ink = Ink::hex(0x5b503f);
+    pub const RING_UNDER: Ink = Ink::rgba(255, 250, 240, 0.55);
 }
 
 /// `K` in `app/src/map/grid.ts`.
@@ -169,6 +203,103 @@ impl Overlay {
                     rgba(inks::REACH_EDGE),
                     Some(&[1.5 * k, 3.0 * k]),
                     true,
+                );
+            }
+        }
+
+        // Aircraft: the open base's range rings (a vellum stroke under each), then the aim's candidates.
+        if let Some(air) = &marks.air {
+            for ring in &air.rings {
+                let tiles: Vec<Hex> = hexes_within(air.center, ring.radius);
+                let ink: Rgba = if ring.guard {
+                    rgba(inks::GUARD.alpha(0.95))
+                } else {
+                    [air.colour[0], air.colour[1], air.colour[2], 242]
+                };
+                let dash: Option<[f32; 2]> = if ring.guard {
+                    Some([7.0 * k, 5.0 * k])
+                } else if ring.dotted {
+                    Some([1.5 * k, 4.0 * k])
+                } else {
+                    None
+                };
+                for line in boundary(&tiles) {
+                    stroke(&mut m, &line, 5.0 * k, rgba(inks::RING_UNDER), None, true);
+                    stroke(
+                        &mut m,
+                        &line,
+                        2.6 * k,
+                        ink,
+                        dash.as_ref().map(|d| &d[..]),
+                        true,
+                    );
+                }
+            }
+            let ink = if air.attack {
+                rgba(inks::ATTACK)
+            } else {
+                [air.colour[0], air.colour[1], air.colour[2], 255]
+            };
+            for &h in &air.candidates {
+                let c = geom::hex_center(h);
+                let hot = air.hot == Some(h);
+                let mut ring = hex_corners(c, HEX_SIZE * 0.88).to_vec();
+                ring.push(ring[0]);
+                if hot {
+                    m.polygon(
+                        &hex_corners(c, HEX_SIZE * 0.88),
+                        [ink[0], ink[1], ink[2], 41],
+                    );
+                    stroke(&mut m, &ring, 4.5 * k, ink, None, true);
+                } else {
+                    let faint = [ink[0], ink[1], ink[2], 217];
+                    stroke(
+                        &mut m,
+                        &ring,
+                        2.4 * k,
+                        faint,
+                        Some(&[3.0 * k, 3.0 * k]),
+                        false,
+                    );
+                }
+            }
+        }
+
+        // A wing mark on each base: a vellum disc, ringed, with a swept-wing silhouette.
+        for &b in &marks.air_bases {
+            let c = geom::hex_center(b);
+            let at = [c[0] + HEX_SIZE * 0.52, c[1] - HEX_SIZE * 0.52];
+            let r = 7.0 * k;
+            disc(
+                &mut m,
+                at,
+                r + 1.4 * k,
+                rgba(inks::REACH_EDGE),
+                (r + 1.4 * k) * zoom,
+            );
+            disc(&mut m, at, r, rgba(inks::MARKER_FILL), r * zoom);
+            let p = |x: f32, y: f32| [at[0] + x * r, at[1] + y * r];
+            // Nose up: the fuselage, then each wing and tailplane, every piece convex.
+            let ink = rgba(inks::REACH_EDGE);
+            m.polygon(
+                &[
+                    p(0.0, -0.8),
+                    p(0.13, -0.45),
+                    p(0.13, 0.7),
+                    p(-0.13, 0.7),
+                    p(-0.13, -0.45),
+                ],
+                ink,
+            );
+            for s in [1.0, -1.0] {
+                let q = |x: f32, y: f32| p(s * x, y);
+                m.polygon(
+                    &[q(0.1, -0.25), q(0.78, 0.15), q(0.78, 0.32), q(0.1, 0.12)],
+                    ink,
+                );
+                m.polygon(
+                    &[q(0.08, 0.45), q(0.34, 0.66), q(0.34, 0.78), q(0.08, 0.7)],
+                    ink,
                 );
             }
         }
@@ -305,6 +436,17 @@ fn hex_corners(c: [f32; 2], r: f32) -> [[f32; 2]; 6] {
         let d = geom::corner_dir(i);
         [c[0] + d[0] * r, c[1] + d[1] * r]
     })
+}
+
+/// The tiles within `radius` of `center` (`within` in `app/src/hex.ts`).
+fn hexes_within(center: Hex, radius: i32) -> Vec<Hex> {
+    let mut out = Vec::new();
+    for dq in -radius..=radius {
+        for dr in (-radius).max(-dq - radius)..=radius.min(-dq + radius) {
+            out.push(Hex::new(center.q + dq, center.r + dr));
+        }
+    }
+    out
 }
 
 /// Offset-coordinate neighbour across edge `e` (between corners `e` and `e + 1`: E, SE, SW, W, NW, NE), as

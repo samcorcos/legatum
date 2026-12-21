@@ -31,6 +31,13 @@ struct Snapshot: Decodable {
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?
+    /// Aircraft and campaigns (NativeAir.swift, NativeCampaign.swift); optional so an older session still decodes.
+    let airPage: AirWingPage?
+    let airAim: AirAimState?
+    let aircraft: [AirLine]?
+    let campaign: CampaignCard?
+    let campaignOffer: CampaignOffer?
+    let campaigns: [CampaignRow]?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).

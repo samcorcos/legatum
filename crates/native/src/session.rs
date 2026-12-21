@@ -13,6 +13,10 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
+
+#[path = "air.rs"]
+mod air;
+pub use air::Aim;
 use legatum_client::envelope::{EnvelopeInfo, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
@@ -131,6 +135,51 @@ pub enum Request {
         city: CityId,
         tile: Hex,
     },
+    // Aircraft and campaigns (`air.rs`).
+    /// Open the air wing page for an aircraft (its base's hangar with it).
+    OpenAir {
+        plane: UnitId,
+    },
+    /// Put the page away and aim the aircraft's strike or recon on the map.
+    AimAir {
+        plane: UnitId,
+        aim: Aim,
+    },
+    /// Stop aiming: back to the air wing page.
+    StopAim,
+    AirStrike {
+        plane: UnitId,
+        target: Hex,
+    },
+    AirRecon {
+        plane: UnitId,
+        target: Hex,
+    },
+    Rebase {
+        plane: UnitId,
+        to: CityId,
+    },
+    UpgradeAircraft {
+        plane: UnitId,
+        #[serde(default)]
+        to: Option<legatum_core::UnitKind>,
+    },
+    /// Keep the aircraft as it is this turn (Stay on guard, Wait), or undo that.
+    HoldAir {
+        plane: UnitId,
+    },
+    CancelAirOrder {
+        plane: UnitId,
+    },
+    /// Join units to the campaign against `city`, or take them out (None).
+    SetCampaign {
+        units: Vec<UnitId>,
+        city: Option<CityId>,
+    },
+    /// Accept the campaign offer (`campaign_offer`).
+    LaunchCampaign,
+    /// Not now: the offer asks again only when another unit is sent there.
+    DeclineCampaign,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,6 +199,8 @@ enum Picker {
 enum Page {
     City(CityId),
     Report,
+    /// An aircraft's air wing page (`air.rs`).
+    Air,
 }
 
 enum Planner {
@@ -196,6 +247,17 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// The open air wing page.
+    pub air_page: Option<air::AirPage>,
+    /// Aiming an aircraft on the map.
+    pub air_aim: Option<air::AirAimSnapshot>,
+    /// The selected unit's campaign, or the offer to start one at the city it is sent at.
+    pub campaign: Option<air::CampaignCard>,
+    /// Units sent at one enemy city: start (or join) a campaign?
+    pub campaign_offer: Option<air::CampaignOfferSnapshot>,
+    pub campaigns: Vec<air::CampaignRow>,
+    /// Your aircraft, by base: the city page lists its own and opens their page.
+    pub aircraft: Vec<air::AircraftLine>,
 }
 
 #[derive(Debug, Serialize)]
@@ -332,6 +394,8 @@ pub struct ClientSession {
     feedback_on: bool,
     /// The turn whose record was last queued for upload, so one moment is queued once.
     uploaded_turn: Option<u32>,
+    /// Aircraft and campaigns (`air.rs`).
+    air: air::AirUi,
 }
 
 /// What a save carries besides the game and its orders: the spoken notes, and whether they were being taken.
@@ -423,6 +487,7 @@ impl ClientSession {
             notes: extras.notes,
             feedback_on: extras.feedback_on,
             uploaded_turn: None,
+            air: air::AirUi::default(),
         };
         if !orders.is_empty() {
             // Keep the saved orders that are still valid, in order.
@@ -695,6 +760,8 @@ impl ClientSession {
                 // A page covers the map: a tap that reaches it only puts the page away.
                 if self.page.is_some() {
                     self.close_page();
+                } else if self.air_aiming() {
+                    self.air_tap(hex)?;
                 } else if self.picker.take().is_none() {
                     self.tap(hex)?;
                 }
@@ -798,6 +865,18 @@ impl ClientSession {
                     self.notice = Some("That city is not yours.".into());
                 }
             }
+            request @ (Request::OpenAir { .. }
+            | Request::AimAir { .. }
+            | Request::StopAim
+            | Request::AirStrike { .. }
+            | Request::AirRecon { .. }
+            | Request::Rebase { .. }
+            | Request::UpgradeAircraft { .. }
+            | Request::HoldAir { .. }
+            | Request::CancelAirOrder { .. }
+            | Request::SetCampaign { .. }
+            | Request::LaunchCampaign
+            | Request::DeclineCampaign) => self.air_request(request)?,
             Request::PlanAhead { on } => {
                 if !on {
                     // A plan still running is let go: End turn plans as usual, the same orders.
@@ -838,6 +917,12 @@ impl ClientSession {
             self.tap = None;
         }
         self.selected = selection;
+        if selection.is_some() {
+            self.close_air();
+            if self.page == Some(Page::Air) {
+                self.page = None;
+            }
+        }
         match selection {
             Some(Selection::City(c)) => self.page = Some(Page::City(c)),
             _ if matches!(self.page, Some(Page::City(_))) => self.page = None,
@@ -847,9 +932,13 @@ impl ClientSession {
 
     /// Put the open page away; a city page puts its city (and its open picker) down too.
     fn close_page(&mut self) {
-        if let Some(Page::City(_)) = self.page.take() {
-            self.picker = None;
-            self.select(None);
+        match self.page.take() {
+            Some(Page::City(_)) => {
+                self.picker = None;
+                self.select(None);
+            }
+            Some(Page::Air) => self.close_air(),
+            _ => {}
         }
     }
 
@@ -1016,7 +1105,7 @@ impl ClientSession {
     /// sweep goes on from it (so Next reaches every waiting unit, not two in turn). With the only
     /// waiting unit in hand nothing changes; the screens re-centre on it.
     fn next_decision(&mut self) {
-        let decisions = pending_decisions(&self.view, &self.plan.orders);
+        let decisions = self.decisions();
         let Some(first) = decisions.first() else {
             return;
         };
@@ -1028,6 +1117,10 @@ impl ClientSession {
             Decision::Research { .. } => {
                 self.picker = Some(Picker::Research);
                 self.tap = None;
+            }
+            Decision::Air { id, .. } => {
+                let id = *id;
+                self.open_air(id);
             }
             Decision::Unit { id, .. } => {
                 let waiting = |u: UnitId| {
@@ -1073,7 +1166,7 @@ impl ClientSession {
         }
         let wait_ms = ms(start);
         let step = Instant::now();
-        let orders = json!({ self.me.to_string(): self.plan.orders }).to_string();
+        let orders = json!({ self.me.to_string(): self.orders_with_campaigns() }).to_string();
         let result = self.with_game(|g| g.end_turn_json(&orders))?;
         let mut result: Value = serde_json::from_str(&result).map_err(|e| e.to_string())?;
         let resolve_ms = ms(step);
@@ -1085,6 +1178,7 @@ impl ClientSession {
         self.tap = None;
         self.picker = None;
         self.page = None;
+        self.close_air();
         self.turn_save = None;
         let step = Instant::now();
         self.start_planner()?;
@@ -1181,12 +1275,15 @@ impl ClientSession {
                 })
             })
             .collect();
+        let (air_bases, air) = self.air_marks();
         Marks {
             selected,
             reach_from: unit.filter(|u| u.max_moves > 0).map(|u| u.pos),
             reach,
             route,
             pending,
+            air_bases,
+            air,
         }
     }
 
@@ -1298,7 +1395,7 @@ impl ClientSession {
                 risk_text: risk.map(|(text, _)| text),
             }
         });
-        let decisions = pending_decisions(view, orders);
+        let decisions = self.decisions();
         let picker = self.picker.map(|p| match p {
             Picker::Production(city) => {
                 let head = self.plan.production_queue(view, city).first().copied();
@@ -1411,7 +1508,31 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
+            air_page: self.air_page(),
+            air_aim: self.air_aim(),
+            campaign: self.campaign_card(),
+            campaign_offer: self.campaign_offer(),
+            campaigns: self.campaign_rows(),
+            aircraft: self.aircraft_lines(),
         })
+    }
+
+    /// What still needs a decision: the web's 2a subset, then aircraft with a target in reach.
+    fn decisions(&self) -> Vec<Decision> {
+        let mut out = pending_decisions(&self.view, &self.plan.orders);
+        let at = out
+            .iter()
+            .rposition(|d| matches!(d, Decision::Unit { .. }))
+            .map_or_else(
+                || {
+                    out.iter()
+                        .position(|d| matches!(d, Decision::Research { .. }))
+                        .unwrap_or(out.len())
+                },
+                |i| i + 1,
+            );
+        out.splice(at..at, self.air_decisions());
+        out
     }
 
     /// Block until the background plan for this turn is ready (tests and measurements).

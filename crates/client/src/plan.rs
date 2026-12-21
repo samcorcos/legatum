@@ -368,9 +368,22 @@ pub fn next_unit_needing_orders(
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Decision {
-    Unit { id: UnitId, label: String },
-    City { id: CityId, label: String },
-    Research { label: String },
+    Unit {
+        id: UnitId,
+        label: String,
+    },
+    /// An aircraft with a target in reach and no answer yet (added by the native session, `crates/native/src/air.rs`).
+    Air {
+        id: UnitId,
+        label: String,
+    },
+    City {
+        id: CityId,
+        label: String,
+    },
+    Research {
+        label: String,
+    },
 }
 
 /// The city's automated build focus after this turn's edit (TS `cityAutomationFocus`).
