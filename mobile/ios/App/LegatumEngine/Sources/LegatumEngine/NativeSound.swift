@@ -75,7 +75,8 @@ final class NativeSound {
     private var yields: Bool { AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint }
 
     private init() {
-        root = Bundle.main.url(forResource: "public", withExtension: nil)?.appendingPathComponent("audio")
+        let root = Bundle.main.url(forResource: "public", withExtension: nil)?.appendingPathComponent("audio")
+        self.root = root
         var entries: [SoundManifestEntry] = []
         if let root, let data = try? Data(contentsOf: root.appendingPathComponent("manifest.json")) {
             entries = (try? JSONDecoder().decode([SoundManifestEntry].self, from: data)) ?? []
