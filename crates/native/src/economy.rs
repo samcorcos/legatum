@@ -14,13 +14,16 @@ use legatum_client::goals::{
     goal_action_state, goal_dialog_order, goal_plate, goal_row, ordered_free_techs, set_action,
     toggle_pick,
 };
+use legatum_client::pickers::unit_name;
 use legatum_client::purchase::{
     BuyOffer, CityBuyOffer, ConversionOption, GoalTech, buy_offer, city_automated, city_buy_offer,
     conversion_options, goal_techs, my_city_buy, research_goal, set_city_automation,
     set_research_goal, set_science_conversion, toggle_buy_city, toggle_buy_item,
 };
 use legatum_core::orders::Action;
-use legatum_core::{CityId, Hex, Order, ProductionItem, ScienceConversion, TechId, UnitId};
+use legatum_core::{
+    Automation, CityId, Hex, Order, ProductionItem, ScienceConversion, TechId, UnitId,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -157,7 +160,7 @@ pub struct CityBuying {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct StripRow {
     pub title: String,
-    /// A second, muted line (the goal's progress).
+    /// A second, muted line (the goal's progress, or what a unit's order does and when).
     pub line: Option<String>,
     /// What it scores, when it is an action to take.
     pub vp: Option<u32>,
@@ -374,11 +377,7 @@ impl ClientSession {
             EconomyRequest::CloseEconomy => self.economy.page = None,
         }
         // The queued list closes once its last order is cancelled.
-        if let Some(EconomyPage::Queued { retiring }) = self.economy.page
-            && self.queued_rows(retiring).is_empty()
-        {
-            self.economy.page = None;
-        }
+        self.close_empty_queue();
         Ok(())
     }
 
@@ -571,6 +570,7 @@ impl ClientSession {
                 _ => {}
             }
         }
+        rows.extend(self.plan.orders.iter().filter_map(|o| self.unit_trace(o)));
         for b in self.city_buying() {
             rows.push(queued_row(
                 format!("Buying {} for {} Gold at turn end", b.name, b.price),
@@ -580,6 +580,63 @@ impl ClientSession {
             ));
         }
         rows
+    }
+
+    /// The trace of a unit's order that the map does not draw (moves and shots have marks there). The title stays short
+    /// enough for 320 pt; the line says the rest.
+    fn unit_trace(&self, order: &Order) -> Option<StripRow> {
+        let id = legatum_client::plan::unit_action(order)?;
+        let unit = self.own_unit(id)?;
+        let name = unit_name(&self.view, unit.owner, unit.kind);
+        let at_end = || "At turn end".to_string();
+        let (title, line) = match order {
+            Order::UpgradeUnit { .. } => (
+                format!("Upgrading {name}"),
+                unit.upgrade_to.map_or_else(at_end, |to| {
+                    format!("To {} at turn end", unit_name(&self.view, unit.owner, to))
+                }),
+            ),
+            Order::UpgradeSiege { .. } => (format!("Adding Siege to {name}"), at_end()),
+            Order::DisbandUnit { .. } => (format!("Disbanding {name}"), at_end()),
+            Order::Pillage { .. } => (format!("Pillaging with {name}"), at_end()),
+            Order::SleepUnit {
+                until_healed: true, ..
+            } => (format!("Healing {name}"), "Rests until healed".into()),
+            Order::SetAutomation { automation, .. } => match automation {
+                Some(Automation::Explore) => (
+                    format!("Exploring with {name}"),
+                    "Moves on its own each turn".into(),
+                ),
+                None => (format!("{name} stops exploring"), at_end()),
+            },
+            Order::SetAutoFire { enabled: true, .. } => (
+                format!("Auto-fire for {name}"),
+                "Fires from its city each turn".into(),
+            ),
+            Order::SetAutoFire { enabled: false, .. } => {
+                (format!("{name} stops auto-fire"), at_end())
+            }
+            _ => return None,
+        };
+        let cancel_label = format!("Cancel: {title}");
+        Some(StripRow {
+            line: Some(line),
+            ..queued_row(
+                title,
+                Some(json!({ "m": "select_unit", "unit": id })),
+                json!({ "m": "cancel_order", "unit": id }),
+                cancel_label,
+            )
+        })
+    }
+
+    /// The queued list closes with its last row.
+    pub(super) fn close_empty_queue(&mut self) {
+        if let Some(EconomyPage::Queued { retiring }) = self.economy.page
+            && self.queued_rows(retiring).is_empty()
+        {
+            self.economy.page = None;
+        }
     }
 
     /// The queued list's rows (every veteran on its own line).
