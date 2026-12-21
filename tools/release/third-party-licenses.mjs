@@ -5,6 +5,9 @@
 //
 // Covers what the browser build ships: the crates compiled into the WebAssembly engine, the production
 // npm packages and the two bundled fonts.
+// --append-native DIST  instead of the above, adds the crates only the iPhone app's native engine
+//        (crates/native on aarch64-apple-ios) links, and the web build does not, to DIST/THIRD_PARTY_LICENSES.txt.
+//        mobile/scripts/add-licenses.mjs runs it. Running it twice changes nothing.
 // --out  default app/public/THIRD_PARTY_LICENSES.txt (git-ignored). Vite copies app/public into app/dist,
 //        so the file is served at /THIRD_PARTY_LICENSES.txt and the in-game Credits can read it.
 //
@@ -29,6 +32,7 @@ function args() {
   const opt = { out: path.join(ROOT, 'app/public/THIRD_PARTY_LICENSES.txt') };
   for (let i = 0; i < a.length; i++) {
     if (a[i] === '--out') opt.out = path.resolve(a[++i]);
+    else if (a[i] === '--append-native') opt.appendNative = path.resolve(a[++i]);
     else throw new Error(`unknown argument ${a[i]}`);
   }
   return opt;
@@ -94,8 +98,36 @@ function npmPackages() {
 
 const normalise = (text) => text.replace(/\r\n/g, '\n').replace(/[ \t]+$/gm, '').trim();
 
+/** Adds the crates the native iPhone engine links beyond the web build's to an existing notices file. */
+function appendNative(dist) {
+  const out = path.join(dist, 'THIRD_PARTY_LICENSES.txt');
+  if (!fs.existsSync(out)) throw new Error(`${out} is missing: build the web version first (scripts/build-web.sh)`);
+  const current = fs.readFileSync(out, 'utf8');
+  const rule = '='.repeat(100);
+  const heading = 'iPhone app: native engine';
+  if (current.includes(`\n${rule}\n${heading}\n${rule}\n`)) return console.log('third-party-licenses: native crates already added');
+  const web = new Set(crates('Cargo.toml', 'legatum-wasm', 'wasm32-unknown-unknown').map((p) => `${p.name} ${p.version}`));
+  const extra = crates('Cargo.toml', 'legatum-native', 'aarch64-apple-ios').filter((p) => !web.has(`${p.name} ${p.version}`))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
+  const texts = new Map();
+  for (const p of extra) {
+    for (const t of licenceTexts(path.dirname(p.manifest_path), `${p.name} ${p.version}`, p.license, p.license_file, p.authors)) {
+      const text = normalise(t.text);
+      const hash = createHash('sha256').update(text).digest('hex');
+      if (!texts.has(hash)) texts.set(hash, { text, users: [] });
+      texts.get(hash).users.push(`${p.name} ${p.version} (${t.label})`);
+    }
+  }
+  const lines = ['', rule, heading, rule, '', `The iPhone app's native engine also includes these Rust crates (${extra.length}):`,
+    ...extra.map((p) => `  ${p.name} ${p.version}  ${p.license || 'see licence text'}`), ''];
+  for (const { text, users } of texts.values()) lines.push(rule, `Used by: ${users.join(', ')}`, rule, '', text, '');
+  fs.writeFileSync(out, `${current.replace(/\n*$/, '\n')}${lines.join('\n')}`);
+  console.log(`third-party-licenses: added ${extra.length} native crates to ${out}`);
+}
+
 function main() {
   const opt = args();
+  if (opt.appendNative) return appendNative(opt.appendNative);
   const components = new Map(); // "kind name version" -> component
   const add = (kind, name, version, licence, dir, file, authors) => components.set(`${kind} ${name} ${version}`, { kind, name, version, licence, dir, file, authors });
   for (const p of crates('Cargo.toml', 'legatum-wasm', 'wasm32-unknown-unknown')) add('crate', p.name, p.version, p.license, path.dirname(p.manifest_path), p.license_file, p.authors);

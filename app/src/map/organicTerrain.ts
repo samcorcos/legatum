@@ -1,5 +1,6 @@
-// Organic terrain (the default look on S2; `?organic=0` turns it off, `?terrain=current` skips the sprites):
-// forests, hills and mountains are drawn by connected region instead of one sprite per hex.
+// Organic terrain (the default look on S2; `?terrain=current` turns it off): forests, hills and mountains are
+// planned by connected region instead of one sprite per hex. The plan's `covered` decides which hexes skip the drawn
+// glyphs; the forests themselves are painted from the tree library (forest.ts) and hills and mountains as relief.
 //
 //   regions   connected components per feature type, each tile's distance (in hex steps) to its
 //             region's edge, and a spine through every range of hills or mountains;
@@ -161,7 +162,7 @@ export interface OrganicElem {
   x: number;
   y: number;
   kind: OrganicKind;
-  /** Sprite index in terrainVariant's kind-specific atlas. */
+  /** Which cluster variant the plan chose (plan data only: the old cluster sprites were deleted 2026-12-20). */
   sprite: number;
   /** Multiple of the classic sprite side. */
   scale: number;

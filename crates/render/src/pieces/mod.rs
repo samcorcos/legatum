@@ -1,0 +1,317 @@
+//! The map's dynamic pieces, drawn as the web map draws them over its land: units (the painted miniatures zoomed
+//! in, the class roundels zoomed out) and city banners (the lettered banners zoomed in, the seals and names zoomed
+//! out). A port of the unit and banner parts of `app/src/map/render.ts` `draw` and of `app/src/map/sprites.ts`.
+//!
+//! Each piece is painted on the CPU once (tiny-skia, at the device pixel ratio, as the web paints its cached sprite
+//! canvases) and shown by the GPU as a textured square ([`crate::gpu::MapRenderer::set_sprites`]). Pieces keep the
+//! web's screen sizes, so they are laid out again for every camera ([`layout`]), cheaply; a piece at a new size is
+//! painted on rayon's threads, and until it is back the same piece at its last size stands in, scaled.
+//!
+//! Selection, reach, routes and pending orders are `crate::overlay`'s. Not drawn yet: every lens and attack preview;
+//! combat, movement and idle animation; siege rings and bars; veteran name ribbons; the strength cue; occupation
+//! padlocks; air wings over banners; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A banner with a unit
+//! behind it stays whole, as the web draws it on a touch screen (`bannerUnitOverlapAlpha`); with a mouse the web fades
+//! it to 42%.
+
+pub mod art;
+pub mod banners;
+pub mod ink;
+pub mod layout;
+pub mod units;
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, mpsc};
+
+use legatum_core::types::{Faction, PlayerId};
+use legatum_core::view::PlayerView;
+use tiny_skia::Pixmap;
+
+pub use art::PieceArt;
+use ink::{Ink, Pen};
+pub use layout::{CssCamera, Piece, Placed};
+
+use crate::camera::Camera;
+use crate::terrain::art::TerrainArt;
+
+/// Each player's colours on the map, by player id: the faction whose colour it wears (`colorFactions`), its map
+/// colour (`mapPlayerColor`) and its ink (`playerInk`).
+pub struct Seats {
+    /// The faction each player plays, and the faction whose colour it wears.
+    plays: HashMap<u8, Faction>,
+    wears: HashMap<u8, Faction>,
+}
+
+/// `FACTION_PALETTE`: (colour, ink).
+fn palette(f: Faction) -> (Ink, Ink) {
+    let (c, i) = match f {
+        Faction::Sparta => (0xe5534b, 0xcf3d35),
+        Faction::Athens => (0x4aa8ff, 0x1b6fb8),
+        Faction::Byzantium => (0xa97ff0, 0x7c4fd0),
+        Faction::Celts => (0x3fd6a4, 0x168a63),
+        Faction::Mongols => (0xf2a63b, 0xc4571a),
+        Faction::India => (0xe86fb8, 0xc23f92),
+        Faction::Aztecs => (0xb9d24a, 0x6b8a1f),
+        Faction::Germany => (0xd8dde3, 0x5f6b7a),
+        Faction::Switzerland => (0x1fa3a8, 0x12858c),
+        Faction::Egypt => (0x3aa774, 0x1e6549),
+        Faction::Rome => (0xb87f67, 0x84462d),
+        Faction::Russia => (0x5c70e6, 0x3043b2),
+        Faction::Inca => (0xc43b78, 0x8f1f52),
+    };
+    (Ink::hex(c), Ink::hex(i))
+}
+
+impl Seats {
+    pub fn of(view: &PlayerView) -> Seats {
+        let mut players: Vec<(u8, Faction)> =
+            view.players.iter().map(|p| (p.id.0, p.faction)).collect();
+        players.sort_by_key(|p| p.0);
+        let factions: Vec<Faction> = players.iter().map(|p| p.1).collect();
+        let mut free = Faction::ALL.iter().filter(|f| !factions.contains(f));
+        let mut seen = Vec::new();
+        let mut wears = HashMap::new();
+        for &(id, f) in &players {
+            let f = if seen.contains(&f) {
+                free.next().copied().unwrap_or(f)
+            } else {
+                seen.push(f);
+                f
+            };
+            wears.insert(id, f);
+        }
+        Seats {
+            plays: players.into_iter().collect(),
+            wears,
+        }
+    }
+
+    pub fn player_faction(&self, p: PlayerId) -> Option<Faction> {
+        self.plays.get(&p.0).copied()
+    }
+
+    /// `mapPlayerColor`: the faction colour mixed 30% toward umber; grey for no seat.
+    pub fn color(&self, p: PlayerId) -> Ink {
+        match self.wears.get(&p.0) {
+            Some(&f) => palette(f).0.mix(ink::atlas::UMBER, 0.3),
+            None => Ink::hex(0x888888),
+        }
+    }
+
+    /// `playerInk`: barbarians brick red, no seat grey.
+    pub fn ink(&self, p: PlayerId) -> Ink {
+        if p == PlayerId::BARBARIAN {
+            return Ink::hex(0xb3261e);
+        }
+        self.wears
+            .get(&p.0)
+            .map_or(Ink::hex(0x888888), |&f| palette(f).1)
+    }
+
+    /// `mapPlayerTint`: the map colour mixed toward paper.
+    pub fn tint(&self, p: PlayerId, paper: f64) -> Ink {
+        self.color(p).mix(ink::atlas::PAPER, paper)
+    }
+}
+
+/// A painted piece: premultiplied pixels and the device pixel its anchor falls on.
+pub struct Painted {
+    pub pixels: Arc<Pixmap>,
+    pub origin: (f64, f64),
+}
+
+/// Paint one piece at `dpr`.
+pub fn paint(art: &TerrainArt, piece: &Piece, dpr: f64) -> Painted {
+    let pa = &art.pieces;
+    let pen: Pen = match piece {
+        Piece::Unit(u) => units::paint_unit(pa, u, dpr),
+        Piece::Pip(p) => units::paint_pip(pa, p, dpr),
+        Piece::Banner(b) => banners::paint_banner(pa, b, dpr),
+        Piece::Seal(s) => banners::paint_seal(pa, s, dpr),
+        Piece::Name(n) => banners::paint_name(pa, n, dpr),
+    };
+    let (pixels, origin) = pen.finish();
+    Painted { pixels, origin }
+}
+
+/// The same piece at any size, and its size: what stands in while a new size paints.
+fn family(piece: &Piece) -> (Piece, f64) {
+    match piece {
+        Piece::Unit(u) => (
+            Piece::Unit(units::UnitLook { q2: 0, ..u.clone() }),
+            u.q2 as f64,
+        ),
+        Piece::Banner(b) => (
+            Piece::Banner(banners::BannerLook {
+                fs2: 0,
+                ..b.clone()
+            }),
+            b.fs2 as f64,
+        ),
+        Piece::Seal(s) => (
+            Piece::Seal(banners::SealLook { r2: 0, ..s.clone() }),
+            s.r2 as f64,
+        ),
+        other => (other.clone(), 1.0),
+    }
+}
+
+/// A piece on screen for the GPU: its pixels over a world rectangle `[x0, y0, x1, y1]`, at an opacity.
+#[derive(Clone)]
+pub struct SpriteQuad {
+    pub pixels: Arc<Pixmap>,
+    pub rect: [f32; 4],
+    pub alpha: f32,
+}
+
+/// Painted pieces kept beyond those on screen (the web keeps 600 sprites).
+const KEEP: usize = 600;
+
+/// The pieces of one game as one player sees it: laid out for each frame's camera, painted off the drawing thread.
+pub struct Pieces {
+    art: Arc<TerrainArt>,
+    dpr: f64,
+    background: bool,
+    view: Option<Arc<PlayerView>>,
+    seats: Option<Seats>,
+    ready: HashMap<Piece, (Arc<Painted>, u64)>,
+    /// The last painted size of each piece, for stand-ins.
+    latest: HashMap<Piece, (Arc<Painted>, f64)>,
+    pending: HashSet<Piece>,
+    tx: mpsc::Sender<(Piece, Painted)>,
+    rx: mpsc::Receiver<(Piece, Painted)>,
+    frame: u64,
+}
+
+impl Pieces {
+    /// Pieces painted at `dpr`, on rayon's threads (the app) or on the caller's before returning (tests, tools).
+    pub fn new(art: Arc<TerrainArt>, dpr: f64, background: bool) -> Pieces {
+        let (tx, rx) = mpsc::channel();
+        Pieces {
+            art,
+            dpr,
+            background,
+            view: None,
+            seats: None,
+            ready: HashMap::new(),
+            latest: HashMap::new(),
+            pending: HashSet::new(),
+            tx,
+            rx,
+            frame: 0,
+        }
+    }
+
+    /// Show this view from now on.
+    pub fn update(&mut self, view: &PlayerView) {
+        self.update_shared(Arc::new(view.clone()));
+    }
+
+    /// [`Pieces::update`] with a view the caller already shares (no copy).
+    pub fn update_shared(&mut self, view: Arc<PlayerView>) {
+        self.seats = Some(Seats::of(&view));
+        self.view = Some(view);
+    }
+
+    /// Whether no piece is still painting.
+    pub fn settled(&self) -> bool {
+        self.pending.is_empty()
+    }
+
+    fn collect(&mut self) {
+        while let Ok((piece, painted)) = self.rx.try_recv() {
+            self.pending.remove(&piece);
+            let painted = Arc::new(painted);
+            let (fam, size) = family(&piece);
+            self.latest.insert(fam, (painted.clone(), size));
+            self.ready.insert(piece, (painted, self.frame));
+        }
+    }
+
+    /// What is placed on screen for `camera` on a `w` x `h` device-px target, before painting.
+    pub fn placed(&self, camera: &Camera, w: f32, h: f32) -> Vec<Placed> {
+        let (Some(view), Some(seats)) = (&self.view, &self.seats) else {
+            return Vec::new();
+        };
+        let cam = CssCamera {
+            center: [camera.center[0] as f64, camera.center[1] as f64],
+            zoom: camera.zoom as f64 / self.dpr,
+            w: w as f64 / self.dpr,
+            h: h as f64 / self.dpr,
+        };
+        layout::layout(view, seats, &self.art.pieces, self.art.cities.as_ref(), cam)
+    }
+
+    /// The pieces to draw for `camera` on a `w` x `h` device-px target, bottom first. Asks for the ones not painted.
+    pub fn visible(&mut self, camera: &Camera, w: f32, h: f32) -> Vec<SpriteQuad> {
+        self.frame += 1;
+        self.collect();
+        let placed = self.placed(camera, w, h);
+        for p in &placed {
+            if !self.ready.contains_key(&p.piece) && !self.pending.contains(&p.piece) {
+                self.request(p.piece.clone());
+            }
+        }
+        // Painted on this thread: they are back already.
+        self.collect();
+        let d = self.dpr;
+        let mut out = Vec::with_capacity(placed.len());
+        for p in placed {
+            let shown = match self.ready.get_mut(&p.piece) {
+                Some((painted, seen)) => {
+                    *seen = self.frame;
+                    Some((painted.clone(), 1.0))
+                }
+                None => {
+                    let (fam, size) = family(&p.piece);
+                    self.latest
+                        .get(&fam)
+                        .map(|(painted, was)| (painted.clone(), size / was))
+                }
+            };
+            let Some((painted, k)) = shown else { continue };
+            // The anchor on a whole device pixel, so a piece shows its painted pixels one for one.
+            let (ax, ay) = ((p.x * d).round(), (p.y * d).round());
+            let (pw, ph) = (
+                painted.pixels.width() as f64,
+                painted.pixels.height() as f64,
+            );
+            let (x0, y0) = (ax - painted.origin.0 * k, ay - painted.origin.1 * k);
+            let a = camera.screen_to_world(x0 as f32, y0 as f32, w, h);
+            let b = camera.screen_to_world((x0 + pw * k) as f32, (y0 + ph * k) as f32, w, h);
+            out.push(SpriteQuad {
+                pixels: painted.pixels.clone(),
+                rect: [a[0], a[1], b[0], b[1]],
+                alpha: p.alpha,
+            });
+        }
+        self.evict();
+        out
+    }
+
+    fn request(&mut self, piece: Piece) {
+        self.pending.insert(piece.clone());
+        let (art, dpr, tx) = (self.art.clone(), self.dpr, self.tx.clone());
+        if self.background {
+            rayon::spawn(move || {
+                let painted = paint(&art, &piece, dpr);
+                let _ = tx.send((piece, painted));
+            });
+        } else {
+            let painted = paint(&art, &piece, dpr);
+            let _ = tx.send((piece, painted));
+        }
+    }
+
+    fn evict(&mut self) {
+        if self.ready.len() <= KEEP {
+            return;
+        }
+        let mut seen: Vec<u64> = self.ready.values().map(|v| v.1).collect();
+        seen.sort_unstable();
+        let cut = seen[seen.len() - KEEP];
+        self.ready.retain(|_, v| v.1 >= cut);
+        if self.latest.len() > KEEP {
+            self.latest.clear();
+        }
+    }
+}

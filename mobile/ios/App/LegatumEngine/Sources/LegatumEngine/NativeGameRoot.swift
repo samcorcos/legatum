@@ -1,0 +1,142 @@
+import Metal
+import SwiftUI
+import UIKit
+
+/// The native game screens behind the iOS Settings switch "New game screens (test)" (plans/native-client.md,
+/// Phase 2a; docs/design/decisions/2026-12/21-native-2a-turn-loop.md). With the switch on, the app opens these
+/// SwiftUI screens and never creates the web view, so the game plays with Lockdown Mode on.
+public enum NativeScreens {
+    /// The Settings.bundle switch (UserDefaults), off unless the player turns it on.
+    public static let settingKey = "nativeUI"
+
+    public static var isOn: Bool { UserDefaults.standard.bool(forKey: settingKey) }
+
+    /// Why the native screens cannot start on this phone, or nil if they can.
+    public static func startProblem() -> String? {
+        if MTLCreateSystemDefaultDevice() == nil {
+            return "The new game screens need a graphics chip this phone does not have."
+        }
+        if LegatumEngine.protocolVersion() == nil {
+            return "The game stopped working."
+        }
+        return nil
+    }
+
+    /// The native screens' root. `onClassic` is called on the main thread to go back to the classic screens, with
+    /// the reason when the native side failed (nil when the player chose to).
+    public static func makeRoot(onClassic: @escaping (String?) -> Void) -> UIViewController {
+        let game = NativeGame(onClassic: onClassic)
+        return UIHostingController(rootView: NativeGameRoot(game: game))
+    }
+}
+
+struct NativeGameRoot: View {
+    @ObservedObject var game: NativeGame
+
+    var body: some View {
+        switch game.screen {
+        case .title:
+            TitleView(game: game)
+        case .setup:
+            SetupView(game: game, setup: game.setup)
+        case .game:
+            GameView(game: game)
+        }
+    }
+}
+
+extension NativeGame {
+    /// Turn the switch off and open the classic screens.
+    func useClassicScreens() {
+        Feel.select()
+        UserDefaults.standard.set(false, forKey: NativeScreens.settingKey)
+        onClassic(nil)
+    }
+}
+
+/// The title: Continue the newest saved game (the native screens' or the classic screens'), or New game, which opens
+/// the setup page. As on the web's title, carrying on a game is the one primary when there is one, and Continue is
+/// left out when there is none.
+struct TitleView: View {
+    @ObservedObject var game: NativeGame
+
+    /// "Switzerland · Turn 12": the game by its people, as the web's title names it.
+    private func describe(_ save: SaveRecord) -> String {
+        let peoples = save.faction?.components(separatedBy: " & ").map(game.name(of:)).joined(separator: " & ")
+        let who = (peoples?.isEmpty == false ? peoples : nil) ?? save.label
+        return "\(who) · Turn \(save.turn)"
+    }
+
+    /// A save this screen can continue.
+    private var continuable: SaveRecord? {
+        game.saved.flatMap { $0.hasOtherPlayers ? nil : $0 }
+    }
+
+    /// Continue leads while there is a game to carry on, unless Continue failed.
+    private var continueLeads: Bool {
+        continuable != nil && !game.continueFailed
+    }
+
+    private var waiting: Bool { game.busy || game.refreshing }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("Legatum")
+                .font(Atlas.title(44))
+                .foregroundColor(Atlas.ink)
+            .padding(.top, 24)
+            .padding(.bottom, 12)
+
+            Spacer()
+
+            VStack(spacing: 10) {
+                if let problem = game.problem {
+                    Text(problem)
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.bad)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let save = game.saved {
+                    Button {
+                        game.continueGame()
+                    } label: {
+                        VStack(spacing: 1) {
+                            Text(game.continuing ? "Opening…" : "Continue")
+                            Text(save.hasOtherPlayers ? "This game has other players" : describe(save))
+                                .font(.system(size: 12))
+                                .minimumScaleFactor(1)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .opacity(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                    }
+                    .buttonStyle(AtlasButtonStyle(filled: continueLeads))
+                    .disabled(waiting || save.hasOtherPlayers)
+                }
+                Button {
+                    game.openSetup()
+                } label: {
+                    Text("New game").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AtlasButtonStyle(filled: !continueLeads))
+                .disabled(waiting)
+
+                Button("Classic screens") { game.useClassicScreens() }
+                    .buttonStyle(AtlasButtonStyle())
+            }
+            .padding(16)
+            .background(Atlas.paper)
+            .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
+        }
+        .background(Atlas.paper.ignoresSafeArea())
+    }
+}
+
+/// A list row: a light wash while pressed.
+struct RowStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? Atlas.rule.opacity(0.35) : Color.clear)
+    }
+}

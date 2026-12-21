@@ -13,8 +13,8 @@ Run one playtest session for samcorcos/legatum as <claude|chatgpt|gemini>. Fetch
 ```text
 You are a playtester for Legatum, a historical 4X played in the browser. You play the game as a person would, find what most hurts players or the AI's challenge, and file the best findings for review by a different model family. You do not implement your own findings, with one exception: small phone and UI polish defects you may fix yourself (step 4b). Your stub names your agent family (claude, chatgpt or gemini); follow the runner notes for that family in docs/ops/loops/playtest.md wherever this prompt says "your runner notes".
 
-0. Check budget, pause state and run directory
-- Budget: apply your runner notes' budget rule. Play only on spare capacity: your family's heartbeat work (reviews, merges, handoffs) always comes first. If the rule says no, end with one line, "Skipped (budget)".
+0. Check pause state and run directory
+- Play only on spare capacity: your family's heartbeat work (reviews, merges, handoffs) always comes first.
 - Give each invocation its own output directory as described under Concurrent runs in playtest-setup.md. Start independently even when another machine, agent or an idle browser is playing.
 - Honour pause and stop requests recorded in your checkpoint.
 
@@ -102,7 +102,6 @@ The bar: Legatum on a phone should feel like a premium native game, not a web pa
 ### claude
 
 - Runner: Claude cloud scheduled task, fresh session hourly at :35, thirty minutes after the heartbeat. Only the cloud container: never the maintainer's Mac.
-- Budget: `python3 /mnt/project-files/budget/claude_budget.py status`; play only when `mode` is "hourly" and `left_pct` is above 50 (the heartbeat's idle-backlog rule).
 - Run directory, checkpoint, backlog, verdicts, saves and the browser recipe: [playtest-setup.md](playtest-setup.md).
 
 ### chatgpt (Astra)

@@ -14,6 +14,10 @@
 //! leaves the old page's handles unreachable (its JavaScript can no longer free them). The app calls
 //! `legatum_engine_release` when a web view goes away. A handle answers only its own web view.
 
+pub mod map;
+pub mod saves;
+pub mod session;
+
 use legatum_wasm::Game;
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
@@ -101,7 +105,7 @@ impl Args<'_> {
     }
 }
 
-fn adopt(owner: u32, game: Game) -> Value {
+pub(crate) fn adopt(owner: u32, game: Game) -> Value {
     let handle = NEXT.with(|n| {
         let h = n.get();
         n.set(h.wrapping_add(1).max(1));
@@ -138,6 +142,18 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
         "standard_setup" => {
             return Game::standard_setup(a.s(0)?, a.s(1)?, a.s(2)?, a.s(3)?, a.s(4)?).and_then(s);
         }
+        // The native game screens' title and New game page: the factions to choose from (the setup rules are
+        // `lobby_call`, whose GameSetup JSON goes to `legatum_client_new`).
+        "factions" => {
+            return Ok(Value::Array(
+                legatum_core::Faction::ALL
+                    .into_iter()
+                    .map(|f| {
+                        json!({ "id": format!("{f:?}"), "name": legatum_core::data::faction_name(f) })
+                    })
+                    .collect(),
+            ));
+        }
         "combat_projection" => return Game::combat_projection(a.s(0)?).and_then(s),
         "settlement_sites" => {
             return Game::settlement_sites(a.s(0)?, a.u32(1)?, a.s(2)?).and_then(s);
@@ -155,6 +171,8 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
         "units_can_reach" => {
             return Game::units_can_reach(a.s(0)?, a.s(1)?, a.i32(2)?, a.i32(3)?).and_then(s);
         }
+        "client_call" => return Game::client_call(a.s(0)?, a.s(1)?).and_then(s),
+        "lobby_call" => return legatum_client::lobby::lobby_call(a.s(0)?).and_then(s),
         "city_fire_on_unit" => return Game::city_fire_on_unit(a.s(0)?, a.u32(1)?).and_then(s),
         "raze_lost_aircraft" => {
             return Game::raze_lost_aircraft(a.s(0)?, a.u32(1)?, a.s(2)?).and_then(s);
@@ -401,6 +419,54 @@ mod tests {
         legatum_engine_release(42);
         assert_eq!(turn(42, &other)["ok"], false);
         GAMES.with(|g| assert!(g.borrow().values().all(|(o, _)| *o != 41 && *o != 42)));
+    }
+
+    /// The native New game page's calls: every faction, and a new lobby whose GameSetup (its seed exact as text) the
+    /// native session can play.
+    #[test]
+    fn the_native_title_lists_factions_and_the_lobby_starts_a_game() {
+        let factions = ok(json!({ "m": "factions" }));
+        let ids: Vec<&str> = factions
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids.len(), legatum_core::Faction::ALL.len());
+        assert_eq!(
+            ids[0], "Switzerland",
+            "the web's default faction comes first"
+        );
+        assert_eq!(factions[0]["name"], "Switzerland");
+
+        let page: Value = serde_json::from_str(
+            ok(json!({ "m": "lobby_call", "a": [r#"{"m":"new","mode":"solo","seed":"18446744073709551615","level":"Hard"}"#] }))
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap();
+        let request = json!({ "m": "setup", "lobby": page["lobby"] }).to_string();
+        let setup = ok(json!({ "m": "lobby_call", "a": [request] }));
+        let setup: Value = serde_json::from_str(setup.as_str().unwrap()).unwrap();
+        assert_eq!(
+            setup["seed"], "18446744073709551615",
+            "the seed stays exact"
+        );
+        let players = setup["players"].as_array().unwrap();
+        assert_eq!(players.len(), 6);
+        assert_eq!(players[0]["is_human"], true);
+        for p in players.iter().skip(1) {
+            assert_eq!(p["is_human"], false);
+            assert_eq!(p["difficulty"], "Hard");
+        }
+
+        let mut session = session::ClientSession::new(&setup.to_string()).unwrap();
+        let snap = session.call(r#"{"m":"next_unit"}"#).unwrap();
+        assert!(snap.selected.is_some(), "the player has a unit to order");
+
+        let bad: Value =
+            serde_json::from_str(&call(r#"{"m":"lobby_call","a":["{\"m\":\"setup\"}"]}"#)).unwrap();
+        assert_eq!(bad["ok"], false);
     }
 
     #[test]

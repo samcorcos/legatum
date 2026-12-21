@@ -61,6 +61,26 @@ impl BitSet {
     pub fn count(&self) -> usize {
         self.words.iter().map(|w| w.count_ones() as usize).sum()
     }
+
+    /// Set every bit that is set in `other` (ignoring padding bits beyond `self.len` or `other.len`).
+    pub fn union_with(&mut self, other: &Self) {
+        let common_bits = self.len.min(other.len);
+        if common_bits == 0 {
+            return;
+        }
+        let full_words = common_bits / 64;
+        for (dst, &src) in self.words[..full_words]
+            .iter_mut()
+            .zip(&other.words[..full_words])
+        {
+            *dst |= src;
+        }
+        let rem = common_bits % 64;
+        if rem != 0 {
+            let mask = (1u64 << rem) - 1;
+            self.words[full_words] |= other.words[full_words] & mask;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -94,5 +114,28 @@ mod tests {
         )
         .unwrap();
         assert_eq!(bits.iter_ones().collect::<Vec<_>>(), vec![0, 63, 64]);
+    }
+
+    #[test]
+    fn union_with_matches_iter_ones_and_ignores_padding() {
+        for len in [0, 1, 63, 64, 65, 129, 3168] {
+            let mut a = BitSet::new(len);
+            let mut b = BitSet::new(len);
+            let mut rng = Rng::derive(len as u64, &[0x901]);
+            for i in 0..len {
+                if rng.chance(30) {
+                    a.set(i);
+                }
+                if rng.chance(30) {
+                    b.set(i);
+                }
+            }
+            let mut expected = a.clone();
+            for i in b.iter_ones() {
+                expected.set(i);
+            }
+            a.union_with(&b);
+            assert_eq!(a, expected);
+        }
     }
 }

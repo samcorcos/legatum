@@ -1555,6 +1555,8 @@ struct AirContest {
     seat_strikes_ordered: u32,
     /// The most Bombers the seat based at once.
     seat_bombers_max: u32,
+    /// The most Bombers the seat based at once within 30 turns of learning Air Power.
+    seat_bombers_30t: u32,
     /// Bombers the seat lost in all, and those of them lost with a city that fell that turn
     /// (the rest were shot down).
     seat_bombers_lost: u32,
@@ -1640,6 +1642,12 @@ impl AirContest {
             .filter(|a| next.cities.get(&a.city).is_some_and(|c| c.owner == seat))
             .count() as u32;
         self.seat_bombers_max = self.seat_bombers_max.max(bombers);
+        if self
+            .seat_air_power_turn
+            .is_some_and(|t| next.turn <= t.saturating_add(30))
+        {
+            self.seat_bombers_30t = self.seat_bombers_30t.max(bombers);
+        }
         let fighters = legatum_sim::air_guard::defender_fighters(next, seat);
         self.ai_fighters_max = self.ai_fighters_max.max(fighters);
         self.ai_fighters_end = fighters;
@@ -1667,6 +1675,7 @@ impl AirContest {
         json!({"seat_air_power_turn": since,
             "seat_strikes_ordered": self.seat_strikes_ordered,
             "seat_bombers_max": self.seat_bombers_max,
+            "seat_bombers_30t": self.seat_bombers_30t,
             "seat_bombers_lost": self.seat_bombers_lost,
             "seat_bombers_lost_with_city": self.seat_bombers_lost_with_city,
             "seat_duel_damage_taken": self.seat_duel_damage_taken,

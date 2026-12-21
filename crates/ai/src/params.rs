@@ -517,10 +517,12 @@ decision_params! {
     india_office_goal_value: 800, 0, 1000, "Hard India: after turn 60, extra value for each missing Revenue Office while the held Imperial Diwan goal is pending; emergency defense still takes precedence (0: no goal preparation)";
     india_last_office_value: 0, 0, 2000, "Hard India: extra goal value divided among the last two missing Revenue Offices, so the final prerequisite can complete the Diwan chain (0: no final-office priority)";
     india_diwan_commit: 0, 0, 1, "Hard India: once every city has an Office, start the Imperial Diwan in a safe productive city, keeping emergency defense and the army minimum first (0: routine production scoring only)";
+    india_diwan_defer_turn: 0, 0, 200, "Hard India: defer Imperial Diwan goal routing and slow (>14t) Diwan builds until this turn so economy and Science mature first (0: legacy Turn 55/60)";
     india_emergency_defense: 1, 0, 1, "Hard India: allow a troop needed at a threatened city even when its upkeep leaves under ten turns of treasury runway (0: the former unconditional veto)";
     india_prewar_guard: 1, 0, 1, "Hard India: treat a city exposed to a rush-capable neighbour as a funding front before War, so its anticipatory defender is not vetoed by the ten-turn Gold runway (0: only active War and visible armies count)";
     india_early_office: 1, 0, 1, "Hard India: start a Revenue Office in a safe provincial city before the opening queue resumes (0: opening queue keeps precedence)";
     india_early_office_min_gold: 3, 1, 6, "Minimum estimated Gold per turn (half the city's Gold with the Office's +3) for an early provincial Revenue Office";
+    india_office_savings: 0, 0, 1, "Hard India: add visible city upkeep savings when scoring Revenue Offices and picking low-gold fallbacks (0: legacy +3 Gold only)";
     siege_timeline: 1, 0, 1, "Only count Siege equipment affordable from current Gold and allow one action turn to upgrade before moving (0: six-turn future income is spent immediately)";
     siege_for_walls: 1, 0, 1, "Hard: forecast a walled city with Siege support";
     war_siege: 100, 0, 300, "Hard: every war our plan fights (Contain or Campaign) has an active objective: when the force near one of the enemy's cities is at least this percent of its local defence (two thirds of it while another coalition member's army stands at the enemy's cities), shooters take firing positions in range of the city, accepting its strike, and melee screens them; with no city in reach, the army goes for the enemy's field units near it on the same test. A failed campaign's army stays to siege instead of walking home. Per-faction siege_exempt 1 restores a faction's old exclusion (0: off; user 2026-10-18, EU4-style wars: \"they pretty much always attack with whatever they have\")";
@@ -548,6 +550,7 @@ decision_params! {
     air_guard_fighters: 5, 0, 6, "Hard and Normal (issue 2205; Normal since rules 164, 2026-12-20): while that threat exists, keep this many Fighters (Biplanes before Air Power, to upgrade): the missing ones are put into production, first where a ground unit under way already holds the Oil, then in our most productive cities, in at most a third of them, and are finished once started (0: off)";
     bomber_avoid_cover: 12, 0, 40, "Hard (issue 2205): an air strike takes no return fire, so a strike that came back damaged or not at all met a Fighter on guard; for this many turns no aircraft of ours strikes within a Fighter's guard radius of that target (0: off)";
     air_offense: 7, 0, 7, "Hard (#1917): proactive Bomber offense bit mask (1: unconditional Combustion research bonus to reveal Oil, plus Flight/AirPower/JetEngines when Oil is supplied or deposited and StealthTechnology when Silicon is supplied or deposited; 2: per-city Bomber scoring thresholds of cities.clamp(1, 6) at war and cities.clamp(1, 2) at peace on existing Bombers, rear-city Bomber builds, OilWell priority, shared pre-spend 3-Oil admission check for ground builds/upgrades once AirPower is known or underway, and forward-rebasing idle Bombers toward rival borders; 4: proactive Gold purchases of up to 1 Bomber/turn in front cities while below 4 Bombers [2 at peace], respecting ordinary_gold_reserve and skipping Swiss saving_for_goal; 0: off). Default 7 since 2026-12-15; see docs/learnings/2026-12/15-ai-bomber-offense.md for held-out and census measurements";
+    air_offense_v2: 3, 0, 3, "Hard (#2237): Bomber offense bit mask (1: split Biplane upgrades into Fighters and Bombers once Air Power lands; 2: proactive Bomber production pass mirroring plan_air_guard up to 4 Bombers; 0: off)";
     armour_priority: 1, 0, 1, "Hard (#2221): give EarlyTank (+575), Tank (+680), MainBattleTank (+740), and AutonomousArmour (+810) infantry-level kind_bonus and update post-triangle (World War+) composition_bonus so armour is no longer penalized against enemy melee (`s[1] + s[0] / 2`) and melee drops its false `+s[2]` anti-tank bonus (`-s[1]`) (0: off). Default 1 since 2026-12-18: 512-game 6p Hard FFA 3v3 head-to-head (seeds 81001..81512, 0 panics) 291/512 (56.84%) vs 221/512 (43.16%) (+13.67 pp, exact two-sided binomial p = 0.00226, VP share 52.66% vs 47.34%, 4/4 128-game shards positive); 1,024-game paired full-roster ai-bench.yml (run 50405989129) neutral with 0 significant regressions; human_bench.py Gate: PASS";
     strategic_supply_priority: 1, 0, 1, "Hard (#2254): generalize adjacent unowned strategic-deposit tile buying (Iron/Niter/Coal/Oil when spare < 3) and the +1200 strategic-deposit Mine bonus (Iron/Niter/Coal when spare < 3) from Mongols/Byzantium/Rome to all Hard factions so civs without a special-case carve-out stop stalling in Ancient Spearmen for lack of Iron/Niter (0: off, preserving Mongols/Byzantium/Rome behavior). Default 1 since 2026-12-19: 768-game 6p Hard FFA 3v3 head-to-head (seeds 82001..82768, 0 panics) 416/768 (54.17%) vs 352/768 (45.83%) (+8.33 pp, exact two-sided binomial p = 0.02295; non-legacy factions 331/611 vs 280/611, p = 0.04301; VP share 52.35% vs 47.65%); 1,024-game paired full-roster ai-bench.yml (run 50438663221) neutral with 0 significant regressions; human_bench.py Gate: PASS";
     phalanx_formation: 1, 0, 1, "Hard Sparta: Spartan Hoplites stage and march next to each other, since a Hoplite beside another fights with the phalanx bonus (0: ignore adjacency)";
@@ -1040,16 +1043,31 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "rome_barb_hunt_min_win", 60),
     (Faction::Rome, "rome_colonia_holdback", 1),
     (Faction::Rome, "rome_camp_cities", 1),
-    // Hard India (#1151): tight core, Currency/Diwan push, frontier Walls, econ/sci conversion.
+    // Hard India (#1151/#2276): tight core, deferred Currency/Diwan push, frontier Walls,
+    // modern Hard preservation/surplus-buy/peace-credibility/air/era/closeout & post-core conquest.
+    (Faction::India, "air_tech", 400),
+    (Faction::India, "army_hard_extra", 2),
+    (Faction::India, "army_war_extra", 2),
+    (Faction::India, "campaign_contain_only", 0),
+    (Faction::India, "chain_press", 1),
+    (Faction::India, "conquest_min_cities", 3),
     (Faction::India, "currency_bias", 100),
+    (Faction::India, "era_entry_percent", 45),
+    (Faction::India, "feudalism_bias", 140),
     (Faction::India, "india_diwan_commit", 1),
+    (Faction::India, "india_diwan_defer_turn", 120),
     (Faction::India, "india_last_office_value", 1600),
+    (Faction::India, "india_office_savings", 1),
+    (Faction::India, "industry_tech_bonus", 140),
     (Faction::India, "law_tech_bonus", 0),
+    (Faction::India, "open_followup", 1),
+    (Faction::India, "peace_credibility", 450),
     (Faction::India, "production_building_percent", 120),
     (Faction::India, "production_military_percent", 110),
     (Faction::India, "recover_hp", 45),
     (Faction::India, "research_economy_percent", 115),
-    (Faction::India, "research_science_percent", 115),
+    (Faction::India, "research_science_percent", 135),
+    (Faction::India, "scribe_bias", 120),
     (Faction::India, "second_front_temperament", -50),
     (Faction::India, "settler_chain_priority", 1200),
     (Faction::India, "settler_max_site_distance", 7),
@@ -1057,8 +1075,11 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "settler_open_cities", 6),
     (Faction::India, "settler_travel_penalty", 8),
     (Faction::India, "storm_forecast", 2),
-    (Faction::India, "walls_near_enemy_bonus", 150),
-    (Faction::India, "war_siege", 180),
+    (Faction::India, "surplus_purchase_percent", 260),
+    (Faction::India, "unit_preservation", 135),
+    (Faction::India, "walled_prize", 1),
+    (Faction::India, "walls_near_enemy_bonus", 220),
+    (Faction::India, "war_siege", 220),
 ];
 
 /// Hard Switzerland replacement table (replaces 52 legacy entries; Easy/Normal stay bit-identical).
@@ -2849,6 +2870,7 @@ mod tests {
             assert_eq!(d.currency_bias, 0);
             assert_eq!(d.india_diwan_commit, 0);
             assert_eq!(d.india_last_office_value, 0);
+            assert_eq!(d.india_office_savings, 0);
             assert_eq!(d.walls_near_enemy_bonus, 0);
             assert_eq!(d.settler_max_site_distance, 10);
             assert_eq!(d.campaign_contain_only, 1);
@@ -2862,12 +2884,17 @@ mod tests {
         assert_eq!(hd.currency_bias, 100);
         assert_eq!(hd.india_diwan_commit, 1);
         assert_eq!(hd.india_last_office_value, 1600);
-        assert_eq!(hd.walls_near_enemy_bonus, 150);
+        assert_eq!(hd.india_office_savings, 1);
+        assert_eq!(hd.army_hard_extra, 2);
+        assert_eq!(hd.army_war_extra, 2);
+        assert_eq!(hd.scribe_bias, 120);
+        assert_eq!(hd.war_siege, 220);
+        assert_eq!(hd.walls_near_enemy_bonus, 220);
         assert_eq!(hd.settler_max_site_distance, 7);
         assert_eq!(hd.settler_min_site_score, 40);
         assert_eq!(hd.settler_open_cities, 6);
         assert_eq!(hd.storm_forecast, 2);
-        assert_eq!(hd.campaign_contain_only, 1);
+        assert_eq!(hd.campaign_contain_only, 0);
 
         let params: AiParams = serde_json::from_str(
             r#"{"schema":1,"name":"india-override","faction_overrides":{"India":{"india_diwan_commit":0,"currency_bias":0}}}"#,
@@ -2876,7 +2903,7 @@ mod tests {
         let over = params.decisions_for(Faction::India, AiDifficulty::Hard);
         assert_eq!(over.india_diwan_commit, 0);
         assert_eq!(over.currency_bias, 0);
-        assert_eq!(over.walls_near_enemy_bonus, 150);
+        assert_eq!(over.walls_near_enemy_bonus, 220);
     }
 
     #[test]

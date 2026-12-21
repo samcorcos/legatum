@@ -1373,6 +1373,8 @@ impl Planner<'_> {
             self.pass("air_offense_buy");
             self.plan_air_offense_buys();
             self.tag_buys("air_offense_buy");
+            self.pass("air_offense_prod");
+            self.plan_air_offense_production();
             self.plan_buy(&mut tally);
             self.tag_buys("routine");
         }
@@ -1729,7 +1731,9 @@ impl Planner<'_> {
             .filter(|(ci, c)| {
                 self.ctx.threat[*ci] <= 0
                     && c.detail.as_ref().is_some_and(|d| {
-                        matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_fighter(unit))
+                        matches!(d.producing, Some(ProductionItem::Unit { unit })
+                            if data::is_fighter(unit)
+                                || ((self.decisions.air_offense_v2 & 2) != 0 && data::is_bomber(unit)))
                     })
             })
             .map(|(_, c)| c.id)
@@ -1856,6 +1860,132 @@ impl Planner<'_> {
         if let Some((_, cost, city, item)) = best {
             self.gold_left -= cost;
             self.orders.push(Order::BuyItem { city, item });
+        }
+    }
+
+    /// Count own Bombers already based, under construction, or bought this turn.
+    fn own_bombers_in_flight_or_queue(&self) -> i32 {
+        let v = self.view();
+        let based = v
+            .aircraft
+            .iter()
+            .filter(|a| a.owner == v.me && data::is_bomber(a.kind))
+            .count();
+        let is_bomber_item = |item: &ProductionItem| matches!(item, ProductionItem::Unit { unit } if data::is_bomber(*unit));
+        let building = self
+            .ctx
+            .own_cities
+            .iter()
+            .filter(|c| {
+                self.orders
+                    .iter()
+                    .rev()
+                    .find_map(|o| match o {
+                        Order::SetProduction { city, item } if *city == c.id => Some(*item),
+                        _ => None,
+                    })
+                    .or_else(|| c.detail.as_ref().and_then(|d| d.producing))
+                    .is_some_and(|item| is_bomber_item(&item))
+            })
+            .count();
+        let bought = self
+            .orders
+            .iter()
+            .filter(|o| matches!(o, Order::BuyItem { item, .. } if is_bomber_item(item)))
+            .count();
+        (based + building + bought) as i32
+    }
+
+    /// `air_offense_v2` bit 2 (#2237): proactively put missing Bombers into production
+    /// once Air Power is known (mirroring `plan_air_guard`), without starving the Fighter guard.
+    pub(crate) fn plan_air_offense_production(&mut self) {
+        if self.difficulty != AiDifficulty::Hard || (self.decisions.air_offense_v2 & 2) == 0 {
+            return;
+        }
+        let v = self.view();
+        if !v.research.known.contains(&legatum_core::TechId::AirPower) {
+            return;
+        }
+        let any_war = v.players.iter().any(|p| {
+            p.alive && !p.id.is_barbarian() && !v.same_team(v.me, p.id) && v.at_war(v.me, p.id)
+        });
+        let target = if any_war { 4 } else { 3 };
+        let missing = (target - self.own_bombers_in_flight_or_queue()).max(0);
+        if missing == 0 {
+            return;
+        }
+        let bomber_option = |c: &CityView| {
+            c.detail.as_ref().and_then(|d| {
+                d.options
+                    .iter()
+                    .filter(|o| {
+                        matches!(o.item, ProductionItem::Unit { unit } if data::is_bomber(unit))
+                            && o.resource_blocker.is_none()
+                    })
+                    .max_by_key(|o| o.cost)
+                    .map(|o| o.item)
+            })
+        };
+        let has_order = |orders: &[Order], id: legatum_core::CityId| {
+            orders.iter().any(|o| {
+                matches!(o, Order::SetProduction { city, .. }
+                    | Order::SetProductionQueue { city, .. }
+                    | Order::BuyItem { city, .. } if *city == id)
+            })
+        };
+        let oil = Some(legatum_core::Resource::Oil);
+        let building = self
+            .ctx
+            .own_cities
+            .iter()
+            .filter(|c| {
+                c.detail.as_ref().is_some_and(|d| {
+                    matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_bomber(unit))
+                })
+            })
+            .count();
+        let room = (self.ctx.own_cities.len().div_ceil(3).max(1)).saturating_sub(building);
+        let mut spare_oil = self.remaining_spare_oil();
+        let mut candidates: Vec<(bool, i32, legatum_core::CityId, ProductionItem)> = self
+            .ctx
+            .own_cities
+            .iter()
+            .enumerate()
+            .filter_map(|(ci, c)| {
+                let d = c.detail.as_ref()?;
+                let item = bomber_option(c)?;
+                let busy = d.turns_to_complete.is_some_and(|t| t > 0 && t <= 2)
+                    || d.producing.is_some_and(data::is_great_work_item)
+                    || matches!(d.producing, Some(ProductionItem::Unit { unit }) if data::is_aircraft(unit));
+                if busy
+                    || d.resistance > 0
+                    || self.ctx.threat[ci] > 0
+                    || has_order(&self.orders, c.id)
+                    || !crate::air::city_has_hangar_space(v, c)
+                {
+                    return None;
+                }
+                let holds_oil = d
+                    .producing
+                    .is_some_and(|i| crate::supply::item_need_for_view(v, i) == oil);
+                Some((!holds_oil, -d.yields.total.production, c.id, item))
+            })
+            .collect();
+        candidates.sort();
+        let mut started = 0usize;
+        for (no_oil_held, _, city, item) in candidates {
+            if started >= room.min(missing as usize) {
+                break;
+            }
+            let holds_oil = !no_oil_held;
+            if !holds_oil {
+                if spare_oil <= 0 {
+                    continue;
+                }
+                spare_oil -= 1;
+            }
+            self.orders.push(Order::SetProduction { city, item });
+            started += 1;
         }
     }
 
@@ -2844,7 +2974,23 @@ impl Planner<'_> {
                         && o.item != diwan
                         && self.gold_swap_allows(o.item)
                 })
-                .max_by_key(|o| (o.yields.total.gold, -o.turns, std::cmp::Reverse(o.item)))
+                .max_by_key(|o| {
+                    let save = if matches!(
+                        o.item,
+                        ProductionItem::Building {
+                            building: BuildingKind::Market
+                        }
+                    ) {
+                        self.india_office_savings(c)
+                    } else {
+                        0
+                    };
+                    (
+                        o.yields.total.gold + save,
+                        -o.turns,
+                        std::cmp::Reverse(o.item),
+                    )
+                })
                 .map(|o| o.item)
                 .or_else(|| self.idle_project_when_full(detail))
         } else {
@@ -2961,6 +3107,17 @@ impl Planner<'_> {
             }
         }
         chosen
+    }
+
+    fn india_office_savings(&self, c: &CityView) -> i32 {
+        if self.faction == Faction::India
+            && self.difficulty == AiDifficulty::Hard
+            && self.decisions.india_office_savings > 0
+        {
+            c.revenue_office_upkeep_savings.unwrap_or(0).max(0)
+        } else {
+            0
+        }
     }
 
     /// Gene `troop_runway`: training this troop here would leave fewer than the gene's turns of
@@ -5215,17 +5372,19 @@ impl Planner<'_> {
                             100 + k.economy * 2 + k.military + mita_bonus + early_cap
                         }
                         BuildingKind::Market => {
-                            let toll = if self.faction == Faction::Switzerland
-                                && !self.rule_on(legatum_core::experiments::FactionRule::SwissTolls)
-                            {
+                            let no_tolls = self.faction == Faction::Switzerland
+                                && !self
+                                    .rule_on(legatum_core::experiments::FactionRule::SwissTolls);
+                            let toll = if no_tolls {
                                 0
                             } else {
                                 self.decisions.toll_market_bonus
                             };
                             let goal = if self.faction == Faction::India
-                                && self.difficulty == legatum_core::AiDifficulty::Hard
+                                && self.difficulty == AiDifficulty::Hard
                                 && self.goal_pending()
-                                && self.view().turn >= 60
+                                && self.view().turn
+                                    >= self.decisions.india_diwan_defer_turn.max(60) as u32
                             {
                                 let missing = self
                                     .ctx
@@ -5246,22 +5405,29 @@ impl Planner<'_> {
                             } else {
                                 0
                             };
-                            let base = 80 + k.economy * 3;
-                            let base = if self.faction == Faction::Athens
+                            let mut base = 80 + k.economy * 3;
+                            if self.faction == Faction::Athens
                                 && self.difficulty == AiDifficulty::Hard
                                 && self.rule_on(
                                     legatum_core::experiments::FactionRule::AthensWeakMarkets,
-                                ) {
-                                base / 3
-                            } else {
-                                base
-                            };
-                            base + toll + self.swiss_market_priority() + goal
+                                )
+                            {
+                                base /= 3;
+                            }
+                            base + toll
+                                + self.swiss_market_priority()
+                                + goal
+                                + self.india_office_savings(c) * 80
                         }
                         BuildingKind::Library => 80 + k.science * 4,
                         BuildingKind::YamRelayStation => self.hall_value(c, opt.turns),
                         BuildingKind::ImperialDiwan => {
-                            if self.faction == Faction::India && self.goal_pending() {
+                            let defer = self.difficulty == AiDifficulty::Hard
+                                && self.decisions.india_diwan_defer_turn > 0
+                                && opt.turns > 14
+                                && self.view().turn
+                                    < self.decisions.india_diwan_defer_turn as u32 + 30;
+                            if self.faction == Faction::India && self.goal_pending() && !defer {
                                 1200 + k.economy * 4
                             } else {
                                 0
@@ -8214,7 +8380,7 @@ mod india_office_tests {
             .city(1, ME, off(4, 4), 3)
             .city(2, ME, off(9, 4), 3)
             .build();
-        view.turn = 70;
+        view.turn = 120;
         view.players[0].faction_goal_done = false;
         let city = &view.cities[1];
         let tally = Tally {
@@ -11449,6 +11615,34 @@ mod coastal_fish_tests {
             et_val >= ti_val,
             "Hard EarlyTank item_base_value ({et_val}) should not trail TrenchInfantry ({ti_val}) by -575",
         );
+    }
+
+    #[test]
+    fn hard_india_revenue_office_scores_upkeep_savings_and_ablates() {
+        let mut v = crate::fixture::ViewBuilder::new(8, 8)
+            .faction(Faction::India)
+            .city(0, crate::fixture::ME, crate::fixture::off(3, 3), 4)
+            .build();
+        v.cities[0].revenue_office_upkeep_savings = Some(6);
+        let mut hard = crate::scripted::Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        hard.difficulty = AiDifficulty::Hard;
+        hard.decisions =
+            crate::DecisionParams::builtin_for_difficulty(Faction::India, AiDifficulty::Hard);
+        assert_eq!(hard.india_office_savings(&v.cities[0]), 6);
+        hard.decisions.india_office_savings = 0;
+        assert_eq!(hard.india_office_savings(&v.cities[0]), 0);
+        let normal = crate::scripted::Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::India),
+            Faction::India,
+            1,
+        );
+        assert_eq!(normal.india_office_savings(&v.cities[0]), 0);
     }
 }
 

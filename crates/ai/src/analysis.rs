@@ -233,7 +233,7 @@ impl<'a> Ctx<'a> {
                     && u.kind != UnitKind::Scout
                     && !(u.owner.is_barbarian() && view.barbarians_spare_me())
                 {
-                    for h in u.pos.within(2) {
+                    for h in u.pos.within_iter(2) {
                         if let Some(j) = view.index(h) {
                             danger[j] = true;
                         }
@@ -250,7 +250,7 @@ impl<'a> Ctx<'a> {
                 hostile_at[i] = true;
             }
             if city_fire && legatum_core::city_fires(c) {
-                for h in c.pos.within(2) {
+                for h in c.pos.within_iter(2) {
                     if let Some(i) = view.index(h) {
                         danger[i] = true;
                     }
@@ -335,7 +335,7 @@ impl<'a> Ctx<'a> {
                 .unit_stats_for(view.faction_of(owner), kind);
             let ranged_reach = if stats.ranged > 0 { stats.range } else { 0 };
             let moves = visible_moves.unwrap_or_else(|| forecast_moves(view, owner, kind));
-            for h in pos.within(moves.max(ranged_reach)) {
+            for h in pos.within_iter(moves.max(ranged_reach)) {
                 if let Some(i) = view.index(h)
                     && (h.distance(pos) <= ranged_reach
                         || (h.distance(pos) <= moves && ctx.reachable(pos, h)))
@@ -807,13 +807,13 @@ impl HexSet {
 }
 
 /// `neighbor_table` entry for a neighbour off the map.
-const OFF_MAP: usize = u32::MAX as usize;
+pub(crate) const OFF_MAP: usize = u32::MAX as usize;
 
 /// Map indices of every tile's six neighbours (`Hex::neighbors` order, `OFF_MAP` where off
 /// the map), built once per map size and thread.
 type NeighborTable = std::rc::Rc<Vec<[u32; 6]>>;
 
-fn neighbor_table(width: i32, height: i32) -> NeighborTable {
+pub(crate) fn neighbor_table(width: i32, height: i32) -> NeighborTable {
     thread_local! {
         static TABLE: std::cell::RefCell<Option<((i32, i32), NeighborTable)>> =
             const { std::cell::RefCell::new(None) };

@@ -1,0 +1,104 @@
+import SwiftUI
+import UIKit
+
+/// Haptics for the native screens, from the game-event map in docs/design/haptics.md (the same calls the web's
+/// `app/src/feel/haptics.ts` makes in the app): one per action, at most, and none on pans or pinches.
+enum Feel {
+    static func select() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+    static func preview() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
+    static func commit() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+    static func commitAttack() { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
+    static func ready() { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
+    static func turnResolved() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
+    static func invalid() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+
+    /// The one haptic for what a tap or button did, read from the snapshot before and after it.
+    static func after(_ before: Snapshot?, _ after: Snapshot) {
+        if after.notice != nil {
+            invalid()
+        } else if after.orders != before?.orders {
+            // An order was given, changed or cancelled; confirming a previewed attack is the firmer one.
+            if before?.preview?.attack == true && after.preview == nil {
+                commitAttack()
+            } else {
+                commit()
+            }
+        } else if let preview = after.preview, preview.to != before?.preview?.to {
+            Feel.preview()
+        } else if after.selected?.id != before?.selected?.id || after.selected?.kind != before?.selected?.kind {
+            select()
+        }
+    }
+}
+
+/// The Atlas look (app/src/brand/tokens.css): paper, ink, hairlines, one accent.
+enum Atlas {
+    static let paper = Color(red: 0xF2 / 255, green: 0xEA / 255, blue: 0xD8 / 255)
+    static let vellum = Color(red: 0xF7 / 255, green: 0xF1 / 255, blue: 0xE3 / 255)
+    static let ink = Color(red: 0x2B / 255, green: 0x24 / 255, blue: 0x19 / 255)
+    static let muted = Color(red: 0x65 / 255, green: 0x58 / 255, blue: 0x44 / 255)
+    static let rule = Color(red: 0xBC / 255, green: 0xAC / 255, blue: 0x8E / 255)
+    static let accent = Color(red: 0x9A / 255, green: 0x33 / 255, blue: 0x22 / 255)
+    static let good = Color(red: 0x3D / 255, green: 0x64 / 255, blue: 0x27 / 255)
+    static let bad = Color(red: 0xA3 / 255, green: 0x39 / 255, blue: 0x2A / 255)
+    static let gold = Color(red: 0x80 / 255, green: 0x62 / 255, blue: 0x0D / 255)
+    static let science = Color(red: 0x23 / 255, green: 0x6B / 255, blue: 0x92 / 255)
+
+    static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .serif) }
+    static func body(_ size: CGFloat = 15) -> Font { .system(size: size) }
+    static func number(_ size: CGFloat = 15) -> Font { .system(size: size, weight: .semibold).monospacedDigit() }
+}
+
+/// A button on paper, or the one ink-filled button of a screen: it answers a press within a frame (a little
+/// smaller and darker), and is at least 44 points tall.
+struct AtlasButtonStyle: ButtonStyle {
+    var filled = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        AtlasButtonBody(configuration: configuration, filled: filled)
+    }
+}
+
+private struct AtlasButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    let filled: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let pressed = configuration.isPressed
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        return configuration.label
+            .font(.system(size: 16, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .foregroundColor(filled ? Atlas.paper : Atlas.ink)
+            .background(
+                Capsule().fill(filled ? Atlas.ink : Atlas.vellum)
+            )
+            .overlay(
+                Capsule().strokeBorder(Atlas.ink, style: StrokeStyle(lineWidth: 1, dash: isEnabled ? [] : [4, 3]))
+            )
+            .opacity(isEnabled ? (pressed ? 0.8 : 1) : 0.5)
+            .scaleEffect(pressed && !reduceMotion ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.12), value: pressed)
+            .contentShape(Capsule())
+    }
+}
+
+/// A floating paper surface with an ink hairline (the spec's plaque and tray).
+struct Plaque: ViewModifier {
+    var corner: CGFloat = 18
+
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: corner).fill(Atlas.paper))
+            .overlay(RoundedRectangle(cornerRadius: corner).stroke(Atlas.ink.opacity(0.85), lineWidth: 1))
+            .shadow(color: Color.black.opacity(0.18), radius: 6, x: 0, y: 2)
+    }
+}
+
+extension View {
+    func plaque(corner: CGFloat = 18) -> some View { modifier(Plaque(corner: corner)) }
+}

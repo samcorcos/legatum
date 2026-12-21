@@ -3,7 +3,9 @@
 
 use crate::scripted::Planner;
 use legatum_core::view::CityView;
-use legatum_core::{BuildingKind, Order, ProductionItem, UnitKind, data};
+use legatum_core::{
+    AiDifficulty, BuildingKind, CityId, Faction, Order, ProductionItem, TechId, UnitKind, data,
+};
 
 fn building(building: BuildingKind) -> ProductionItem {
     ProductionItem::Building { building }
@@ -12,22 +14,16 @@ fn building(building: BuildingKind) -> ProductionItem {
 /// What a faction-goal item needs before this city can start it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GoalNeed {
-    /// Start this item now: the goal item itself, or the first startable item on its
-    /// requirement chain (a lower building tier, the goal's economic foundation).
     Build(ProductionItem),
-    /// A technology that no research has delivered yet gates the chain.
-    Research(legatum_core::TechId),
-    /// Nothing to start now: population, resources or an already finished chain.
+    Research(TechId),
     Wait,
 }
 
-/// Research value per goal VP of a technology the pending goal's buildings need. A Market
-/// is 3 VP for Mongols, so Exchange outranks the ordinary economic picks.
+/// Research value per goal VP of a technology the pending goal's buildings need.
 const GOAL_TECH_VALUE_PER_VP: i32 = 150;
 
 impl Planner<'_> {
-    /// The first thing to start toward `item` in `city`, walking its requirement chain:
-    /// the item itself, then lower tiers, then the unlocking technology.
+    /// The first thing to start toward `item` in `city`, walking its requirement chain.
     pub(crate) fn goal_need(&self, city: &CityView, item: ProductionItem) -> GoalNeed {
         self.goal_chain(city, item)
     }
@@ -56,29 +52,13 @@ impl Planner<'_> {
         GoalNeed::Wait
     }
 
-    /// Every item the pending goal still needs somewhere in the empire, whichever city
-    /// ends up building it, and the technologies the goal names outright. Research reads
-    /// this to unlock them early.
-    ///
-    /// Audit of the other goals (playtest 8.3 follow-up, 8-player Standard Hard, 1,000
-    /// games): Switzerland (Gold), Athens (the broadcast), Byzantium (Science) and Celts (a Granary,
-    /// buildable from turn 1) have no gated item. Germany's four technologies are known by
-    /// the end in over 98% of seats and Sparta's Fortification and Ballistics in over 99%:
-    /// their misses come from population and war, not a missing unlock, so they keep their
-    /// ordinary research and production scoring.
+    /// Every item the pending goal still needs somewhere in the empire, and named techs.
     fn goal_items(&self) -> (Vec<ProductionItem>, Vec<legatum_core::TechId>) {
-        if !self.goal_pending() {
-            return (Vec::new(), Vec::new());
-        }
-        if self.faction == legatum_core::Faction::India {
+        if self.goal_pending() && self.faction == legatum_core::Faction::India {
             return (
                 vec![
-                    ProductionItem::Building {
-                        building: BuildingKind::Market,
-                    },
-                    ProductionItem::Building {
-                        building: BuildingKind::ImperialDiwan,
-                    },
+                    building(BuildingKind::Market),
+                    building(BuildingKind::ImperialDiwan),
                 ],
                 Vec::new(),
             );
@@ -119,8 +99,6 @@ impl Planner<'_> {
         let mut steps = Vec::new();
         self.hall_steps(&mut steps);
         self.diwan_steps(&mut steps);
-        // Earlier construction stays committed. One goal purchase per turn leaves the
-        // ordinary planner its economy; separate cities may build the plan in parallel.
         let mut bought = false;
         for (id, mut item) in steps {
             let Some((ci, city)) = self
@@ -137,9 +115,6 @@ impl Planner<'_> {
             };
             if d.resistance > 0 || self.ctx.threat[ci] > self.local_defense(city)
                 || self.orders.iter().any(|o| matches!(o, Order::SetProduction { city, .. } | Order::BuyItem { city, .. } if *city == id)) { continue; }
-            // A goal item that is not yet startable is pursued through whatever it waits
-            // for, at the goal's priority: the Workshop beneath a Market, a lower building
-            // tier. A missing technology is the research planner's job (`goal_techs`).
             match self.goal_need(city, item) {
                 GoalNeed::Build(first) => item = first,
                 GoalNeed::Research(_) | GoalNeed::Wait => continue,
@@ -148,13 +123,9 @@ impl Planner<'_> {
                 continue;
             };
             let military = matches!(item, ProductionItem::Unit { unit } if self.view().rule_experiments.unit_stats_for(self.faction, unit).military);
-            // The objective must pay for its economic/defensive foundation too.
-            // Do not consume a young colony's Workshop or garrison budget for a
-            // Market/settler that cannot finish the entire network on its own.
             let minimum = self.ctx.own_cities.len()
                 + usize::from(
-                    self.difficulty == legatum_core::AiDifficulty::Hard
-                        && self.ctx.own_cities.len() >= 3,
+                    self.difficulty == AiDifficulty::Hard && self.ctx.own_cities.len() >= 3,
                 );
             if !military
                 && self.goal_unit_pipeline(|u| {
@@ -174,8 +145,8 @@ impl Planner<'_> {
                 0
             };
             let reserve = self.goal_reserve(upkeep);
-            let india_diwan = self.faction == legatum_core::Faction::India
-                && item == building(BuildingKind::ImperialDiwan);
+            let india_diwan =
+                self.faction == Faction::India && item == building(BuildingKind::ImperialDiwan);
             if (self.gold_left < reserve && !india_diwan)
                 || opt.turns < 1
                 || opt.turns > self.turns_remaining()
@@ -206,48 +177,40 @@ impl Planner<'_> {
         }
     }
 
-    fn diwan_steps(&self, steps: &mut Vec<(legatum_core::CityId, ProductionItem)>) {
-        if self.faction != legatum_core::Faction::India
-            || self.difficulty != legatum_core::AiDifficulty::Hard
+    fn diwan_steps(&self, steps: &mut Vec<(CityId, ProductionItem)>) {
+        if self.faction != Faction::India
+            || self.difficulty != AiDifficulty::Hard
             || self.decisions.india_diwan_commit == 0
             || !self.goal_pending()
-            || self.view().turn < 55
+            || self.view().turn < self.decisions.india_diwan_defer_turn.max(55) as u32
         {
             return;
         }
-        let missing_offices: Vec<legatum_core::CityId> = self
+        let missing_offices: Vec<CityId> = self
             .ctx
             .own_cities
             .iter()
-            .filter(|city| {
-                city.detail
+            .filter(|c| {
+                c.detail
                     .as_ref()
                     .is_some_and(|d| !data::has_building(&d.buildings, BuildingKind::Market))
             })
-            .map(|city| city.id)
+            .map(|c| c.id)
             .collect();
         if !missing_offices.is_empty() {
-            // When 1-3 cities are holding up the Imperial Diwan, route them through
-            // `plan_faction_goal` so surplus Gold can buy the 60-Production Revenue Office
-            // immediately and unlock the +2 VP Diwan.
+            // Route 1-3 remaining offices so surplus Gold can buy them.
             if missing_offices.len() <= 3
                 && self.ctx.own_cities.len() >= 3
-                && self
-                    .view()
-                    .research
-                    .known
-                    .contains(&legatum_core::TechId::Currency)
+                && self.view().research.known.contains(&TechId::Currency)
             {
                 let office = building(BuildingKind::Market);
-                for id in missing_offices {
-                    steps.push((id, office));
-                }
+                steps.extend(missing_offices.into_iter().map(|id| (id, office)));
             }
             return;
         }
         let diwan = building(BuildingKind::ImperialDiwan);
-        if self.ctx.own_cities.iter().any(|city| {
-            city.detail
+        if self.ctx.own_cities.iter().any(|c| {
+            c.detail
                 .as_ref()
                 .is_some_and(|d| d.producing == Some(diwan))
         }) {
@@ -259,14 +222,14 @@ impl Planner<'_> {
             .iter()
             .enumerate()
             .filter_map(|(ci, city)| {
-                let option = city
+                let opt = city
                     .detail
                     .as_ref()?
                     .options
                     .iter()
                     .find(|o| o.item == diwan)?;
                 (self.ctx.threat[ci] <= self.local_defense(city))
-                    .then_some((city.id, (self.threat_exposure(city), option.turns, city.id)))
+                    .then_some((city.id, (self.threat_exposure(city), opt.turns, city.id)))
             })
             .min_by_key(|(_, rank)| *rank)
         {

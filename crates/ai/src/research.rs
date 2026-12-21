@@ -1341,6 +1341,7 @@ mod tests {
         );
         p_no_oil.difficulty = Hard;
         p_no_oil.decisions = crate::AiParams::default().decisions_for(Faction::India, Hard);
+        p_no_oil.decisions.air_tech = 0;
         assert_ne!(
             p_no_oil.research_order().first().copied(),
             Some(TechId::AirPower),

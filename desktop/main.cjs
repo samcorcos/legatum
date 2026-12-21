@@ -1,5 +1,5 @@
 // The desktop app (Windows, macOS, Linux): the web build in an Electron window, playable with no connection (issue
-// 2270). It holds no game code, like the iPhone shell (mobile/): the same app/dist the website serves, with the films
+// 2270). It holds no game code of its own today: the same app/dist the website serves, with the films
 // packed in (tools/release/app-dist.sh), is shipped inside the app and served from legatum://app/ (serve.cjs).
 // A fixed scheme and host keep one origin across launches, so saves in localStorage and IndexedDB stay put.
 //

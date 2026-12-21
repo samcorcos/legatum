@@ -1,0 +1,159 @@
+# Native client plan
+
+Decision: `docs/design/decisions/2026-12/20-native-client-plan.md`. Goal: the iPhone app plays smoothly for everyone,
+Lockdown Mode included, at least as smoothly as the website; web and desktop share the same map code.
+
+Each phase ships on its own and is tested before the next starts.
+
+## Phase 1. The Rust map renderer (`crates/render`)
+
+- Draws a `PlayerView` with wgpu: terrain, fog and unexplored land, rivers, borders, cities, units; a camera with
+  pan and pinch zoom.
+- Tested offscreen on Linux (lavapipe, a software Vulkan): geometry and camera unit tests, plus a real save
+  rendered to an image and checked.
+- Exit: `cargo run -p legatum-render --example render_save -- SAVE out.png` draws a recognisable map of any save.
+
+## Phase 1b. The renderer on iPhone
+
+- A native map screen in the current app: Rust draws into a Metal layer; the engine's own game supplies the view.
+- Exit, on the maintainer's phone with Lockdown on, from TestFlight: a Standard late-game map pans and zooms at
+  60 fps with no stutter.
+
+## Phase 1c. The map painted as on the web
+
+- The web map's land painter (`app/src/map/terrain.ts` `paintChunk`, default look) ported to Rust
+  (`crates/render/src/terrain/`): water and coast, land colour and painted ground, relief, woods, rivers, glyphs,
+  improvement pieces, towns and walls, fog, borders and the unexplored veil, in the web's 512 px chunks and levels.
+  The GPU shows the chunks (`crates/render/src/chunks.rs`), painted on background threads. Done in #2306.
+- The static layers the web draws over its chunks, painted into the same chunks after the land, in the web's order
+  (`crates/render/src/terrain/overlay/`): natural wonders, improvement paintings, built wonders and their
+  construction stages, roads, sea, range and region names, ruins and barbarian camps. Tested the same way against
+  the web's own drawing of those layers (`crates/render/tests/overlays.rs`).
+- Units and city banners (`crates/render/src/pieces/`): the painted miniatures with their owner ring, class
+  roundel, era plaque, health, rank, fortify mark, order badges and stack count; class roundels zoomed out; the
+  lettered banners raised as `cityBannerRise`, with population, glyph, capital star, Walls level, meters and damage
+  bar; the seals and names zoomed out. Each is painted once on the CPU and drawn as a GPU sprite. Tested against the
+  web map's canvas for the same save and camera (`crates/render/tests/pieces.rs`, `tools/render-golden/web-map.cjs`).
+- Resource medallions (the painted 32, 64 and 256 px art with the strategic rule, pillage stroke and dormant ring;
+  the far-zoom marks), drawn into the chunks between the wonder sites and the roads as `draw` orders them.
+  Improvements and medallions keep clear of the city banners as they stand at each level's zoom, built wonders choose
+  their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals and their names. The
+  overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test in
+  `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout).
+  One deliberate difference: when a medallion file is missing or will not decode, native draws the far-zoom mark in
+  its place, where the web skips it while it loads; the app-folder test keeps that case out of shipped apps. The
+  golden fixture has no level 0 or 1 chunk yet, so the far-zoom marks are checked by eye only (issue to follow).
+- Live refresh: a new view is taken into a copy of the painter on its own thread and swapped in as an `Arc`; paints
+  in flight finish from the painter they started with, and chunks it changed stay on screen until repainted. The
+  caller never waits (under 0.1 ms with every worker busy on a first paint; `crates/render/tests/chunks.rs`). A turn
+  stales only the chunks its changes reach (names by the set kept at each level, towns, banners and camps by their
+  footprint): on real turns of p893, 6 to 18 of 45 chunks at level 5, and a test checks against a fresh painter that
+  no changed chunk is missed. Taking the view in costs 5 to 25 ms off the drawing thread, mostly the painter's copy.
+- Still to port from the web map: wonders' name labels (Georgia, not shipped), the Yam Relay Station's rhumb lines
+  and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
+  finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, the selection
+  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), lenses and previews, siege rings and bars, veteran name
+  ribbons, the strength cue, occupation padlocks, air wings, Rome's Colonia and Egypt's tomb seals; yields; and every
+  animation.
+- Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
+  colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
+- Exit: the native map looks like the web map at every zoom, and holds 60 fps while chunks paint.
+
+## Phase 2. The native iPhone app
+
+- SwiftUI screens around the Rust map, replacing the web view screen by screen: new game and setup, the turn loop
+  (select, move, attack, found, end turn), city, research, diplomacy, reports, the Guide, settings, saves, online.
+- Logic the web UI computes in TypeScript (forecasts, breakdowns) moves into Rust, shared with the web.
+- Exit: a whole Standard game played on iPhone in Lockdown, no web view loaded, turn transitions under 1 s.
+
+### Phase 2a. The turn loop on the native map
+
+Decision: `docs/design/decisions/2026-12/21-native-2a-turn-loop.md`. Behind the iOS Settings switch "Native game
+screens (test)", default off. Rust owns the UI state (`crates/client`, then a native session); SwiftUI renders JSON
+snapshots; native autosaves are files in the web's `legatum-save` envelope, mirrored from the web UI.
+
+Pull requests, each shipped and tested on its own:
+
+0. The decision and this plan.
+1. `crates/client` (`legatum-client`): reach, route preview, tap intent and confirm, the order plan with units
+   needing orders and the 2a decisions, founding blockers, picker rows, the save envelope; ported from `app/src`
+   with each module naming the TypeScript it mirrors. Rust unit tests, and `app/src/client.wasm.test.ts` comparing
+   Rust and TypeScript on fixture saves through `Game.client_call`. No player-visible change.
+2. The native session and the `legatum_client_*` C ABI in `crates/native` (`src/session.rs`): one JSON call per tap
+   answering a snapshot; the AI's turn planned on a background thread from a copy of the state and the AI's memory
+   while the player plans (not idle slices on the main thread), its brains adopted at End turn; a headless 40-turn
+   game played only through that ABI, with determinism, a save round trip and End turn timings.
+3. The renderer's overlay layer (`crates/render/src/overlay.rs`: selection, reach, route with turn pips and attack
+   end, pending orders), drawn over the land and under the pieces as the web does, from marks the session
+   publishes (attack targets on the map are PR 4, with the forecast strip); `legatum_map_pick` and
+   `legatum_map_focus`; chunk uploads capped per frame (the view take-in was already off the main thread). Golden
+   against the web's drawing (`crates/render/tests/marks.rs`).
+4. The SwiftUI shell behind the switch: the switch and fallback, title, game screen, unit tray, forecast strip, End
+   turn. The iPhone workflow's path filters gain `crates/render/**`, `crates/client/**` and `crates/wasm/**` (a
+   governance path: maintainer merge, in its own commit). As built: every engine and map call runs on one engine
+   thread with its own run loop, which also drives the map's display link, not on the main thread (the games are
+   thread-local, so a serial dispatch queue would not do); the title's factions come from
+   the engine (`factions`; the one-player quick start `solo_setup` was replaced on 2026-12-21 by the New game page's
+   `lobby_call`, Phase 2b); the snapshot gained the route risk in words and a few lines about the
+   turn that ended; the test screen keeps its own map view controller.
+5. City and research pickers and the decision flow ("Next" / "End turn anyway"), with inline refusals. As built:
+   the turn button names the first decision left in the web's words ("Choose production" with the city, "Choose
+   research", "2 units need orders") and goes to it, with End turn anyway beside it (armed by a first tap, as the
+   spec says, disarming after 4 s unless a later tap re-armed it, and on a new turn or when no decision is left; the session
+   chooses where the button goes (`next_decision`: with a waiting unit in hand it sweeps on, so it reaches every
+   waiting unit); when the unit it names is the only one left and already in hand, the button re-centres the map
+   on it); the picker takes the tray's place and the turn row's (the rows and their refusals come from
+   `crates/client/src/pickers.rs`, less the rows it cannot build that already stand somewhere or that this people never builds, with the
+   current choice marked and its turns beside "Building now"), a refused choice is said under its title and the picker stays open, and a map tap
+   while it is open only puts it away; the city tray opens it, the research line on the top bar opens research,
+   and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
+   Picker items go back to the session as the JSON it sent.
+6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
+   Rust (`crates/native/src/saves.rs`, tested on Linux), files in Application Support/Autosaves, each save the
+   web's envelope text plus a small record (the web's `AutosaveRecord` less its text), written to a temporary
+   name and renamed; it keeps the newest game's newest 3 turns, none after a turn written again, and the game
+   before it (so one side's game is never deleted by the other's). The native screens save after a game starts,
+   after each End turn (once the new turn is on screen), when the app goes to the background and on Back to the
+   title, this turn's orders included; the classic screens post each autosave to the app's `legatumAutosave`
+   handler (`app/src/platform/appSaves.ts`), kept on a queue of its own. Continue, the title's primary when
+   there is a save, opens the newest game's newest turn that loads, under its own campaign id, and says so when
+   that is an older turn than it named; New game opens the setup page; a game with other
+   human players is not continued here ("This game has other players"); a failed Continue gives the primary to
+   New game with one plain line; a turn that could not be saved says so once per game. Native to classic
+   (the classic title seeing a game played natively) is left for when the classic screens are retired or a player
+   needs it.
+7. Turn transitions under 1 s on the maintainer's phone, measured and recorded; then 2a is done. As built so far:
+   the game menu shows "Turn times" (the latest End turn and the slowest this game, from the tap until the
+   map's first frame drawn from the new turn is shown, at that frame's display refresh, and the panels have it, with
+   the engine's part), and each turn is logged. Ground the turn changed and a unit seen for the first time are
+   painted off the drawing thread, so they can follow a frame or two later. It is a diagnostic: when these screens become the
+   default, it moves behind an explicit opt-in or goes. Headless on a 4-core Linux machine
+   (`crates/native/tests/client_turn_loop.rs`): End turn about 7 ms early (40 turns) and about 33 ms at turn 141 with
+   the AI planned ahead (120 to 140 ms without); the AI's plan still running 0 to about 100 ms after the player's
+   orders at turn 141; a save (each autosave) about 14 ms and 1 MB there (runs vary by a few ms; two runs on
+   2026-12-21). On the maintainer's iPhone with Lockdown on (TestFlight build of #2335, 2026-12-21): End turn
+   0.02 s at turn 4, 0.01 s of it the engine; the maintainer: "Performance is massively better. Not just on
+   lockdown mode but in general. This is clearly the right path." A late-game figure is still to come.
+
+Exit: on TestFlight with Lockdown on and the switch on, start a game, move, attack, found, build, research and end
+turns with no web view; Continue picks up a game last played in the classic screens.
+
+### Phase 2b. Every screen native, then the default
+
+Order (maintainer's priority is the phone): the rest of game setup (map size, AI level, empires, teams); the city
+screen with its breakdowns and tile buying, and the turn report; diplomacy and the victory race; game moments (Age
+cards, score checks, wonders, losses); How to Play, the advisor and Settings; Load an earlier turn and Save to file;
+online games. Each ships to TestFlight on its own. As built: New game (`NativeSetup.swift`) with your
+people, Standard or Blitz, opponents (count, people, teams), AI level, map size and seed, on the web's lobby rules
+ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity: `app/src/lobby.wasm.test.ts`, 400 random runs
+of 30 changes); the title is Continue, New game and Classic screens. Exit: the new screens become the default, the app no longer
+loads the web view, and the test switch and the Turn times diagnostic go.
+
+## Phase 3. Web and desktop use the Rust map
+
+- The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.
+- Exit: the TypeScript map (`app/src/map/`) is deleted, the UI reviewer passes, frame times no worse than today.
+
+## Later
+
+Android: Kotlin screens around the same Rust map and engine.

@@ -1,0 +1,85 @@
+//! Units and city banners (`legatum_render::pieces`) against the web map's own drawing of them.
+//! `fixtures/pieces-web-blocks.txt` holds, for crops of the p892 save seen from col 20 row 23 at zoom 1.2 (1200x800,
+//! dpr 1) around four city banners and a few units, the mean colour of every 8x8 block of the web map's canvas
+//! (`tools/render-golden/web-map.cjs`, then `tools/render-golden/blocks.py --crops`). The native frame (painted land
+//! plus pieces) is rendered offscreen for the same camera. The land under the pieces differs a little from the
+//! web's, so the bound is on the mean and the worst block of each crop. Needs a GPU adapter (lavapipe will do):
+//! without one it says so and passes, unless LEGATUM_REQUIRE_GPU is set. The banners are lettered with the faces in
+//! `app/public/terrain/fonts`.
+//! `PIECES_DUMP=<file.rgba>` writes the native frame.
+
+mod common;
+
+use legatum_render::{Camera, Chunks, Headless, Pieces, build_with};
+
+#[test]
+fn units_and_banners_match_the_web_map() {
+    let Some(mut gpu) = Headless::new() else {
+        assert!(
+            std::env::var_os("LEGATUM_REQUIRE_GPU").is_none(),
+            "LEGATUM_REQUIRE_GPU is set but no GPU adapter was found"
+        );
+        eprintln!("NOTE: no GPU adapter; the pieces golden did not run");
+        return;
+    };
+    let view = common::view("p892-sea-rect-t141");
+    let art = common::art();
+    assert!(
+        art.pieces.faces.is_some(),
+        "app/public/terrain/fonts is missing a face"
+    );
+    let (w, h) = (1200u32, 800u32);
+    let cam = Camera::on_tile(20, 23, 1.2);
+    let mut chunks = Chunks::new(&view, art.clone(), 1.0, false);
+    let mut pieces = Pieces::new(art, 1.0, false);
+    pieces.update(&view);
+    gpu.set_chunks(&chunks.visible(&cam, w as f32, h as f32));
+    let quads = pieces.visible(&cam, w as f32, h as f32);
+    assert!(quads.len() >= 15, "only {} pieces drawn", quads.len());
+    gpu.set_sprites(&quads);
+    let rgba = gpu.render(&build_with(&view, true), &cam, w, h);
+    if let Ok(path) = std::env::var("PIECES_DUMP") {
+        std::fs::write(path, &rgba).unwrap();
+    }
+    // Banners: the land under them and the text's antialiasing. Units: the figures are resampled from the 256 px
+    // paintings differently and the web draws them at fractional positions, so their edges differ by a pixel.
+    let bounds = |unit: bool| if unit { (6.5, 18.0) } else { (3.0, 12.0) };
+    let mut failures = Vec::new();
+    for line in include_str!("fixtures/pieces-web-blocks.txt")
+        .lines()
+        .filter(|l| !l.is_empty())
+    {
+        let p: Vec<&str> = line.split(' ').collect();
+        let n = |i: usize| p[i].parse::<usize>().unwrap();
+        let (name, x0, y0, x1, y1) = (p[0], n(1), n(2), n(3), n(4));
+        let web: Vec<u8> = (0..p[5].len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&p[5][i..i + 2], 16).unwrap())
+            .collect();
+        let (mut sum, mut worst, mut k) = (0.0f64, 0.0f64, 0);
+        for by in (y0..y1).step_by(8) {
+            for bx in (x0..x1).step_by(8) {
+                let mut d = 0.0f64;
+                for c in 0..3 {
+                    let mut s = 0u32;
+                    for y in by..by + 8 {
+                        for x in bx..bx + 8 {
+                            s += rgba[4 * (y * w as usize + x) + c] as u32;
+                        }
+                    }
+                    d = d.max((s as f64 / 64.0 - web[3 * k + c] as f64).abs());
+                }
+                sum += d;
+                worst = worst.max(d);
+                k += 1;
+            }
+        }
+        let mean = sum / k as f64;
+        eprintln!("{name}: mean {mean:.2}, worst {worst:.1}");
+        let (mean_bound, worst_bound) = bounds(name.contains("unit"));
+        if mean > mean_bound || worst > worst_bound {
+            failures.push(format!("{name}: mean {mean:.2}, worst block {worst:.1}"));
+        }
+    }
+    assert!(failures.is_empty(), "off the web map: {failures:?}");
+}

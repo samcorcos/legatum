@@ -379,20 +379,14 @@ impl Planner<'_> {
         else {
             return false;
         };
-        let mut prospective;
+        let prospective;
         let view = if v.at_war(v.me, city.owner) {
             v
-        } else {
-            prospective = v.clone();
-            if let Some(r) = prospective
-                .diplomacy
-                .relations
-                .iter_mut()
-                .find(|r| r.between(v.team, v.team_of(city.owner)))
-            {
-                r.state = legatum_core::diplomacy::RelationState::War;
-            }
+        } else if let Some(war_v) = self.war_view_with(v.team_of(city.owner)) {
+            prospective = war_v;
             &prospective
+        } else {
+            v
         };
         self.strike_force_within(view, city, self.decisions.march_turns)
             .iter()

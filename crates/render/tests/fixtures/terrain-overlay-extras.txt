@@ -1,0 +1,176 @@
+# Extra static-layer content laid over the rivers-towns composite (crates/render/tests/overlays.rs): roads between
+# neighbouring cities (tile mask), built wonders, wonder sites under construction, natural wonders, ruins, units and
+# known resources ("resource <tile> <name> [pillaged]": own ones without their improvement are dormant).
+road 307 17
+road 308 9
+road 309 40
+road 313 48
+road 354 18
+road 357 36
+road 360 18
+road 361 36
+road 402 34
+road 404 17
+road 405 9
+road 406 13
+road 407 9
+road 408 10
+road 410 5
+road 411 9
+road 412 9
+road 413 9
+road 414 40
+road 446 17
+road 447 9
+road 448 9
+road 449 9
+road 450 44
+road 451 18
+road 454 17
+road 455 9
+road 456 40
+road 462 36
+road 494 18
+road 499 7
+road 500 9
+road 501 40
+road 502 18
+road 505 36
+road 511 20
+road 541 34
+road 549 38
+road 553 36
+road 558 18
+road 590 36
+road 598 36
+road 602 5
+road 603 9
+road 604 40
+road 606 34
+road 638 36
+road 646 4
+road 652 5
+road 653 9
+road 654 45
+road 655 40
+road 687 36
+road 703 21
+road 704 44
+road 735 36
+road 750 18
+road 752 4
+road 784 20
+road 798 18
+road 831 35
+road 832 9
+road 833 9
+road 834 40
+road 840 17
+road 841 9
+road 842 9
+road 843 9
+road 844 9
+road 845 10
+road 880 20
+road 883 5
+road 884 9
+road 885 9
+road 886 9
+road 887 40
+road 888 18
+road 927 18
+road 935 22
+road 940 17
+road 941 9
+road 942 9
+road 943 40
+road 975 18
+road 983 18
+road 988 34
+road 992 20
+road 1022 3
+road 1023 9
+road 1024 9
+road 1025 40
+road 1030 18
+road 1036 36
+road 1039 2
+road 1074 5
+road 1075 9
+road 1076 40
+road 1078 18
+road 1085 5
+road 1086 40
+road 1124 36
+road 1125 18
+road 1134 36
+road 1173 6
+road 1183 4
+landmark 843 GreatLibrary 4 1
+landmark 850 VenetianArsenal 5 4
+landmark 705 MaribDam 16 4
+landmark 554 KennedySpaceCenter 18 5
+landmark 598 YamRelayStation 24 5
+landmark 657 SuezCanal 11 4
+site 20 BletchleyPark 849 150
+site 39 Fab18 797 500
+site 10 GrandCanal 407 800
+site 6 HighlandParkFordPlant 462 50
+wonder 1184 MountFuji
+wonder 258 Uluru
+wonder 890 GrandCanyon
+wonder 512 IguazuFalls
+ruin 463
+ruin 1021
+ruin 460
+ruin 835
+unit 273
+unit 461
+unit 639
+unit 649
+unit 660
+unit 662
+resource 845 Iron
+resource 847 Niter
+resource 848 Wheat
+resource 849 Copper
+resource 851 Coal pillaged
+resource 852 Coal
+resource 597 Wheat
+resource 603 Cattle
+resource 646 Stone
+resource 604 Oil
+resource 644 Oil
+resource 63 Fish
+resource 112 Fish
+resource 158 Iron
+resource 405 Wheat
+resource 407 Cattle
+resource 453 Silicon
+resource 876 Niter
+resource 877 Copper
+resource 938 Stone
+resource 891 Silicon
+resource 655 Oil
+resource 656 Niter
+resource 608 Wheat
+resource 457 Cattle
+resource 458 Copper
+resource 506 Wheat
+resource 508 Wheat
+resource 461 Iron
+resource 556 Coal
+resource 505 Oil
+resource 899 Coal
+resource 645 Wheat
+resource 1233 Iron
+resource 1232 Silicon
+resource 1223 Wheat
+resource 1320 Cattle
+resource 1177 Niter
+resource 1272 Iron
+resource 1274 Copper
+resource 1368 Fish
+resource 1273 Stone
+resource 1321 Wheat pillaged
+unit 461

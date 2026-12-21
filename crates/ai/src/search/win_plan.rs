@@ -664,6 +664,7 @@ fn refine_diplomacy(
             | Faction::Germany
             | Faction::Russia
             | Faction::Celts
+            | Faction::India
     ) && ctx.active_wars >= 2
         && (base.values[6] < 0 || ctx.threatened_cities > 0);
     let override_decline = byz_cap_threatened || dogpile_peace;
@@ -993,6 +994,7 @@ fn refine_gold_spending(
                         | Faction::Sparta
                         | Faction::Russia
                         | Faction::Celts
+                        | Faction::India
                 );
                 if !is_military(unit)
                     || unit == UnitKind::Scout
@@ -1068,7 +1070,17 @@ fn refine_gold_spending(
     let techs_done = view.research.current.is_none() && view.research.available.is_empty();
     let germ_goal_open =
         faction == Faction::Germany && view.faction_goal.as_ref().is_some_and(|g| !g.done);
-    if available_gold >= if germ_goal_open { 260 } else { 380 } && ctx.threatened_cities == 0 {
+    let india_goal_open = faction == Faction::India
+        && view.turn >= 120
+        && view.faction_goal.as_ref().is_some_and(|g| !g.done);
+    if available_gold
+        >= if germ_goal_open || india_goal_open {
+            260
+        } else {
+            380
+        }
+        && ctx.threatened_cities == 0
+    {
         let base_prob = i64::from(base.win_prob_bps());
         let mut best_bldg: Option<(i64, i32, CityId, ProductionItem)> = None;
         for c in view.cities.iter().filter(|c| c.owner == me) {
@@ -1084,8 +1096,9 @@ fn refine_gold_spending(
                 };
                 let germ_forge_rush = germ_goal_open
                     && matches!(building, BuildingKind::Forge | BuildingKind::Workshop);
-                // Don't buy what the city is already building (except Germany rushing Ruhr Forges).
-                if detail.producing == Some(opt.item) && !germ_forge_rush {
+                let india_office_rush = india_goal_open && building == BuildingKind::Market;
+                // Don't buy what the city is already building (except goal prerequisite rushes).
+                if detail.producing == Some(opt.item) && !germ_forge_rush && !india_office_rush {
                     continue;
                 }
                 if data::is_great_work(building)
@@ -1111,7 +1124,7 @@ fn refine_gold_spending(
                     continue;
                 }
                 let stats = data::building_stats_for(faction, building);
-                if stats.yields.science <= 0 && stats.yields.production <= 0 {
+                if stats.yields.science <= 0 && stats.yields.production <= 0 && !india_office_rush {
                     continue;
                 }
                 if is_swiss && techs_done && stats.yields.production <= 0 {
@@ -1129,11 +1142,12 @@ fn refine_gold_spending(
                     0,
                 );
                 let delta_bps = i64::from(proj.win_prob_bps()) - base_prob;
-                if delta_bps < 4 {
+                if delta_bps < 4 && !india_office_rush {
                     continue;
                 }
-                let mut roi = delta_bps * 1000 / i64::from(cost.max(1));
-                if germ_forge_rush {
+                let mut roi = delta_bps.max(if india_office_rush { 12 } else { 0 }) * 1000
+                    / i64::from(cost.max(1));
+                if germ_forge_rush || india_office_rush {
                     roi *= 3;
                 }
                 if stats.yields.science > 0 && posture == WinPosture::ScienceSprint {
@@ -1484,7 +1498,7 @@ mod tests {
         war.faction_goal = goal(1_500, false);
         war.cities[0].detail.as_mut().unwrap().options = vec![make_opt(&tpl, spear, 150, 2)];
         assert!(!buys(&mut war_mem, &war, spear));
-        war.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::India;
+        war.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::Athens;
         assert!(buys(&mut war_mem, &war, spear));
 
         // 4. Post-tech pure-Science ResearchLab filter (with non-Swiss control).

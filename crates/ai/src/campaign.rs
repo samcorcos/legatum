@@ -3,7 +3,6 @@
 
 use crate::analysis::{offense_power, threat_power};
 use crate::scripted::Planner;
-use legatum_core::diplomacy::RelationState;
 use legatum_core::{AiDifficulty, CityId, Faction, Order, PlayerView, TeamId, UnitId, UnitKind};
 use serde::{Deserialize, Serialize};
 
@@ -566,20 +565,14 @@ impl Planner<'_> {
             // reinforcements within the six-turn march. A fixed four-hex circle could omit the units
             // that make a costly wall assault possible.
             let v = self.view();
-            let mut prospective;
+            let prospective;
             let siege_view = if v.at_war(v.me, city.owner) {
                 v
-            } else {
-                prospective = v.clone();
-                if let Some(relation) = prospective
-                    .diplomacy
-                    .relations
-                    .iter_mut()
-                    .find(|r| r.between(v.team, v.team_of(city.owner)))
-                {
-                    relation.state = RelationState::War;
-                }
+            } else if let Some(war_v) = self.war_view_with(v.team_of(city.owner)) {
+                prospective = war_v;
                 &prospective
+            } else {
+                v
             };
             let mut ids: Vec<_> = self
                 .strike_force_within(siege_view, city, self.decisions.march_turns)

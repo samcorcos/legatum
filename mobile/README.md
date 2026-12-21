@@ -2,7 +2,7 @@
 
 The game is a web app. This folder wraps the web build (`app/dist`) in a native iPhone app with
 [Capacitor](https://capacitorjs.com), so it can be installed from TestFlight and reach what a browser on an iPhone
-cannot (haptics, through `@capacitor/haptics`; see `app/src/feel/haptics.ts`). It holds no game code: the same
+cannot (haptics, through `@capacitor/haptics`; see `app/src/feel/haptics.ts`). Today the same
 files the website serves are copied into the app when it is built, so an installed app shows a change only after
 a new build. The app also carries every cinematic, which the website streams, so a whole game plays with no
 connection (`tools/release/bundle-films.mjs`; without that step the app shows each film's card instead).
@@ -10,15 +10,49 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
 - `capacitor.config.json`: the app's name, and where the web build is.
 - `ios/`: the Xcode project, made once by `npx cap add ios` (Capacitor 8, Swift packages, no CocoaPods). The app
   icon comes from `tools/design/app-icon/build.mjs`; the launch image is the page's own boot colour (`#e6dcc4`).
-- `scripts/add-licenses.mjs`: adds Capacitor's licence notices to the build's `THIRD_PARTY_LICENSES.txt`.
+- `scripts/add-licenses.mjs`: adds the native engine's Rust crates and Capacitor's licence notices to the build's `THIRD_PARTY_LICENSES.txt`.
 - `ios/App/LegatumEngine/`: the game's engine as native code. The app does not run the engine as WebAssembly, which
   Lockdown Mode turns off in the app's web view (or runs with no compilers, at about 30 s a turn): it links the Rust
   crate `crates/native` (the same `legatum_wasm::Game` the website runs, behind a JSON request per call), and
   `EngineBridge.swift` answers the page's `prompt("legatum-engine:…")` calls with it, synchronously, so the web
   build's engine calls stay ordinary function calls (`app/src/platform/nativeEngine.ts`). The page knows it is there
   from `window.legatumNativeEngine`; the website and the desktop app never set it. A turn takes milliseconds this
-  way, so the engine runs on the page's main thread. The one thing this shell adds to the game's code path, by
-  decision (`docs/design/decisions/2026-12/20-iphone-native-engine.md`).
+  way, so the engine runs on the page's main thread (`docs/design/decisions/2026-12/20-iphone-native-engine.md`).
+- `NativeMapViewController.swift`: the map drawn natively, by the Rust renderer (`crates/render`) into a Metal
+  layer, from the game the engine holds: the first step of the native client (`plans/native-client.md`). For now a
+  test screen: hold three fingers on the game to open it; it shows frames actually submitted per second, the longest
+  gap between them and the renderer's time per frame, and hides the map if the game is closed.
+  The land is painted with the web build's art (`public/terrain/`, which `tools/release/app-dist.sh` fills: city, improvement, landmark, ruin and resource art, the unit
+  miniatures and roundels, every icon and the faction glyphs; the fonts the names and banners are lettered in are checked in at `public/terrain/fonts`) through `legatum_map_set_art`; without it the map falls back to flat colours.
+- **New game screens (test)**: a switch in iOS Settings → Legatum (`App/Settings.bundle`, UserDefaults
+  `nativeUI`, off by default; read when the app opens). Off, nothing changes. On, `SceneDelegate.swift` opens SwiftUI
+  screens instead of the web view, which is then never created, so the game plays with Lockdown Mode on
+  (`plans/native-client.md`, Phase 2a). If the native side cannot start (no GPU, or the engine does not answer), the
+  classic screens open with a short notice; the title and the game's menu have a "Classic screens" row that turns
+  the switch off. What the native screens cover so far, in `ios/App/LegatumEngine/Sources/LegatumEngine/`:
+  - the title (`NativeGameRoot.swift`): Continue the newest saved game, or New game;
+  - New game (`NativeSetup.swift`): your people, Standard or Blitz, the opponents (count, people, teams), the AI
+    level, the map size and the map seed, with Start game bottom right. The rules are the web's, ported to Rust
+    (`crates/client/src/lobby.rs`, called through the engine's `lobby_call`) and kept in step with
+    `app/src/lobby.ts` by `app/src/lobby.wasm.test.ts`; watching an all-AI game is not offered yet;
+  - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
+    after a game starts, after each turn, when the app goes to the background and on Back to the title (this
+    turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
+    posts each one to the app), so Continue opens whichever game was played last. The newest game keeps 3 turns
+    and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
+  - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
+    second tap), turn, Gold and Science on top (the research line opens research), the unit tray (Found city,
+    Skip, Sleep, Cancel order), the city tray with its production picker, the research picker, the forecast strip
+    for a previewed move or attack, and one turn button that names the first decision left ("Choose production",
+    "Choose research", "2 units need orders") and goes to it, with End turn anyway beside it, then End turn; a few
+    lines about the turn that ended;
+  - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
+  - no Load an earlier turn, Save to file, diplomacy, reports, Guide or advisor yet: use the classic screens.
+
+  The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap
+  with a JSON snapshot (`NativeSnapshot.swift` decodes the fields used). Every engine and map call runs on one
+  thread of its own (`EngineThread.swift`, which also runs the map's display link), never the main thread: the
+  engine keeps its games per thread. Haptics follow `docs/design/haptics.md` (`Feel.swift`).
 
 Test builds are cut on GitHub, not here, by the **iPhone test build** workflow
 (`.github/workflows/ios-testflight.yml`): on a merge that changes this folder or `app/src/mobile/`, nightly when

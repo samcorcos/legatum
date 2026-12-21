@@ -1,0 +1,28 @@
+[package]
+name = "legatum-render"
+description = "Legatum's map renderer: draws a player's view of the map with the GPU (Metal on iPhone, Vulkan/GL elsewhere, WebGPU/WebGL in the browser)"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ab_glyph = "0.2.33"
+bytemuck = { version = "1.25.2", features = ["derive"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "webp"] }
+legatum-core.workspace = true
+miniz_oxide = "0.8.9"
+pollster = "1.0.3"
+rayon = "1.12.0"
+resvg = { version = "0.45.1", default-features = false }
+serde.workspace = true
+serde_json.workspace = true
+tiny-skia = "0.11.4"
+wgpu = "31.0.1"
+
+[dev-dependencies]
+flate2 = "1.1.11"
+legatum-client.workspace = true
+legatum-wasm = { path = "../wasm" }
+png = "0.18.1"

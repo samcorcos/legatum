@@ -54,8 +54,18 @@ public final class EngineBridge: NSObject, WKUIDelegate {
         }
     }
 
+    /// The engine's name for `webView`'s games, if the bridge is installed on it.
+    public static func owner(of webView: WKWebView) -> UInt32? {
+        (objc_getAssociatedObject(webView, &retainKey) as? EngineBridge)?.owner
+    }
+
     /// Put the bridge in front of the web view's delegate and mark its pages. Call before the first page loads.
     public static func install(on webView: WKWebView) {
+        // The classic screens' autosaves are kept for the native screens' Continue (NativeSaves.swift).
+        let content = webView.configuration.userContentController
+        // Adding a name twice raises an exception: replace any earlier handler instead.
+        content.removeScriptMessageHandler(forName: AutosaveMirror.name)
+        content.add(AutosaveMirror(), name: AutosaveMirror.name)
         guard let version = LegatumEngine.protocolVersion() else { return }
         let bridge = EngineBridge(inner: webView.uiDelegate)
         // A web view holds its delegate weakly; this keeps the bridge exactly as long as the web view.

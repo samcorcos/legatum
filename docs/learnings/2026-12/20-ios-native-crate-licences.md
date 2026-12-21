@@ -1,0 +1,3 @@
+# 2026-12-20: the iPhone app's licence notices missed its native-only Rust crates
+
+`THIRD_PARTY_LICENSES.txt` was built from the wasm32 crate graph, but the iPhone app also links `crates/native` (about 93 more crates on `aarch64-apple-ios`, such as the objc2 and wgpu platform crates). `tools/release/third-party-licenses.mjs --append-native DIST` now adds the crates in the native graph and not in the web graph; `mobile/scripts/add-licenses.mjs` runs it. `cargo metadata --filter-platform aarch64-apple-ios` works on Linux without the iOS target installed, so the check is not Mac-only. The script fails, naming the crate, if one ships no licence file and has no standard text.

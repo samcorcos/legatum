@@ -4,6 +4,7 @@
 //! The logic lives in plain-Rust functions (`Result<_, String>`) so it is testable natively;
 //! the `#[wasm_bindgen]` methods only convert errors to `BindErr`.
 
+pub mod client;
 pub mod history;
 pub mod host;
 pub mod json;
@@ -408,7 +409,33 @@ pub fn replay_tape_json(tape_json: &str) -> Result<String, String> {
     to_json(&hashes)
 }
 
+/// This turn's AI orders planned away from the `Game`, on any thread, for
+/// `Game::adopt_planned_turn`. The native app plans the AI this way while the player plans, so End
+/// Turn only resolves.
+pub struct PlannedTurn(Session);
+
+/// What `PlannedTurn::plan` needs from a game (`Game::plan_source`): its state and AI memory.
+pub struct PlanSource(session::PlanSource);
+
+impl PlannedTurn {
+    /// Plan every AI seat's orders for the turn of `source`, as End Turn would.
+    pub fn plan(source: PlanSource) -> PlannedTurn {
+        PlannedTurn(Session::planned_from(source.0))
+    }
+}
+
 impl Game {
+    /// Use the AI orders `planned` holds for this turn, with the brains that planned them. False
+    /// (and End Turn plans as usual) if it was planned from another state.
+    pub fn adopt_planned_turn(&mut self, planned: PlannedTurn) -> bool {
+        self.session.adopt_planned(planned.0)
+    }
+
+    /// This turn's state and AI memory, to plan the turn on another thread (`PlannedTurn::plan`).
+    pub fn plan_source(&self) -> PlanSource {
+        PlanSource(self.session.plan_source())
+    }
+
     fn invalidate_view(&mut self) {
         self.state_change = self.state_change.wrapping_add(1);
         self.view_cache.get_mut().take();
@@ -465,6 +492,26 @@ impl Game {
             forecast_view: RefCell::new(None),
             anonymized: RefCell::new(None),
         })
+    }
+
+    /// The view `player` sees, as a struct (native callers such as the map renderer).
+    pub fn player_view(&self, player: u8) -> Result<legatum_core::view::PlayerView, String> {
+        Ok(player_view(&self.session.state, self.check_player(player)?))
+    }
+
+    /// The first human seat, if any: whose view a native screen shows.
+    pub fn first_human(&self) -> Option<u8> {
+        self.session
+            .state
+            .players
+            .iter()
+            .position(|p| p.is_human)
+            .map(|i| i as u8)
+    }
+
+    /// Bumped whenever the game changes, so a native screen knows when to redraw.
+    pub fn change_count(&self) -> u64 {
+        self.state_change
     }
 
     pub fn view_json(&self, player: u8) -> Result<String, String> {
@@ -1462,6 +1509,18 @@ impl Game {
         }))
     }
 
+    /// Ask the shared client logic (`legatum-client`: reach, route previews, tap intents, units
+    /// needing orders, pending decisions, founding, pickers) about a view: one request per call,
+    /// as `{"m": "reach_all"}` and the like (`client.rs`).
+    pub fn client_call(view_json: &str, request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| client::client_call(view_json, request_json)))
+    }
+
+    /// The game setup's rules (`legatum_client::lobby`, a port of `app/src/lobby.ts`): `{"m":"new"|"apply"|"setup"}`.
+    pub fn lobby_call(request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| legatum_client::lobby::lobby_call(request_json)))
+    }
+
     /// Walled enemy cities that shoot `unit` this turn before it moves, as `[{city, damage}]` JSON.
     pub fn city_fire_on_unit(view_json: &str, unit: u32) -> Result<String, BindErr> {
         js(guard(|| {
@@ -1999,12 +2058,12 @@ mod tests {
             (
                 false,
                 2_449_366_369_708_347_003u64,
-                5_685_495_868_735_044_375u64,
+                6_474_304_711_724_422_127u64,
             ),
             (
                 true,
                 17_452_456_952_397_912_727u64,
-                9_769_752_378_767_226_811u64,
+                6_746_094_354_484_833_235u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);

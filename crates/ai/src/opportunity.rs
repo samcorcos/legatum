@@ -190,20 +190,18 @@ impl Planner<'_> {
             }) {
                 continue;
             }
-            let mut prospective = v.clone();
-            if !at_war {
-                let Some(relation) = prospective
-                    .diplomacy
-                    .relations
-                    .iter_mut()
-                    .find(|r| r.between(v.team, team))
-                else {
+            let prospective_rc;
+            let prospective: &PlayerView = if at_war {
+                v
+            } else {
+                let Some(war_v) = self.war_view_with(team) else {
                     continue;
                 };
-                relation.state = RelationState::War;
-            }
+                prospective_rc = war_v;
+                &prospective_rc
+            };
             for city in v.cities.iter().filter(|c| v.team_of(c.owner) == team) {
-                let Some(strike) = self.evaluate_strike(&prospective, team, city, eagerness) else {
+                let Some(strike) = self.evaluate_strike(prospective, team, city, eagerness) else {
                     continue;
                 };
                 let better = best.as_ref().is_none_or(|b| {
@@ -488,11 +486,27 @@ impl Planner<'_> {
         approach: i32,
         mut units: Vec<&'u UnitView>,
     ) -> Vec<(&'u UnitView, Hex, i32)> {
+        if units.is_empty() {
+            return Vec::new();
+        }
         let v = self.view();
-        let mut taken: BTreeSet<Hex> = BTreeSet::new();
+        let n = v.tiles.len();
+        let mut taken = vec![false; n];
+        let mut blocked = vec![false; n];
+        for o in &v.units {
+            if let Some(i) = v.index(o.pos) {
+                blocked[i] = true;
+            }
+        }
+        for c in &v.cities {
+            if let Some(i) = v.index(c.pos) {
+                blocked[i] = true;
+            }
+        }
         units.sort_by_key(|u| (u.pos.distance(city.pos), u.id));
         // Own units (one owner) on one view: one entry rule for every route.
         let entry = prospective.entry_table(v.me, legatum_core::UnitKind::Spearman);
+        let regions = self.movement_regions_for(prospective, v.team_of(city.owner), &entry);
         let mut force = Vec::new();
         for u in units {
             let rings: Vec<i32> = if crate::composition::shooter_only(u.kind, u.ranged) {
@@ -501,6 +515,11 @@ impl Planner<'_> {
                 vec![1]
             };
             let moves = u.max_moves.max(1);
+            let u_region = if u.owner == v.me {
+                v.index(u.pos).map_or(0, |i| regions[i])
+            } else {
+                0
+            };
             // Each turn walks at most max_moves steps (every step costs at least 1), so
             // ceil(distance / moves) bounds a tile's turns from below.
             let bound = |h: Hex| {
@@ -514,14 +533,12 @@ impl Planner<'_> {
                 .iter()
                 .flat_map(|r| city.pos.ring(*r))
                 .filter(|h| {
-                    !taken.contains(h)
-                        && (*h == u.pos
-                            || !v.units.iter().any(|o| o.pos == *h)
-                                && !v.cities.iter().any(|c| c.pos == *h))
-                        && v.tile(*h)
-                            .and_then(|t| t.terrain)
-                            .and_then(|t| t.move_cost())
-                            .is_some()
+                    let Some(i) = v.index(*h) else {
+                        return false;
+                    };
+                    !taken[i]
+                        && (*h == u.pos || !blocked[i])
+                        && v.tiles[i].terrain.and_then(|t| t.move_cost()).is_some()
                 })
                 .map(|h| (bound(h), h.distance(u.pos), h))
                 .filter(|(b, _, _)| *b <= approach)
@@ -537,6 +554,9 @@ impl Planner<'_> {
                 let turns = if h == u.pos {
                     0
                 } else {
+                    if u_region != 0 && v.index(h).is_some_and(|hi| regions[hi] != u_region) {
+                        continue;
+                    }
                     let path = if u.owner == v.me {
                         prospective.movement_path_with(&entry, u.pos, h)
                     } else {
@@ -552,7 +572,9 @@ impl Planner<'_> {
                 }
             }
             if let Some((turns, _, h)) = tile {
-                taken.insert(h);
+                if let Some(i) = v.index(h) {
+                    taken[i] = true;
+                }
                 force.push((u, h, turns));
             }
         }
@@ -1267,5 +1289,133 @@ mod sparta_wound_tests {
             on.losses, off.losses,
             "Horsemen killing a city garrison must not receive Sparta kill-heal"
         );
+    }
+
+    #[test]
+    fn movement_regions_for_matches_movement_path_with_reachability() {
+        let mut view = ViewBuilder::new(14, 10)
+            .city(1, ME, off(2, 4), 3)
+            .city(2, crate::fixture::ENEMY, off(10, 4), 3)
+            .build();
+        // Vertical mountain wall at x = 6 splits the map into two disconnected halves.
+        for y in 0..10 {
+            let i = view.index(off(6, y)).unwrap();
+            view.tiles[i].terrain = Some(legatum_core::Terrain::Mountains);
+        }
+        // Closed foreign border pocket on the left side at Peace.
+        let enemy_team = view.team_of(crate::fixture::ENEMY);
+        if let Some(rel) = view
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(view.team, enemy_team))
+        {
+            rel.state = RelationState::Peace;
+        } else {
+            view.diplomacy
+                .relations
+                .push(legatum_core::diplomacy::Relation {
+                    a: view.team,
+                    b: enemy_team,
+                    state: RelationState::Peace,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 1,
+                    security: None,
+                    war_id: None,
+                    declarers: Vec::new(),
+                });
+        }
+        let closed_tile = off(4, 4);
+        let ci = view.index(closed_tile).unwrap();
+        view.tiles[ci].owner = Some(crate::fixture::ENEMY);
+
+        let p = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        let entry = view.entry_table(ME, UnitKind::Spearman);
+        let regions = p.movement_regions_for(&view, enemy_team, &entry);
+
+        let left_a = off(2, 2);
+        let left_b = off(4, 7);
+        let right = off(9, 4);
+        let mountain = off(6, 4);
+
+        for target in [left_a, left_b, right, mountain, closed_tile] {
+            let ui = view.index(left_a).unwrap();
+            let ti = view.index(target).unwrap();
+            let same_region = regions[ui] != 0 && regions[ui] == regions[ti];
+            let has_path = view.movement_path_with(&entry, left_a, target).is_some();
+            assert_eq!(
+                same_region, has_path,
+                "movement_regions_for disagreed with movement_path_with for target {target:?}"
+            );
+        }
+
+        // Under prospective war, the enemy-owned tile opens up and joins left_a's region.
+        let war_view = p.war_view_with(enemy_team).unwrap();
+        let war_entry = war_view.entry_table(ME, UnitKind::Spearman);
+        let war_regions = p.movement_regions_for(&war_view, enemy_team, &war_entry);
+        assert_eq!(
+            war_regions[view.index(left_a).unwrap()],
+            war_regions[ci],
+            "enemy-owned tile should join our region under prospective war"
+        );
+        assert!(
+            war_view
+                .movement_path_with(&war_entry, left_a, closed_tile)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn assault_tiles_ring_cases_melee_shooter_blocked_and_disconnected() {
+        let mut view = ViewBuilder::new(16, 10)
+            .city(1, ME, off(2, 5), 3)
+            .city(2, crate::fixture::ENEMY, off(8, 5), 3)
+            // Melee unit 1 adjacent on ring 1 (west of city).
+            .unit(1, ME, UnitKind::Spearman, off(7, 5))
+            // Melee unit 2 nearby, must pick a different ring-1 tile (not taken by unit 1).
+            .unit(2, ME, UnitKind::Spearman, off(6, 5))
+            // Ranged shooter (Archer, range 2) at ring 2 should hold a ring-2 tile without stepping to ring 1.
+            .unit(3, ME, UnitKind::Archer, off(6, 4))
+            // Disconnected melee unit on the far side of a mountain wall.
+            .unit(4, ME, UnitKind::Spearman, off(13, 5))
+            // Enemy unit blocking one ring-1 tile east of the city.
+            .unit(10, crate::fixture::ENEMY, UnitKind::Spearman, off(9, 5))
+            .build();
+        for y in 0..10 {
+            let i = view.index(off(11, y)).unwrap();
+            view.tiles[i].terrain = Some(legatum_core::Terrain::Mountains);
+        }
+
+        let p = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        let city = view.cities.iter().find(|c| c.id.0 == 2).unwrap();
+        let units: Vec<_> = view.units.iter().filter(|u| u.owner == ME).collect();
+        let force = p.assault_tiles(&view, city, 3, units);
+
+        // Unit 4 is behind the mountain wall and must be excluded.
+        assert!(
+            !force.iter().any(|(u, _, _)| u.id.0 == 4),
+            "disconnected unit behind mountain wall must not be assigned an assault tile"
+        );
+        // Units 1, 2, 3 all get distinct, unblocked tiles at valid rings.
+        assert_eq!(force.len(), 3);
+        let tiles: BTreeSet<Hex> = force.iter().map(|(_, h, _)| *h).collect();
+        assert_eq!(tiles.len(), 3, "assault tiles must not overlap");
+        assert!(
+            !tiles.contains(&off(9, 5)),
+            "occupied ring tile must not be assigned"
+        );
+        for (u, h, _) in &force {
+            let d = h.distance(city.pos);
+            if u.kind == UnitKind::Archer {
+                assert!(
+                    (1..=u.range).contains(&d),
+                    "shooter tile distance {d} out of range 1..={}",
+                    u.range
+                );
+            } else {
+                assert_eq!(d, 1, "melee unit must be assigned a ring-1 tile");
+            }
+        }
     }
 }

@@ -23,7 +23,8 @@ Every original, commissioned, or generated visual asset, film, piece of
 original game writing, and brand asset created for Legatum, wherever it sits:
 
 - app/src/assets/       unit, city, era, leader, people, resource and key art, icons and heraldry
-- app/public/terrain/   terrain sprites and painted tiles
+- app/public/terrain/   terrain sprites and painted tiles (except the fonts in
+                        app/public/terrain/fonts, below)
 - app/public/wonders/   natural-wonder sprites
 - app/public/favicon*, icon-*.png, apple-touch-icon*.png, og.jpg  app icons and branding
 - Cinematics & video    faction intros, unit intros, wonder films, raid films and teasers
@@ -50,7 +51,9 @@ What this does not cover
   app/public/audio/CREDITS.md, app/public/audio/licenses/ and
   THIRD_PARTY_NOTICES.md.
 - Fonts (Cormorant and Libre Franklin, SIL Open Font License 1.1), installed
-  from npm through `@fontsource` and not stored in this repository.
+  from npm through `@fontsource`. Four .woff faces are also kept in
+  app/public/terrain/fonts for the native map, with their licence texts
+  beside them.
 - Historical peoples, places, wonders and names depicted in the game, which
   are public-domain history.
 

@@ -40,7 +40,7 @@ fn india_commits_a_safe_city_to_the_diwan_after_all_offices() {
         .unit(1, ME, UnitKind::Spearman, off(4, 4))
         .unit(2, ME, UnitKind::Spearman, off(9, 4))
         .build();
-    view.turn = 100;
+    view.turn = 120;
     view.players[0].faction_goal_done = false;
     let diwan = ProductionItem::Building {
         building: BuildingKind::ImperialDiwan,
@@ -59,8 +59,28 @@ fn india_commits_a_safe_city_to_the_diwan_after_all_offices() {
         crate::scripted::Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
     planner.difficulty = AiDifficulty::Hard;
     planner.decisions.india_diwan_commit = 1;
+    planner.decisions.india_diwan_defer_turn = 120;
     planner.plan_faction_goal();
     assert!(planner.orders.iter().any(|order| matches!(order,
+        Order::SetProduction { item, .. } if *item == diwan)));
+
+    // Before turn 120, `india_diwan_defer_turn = 120` defers commitment while ablating `0` restores legacy turn 55.
+    view.turn = 100;
+    let mut deferred =
+        crate::scripted::Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
+    deferred.difficulty = AiDifficulty::Hard;
+    deferred.decisions.india_diwan_commit = 1;
+    deferred.decisions.india_diwan_defer_turn = 120;
+    deferred.plan_faction_goal();
+    assert!(!deferred.orders.iter().any(|order| matches!(order,
+        Order::SetProduction { item, .. } if *item == diwan)));
+    let mut legacy =
+        crate::scripted::Planner::new(&view, Knobs::for_faction(Faction::India), Faction::India, 7);
+    legacy.difficulty = AiDifficulty::Hard;
+    legacy.decisions.india_diwan_commit = 1;
+    legacy.decisions.india_diwan_defer_turn = 0;
+    legacy.plan_faction_goal();
+    assert!(legacy.orders.iter().any(|order| matches!(order,
         Order::SetProduction { item, .. } if *item == diwan)));
 }
 
@@ -82,7 +102,7 @@ fn hard_india_routes_final_missing_offices_through_faction_goal() {
         .unit(3, ME, UnitKind::Spearman, off(12, 4))
         .unit(4, ME, UnitKind::Spearman, off(4, 5))
         .build();
-    view.turn = 60;
+    view.turn = 120;
     view.players[0].faction_goal_done = false;
     view.research.known.push(TechId::Currency);
     view.economy.gold = 500;

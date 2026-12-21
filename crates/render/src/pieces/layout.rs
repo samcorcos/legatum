@@ -1,0 +1,826 @@
+//! Where the web map puts its units and city banners for a camera (the parts of `render.ts` `draw` that place
+//! them: `cityBanners`, `bannerBlock`, `placeFarNames`, the unit loop with its stacks, city drop and banner lift), in
+//! the order it draws them: far seals, units, far names, then the zoomed-in banners over everything.
+
+use std::collections::HashMap;
+
+use legatum_core::data::unit_era_tier;
+use legatum_core::hex::Hex;
+use legatum_core::types::{
+    BuildingKind, Faction, ImprovementKind, IndustryProject, PlayerId, ProductionItem,
+    StandingOrder, Terrain,
+};
+use legatum_core::view::{CityView, PlayerView};
+
+use super::Seats;
+use super::art::{PieceArt, faction_slug, unit_icon};
+use super::banners::{self, BannerLook, Bar, MAX_WALL_UPGRADES, Meter, Mood, SealLook, Spec, Star};
+use super::units::{self, Badge, PIP_HALF, PipLook, UnitLook};
+use crate::noise::js_round;
+use crate::terrain::towns::{CityArt, city_tier};
+
+/// The world size of a hex's radius (`HEX_SIZE`).
+pub const HEX_SIZE: f64 = 36.0;
+/// `FAR_HEX_PX`.
+pub const FAR_HEX_PX: f64 = 22.0;
+/// `CITY_UNIT_DROP`, `STACK_LIFT`.
+const CITY_UNIT_DROP: f64 = 0.3;
+const STACK_LIFT: f64 = 0.3;
+
+/// `tokenHalf`.
+pub fn token_half(hex_px: f64) -> f64 {
+    (hex_px * 0.44).clamp(8.0, 18.0)
+}
+
+/// `sealRadius`.
+pub fn seal_radius(hex_px: f64) -> f64 {
+    (hex_px * 0.62).clamp(7.0, 11.0)
+}
+
+/// `cityBannerRise`.
+pub fn banner_rise(scale: f64) -> f64 {
+    (50.0 * scale + 3.0).max(18.0)
+}
+
+/// What is drawn: a painted piece's key.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Piece {
+    Unit(UnitLook),
+    Pip(PipLook),
+    Banner(BannerLook),
+    Seal(SealLook),
+    Name(String),
+}
+
+/// A piece placed on screen: its anchor in CSS px from the viewport's top-left, and its opacity.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    pub piece: Piece,
+    pub x: f64,
+    pub y: f64,
+    pub alpha: f32,
+    /// Whole CSS px (banners and names, as the web rounds them), else free.
+    pub snap_css: bool,
+}
+
+/// The camera in CSS px: the world point at the viewport's centre, CSS px per world px, the viewport size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CssCamera {
+    pub center: [f64; 2],
+    pub zoom: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl CssCamera {
+    fn screen(&self, world: [f32; 2]) -> (f64, f64) {
+        (
+            (world[0] as f64 - self.center[0]) * self.zoom + self.w / 2.0,
+            (world[1] as f64 - self.center[1]) * self.zoom + self.h / 2.0,
+        )
+    }
+}
+
+type Rect = (f64, f64, f64, f64);
+
+/// `bannerLift`: how far a token behind a zoomed-in banner rises so its head shows above it.
+fn banner_lift(x: f64, y: f64, tw: f64, hex_px: f64, covers: &[Rect]) -> f64 {
+    let mut lift: f64 = 0.0;
+    for &(cx, cy, cw, ch) in covers {
+        if x + tw <= cx || x - tw >= cx + cw || y >= cy + ch || y + tw * 1.3 <= cy {
+            continue;
+        }
+        lift = lift.max(y - cy);
+    }
+    lift.min(hex_px * 0.8)
+}
+
+/// `rankLevel`.
+fn rank(level: u8, faction: Option<Faction>) -> u8 {
+    match level {
+        1..=5 => level,
+        6 if faction == Some(Faction::Sparta) => 6,
+        _ => 0,
+    }
+}
+
+fn building_icon(b: BuildingKind, faction: Option<Faction>) -> String {
+    use BuildingKind as B;
+    use Faction as F;
+    let b = if b == B::UpgradeWalls { B::Walls } else { b };
+    let special = match (faction, b) {
+        (Some(F::Switzerland), B::Walls) => Some("building-alpineredoubt"),
+        (Some(F::Germany), B::Forge) => Some("building-foundry"),
+        (Some(F::Athens), B::Library) => Some("building-lyceum"),
+        (Some(F::India), B::Market) => Some("building-market-india"),
+        (Some(F::Egypt), B::Granary) => Some("building-royalgranary"),
+        (Some(F::Rome), B::Walls) => Some("building-castrum"),
+        (Some(F::Inca), B::Roadworks) => Some("building-roadworks"),
+        _ => None,
+    };
+    special
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("building-{}", format!("{b:?}").to_lowercase()))
+}
+
+/// `itemIcon`.
+fn item_icon(item: &ProductionItem, faction: Option<Faction>) -> String {
+    match item {
+        ProductionItem::Improvement { improvement, .. } => {
+            let name = match improvement {
+                ImprovementKind::LumberMill => "lumbermill".to_string(),
+                other => format!("{other:?}").to_lowercase(),
+            };
+            format!("improvement-{name}")
+        }
+        ProductionItem::Wonder { building, .. } | ProductionItem::Building { building } => {
+            building_icon(*building, faction)
+        }
+        ProductionItem::Unit { unit } => unit_icon(*unit, faction),
+        ProductionItem::Project { project } => match project {
+            IndustryProject::Grow => "yield-food".to_string(),
+            p => format!("yield-{}", format!("{p:?}").to_lowercase()),
+        },
+    }
+}
+
+/// `q24`, as twenty-fourths.
+fn q24(f: f64) -> u8 {
+    js_round(f.clamp(0.0, 1.0) * 24.0) as u8
+}
+
+/// `bannerMeters` for an own city (no build chosen this turn, no Royal Tomb work).
+pub fn banner_meters(c: &CityView, faction: Option<Faction>) -> Vec<Meter> {
+    if c.razing {
+        return vec![raze_meter(c)];
+    }
+    let Some(d) = c.detail.as_deref() else {
+        return Vec::new();
+    };
+    // `growthProgress`.
+    let grow = d.turns_to_grow;
+    let starve = d.turns_to_starve;
+    #[derive(PartialEq)]
+    enum G {
+        Growing,
+        Starving,
+        Other,
+    }
+    let state = if d.resistance > 0 {
+        G::Other
+    } else if grow.is_some() {
+        G::Growing
+    } else if starve.is_some() {
+        G::Starving
+    } else {
+        G::Other
+    };
+    let turns = match state {
+        G::Growing => grow,
+        G::Starving => starve,
+        G::Other => None,
+    };
+    let needed = d.growth_threshold;
+    let mut out = vec![Meter {
+        growth: true,
+        fraction24: q24(if needed > 0 {
+            d.food_stored as f64 / needed as f64
+        } else {
+            0.0
+        }),
+        text: turns.map_or("–".to_string(), |t| t.to_string()),
+        mood: match state {
+            G::Starving => Mood::Bad,
+            G::Growing => Mood::Normal,
+            G::Other => Mood::Paused,
+        },
+        icon: None,
+        ink_icon: false,
+        auto: None,
+    }];
+    let auto = d
+        .build_automation
+        .is_some()
+        .then(|| ("Auto".to_string(), "building-workshop".to_string()));
+    // `productionProgress`.
+    let (item, stored, needed, state) = if let Some(item) = d.producing {
+        let stalled = d.production_stall.is_some();
+        (
+            Some(item),
+            d.production_stored,
+            d.production_cost.unwrap_or(0),
+            if stalled { "stalled" } else { "building" },
+        )
+    } else if let Some(&q) = d.production_queue.first() {
+        let cost = d
+            .options
+            .iter()
+            .find(|o| o.item == q)
+            .map_or(d.idle_production_cap, |o| o.cost);
+        (Some(q), d.production_stored, cost, "waiting")
+    } else {
+        (None, d.production_stored, d.idle_production_cap, "idle")
+    };
+    if c.occupation_lock.is_some() {
+        out.push(Meter {
+            growth: false,
+            fraction24: 0,
+            text: "Held".into(),
+            mood: Mood::Paused,
+            icon: Some("fortify".into()),
+            ink_icon: true,
+            auto: None,
+        });
+    } else if state == "idle" {
+        out.push(match auto {
+            Some(_) => Meter {
+                growth: false,
+                fraction24: 0,
+                text: "Auto".into(),
+                mood: Mood::Paused,
+                icon: Some("building-workshop".into()),
+                ink_icon: true,
+                auto: None,
+            },
+            None => Meter {
+                growth: false,
+                fraction24: 0,
+                text: "Build".into(),
+                mood: Mood::Bad,
+                icon: None,
+                ink_icon: false,
+                auto: None,
+            },
+        });
+    } else {
+        let turns = if state == "building" {
+            d.turns_to_complete
+        } else {
+            None
+        };
+        out.push(Meter {
+            growth: false,
+            fraction24: q24(if needed > 0 {
+                stored as f64 / needed as f64
+            } else {
+                0.0
+            }),
+            text: turns.map_or("–".to_string(), |t| t.to_string()),
+            mood: match state {
+                "stalled" => Mood::Bad,
+                "waiting" => Mood::Paused,
+                _ => Mood::Normal,
+            },
+            icon: item.map(|i| item_icon(&i, faction)),
+            ink_icon: false,
+            auto,
+        });
+    }
+    out
+}
+
+fn raze_meter(c: &CityView) -> Meter {
+    Meter {
+        growth: false,
+        fraction24: 24,
+        text: format!("Raze {}t", c.population),
+        mood: Mood::Bad,
+        icon: Some("goal-new-fire".into()),
+        ink_icon: false,
+        auto: None,
+    }
+}
+
+/// `bannerSpec` (no goal cities yet: Rome's Colonia and Egypt's tomb seals are not drawn).
+fn spec(view: &PlayerView, seats: &Seats, c: &CityView) -> Spec {
+    let faction = seats.player_faction(c.owner);
+    let star = c.original_capital.then(|| {
+        let founder = c.original_capital_of.unwrap_or(c.owner);
+        let took = |p: &legatum_core::view::PlayerPublic| {
+            p.capitals_taken.iter().any(|(id, _)| *id == c.id)
+        };
+        let scored = view
+            .players
+            .iter()
+            .find(|p| p.id == view.me)
+            .is_some_and(took);
+        Star {
+            ink: seats.ink(founder).rgb,
+            scored,
+        }
+    });
+    let wall_tier = if c.walls { c.walls_level.max(1) } else { 0 };
+    Spec {
+        name: c.name.clone(),
+        pop: c.visible.then_some(c.population),
+        color: seats.color(c.owner).rgb,
+        tint: seats.tint(c.owner, 0.3).rgb,
+        capital: star,
+        glyph: faction.map(|f| format!("glyph-{}", faction_slug(f))),
+        wall_tier,
+        wall_upgrades: if wall_tier > 0 {
+            c.walls_upgrades.min(MAX_WALL_UPGRADES)
+        } else {
+            0
+        },
+        constantinople: c.constantinople_walls,
+    }
+}
+
+/// `bannerBarOf` when the bar is short of full.
+fn hurt_bar(c: &CityView) -> Option<Bar> {
+    if !c.visible {
+        return None;
+    }
+    let (value, max, walls) = if c.walls_max_hp > 0 && c.walls_hp > 0 {
+        (c.walls_hp, c.walls_max_hp, true)
+    } else {
+        (c.hp, c.max_hp, false)
+    };
+    (value < max).then_some(Bar {
+        value,
+        max,
+        walls,
+        constantinople: c.constantinople_walls,
+    })
+}
+
+struct BannerItem<'a> {
+    city: &'a CityView,
+    x: f64,
+    y: f64,
+    alpha: f32,
+    cover: Rect,
+    far: Option<(SealLook, f64, f64, f64)>,
+    name: Option<(f64, f64)>,
+    look: Option<BannerLook>,
+}
+
+/// `bannerBlock`: a zoomed-in banner of `look` for the city whose hex centre is at (`px`, `py`) CSS px, its town
+/// drawn at `scale`: the whole-px anchor and the block's cover (plate, damage bar and meters).
+fn banner_block(
+    art: &PieceArt,
+    look: &BannerLook,
+    px: f64,
+    py: f64,
+    hex_px: f64,
+    scale: f64,
+) -> (f64, f64, Rect) {
+    let fs = look.fs2 as f64 / 2.0;
+    let (_, mh) = banners::meters_size(art, &look.meters);
+    let meters_h = if mh > 0.0 { mh + 1.0 } else { 0.0 };
+    let damage_h = if look.bar.is_some() { 6.0 } else { 0.0 };
+    let y = py - banner_rise(scale) * hex_px / HEX_SIZE - meters_h - damage_h;
+    // The web rounds the plate's corner (`bannerRect`: round(x - ax)), not the anchor: pick the whole-px anchor
+    // that puts the plate where the web does.
+    let (_, _, tax, tay) = banners::plate_size(art, &look.spec, fs);
+    let (ax, ay) = (
+        js_round(px - tax) - js_round(-tax),
+        js_round(y - tay) - js_round(-tay),
+    );
+    let b = banners::block(art, look);
+    (
+        ax,
+        ay,
+        (ax + b.cover.0, ay + b.cover.1, b.cover.2, b.cover.3),
+    )
+}
+
+/// `cityBanners`: every city's banner (zoomed in) or seal and name (zoomed out) and what it covers. `cull` drops the
+/// cities well off screen, as the web does; without it every city is placed (for the land chunks, which outlive
+/// the camera).
+fn banner_items<'a>(
+    view: &'a PlayerView,
+    seats: &Seats,
+    art: &PieceArt,
+    towns: Option<&CityArt>,
+    cam: CssCamera,
+    cull: bool,
+) -> Vec<BannerItem<'a>> {
+    let hex_px = HEX_SIZE * cam.zoom;
+    let far = hex_px < FAR_HEX_PX;
+    let fs = js_round((hex_px * 0.42).clamp(11.0, 16.0) * 2.0) / 2.0;
+    let (w, h) = (cam.w, cam.h);
+    let mut banners: Vec<BannerItem> = Vec::new();
+    for c in view.cities.iter() {
+        let (px, py) = cam.screen(crate::geom::hex_center(c.pos));
+        if cull && (px < -200.0 || px > w + 200.0 || py < -80.0 || py > h + 120.0) {
+            continue;
+        }
+        let spec = spec(view, seats, c);
+        let alpha = if c.visible { 1.0 } else { 0.85 };
+        if far {
+            let r = seal_radius(hex_px);
+            let seal = SealLook {
+                r2: js_round(r * 2.0) as u32,
+                spec,
+            };
+            let half = banners::seal_half(&seal);
+            let (sx, sy) = (px, py - hex_px * 0.1);
+            banners.push(BannerItem {
+                city: c,
+                x: px,
+                y: py,
+                alpha,
+                cover: (sx - half, sy - half, 2.0 * half, 2.0 * half),
+                far: Some((seal, sx, sy, half)),
+                name: None,
+                look: None,
+            });
+            continue;
+        }
+        let mine = c.owner == view.me;
+        let faction = seats.player_faction(c.owner);
+        let meters = if c.visible && hex_px >= 20.0 {
+            if mine {
+                banner_meters(c, faction)
+            } else if c.razing {
+                vec![raze_meter(c)]
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
+        let look = BannerLook {
+            fs2: (fs * 2.0) as u32,
+            spec,
+            meters,
+            bar: hurt_bar(c),
+        };
+        let scale = towns.map_or(1.0, |t| {
+            t.banner_scale(era_of(view, c), city_tier(c.population))
+        });
+        let (ax, ay, cover) = banner_block(art, &look, px, py, hex_px, scale);
+        banners.push(BannerItem {
+            city: c,
+            x: ax,
+            y: ay,
+            alpha,
+            cover,
+            far: None,
+            name: None,
+            look: Some(look),
+        });
+    }
+    if far {
+        place_far_names(&mut banners, art, view.me);
+    }
+    banners
+}
+
+/// The city's owner's era, 0-based.
+fn era_of(view: &PlayerView, c: &CityView) -> usize {
+    view.players
+        .iter()
+        .find(|p| p.id == c.owner)
+        .map_or(1, |p| p.era)
+        .max(1) as usize
+        - 1
+}
+
+/// What the city banners cover at `zoom` CSS px per world px, in world units (min x, min y, max x, max y): what
+/// improvements and resource medallions keep clear of, and zoomed out (`.0` true) the names too. A banner keeps its
+/// screen size, so its world cover depends on the zoom alone, not on the pan (to a CSS px of rounding).
+pub fn banner_covers(
+    view: &PlayerView,
+    seats: &Seats,
+    art: &PieceArt,
+    towns: Option<&CityArt>,
+    zoom: f64,
+) -> (bool, Vec<[f64; 4]>) {
+    let cam = CssCamera {
+        center: [0.0, 0.0],
+        zoom,
+        w: 0.0,
+        h: 0.0,
+    };
+    let far = HEX_SIZE * zoom < FAR_HEX_PX;
+    let covers = banner_items(view, seats, art, towns, cam, false)
+        .iter()
+        .map(|b| {
+            let c = b.cover;
+            [
+                c.0 / zoom,
+                c.1 / zoom,
+                (c.0 + c.2) / zoom,
+                (c.1 + c.3) / zoom,
+            ]
+        })
+        .collect();
+    (far, covers)
+}
+
+/// `referenceBannerCovers` without the town: city `c`'s banner block as it stands at `ref_zoom` (dpr 1, an own city
+/// with its meters, nothing selected) with its town placed at `town_scale`, in world units. What a wonder's
+/// footprint is chosen against, so the choice depends on neither the camera nor what is on screen.
+pub fn reference_banner_cover(
+    view: &PlayerView,
+    seats: &Seats,
+    art: &PieceArt,
+    c: &CityView,
+    town_scale: f64,
+    ref_zoom: f64,
+) -> [f64; 4] {
+    let hex_px = HEX_SIZE * ref_zoom;
+    let fs = js_round((hex_px * 0.42).clamp(11.0, 16.0) * 2.0) / 2.0;
+    let [wx, wy] = crate::geom::hex_center(c.pos);
+    let meters = if c.owner == view.me && c.visible {
+        banner_meters(c, seats.player_faction(c.owner))
+    } else {
+        Vec::new()
+    };
+    let look = BannerLook {
+        fs2: (fs * 2.0) as u32,
+        spec: spec(view, seats, c),
+        meters,
+        bar: hurt_bar(c),
+    };
+    let (px, py) = (wx as f64 * ref_zoom, wy as f64 * ref_zoom);
+    let (_, _, cv) = banner_block(art, &look, px, py, hex_px, town_scale);
+    [
+        cv.0 / ref_zoom,
+        cv.1 / ref_zoom,
+        (cv.0 + cv.2) / ref_zoom,
+        (cv.1 + cv.3) / ref_zoom,
+    ]
+}
+
+/// Everything drawn for units and city banners, in the web's order, for this camera.
+pub fn layout(
+    view: &PlayerView,
+    seats: &Seats,
+    art: &PieceArt,
+    towns: Option<&CityArt>,
+    cam: CssCamera,
+) -> Vec<Placed> {
+    let banners = banner_items(view, seats, art, towns, cam, true);
+    let mut out = Vec::new();
+    for b in &banners {
+        if let Some((seal, sx, sy, _)) = &b.far {
+            out.push(Placed {
+                piece: Piece::Seal(seal.clone()),
+                x: *sx,
+                y: *sy,
+                alpha: b.alpha,
+                snap_css: false,
+            });
+        }
+    }
+    let lift_covers: Vec<Rect> = banners
+        .iter()
+        .filter(|b| b.far.is_none())
+        .map(|b| b.cover)
+        .collect();
+    units_into(&mut out, view, seats, art, cam, &lift_covers);
+    for b in &banners {
+        if let Some((nx, ny)) = b.name {
+            out.push(Placed {
+                piece: Piece::Name(b.city.name.clone()),
+                x: nx,
+                y: ny,
+                alpha: b.alpha,
+                snap_css: false,
+            });
+        }
+    }
+    for b in banners {
+        if let Some(look) = b.look {
+            out.push(Placed {
+                piece: Piece::Banner(look),
+                x: b.x,
+                y: b.y,
+                alpha: b.alpha,
+                snap_css: true,
+            });
+        }
+    }
+    out
+}
+
+/// `placeFarNames`: each name right of its seal, else left, below or above, where it prints over no other seal or
+/// name; own and capital cities first.
+fn place_far_names(items: &mut [BannerItem], art: &PieceArt, me: PlayerId) {
+    let mut taken: Vec<Rect> = items.iter().map(|i| i.cover).collect();
+    let mut order: Vec<usize> = (0..items.len()).collect();
+    order.sort_by(|&a, &b| {
+        let (ca, cb) = (items[a].city, items[b].city);
+        (cb.owner == me)
+            .cmp(&(ca.owner == me))
+            .then((cb.original_capital).cmp(&ca.original_capital))
+            .then(cb.population.cmp(&ca.population))
+            .then(ca.id.0.cmp(&cb.id.0))
+    });
+    for k in order {
+        let Some((_, fx, fy, half)) = items[k].far else {
+            continue;
+        };
+        let (nw, nh) = banners::name_size(art, &items[k].city.name);
+        let (rx, ry) = (half - 3.0, half - 3.0);
+        let spots = [
+            (fx + rx + nw / 2.0 - 1.0, fy),
+            (fx - rx - nw / 2.0 + 1.0, fy),
+            (fx, fy + ry + nh / 2.0 - 1.0),
+            (fx, fy - ry - nh / 2.0 + 1.0),
+        ];
+        let free = |r: Rect| {
+            taken.iter().enumerate().all(|(j, t)| {
+                j == k
+                    || r.0 + r.2 + 2.0 <= t.0
+                    || t.0 + t.2 + 2.0 <= r.0
+                    || r.1 + r.3 + 1.0 <= t.1
+                    || t.1 + t.3 + 1.0 <= r.1
+            })
+        };
+        let Some(&(x, y)) = spots
+            .iter()
+            .find(|s| free((s.0 - nw / 2.0, s.1 - nh / 2.0, nw, nh)))
+        else {
+            continue;
+        };
+        items[k].name = Some((x, y));
+        let rect = (x - nw / 2.0, y - nh / 2.0, nw, nh);
+        taken.push(rect);
+        let c = items[k].cover;
+        let (x0, y0) = (c.0.min(rect.0), c.1.min(rect.1));
+        items[k].cover = (
+            x0,
+            y0,
+            (c.0 + c.2).max(rect.0 + rect.2) - x0,
+            (c.1 + c.3).max(rect.1 + rect.3) - y0,
+        );
+    }
+}
+
+/// The unit loop of `draw`: tokens (or pips) by row, a stack fanned out side by side, units in a city below its
+/// banner, tokens behind a banner raised so their heads show.
+fn units_into(
+    out: &mut Vec<Placed>,
+    view: &PlayerView,
+    seats: &Seats,
+    art: &PieceArt,
+    cam: CssCamera,
+    lift_covers: &[Rect],
+) {
+    let hex_px = HEX_SIZE * cam.zoom;
+    let far = hex_px < FAR_HEX_PX;
+    let tw = if far { PIP_HALF } else { token_half(hex_px) };
+    let mut by_tile: HashMap<Hex, Vec<usize>> = HashMap::new();
+    for (i, u) in view.units.iter().enumerate() {
+        by_tile.entry(u.pos).or_default().push(i);
+    }
+    let badge_of: HashMap<Hex, usize> = by_tile.iter().map(|(&k, v)| (k, v[0])).collect();
+    for v in by_tile.values_mut() {
+        v.sort_by(|&a, &b| {
+            let (ua, ub) = (&view.units[a], &view.units[b]);
+            ub.military.cmp(&ua.military).then(ua.id.0.cmp(&ub.id.0))
+        });
+    }
+    let cities: std::collections::HashSet<Hex> = view.cities.iter().map(|c| c.pos).collect();
+    let mut order: Vec<usize> = (0..view.units.len()).collect();
+    order.sort_by_key(|&i| view.units[i].pos.r);
+    for i in order {
+        let u = &view.units[i];
+        let (mut x, mut y) = cam.screen(crate::geom::hex_center(u.pos));
+        if x < -60.0 || x > cam.w + 60.0 || y < -60.0 || y > cam.h + 60.0 {
+            continue;
+        }
+        let stack = &by_tile[&u.pos];
+        if stack.len() > 1 {
+            let k = stack.iter().position(|&j| j == i).unwrap_or(0);
+            x += if k == 0 { 1.0 } else { -1.0 } * tw * 1.16;
+            y += if k == 0 { -1.0 } else { 1.0 } * tw * STACK_LIFT;
+        }
+        let in_city = cities.contains(&u.pos);
+        if in_city {
+            if far {
+                x += seal_radius(hex_px) * 0.8;
+                y += seal_radius(hex_px) * 0.7;
+            } else {
+                y += hex_px * CITY_UNIT_DROP;
+            }
+        }
+        if !far && !in_city {
+            y -= banner_lift(x, y, token_half(hex_px), hex_px, lift_covers);
+        }
+        let faction = seats.player_faction(u.owner);
+        let barbarian = u.owner == PlayerId::BARBARIAN;
+        let slug = units::figure_slug(art, u.kind, faction, barbarian);
+        let color = if barbarian {
+            super::ink::atlas::BARB_BLOOD
+        } else {
+            seats.color(u.owner)
+        };
+        let piece = if far {
+            Piece::Pip(PipLook {
+                slug: super::art::unit_art_slug(u.kind, if barbarian { None } else { faction }),
+                color: color.rgb,
+                ink: seats.ink(u.owner).rgb,
+                faction,
+                barbarian,
+                military: u.military,
+                rank: if u.military {
+                    rank(u.level, faction)
+                } else {
+                    0
+                },
+                hp: u.hp,
+            })
+        } else {
+            let mine = u.owner == view.me;
+            let badge = if !mine {
+                Badge::None
+            } else if u.unsupplied.is_some() {
+                Badge::Unsupplied
+            } else if let Some(o) = u.standing_order {
+                match o {
+                    StandingOrder::Heal => Badge::Heal,
+                    StandingOrder::AutoFire => Badge::AutoFire,
+                    StandingOrder::Sleep => Badge::Sleep,
+                }
+            } else if u.goto.is_some() {
+                Badge::Move
+            } else {
+                Badge::None
+            };
+            let tile = {
+                let (c, r) = u.pos.to_offset();
+                (c >= 0 && r >= 0 && c < view.width && r < view.height)
+                    .then(|| &view.tiles[(r * view.width + c) as usize])
+            };
+            Piece::Unit(UnitLook {
+                q2: js_round(tw * 2.0) as u32,
+                slug,
+                icon: unit_icon(u.kind, faction),
+                color: if barbarian {
+                    super::ink::atlas::BARB_INK.rgb
+                } else {
+                    color.rgb
+                },
+                ink: seats.ink(u.owner).rgb,
+                faction,
+                owner: u.owner.0,
+                barbarian,
+                military: u.military,
+                era: unit_era_tier(u.kind),
+                hp: u.hp,
+                rank: if u.military {
+                    rank(u.level, faction)
+                } else {
+                    0
+                },
+                fortified: u.fortify > 0,
+                badge,
+                stack: if stack.len() > 2 && badge_of[&u.pos] == i {
+                    stack.len().min(255) as u8
+                } else {
+                    0
+                },
+                embarked: tile.is_some_and(|t| t.terrain == Some(Terrain::Coast)),
+            })
+        };
+        out.push(Placed {
+            piece,
+            x,
+            y,
+            alpha: 1.0,
+            snap_css: false,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_follow_the_web_grid() {
+        // grid.ts: tokenHalf and sealRadius clamp; cityBannerRise never drops under 18.
+        assert_eq!(token_half(10.0), 8.0);
+        assert_eq!(token_half(36.0), 36.0 * 0.44);
+        assert_eq!(token_half(80.0), 18.0);
+        assert_eq!(seal_radius(5.0), 7.0);
+        assert_eq!(seal_radius(40.0), 11.0);
+        assert_eq!(banner_rise(0.1), 18.0);
+        assert_eq!(banner_rise(1.0), 53.0);
+    }
+
+    #[test]
+    fn a_token_behind_a_banner_rises_only_as_far_as_the_web_lets_it() {
+        let banner = (90.0, 80.0, 60.0, 30.0);
+        // Under the banner: lifted to its top, capped at 0.8 of a hex.
+        assert_eq!(banner_lift(100.0, 100.0, 15.0, 43.2, &[banner]), 20.0);
+        assert_eq!(banner_lift(100.0, 100.0, 15.0, 20.0, &[banner]), 16.0);
+        // Clear of it, beside or below: no lift.
+        assert_eq!(banner_lift(200.0, 100.0, 15.0, 43.2, &[banner]), 0.0);
+        assert_eq!(banner_lift(100.0, 120.0, 15.0, 43.2, &[banner]), 0.0);
+    }
+
+    #[test]
+    fn ranks_six_only_for_sparta() {
+        assert_eq!(rank(3, None), 3);
+        assert_eq!(rank(6, Some(Faction::Sparta)), 6);
+        assert_eq!(rank(6, Some(Faction::Rome)), 0);
+        assert_eq!(rank(0, None), 0);
+    }
+}

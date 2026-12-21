@@ -1,0 +1,248 @@
+import Foundation
+
+// The parts of the native session's JSON snapshot (crates/native/src/session.rs, `Snapshot`) that the native screens
+// draw. Decoded with snake_case keys converted; fields the screens do not use are ignored, so the session can add
+// fields without breaking an older app.
+
+struct HexPos: Decodable, Equatable {
+    let q: Int32
+    let r: Int32
+}
+
+struct Snapshot: Decodable {
+    let turn: Int
+    let finished: Bool
+    let gold: Int
+    let goldPerTurn: Int
+    let sciencePerTurn: Int
+    let research: ResearchSummary
+    let selected: Selected?
+    let preview: Preview?
+    let unitsNeedingOrders: [UInt32]
+    /// What still needs a decision this turn, in the web's order: the turn button leads to the first.
+    let decisions: [Decision]
+    let canEndTurn: Bool
+    /// The production or research picker, when one is open.
+    let picker: PickerSnapshot?
+    let cities: [CitySummary]
+    let orders: [OrderTag]
+    let notice: String?
+    let lastTurn: LastTurn?
+}
+
+/// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).
+struct Decision: Decodable {
+    let kind: String
+    let id: UInt32?
+    let label: String
+}
+
+struct CitySummary: Decodable {
+    let id: UInt32
+    let name: String
+    let pos: HexPos
+}
+
+/// A row of a picker (`PickerRow`): `item` goes back to the session unchanged when chosen.
+struct PickerRow: Decodable {
+    let item: JSONValue
+    let name: String
+    let turns: Int?
+    let cost: Int
+    let blocked: String?
+
+    /// A project (Grow, Gold, Science...) runs until changed: it has no turns to finish.
+    var isProject: Bool {
+        if case .object(let o) = item, case .string("Project")? = o["kind"] { return true }
+        return false
+    }
+}
+
+/// The open picker (`PickerSnapshot`, tagged by `kind`): a city's production, or research.
+struct PickerSnapshot: Decodable {
+    let kind: String
+    let city: UInt32?
+    let rows: [PickerRow]
+    /// The row chosen now (the city's build or the research), if listed.
+    let current: Int?
+
+    var isResearch: Bool { kind == "research" }
+}
+
+/// Any JSON value, kept to send back as it came (a production item or a technology). Its keys are single words,
+/// so the snake_case conversion leaves them as they are.
+enum JSONValue: Decodable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+    case null
+    case array([JSONValue])
+    case object([String: JSONValue])
+
+    private struct Key: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    init(from decoder: Decoder) throws {
+        if let object = try? decoder.container(keyedBy: Key.self) {
+            var out: [String: JSONValue] = [:]
+            for key in object.allKeys {
+                out[key.stringValue] = try object.decode(JSONValue.self, forKey: key)
+            }
+            self = .object(out)
+            return
+        }
+        if var array = try? decoder.unkeyedContainer() {
+            var out: [JSONValue] = []
+            while !array.isAtEnd { out.append(try array.decode(JSONValue.self)) }
+            self = .array(out)
+            return
+        }
+        let single = try decoder.singleValueContainer()
+        if single.decodeNil() {
+            self = .null
+        } else if let b = try? single.decode(Bool.self) {
+            self = .bool(b)
+        } else if let n = try? single.decode(Double.self) {
+            self = .number(n)
+        } else {
+            self = .string(try single.decode(String.self))
+        }
+    }
+
+    /// The value for `JSONSerialization` (whole numbers stay integers: hex coordinates are read as integers).
+    var any: Any {
+        switch self {
+        case .string(let s): return s
+        case .number(let n): return n.rounded() == n ? Int(n) as Any : n as Any
+        case .bool(let b): return b
+        case .null: return NSNull()
+        case .array(let a): return a.map(\.any)
+        case .object(let o): return o.mapValues(\.any)
+        }
+    }
+}
+
+struct Named: Decodable {
+    let name: String
+}
+
+struct ResearchSummary: Decodable {
+    let queue: [Named]
+    let turnsLeft: Int?
+}
+
+/// Only an order's kind (every `Order` is tagged by `type`): the native screens say what a unit was told, not the
+/// details.
+struct OrderTag: Decodable, Equatable {
+    let type: String
+}
+
+struct FoundState: Decodable {
+    let ok: Bool
+    let blocker: String?
+}
+
+/// The selected unit or city (`Selected`, tagged by `kind`).
+struct Selected: Decodable {
+    let kind: String
+    let id: UInt32
+    let name: String
+    let pos: HexPos
+    // A unit.
+    let hp: Int?
+    let movesLeft: Int?
+    let maxMoves: Int?
+    let order: OrderTag?
+    let found: FoundState?
+    // A city.
+    let population: Int?
+    let queue: [Named]?
+    let turnsToComplete: Int?
+
+    var isUnit: Bool { kind == "unit" }
+}
+
+/// The fight as the web's card counts it, a walled city's shot included (`ForecastSummary`).
+struct Forecast: Decodable {
+    let winChance: Int
+    let lossChance: Int
+    let expectedDamageToAttacker: Int
+    let expectedDamageToDefender: Int
+    let attackerHp: Int
+    let attackerHpAfter: Int
+    let defenderHp: Int
+    let defenderHpAfter: Int
+    let cityFire: Int
+    let risk: String?
+    let strike: String?
+}
+
+/// The move or attack waiting for a second tap (`Preview`, with the route flattened in).
+struct Preview: Decodable {
+    let unit: UInt32
+    let to: HexPos
+    /// The turn it arrives: 1 is this turn.
+    let turns: Int
+    let attack: Bool
+    let forecast: Forecast?
+    let riskText: String?
+    let riskCalm: Bool?
+}
+
+struct LastTurn: Decodable {
+    /// The turn that was resolved.
+    let turn: Int?
+    let finished: Bool?
+    /// A few lines about what happened to the player.
+    let lines: [String]?
+    /// Where the engine's End turn time went (milliseconds).
+    let ms: TurnMs?
+}
+
+struct TurnMs: Decodable {
+    /// The whole End turn in the engine.
+    let total: Double?
+    /// Waiting for the AI's plan, made while the player planned.
+    let wait: Double?
+}
+
+struct FactionChoice: Decodable, Identifiable, Equatable {
+    let id: String
+    let name: String
+}
+
+/// The engine's and the session's answers: `{"ok": true, "v": value}` or `{"ok": false, "e": message}`.
+struct Answer<Value: Decodable>: Decodable {
+    let ok: Bool
+    let v: Value?
+    let e: String?
+}
+
+/// Why an engine call failed, in words for the screen.
+struct EngineError: Error {
+    let message: String
+
+    init(_ message: String) {
+        self.message = message
+    }
+}
+
+enum SnapshotDecoder {
+    static func decode<Value: Decodable>(_ type: Value.Type, from text: String) -> Result<Value, EngineError> {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        do {
+            let answer = try decoder.decode(Answer<Value>.self, from: Data(text.utf8))
+            if answer.ok, let value = answer.v {
+                return .success(value)
+            }
+            return .failure(EngineError(answer.e ?? "The game stopped working."))
+        } catch {
+            return .failure(EngineError("The game stopped working."))
+        }
+    }
+}
