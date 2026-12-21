@@ -44,6 +44,18 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     "Choose research", "2 units need orders") and goes to it, with End turn anyway beside it, then End turn; a few
     lines about the turn that ended;
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
+  - game uploads (`NativeUploads.swift`, `crates/native/src/feedback.rs`): at the web's checkpoints (the start,
+    each of the first five ended turns, every fifth after, the end) the engine writes the game's public record
+    (every seat under its default name), gzipped, to Application Support/Uploads, and the app sends it with
+    URLSession to the same games server the web build uses, with the same body and headers; a file stays until
+    the server has it, so games played offline go later. The server's address comes from the web build the app
+    carries (`public/app-config.json`, written by `tools/release/app-dist.sh` from `LEGATUM_GAMES_URL`); empty
+    means no uploads;
+  - live game feedback (`LiveFeedback.swift`): a switch in the game menu, per game, asking once for consent. While
+    on, the phone's speech recognizer (on the phone where it can) turns what the player says into text; each line
+    is kept with the turn and what was selected, saved with the game (`liveFeedback` in the save, as the web's)
+    and sent with its record as `live_feedback`. A microphone in the top bar shows it is listening; the menu has
+    Delete my last note. Only text is kept;
   - no Load an earlier turn, Save to file, diplomacy, reports, Guide or advisor yet: use the classic screens.
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap

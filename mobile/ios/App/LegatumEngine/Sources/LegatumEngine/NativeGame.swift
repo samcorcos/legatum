@@ -42,6 +42,8 @@ final class NativeGame: ObservableObject {
 
     /// The map view the engine draws into. It lives as long as the model, so its Metal layer outlives the map.
     let mapView: GameMapView
+    /// Live game feedback: the player's spoken notes for this game (LiveFeedback.swift).
+    let feedback = LiveFeedback()
     private let engine = EngineSide()
     /// Asks the scene to go back to the classic (web) screens; the reason is shown there when the native side failed.
     let onClassic: (String?) -> Void
@@ -70,12 +72,19 @@ final class NativeGame: ObservableObject {
             }
         }
         refreshSaved()
+        wireFeedback()
+        // Games that could not be sent before (no connection) go now.
+        NativeUploads.flush()
         // No GPU work while the app is in the background.
         let center = NotificationCenter.default
+        let feedback = self.feedback
         observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
+            feedback.setPaused(true)
             EngineThread.shared.async { engine.setPaused(true) }
         })
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            feedback.setPaused(false)
+            NativeUploads.flush()
             EngineThread.shared.async { engine.setPaused(false) }
         })
         // Keep this turn's orders when the app leaves the screen: it may not come back.
@@ -126,10 +135,18 @@ final class NativeGame: ObservableObject {
         let engine = self.engine
         EngineThread.shared.async {
             let result = start(engine)
-            if case .success = result { _ = engine.autosave() }
+            let noted: (on: Bool, notes: Int)
+            if case .success = result {
+                _ = engine.autosave()
+                engine.queueUpload()
+                noted = engine.feedbackState()
+            } else {
+                noted = (false, 0)
+            }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.busy = false
+                if case .success = result { self.feedback.opened(on: noted.on, notes: noted.notes) }
                 let continued = self.continuing
                 self.continuing = false
                 switch result {
@@ -153,6 +170,26 @@ final class NativeGame: ObservableObject {
                     }
                     Feel.invalid()
                 }
+            }
+        }
+    }
+
+    /// Live game feedback talks to the game on the engine thread; the counts come back here.
+    private func wireFeedback() {
+        let engine = self.engine
+        let feedback = self.feedback
+        feedback.persist = { on in EngineThread.shared.async { engine.setFeedback(on) } }
+        feedback.keep = { [weak feedback] line in
+            EngineThread.shared.async {
+                let notes = engine.addNote(line)
+                DispatchQueue.main.async { feedback?.counted(notes) }
+            }
+        }
+        feedback.dropLast = { [weak feedback] in
+            Feel.select()
+            EngineThread.shared.async {
+                let notes = engine.dropLastNote()
+                DispatchQueue.main.async { feedback?.counted(notes) }
             }
         }
     }
@@ -189,6 +226,7 @@ final class NativeGame: ObservableObject {
         continueFailed = false
         // The game's notices stay with the game.
         problem = nil
+        feedback.closed()
         let engine = self.engine
         EngineThread.shared.async {
             // Keep this turn's orders, so Continue comes back to them.
@@ -312,9 +350,11 @@ final class NativeGame: ObservableObject {
                     self?.timing?.panelsShown = CACurrentMediaTime()
                     self?.recordTurn()
                 }
-                // The new turn is on screen first; then it is kept.
+                // The new turn is on screen first; then it is kept, and sent at the web's checkpoints.
                 EngineThread.shared.async {
-                    guard !engine.autosave() else { return }
+                    let kept = engine.autosave()
+                    engine.queueUpload()
+                    guard !kept else { return }
                     DispatchQueue.main.async { [weak self] in self?.saveFailed() }
                 }
             }
@@ -460,6 +500,35 @@ final class EngineSide: NSObject {
     func autosave() -> Bool {
         guard let client else { return true }
         return NativeSaves.folder.path.withCString { legatum_client_autosave(client, $0, NativeSaves.nowMs) } == 1
+    }
+
+    /// Queue this moment's record for upload when it is a checkpoint (`NativeUploads`), and start sending.
+    func queueUpload() {
+        guard let client, NativeUploads.enabled else { return }
+        let queued = NativeUploads.folder.path.withCString { legatum_client_queue_upload(client, $0) }
+        if queued == 1 { NativeUploads.flush() }
+    }
+
+    /// Whether live game feedback is on for this game, and how many notes it has.
+    func feedbackState() -> (on: Bool, notes: Int) {
+        guard let client else { return (false, 0) }
+        return (legatum_client_feedback(client, -1) == 1, Int(legatum_client_add_note(client, nil, NativeSaves.nowMs)))
+    }
+
+    func setFeedback(_ on: Bool) {
+        guard let client else { return }
+        _ = legatum_client_feedback(client, on ? 1 : 0)
+    }
+
+    /// Keep one spoken note; returns how many the game has.
+    func addNote(_ text: String) -> Int {
+        guard let client else { return 0 }
+        return Int(text.withCString { legatum_client_add_note(client, $0, NativeSaves.nowMs) })
+    }
+
+    func dropLastNote() -> Int {
+        guard let client else { return 0 }
+        return Int(legatum_client_drop_last_note(client))
     }
 
     func endGame() {

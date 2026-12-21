@@ -1,0 +1,377 @@
+import AVFoundation
+import Foundation
+import Speech
+import SwiftUI
+
+/// Live game feedback (#1888, the web's `app/src/liveFeedback.ts`) on the native game screens: while it is on, the
+/// phone turns what the player says into text, and each finished line goes to the game (`legatum_client_add_note`),
+/// which keeps it in its saves and sends it with its uploaded record. Only text is kept: no audio is stored or sent
+/// by the game. Speech is recognized on the phone where it can be (`supportsOnDeviceRecognition`), else by Apple.
+///
+/// The player turns it on per game from the game menu; the first time, the menu asks once (`LiveFeedback.consent`).
+/// Main thread only.
+final class LiveFeedback: ObservableObject {
+    enum Status: Equatable {
+        case off
+        /// Asking for the microphone, or starting it.
+        case starting
+        case listening
+        /// The app left the screen: it starts again when the app comes back.
+        case paused
+        /// It stopped and needs the player (permission refused, no microphone): what to do, in plain words.
+        case problem(String)
+    }
+
+    /// The player's consent line, shown the first time they turn it on (the web's `LIVE_FEEDBACK_CONSENT_TEXT`).
+    static let consent = "While you play, your phone turns what you say into text (Apple may do this on its servers). "
+        + "Only the text is kept, and it is sent with your game to help us improve it. Nearby voices can be picked up."
+    private static let consentKey = "legatum.liveFeedbackConsented"
+
+    /// On for this game (saved with it).
+    @Published private(set) var on = false
+    @Published private(set) var status: Status = .off
+    /// Notes this game has kept, for Delete my last note.
+    @Published private(set) var notes = 0
+    /// The consent question is showing.
+    @Published var asking = false
+
+    /// Wired by the game: tell the game the switch changed, keep one line, take back the last.
+    var persist: ((Bool) -> Void)?
+    var keep: ((String) -> Void)?
+    var dropLast: (() -> Void)?
+
+    private var listener: SpeechListener?
+
+    var consented: Bool { UserDefaults.standard.bool(forKey: Self.consentKey) }
+
+    /// The menu's switch. Turning it on asks once before the first time.
+    func toggle() {
+        if on {
+            turnOff()
+        } else if consented {
+            turnOn()
+        } else {
+            asking = true
+        }
+    }
+
+    /// The player said no to the consent line.
+    func decline() {
+        asking = false
+    }
+
+    /// The player agreed to the consent line.
+    func agree() {
+        UserDefaults.standard.set(true, forKey: Self.consentKey)
+        asking = false
+        turnOn()
+    }
+
+    func turnOn() {
+        guard !on else { return }
+        on = true
+        persist?(true)
+        start()
+    }
+
+    func turnOff() {
+        on = false
+        persist?(false)
+        stop()
+    }
+
+    /// A game opened: its own switch and notes (Continue brings back a game that had it on).
+    func opened(on wasOn: Bool, notes: Int) {
+        stop()
+        self.notes = notes
+        on = false
+        guard wasOn else { return }
+        if consented {
+            on = true
+            start()
+        } else {
+            // A game saved with it on elsewhere: this phone asks first.
+            persist?(false)
+            asking = true
+        }
+    }
+
+    /// The game closed: stop listening, keep nothing for the next game.
+    func closed() {
+        stop()
+        on = false
+        notes = 0
+    }
+
+    func counted(_ notes: Int) {
+        self.notes = notes
+    }
+
+    /// The app left the screen or came back: iOS stops the microphone in the background.
+    func setPaused(_ paused: Bool) {
+        guard on else { return }
+        if paused {
+            if case .problem = status { return }
+            listener?.stop()
+            listener = nil
+            status = .paused
+        } else if status == .paused {
+            start()
+        }
+    }
+
+    /// Try again after a problem (the menu's switch also does).
+    func retry() {
+        guard on else { return }
+        start()
+    }
+
+    private func start() {
+        listener?.stop()
+        status = .starting
+        let listener = SpeechListener()
+        listener.onStatus = { [weak self, weak listener] status in
+            guard let self, let listener, self.listener === listener, self.status != status else { return }
+            self.status = status
+        }
+        listener.onLine = { [weak self] line in self?.keep?(line) }
+        self.listener = listener
+        listener.start()
+    }
+
+    private func stop() {
+        listener?.stop()
+        listener = nil
+        status = .off
+    }
+}
+
+// MARK: Views
+
+/// The top bar's small sign that the game is listening: a red microphone while it hears, grey while it starts or
+/// waits, and a crossed-out one when it stopped (the game menu says why). Nothing while it is off.
+struct FeedbackIndicator: View {
+    @ObservedObject var feedback: LiveFeedback
+
+    private var look: (symbol: String, colour: Color, label: String) {
+        switch feedback.status {
+        case .listening: return ("mic.fill", Atlas.bad, "Listening for your feedback")
+        case .problem: return ("mic.slash", Atlas.bad, "Live game feedback stopped. Open the menu.")
+        default: return ("mic", Atlas.muted, "Live game feedback is starting")
+        }
+    }
+
+    var body: some View {
+        if feedback.on {
+            Image(systemName: look.symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(look.colour)
+                .accessibilityLabel(look.label)
+        }
+    }
+}
+
+/// The game menu's Live game feedback items: the switch, Delete my last note, and why it stopped.
+struct FeedbackMenuItems: View {
+    @ObservedObject var feedback: LiveFeedback
+
+    var body: some View {
+        Section {
+            Toggle("Live game feedback", isOn: Binding(get: { feedback.on }, set: { _ in feedback.toggle() }))
+            if feedback.on, feedback.notes > 0 {
+                Button("Delete my last note") { feedback.dropLast?() }
+            }
+            if feedback.on, case .problem(let why) = feedback.status {
+                Text(why)
+                Button("Try again") { feedback.retry() }
+            }
+        }
+    }
+}
+
+/// The consent line, asked the first time the player turns live game feedback on.
+struct FeedbackConsent: ViewModifier {
+    @ObservedObject var feedback: LiveFeedback
+
+    func body(content: Content) -> some View {
+        content.alert("Live game feedback", isPresented: $feedback.asking) {
+            Button("Start listening") { feedback.agree() }
+            Button("Cancel", role: .cancel) { feedback.decline() }
+        } message: {
+            Text(LiveFeedback.consent)
+        }
+    }
+}
+
+/// Continuous dictation: the microphone feeds one recognition at a time, and a line is finished when the player
+/// pauses (`pause` seconds with no new words) or the recognizer ends its own. Then the next recognition starts at
+/// once, with the microphone still running. Callbacks come on the main thread.
+private final class SpeechListener {
+    var onStatus: ((LiveFeedback.Status) -> Void)?
+    var onLine: ((String) -> Void)?
+
+    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    private let audio = AVAudioEngine()
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    /// The words heard in the current line so far.
+    private var heard = ""
+    private var finishLine: DispatchWorkItem?
+    private var stopped = false
+    /// Recognitions that failed at once, in a row; after a few the listener gives up and says so. A recognition
+    /// that ends after a long silence is not a failure.
+    private var failures = 0
+    private var lineStarted = Date()
+    /// What `stop` has to undo.
+    private var tapped = false
+    private var activated = false
+    private let pause: TimeInterval = 1.6
+
+    func start() {
+        SFSpeechRecognizer.requestAuthorization { [weak self] speech in
+            AVAudioSession.sharedInstance().requestRecordPermission { mic in
+                DispatchQueue.main.async {
+                    guard let self, !self.stopped else { return }
+                    guard speech == .authorized, mic else {
+                        self.onStatus?(.problem("Allow Microphone and Speech Recognition for Legatum in Settings."))
+                        return
+                    }
+                    self.startAudio()
+                }
+            }
+        }
+    }
+
+    func stop() {
+        stopped = true
+        finishLine?.cancel()
+        finishLine = nil
+        task?.cancel()
+        task = nil
+        request = nil
+        if audio.isRunning {
+            audio.stop()
+        }
+        if tapped {
+            audio.inputNode.removeTap(onBus: 0)
+            tapped = false
+        }
+        if activated {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            activated = false
+        }
+    }
+
+    private func startAudio() {
+        guard let recognizer, recognizer.isAvailable else {
+            onStatus?(.problem("Speech recognition is not available right now."))
+            return
+        }
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetooth])
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+            activated = true
+            let input = audio.inputNode
+            let format = input.outputFormat(forBus: 0)
+            guard format.channelCount > 0, format.sampleRate > 0 else {
+                onStatus?(.problem("No microphone was found."))
+                return
+            }
+            input.removeTap(onBus: 0)
+            // The tap runs on an audio thread; `request` is swapped on the main thread between lines, and a buffer
+            // that reaches the old one is simply not heard.
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+                self?.current?.append(buffer)
+            }
+            tapped = true
+            audio.prepare()
+            try audio.start()
+        } catch {
+            onStatus?(.problem("The microphone could not start."))
+            return
+        }
+        beginLine()
+    }
+
+    /// The request buffers go to, read on the audio thread.
+    private var current: SFSpeechAudioBufferRecognitionRequest? {
+        lock.lock()
+        defer { lock.unlock() }
+        return shared
+    }
+    private let lock = NSLock()
+    private var shared: SFSpeechAudioBufferRecognitionRequest?
+
+    private func setCurrent(_ request: SFSpeechAudioBufferRecognitionRequest?) {
+        lock.lock()
+        shared = request
+        lock.unlock()
+        self.request = request
+    }
+
+    private func beginLine() {
+        guard !stopped, let recognizer else { return }
+        heard = ""
+        lineStarted = Date()
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        if recognizer.supportsOnDeviceRecognition {
+            request.requiresOnDeviceRecognition = true
+        }
+        if #available(iOS 16.0, *) {
+            request.addsPunctuation = true
+        }
+        setCurrent(request)
+        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            DispatchQueue.main.async {
+                guard let self, !self.stopped, self.request === request else { return }
+                if let result {
+                    self.failures = 0
+                    self.heard = result.bestTranscription.formattedString
+                    self.onStatus?(.listening)
+                    if result.isFinal {
+                        self.endLine()
+                        return
+                    }
+                    self.waitForPause()
+                }
+                if error != nil, result?.isFinal != true {
+                    // Silence ends a recognition with an error too; anything heard is still a line.
+                    let atOnce = self.heard.isEmpty && Date().timeIntervalSince(self.lineStarted) < 2
+                    self.failures = atOnce ? self.failures + 1 : 0
+                    if self.failures >= 5 {
+                        self.onStatus?(.problem("Live game feedback stopped. Turn it off and on to try again."))
+                        self.stop()
+                        return
+                    }
+                    self.endLine()
+                }
+            }
+        }
+        onStatus?(.listening)
+    }
+
+    /// Finish the line once the player has paused.
+    private func waitForPause() {
+        finishLine?.cancel()
+        let finish = DispatchWorkItem { [weak self] in self?.request?.endAudio() }
+        finishLine = finish
+        DispatchQueue.main.asyncAfter(deadline: .now() + pause, execute: finish)
+    }
+
+    /// Hand over what was heard and listen for the next line.
+    private func endLine() {
+        finishLine?.cancel()
+        finishLine = nil
+        let line = heard.trimmingCharacters(in: .whitespacesAndNewlines)
+        heard = ""
+        task?.cancel()
+        task = nil
+        setCurrent(nil)
+        if !line.isEmpty { onLine?(line) }
+        // After a run of failures, wait a moment rather than spin.
+        let delay: TimeInterval = failures > 0 ? 1 : 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.beginLine() }
+    }
+}

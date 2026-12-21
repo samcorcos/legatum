@@ -14,6 +14,7 @@
 //! leaves the old page's handles unreachable (its JavaScript can no longer free them). The app calls
 //! `legatum_engine_release` when a web view goes away. A handle answers only its own web view.
 
+pub mod feedback;
 pub mod map;
 pub mod saves;
 pub mod session;
