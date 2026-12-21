@@ -190,20 +190,18 @@ impl Planner<'_> {
             }) {
                 continue;
             }
-            let mut prospective = v.clone();
-            if !at_war {
-                let Some(relation) = prospective
-                    .diplomacy
-                    .relations
-                    .iter_mut()
-                    .find(|r| r.between(v.team, team))
-                else {
+            let prospective_rc;
+            let prospective: &PlayerView = if at_war {
+                v
+            } else {
+                let Some(war_v) = self.war_view_with(team) else {
                     continue;
                 };
-                relation.state = RelationState::War;
-            }
+                prospective_rc = war_v;
+                &prospective_rc
+            };
             for city in v.cities.iter().filter(|c| v.team_of(c.owner) == team) {
-                let Some(strike) = self.evaluate_strike(&prospective, team, city, eagerness) else {
+                let Some(strike) = self.evaluate_strike(prospective, team, city, eagerness) else {
                     continue;
                 };
                 let better = best.as_ref().is_none_or(|b| {
@@ -488,19 +486,69 @@ impl Planner<'_> {
         approach: i32,
         mut units: Vec<&'u UnitView>,
     ) -> Vec<(&'u UnitView, Hex, i32)> {
+        if units.is_empty() {
+            return Vec::new();
+        }
         let v = self.view();
-        let mut taken: BTreeSet<Hex> = BTreeSet::new();
+        let n = v.tiles.len();
+        let mut taken = vec![false; n];
+        let mut blocked = vec![false; n];
+        for o in &v.units {
+            if let Some(i) = v.index(o.pos) {
+                blocked[i] = true;
+            }
+        }
+        for c in &v.cities {
+            if let Some(i) = v.index(c.pos) {
+                blocked[i] = true;
+            }
+        }
         units.sort_by_key(|u| (u.pos.distance(city.pos), u.id));
         // Own units (one owner) on one view: one entry rule for every route.
         let entry = prospective.entry_table(v.me, legatum_core::UnitKind::Spearman);
+        let regions = self.movement_regions_for(prospective, v.team_of(city.owner), &entry);
         let mut force = Vec::new();
         for u in units {
-            let rings: Vec<i32> = if crate::composition::shooter_only(u.kind, u.ranged) {
+            let rings: [i32; 3];
+            let ring_slice: &[i32] = if crate::composition::shooter_only(u.kind, u.ranged) {
+                match u.range.max(1) {
+                    1 => {
+                        rings = [1, 0, 0];
+                        &rings[..1]
+                    }
+                    2 => {
+                        rings = [2, 1, 0];
+                        &rings[..2]
+                    }
+                    3 => {
+                        rings = [3, 2, 1];
+                        &rings[..3]
+                    }
+                    _ => {
+                        rings = [0, 0, 0];
+                        &rings[..0]
+                    }
+                }
+            } else {
+                rings = [1, 0, 0];
+                &rings[..1]
+            };
+            let dynamic_rings: Vec<i32> = if ring_slice.is_empty() {
                 (1..=u.range.max(1)).rev().collect()
             } else {
-                vec![1]
+                Vec::new()
+            };
+            let ring_iter: &[i32] = if ring_slice.is_empty() {
+                &dynamic_rings
+            } else {
+                ring_slice
             };
             let moves = u.max_moves.max(1);
+            let u_region = if u.owner == v.me {
+                v.index(u.pos).map_or(0, |i| regions[i])
+            } else {
+                0
+            };
             // Each turn walks at most max_moves steps (every step costs at least 1), so
             // ceil(distance / moves) bounds a tile's turns from below.
             let bound = |h: Hex| {
@@ -510,18 +558,16 @@ impl Planner<'_> {
                     (h.distance(u.pos) + moves - 1) / moves
                 }
             };
-            let mut candidates: Vec<(i32, i32, Hex)> = rings
+            let mut candidates: Vec<(i32, i32, Hex)> = ring_iter
                 .iter()
                 .flat_map(|r| city.pos.ring(*r))
                 .filter(|h| {
-                    !taken.contains(h)
-                        && (*h == u.pos
-                            || !v.units.iter().any(|o| o.pos == *h)
-                                && !v.cities.iter().any(|c| c.pos == *h))
-                        && v.tile(*h)
-                            .and_then(|t| t.terrain)
-                            .and_then(|t| t.move_cost())
-                            .is_some()
+                    let Some(i) = v.index(*h) else {
+                        return false;
+                    };
+                    !taken[i]
+                        && (*h == u.pos || !blocked[i])
+                        && v.tiles[i].terrain.and_then(|t| t.move_cost()).is_some()
                 })
                 .map(|h| (bound(h), h.distance(u.pos), h))
                 .filter(|(b, _, _)| *b <= approach)
@@ -537,6 +583,9 @@ impl Planner<'_> {
                 let turns = if h == u.pos {
                     0
                 } else {
+                    if u_region != 0 && v.index(h).is_some_and(|hi| regions[hi] != u_region) {
+                        continue;
+                    }
                     let path = if u.owner == v.me {
                         prospective.movement_path_with(&entry, u.pos, h)
                     } else {
@@ -552,7 +601,9 @@ impl Planner<'_> {
                 }
             }
             if let Some((turns, _, h)) = tile {
-                taken.insert(h);
+                if let Some(i) = v.index(h) {
+                    taken[i] = true;
+                }
                 force.push((u, h, turns));
             }
         }

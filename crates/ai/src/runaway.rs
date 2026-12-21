@@ -398,25 +398,18 @@ impl Planner<'_> {
         let war_view = if v.teams_at_war(v.team, target) {
             None
         } else {
-            let mut war = v.clone();
-            let Some(relation) = war
-                .diplomacy
-                .relations
-                .iter_mut()
-                .find(|r| r.between(v.team, target))
-            else {
+            let Some(war) = self.war_view_with(target) else {
                 return false;
             };
-            relation.state = legatum_core::diplomacy::RelationState::War;
             Some(war)
         };
         let war_ctx = war_view
-            .as_ref()
+            .as_deref()
             .map(|war| crate::analysis::Ctx::prospective(war, &self.ctx));
         let route = war_ctx.as_ref().unwrap_or(&self.ctx);
         cities.iter().any(|city| {
             let ours: Vec<_> = if turns > 0 {
-                self.strike_force_within(war_view.as_ref().unwrap_or(v), city, turns)
+                self.strike_force_within(war_view.as_deref().unwrap_or(v), city, turns)
                     .into_iter()
                     .map(|(u, _, _)| u)
                     .collect()

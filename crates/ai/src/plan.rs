@@ -1276,20 +1276,13 @@ impl Planner<'_> {
         defended: Option<&PlayerView>,
     ) -> Option<Forecast> {
         let v = self.view();
-        let mut prospective;
+        let prospective;
         let view = if let Some(defended) = defended {
             defended
         } else if v.at_war(v.me, city.owner) {
             v
         } else {
-            prospective = v.clone();
-            let team = v.team_of(city.owner);
-            prospective
-                .diplomacy
-                .relations
-                .iter_mut()
-                .find(|r| r.between(v.team, team))?
-                .state = RelationState::War;
+            prospective = self.war_view_with(v.team_of(city.owner))?;
             &prospective
         };
         if open_front {
@@ -1427,6 +1420,7 @@ impl Planner<'_> {
     /// since the odds fall with every turn on the road).
     fn earliest_winning_march(&self, view: &PlayerView, city: &CityView) -> Option<Forecast> {
         let mut best: Option<Forecast> = None;
+        let mut prev_force: Vec<(UnitId, Hex, i32)> = Vec::new();
         for window in self.decisions.approach_turns..=self.decisions.march_turns {
             let far = self.strike_force_within(view, city, window);
             if !far
@@ -1439,6 +1433,16 @@ impl Planner<'_> {
             {
                 continue;
             }
+            if far.len() == prev_force.len()
+                && far
+                    .iter()
+                    .zip(&prev_force)
+                    .all(|((u, h, t), (pu, ph, pt))| u.id == *pu && h == ph && t == pt)
+            {
+                continue;
+            }
+            prev_force.clear();
+            prev_force.extend(far.iter().map(|(u, h, t)| (u.id, *h, *t)));
             let march = far.iter().map(|(_, _, t)| *t).max().unwrap_or(0);
             let placed: Vec<_> = far.iter().map(|(u, h, _)| (*u, *h, 0)).collect();
             let Some(siege) = self.forecast_siege(view, city, &placed) else {
@@ -1976,6 +1980,18 @@ impl Planner<'_> {
 
     /// The forecast campaign against one city (at war, or prospectively), if it can open.
     pub(crate) fn campaign_outlook(&self, city: &CityView) -> Option<CampaignOutlook> {
+        let cacheable = self.orders.is_empty() && !self.stance_forecast.get();
+        if cacheable && let Some(&cached) = self.outlook_cache.borrow().get(&city.id) {
+            return cached;
+        }
+        let result = self.campaign_outlook_uncached(city);
+        if cacheable {
+            self.outlook_cache.borrow_mut().insert(city.id, result);
+        }
+        result
+    }
+
+    fn campaign_outlook_uncached(&self, city: &CityView) -> Option<CampaignOutlook> {
         let v = self.view();
         if city.owner.is_barbarian() || v.same_team(v.me, city.owner) {
             return None;

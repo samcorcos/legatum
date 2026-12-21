@@ -1732,12 +1732,25 @@ impl PlayerView {
     /// `movement_path` for the mover of `entry` (`entry_table(owner, kind)`), for callers
     /// routing many units of one owner and kind on one view.
     pub fn movement_path_with(&self, entry: &EntryTable, from: Hex, to: Hex) -> Option<Vec<Hex>> {
+        let from_idx = self.index(from)?;
+        if from == to {
+            return Some(Vec::new());
+        }
+        let to_idx = self.index(to)?;
         let map = self.tiles.terrain_map(self.width, self.height);
         let tiles = self.tiles.as_slice();
         let can_embark = self.can_embark_coast(entry.player);
+        if !(can_embark && map.tiles[to_idx].terrain == Terrain::Coast)
+            && map.move_cost_at(to_idx).is_none()
+        {
+            return None;
+        }
         let open_idx = |i: usize| entry.can_enter(self, tiles[i].owner);
-        let from_idx = self.index(from)?;
-        let exits = (!open_idx(from_idx)).then(|| {
+        let open_from = open_idx(from_idx);
+        if open_from && !open_idx(to_idx) {
+            return None;
+        }
+        let exits = (!open_from).then(|| {
             self.exit_distances_for(map, entry.player, |h| self.index(h).is_some_and(open_idx))
         });
         let exits_ref = exits.as_deref();
@@ -2054,6 +2067,13 @@ pub struct PublicView {
     players: Shared<Vec<PlayerPublic>>,
     eras: Shared<Vec<EraView>>,
     standings: Shared<Vec<TeamStanding>>,
+    revealed_era: u8,
+    courier_halls: Vec<CourierHallView>,
+    imperial_diwans: Vec<ImperialDiwanView>,
+    colonias: Vec<GoalCityView>,
+    royal_tombs: Vec<GoalCityView>,
+    tomb_sites: Vec<GoalCityView>,
+    byzantine_capitals: Vec<crate::buy_city::CapitalFallView>,
 }
 
 pub fn public_view(state: &GameState) -> PublicView {
@@ -2116,7 +2136,8 @@ pub fn public_view(state: &GameState) -> PublicView {
         })
         .collect();
 
-    let eras = era_views(state);
+    let revealed_era = objectives::revealed_era(state);
+    let eras = era_views(state, revealed_era);
     let standings = state
         .teams()
         .into_iter()
@@ -2136,11 +2157,18 @@ pub fn public_view(state: &GameState) -> PublicView {
         players,
         eras: eras.into(),
         standings,
+        revealed_era,
+        courier_halls: crate::goals::courier_halls(state),
+        imperial_diwans: crate::goals::imperial_diwans(state),
+        colonias: crate::goals::colonias(state),
+        royal_tombs: crate::goals::royal_tombs(state),
+        tomb_sites: crate::goals::tomb_sites(state),
+        byzantine_capitals: crate::buy_city::capital_views(state),
     }
 }
 
 /// Public objectives of every era after the first, with who has entered and scored each.
-fn era_views(state: &GameState) -> Vec<EraView> {
+fn era_views(state: &GameState, now: u8) -> Vec<EraView> {
     (2..=data::era_count())
         .map(|era| EraView {
             era,
@@ -2149,7 +2177,6 @@ fn era_views(state: &GameState) -> Vec<EraView> {
                 .into_iter()
                 .map(|o| {
                     let scale = state.setup.rule_experiments.objective_scale_percent();
-                    let now = objectives::revealed_era(state);
                     let open = now >= era;
                     let pay_era = now.max(era);
                     let price = o.price(era, pay_era, scale);
@@ -2190,9 +2217,9 @@ fn era_views(state: &GameState) -> Vec<EraView> {
 }
 
 /// The viewer's progress on every objective of the eras it has entered and the next one.
-fn objective_progress(state: &GameState, me: PlayerId) -> Vec<ObjectiveProgress> {
+fn objective_progress(state: &GameState, me: PlayerId, revealed_era: u8) -> Vec<ObjectiveProgress> {
     let player = state.player(me);
-    (2..=objectives::revealed_era(state))
+    (2..=revealed_era)
         .flat_map(|era| {
             objectives::era_objectives(&state.setup, era)
                 .into_iter()
@@ -2253,9 +2280,13 @@ fn objective_progress(state: &GameState, me: PlayerId) -> Vec<ObjectiveProgress>
         .collect()
 }
 
-fn objective_accounting(state: &GameState, me: PlayerId) -> Vec<ObjectiveAccounting> {
+fn objective_accounting(
+    state: &GameState,
+    me: PlayerId,
+    revealed_era: u8,
+) -> Vec<ObjectiveAccounting> {
     let player = state.player(me);
-    (2..=objectives::era_of(state, me).max(objectives::revealed_era(state)))
+    (2..=objectives::era_of(state, me).max(revealed_era))
         .flat_map(|era| {
             if !player.eras.contains_key(&era) {
                 return Vec::new();
@@ -2319,6 +2350,13 @@ pub(crate) fn order_check_view(state: &GameState, me: PlayerId) -> PlayerView {
             .collect(),
         eras: Default::default(),
         standings: Default::default(),
+        revealed_era: 0,
+        courier_halls: crate::goals::courier_halls(state),
+        imperial_diwans: crate::goals::imperial_diwans(state),
+        colonias: crate::goals::colonias(state),
+        royal_tombs: crate::goals::royal_tombs(state),
+        tomb_sites: crate::goals::tomb_sites(state),
+        byzantine_capitals: crate::buy_city::capital_views(state),
     };
     player_view_detail(state, me, &public, ViewDetail::Map)
 }
@@ -2404,26 +2442,33 @@ pub fn player_view_cached(
     let supply = (!map_only).then(|| crate::resources::ViewSupply::new(state, me));
     let team = player.team;
     let visible = visibility::visible_tiles(state, team);
-    let own_centres: BTreeSet<Hex> = state.cities_of(me).map(|c| c.pos).collect();
-    let mut blocked_hexes: BTreeSet<Hex> = state
-        .units
-        .values()
-        .filter(|u| {
-            !own_centres.contains(&u.pos)
-                && (u.owner.is_barbarian()
-                    || (crate::rules::is_military(u.kind)
-                        && crate::rules::hostile(state, me, u.owner)))
-        })
-        .map(|u| u.pos)
-        .collect();
+    let tile_count = state.map.tiles.len();
+    let mut own_centres = vec![false; tile_count];
+    let mut own_city_ids: Vec<CityId> = Vec::new();
+    for c in state.cities_of(me) {
+        if let Some(i) = state.map.index(c.pos) {
+            own_centres[i] = true;
+        }
+        own_city_ids.push(c.id);
+    }
+    let mut blocked_hexes = vec![false; tile_count];
+    for u in state.units.values() {
+        if let Some(i) = state.map.index(u.pos)
+            && !own_centres[i]
+            && (u.owner.is_barbarian()
+                || (crate::rules::is_military(u.kind) && crate::rules::hostile(state, me, u.owner)))
+        {
+            blocked_hexes[i] = true;
+        }
+    }
     if let Some(barbarians) = &state.barbarians {
-        blocked_hexes.extend(
-            barbarians
-                .camps
-                .iter()
-                .map(|c| c.pos)
-                .filter(|h| !own_centres.contains(h)),
-        );
+        for camp in &barbarians.camps {
+            if let Some(i) = state.map.index(camp.pos)
+                && !own_centres[i]
+            {
+                blocked_hexes[i] = true;
+            }
+        }
     }
 
     let tiles: Vec<TileView> = state
@@ -2435,7 +2480,6 @@ pub fn player_view_cached(
             let vis = visible.get(i);
             let memory = player.tile_memory.get(i).and_then(Option::as_ref);
             let explored = vis || player.explored.get(i) || memory.is_some();
-            let hex = state.map.hex_at(i);
             TileView {
                 explored,
                 visible: vis,
@@ -2449,7 +2493,7 @@ pub fn player_view_cached(
                 landmark: t.landmark,
                 wonder_found: explored
                     && t.wonder.is_some()
-                    && state.wonders_discovered.contains(&hex),
+                    && state.wonders_discovered.contains(&state.map.hex_at(i)),
                 owner: if explored || t.landmark.is_some() {
                     t.owner
                 } else {
@@ -2470,7 +2514,7 @@ pub fn player_view_cached(
                 ),
                 road: if explored { t.road } else { 0 },
                 river: if explored { t.river } else { 0 },
-                blocked: t.owner == Some(me) && blocked_hexes.contains(&hex),
+                blocked: t.owner == Some(me) && blocked_hexes[i],
             }
         })
         .collect();
@@ -2513,12 +2557,12 @@ pub fn player_view_cached(
         .collect();
 
     // Territory of the viewer's own cities, in map order, gathered in one pass.
-    let mut territory: BTreeMap<CityId, Vec<Hex>> = BTreeMap::new();
+    let mut territory: Vec<Vec<Hex>> = vec![Vec::new(); own_city_ids.len()];
     for (i, t) in state.map.tiles.iter().enumerate() {
         if let Some(cid) = t.city
-            && state.cities.get(&cid).is_some_and(|c| c.owner == me)
+            && let Some(pos) = own_city_ids.iter().position(|&id| id == cid)
         {
-            territory.entry(cid).or_default().push(state.map.hex_at(i));
+            territory[pos].push(state.map.hex_at(i));
         }
     }
 
@@ -2568,7 +2612,11 @@ pub fn player_view_cached(
                         city_detail(
                             state,
                             c,
-                            territory.remove(&c.id).unwrap_or_default(),
+                            own_city_ids
+                                .iter()
+                                .position(|&id| id == c.id)
+                                .map(|pos| std::mem::take(&mut territory[pos]))
+                                .unwrap_or_default(),
                             forecasts.production_costs.remove(&c.id),
                             forecasts.stalls.remove(&c.id),
                             military_units,
@@ -2683,17 +2731,17 @@ pub fn player_view_cached(
             development: None,
             faction_goal: None,
             actions: Default::default(),
-            courier_halls: crate::goals::courier_halls(state),
-            imperial_diwans: crate::goals::imperial_diwans(state),
-            colonias: crate::goals::colonias(state),
-            royal_tombs: crate::goals::royal_tombs(state),
-            tomb_sites: crate::goals::tomb_sites(state),
+            courier_halls: public.courier_halls.clone(),
+            imperial_diwans: public.imperial_diwans.clone(),
+            colonias: public.colonias.clone(),
+            royal_tombs: public.royal_tombs.clone(),
+            tomb_sites: public.tomb_sites.clone(),
             aircraft: aircraft_views(state, team),
             air_sightings: Vec::new(),
             air_contacts: Vec::new(),
             city_buys: Vec::new(),
             cities_bought: 0,
-            byzantine_capitals: crate::buy_city::capital_views(state),
+            byzantine_capitals: public.byzantine_capitals.clone(),
             great_works: Vec::new(),
             standings: Default::default(),
             winner: state.winner,
@@ -2708,12 +2756,19 @@ pub fn player_view_cached(
         players,
         eras,
         standings,
+        revealed_era,
+        courier_halls,
+        imperial_diwans,
+        colonias,
+        royal_tombs,
+        tomb_sites,
+        byzantine_capitals,
     } = public.clone();
     // A future Age's card stays hidden from every view until an empire enters it. The Inca read
     // a Tribute in Food (`objectives::price_in_kind`).
     let eras = eras
         .iter()
-        .filter(|e| e.era <= objectives::revealed_era(state))
+        .filter(|e| e.era <= revealed_era)
         .cloned()
         .map(|mut e| {
             for o in &mut e.objectives {
@@ -2878,9 +2933,9 @@ pub fn player_view_cached(
             Vec::new()
         },
         eras,
-        objective_progress: objective_progress(state, me),
+        objective_progress: objective_progress(state, me, revealed_era),
         objective_accounting: if full {
-            objective_accounting(state, me)
+            objective_accounting(state, me, revealed_era)
         } else {
             Vec::new()
         },
@@ -2889,11 +2944,11 @@ pub fn player_view_cached(
         )),
         faction_goal: crate::goals::view(state, me),
         actions: crate::rules::actions::view(state, me),
-        courier_halls: crate::goals::courier_halls(state),
-        imperial_diwans: crate::goals::imperial_diwans(state),
-        colonias: crate::goals::colonias(state),
-        royal_tombs: crate::goals::royal_tombs(state),
-        tomb_sites: crate::goals::tomb_sites(state),
+        courier_halls,
+        imperial_diwans,
+        colonias,
+        royal_tombs,
+        tomb_sites,
         aircraft: aircraft_views(state, team),
         air_sightings: state
             .aircraft
@@ -2910,7 +2965,7 @@ pub fn player_view_cached(
         air_contacts: state.air_contacts.get(&me).cloned().unwrap_or_default(),
         city_buys,
         cities_bought: player.cities_bought,
-        byzantine_capitals: crate::buy_city::capital_views(state),
+        byzantine_capitals,
         great_works: crate::projects::great_work_views(state, me),
         standings,
         winner: state.winner,
@@ -3318,7 +3373,32 @@ fn city_detail(
     let mut cached = cache.take(state, c);
     let base = cached.base(state, c, full);
     cache.put(c.id, cached);
-    let yields = economy::city_yields_for_item(state, c, c.producing, &base, full);
+    // In decision views (`!full`), `city_yields_for_item` has no per-item label strings and
+    // depends on `item` only through: None, Project variant (4), or non-Project auto_focus (3).
+    let mut item_yields_cache: [Option<economy::CityYields>; 8] = Default::default();
+    let mut yields_for = |item: Option<ProductionItem>| -> economy::CityYields {
+        if full {
+            return economy::city_yields_for_item(state, c, item, &base, true);
+        }
+        let slot = match item {
+            None => 0,
+            Some(ProductionItem::Project { project }) => match project {
+                IndustryProject::Gold => 1,
+                IndustryProject::Science => 2,
+                IndustryProject::Food => 3,
+                IndustryProject::Grow => 4,
+            },
+            Some(_) => match economy::auto_focus(c, item) {
+                crate::types::CityFocus::Balanced => 5,
+                crate::types::CityFocus::Growth => 6,
+                crate::types::CityFocus::Production => 7,
+            },
+        };
+        item_yields_cache[slot]
+            .get_or_insert_with(|| economy::city_yields_for_item(state, c, item, &base, false))
+            .clone()
+    };
+    let yields = yields_for(c.producing);
     let claims = crate::rules::cities::claim_candidates_from(state, c, &territory);
     // Only a human's panel and map show prices; the AI never buys tiles, so a decision view
     // skips the list (the territory walk above is shared with the next claim).
@@ -3331,7 +3411,8 @@ fn city_detail(
     } else {
         Vec::new()
     };
-    let growth_threshold = economy::growth_threshold(state, c).total;
+    let growth_breakdown = economy::growth_threshold(state, c);
+    let growth_threshold = growth_breakdown.total;
     let surplus = yields.total.food - FOOD_PER_POP * c.population;
     let production = yields.total.production;
     let idle_production_cap = crate::rules::cities::bank_cap(state, c);
@@ -3374,24 +3455,41 @@ fn city_detail(
         .collect();
     population_unlocks.sort_by_key(|u| u.population);
     let era = state.era_of(c.owner);
+    // Check `all_items()` once and reuse the blocked flags for `unavailable` below.
+    let checked_items: Vec<(ProductionItem, bool)> = all_items()
+        .map(|item| {
+            let blocked =
+                economy::production_check_at_era::<economy::Blocked>(state, c, item, true, era)
+                    .is_some();
+            (item, blocked)
+        })
+        .collect();
     // Improvements that would give this empire nothing (Egypt has no Production, the Inca no
     // Gold) are left out; the order stays legal (`improvements::gives_nothing`).
-    let options = all_items()
+    let options = checked_items
+        .iter()
+        .filter_map(|&(item, blocked)| (!blocked).then_some(item))
         .chain(
             crate::improvements::candidates(state, c)
                 .into_iter()
-                .filter(|item| !crate::improvements::gives_nothing(state, c.owner, *item)),
+                .filter(|item| {
+                    !crate::improvements::gives_nothing(state, c.owner, *item)
+                        && economy::production_check_at_era::<economy::Blocked>(
+                            state, c, *item, true, era,
+                        )
+                        .is_none()
+                }),
         )
         .chain(
             BuildingKind::ALL
                 .into_iter()
                 .filter(|b| crate::landmarks::is_landmark(*b))
-                .flat_map(|b| crate::landmarks::candidates(state, c, b)),
+                .flat_map(|b| crate::landmarks::candidates(state, c, b))
+                .filter(|item| {
+                    economy::production_check_at_era::<economy::Blocked>(state, c, *item, true, era)
+                        .is_none()
+                }),
         )
-        .filter(|item| {
-            economy::production_check_at_era::<economy::Blocked>(state, c, *item, true, era)
-                .is_none()
-        })
         .map(|item| {
             let cost = economy::city_production_cost(state, c, item);
             let egypt = crate::rules::cities::egypt_building(state, c, item);
@@ -3415,7 +3513,7 @@ fn city_detail(
                 )
                 .map_or((None, None), |(b, _)| (Some(b), Some(String::new())))
             };
-            let preview = economy::city_yields_for_item(state, c, Some(item), &base, full);
+            let preview = yields_for(Some(item));
             ProductionOption {
                 item,
                 cost,
@@ -3489,7 +3587,9 @@ fn city_detail(
             }
         })
         .collect();
-    let unavailable = all_items()
+    let unavailable = checked_items
+        .into_iter()
+        .filter_map(|(item, blocked)| blocked.then_some(item))
         .filter(|item| {
             (state.setup.rule_experiments.available_to_player(
                 state.player(c.owner).faction,
@@ -3533,12 +3633,12 @@ fn city_detail(
                         .is_none_or(|t| state.player(c.owner).techs.contains(&t))))
         })
         .filter_map(|item| {
-            worded(
-                full,
-                || economy::production_check_at_era(state, c, item, true, era),
-                || economy::production_check_at_era(state, c, item, true, era),
-            )
-            .map(|reason| UnavailableOption {
+            let reason = if full {
+                economy::production_check_at_era::<String>(state, c, item, true, era)?
+            } else {
+                String::new()
+            };
+            Some(UnavailableOption {
                 item,
                 cost: economy::city_production_cost(state, c, item),
                 prerequisite_building: match item {
@@ -3556,6 +3656,20 @@ fn city_detail(
             })
         })
         .collect();
+    let idle_yields = Some(yields_for(None));
+    let building_rate = {
+        let walls = ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        };
+        let preview = yields_for(Some(walls));
+        if crate::rules::cities::egypt_building(state, c, walls) {
+            (preview.total.food - FOOD_PER_POP * c.population)
+                .max(0)
+                .saturating_mul(2)
+        } else {
+            preview.total.production
+        }
+    };
     CityDetail {
         captured: c.founder != c.owner,
         original_capital: crate::rules::cities::is_original_capital(state, c),
@@ -3563,10 +3677,10 @@ fn city_detail(
         raze_blocker: (c.founder != c.owner)
             .then(|| crate::rules::cities::raze_blocker(state, c.owner, c.id))
             .flatten(),
-        idle_yields: Some(economy::city_yields_for_item(state, c, None, &base, full)),
+        idle_yields,
         food_stored: c.food_stored,
         growth_threshold,
-        growth_breakdown: economy::growth_threshold(state, c),
+        growth_breakdown,
         turns_to_grow: if c.resistance > 0
             || c.razing
             || state.player(c.owner).food_tribute.is_some()
@@ -3605,19 +3719,7 @@ fn city_detail(
         production_stall,
         idle_production_cap,
         idle_production_waste,
-        building_rate: {
-            let walls = ProductionItem::Building {
-                building: BuildingKind::UpgradeWalls,
-            };
-            let preview = economy::city_yields_for_item(state, c, Some(walls), &base, full);
-            if crate::rules::cities::egypt_building(state, c, walls) {
-                (preview.total.food - FOOD_PER_POP * c.population)
-                    .max(0)
-                    .saturating_mul(2)
-            } else {
-                preview.total.production
-            }
-        },
+        building_rate,
         buy_cost: economy::buy_cost(state, c),
         buildings: c.buildings.iter().copied().collect(),
         idle_buildings: crate::resources::idle_tiers(state.player(c.owner), c)

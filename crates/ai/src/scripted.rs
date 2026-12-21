@@ -16,6 +16,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+pub(crate) type MovementRegions = Rc<Vec<u32>>;
+
 /// The scripted AI. Knobs are chosen per faction; decisions are deterministic given the view
 /// and the seed plus prior observations. All evidence comes from PlayerView; session saves
 /// preserve the observation memory.
@@ -847,6 +849,7 @@ impl ScriptedBrain {
         p.update_roster();
         p.reconcile_campaign();
         p.choose_plan();
+        p.outlook_cache.borrow_mut().clear();
         p.choose_rome_opening();
         p.choose_rome_second_war();
         p.note_operation_took();
@@ -1748,6 +1751,15 @@ pub(crate) struct Planner<'a> {
     pub(crate) safe_memo: std::cell::RefCell<Vec<Option<bool>>>,
     /// Gene `buy_hold`: this pass's held Gold (`gold_hold.rs`), computed once.
     pub(crate) held_gold: std::cell::Cell<Option<i32>>,
+    /// Prospective war views cloned at most once per rival team during this planning pass.
+    pub(crate) prospective_war: RefCell<BTreeMap<legatum_core::TeamId, Option<Rc<PlayerView>>>>,
+    /// Connected components of `movement_path_with` passability for own Spearman entry,
+    /// keyed by `(target_team, at_war)` so unreachable assault tiles fail in O(1).
+    pub(crate) prospective_regions:
+        RefCell<BTreeMap<(legatum_core::TeamId, bool), MovementRegions>>,
+    /// Cached `campaign_outlook(city)` results while `orders` is empty and `stance_forecast` is off.
+    pub(crate) outlook_cache:
+        RefCell<BTreeMap<legatum_core::CityId, Option<crate::plan::CampaignOutlook>>>,
     pub work_plan: Option<crate::investment::WorkPlan>,
     /// Decision policy only; the planner still receives exactly the same fogged view.
     pub difficulty: AiDifficulty,
@@ -1871,6 +1883,9 @@ impl<'a> Planner<'a> {
             city_attacks: Default::default(),
             defense_clocks: Default::default(),
             held_gold: Default::default(),
+            prospective_war: Default::default(),
+            prospective_regions: Default::default(),
+            outlook_cache: Default::default(),
             declaration_routes: Default::default(),
             shared_routes: None,
             approach_reach: Default::default(),
@@ -1970,6 +1985,87 @@ impl<'a> Planner<'a> {
 
     pub fn has_acted(&self, u: UnitId) -> bool {
         self.acted.contains(&u)
+    }
+
+    /// Cached prospective `PlayerView` with `RelationState::War` against `team`.
+    pub(crate) fn war_view_with(&self, team: legatum_core::TeamId) -> Option<Rc<PlayerView>> {
+        if let Some(cached) = self.prospective_war.borrow().get(&team) {
+            return cached.clone();
+        }
+        let v = self.view();
+        let mut prospective = v.clone();
+        let entry = if let Some(rel) = prospective
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(v.team, team))
+        {
+            rel.state = legatum_core::diplomacy::RelationState::War;
+            Some(Rc::new(prospective))
+        } else {
+            None
+        };
+        self.prospective_war
+            .borrow_mut()
+            .insert(team, entry.clone());
+        entry
+    }
+
+    /// Connected component ID per tile (0 = impassable or closed border) under
+    /// `prospective.movement_path_with(entry, ..)`'s exact passability rules.
+    /// Two tiles with non-zero distinct IDs have no path between them.
+    pub(crate) fn movement_regions_for(
+        &self,
+        prospective: &PlayerView,
+        team: legatum_core::TeamId,
+        entry: &legatum_core::view::EntryTable,
+    ) -> Rc<Vec<u32>> {
+        let key = (team, prospective.teams_at_war(prospective.team, team));
+        if let Some(cached) = self.prospective_regions.borrow().get(&key) {
+            return cached.clone();
+        }
+        let map = prospective
+            .tiles
+            .terrain_map(prospective.width, prospective.height);
+        let tiles = prospective.tiles.as_slice();
+        let can_embark = prospective.can_embark_coast(prospective.me);
+        let n = tiles.len();
+        let mut passable = vec![false; n];
+        for i in 0..n {
+            if entry.can_enter(prospective, tiles[i].owner)
+                && (map.move_cost_at(i).is_some()
+                    || (can_embark && map.tiles[i].terrain == legatum_core::Terrain::Coast))
+            {
+                passable[i] = true;
+            }
+        }
+        let table = crate::analysis::neighbor_table(prospective.width, prospective.height);
+        let mut regions = vec![0u32; n];
+        let mut stack = Vec::new();
+        let mut next_id = 1u32;
+        for start in 0..n {
+            if regions[start] != 0 || !passable[start] {
+                continue;
+            }
+            let id = next_id;
+            next_id += 1;
+            regions[start] = id;
+            stack.push(start);
+            while let Some(i) = stack.pop() {
+                for &j in &table[i] {
+                    let j = j as usize;
+                    if j != crate::analysis::OFF_MAP && regions[j] == 0 && passable[j] {
+                        regions[j] = id;
+                        stack.push(j);
+                    }
+                }
+            }
+        }
+        let rc = Rc::new(regions);
+        self.prospective_regions
+            .borrow_mut()
+            .insert(key, rc.clone());
+        rc
     }
 
     pub(crate) fn release_modernization_hold(&mut self, unit: UnitId) {
