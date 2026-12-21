@@ -130,10 +130,20 @@ Pull requests, each shipped and tested on its own:
    (`crates/native/tests/client_turn_loop.rs`): End turn about 7 ms early (40 turns) and about 33 ms at turn 141 with
    the AI planned ahead (120 to 140 ms without); the AI's plan still running 0 to about 100 ms after the player's
    orders at turn 141; a save (each autosave) about 14 ms and 1 MB there (runs vary by a few ms; two runs on
-   2026-12-21). The phone's figures go here once measured.
+   2026-12-21). On the maintainer's iPhone with Lockdown on (TestFlight build of #2335, 2026-12-21): End turn
+   0.02 s at turn 4, 0.01 s of it the engine; the maintainer: "Performance is massively better. Not just on
+   lockdown mode but in general. This is clearly the right path." A late-game figure is still to come.
 
 Exit: on TestFlight with Lockdown on and the switch on, start a game, move, attack, found, build, research and end
 turns with no web view; Continue picks up a game last played in the classic screens.
+
+### Phase 2b. Every screen native, then the default
+
+Order (maintainer's priority is the phone): the rest of game setup (map size, AI level, empires, teams); the city
+screen with its breakdowns and tile buying, and the turn report; diplomacy and the victory race; game moments (Age
+cards, score checks, wonders, losses); How to Play, the advisor and Settings; Load an earlier turn and Save to file;
+online games. Each ships to TestFlight on its own. Exit: the new screens become the default, the app no longer
+loads the web view, and the test switch and the Turn times diagnostic go.
 
 ## Phase 3. Web and desktop use the Rust map
 
