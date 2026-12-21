@@ -3,6 +3,7 @@
 //! One view parse answers a whole batch of questions.
 
 use legatum_client::intent::TapMode;
+use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Hex, Order, UnitId};
 use serde::Deserialize;
@@ -50,6 +51,12 @@ enum Request {
     ResearchRows,
     /// The race, best first: `[{team, rank, unmet, ...}]` (`legatum_client::diplomacy::race`).
     Race,
+    /// The turn report's lines for each turn's events in `turns`, with this view as the one after it
+    /// (`legatum_client::report::format_events`).
+    ReportLines {
+        before: Option<Box<PlayerView>>,
+        turns: Vec<Vec<VisibleEvent>>,
+    },
 }
 
 /// Answer one request about `view` as JSON.
@@ -116,6 +123,16 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
         }
         Request::ResearchRows => json!(legatum_client::pickers::research_rows(&view)),
         Request::Race => json!(legatum_client::diplomacy::race(&view)),
+        Request::ReportLines { before, turns } => json!(
+            turns
+                .iter()
+                .map(|events| legatum_client::report::format_events(
+                    before.as_deref(),
+                    &view,
+                    events
+                ))
+                .collect::<Vec<_>>()
+        ),
     };
     Ok(answer.to_string())
 }

@@ -161,8 +161,13 @@ As built: the city page and the turn report (`crates/native/src/city.rs`, `repor
 `NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
 (`crates/client/src/city.rs`, after `cityStats`), growth, the build and its plan with Change production in the
 bottom-right slot (the picker is a pushed page), tile buying as a list with each tile's yields, defence and buildings. The report is
-built in Rust from the turn's events for the subset that concerns the player (`format.ts` has 113 cases; deals,
-campaigns and movement are not ported yet), and the end-of-turn lines are its first four.
+built in Rust from the turn's events with every line `format.ts` writes (`crates/client/src/report/`, one arm per
+event with no catch-all; parity `app/src/report.wasm.test.ts`, on the fixture saves' real turns and constructed
+events of every type, and it fails when `format.ts` gains a case Rust lacks). `crates/native/src/report.rs` keeps
+what concerns the player and a rival's public news, files it as War, Your empire or The world the way the web's
+phone does, and leaves moves out; the end-of-turn lines are its first four. Not yet: a line's detail rows and
+health bars, the Everyone filter and earlier turns' reports, and the phone sheet's lines that come from no event
+(where a Settler could go, a garrison free to leave, an objective or victory close).
 
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
 checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried
@@ -181,7 +186,7 @@ plate with what it gains and costs and the one filled button; ordered, the row s
 technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
 research goal (a later era's technology, its own list) and, once every technology is known, the Science
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
-build (the web's catalogue Buy), the turn report's lines for purchases, and the Age card payment (the moments lane).
+build (the web's catalogue Buy) and the Age card payment (the moments lane).
 
 As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
 `NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,

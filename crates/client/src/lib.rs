@@ -19,6 +19,7 @@ pub mod plan;
 pub mod purchase;
 pub mod reach;
 pub mod rel;
+pub mod report;
 pub mod route;
 pub mod savefile;
 

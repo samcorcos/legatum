@@ -29,10 +29,11 @@ use legatum_client::{
     reach_tiles, units_needing_orders,
 };
 use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
+use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::forecast::{BattleForecast, city_fire_outcome};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{
-    AiDifficulty, CityId, Event, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
+    AiDifficulty, CityId, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
     ProductionItem, TeamId, TechId, UnitId,
 };
 use legatum_render::overlay::{Marks, PendingLine, Route, RouteStep};
@@ -1448,7 +1449,8 @@ impl ClientSession {
         let mut result: Value = serde_json::from_str(&result).map_err(|e| e.to_string())?;
         let resolve_ms = ms(step);
         let step = Instant::now();
-        self.view = self.with_game(|g| g.player_view(self.me))?;
+        let view = self.with_game(|g| g.player_view(self.me))?;
+        let before = std::mem::replace(&mut self.view, view);
         let view_ms = ms(step);
         self.plan = Plan::default();
         self.selected = None;
@@ -1462,7 +1464,7 @@ impl ClientSession {
         self.start_planner()?;
         let plan_start_ms = ms(step);
         let events = result["events_by_player"][self.me.to_string()].take();
-        let report = turn_report(&self.view, &result, &events);
+        let report = turn_report(&before, &self.view, &result, &events);
         let lines = crate::report::summary(&report, TURN_LINES);
         self.report = Some(report);
         self.last_turn = Some(json!({
@@ -1934,8 +1936,13 @@ fn risk_text(view: &PlayerView, risk: &RouteRisk) -> (String, bool) {
 const TURN_LINES: usize = 4;
 
 /// The report of the turn `result` resolved, from the events the player saw.
-fn turn_report(view: &PlayerView, result: &Value, events: &Value) -> crate::report::Report {
-    let events: Vec<Event> = events
+fn turn_report(
+    before: &PlayerView,
+    view: &PlayerView,
+    result: &Value,
+    events: &Value,
+) -> crate::report::Report {
+    let events: Vec<VisibleEvent> = events
         .as_array()
         .map(|all| {
             all.iter()
@@ -1946,7 +1953,7 @@ fn turn_report(view: &PlayerView, result: &Value, events: &Value) -> crate::repo
     let turn = result["turn"]
         .as_u64()
         .map_or(view.turn.saturating_sub(1), |t| t as u32);
-    crate::report::report(view, turn, &events)
+    crate::report::report(Some(before), view, turn, &events)
 }
 
 // ---- C entry points (`include/legatum_engine.h`). One thread, like the engine calls: the native screens' engine
@@ -3072,7 +3079,7 @@ mod tests {
         }
         assert!(
             seen.iter()
-                .any(|l| l == &format!("{capital} grew to 2 population")),
+                .any(|l| l.starts_with(&format!("{capital} grew to 2 population"))),
             "{seen:?}"
         );
     }

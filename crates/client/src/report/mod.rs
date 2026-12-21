@@ -1,0 +1,488 @@
+//! The turn report's lines: what the turn's events say to one player, in the web's words. Mirrors
+//! `app/src/format.ts` (`formatEvents`, `contextFromViews`) line for line: text, category, weight, tone, place and
+//! players. A line's expandable details, icons and colour marks are the web's own and are not ported.
+//!
+//! An empire the player has not met is "an unknown empire" in every line, and a move the player saw only part of
+//! arrives with that end missing (`VisibleEvent`), so a line says no more than the web's.
+//!
+//! The parity test `app/src/report.wasm.test.ts` checks every event type against the TypeScript.
+
+mod battle;
+mod event;
+mod names;
+mod reasons;
+
+use battle::{Battle, Target};
+use legatum_core::event_visibility::{SpatialEvent, VisibleEvent};
+use legatum_core::rules::movement::MOVE_STOPPED_PREFIX;
+use legatum_core::view::PlayerView;
+use legatum_core::{CityId, Event, Faction, Hex, PlayerId, TeamId, UnitId, UnitKind};
+use serde::Serialize;
+
+/// TS `EventCategory`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Category {
+    Losses,
+    Attack,
+    Combat,
+    Cities,
+    Movement,
+    Science,
+    Victory,
+    Economy,
+    Orders,
+    Diplomacy,
+    Discoveries,
+}
+
+/// From the player's side (TS `Tone`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tone {
+    Good,
+    Bad,
+    Neutral,
+}
+
+/// TS `ReportLine`, the parts a report row needs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ReportLine {
+    pub category: Category,
+    pub text: String,
+    /// Where it happened, for "Show on map".
+    pub at: Option<Hex>,
+    /// The players it concerns; none for news to everyone.
+    pub players: Vec<PlayerId>,
+    /// 0 routine, 1 notable, 2 major.
+    pub weight: u8,
+    pub tone: Tone,
+    /// The event it tells, by its place in the turn's events; none for a city's "was attacked" line.
+    #[serde(skip)]
+    pub event: Option<usize>,
+}
+
+fn line(category: Category, text: impl Into<String>) -> ReportLine {
+    let mut text = text.into();
+    // A line that opens with an empire not met starts with a capital, like every other.
+    if let Some(rest) = text.strip_prefix(names::UNKNOWN_EMPIRE) {
+        text = format!("An unknown empire{rest}");
+    }
+    ReportLine {
+        category,
+        text,
+        at: None,
+        players: Vec::new(),
+        weight: 0,
+        tone: Tone::Neutral,
+        event: None,
+    }
+}
+
+impl ReportLine {
+    fn at(mut self, at: impl Into<Option<Hex>>) -> Self {
+        self.at = at.into();
+        self
+    }
+    fn players(mut self, players: impl Into<Vec<PlayerId>>) -> Self {
+        self.players = players.into();
+        self
+    }
+    fn weight(mut self, weight: u8) -> Self {
+        self.weight = weight;
+        self
+    }
+    fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
+}
+
+/// A unit's step, with an end the player did not see missing.
+struct Step {
+    unit: UnitId,
+    owner: PlayerId,
+    from: Option<Hex>,
+    to: Option<Hex>,
+}
+
+/// A step that did not happen, with a tile the player did not see missing.
+struct Block<'a> {
+    unit: UnitId,
+    owner: PlayerId,
+    at: Option<Hex>,
+    toward: Option<Hex>,
+    reason: &'a str,
+}
+
+fn step(e: &VisibleEvent) -> Option<Step> {
+    match *e {
+        VisibleEvent::Complete(Event::UnitMoved {
+            unit,
+            owner,
+            from,
+            to,
+        }) => Some(Step {
+            unit,
+            owner,
+            from: Some(from),
+            to: Some(to),
+        }),
+        VisibleEvent::Spatial(SpatialEvent::UnitMoved {
+            unit,
+            owner,
+            from,
+            to,
+        }) => Some(Step {
+            unit,
+            owner,
+            from,
+            to,
+        }),
+        _ => None,
+    }
+}
+
+fn block(e: &VisibleEvent) -> Option<Block<'_>> {
+    match e {
+        VisibleEvent::Complete(Event::MoveBlocked {
+            unit,
+            owner,
+            at,
+            toward,
+            reason,
+        }) => Some(Block {
+            unit: *unit,
+            owner: *owner,
+            at: Some(*at),
+            toward: Some(*toward),
+            reason,
+        }),
+        VisibleEvent::Spatial(SpatialEvent::MoveBlocked {
+            unit,
+            owner,
+            at,
+            toward,
+            reason,
+        }) => Some(Block {
+            unit: *unit,
+            owner: *owner,
+            at: *at,
+            toward: *toward,
+            reason,
+        }),
+        _ => None,
+    }
+}
+
+/// What the lines read (TS `ReportContext`): the views before and after the turn, and its events.
+struct Ctx<'a> {
+    before: Option<&'a PlayerView>,
+    after: &'a PlayerView,
+    events: &'a [VisibleEvent],
+    battles: Vec<Battle<'a>>,
+}
+
+impl<'a> Ctx<'a> {
+    /// The turn's events seen whole.
+    fn complete(&self) -> impl Iterator<Item = &'a Event> {
+        self.events.iter().filter_map(|e| match e {
+            VisibleEvent::Complete(e) => Some(e),
+            VisibleEvent::Spatial(_) => None,
+        })
+    }
+
+    /// The views, the later first.
+    fn views(&self) -> impl Iterator<Item = &'a PlayerView> {
+        std::iter::once(self.after).chain(self.before)
+    }
+
+    fn me(&self) -> PlayerId {
+        self.after.me
+    }
+
+    fn own_team(&self) -> TeamId {
+        self.after.team
+    }
+
+    fn team_players(&self, team: TeamId) -> Vec<PlayerId> {
+        self.after
+            .players
+            .iter()
+            .filter(|p| p.team == team)
+            .map(|p| p.id)
+            .collect()
+    }
+
+    /// The player or a teammate.
+    fn mine(&self, p: PlayerId) -> bool {
+        p == self.me()
+            || self
+                .after
+                .players
+                .iter()
+                .any(|q| q.id == p && q.team == self.own_team())
+    }
+
+    /// Good (or bad) news when it is the player's side's, neutral otherwise.
+    fn tone_for(&self, p: PlayerId, good: bool) -> Tone {
+        match (self.mine(p), good) {
+            (true, true) => Tone::Good,
+            (true, false) => Tone::Bad,
+            (false, _) => Tone::Neutral,
+        }
+    }
+
+    /// The faction a name may show: none for an empire not met.
+    fn faction(&self, p: PlayerId) -> Option<Faction> {
+        self.after
+            .players
+            .iter()
+            .find(|q| q.id == p && !crate::diplomacy::unmet_team(self.after, q.team))
+            .map(|q| q.faction)
+    }
+
+    fn unit_kind(&self, id: UnitId) -> Option<UnitKind> {
+        self.views().find_map(|v| kind_in(v, id))
+    }
+
+    fn unit_kind_before(&self, id: UnitId) -> Option<UnitKind> {
+        self.before.and_then(|v| kind_in(v, id))
+    }
+
+    fn unit_hp_before(&self, id: UnitId) -> Option<i32> {
+        self.before?.units.iter().find(|u| u.id == id).map(|u| u.hp)
+    }
+
+    fn unit_pos(&self, id: UnitId) -> Option<Hex> {
+        self.views()
+            .find_map(|v| v.units.iter().find(|u| u.id == id))
+            .map(|u| u.pos)
+    }
+
+    fn city(&self, id: CityId) -> String {
+        self.views()
+            .find_map(|v| v.cities.iter().find(|c| c.id == id))
+            .map_or_else(|| "a city".into(), |c| c.name.clone())
+    }
+
+    fn city_pos(&self, id: CityId) -> Option<Hex> {
+        self.views()
+            .find_map(|v| v.cities.iter().find(|c| c.id == id))
+            .map(|c| c.pos)
+    }
+
+    fn city_hp_before(&self, id: CityId) -> Option<i32> {
+        self.before?
+            .cities
+            .iter()
+            .find(|c| c.id == id)
+            .map(|c| c.hp)
+    }
+
+    fn city_walls_before(&self, id: CityId) -> Option<i32> {
+        self.before?
+            .cities
+            .iter()
+            .find(|c| c.id == id && c.visible)
+            .map(|c| c.walls_hp)
+    }
+
+    /// The player's own city on this tile: a move into it was support.
+    fn own_city_at(&self, h: Hex) -> Option<&'a str> {
+        self.after
+            .cities
+            .iter()
+            .find(|c| c.owner == self.me() && c.pos == h)
+            .map(|c| c.name.as_str())
+    }
+
+    fn camp_at(&self, h: Hex) -> bool {
+        self.views()
+            .any(|v| v.barbarian_camps.iter().any(|c| c.pos == h))
+    }
+
+    /// Whether the player's team had or has an Alliance with `team`.
+    fn allied(&self, team: TeamId) -> bool {
+        self.views().any(|v| {
+            v.diplomacy.relations.iter().any(|r| {
+                r.state == legatum_core::diplomacy::RelationState::Alliance
+                    && r.between(self.own_team(), team)
+            })
+        })
+    }
+
+    fn captured(&self, city: CityId) -> bool {
+        self.complete()
+            .any(|e| matches!(e, Event::CityCaptured { city: c, .. } if *c == city))
+    }
+}
+
+fn kind_in(view: &PlayerView, id: UnitId) -> Option<UnitKind> {
+    view.aircraft
+        .iter()
+        .find(|a| a.id == id)
+        .map(|a| a.kind)
+        .or_else(|| view.units.iter().find(|u| u.id == id).map(|u| u.kind))
+}
+
+/// TS `formatEvents`: the turn's lines, in the order it happened, own cities attacked first. `before` is the
+/// player's view as the turn was planned, when there is one; `after` the view now.
+pub fn format_events(
+    before: Option<&PlayerView>,
+    after: &PlayerView,
+    events: &[VisibleEvent],
+) -> Vec<ReportLine> {
+    let ctx = Ctx {
+        before,
+        after,
+        events,
+        battles: battle::battles(events),
+    };
+    let mut out = battle::siege_lines(&ctx);
+    let assaults = battle::combined_assaults(&ctx);
+    let volleys = battle::ranged_volleys(&ctx);
+    // Each moving unit's line and its steps so far: a march is one line.
+    let mut moved: Vec<(UnitId, usize, usize)> = Vec::new();
+    for (i, e) in events.iter().enumerate() {
+        if folded(&ctx, e, &assaults, &volleys) {
+            continue;
+        }
+        let l = if let Some(b) = ctx.battles.iter().find(|b| b.i == i) {
+            let target = b.target();
+            let by_unit = b.attacker.unit().is_some();
+            if let Some(g) = battle::group(&volleys, target).filter(|_| by_unit && b.ranged) {
+                (g[0].i == i).then(|| battle::volley_line(&ctx, g))
+            } else if let Some(g) =
+                battle::group(&assaults, target).filter(|_| by_unit && !b.ranged && !b.meeting)
+            {
+                // A captured city's line is its capture.
+                let taken = matches!(target, Target::City(c) if ctx.captured(c));
+                (g[0].i == i && !taken).then(|| battle::assault_line(&ctx, g))
+            } else {
+                Some(battle::battle_line(&ctx, b))
+            }
+        } else if let Some(s) = step(e) {
+            let known = moved.iter().position(|(unit, ..)| *unit == s.unit);
+            match (s.from.and(s.to), known) {
+                (Some(_), Some(k)) => {
+                    let (_, at, steps) = &mut moved[k];
+                    *steps += 1;
+                    let first = out[*at].event;
+                    out[*at] = event::step_line(&ctx, &s, *steps);
+                    out[*at].event = first;
+                    None
+                }
+                (whole, known) => {
+                    if whole.is_some() {
+                        moved.push((s.unit, out.len(), 1));
+                    } else if let Some(k) = known {
+                        moved.remove(k);
+                    }
+                    Some(event::step_line(&ctx, &s, 1))
+                }
+            }
+        } else if let Some(b) = block(e) {
+            Some(event::blocked_line(&ctx, &b))
+        } else if let VisibleEvent::Complete(e) = e {
+            event::event_line(&ctx, i, e)
+        } else {
+            None
+        };
+        out.extend(l.map(|l| ReportLine {
+            event: Some(i),
+            ..l
+        }));
+    }
+    out
+}
+
+/// Events another line of the same turn already tells.
+fn folded(
+    ctx: &Ctx,
+    e: &VisibleEvent,
+    assaults: &[(Target, Vec<Battle>)],
+    volleys: &[(Target, Vec<Battle>)],
+) -> bool {
+    if let Some(b) = block(e) {
+        // A support order that stood by a second quiet turn has one line, its stop.
+        return b.toward.is_some_and(|h| ctx.own_city_at(h).is_some())
+            && !b.reason.starts_with(MOVE_STOPPED_PREFIX)
+            && ctx
+                .events
+                .iter()
+                .filter_map(block)
+                .any(|x| x.unit == b.unit && x.reason.starts_with(MOVE_STOPPED_PREFIX));
+    }
+    let VisibleEvent::Complete(e) = e else {
+        return false;
+    };
+    match e {
+        // The tomb's goal line says it stands.
+        Event::TombRaised { player, .. } => ctx.complete().any(|x| {
+            matches!(x, Event::FactionGoalCompleted { faction: Faction::Egypt, player: p, .. } if p == player)
+        }),
+        // A held goal that changes hands is one line, from the new holder's gain; Sakoku's end tells its own loss.
+        Event::FactionGoalLost {
+            player, faction, ..
+        } => {
+            let handed = matches!(
+                faction,
+                Faction::Mongols | Faction::India | Faction::Rome | Faction::Egypt
+            );
+            ctx.complete().any(|x| match x {
+                Event::FactionGoalCompleted { faction: f, .. } => handed && f == faction,
+                Event::SakokuReopened { player: p, .. } => p == player,
+                _ => false,
+            })
+        }
+        // The Age line tells who entered the era first.
+        Event::EraEntered {
+            era, first: true, ..
+        } => ctx
+            .complete()
+            .any(|x| matches!(x, Event::AgeBegan { era: a, .. } if a == era)),
+        // When bombardment destroys a city, its destruction carries the loss.
+        Event::CityBombarded { city, .. } => ctx
+            .complete()
+            .any(|x| matches!(x, Event::CityRazed { bombed: true, city: c, .. } if c == city)),
+        Event::UnitDestroyed {
+            unit,
+            owner,
+            at,
+            unit_name,
+            ..
+        } => {
+            let key = Target::Unit(*unit);
+            if battle::group(assaults, key).is_some()
+                || battle::group(volleys, key)
+                    .is_some_and(|g| g.iter().any(|b| b.defender_hp_after <= 0))
+            {
+                return true;
+            }
+            // The garrison of a city a combined assault took.
+            if unit_name.is_none()
+                && ctx.complete().any(|x| {
+                    matches!(x, Event::CityCaptured { city, from, .. }
+                        if from == owner
+                            && ctx.city_pos(*city) == Some(*at)
+                            && battle::group(assaults, Target::City(*city)).is_some())
+                })
+            {
+                return true;
+            }
+            ctx.battles.iter().any(|b| {
+                let attacked = b.attacker.unit() == Some(*unit);
+                let defended = b.defender_unit().is_some_and(|(u, _)| u == *unit);
+                // An aircraft shot down in an interception: that line says so.
+                (!b.ranged && b.air_strike && (attacked || defended))
+                    // The player's unit lost in a battle seen: the battle's line. A named veteran keeps its own.
+                    || (ctx.mine(*owner)
+                        && unit_name.is_none()
+                        && ((defended && b.defender_hp_after <= 0)
+                            || (attacked && b.attacker_hp_after <= 0)))
+            })
+        }
+        _ => false,
+    }
+}
