@@ -269,9 +269,13 @@ pub enum PickerSnapshot {
     Production {
         city: CityId,
         rows: Vec<PickerRow<ProductionItem>>,
+        /// The row the city builds now (the plan's head), if it is listed.
+        current: Option<usize>,
     },
     Research {
         rows: Vec<PickerRow<TechId>>,
+        /// The row researched now (the plan's head), if it is listed.
+        current: Option<usize>,
     },
 }
 
@@ -452,7 +456,13 @@ impl ClientSession {
         self.notice = None;
         match request {
             Request::Snapshot => {}
-            Request::Tap { hex } => self.tap(hex)?,
+            // A tap on the map while a picker covers the tray only puts the picker away: no order is
+            // ever given with its forecast hidden.
+            Request::Tap { hex } => {
+                if self.picker.take().is_none() {
+                    self.tap(hex)?;
+                }
+            }
             Request::SelectUnit { unit } => {
                 if self.own_unit(unit).is_some() {
                     self.select(Some(Selection::Unit(unit)));
@@ -494,11 +504,15 @@ impl ClientSession {
                     .any(|c| c.id == city && c.owner == self.view.me)
                 {
                     self.picker = Some(Picker::Production(city));
+                    self.tap = None;
                 } else {
                     self.notice = Some("That city is not yours.".into());
                 }
             }
-            Request::OpenResearch => self.picker = Some(Picker::Research),
+            Request::OpenResearch => {
+                self.picker = Some(Picker::Research);
+                self.tap = None;
+            }
             Request::ClosePicker => self.picker = None,
             Request::Build { city, item } => {
                 self.edit_plan(|plan, view| plan.build(view, city, item))?;
@@ -926,7 +940,11 @@ impl ClientSession {
                                 item,
                             })
                             .collect(),
-                        turns_to_complete: c.detail.as_ref().and_then(|d| d.turns_to_complete),
+                        turns_to_complete: self
+                            .plan
+                            .production_queue(view, c.id)
+                            .first()
+                            .and_then(|head| head_turns(c, *head)),
                     })
             }
             None => None,
@@ -961,13 +979,32 @@ impl ClientSession {
         });
         let decisions = pending_decisions(view, orders);
         let picker = self.picker.map(|p| match p {
-            Picker::Production(city) => PickerSnapshot::Production {
-                city,
-                rows: production_rows(view, city),
-            },
-            Picker::Research => PickerSnapshot::Research {
-                rows: research_rows(view),
-            },
+            Picker::Production(city) => {
+                let head = self.plan.production_queue(view, city).first().copied();
+                // As the web phone's cards: nothing already built, nothing this people can never build.
+                let rows: Vec<_> = production_rows(view, city)
+                    .into_iter()
+                    .filter(|r| {
+                        legatum_core::data::available_to_faction(faction, r.item)
+                            && !r
+                                .blocked
+                                .as_deref()
+                                .is_some_and(|b| b.starts_with("Already built"))
+                    })
+                    .collect();
+                let current = rows.iter().position(|r| Some(r.item) == head);
+                PickerSnapshot::Production {
+                    city,
+                    rows,
+                    current,
+                }
+            }
+            Picker::Research => {
+                let rows = research_rows(view);
+                let head = self.plan.research_queue(&view.research).first().copied();
+                let current = rows.iter().position(|r| Some(r.item) == head);
+                PickerSnapshot::Research { rows, current }
+            }
         });
         Ok(Snapshot {
             turn: view.turn,
@@ -992,7 +1029,21 @@ impl ClientSession {
                         name: legatum_core::data::tech_name(t).into(),
                     })
                     .collect(),
-                turns_left: view.research.turns_left,
+                turns_left: self
+                    .plan
+                    .research_queue(&view.research)
+                    .first()
+                    .and_then(|head| {
+                        if view.research.current == Some(*head) {
+                            view.research.turns_left
+                        } else {
+                            view.research
+                                .available
+                                .iter()
+                                .find(|t| t.tech == *head)
+                                .and_then(|t| t.turns)
+                        }
+                    }),
             },
             cities: {
                 let mut cities: Vec<CitySummary> = view
@@ -1486,6 +1537,19 @@ fn forecast_summary(
     }
 }
 
+/// Turns to finish `head` in `city`: the city's own count while it is what the city was already
+/// making (stored progress counts), else the picker's figure for it; None when neither knows.
+fn head_turns(city: &legatum_core::view::CityView, head: ProductionItem) -> Option<i32> {
+    let d = city.detail.as_ref()?;
+    if d.producing == Some(head) {
+        return d.turns_to_complete;
+    }
+    d.options
+        .iter()
+        .find(|o| o.item == head)
+        .and_then(|o| (o.turns > 0).then_some(o.turns))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1565,6 +1629,40 @@ mod tests {
         let mut s = ClientSession::new(&setup.to_string()).unwrap();
         s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
         s
+    }
+
+    /// A map tap with a picker open only puts it away (no order behind a hidden forecast); the
+    /// picker marks the current choice; the top bar's turns follow the chosen technology.
+    #[test]
+    fn a_picker_absorbs_map_taps_and_turns_follow_the_choice() {
+        let mut s = session();
+        let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
+        let orders = snap.orders.len();
+        let snap = s.call(r#"{"m":"open_research"}"#).unwrap();
+        let Some(PickerSnapshot::Research { rows, .. }) = snap.picker else {
+            panic!("the research picker is open");
+        };
+        let unit = s.selected_unit().expect("a unit is selected").pos;
+        let tap = json!({ "m": "tap", "hex": { "q": unit.q + 1, "r": unit.r } }).to_string();
+        let snap = s.call(&tap).unwrap();
+        assert!(snap.picker.is_none(), "the tap put the picker away");
+        assert!(snap.preview.is_none(), "and previewed nothing");
+        assert_eq!(snap.orders.len(), orders, "and gave no order");
+
+        let pick = rows
+            .iter()
+            .find(|r| r.blocked.is_none() && r.turns.is_some())
+            .expect("a technology to research");
+        let snap = s
+            .call(&json!({ "m": "research", "tech": pick.item }).to_string())
+            .unwrap();
+        assert_eq!(snap.research.queue[0].item, pick.item);
+        assert_eq!(snap.research.turns_left, pick.turns);
+        let snap = s.call(r#"{"m":"open_research"}"#).unwrap();
+        let Some(PickerSnapshot::Research { rows, current }) = snap.picker else {
+            panic!("the research picker is open");
+        };
+        assert_eq!(current.map(|i| rows[i].item), Some(pick.item));
     }
 
     fn changes(s: &ClientSession) -> u64 {

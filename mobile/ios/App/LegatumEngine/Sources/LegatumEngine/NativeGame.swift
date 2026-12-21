@@ -169,7 +169,13 @@ final class NativeGame: ObservableObject {
         switch first.kind {
         case "city": if let id = first.id { openProduction(id) }
         case "research": openResearch()
-        default: if let id = first.id { selectUnit(id) } else { nextUnit() }
+        default:
+            // The first unit waiting is already in hand: go on to the next one, never re-select it.
+            if let id = first.id, snapshot?.selected?.id != id || snapshot?.selected?.isUnit != true {
+                selectUnit(id)
+            } else {
+                nextUnit()
+            }
         }
     }
 
@@ -237,6 +243,8 @@ final class EngineSide: NSObject {
     private var mapFailed = false
     /// The unit the last snapshot had selected, to tell when the session selects another.
     private var selectedUnit: UInt32?
+    /// The city whose production picker was open, to glide to a city when its picker opens.
+    private var pickerCity: UInt32?
     /// A unit to centre the map on once the map exists (a game starts before its screen is laid out).
     private var pendingFocus: HexPos?
     var onMapFailure: ((String) -> Void)?
@@ -283,6 +291,7 @@ final class EngineSide: NSObject {
         if let client { legatum_client_free(client) }
         client = nil
         selectedUnit = nil
+        pickerCity = nil
         pendingFocus = nil
     }
 
@@ -328,13 +337,23 @@ final class EngineSide: NSObject {
     /// Centre the map on a unit the session selected by itself (Next unit, the next unit after an order, a new
     /// turn), not on one the player just tapped where it stands.
     private func follow(_ snapshot: Snapshot, tapped: HexPos?) {
+        // A city's production picker opened (from the turn button, say): show the city it is for.
+        let city = snapshot.picker.flatMap { $0.isResearch ? nil : $0.city }
+        if let id = city, id != pickerCity, let pos = snapshot.cities.first(where: { $0.id == id })?.pos {
+            focus(pos)
+        }
+        pickerCity = city
         let selected = snapshot.selected.flatMap { $0.isUnit ? $0 : nil }
         defer { selectedUnit = selected?.id }
         guard let unit = selected, unit.id != selectedUnit, unit.pos != tapped else { return }
+        focus(unit.pos)
+    }
+
+    private func focus(_ hex: HexPos) {
         if let map {
-            legatum_map_focus(map, unit.pos.q, unit.pos.r, 1)
+            legatum_map_focus(map, hex.q, hex.r, 1)
         } else {
-            pendingFocus = unit.pos
+            pendingFocus = hex
         }
     }
 

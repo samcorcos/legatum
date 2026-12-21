@@ -65,8 +65,8 @@ struct TopBar: View {
                             .font(.system(size: 10, weight: .semibold))
                     }
                     .font(Atlas.body(12))
-                    .foregroundColor(Atlas.science)
-                    .frame(minHeight: 28)
+                    .foregroundColor(snapshot.research.queue.isEmpty ? Atlas.accent : Atlas.science)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(RowStyle())
@@ -129,8 +129,8 @@ struct Foot: View {
         if let selected = snapshot.selected, selected.isUnit, selected.order == nil, selected.found?.ok == true {
             return true
         }
-        // A city building nothing leads with Choose production.
-        if let selected = snapshot.selected, !selected.isUnit, selected.queue?.isEmpty != false { return true }
+        // A city waiting for a build leads with Choose production.
+        if let selected = snapshot.selected, !selected.isUnit, cityDecides(snapshot, selected.id) { return true }
         return false
     }
 
@@ -167,36 +167,65 @@ struct Foot: View {
                 if selected.isUnit {
                     UnitTray(unit: selected, game: game)
                 } else {
-                    CityTray(city: selected, game: game)
+                    CityTray(city: selected, game: game, decides: cityDecides(snapshot, selected.id))
                 }
             }
-            HStack(spacing: 8) {
-                if !snapshot.decisions.isEmpty, !game.busy, !snapshot.finished {
-                    Button("End turn anyway") { game.endTurn() }
-                        .buttonStyle(AtlasButtonStyle())
-                }
-                Spacer(minLength: 0)
-                Button {
-                    game.next()
-                } label: {
-                    HStack(spacing: 8) {
-                        if game.busy { ProgressView().tint(trayLeads ? Atlas.ink : Atlas.paper) }
-                        VStack(spacing: 0) {
-                            Text(turnLabel.title)
-                            if let sub = turnLabel.sub {
-                                Text(sub)
-                                    .font(Atlas.body(12))
-                                    .lineLimit(1)
-                            }
-                        }
-                    }
-                    .frame(minWidth: 132)
-                }
-                .buttonStyle(AtlasButtonStyle(filled: !trayLeads))
-                .disabled(game.busy || snapshot.finished)
+            // The open picker is the decision: no turn row under it (its × puts it away).
+            if snapshot.picker == nil {
+                turnRow
             }
         }
     }
+
+    /// End turn anyway, armed by a first tap ("Tap again to end turn") and ended by a second within 4 s
+    /// (docs/design/phone-native/02-spec.md §5), beside the turn button.
+    @State private var armed = false
+
+    private var turnRow: some View {
+        HStack(spacing: 8) {
+            if !snapshot.decisions.isEmpty, !game.busy, !snapshot.finished {
+                Button {
+                    if armed {
+                        armed = false
+                        game.endTurn()
+                    } else {
+                        armed = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { armed = false }
+                    }
+                } label: {
+                    Text(armed ? "Tap again to end turn" : "End turn anyway")
+                        .foregroundColor(armed ? Atlas.accent : Atlas.ink)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                }
+                .buttonStyle(AtlasButtonStyle())
+            }
+            Spacer(minLength: 0)
+            Button {
+                game.next()
+            } label: {
+                HStack(spacing: 8) {
+                    if game.busy { ProgressView().tint(trayLeads ? Atlas.ink : Atlas.paper) }
+                    VStack(spacing: 0) {
+                        Text(turnLabel.title)
+                        if let sub = turnLabel.sub {
+                            Text(sub)
+                                .font(Atlas.body(12))
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .frame(minWidth: 132)
+            }
+            .buttonStyle(AtlasButtonStyle(filled: !trayLeads))
+            .disabled(game.busy || snapshot.finished)
+        }
+    }
+}
+
+/// The city still waits for a build this turn (one of the turn's decisions).
+private func cityDecides(_ snapshot: Snapshot, _ city: UInt32) -> Bool {
+    snapshot.decisions.contains { $0.kind == "city" && $0.id == city }
 }
 
 /// One line saying why the last tap or button did nothing.
@@ -304,6 +333,8 @@ struct UnitTray: View {
 struct CityTray: View {
     let city: Selected
     let game: NativeGame
+    /// The city is one of the turn's decisions: Choose production leads.
+    var decides = false
 
     private var making: String {
         guard let first = city.queue?.first else { return "Building nothing" }
@@ -329,7 +360,7 @@ struct CityTray: View {
             Button(city.queue?.isEmpty == false ? "Change production" : "Choose production") {
                 game.openProduction(city.id)
             }
-            .buttonStyle(AtlasButtonStyle(filled: city.queue?.isEmpty != false))
+            .buttonStyle(AtlasButtonStyle(filled: decides))
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
@@ -442,11 +473,13 @@ struct PickerSheet: View {
     private var title: String {
         if picker.isResearch { return "Choose research" }
         let name = snapshot.cities.first { $0.id == picker.city }?.name
-        return name.map { "\($0) builds" } ?? "Choose production"
+        return name.map { "Choose what \($0) builds" } ?? "Choose production"
     }
 
+    /// The row's right-hand figure: its turns, nothing for a project (it runs until changed), "—" when unknown.
     private func turns(_ row: PickerRow) -> String {
-        guard let n = row.turns else { return "No progress" }
+        if row.isProject { return "" }
+        guard let n = row.turns else { return "—" }
         return n == 1 ? "1 turn" : "\(n) turns"
     }
 
@@ -469,7 +502,8 @@ struct PickerSheet: View {
             }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(picker.rows.enumerated()), id: \.offset) { _, row in
+                    ForEach(Array(picker.rows.enumerated()), id: \.offset) { index, row in
+                        let current = index == picker.current
                         Button {
                             game.choose(row, in: picker)
                         } label: {
@@ -486,7 +520,11 @@ struct PickerSheet: View {
                                     }
                                 }
                                 Spacer(minLength: 8)
-                                if row.blocked == nil {
+                                if current {
+                                    Label(picker.isResearch ? "Researching now" : "Building now", systemImage: "checkmark")
+                                        .font(Atlas.body(13))
+                                        .foregroundColor(Atlas.good)
+                                } else if row.blocked == nil {
                                     Text(turns(row))
                                         .font(Atlas.number(14))
                                         .foregroundColor(Atlas.muted)
@@ -503,7 +541,8 @@ struct PickerSheet: View {
                     }
                 }
             }
-            .frame(maxHeight: 320)
+            // About five and a half rows: the cut row says the list scrolls, and the map stays in view.
+            .frame(maxHeight: 250)
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)

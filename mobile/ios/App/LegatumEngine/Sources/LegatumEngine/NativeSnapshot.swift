@@ -40,17 +40,22 @@ struct Decision: Decodable {
 struct CitySummary: Decodable {
     let id: UInt32
     let name: String
+    let pos: HexPos
 }
 
 /// A row of a picker (`PickerRow`): `item` goes back to the session unchanged when chosen.
-struct PickerRow: Decodable, Identifiable {
+struct PickerRow: Decodable {
     let item: JSONValue
     let name: String
     let turns: Int?
     let cost: Int
     let blocked: String?
 
-    var id: String { name }
+    /// A project (Grow, Gold, Science...) runs until changed: it has no turns to finish.
+    var isProject: Bool {
+        if case .object(let o) = item, case .string("Project")? = o["kind"] { return true }
+        return false
+    }
 }
 
 /// The open picker (`PickerSnapshot`, tagged by `kind`): a city's production, or research.
@@ -58,6 +63,8 @@ struct PickerSnapshot: Decodable {
     let kind: String
     let city: UInt32?
     let rows: [PickerRow]
+    /// The row chosen now (the city's build or the research), if listed.
+    let current: Int?
 
     var isResearch: Bool { kind == "research" }
 }

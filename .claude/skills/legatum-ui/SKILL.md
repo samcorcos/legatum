@@ -401,6 +401,9 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 - **Guide text describes the game as it is, never its history** (plain-language review, 2026-11-26): no "this change" or "before this update"; say "games saved earlier" when an old save behaves differently.
 - **A resource medallion is never crossed by a road** (UI review, PR 2321): medallions draw above roads, or their slot keeps clear of them. Today both the web and the native map draw roads over medallions; fix both together.
 - **The native screens follow the phone spec like the web shell** (UI review, PR 2328): `docs/design/phone-native/02-spec.md` governs the SwiftUI screens too, they use the game's bundled faces (never system fonts), and their forecast and report text comes from Rust in the web's words (`ForecastSummary.risk`, `strike`), so the two never say different things about one fight. A walled city's shot is in every number the card shows.
+- **An open picker or sheet absorbs map taps** (UI review, PR 2333): a tap on the map while a picker covers the tray only puts it away. No order is ever given while its forecast is hidden.
+- **Every figure in a tray comes from the plan's current choice** (UI review, PR 2333), never from the turn's start: after "Change production" the turns are the new build's.
+- **A filled control always changes something** (UI review, PR 2333): a turn button that would re-select what is already selected goes on to the next one instead.
 - **A test switch outside the game also gets an in-game pointer and a TestFlight-notes line** (UI review, PR 2328): a player never has to know iOS Settings holds it.
 - **Fallback and error notices name no engine, GPU, request or system error** (plain-language review, PR 2328): "The game stopped working.", "The map needs a graphics chip this phone does not have." Native text follows the same glossary as the web and copies the web's label for the same control ("Skip", "Building nothing").
 
