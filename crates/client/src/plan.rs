@@ -351,6 +351,10 @@ pub enum Decision {
         id: legatum_core::diplomacy::ProposalId,
         team: legatum_core::TeamId,
         call: bool,
+        /// The empire it is from, and what it asks in a few words ("Peace offered", "Calls you to war"): the
+        /// turn button reads "Answer Sparta" over it.
+        empire: String,
+        what: String,
         label: String,
     },
     Unit {
@@ -435,21 +439,30 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
         .into_iter()
         .map(|w| {
             let name = crate::diplomacy::empire_name(view, w.team);
-            let label = if w.call {
-                format!("Call to arms from {name}")
+            let kind = view
+                .diplomacy
+                .proposals
+                .iter()
+                .find(|p| p.id == w.id)
+                .map_or(legatum_core::diplomacy::TreatyKind::Peace, |p| p.kind);
+            let treaty = crate::diplomacy::treaty_name(kind);
+            let (what, label) = if w.call {
+                (
+                    "Calls you to war".to_string(),
+                    format!("{name} calls you to war"),
+                )
             } else {
-                let kind = view
-                    .diplomacy
-                    .proposals
-                    .iter()
-                    .find(|p| p.id == w.id)
-                    .map_or(legatum_core::diplomacy::TreatyKind::Peace, |p| p.kind);
-                format!("{name} offers {}", crate::diplomacy::treaty_name(kind))
+                (
+                    format!("{treaty} offered"),
+                    format!("{name} offers {treaty}"),
+                )
             };
             Decision::Diplomacy {
                 id: w.id,
                 team: w.team,
                 call: w.call,
+                empire: name,
+                what,
                 label,
             }
         })

@@ -20,3 +20,19 @@ Phase 2b, diplomacy and the victory race on the native screens (`crates/native/s
   `rivals::offer_row` directly. An offer goes at the AI's price, or not at all: a refusal is said and never queued.
 - **An open offer blocks both directions** (`You already have an open offer with them`): their offer to you blocks
   your offer to them. Where their offer is on the page, the blocked row is left out; answering it is the step.
+
+## UI rules from the review of PR 2349 (to fold into `legatum-ui` once the "Native page kit" bullet is on master)
+
+- A page dock holds at most one quiet button beside its filled one, and never a quiet "Back to the map" when the
+  page's leave control already goes there. A dock with no call to action is not shown.
+- Queued diplomatic orders read in the present tense until the turn ends: "Declaring War", "Offering Peace",
+  "Accepting their offer", "Declining their offer", "Leaving the Alliance", "Closing borders". "War declared" is the
+  resolved event, not the queued order.
+- An action that would replace the order already queued toward an empire says so before the tap ("Replaces your
+  Peace offer."), since one diplomatic order per empire per turn means the tap silently drops the other.
+- A chip's accessibilityLabel carries its numbers ("Victory race: you 12 of 40 VP; Sparta leads with 14"), not
+  just its name.
+- The race chip lives on the top bar's research line, right-aligned: at 320 pt the turn, Gold and Science line has
+  no room left for it.
+- "War declared" was not added to the copy lint: the web legitimately shows it for a War declared this turn
+  (`AirWing.tsx`, `ForeignCityActions.tsx` badges).

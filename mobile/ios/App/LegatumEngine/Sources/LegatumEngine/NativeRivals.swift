@@ -89,6 +89,10 @@ struct AnswerCard: Decodable {
     let lines: [String]
     let accept: String
     let answered: Bool?
+    /// The queued answer in words ("Peace accepted when you end the turn").
+    let answeredLine: String?
+    /// Accepting replaces the order queued toward them ("Replaces your declaration of War.").
+    let replaces: String?
 }
 
 struct OfferRow: Decodable {
@@ -100,6 +104,7 @@ struct OfferRow: Decodable {
     let price: String?
     let tone: String?
     let note: String?
+    let replaces: String?
 
     var canOffer: Bool { state == "willing" || state == "ask" }
 }
@@ -116,6 +121,7 @@ struct EndingRow: Decodable {
     let lines: [String]
     let blocked: String?
     let queued: Bool
+    let replaces: String?
 }
 
 struct WarRow: Decodable {
@@ -124,6 +130,9 @@ struct WarRow: Decodable {
     let blocked: String?
     let queued: Bool
     let starts: String
+    /// "War on Sparta when you end the turn."
+    let queuedLine: String
+    let replaces: String?
 }
 
 // MARK: Requests
@@ -157,39 +166,196 @@ private func relationColour(_ relation: String) -> Color {
     }
 }
 
+
+/// "12/40 VP", or the score in a score game: one format everywhere.
+private func standing(vp: Int, target: Int, score: Int?, scoreGame: Bool) -> String {
+    scoreGame ? "Score \(thousands(score ?? 0))" : "\(vp)/\(target) VP"
+}
+
 // MARK: Race strip
 
-/// The race on the top bar: your VP of your target and the best rival's (or the scores in a score game). A tap
-/// opens the Rivals page.
+/// The race on the top bar's research line, one short line: your VP of your target and the leader's (or "You lead").
+/// A tap opens the Rivals page.
 struct RaceChip: View {
     let race: RaceStrip
     @ObservedObject var game: NativeGame
 
     private func figure(_ f: RaceFigure) -> String {
-        if race.scoreGame { return thousands(f.score ?? 0) }
-        return "\(f.vp)/\(f.target)"
+        race.scoreGame ? thousands(f.score ?? 0) : "\(f.vp)/\(f.target)"
+    }
+
+    private var text: String {
+        let you = standing(vp: race.you.vp, target: race.you.target, score: race.you.score, scoreGame: race.scoreGame)
+        guard let rival = race.rival else { return you }
+        return race.leading ? "\(you) · You lead" : "\(you) · Leader: \(rival.name) \(figure(rival))"
+    }
+
+    /// What VoiceOver reads: the numbers, not just the chip's name.
+    private var spoken: String {
+        let unit = race.scoreGame ? "" : " of \(race.you.target) VP"
+        let you = "Victory race: you \(race.scoreGame ? thousands(race.you.score ?? 0) : "\(race.you.vp)")\(unit)"
+        guard let rival = race.rival else { return you }
+        if race.leading { return "\(you); you lead" }
+        return "\(you); \(rival.name) leads with \(race.scoreGame ? thousands(rival.score ?? 0) : "\(rival.vp)")"
     }
 
     var body: some View {
         Button { game.openRivals() } label: {
-            VStack(alignment: .trailing, spacing: 1) {
-                Text(race.scoreGame ? "Score \(figure(race.you))" : "VP \(figure(race.you))")
-                    .font(Atlas.number(14))
-                    .foregroundColor(Atlas.ink)
-                if let rival = race.rival {
-                    Text(race.leading ? "Next: \(rival.name) \(figure(rival))" : "Lead: \(rival.name) \(figure(rival))")
-                        .font(Atlas.body(11))
-                        .foregroundColor(Atlas.muted)
-                }
+            HStack(spacing: 4) {
+                Text(text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Image(systemName: "chevron.right")
+                    .font(Atlas.body(10))
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .font(Atlas.body(12))
+            .foregroundColor(Atlas.ink)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(RowStyle())
-        .accessibilityLabel("Victory race")
+        .accessibilityLabel(spoken)
         .accessibilityHint("Open the race and diplomacy")
+    }
+}
+
+/// Puts the race chip at the right of the line it modifies (the top bar's research line), so the turn, Gold and
+/// Science line above keeps its width.
+struct RaceBeside: ViewModifier {
+    let race: RaceStrip?
+    @ObservedObject var game: NativeGame
+
+    func body(content: Content) -> some View {
+        HStack(spacing: 8) {
+            content
+            Spacer(minLength: 4)
+            if let race {
+                RaceChip(race: race, game: game)
+                    .layoutPriority(1)
+            }
+        }
+    }
+}
+
+// MARK: Page frame
+
+/// How a race page is left (the kit's `PageDismiss`, until the shared kit lands): back to the race, or closed to
+/// the map.
+private enum RivalsDismiss {
+    case back
+    case close
+}
+
+/// A race page: one leave control top left and the title, a scrolling body, and a dock (only when it has a call to
+/// action) whose button sits bottom right. Modal for VoiceOver. The same shape as the shared kit's `PageFrame`.
+private struct RivalsFrame<Content: View, Dock: View>: View {
+    let title: String
+    let dismiss: RivalsDismiss
+    let onBack: () -> Void
+    let hasDock: Bool
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let dock: () -> Dock
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Button {
+                    Feel.select()
+                    onBack()
+                } label: {
+                    Image(systemName: dismiss == .back ? "chevron.left" : "xmark")
+                        .font(Atlas.title(18))
+                        .foregroundColor(Atlas.ink)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(RowStyle())
+                .accessibilityLabel(dismiss == .back ? "Back" : "Close")
+                Text(title)
+                    .font(Atlas.title(22))
+                    .foregroundColor(Atlas.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            Rectangle().fill(Atlas.rule).frame(height: 1)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    content()
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if hasDock {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    dock()
+                }
+                .padding(16)
+                .background(Atlas.paper)
+                .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
+            }
+        }
+        .background(Atlas.paper.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+    }
+}
+
+/// A section's heading (the kit's `SectionHeading`).
+private struct RivalsHeading: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(Atlas.title(19))
+            .foregroundColor(Atlas.ink)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The separator between rows of an outlined group (the kit's `RowSeparator`).
+private struct RivalsSeparator: View {
+    var body: some View {
+        Rectangle().fill(Atlas.rule.opacity(0.6)).frame(height: 1)
+    }
+}
+
+private extension View {
+    /// Tappable rows sit in one rounded group on vellum, outlined in 1 pt `Atlas.rule` (the kit's `rowGroup()`).
+    func rivalsRowGroup() -> some View {
+        self
+            .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
+    }
+}
+
+/// A notice (why the last tap did nothing), at the top of a page's body.
+private struct RivalsNotice: View {
+    let text: String?
+
+    var body: some View {
+        if let text {
+            Text(text)
+                .font(Atlas.body(14))
+                .foregroundColor(Atlas.bad)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// A muted note under an action ("Replaces your Peace offer.", what it costs).
+private struct RivalsNote: View {
+    let text: String
+    var colour: Color = Atlas.muted
+
+    var body: some View {
+        Text(text)
+            .font(Atlas.body(13))
+            .foregroundColor(colour)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -201,121 +367,43 @@ struct RivalsLayer: View {
     @ObservedObject var game: NativeGame
 
     var body: some View {
-        Group {
-            if let empire = snapshot.empire {
-                EmpirePageView(page: empire, snapshot: snapshot, game: game)
-            } else if let rivals = snapshot.rivals {
-                RivalsPageView(page: rivals, snapshot: snapshot, game: game)
-            }
+        if let empire = snapshot.empire {
+            EmpirePageView(page: empire, snapshot: snapshot, game: game)
+        } else if let rivals = snapshot.rivals {
+            RivalsPageView(page: rivals, snapshot: snapshot, game: game)
         }
-        .background(Atlas.paper.ignoresSafeArea())
     }
 }
 
-/// A page's head: back (or close) on the left, the title.
-private struct PageHead: View {
-    let title: String
-    let back: (label: String, action: () -> Void)?
-    let close: () -> Void
-
-    var body: some View {
-        HStack(spacing: 4) {
-            if let back {
-                Button(action: back.action) {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(Atlas.ink)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(RowStyle())
-                .accessibilityLabel(back.label)
-            }
-            Text(title)
-                .font(Atlas.title(24))
-                .foregroundColor(Atlas.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .padding(.leading, back == nil ? 16 : 0)
-            Spacer(minLength: 0)
-            CloseButton(action: close)
-        }
-        .padding(.trailing, 4)
-        .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .bottom)
-    }
-}
-
-/// A page's foot: the notice, then its buttons with the filled one bottom right.
-private struct PageFoot<Buttons: View>: View {
-    let notice: String?
-    @ViewBuilder let buttons: () -> Buttons
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let notice {
-                Text(notice)
-                    .font(Atlas.body(14))
-                    .foregroundColor(Atlas.bad)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                buttons()
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        .background(Atlas.paper)
-        .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
-    }
-}
-
-/// Living teams ranked best first. A met rival's row opens its page; an unknown empire shows only its VP.
+/// Living teams ranked best first. A met rival's row opens its page; an empire not met yet shows only its VP.
 struct RivalsPageView: View {
     let page: RivalsPage
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
 
-    /// The first rival with an offer or call to answer: the foot's filled button goes to it.
+    /// The first rival with an offer or call to answer: the dock's one button goes to it.
     private var waiting: RivalRow? { page.rows.first { $0.waiting == true && $0.opens == true } }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PageHead(title: "Victory race", back: nil) { game.closeRivals() }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(page.scoreGame
-                         ? "The highest score when the game ends wins."
-                         : "Each empire races to its own VP target. Reach it and hold it to win.")
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                    ForEach(Array(page.rows.enumerated()), id: \.offset) { _, row in
-                        rowView(row)
-                        Rectangle().fill(Atlas.rule.opacity(0.6)).frame(height: 1).padding(.leading, 16)
-                    }
+        RivalsFrame(title: "Victory race", dismiss: .close, onBack: { game.closeRivals() }, hasDock: waiting != nil) {
+            RivalsNotice(text: snapshot.notice ?? game.problem)
+            VStack(spacing: 0) {
+                ForEach(Array(page.rows.enumerated()), id: \.offset) { index, row in
+                    if index > 0 { RivalsSeparator() }
+                    rowView(row)
                 }
             }
-            PageFoot(notice: snapshot.notice ?? game.problem) {
-                if let row = waiting, let team = row.team {
-                    Button("Back to the map") { game.closeRivals() }
-                        .buttonStyle(AtlasButtonStyle())
-                    Button("Answer \(row.name ?? "the offer")") { game.openEmpire(team) }
-                        .buttonStyle(AtlasButtonStyle(filled: true))
-                } else {
-                    Button("Back to the map") { game.closeRivals() }
-                        .buttonStyle(AtlasButtonStyle(filled: true))
-                }
+            .rivalsRowGroup()
+        } dock: {
+            if let row = waiting, let team = row.team {
+                Button("Answer \(row.name ?? "the offer")") { game.openEmpire(team) }
+                    .buttonStyle(AtlasButtonStyle(filled: true))
             }
         }
     }
 
     private func figure(_ row: RivalRow) -> String {
-        if page.scoreGame { return thousands(row.score ?? 0) }
-        return "\(row.vp ?? 0) of \(row.target) VP"
+        standing(vp: row.vp ?? 0, target: row.target, score: row.score, scoreGame: page.scoreGame)
     }
 
     @ViewBuilder
@@ -335,11 +423,11 @@ struct RivalsPageView: View {
                         .foregroundColor(Atlas.muted)
                 }
                 Spacer(minLength: 8)
-                Text("0 of \(row.target) VP")
+                Text(standing(vp: 0, target: row.target, score: nil, scoreGame: false))
                     .font(Atlas.number(15))
                     .foregroundColor(Atlas.muted)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(minHeight: 56)
         } else if row.opens == true, let team = row.team {
@@ -357,18 +445,15 @@ struct RivalsPageView: View {
                 .foregroundColor(Atlas.muted)
                 .frame(width: 34, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.name ?? "Unknown")
+                // A single empire not met yet is named only "Not met yet", with no second line.
+                Text(row.unmet == true ? "Not met yet" : (row.name ?? "Not met yet"))
                     .font(row.you == true ? Atlas.title(17) : Atlas.body(17))
-                    .foregroundColor(Atlas.ink)
+                    .foregroundColor(row.unmet == true ? Atlas.muted : Atlas.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                if row.unmet == true {
-                    Text("Not met yet")
-                        .font(Atlas.body(13))
-                        .foregroundColor(Atlas.muted)
-                } else if let relation = row.relation {
+                if row.unmet != true, let relation = row.relation {
                     Text(relation)
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(Atlas.title(13))
                         .foregroundColor(relationColour(relation))
                 }
                 ForEach([row.hold, row.queued].compactMap { $0 }, id: \.self) { line in
@@ -378,7 +463,7 @@ struct RivalsPageView: View {
                 }
                 if row.waiting == true {
                     Text("Waiting for your answer")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(Atlas.title(13))
                         .foregroundColor(Atlas.accent)
                 }
             }
@@ -388,19 +473,19 @@ struct RivalsPageView: View {
                 .foregroundColor(row.unmet == true ? Atlas.muted : Atlas.ink)
             if chevron {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(Atlas.body(12))
                     .foregroundColor(Atlas.muted)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .frame(minHeight: 56)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
         .contentShape(Rectangle())
     }
 }
 
 /// A met rival's page: where you stand, offers to answer, what you can offer, Give Gold, endings, and Declare War
-/// last. The foot answers a waiting offer (Accept filled) or goes back to the map.
+/// last. Its one leave control goes back to the race; the dock appears only when an offer waits (Accept filled).
 struct EmpirePageView: View {
     let page: EmpirePage
     let snapshot: Snapshot
@@ -410,61 +495,47 @@ struct EmpirePageView: View {
     @State private var amount = 50
 
     var body: some View {
-        VStack(spacing: 0) {
-            PageHead(title: page.name, back: (label: "Back to the race", action: { game.openRivals() })) { game.closeRivals() }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    standing
-                    figures
-                    if !page.answers.isEmpty { answers }
-                    ForEach(page.sent, id: \.self) { line in
-                        Text(line).font(Atlas.body(14)).foregroundColor(Atlas.muted)
-                    }
-                    if !page.offers.isEmpty { offers }
-                    if let gift = page.gift { giveGold(gift) }
-                    ForEach(Array(page.endings.enumerated()), id: \.offset) { _, ending in
-                        endingView(ending)
-                    }
-                    if let war = page.war {
-                        Rectangle().fill(Atlas.rule).frame(height: 1)
-                        WarControl(war: war, team: page.team, name: page.name, game: game)
-                    }
-                }
-                .padding(16)
+        RivalsFrame(title: page.name, dismiss: .back, onBack: { game.openRivals() }, hasDock: page.waiting != nil) {
+            RivalsNotice(text: snapshot.notice ?? game.problem)
+            standingView
+            figures
+            if !page.answers.isEmpty { answers }
+            ForEach(page.sent, id: \.self) { line in
+                Text(line).font(Atlas.body(14)).foregroundColor(Atlas.muted)
             }
-            PageFoot(notice: snapshot.notice ?? game.problem) {
-                if let card = page.waiting {
-                    Button("Decline") { game.answer(card.id, accept: false) }
-                        .buttonStyle(AtlasButtonStyle())
-                    Button(card.accept) { game.answer(card.id, accept: true) }
-                        .buttonStyle(AtlasButtonStyle(filled: true))
-                } else {
-                    Button("Back to the map") { game.closeRivals() }
-                        .buttonStyle(AtlasButtonStyle(filled: true))
-                }
+            if !page.offers.isEmpty { offers }
+            if let gift = page.gift { giveGold(gift) }
+            ForEach(Array(page.endings.enumerated()), id: \.offset) { _, ending in
+                endingView(ending)
+            }
+            if let war = page.war {
+                Rectangle().fill(Atlas.rule).frame(height: 1)
+                WarControl(war: war, team: page.team, name: page.name, game: game)
+            }
+        } dock: {
+            if let card = page.waiting {
+                Button("Decline") { game.answer(card.id, accept: false) }
+                    .buttonStyle(AtlasButtonStyle())
+                Button(card.accept) { game.answer(card.id, accept: true) }
+                    .buttonStyle(AtlasButtonStyle(filled: true))
             }
         }
         .onAppear { amount = min(50, max(1, page.gift?.free ?? 1)) }
     }
 
-    private var standing: some View {
+    private var standingView: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if let rank = page.rank {
                     Text(rank).font(Atlas.number(15)).foregroundColor(Atlas.muted)
                 }
-                Text(page.score.map { "Score \(thousands($0))" } ?? "\(page.vp) of \(page.target) VP")
+                Text(standing(vp: page.vp, target: page.target, score: page.score, scoreGame: page.score != nil))
                     .font(Atlas.number(17))
                     .foregroundColor(Atlas.ink)
                 Spacer(minLength: 8)
-                Text(page.relation)
-                    .font(.system(size: 15, weight: .semibold))
+                Text(page.openBorders && page.relation != "Alliance" ? "\(page.relation) · Open Borders" : page.relation)
+                    .font(Atlas.title(15))
                     .foregroundColor(relationColour(page.relation))
-                if page.openBorders && page.relation != "Alliance" {
-                    Text("· Open Borders")
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.muted)
-                }
             }
             ForEach(page.relationLines, id: \.self) { line in
                 Text(line)
@@ -480,7 +551,7 @@ struct EmpirePageView: View {
             if let gold = page.stats.gold {
                 figure(thousands(gold), "Gold", colour: Atlas.gold)
             }
-            figure(thousands(page.stats.army), page.stats.strong ? "1.5× your army" : "Army points",
+            figure(thousands(page.stats.army), page.stats.strong ? "1.5× yours" : "Army points",
                    colour: page.stats.strong ? Atlas.bad : Atlas.ink)
             figure("\(page.stats.cities)", page.stats.cities == 1 ? "City" : "Cities", colour: Atlas.ink)
             figure("+\(thousands(page.stats.science))", "Science", colour: Atlas.science)
@@ -498,26 +569,22 @@ struct EmpirePageView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func section(_ title: String) -> some View {
-        Text(title)
-            .font(Atlas.title(17))
-            .foregroundColor(Atlas.ink)
-    }
-
     private var answers: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(page.answers, id: \.id) { card in
                 VStack(alignment: .leading, spacing: 4) {
                     Text(card.title)
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(Atlas.title(17))
                         .foregroundColor(Atlas.ink)
                     ForEach(card.lines, id: \.self) { line in
                         Text(line).font(Atlas.body(14)).foregroundColor(Atlas.muted)
                     }
-                    if let accepted = card.answered {
-                        QueuedLine(text: accepted ? "\(card.accept) when you end the turn" : "Declined when you end the turn") {
+                    if let line = card.answeredLine {
+                        QueuedLine(text: line) {
                             if card.call { game.cancelAnswer(card.id) } else { game.cancelDiplomacy(team: page.team) }
                         }
+                    } else if let replaces = card.replaces {
+                        RivalsNote(text: replaces)
                     }
                 }
                 .padding(12)
@@ -528,49 +595,58 @@ struct EmpirePageView: View {
     }
 
     private var offers: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            section("Offer \(page.name)")
-            ForEach(page.offers, id: \.kind) { row in
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(row.name).font(Atlas.body(17)).foregroundColor(row.canOffer || row.state == "queued" ? Atlas.ink : Atlas.muted)
-                            if let price = row.price {
-                                Text(price)
-                                    .font(Atlas.number(14))
-                                    .foregroundColor(row.tone == "gain" ? Atlas.good : row.tone == "cost" ? Atlas.bad : Atlas.muted)
-                            }
-                        }
-                        if let note = row.note {
-                            Text(note)
-                                .font(Atlas.body(13))
-                                .foregroundColor(Atlas.muted)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Spacer(minLength: 8)
-                    if row.state == "queued" {
-                        Button("Cancel") { game.cancelDiplomacy(team: page.team) }
-                            .buttonStyle(AtlasButtonStyle())
-                    } else if row.canOffer {
-                        Button("Offer") { game.offer(team: page.team, kind: row.kind) }
-                            .buttonStyle(AtlasButtonStyle())
-                    }
+        VStack(alignment: .leading, spacing: 8) {
+            RivalsHeading(title: "Offer \(page.name)")
+            VStack(spacing: 0) {
+                ForEach(Array(page.offers.enumerated()), id: \.offset) { index, row in
+                    if index > 0 { RivalsSeparator() }
+                    offerRow(row)
                 }
-                .frame(minHeight: 48)
             }
+            .rivalsRowGroup()
         }
     }
 
+    private func offerRow(_ row: OfferRow) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(row.name)
+                        .font(Atlas.body(17))
+                        .foregroundColor(row.canOffer || row.state == "queued" ? Atlas.ink : Atlas.muted)
+                    if let price = row.price {
+                        Text(price)
+                            .font(Atlas.number(14))
+                            .foregroundColor(row.tone == "gain" ? Atlas.good : row.tone == "cost" ? Atlas.bad : Atlas.muted)
+                    }
+                }
+                ForEach([row.note, row.replaces].compactMap { $0 }, id: \.self) { line in
+                    RivalsNote(text: line)
+                }
+            }
+            Spacer(minLength: 8)
+            if row.state == "queued" {
+                Button("Cancel") { game.cancelDiplomacy(team: page.team) }
+                    .buttonStyle(AtlasButtonStyle())
+            } else if row.canOffer {
+                Button("Offer") { game.offer(team: page.team, kind: row.kind) }
+                    .buttonStyle(AtlasButtonStyle())
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+    }
+
     private func giveGold(_ gift: GiftState) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            section("Give Gold")
+        VStack(alignment: .leading, spacing: 8) {
+            RivalsHeading(title: "Give Gold")
             if gift.queued > 0 {
                 QueuedLine(text: "\(thousands(gift.queued)) Gold to \(page.name) when you end the turn") {
                     game.cancelGift(team: page.team)
                 }
             } else if gift.free < 1 {
-                Text("You have no Gold to give.").font(Atlas.body(14)).foregroundColor(Atlas.muted)
+                RivalsNote(text: "You have no Gold to give.")
             } else {
                 let n = min(max(1, amount), gift.free)
                 let step = gift.free >= 200 ? 50 : 10
@@ -591,9 +667,7 @@ struct EmpirePageView: View {
                     Button("Give") { game.giveGold(team: page.team, amount: n) }
                         .buttonStyle(AtlasButtonStyle())
                 }
-                Text("You keep \(thousands(gift.free - n)) Gold. It arrives next turn.")
-                    .font(Atlas.body(13))
-                    .foregroundColor(Atlas.muted)
+                RivalsNote(text: "\(page.name) gets it when you end the turn. You keep \(thousands(gift.free - n)) Gold.")
             }
         }
     }
@@ -603,13 +677,21 @@ struct EmpirePageView: View {
             if ending.queued {
                 QueuedLine(text: "\(ending.label) when you end the turn") { game.cancelDiplomacy(team: page.team) }
             } else {
-                Button(ending.label) { game.endTreaty(team: page.team, agreement: ending.agreement) }
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(Atlas.bad)
-                    .frame(minHeight: 44)
-                    .disabled(ending.blocked != nil)
-                ForEach([ending.blocked].compactMap { $0 } + (ending.blocked == nil ? ending.lines : []), id: \.self) { line in
-                    Text(line).font(Atlas.body(13)).foregroundColor(Atlas.muted).fixedSize(horizontal: false, vertical: true)
+                Button { game.endTreaty(team: page.team, agreement: ending.agreement) } label: {
+                    Text(ending.label)
+                        .font(Atlas.title(16))
+                        .foregroundColor(ending.blocked == nil ? Atlas.bad : Atlas.muted)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(RowStyle())
+                .disabled(ending.blocked != nil)
+                if let why = ending.blocked {
+                    RivalsNote(text: why)
+                } else {
+                    ForEach(ending.lines + [ending.replaces].compactMap { $0 }, id: \.self) { line in
+                        RivalsNote(text: line)
+                    }
                 }
             }
         }
@@ -624,10 +706,10 @@ private struct QueuedLine: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark")
-                .font(.system(size: 13, weight: .bold))
+                .font(Atlas.title(13))
                 .foregroundColor(Atlas.good)
             Text(text)
-                .font(.system(size: 14, weight: .semibold))
+                .font(Atlas.title(14))
                 .foregroundColor(Atlas.ink)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
@@ -637,8 +719,9 @@ private struct QueuedLine: View {
     }
 }
 
-/// Declare War, last and quiet red: the first tap arms it and says what it costs, a second tap within 4 s declares
-/// (a tap within 0.35 s of arming is ignored, so a double tap never declares). Queued, it is a line with Cancel.
+/// Declare War, last and red: what it brings is said in muted lines before the tap; the first tap arms it (the lines
+/// turn red), a second tap within 4 s declares (a tap within 0.35 s of arming is ignored, so a double tap never
+/// declares). Queued, it is a line with Cancel.
 private struct WarControl: View {
     let war: WarRow
     let team: Int
@@ -651,25 +734,23 @@ private struct WarControl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if war.queued {
-                QueuedLine(text: "War on \(name). \(war.starts)") { game.cancelDiplomacy(team: team) }
+                QueuedLine(text: war.queuedLine) { game.cancelDiplomacy(team: team) }
             } else if let why = war.blocked {
                 Text(war.label)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(Atlas.title(16))
                     .foregroundColor(Atlas.muted)
-                Text(why).font(Atlas.body(13)).foregroundColor(Atlas.muted).fixedSize(horizontal: false, vertical: true)
+                RivalsNote(text: why)
             } else {
                 Button(action: tap) {
                     Text(armedAt == nil ? war.label : "Tap again to declare War on \(name)")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(Atlas.title(16))
                         .foregroundColor(Atlas.bad)
-                        .frame(minHeight: 44, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(RowStyle())
-                if armedAt != nil {
-                    ForEach([war.starts] + war.lines, id: \.self) { line in
-                        Text(line).font(Atlas.body(13)).foregroundColor(Atlas.bad).fixedSize(horizontal: false, vertical: true)
-                    }
+                ForEach([war.starts] + war.lines + [war.replaces].compactMap { $0 }, id: \.self) { line in
+                    RivalsNote(text: line, colour: armedAt == nil ? Atlas.muted : Atlas.bad)
                 }
             }
         }

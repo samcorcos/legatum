@@ -76,6 +76,8 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
     assert_eq!(first["id"], OFFER);
     assert_eq!(first["team"], SWITZERLAND);
     assert_eq!(first["label"], "Switzerland offers Alliance");
+    assert_eq!(first["empire"], "Switzerland");
+    assert_eq!(first["what"], "Alliance offered");
 
     // The turn button goes to it: Switzerland's page, its offer to answer.
     let s = call(&mut session, json!({ "m": "next_decision" }));
@@ -113,6 +115,15 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
     assert!(s["notice"].is_null(), "{}", s["notice"]);
     assert_eq!(orders_of(&s, "RespondToProposal").len(), 1);
     assert_eq!(s["empire"]["answers"][0]["answered"], false);
+    assert_eq!(
+        s["empire"]["answers"][0]["answered_line"],
+        "Declined when you end the turn"
+    );
+    // The other actions toward Switzerland say, before the tap, that they would replace the answer.
+    assert_eq!(
+        s["empire"]["war"]["replaces"],
+        "Replaces your answer to their offer."
+    );
     assert!(
         s["decisions"]
             .as_array()
@@ -143,6 +154,14 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
             .all(|d| d["kind"] != "diplomacy")
     );
     assert_eq!(s["empire"]["war"]["queued"], true);
+    assert_eq!(
+        s["empire"]["war"]["queued_line"],
+        "War on Switzerland when you end the turn."
+    );
+    assert_eq!(
+        s["empire"]["answers"][0]["replaces"],
+        "Replaces your declaration of War."
+    );
     let s = call(
         &mut session,
         json!({ "m": "answer", "proposal": OFFER, "accept": false }),
@@ -281,7 +300,7 @@ fn a_met_rival_takes_offers_gifts_and_war_through_its_page() {
         .find(|r| r["team"] == team)
         .unwrap()
         .clone();
-    assert_eq!(row["queued"], "War declared");
+    assert_eq!(row["queued"], "Declaring War");
     let s = call(
         &mut session,
         json!({ "m": "cancel_diplomacy", "team": team }),

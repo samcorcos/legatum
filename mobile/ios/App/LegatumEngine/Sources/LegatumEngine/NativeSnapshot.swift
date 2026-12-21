@@ -39,8 +39,10 @@ struct Decision: Decodable {
     let kind: String
     let id: UInt32?
     let label: String
-    /// An offer or a call to arms ("diplomacy"): the empire it is from.
+    /// An offer or a call to arms ("diplomacy"): the empire it is from, its name, and what it asks ("Peace offered").
     let team: Int?
+    let empire: String?
+    let what: String?
 }
 
 struct CitySummary: Decodable {

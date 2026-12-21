@@ -79,11 +79,10 @@ struct TopBar: View {
                 }
                 .buttonStyle(RowStyle())
                 .accessibilityHint("Choose research")
+                // The victory race shares the research line, on the right (NativeRivals.swift).
+                .modifier(RaceBeside(race: snapshot.race, game: game))
             }
             Spacer(minLength: 0)
-            if let race = snapshot.race {
-                RaceChip(race: race, game: game)
-            }
             Menu {
                 Button("Back to the title") { game.backToTitle() }
                 Button("Classic screens") { game.useClassicScreens() }
@@ -163,7 +162,7 @@ struct Foot: View {
         case "research":
             return ("Choose research", nil)
         case "diplomacy":
-            return ("Answer the offer", first.label)
+            return ("Answer \(first.empire ?? "the offer")", first.what)
         default:
             let units = snapshot.decisions.filter { $0.kind == "unit" }.count
             return (units == 1 ? "1 unit needs orders" : "\(units) units need orders", nil)

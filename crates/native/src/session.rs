@@ -706,7 +706,7 @@ impl ClientSession {
                         self.edit_plan(|plan, _| plan.orders.push(Order::GiveGold { to, amount }))?;
                     }
                     Some(_) => self.notice = Some("Choose how much Gold to give.".into()),
-                    None => self.notice = Some("You can't give Gold to them now.".into()),
+                    None => self.notice = Some(crate::rivals::gift_refusal(&self.view, team)),
                 }
             }
             Request::CancelDiplomacy { team } => {
@@ -755,17 +755,21 @@ impl ClientSession {
         match row {
             Some((_, Some(order))) => self.diplomacy(order),
             Some((row, None)) => {
-                self.notice = Some(
-                    row.note
-                        .unwrap_or_else(|| "They would not agree right now.".into()),
-                );
+                self.notice = Some(row.note.unwrap_or_else(|| crate::rivals::REFUSED.into()));
                 Ok(())
             }
             None => {
-                self.notice = Some(format!(
-                    "{} can't be offered to them now.",
-                    legatum_client::diplomacy::treaty_name(kind)
-                ));
+                self.notice = Some(
+                    legatum_client::diplomacy::relation_misfit(&self.view, team, kind).map_or_else(
+                        || {
+                            format!(
+                                "{} can't be offered to them now.",
+                                legatum_client::diplomacy::treaty_name(kind)
+                            )
+                        },
+                        str::to_string,
+                    ),
+                );
                 Ok(())
             }
         }
