@@ -282,7 +282,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // belong to this map for the lifetime of both surfaces.
   const [requested3d, request3d] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('map3d') === '1');
   const [retry, setRetry] = useState(0);
-  const surface = useRef<((input: RenderInput) => boolean) | null>(null);
+  const surface = useRef<((input: RenderInput) => boolean | 'defer') | null>(null);
   useEffect(() => {
     const toggle = (e: Event) => {
       const mode = (e as CustomEvent<unknown>).detail;
@@ -295,6 +295,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     window.addEventListener('legatum-map-mode', toggle);
     return () => window.removeEventListener('legatum-map-mode', toggle);
   }, []);
+  const paintRecording = useRef<(() => void) | null>(null);
   const recordingGround = useRef<(() => void) | null>(null);
   const viewer = view?.me;
   // Omniscient and player zero can share the same seat and PlayerView.me.
@@ -339,11 +340,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       surface.current = (input) => {
         if (layer.width !== canvas.width) layer.width = canvas.width;
         if (layer.height !== canvas.height) layer.height = canvas.height;
-        let presented: boolean;
+        let presented: boolean | 'defer';
         try { presented = active.draw(input); }
         catch { lost(); return false; }
         if (disposed) return false;
-        if (!presented) {
+        if (presented === 'defer' && layer.isConnected) return 'defer';
+        if (presented !== true) {
           if (layer.isConnected) {
             recordingGround.current = null;
             layer.remove();
@@ -388,6 +390,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // invalidates them before the next draw.
   useLayoutEffect(() => {
     const canvas = canvasRef.current, flights = flightRef.current;
+    // The prior seat's pixels were just wiped. Paint the authorized view
+    // before captureStream can encode that cleared canvas as a black frame.
+    if (canvas?.hasAttribute('data-map-recording')) paintRecording.current?.();
     return () => {
       labels.current = [];
       banners.current = [];
@@ -1400,7 +1405,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // smoke, idle life): repaint just their boxes, with the rest of the map's clock held. A full redraw of a crowded
       // late-game map 20 to 30 times a second only for these kept the main thread busy and made hover and clicks lag.
       // The pointer reaching a new tile is the same kind of frame: the old and new hover marks and routes are a few boxes.
-      const pulseOnly = !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating
+      // WebGPU discards the presented texture. Only a fresh draw in this
+      // same animation callback can be composited into an observer video.
+      const recording3d = !!surface.current && canvas.hasAttribute('data-map-recording');
+      const pulseOnly = !recording3d && !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating
         && (!pulse || !!lastRing) && (!(siegePulse || smoulderTick) || lastAmbient.length > 0);
       const drawT = pulseOnly ? lastFullT : t;
       if (!pulseOnly) lastFullT = t;
@@ -1564,8 +1572,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // A clipped frame only repaints marks. Surface lifecycle changes and
       // camera moves always request a full frame.
       const underlay = pulseOnly ? canvas.dataset.mapMode === '3d' : surface.current?.(input) ?? false;
+      if (underlay === 'defer') {
+        // No clip or pixels have changed on a deferred full frame. Redraw
+        // both layers at the latest camera and playback time on the next tick.
+        dirty.current = true;
+        return;
+      }
       const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input, underlay);
-      if (underlay && canvas.hasAttribute('data-map-recording')) recordingGround.current?.();
+      if (underlay && recording3d) recordingGround.current?.();
       if (pulseOnly) ctx.restore();
       // A waiting ribbon drawn (closed) this frame starts opening now; the next frame picks it up.
       if (ribbonWait.current.size) for (const id of ribbonIds) if (ribbonWait.current.delete(id)) { ribbonStart.current.set(id, t); dirty.current = true; }
@@ -1626,7 +1640,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     canvas.addEventListener('contextrestored', onContextRestored);
     document.addEventListener('visibilitychange', onVisibilityChange);
     raf = requestAnimationFrame(loop);
+    paintRecording.current = () => {
+      cancelAnimationFrame(raf);
+      loop(performance.now());
+    };
     return () => {
+      paintRecording.current = null;
       cancelAnimationFrame(raf);
       canvas.removeEventListener('contextrestored', onContextRestored);
       document.removeEventListener('visibilitychange', onVisibilityChange);

@@ -1,15 +1,56 @@
 use super::*;
 
+fn fixture_view() -> PlayerView {
+    let fixture =
+        include_str!("../../../wasm/tests/fixtures/saves/p893-zoom-scout-t34.current.legatum");
+    let save: serde_json::Value = serde_json::from_str(fixture).unwrap();
+    let game = legatum_wasm::Game::from_save_json(save["game"].as_str().unwrap()).unwrap();
+    serde_json::from_str(&game.view_json(0).unwrap()).unwrap()
+}
+
+#[test]
+fn revision_tracks_only_terrain_and_fog_for_one_seat() {
+    let mut view = fixture_view();
+    let i = view
+        .tiles
+        .iter()
+        .position(|t| t.explored && t.terrain.is_some())
+        .unwrap();
+    let revision = TerrainRevision::new(&view);
+    view.tiles[i].ruin = !view.tiles[i].ruin;
+    assert!(revision.matches(&view));
+    let changed = |edit: fn(&mut TileView)| {
+        let mut next = view.clone();
+        edit(&mut next.tiles[i]);
+        assert!(!revision.matches(&next));
+    };
+    changed(|t| t.visible = !t.visible);
+    changed(|t| t.explored = false);
+    changed(|t| t.terrain = None);
+    changed(|t| t.river ^= 1);
+    view.width += 1;
+    assert!(!revision.matches(&view));
+    view.width -= 1;
+    view.height += 1;
+    assert!(!revision.matches(&view));
+    view.height -= 1;
+    view.me = PlayerId(view.me.0 ^ 1);
+    assert!(!revision.matches(&view));
+
+    view.tiles[i].explored = false;
+    let hidden = TerrainRevision::new(&view);
+    assert_eq!(hidden.tiles[i], None);
+    view.tiles[i].terrain = None;
+    view.tiles[i].river ^= 1;
+    assert!(hidden.matches(&view));
+}
+
 #[test]
 fn changing_seat_clears_the_lit_surface() {
     let Some(gpu) = crate::Headless::new() else {
         return;
     };
-    let fixture =
-        include_str!("../../../wasm/tests/fixtures/saves/p893-zoom-scout-t34.current.legatum");
-    let save: serde_json::Value = serde_json::from_str(fixture).unwrap();
-    let game = legatum_wasm::Game::from_save_json(save["game"].as_str().unwrap()).unwrap();
-    let mut view: PlayerView = serde_json::from_str(&game.view_json(0).unwrap()).unwrap();
+    let mut view = fixture_view();
     let (d, q) = (&gpu.device, &gpu.queue);
     let format = TextureFormat::Rgba8Unorm;
     let mut surface = Landscape::new(d, format);
@@ -77,7 +118,12 @@ fn changing_seat_clears_the_lit_surface() {
             .iter()
             .any(|p| *p != palette::UNEXPLORED)
     );
+    surface.set_view(d, &view);
+    assert!(!surface.redraw_shadows);
     assert_eq!(first, draw(&mut surface));
+    view.me = PlayerId(view.me.0 ^ 1);
+    surface.set_view(d, &view);
+    assert!(surface.redraw_shadows);
     for tile in &mut view.tiles {
         tile.explored = false;
         tile.visible = false;

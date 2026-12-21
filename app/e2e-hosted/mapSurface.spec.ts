@@ -13,7 +13,7 @@ import { clearOverlays } from './clearOverlays';
 
 type Host = Window & {
   legatum: typeof useGame;
-  legatumMap: { toScreen(h: Hex): { x: number; y: number }; banners: unknown[]; camera: { x: number; y: number; zoom: number } };
+  legatumMap: { redraw(): void; toScreen(h: Hex): { x: number; y: number }; banners: unknown[]; camera: { x: number; y: number; zoom: number } };
   loseMapDevice?: () => void;
   uploads: { perspective: string; me: number; matches: boolean }[];
 };
@@ -141,6 +141,43 @@ test.describe('optional Rust map surface', () => {
     await mode(page, '3d');
     expect(await snapshot(page)).toEqual(before);
     await zoom(page);
+    expect(errors).toEqual([]);
+  });
+
+  test('slow GPU completion coalesces redraws and a stuck queue returns to 2D', async ({ page, baseURL }) => {
+    const { errors } = await watch(page, baseURL!);
+    await generated(page, true);
+    await mode(page, '3d');
+    const before = await snapshot(page);
+    // Delay notifications only. Actual draws, GPU work and the animation
+    // loop still execute. Verify the submission count independently.
+    const sample = await page.evaluate(async () => {
+      type Queue = { submit(...args: unknown[]): void; onSubmittedWorkDone(): Promise<void> };
+      const w = window as unknown as Host & { GPUQueue: { prototype: Queue } };
+      const q = w.GPUQueue.prototype;
+      const submit = q.submit, done = q.onSubmittedWorkDone;
+      let count = 0, release!: () => void;
+      const hold = new Promise<void>(resolve => { release = resolve; });
+      q.submit = function (...args) { count++; return submit.apply(this, args); };
+      q.onSubmittedWorkDone = async function () { await done.call(this); await hold; };
+      const layer = document.querySelector('[data-map-surface="3d"]')!;
+      const tick = () => new Promise<void>(resolve => {
+        w.legatumMap.redraw();
+        requestAnimationFrame(() => resolve());
+      });
+      for (let i = 0; i < 10; i++) await tick();
+      const held = count, connected = layer.isConnected;
+      release();
+      for (let i = 0; i < 10 && count === held; i++) await tick();
+      const resumed = count > held && layer.isConnected;
+      q.onSubmittedWorkDone = () => new Promise<void>(() => {});
+      for (let i = 0; i < 6; i++) await tick();
+      return { held, connected, resumed };
+    });
+    expect(sample).toEqual({ held: 2, connected: true, resumed: true });
+    await expect(map(page)).toHaveAttribute('data-map-status', 'failed');
+    await mode(page, '2d');
+    expect(await snapshot(page)).toEqual(before);
     expect(errors).toEqual([]);
   });
 

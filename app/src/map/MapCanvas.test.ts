@@ -108,6 +108,30 @@ it('presents only ready frames and returns to the same game on device loss', asy
   expect(open.mock.calls[1][0]).not.toBe(open.mock.calls[0][0]);
 });
 
+it('keeps both visible layers together until the GPU can draw the latest camera', async () => {
+  const gpu = { draw: vi.fn().mockReturnValue(true), dispose: vi.fn() };
+  const open = vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
+  mapMode('3d');
+  await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+  frame(performance.now());
+  const layer = document.querySelector('[data-map-surface]');
+  expect(layer).not.toBeNull();
+  const redraw = () => (window as unknown as { legatumMap: { redraw(): void } }).legatumMap.redraw();
+  vi.mocked(draw).mockClear();
+  gpu.draw.mockReturnValueOnce('defer');
+  camera().x += 3;
+  redraw();
+  frame(performance.now());
+  expect(draw).not.toHaveBeenCalled();
+  expect(map.dataset.mapMode).toBe('3d');
+  expect(document.querySelector('[data-map-surface]')).toBe(layer);
+  camera().x += 1;
+  frame(performance.now());
+  expect(draw).toHaveBeenCalledOnce();
+  expect(vi.mocked(draw).mock.lastCall![2]).toBe(true);
+  expect(vi.mocked(draw).mock.lastCall![1]).toBe(gpu.draw.mock.lastCall![0]);
+});
+
 it('records the current ground behind the marks only during capture and after successful presentation', async () => {
   const gpu = { draw: vi.fn().mockReturnValue(true), dispose: vi.fn() };
   const open = vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);

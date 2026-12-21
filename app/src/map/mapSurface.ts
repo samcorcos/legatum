@@ -1,8 +1,8 @@
 import type { RenderInput } from './render';
 
 export interface MapSurface {
-  /** False means the layer did not present this frame. Keep the 2D map visible. */
-  draw(input: RenderInput): boolean;
+  /** False requests the 2D fallback. 'defer' holds both layers for a tick. */
+  draw(input: RenderInput): boolean | 'defer';
   dispose(): void;
 }
 
@@ -11,6 +11,7 @@ export interface MapSurface {
 interface WebMap {
   update(filteredView: string): void;
   draw(width: number, height: number, x: number, y: number, zoom: number, seconds: number): boolean;
+  busy(): boolean;
   free(): void;
 }
 interface RendererModule {
@@ -28,17 +29,30 @@ export async function createMapSurface(canvas: HTMLCanvasElement, lost: () => vo
     if (!disposed) lost();
   });
   let uploaded: RenderInput['view'] | undefined;
+  let blockedSince: number | undefined;
+  let width = 0, height = 0;
   return {
     draw({view, cam, dpr, time, reducedMotion}) {
       if (disposed) return false;
+      if (map.busy()) {
+        const now = performance.now();
+        blockedSince ??= now;
+        if (now - blockedSince > 1500) throw new Error('WebGPU queue stopped responding');
+        // A turn, fog reveal or resize must land immediately, even if we
+        // need to paint it in 2D while the old submissions drain.
+        return uploaded === view && width === canvas.width && height === canvas.height ? 'defer' : false;
+      }
+      blockedSince = undefined;
       // Renames and playback can replace the outer view without changing
       // the filtered tile array that supplies all landscape geometry.
       if (!uploaded || uploaded.tiles !== view.tiles || uploaded.me !== view.me ||
           uploaded.width !== view.width || uploaded.height !== view.height) {
         map.update(JSON.stringify(view));
-        uploaded = view;
       }
-      return map.draw(canvas.width, canvas.height, cam.x, cam.y, cam.zoom * dpr, reducedMotion ? 0 : time / 1000);
+      uploaded = view;
+      width = canvas.width;
+      height = canvas.height;
+      return map.draw(width, height, cam.x, cam.y, cam.zoom * dpr, reducedMotion ? 0 : time / 1000);
     },
     dispose() {
       if (disposed) return;

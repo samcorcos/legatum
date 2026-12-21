@@ -1,11 +1,12 @@
 //! Oblique, depth-tested land under the map's existing marks and pieces.
 //! The host owns the surface and the animation clock. Only a seat's PlayerView
-//! can supply geometry. A view change replaces every caster and its shadow.
+//! can supply geometry. A terrain or seat change invalidates all shadows.
 
 mod mesh;
 
 use crate::{Camera, geom, gpu::SAMPLES, palette};
-use legatum_core::view::PlayerView;
+use legatum_core::types::{PlayerId, Terrain};
+use legatum_core::view::{PlayerView, TileView};
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{BindingResource, Device, TextureFormat, TextureView};
 
@@ -20,6 +21,40 @@ struct Vertex {
     color: [f32; 3],
     water: f32,
     visibility: f32,
+}
+
+// Keep only the seat-visible inputs read by mesh::build. Compare exactly so
+// an unchanged revision costs one scan, with no allocation or GPU uploads.
+type KnownTile = (Option<Terrain>, bool, u8);
+
+struct TerrainRevision {
+    seat: PlayerId,
+    size: [i32; 2],
+    tiles: Vec<Option<KnownTile>>,
+}
+
+impl TerrainRevision {
+    fn tile(t: &TileView) -> Option<KnownTile> {
+        t.explored.then_some((t.terrain, t.visible, t.river))
+    }
+
+    fn new(view: &PlayerView) -> Self {
+        Self {
+            seat: view.me,
+            size: [view.width, view.height],
+            tiles: view.tiles.iter().map(Self::tile).collect(),
+        }
+    }
+
+    fn matches(&self, view: &PlayerView) -> bool {
+        self.seat == view.me
+            && self.size == [view.width, view.height]
+            && self
+                .tiles
+                .iter()
+                .copied()
+                .eq(view.tiles.iter().map(Self::tile))
+    }
 }
 
 struct Geometry {
@@ -44,6 +79,7 @@ pub struct Landscape {
     shadows: TextureView,
     redraw_shadows: bool,
     shadow_bounds: [f32; 4],
+    revision: Option<TerrainRevision>,
     geometry: Option<Geometry>,
     targets: Option<Targets>,
 }
@@ -188,6 +224,7 @@ impl Landscape {
             shadows,
             redraw_shadows: true,
             shadow_bounds: [0.; 4],
+            revision: None,
             geometry: None,
             targets: None,
         }
@@ -195,6 +232,9 @@ impl Landscape {
 
     /// Replace the previous seat's buffers even on a completely unexplored map.
     pub fn set_view(&mut self, device: &Device, view: &PlayerView) {
+        if self.revision.as_ref().is_some_and(|r| r.matches(view)) {
+            return;
+        }
         let [x0, y0, x1, y1] = geom::map_bounds(view.width, view.height);
         // Include room for the longest shadow from a mountain at the map edge.
         self.shadow_bounds = [
@@ -217,6 +257,7 @@ impl Landscape {
             }),
             count: indices.len() as u32,
         });
+        self.revision = Some(TerrainRevision::new(view));
         self.redraw_shadows = true;
     }
 

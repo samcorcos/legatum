@@ -3,6 +3,10 @@
 
 use legatum_core::view::PlayerView;
 use legatum_render::{Camera, Landscape};
+use std::sync::{
+    Arc,
+    atomic::{AtomicU32, Ordering},
+};
 use wasm_bindgen::prelude::*;
 use wgpu::{CurrentSurfaceTexture, Device, Queue, Surface, SurfaceConfiguration};
 
@@ -13,6 +17,7 @@ pub struct WebMap {
     surface: Surface<'static>,
     config: SurfaceConfiguration,
     landscape: Landscape,
+    pending: Arc<AtomicU32>,
 }
 
 #[wasm_bindgen]
@@ -53,6 +58,7 @@ pub async fn open_map(
         surface,
         config,
         landscape,
+        pending: Arc::default(),
     })
 }
 
@@ -65,6 +71,11 @@ impl WebMap {
         Ok(())
     }
 
+    /// The host can coalesce camera changes before preparing another frame.
+    pub fn busy(&self) -> bool {
+        self.pending.load(Ordering::Relaxed) >= 2
+    }
+
     /// Size and scale are physical pixels. Center coordinates remain in world units.
     pub fn draw(
         &mut self,
@@ -75,7 +86,7 @@ impl WebMap {
         zoom: f32,
         seconds: f32,
     ) -> Result<bool, JsValue> {
-        if w == 0 || h == 0 {
+        if w == 0 || h == 0 || self.busy() {
             return Ok(false);
         }
         if (self.config.width, self.config.height) != (w, h) {
@@ -104,6 +115,11 @@ impl WebMap {
             },
             seconds,
         );
+        let pending = self.pending.clone();
+        pending.fetch_add(1, Ordering::Relaxed);
+        self.queue.on_submitted_work_done(move || {
+            pending.fetch_sub(1, Ordering::Relaxed);
+        });
         self.queue.present(frame);
         Ok(true)
     }

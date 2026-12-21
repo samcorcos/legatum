@@ -40,6 +40,7 @@ fn albedo(t: Terrain) -> Rgb {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Sample {
     center: [f32; 2],
     terrain: Terrain,
@@ -56,16 +57,39 @@ fn crest(along: f32, across: f32, length: f32, breadth: f32) -> f32 {
     t * t
 }
 
-fn surface(x: f32, y: f32, nearby: &[Sample], visibility: f32) -> Vertex {
+struct Bank {
+    start: [f32; 2],
+    tangent: [f32; 2],
+}
+
+impl Bank {
+    fn new(dir: usize) -> Self {
+        let (a, b) = geom::edge_corners(dir);
+        let [ax, ay] = geom::corner_dir(a);
+        let [bx, by] = geom::corner_dir(b);
+        Self {
+            start: [ax * geom::HEX_SIZE, ay * geom::HEX_SIZE],
+            tangent: [bx - ax, by - ay],
+        }
+    }
+
+    fn distance_squared(&self, dx: f32, dy: f32) -> f32 {
+        let [tx, ty] = self.tangent;
+        let (u, v) = (dx - self.start[0], dy - self.start[1]);
+        let t = (u * tx + v * ty).clamp(0.0, geom::HEX_SIZE);
+        let (x, y) = (u - t * tx, v - t * ty);
+        x * x + y * y
+    }
+}
+
+fn surface(x: f32, y: f32, nearby: &[Sample], visibility: f32, banks: &[Bank; 6]) -> Vertex {
     let broad = noise_at(x, y, 23.0);
     let grain = noise_at(x, y, 7.5);
-    // Broad plates fold along a diagonal, with smaller spurs crossing them.
-    let folds = (noise_at(x + 0.47 * y, y * 0.65, 12.0) * 2.0 - 1.0).abs();
-    let spur = (noise_at(y - 0.32 * x, x * 0.75, 8.0) * 2.0 - 1.0).abs();
+    let mut crags = None;
     let mut weight = 0.0;
     let mut sea = 0.0;
     let mut rise = 0.0;
-    let mut river = 0.0_f32;
+    let mut nearest = f32::INFINITY;
     let mut color = [0.0; 3];
     for sample in nearby {
         let dx = x - sample.center[0];
@@ -103,10 +127,15 @@ fn surface(x: f32, y: f32, nearby: &[Sample], visibility: f32) -> Vertex {
                 let north = crest(u + 8.0, v + 2.0, 18.0, 14.0);
                 let south = crest(u - 12.0, v - 4.0, 17.0, 15.0);
                 let shoulder = crest(u - 4.0, v + 13.0, 21.0, 14.0);
-                let crags = 1.12 - 0.27 * folds - 0.22 * spur;
+                // Adjacent peaks share this point's folds. No ridge noise on lowland.
+                let relief = *crags.get_or_insert_with(|| {
+                    let folds = (noise_at(x + 0.47 * y, y * 0.65, 12.0) * 2.0 - 1.0).abs();
+                    let spur = (noise_at(y - 0.32 * x, x * 0.75, 8.0) * 2.0 - 1.0).abs();
+                    1.12 - 0.27 * folds - 0.22 * spur
+                });
                 let summit =
                     (22.0 + 4.0 * sin) * north + (20.0 - 5.0 * sin) * south + 15.0 * shoulder;
-                rise += w * (3.0 + (14.0 * ridge + summit) * crags + 3.0 * grain);
+                rise += w * (3.0 + (14.0 * ridge + summit) * relief + 3.0 * grain);
             }
             _ => {}
         }
@@ -117,15 +146,15 @@ fn surface(x: f32, y: f32, nearby: &[Sample], visibility: f32) -> Vertex {
         while mask != 0 {
             let dir = mask.trailing_zeros() as usize;
             mask &= mask - 1;
-            let (a, b) = geom::edge_corners(dir);
-            let [ax, ay] = geom::corner_dir(a);
-            let [bx, by] = geom::corner_dir(b);
-            let (u, v) = (dx - ax * geom::HEX_SIZE, dy - ay * geom::HEX_SIZE);
-            let t = (u * (bx - ax) + v * (by - ay)).clamp(0.0, geom::HEX_SIZE);
-            let dist = (u - t * (bx - ax)).hypot(v - t * (by - ay));
-            river = river.max((1.0 - dist / (4.4 + grain)).max(0.0));
+            nearest = nearest.min(banks[dir % 6].distance_squared(dx, dy));
         }
     }
+    let radius = 4.4 + grain;
+    let river = if nearest < radius * radius {
+        (1.0 - nearest.sqrt() / radius).max(0.0)
+    } else {
+        0.0
+    };
     color = color.map(|v| v / weight);
     let coast = sea / weight;
     let wet =
@@ -151,7 +180,6 @@ fn surface(x: f32, y: f32, nearby: &[Sample], visibility: f32) -> Vertex {
     }
 }
 
-#[derive(Default)]
 struct Mesh {
     vertices: Vec<Vertex>,
     indices: Vec<u32>,
@@ -172,7 +200,7 @@ impl Mesh {
         self.indices.extend([a, b, c]);
     }
 
-    fn tile(&mut self, col: i32, row: i32, visibility: f32, nearby: &[Sample]) {
+    fn tile(&mut self, col: i32, row: i32, visibility: f32, nearby: &[Sample], banks: &[Bank; 6]) {
         // Adjacent columns are staggered by half a step. The lattice
         // coordinates stay integral until conversion to world pixels.
         let first = self.vertices.len();
@@ -183,7 +211,7 @@ impl Mesh {
             for j in (-half..=half).step_by(2) {
                 let x = ((col * 2 + (row & 1)) * N + i) as f32 * STEP_X;
                 let y = (row * 3 * N + j) as f32 * STEP_Y;
-                self.vertices.push(surface(x, y, nearby, visibility));
+                self.vertices.push(surface(x, y, nearby, visibility, banks));
             }
             if i > -N {
                 let (long, short) = if i <= 0 {
@@ -249,6 +277,10 @@ impl Mesh {
             2.6 + size * 2.2
         };
         let color = mix([0.046, 0.12, 0.026], [0.17, 0.29, 0.063], tone);
+        let spokes: [_; 6] = std::array::from_fn(|j| {
+            let angle = (j as f32 + tone) * std::f32::consts::TAU / 6.0;
+            angle.sin_cos()
+        });
         let mut ring = self.vertices.len() as u32;
         for (slice, (level, width, light)) in [
             (-0.35, 0.08, 0.25),
@@ -260,10 +292,8 @@ impl Mesh {
         .into_iter()
         .enumerate()
         {
-            for j in 0..6 {
-                let angle = (j as f32 + tone) * std::f32::consts::TAU / 6.0;
-                let (s, c) = angle.sin_cos();
-                let twig = noise::hash3(x as i32, y as i32, j + 6 * slice as i32) as f32;
+            for (j, (s, c)) in spokes.into_iter().enumerate() {
+                let twig = noise::hash3(x as i32, y as i32, (j + 6 * slice) as i32) as f32;
                 let reach = width * radius * (0.82 + 0.4 * twig);
                 self.vertices.push(Vertex {
                     position: [
@@ -302,38 +332,56 @@ pub(super) fn build(view: &PlayerView) -> (Vec<Vertex>, Vec<u32>) {
 }
 
 fn land(tiles: &[TileView], width: i32, height: i32) -> Mesh {
-    let mut mesh = Mesh::default();
+    let mut count = 0;
+    let mut forests = 0;
+    // Compute each tile's orientation once, including when shared by six neighbours.
+    let samples: Vec<_> = tiles
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            let terrain = t.terrain.filter(|_| t.explored)?;
+            count += 1;
+            forests += usize::from(terrain == Terrain::Forest);
+            let (col, row) = (i as i32 % width, i as i32 / width);
+            let axis = if matches!(terrain, Terrain::Hills | Terrain::Mountains) {
+                let angle = 0.24 + noise::hash3(col, row, 104) as f32 * 2.65;
+                let (sin, cos) = angle.sin_cos();
+                [cos, sin]
+            } else {
+                [1.0, 0.0]
+            };
+            Some(Sample {
+                axis,
+                center: geom::center(col, row),
+                terrain,
+                river: t.river,
+            })
+        })
+        .collect();
+    // Exact ground counts, plus headroom for the seeded canopy. A tree has
+    // five six-vertex rings, four side bands of twelve triangles, and a cap.
+    let trees = forests * 32;
+    let mut mesh = Mesh {
+        vertices: Vec::with_capacity(count * (3 * N * (N + 1) + 1) as usize + trees * 30),
+        indices: Vec::with_capacity(count * (18 * N * N) as usize + trees * 156),
+    };
+    let banks = std::array::from_fn(Bank::new);
     let mut nearby = Vec::with_capacity(7);
-    for (i, tile) in tiles.iter().enumerate() {
-        if !tile.explored || tile.terrain.is_none() {
-            continue;
-        }
+    for (i, sample) in samples.iter().enumerate() {
+        let Some(center) = sample else { continue };
         nearby.clear();
-        let neighbors = (0..6).filter_map(|e| noise::neighbor_index(i, e, width, height));
-        for j in std::iter::once(i).chain(neighbors) {
-            let t = &tiles[j];
-            if let Some(terrain) = t.terrain.filter(|_| t.explored) {
-                let axis = if matches!(terrain, Terrain::Hills | Terrain::Mountains) {
-                    let angle =
-                        0.24 + noise::hash3(j as i32 % width, j as i32 / width, 104) as f32 * 2.65;
-                    let (sin, cos) = angle.sin_cos();
-                    [cos, sin]
-                } else {
-                    [1.0, 0.0]
-                };
-                nearby.push(Sample {
-                    axis,
-                    center: geom::center(j as i32 % width, j as i32 / width),
-                    terrain,
-                    river: t.river,
-                });
-            }
-        }
+        nearby.push(*center);
+        nearby.extend(
+            (0..6)
+                .filter_map(|e| noise::neighbor_index(i, e, width, height))
+                .filter_map(|j| samples[j]),
+        );
         mesh.tile(
             i as i32 % width,
             i as i32 / width,
-            if tile.visible { 1.0 } else { 0.5 },
+            if tiles[i].visible { 1.0 } else { 0.5 },
             &nearby,
+            &banks,
         );
     }
     mesh
@@ -417,6 +465,25 @@ mod tests {
         assert!(hill > peak(Terrain::Plains) + 6.0);
         assert!(hill < 20.0);
         assert!(peak(Terrain::Mountains) > 23.0);
+    }
+
+    #[test]
+    fn river_junctions_use_nearest_bank_only() {
+        let river = |mask| {
+            let mut t = tile(Terrain::Grassland);
+            t.river = mask;
+            land(&[t], 1, 1)
+        };
+        let (east, north, junction) = (river(1), river(2), river(3));
+        for ((a, b), both) in east
+            .vertices
+            .iter()
+            .zip(&north.vertices)
+            .zip(&junction.vertices)
+        {
+            assert_eq!(both.water, a.water.max(b.water));
+            assert_eq!(both.position[2], a.position[2].min(b.position[2]));
+        }
     }
 
     #[test]
