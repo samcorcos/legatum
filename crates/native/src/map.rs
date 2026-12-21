@@ -66,8 +66,13 @@ impl NativeMap {
         .ok()?;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("legatum map"),
+            // Only what the renderer needs (as its headless tests ask, crates/render/src/headless.rs): the defaults
+            // ask for more than the iOS Simulator's Metal has, and the map would not start there.
+            required_limits:
+                wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
             ..Default::default()
         }))
+        .inspect_err(|e| eprintln!("legatum map: {e}"))
         .ok()?;
         let caps = surface.get_capabilities(&adapter);
         let format = caps

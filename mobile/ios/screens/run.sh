@@ -58,8 +58,9 @@ trap cleanup EXIT
 app=$build/Screens.app
 mkdir -p "$app/public"
 # The art the shipped app carries, but no sound: this app must stay silent on a developer's Mac.
-cp -R app/public/terrain "$app/public/terrain"
-tools/release/native-art.sh "$app/public"
+tools/release/app-dist.sh --art-only > /dev/null
+cp -R app/public/terrain "$app/public/"
+cp -R app/dist/terrain "$app/public/"
 cp -R crates/wasm/tests/fixtures/saves "$app/saves"
 cat > "$app/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -116,7 +117,7 @@ for size in "${sizes[@]}"; do
   for page in "${pages[@]}"; do
     png=$out/$page-$size.png
     rm -f "$png" "$documents/shown" "$documents/failed"
-    xcrun simctl launch --terminate-running-process "$udid" "$id" -page "$page" ${window[@]+"${window[@]}"} > /dev/null
+    xcrun simctl launch --terminate-running-process --stderr="$build/app.log" "$udid" "$id" -page "$page" ${window[@]+"${window[@]}"} > /dev/null
     for _ in $(seq 1 480); do
       [ ! -e "$documents/shown" ] && [ ! -e "$documents/failed" ] || break
       sleep 0.25
@@ -128,6 +129,7 @@ for size in "${sizes[@]}"; do
     else
       failed=1
       echo "FAILED  $page at $size: $(cat "$documents/failed" 2>/dev/null || echo "the app crashed or never answered")"
+      tail -n 20 "$build/app.log" 2>/dev/null || true
     fi
   done
   xcrun simctl shutdown "$udid"
