@@ -107,7 +107,7 @@ export function buyChoice(view: PlayerView, city: CityView, orders: readonly Ord
   let reason = buy.blocker ? buyBlocker(view, city, buy) : null;
   if (!reason && !queued) {
     if (mine) reason = `Already buying ${view.cities.find((c) => c.id === mine.city)?.name ?? 'another city'}: one purchase per turn`;
-    else if (free < buy.price) reason = `Needs ${buy.price} Gold: you have ${Math.max(0, free)} after this turn's other orders`;
+    else if (free < buy.price) reason = `Costs ${buy.price} Gold. You have ${Math.max(0, free)}.`;
   }
   return { price: buy.price, gold: buy.price, free, reason, queued, never };
 }

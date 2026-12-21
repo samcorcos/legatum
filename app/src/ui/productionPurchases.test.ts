@@ -130,7 +130,7 @@ describe('purchase previews', () => {
     view.aircraft = [{ id: 900, owner: 0, kind: 'Fighter', city: 1, hp: 100, upgrade_cost: 200, upgrade_options: [{ via: 'StealthFighter', to: 'StealthFighter', cost: 200 }] }];
     view.economy.gold = option.buy_cost! + 199;
     const orders: Order[] = [{ type: 'UpgradeAircraft', plane: 900 }, disband];
-    expect(previews(remote(), view, orders).get(itemKey(spearman))?.reason).toBe(`Not enough Gold: costs ${option.buy_cost} Gold; you have ${option.buy_cost! - 1}`);
+    expect(previews(remote(), view, orders).get(itemKey(spearman))?.reason).toBe(`Costs ${option.buy_cost} Gold. You have ${option.buy_cost! - 1}.`);
   });
 
   it('walks a mixed queue by resolution phase, using each core view price and supply need', () => {
@@ -297,7 +297,7 @@ describe('purchase previews', () => {
     s.players[0].gold = 0;
     expect(client.validate(0, [disband, buy])).toEqual([{ index: 1, message: expect.stringContaining('Not enough Gold:') }]);
     for (const orders of [[disband], [disband, buy]]) {
-      expect(previews(remote(), client.view(0), orders).get(itemKey(spearman))?.reason).toMatch(/^Not enough Gold:/);
+      expect(previews(remote(), client.view(0), orders).get(itemKey(spearman))?.reason).toMatch(/^Costs \d+ Gold\. You have \d+\.$/);
     }
   });
 
@@ -339,7 +339,7 @@ describe('purchase previews', () => {
     const orders = [disband, buy];
     const options = previews(remote(), client.view(0), orders);
     expect(options.get(itemKey(spearman))?.reason).toBeNull();
-    expect(options.get(itemKey(settler))?.reason).toBe('One purchase per city per turn; cancel the current purchase first');
+    expect(options.get(itemKey(settler))?.reason).toBe('One purchase per city per turn; cancel the current purchase first.');
     expect(client.validate(0, [...orders, { type: 'BuyItem', city: 1, item: settler }])).toHaveLength(1);
   });
 
@@ -484,7 +484,7 @@ describe('tile purchases', () => {
     expect(pendingSpend(view, orders, []).gold).toBe(500 - tile.price);
     expect(preview.tags[0]).toMatchObject({ queued: true, affordable: true });
     const reasons = [...previews(remote(), view, orders).values()].map((p) => p.reason);
-    expect(reasons.every((r) => r === 'One purchase per city per turn; cancel the current purchase first')).toBe(true);
+    expect(reasons.every((r) => r === 'One purchase per city per turn; cancel the current purchase first.')).toBe(true);
     // A rejected order reserves nothing and shows its message.
     const failed = tilePurchasePreview(city, view, orders, [{ index: 0, message: 'Not enough Gold' }]);
     expect(failed.error).toBe('Not enough Gold');

@@ -191,6 +191,18 @@ link (the web's link needs the site's address and build id, which the app does n
 the observer's perspective, hosting from a save, and the host's game history. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
 leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
 
+As built (2026-12-21): the economy and empire orders (`crates/native/src/economy.rs`, `crates/client/src/goals.rs`
+and `purchase.rs`, `NativeEconomy.swift`). The city page has Buy beside the build (its price, or why not: the
+city's one purchase, the Gold after the turn's other spending, the core's own reason) and an Automate switch;
+automated cities choose their builds at End turn through the web's chooser (`city_automation_orders`). The faction
+goal's action is a row over the turn button (the Aztecs' New Fire, Egypt's Royal Tomb and its pause, Athens'
+Share the Learning, Sparta's retiring veterans, the Celts' warbands, Russia's Scorched Earth, Sakoku), opening a
+plate with what it gains and costs and the one filled button; ordered, the row says so with a ×. A broadcast's free
+technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
+research goal (a later era's technology, its own list) and, once every technology is known, the Science
+conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
+build (the web's catalogue Buy), the turn report's lines for purchases, and the Age card payment (the moments lane).
+
 As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
 `NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,
 `earlier_turns`, `load_earlier`). Settings (title and game menu) is the web phone page less Full screen, Install,

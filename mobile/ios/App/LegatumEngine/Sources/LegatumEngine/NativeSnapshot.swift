@@ -39,6 +39,8 @@ struct Snapshot: Decodable {
     let report: TurnReport?
     /// An online game's seats and Ready (OnlineGame.swift); nil in a game on this phone alone.
     let online: OnlineTurnStatus?
+    /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
+    let economy: EconomySnapshot?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).
