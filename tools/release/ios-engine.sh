@@ -9,12 +9,16 @@ cd "$(dirname "$0")/../.."
 out=mobile/ios/App/LegatumEngine/LegatumEngineC.xcframework
 targets=(aarch64-apple-ios aarch64-apple-ios-sim)
 rustup target add "${targets[@]}"
+# One cargo run for both targets compiles them side by side. The deployment target matches the app's
+# (IPHONEOS_DEPLOYMENT_TARGET in App.xcodeproj).
+target_flags=()
 args=()
 for target in "${targets[@]}"; do
-  # The deployment target matches the app's (IPHONEOS_DEPLOYMENT_TARGET in App.xcodeproj).
-  IPHONEOS_DEPLOYMENT_TARGET=15.0 cargo build --release --locked -p legatum-native --lib --target "$target"
+  target_flags+=(--target "$target")
   args+=(-library "target/$target/release/liblegatum_native.a" -headers crates/native/include)
 done
+IPHONEOS_DEPLOYMENT_TARGET=15.0 cargo build --release --locked -p legatum-native --lib "${target_flags[@]}"
+
 rm -rf "$out"
 xcodebuild -create-xcframework "${args[@]}" -output "$out"
 echo "Native engine ready: $(du -sh "$out" | cut -f1) in $out"
