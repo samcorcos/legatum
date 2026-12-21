@@ -381,6 +381,7 @@ def load_shard_files(
         headers = [read_lbc_header(p) for p in paths]
         ref = headers[0]
         total_n = sum(h.num_samples for h in headers)
+        has_tiles = all(Path(f"{p}.tiles").is_file() for p in paths)
         merged: Dict[str, Any] = {
             "spatial": np.empty(
                 (total_n, ref.map_height, ref.map_width, ref.spatial_c),
@@ -398,6 +399,9 @@ def load_shard_files(
             "win_label": np.empty((total_n,), dtype=np.float32),
             "game_id": np.empty((total_n,), dtype=np.uint64),
         }
+        if has_tiles:
+            merged["city_tiles"] = np.empty((total_n, ref.max_cities), dtype=np.int16)
+            merged["unit_tiles"] = np.empty((total_n, ref.max_units), dtype=np.int16)
         cursor = 0
         for p in paths:
             h, d = read_lbc_shard(p, as_numpy=True)
@@ -407,6 +411,12 @@ def load_shard_files(
                     merged[k][cursor:end] = arr.astype(np.float16, copy=False)
                 else:
                     merged[k][cursor:end] = arr
+            if has_tiles:
+                raw_t = np.fromfile(Path(f"{p}.tiles"), dtype="<i2").reshape(
+                    h.num_samples, ref.max_cities + ref.max_units
+                )
+                merged["city_tiles"][cursor:end] = raw_t[:, : ref.max_cities]
+                merged["unit_tiles"][cursor:end] = raw_t[:, ref.max_cities :]
             del d
             cursor = end
         total_header = ShardHeader(**{**ref.to_dict(), "num_samples": total_n})
@@ -710,7 +720,7 @@ if TORCH_AVAILABLE:
             sp_t = torch.from_numpy(sp)
             if sp_t.dtype != torch.float32:
                 sp_t = sp_t.float()
-            return {
+            item_dict = {
                 "spatial": sp_t,
                 "global_obs": torch.from_numpy(self.data["global_obs"][i]),
                 "mask_research": torch.from_numpy(self.data["mask_research"][i]),
@@ -723,6 +733,10 @@ if TORCH_AVAILABLE:
                 "target_tactics": torch.from_numpy(self.data["target_tactics"][i]).long(),
                 "win_label": torch.tensor(self.data["win_label"][i], dtype=torch.float32),
             }
+            if "city_tiles" in self.data:
+                item_dict["city_tiles"] = torch.from_numpy(self.data["city_tiles"][i]).to(torch.int32)
+                item_dict["unit_tiles"] = torch.from_numpy(self.data["unit_tiles"][i]).to(torch.int32)
+            return item_dict
 
 
 def _resolve_amp_dtype(amp_arg: str, device: "torch.device") -> Optional["torch.dtype"]:
@@ -795,7 +809,12 @@ def evaluate(
         for batch in loader:
             batch = {k: v.to(device, non_blocking=True) for k, v in batch.items()}
             with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_dtype is not None):
-                outputs = model(batch["spatial"], batch["global_obs"])
+                outputs = model(
+                    batch["spatial"],
+                    batch["global_obs"],
+                    city_tiles=batch.get("city_tiles"),
+                    unit_tiles=batch.get("unit_tiles"),
+                )
             loss, _ = _compute_batch_loss(outputs, batch, weights, model.config.value_activation)
             loss_sum += float(loss.item())
             n_batches += 1
@@ -848,6 +867,7 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
         value_activation=args.value_activation,
         trunk_channels=args.trunk_channels,
         num_res_blocks=args.num_res_blocks,
+        entity_aligned=args.entity_aligned,
     )
     config.validate()
 
@@ -932,7 +952,12 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
             batch = {k: v.to(device, non_blocking=True) for k, v in batch.items()}
             optimizer.zero_grad(set_to_none=True)
             with torch.amp.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_dtype is not None):
-                outputs = model(batch["spatial"], batch["global_obs"])
+                outputs = model(
+                    batch["spatial"],
+                    batch["global_obs"],
+                    city_tiles=batch.get("city_tiles"),
+                    unit_tiles=batch.get("unit_tiles"),
+                )
                 loss, _ = _compute_batch_loss(outputs, batch, weights, config.value_activation)
 
             if use_scaler:
@@ -1058,6 +1083,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--value-activation", type=str, default="sigmoid", choices=("sigmoid", "tanh"))
     p.add_argument("--trunk-channels", type=int, default=80)
     p.add_argument("--num-res-blocks", type=int, default=4)
+    p.add_argument(
+        "--entity-aligned",
+        action="store_true",
+        help="Train entity-aligned spatial gather heads (uses .lbc.tiles sidecars).",
+    )
 
     p.add_argument("--w-research", type=float, default=1.0)
     p.add_argument("--w-economy", type=float, default=1.0)

@@ -191,6 +191,8 @@ struct TransitionSample {
     spatial: Vec<f32>,
     global_obs: Vec<f32>,
     masks: PlayerActionMasks,
+    city_tiles: [i16; MAX_CITIES],
+    unit_tiles: [i16; MAX_UNITS],
     targets: MappedTargets,
     /// `1.0` if seat's team won, `0.0` if another team won, `0.5` for draw or unfinished game.
     win_label: f32,
@@ -202,6 +204,8 @@ struct PendingTransition {
     spatial: Vec<f32>,
     global_obs: Vec<f32>,
     masks: PlayerActionMasks,
+    city_tiles: [i16; MAX_CITIES],
+    unit_tiles: [i16; MAX_UNITS],
     targets: MappedTargets,
 }
 
@@ -564,6 +568,27 @@ fn play_one_game(seed: u64, players: usize, max_turns: u32, sample_every: u32) -
                 let mut global_obs = vec![0.0f32; GLOBAL_LEN];
                 encode_observation(&session.state, p.id, &mut spatial, &mut global_obs);
                 let masks = compute_action_masks(&session.state, p.id);
+                let mut city_tiles = [-1i16; MAX_CITIES];
+                let mut unit_tiles = [-1i16; MAX_UNITS];
+                let map_w = session.state.map.width as usize;
+                if map_w > 0 {
+                    for (idx, c) in session.state.cities_of(p.id).take(MAX_CITIES).enumerate() {
+                        if let Some(ti) = session.state.map.index(c.pos) {
+                            let (x, y) = (ti % map_w, ti / map_w);
+                            if x < MAX_WIDTH && y < MAX_HEIGHT {
+                                city_tiles[idx] = (y * MAX_WIDTH + x) as i16;
+                            }
+                        }
+                    }
+                    for (idx, u) in session.state.units_of(p.id).take(MAX_UNITS).enumerate() {
+                        if let Some(ti) = session.state.map.index(u.pos) {
+                            let (x, y) = (ti % map_w, ti / map_w);
+                            if x < MAX_WIDTH && y < MAX_HEIGHT {
+                                unit_tiles[idx] = (y * MAX_WIDTH + x) as i16;
+                            }
+                        }
+                    }
+                }
                 let orders = order_map.get(&p.id).map(Vec::as_slice).unwrap_or(&[]);
                 let (targets, stats) = map_orders_to_targets(&session.state, p.id, orders, &masks);
                 order_stats.merge(stats);
@@ -572,6 +597,8 @@ fn play_one_game(seed: u64, players: usize, max_turns: u32, sample_every: u32) -
                     spatial,
                     global_obs,
                     masks,
+                    city_tiles,
+                    unit_tiles,
                     targets,
                 });
             }
@@ -594,6 +621,8 @@ fn play_one_game(seed: u64, players: usize, max_turns: u32, sample_every: u32) -
                 spatial: t.spatial,
                 global_obs: t.global_obs,
                 masks: t.masks,
+                city_tiles: t.city_tiles,
+                unit_tiles: t.unit_tiles,
                 targets: t.targets,
                 win_label,
                 game_id: seed,
@@ -711,6 +740,21 @@ fn write_lbc_shard(
         write_payload_fields(&mut writer, samples)?;
     }
     writer.flush()?;
+
+    // Write tiny uncompressed sidecar `<path>.tiles` (N * (16 + 32) i16 LE = 96 bytes/sample)
+    // for entity-aligned spatial gather without breaking the LBC2 shard format.
+    let mut tiles_os = path.as_os_str().to_os_string();
+    tiles_os.push(".tiles");
+    let mut tw = BufWriter::new(File::create(PathBuf::from(tiles_os))?);
+    for s in samples {
+        for &ct in &s.city_tiles {
+            tw.write_all(&ct.to_le_bytes())?;
+        }
+        for &ut in &s.unit_tiles {
+            tw.write_all(&ut.to_le_bytes())?;
+        }
+    }
+    tw.flush()?;
     Ok(())
 }
 
