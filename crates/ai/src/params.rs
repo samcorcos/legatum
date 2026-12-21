@@ -917,7 +917,7 @@ pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(72, 68, 95, 100, 52);
 /// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
+pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(85, 72, 98, 100, 52);
 /// Hard Germany base knobs (#1351/#1160; Easy/Normal keep stock knobs).
 pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 60, 95, 100, 32);
 /// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
@@ -1046,12 +1046,13 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "air_tech", 400),
     (Faction::India, "campaign_contain_only", 0),
     (Faction::India, "chain_press", 1),
+    (Faction::India, "chivalry_bias", 120),
     (Faction::India, "conquest_min_cities", 3),
     (Faction::India, "currency_bias", 100),
     (Faction::India, "era_entry_percent", 45),
     (Faction::India, "feudalism_bias", 140),
     (Faction::India, "india_diwan_commit", 1),
-    (Faction::India, "india_diwan_defer_turn", 120),
+    (Faction::India, "india_diwan_defer_turn", 85),
     (Faction::India, "india_last_office_value", 1600),
     (Faction::India, "industry_tech_bonus", 140),
     (Faction::India, "law_tech_bonus", 0),
@@ -1061,7 +1062,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "production_military_percent", 110),
     (Faction::India, "recover_hp", 45),
     (Faction::India, "research_economy_percent", 115),
-    (Faction::India, "research_science_percent", 115),
+    (Faction::India, "research_science_percent", 135),
     (Faction::India, "second_front_temperament", -50),
     (Faction::India, "settler_chain_priority", 1200),
     (Faction::India, "settler_max_site_distance", 7),
@@ -1072,7 +1073,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "surplus_purchase_percent", 260),
     (Faction::India, "unit_preservation", 135),
     (Faction::India, "walled_prize", 1),
-    (Faction::India, "walls_near_enemy_bonus", 150),
+    (Faction::India, "walls_near_enemy_bonus", 220),
     (Faction::India, "war_siege", 180),
 ];
 
@@ -2877,7 +2878,7 @@ mod tests {
         assert_eq!(hd.currency_bias, 100);
         assert_eq!(hd.india_diwan_commit, 1);
         assert_eq!(hd.india_last_office_value, 1600);
-        assert_eq!(hd.walls_near_enemy_bonus, 150);
+        assert_eq!(hd.walls_near_enemy_bonus, 220);
         assert_eq!(hd.settler_max_site_distance, 7);
         assert_eq!(hd.settler_min_site_score, 40);
         assert_eq!(hd.settler_open_cities, 6);
@@ -2891,7 +2892,7 @@ mod tests {
         let over = params.decisions_for(Faction::India, AiDifficulty::Hard);
         assert_eq!(over.india_diwan_commit, 0);
         assert_eq!(over.currency_bias, 0);
-        assert_eq!(over.walls_near_enemy_bonus, 150);
+        assert_eq!(over.walls_near_enemy_bonus, 220);
     }
 
     #[test]
