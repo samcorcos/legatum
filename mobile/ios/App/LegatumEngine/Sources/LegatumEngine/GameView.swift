@@ -83,8 +83,8 @@ struct TopBar: View {
                 if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {
                     // The test screens' turn timer (plans/native-client.md, PR 7).
                     Section("Turn times") {
-                        Text("Last turn: \(seconds(last.seconds)) (game \(seconds(last.engineSeconds)))")
-                        Text("Slowest: \(seconds(slowest.seconds)), turn \(slowest.turn)")
+                        Text("Latest turn: \(seconds(last.seconds)) (\(seconds(last.engineSeconds)) of it working out the turn)")
+                        Text("Slowest turn: \(seconds(slowest.seconds)) (turn \(slowest.turn))")
                     }
                 }
             } label: {

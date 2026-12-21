@@ -33,8 +33,8 @@ final class NativeGame: ObservableObject {
     @Published private(set) var refreshing = true
     /// This game already said once that a turn could not be saved.
     private var toldSaveFailed = false
-    /// How long each End turn took this session, from the tap to the new turn on screen (plans/native-client.md,
-    /// PR 7: under 1 s). The game menu shows the last and the slowest.
+    /// How long each End turn of this game took, from the tap to the new turn on screen (plans/native-client.md,
+    /// PR 7: under 1 s). The game menu shows the latest and the slowest.
     @Published private(set) var turnTimes: [TurnTime] = []
 
     /// The map view the engine draws into. It lives as long as the model, so its Metal layer outlives the map.
@@ -126,6 +126,7 @@ final class NativeGame: ObservableObject {
                 switch result {
                 case .success(let snapshot):
                     self.continueFailed = false
+                    self.turnTimes = []
                     self.snapshot = snapshot
                     self.summary = []
                     self.summaryTurn = snapshot.lastTurn?.turn
@@ -287,7 +288,7 @@ final class NativeGame: ObservableObject {
                 self.apply(result, haptic: false)
                 guard case .success(let next) = result else { return }
                 Feel.turnResolved()
-                // Timed once SwiftUI has drawn the new turn: the next pass of the main run loop.
+                // Timed once SwiftUI has committed the new turn: the next pass of the main run loop.
                 DispatchQueue.main.async { [weak self] in
                     self?.recordTurn(next, tapped: tapped)
                 }
