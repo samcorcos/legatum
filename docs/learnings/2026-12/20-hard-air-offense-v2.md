@@ -27,13 +27,35 @@
 
 ### Ablation record on `train` (`salts 1..32`, n = 96; every retained bit verified)
 
-1. **Standalone Bit 1 (`v1`, Stint 1 `5f2f217e1`, runs `50723863316`–`50723870770`, rivals at `air_offense_v2 = 0`):** lifted pooled `train` peak Bombers `1.4 -> 2.1`, strikes landed `15.5 -> 18.8`, and captures `3.32 -> 3.86` (Inca `0.5 -> 2.2` peak, `8.6 -> 18.1` landed, `2.06 -> 3.03` captures; Germany `3.6 -> 4.0` peak, `6.44 -> 7.09` captures).
-2. **Matched-baseline leave-one-out on 5-bit `full (87)` (`5a9ace44b`, runs `50733462710`–`50733470053` + `50735319811`–`50735327105`, rivals at `air_offense_v2 = 87`):**
-   - **Biplane split (Bit 1):** marginal `+3 wins, +0.22 peak, +3.1 landed, +0.23 captures` (`no1` `19/96, 2.80, 24.4, 4.00` -> `full` `22/96, 3.02, 27.5, 4.23`). **Kept.**
-   - **Proactive Bomber production (now Bit 2, formerly 64):** marginal `+3 wins, +0.61 peak, +6.2 landed, -0.01 captures` (`no64` `19/96, 2.41, 21.3, 4.24` -> `full` `22/96, 3.02, 27.5, 4.23`). **Kept.**
+1. **Exact shipping-rival `0 / 1 / 2 / 3` isolation (`45a813826`, runs `50753239652` [Byz], `50753243849` [Inca], `50753248315` [Germany], all 5 rival seats at shipping default `air_offense_v2 = 3`):**
+
+| Fixture | Arm | Seat wins | Peak Bombers | Strikes landed | Captures after AP |
+|---|---|---:|---:|---:|---:|
+| `air-byz-preflight` | `control (0)` | 2/32 | 0.2 | 3.2 | 1.59 |
+| `air-byz-preflight` | `b1 (1)` (split only) | 2/32 | 0.2 | 3.2 | 1.59 |
+| `air-byz-preflight` | `b2 (2)` (Bomber prod only) | 2/32 | 0.4 | 4.0 | 1.72 |
+| `air-byz-preflight` | **`b3 (3)` (shipped pair)** | **2/32** | **0.4** | **4.0** | **1.72** |
+| `air-germany-preflight` | `control (0)` | 9/32 | 3.8 | 28.2 | 6.88 |
+| `air-germany-preflight` | `b1 (1)` | 9/32 | 4.0 | 29.8 | 6.78 |
+| `air-germany-preflight` | `b2 (2)` | 8/32 | 4.7 | 36.0 | 6.97 |
+| `air-germany-preflight` | **`b3 (3)` (shipped pair)** | **9/32** | **5.2** | **36.3** | **7.03** |
+| `air-inca-preflight` | `control (0)` | 5/32 | 0.4 | 9.1 | 2.50 |
+| `air-inca-preflight` | `b1 (1)` | 2/32 | 2.3 | 19.4 | 2.62 |
+| `air-inca-preflight` | `b2 (2)` | 2/32 | 1.4 | 10.9 | 2.12 |
+| `air-inca-preflight` | **`b3 (3)` (shipped pair)** | **3/32** | **2.3** | **18.9** | **2.84** |
+| **Pooled (`train`, n = 96)** | `control (0)` | 16/96 | 1.5 | 13.5 | 3.66 |
+| **Pooled** | `b1 (1)` | 13/96 | 2.1 | 17.4 | 3.67 |
+| **Pooled** | `b2 (2)` | 12/96 | 2.2 | 17.0 | 3.60 |
+| **Pooled** | **`b3 (3)` (shipped pair)** | **14/96** | **2.6** | **19.7** | **3.86** |
+
+- **`b3` (`1+2`) clears all four #2237 retention criteria on 2 of 3 `train` fixtures** (`air-byz-preflight`: wins `2 -> 2`, peak `0.2 -> 0.4`, strikes `3.2 -> 4.0`, captures `1.59 -> 1.72`; `air-germany-preflight`: wins `9 -> 9`, peak `3.8 -> 5.2`, strikes `28.2 -> 36.3`, captures `6.88 -> 7.03`), raises captures on **3/3 `train` fixtures** (`3.66 -> 3.86`), and **strictly dominates both `b1` alone and `b2` alone** on every pooled metric (wins `14` vs `13`/`12`, peak `2.6` vs `2.1`/`2.2`, landed `19.7` vs `17.4`/`17.0`, captures `3.86` vs `3.67`/`3.60`).
+- **Complementarity / dependency:** Bit 1 (Biplane→Bomber split) drives Inca (`0.4 -> 2.3` peak) and Germany's early wave where Biplanes are pre-built, whereas Bit 2 (proactive Bomber production) drives Byzantium (`0.2 -> 0.4` peak, where no Biplanes were pre-built) and sustains Germany's wing (`4.0 -> 5.2`). Neither bit alone clears two fixtures on the shipping rival baseline, whereas the pair clears both Byzantium and Germany cleanly.
+
+2. **Standalone Bit 1 (`v1`, Stint 1 `5f2f217e1`, runs `50723863316`–`50723870770`, rivals at `air_offense_v2 = 0`):** lifted pooled `train` peak Bombers `1.4 -> 2.1`, strikes landed `15.5 -> 18.8`, and captures `3.32 -> 3.86` (Inca `0.5 -> 2.2` peak, `8.6 -> 18.1` landed, `2.06 -> 3.03` captures; Germany `3.6 -> 4.0` peak, `6.44 -> 7.09` captures).
+3. **Matched-baseline leave-one-out on 5-bit `full (87)` (`5a9ace44b`, runs `50733462710`–`50733470053` + `50735319811`–`50735327105`, rivals at `air_offense_v2 = 87`):**
    - **Combustion Oil headroom (formerly 2):** marginal `+1 win, +0.02 peak, -0.7 landed, -0.77 captures` (hurt Germany `-2.28` captures). **Deleted.**
    - **Multi-Bomber burst buy (formerly 4):** marginal `+0 wins, -0.01 peak, -0.3 landed, -0.02 captures`. **Deleted.**
-3. **Final isolation of dynamic guard cap (`m5` [split + Bomber prod] vs `m7` [+ guard cap] vs `control`, `321321796`, runs `50744876095`–`50744884821`, rivals at `air_offense_v2 = 7`):**
+4. **Final isolation of dynamic guard cap (`m5` [split + Bomber prod] vs `m7` [+ guard cap] vs `control`, `321321796`, runs `50744876095`–`50744884821`, rivals at `air_offense_v2 = 7`):**
 
 | Fixture | Arm | Seat wins | Peak Bombers | Strikes landed | Captures after AP |
 |---|---|---:|---:|---:|---:|
