@@ -368,9 +368,22 @@ pub fn next_unit_needing_orders(
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Decision {
-    Unit { id: UnitId, label: String },
-    City { id: CityId, label: String },
-    Research { label: String },
+    Unit {
+        id: UnitId,
+        label: String,
+    },
+    City {
+        id: CityId,
+        label: String,
+    },
+    Research {
+        label: String,
+    },
+    /// A rival's broadcast (or a captured Athenian city) left free technologies to choose (TS kind `freeTechs`).
+    #[serde(rename = "free_techs")]
+    FreeTechs {
+        label: String,
+    },
 }
 
 /// The city's automated build focus after this turn's edit (TS `cityAutomationFocus`).
@@ -391,7 +404,7 @@ fn automated(view: &PlayerView, city: CityId, orders: &[Order]) -> bool {
 
 /// The 2a subset of TS `pendingDecisions`: units needing orders, idle cities and an empty
 /// research queue, in the TS order (on turn 1 the capital's build comes before the units).
-/// Not yet here: offers and calls, sieges, goals, free techs, promotions, the treasury,
+/// Free technologies to choose come first. Not yet here: offers and calls, sieges, goals, promotions, the treasury,
 /// aircraft, released garrisons, refused builds and blocked queue heads, the Royal Tomb and
 /// final-turn razes, and automation previews.
 pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
@@ -439,6 +452,16 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
             ),
         });
     let mut out = Vec::new();
+    // The free technologies persist until they are chosen (TS: after offers, sieges and goals, before units).
+    if view.actions.free_techs.is_some() && crate::goals::ordered_free_techs(orders).is_none() {
+        let n = crate::goals::free_tech_target(view);
+        out.push(Decision::FreeTechs {
+            label: format!(
+                "Choose {n} free {}",
+                if n == 1 { "technology" } else { "technologies" }
+            ),
+        });
+    }
     if view.turn == 1 {
         out.extend(city_decisions.iter().cloned());
     }

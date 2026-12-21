@@ -1,0 +1,912 @@
+//! The economy and empire orders of the native screens (`plans/native-client.md` Phase 2b): buying a city's build
+//! with Gold, city automation, the faction goal's one-time actions and a broadcast's free technologies, the
+//! research goal and the Science conversion after the last technology, and Byzantium's Buy a city.
+//!
+//! A child module of `session` (declared there with `#[path]`), so it reads the session's state without widening
+//! it. Its requests are their own enum (`EconomyRequest`), tried before the session's; its part of the snapshot is
+//! `Snapshot::economy`. Every rule, price and refusal is the core's: the words around them come from
+//! `legatum_client::goals` and `legatum_client::purchase`, and every order is validated before it is kept
+//! (`edit_plan`).
+
+use super::{ClientSession, Named, Page, Selection};
+use legatum_client::goals::{
+    FreeTechs, GoalDialog, GoalPlate, GoalRow, clear_action, clear_retire, free_techs,
+    goal_action_state, goal_dialog_order, goal_plate, goal_row, ordered_free_techs, set_action,
+    toggle_pick,
+};
+use legatum_client::purchase::{
+    BuyOffer, CityBuyOffer, ConversionOption, GoalTech, buy_offer, city_automated, city_buy_offer,
+    conversion_options, goal_techs, my_city_buy, research_goal, set_city_automation,
+    set_research_goal, set_science_conversion, toggle_buy_city, toggle_buy_item,
+};
+use legatum_core::orders::Action;
+use legatum_core::{CityId, Hex, Order, ProductionItem, ScienceConversion, TechId, UnitId};
+use serde::{Deserialize, Serialize};
+
+/// A page this module opens over the map.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EconomyPage {
+    /// The faction goal's plate.
+    Goal {
+        dialog: GoalDialog,
+        unit: Option<UnitId>,
+    },
+    /// The free technologies, with those picked so far.
+    FreeTechs { chosen: Vec<TechId> },
+    /// The research goal's list.
+    ResearchGoal,
+    /// Byzantium's offer for a rival city.
+    CityBuy(CityId),
+}
+
+/// The session's economy state: only the open page (the orders are the session's plan).
+#[derive(Default)]
+pub struct Economy {
+    pub page: Option<EconomyPage>,
+}
+
+/// The economy's requests (`{"m": "buy_item", "city": 3, "item": {...}}`).
+#[derive(Debug, Deserialize)]
+#[serde(tag = "m", rename_all = "snake_case")]
+pub enum EconomyRequest {
+    /// Buy `item` in `city` at the end of this turn, or cancel it when it is the one bought.
+    BuyItem {
+        city: CityId,
+        item: ProductionItem,
+    },
+    /// The city chooses its own builds (or stops).
+    Automate {
+        city: CityId,
+        on: bool,
+    },
+    /// Open the faction goal's plate: `dialog` (the goal row's when left out), `unit` for a veteran to retire.
+    OpenGoal {
+        #[serde(default)]
+        dialog: Option<GoalDialog>,
+        #[serde(default)]
+        unit: Option<UnitId>,
+    },
+    /// Order what the open plate offers.
+    ConfirmGoal,
+    /// Cancel this turn's goal action (`unit`: a veteran's retirement).
+    CancelGoal {
+        #[serde(default)]
+        unit: Option<UnitId>,
+    },
+    OpenFreeTechs,
+    /// Pick a free technology, or unpick it.
+    PickFreeTech {
+        tech: TechId,
+    },
+    /// Order the free technologies picked.
+    ConfirmFreeTechs,
+    /// What half the Science becomes once every technology is known.
+    ScienceConversion {
+        to: ScienceConversion,
+    },
+    OpenResearchGoal,
+    /// Head the research for `tech` (None clears the goal).
+    ResearchGoal {
+        #[serde(default)]
+        tech: Option<TechId>,
+    },
+    /// Byzantium: open a rival city's offer.
+    OpenCityBuy {
+        city: CityId,
+    },
+    /// Byzantium: buy `city` at the end of this turn, or cancel it when it is the one bought.
+    BuyCity {
+        city: CityId,
+    },
+    /// Put this module's open page away.
+    CloseEconomy,
+}
+
+/// The economy's part of the snapshot.
+#[derive(Debug, Default, Serialize)]
+pub struct EconomySnapshot {
+    /// The faction goal's row (the foot's goal button), when the faction has an action.
+    pub goal: Option<GoalRow>,
+    /// The open goal plate.
+    pub goal_plate: Option<GoalPlate>,
+    /// The open free-technology page.
+    pub free_techs: Option<FreeTechs>,
+    /// The research goal after this turn's edit.
+    pub research_goal: Option<Named<TechId>>,
+    /// The Science conversion's choices, once every technology is known.
+    pub conversion: Option<Vec<ConversionOption>>,
+    /// The research goal's list, while it is open.
+    pub goal_techs: Option<Vec<GoalTech>>,
+    /// The open city page's purchase and automation.
+    pub city: Option<CityEconomy>,
+    /// Byzantium's open offer for a rival city.
+    pub city_buy: Option<CityBuyOffer>,
+}
+
+/// What the city page offers around its build.
+#[derive(Debug, Serialize)]
+pub struct CityEconomy {
+    pub city: CityId,
+    /// Buying the current build with Gold; None when it builds nothing or its people have no Gold.
+    pub buy: Option<BuyOffer>,
+    /// The city picks its own builds.
+    pub automated: bool,
+}
+
+impl ClientSession {
+    /// Answer an economy request; false when `request` is not one (the session's own requests handle it).
+    pub(super) fn economy_call(&mut self, request: &str) -> Result<bool, String> {
+        let Ok(request) = serde_json::from_str::<EconomyRequest>(request) else {
+            return Ok(false);
+        };
+        self.notice = None;
+        self.economy_request(request)?;
+        Ok(true)
+    }
+
+    fn economy_request(&mut self, request: EconomyRequest) -> Result<(), String> {
+        if self.view.finished {
+            self.notice = Some("The game is over.".into());
+            return Ok(());
+        }
+        match request {
+            EconomyRequest::BuyItem { city, item } => {
+                if self.own_city(city) {
+                    self.edit_plan(|plan, _| toggle_buy_item(&mut plan.orders, city, item))?;
+                } else {
+                    self.notice = Some("That city is not yours.".into());
+                }
+            }
+            EconomyRequest::Automate { city, on } => {
+                if self.own_city(city) {
+                    self.edit_plan(|plan, _| set_city_automation(&mut plan.orders, city, on))?;
+                } else {
+                    self.notice = Some("That city is not yours.".into());
+                }
+            }
+            EconomyRequest::OpenGoal { dialog, unit } => {
+                let row = goal_row(&self.view, &self.plan.orders);
+                let (dialog, unit) = match (dialog, &row) {
+                    (Some(d), _) => (Some(d), unit),
+                    (None, Some(GoalRow::Action { dialog, .. })) => (Some(*dialog), None),
+                    (None, Some(GoalRow::Retire { unit: u, .. })) => {
+                        (Some(GoalDialog::RetireVeteran), unit.or(*u))
+                    }
+                    _ => (None, None),
+                };
+                match dialog
+                    .filter(|d| legatum_client::goals::goal_dialog_available(&self.view, *d, unit))
+                {
+                    Some(dialog) => self.open_economy(EconomyPage::Goal { dialog, unit }),
+                    None => {
+                        self.notice = Some("There is nothing to order for your goal now.".into())
+                    }
+                }
+            }
+            EconomyRequest::ConfirmGoal => {
+                let Some(EconomyPage::Goal { dialog, unit }) = self.economy.page.clone() else {
+                    return Ok(());
+                };
+                let Some((action, said)) = goal_dialog_order(&self.view, dialog, unit) else {
+                    return Ok(());
+                };
+                let retiring = match action {
+                    Action::RetireVeteran { unit } => Some(unit),
+                    _ => None,
+                };
+                self.edit_plan(|plan, _| {
+                    // A retiring veteran gives up any other order this turn.
+                    if let Some(u) = retiring {
+                        plan.clear_unit_order(u);
+                    }
+                    set_action(&mut plan.orders, action);
+                })?;
+                if self.notice.is_none() {
+                    self.economy.page = None;
+                    self.notice = Some(said);
+                }
+            }
+            EconomyRequest::CancelGoal { unit } => match unit {
+                Some(u) => clear_retire(&mut self.plan.orders, u),
+                None => {
+                    if let Some((kind, _, _)) = goal_action_state(&self.view, &self.plan.orders) {
+                        let tag = serde_json::to_value(kind)
+                            .ok()
+                            .and_then(|v| v.as_str().map(str::to_string))
+                            .unwrap_or_default();
+                        clear_action(&mut self.plan.orders, &tag);
+                    }
+                }
+            },
+            EconomyRequest::OpenFreeTechs => {
+                if self.view.actions.free_techs.is_some() {
+                    let chosen = ordered_free_techs(&self.plan.orders).unwrap_or_default();
+                    self.open_economy(EconomyPage::FreeTechs { chosen });
+                } else {
+                    self.notice = Some("You have no free technologies to choose.".into());
+                }
+            }
+            EconomyRequest::PickFreeTech { tech } => {
+                if let Some(EconomyPage::FreeTechs { chosen }) = &mut self.economy.page {
+                    *chosen = toggle_pick(&self.view, chosen, tech);
+                }
+            }
+            EconomyRequest::ConfirmFreeTechs => {
+                let Some(EconomyPage::FreeTechs { chosen }) = self.economy.page.clone() else {
+                    return Ok(());
+                };
+                if chosen.is_empty() {
+                    self.notice = Some("Choose a technology first.".into());
+                    return Ok(());
+                }
+                self.edit_plan(|plan, _| {
+                    set_action(&mut plan.orders, Action::ChooseFreeTechs { techs: chosen })
+                })?;
+                if self.notice.is_none() {
+                    self.economy.page = None;
+                }
+            }
+            EconomyRequest::ScienceConversion { to } => {
+                self.edit_plan(|plan, _| set_science_conversion(&mut plan.orders, to))?;
+            }
+            EconomyRequest::OpenResearchGoal => {
+                self.open_economy(EconomyPage::ResearchGoal);
+            }
+            EconomyRequest::ResearchGoal { tech } => {
+                self.edit_plan(|plan, view| set_research_goal(&mut plan.orders, view, tech))?;
+                if self.notice.is_none()
+                    && matches!(self.economy.page, Some(EconomyPage::ResearchGoal))
+                {
+                    self.economy.page = None;
+                }
+            }
+            EconomyRequest::OpenCityBuy { city } => {
+                if my_city_buy(&self.view, city).is_some() {
+                    self.open_economy(EconomyPage::CityBuy(city));
+                } else {
+                    self.notice = Some("You can't buy that city.".into());
+                }
+            }
+            EconomyRequest::BuyCity { city } => {
+                if my_city_buy(&self.view, city).is_some() {
+                    self.edit_plan(|plan, _| toggle_buy_city(&mut plan.orders, city))?;
+                } else {
+                    self.notice = Some("You can't buy that city.".into());
+                }
+            }
+            EconomyRequest::CloseEconomy => self.economy.page = None,
+        }
+        Ok(())
+    }
+
+    /// Open one of this module's pages: it takes the place of a city page or the turn report and any picker.
+    fn open_economy(&mut self, page: EconomyPage) {
+        let keeps_research = matches!(page, EconomyPage::ResearchGoal);
+        if !keeps_research {
+            self.picker = None;
+        }
+        self.tap = None;
+        if matches!(
+            page,
+            EconomyPage::Goal { .. } | EconomyPage::FreeTechs { .. }
+        ) && matches!(self.selected, Some(Selection::City(_)))
+        {
+            self.select(None);
+        }
+        if matches!(self.page, Some(Page::Report)) {
+            self.page = None;
+        }
+        self.economy.page = Some(page);
+    }
+
+    /// The rival city on `hex` Byzantium may buy, if any: a tap on it opens its offer.
+    pub(super) fn buyable_city_at(&self, hex: Hex) -> Option<CityId> {
+        self.view
+            .cities
+            .iter()
+            .find(|c| c.pos == hex && c.owner != self.view.me)
+            .map(|c| c.id)
+            .filter(|c| my_city_buy(&self.view, *c).is_some())
+    }
+
+    /// The orders End turn submits: this turn's plan with the builds automated cities choose (TS
+    /// `addCityAutomatedOrders`, through the same chooser as the web, `city_automation_orders`).
+    pub(super) fn orders_with_automation(&self) -> Vec<Order> {
+        let orders = &self.plan.orders;
+        let any = self
+            .view
+            .cities
+            .iter()
+            .any(|c| c.owner == self.view.me && city_automated(&self.view, orders, c.id));
+        if !any {
+            return orders.clone();
+        }
+        let planned = serde_json::to_string(&self.view)
+            .ok()
+            .zip(serde_json::to_string(orders).ok())
+            .and_then(|(view, orders)| {
+                legatum_wasm::city_automation_orders_json(&view, &orders).ok()
+            })
+            .and_then(|answer| serde_json::from_str::<serde_json::Value>(&answer).ok())
+            .and_then(|v| serde_json::from_value::<Vec<Order>>(v["orders"].clone()).ok())
+            .unwrap_or_default();
+        if planned.is_empty() {
+            return orders.clone();
+        }
+        let picked: Vec<CityId> = planned
+            .iter()
+            .filter_map(|o| match o {
+                Order::SetCityAutomation { city, .. } => Some(*city),
+                _ => None,
+            })
+            .collect();
+        orders
+            .iter()
+            .filter(
+                |o| !matches!(o, Order::SetCityAutomation { city, .. } if picked.contains(city)),
+            )
+            .cloned()
+            .chain(planned)
+            .collect()
+    }
+
+    /// The economy's part of the snapshot.
+    pub(super) fn economy_snapshot(&self) -> EconomySnapshot {
+        let view = &self.view;
+        let orders = &self.plan.orders;
+        let page = self.economy.page.as_ref();
+        let city = match self.page {
+            Some(Page::City(id)) => Some(id),
+            _ => None,
+        };
+        let no_gold = view.faction_of(view.me) == legatum_core::Faction::Inca;
+        EconomySnapshot {
+            goal: goal_row(view, orders),
+            goal_plate: match page {
+                Some(EconomyPage::Goal { dialog, unit }) => {
+                    goal_plate(view, *dialog, *unit, orders)
+                }
+                _ => None,
+            },
+            free_techs: match page {
+                Some(EconomyPage::FreeTechs { chosen }) => free_techs(view, chosen, orders),
+                _ => None,
+            },
+            research_goal: research_goal(view, orders).map(|t| Named {
+                item: t,
+                name: legatum_core::data::tech_name(t).into(),
+            }),
+            conversion: conversion_options(view, orders),
+            goal_techs: matches!(page, Some(EconomyPage::ResearchGoal))
+                .then(|| goal_techs(view, orders)),
+            city: city.map(|id| {
+                let head = self.plan.production_queue(view, id).first().copied();
+                CityEconomy {
+                    city: id,
+                    buy: head
+                        .filter(|item| !no_gold && !matches!(item, ProductionItem::Project { .. }))
+                        .and_then(|item| buy_offer(view, orders, id, item)),
+                    automated: city_automated(view, orders, id),
+                }
+            }),
+            city_buy: match page {
+                Some(EconomyPage::CityBuy(c)) => city_buy_offer(view, orders, *c),
+                _ => None,
+            },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{ClientSession, Snapshot, solo_setup};
+    use legatum_client::goals::GoalRow;
+    use legatum_core::orders::Action;
+    use legatum_core::{BuildingKind, Faction, GameState, Order, PlayerId, TechId};
+    use serde_json::{Value, json};
+
+    fn session(faction: Faction) -> ClientSession {
+        let setup = solo_setup(7, faction);
+        let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        s
+    }
+
+    /// The same game with its state edited (the test's setup: Gold, population, a veteran...).
+    fn edited(s: &mut ClientSession, edit: impl FnOnce(&mut GameState)) -> ClientSession {
+        let mut save: Value = serde_json::from_str(&s.game_save().unwrap()).unwrap();
+        let fields = save.as_object_mut().unwrap();
+        fields.remove("archive");
+        fields.remove("ai_opponent_memory");
+        let mut state = legatum_wasm::json::state_from_value(save, true).unwrap();
+        edit(&mut state);
+        let text = legatum_wasm::json::state_to_value(&state).to_string();
+        let mut s = ClientSession::load(&text).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        s
+    }
+
+    fn call(s: &mut ClientSession, request: Value) -> Snapshot {
+        s.call(&request.to_string()).unwrap()
+    }
+
+    fn me() -> PlayerId {
+        PlayerId(0)
+    }
+
+    fn actions(snap: &Snapshot) -> Vec<&Action> {
+        snap.orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::Action { action } => Some(action),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The goal row's plate opens, orders its action, and the row says it is ordered; Cancel takes it back.
+    fn order_goal(s: &mut ClientSession, unit: Option<u32>) -> Snapshot {
+        let snap = call(s, json!({ "m": "open_goal", "unit": unit }));
+        let plate = snap
+            .economy
+            .goal_plate
+            .as_ref()
+            .expect("the goal plate opens");
+        assert_eq!(plate.blocker, None, "{plate:?}");
+        assert!(!plate.gains.is_empty() || !plate.notes.is_empty());
+        let snap = call(s, json!({ "m": "confirm_goal" }));
+        assert!(snap.economy.goal_plate.is_none(), "the plate closes");
+        assert!(
+            snap.notice
+                .as_deref()
+                .is_some_and(|n| n.contains("ordered"))
+        );
+        assert_eq!(actions(&snap).len(), 1, "{:?}", snap.orders);
+        snap
+    }
+
+    #[test]
+    fn the_aztecs_kindle_the_new_fire_only_with_population_to_spare() {
+        let mut s = session(Faction::Aztecs);
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        let Some(GoalRow::Action { why, label, .. }) = &snap.economy.goal else {
+            panic!("the Aztecs have the New Fire: {:?}", snap.economy.goal);
+        };
+        assert_eq!(label, "Kindle the New Fire");
+        assert!(
+            why.as_deref()
+                .is_some_and(|w| w.contains("population to spare"))
+        );
+        // Refused while it can't be ordered: the plate says why and nothing is ordered.
+        let snap = call(&mut s, json!({ "m": "open_goal" }));
+        assert!(snap.economy.goal_plate.unwrap().blocker.is_some());
+        let snap = call(&mut s, json!({ "m": "confirm_goal" }));
+        assert!(snap.notice.is_some() && actions(&snap).is_empty());
+
+        let mut s = edited(&mut s, |st| {
+            let capital = st.cities.values_mut().find(|c| c.owner == me()).unwrap();
+            capital.population = 40;
+        });
+        let snap = order_goal(&mut s, None);
+        assert_eq!(actions(&snap), [&Action::Swarm]);
+        assert!(matches!(
+            snap.economy.goal,
+            Some(GoalRow::Action { ordered: true, .. })
+        ));
+        // Cancel, then order again and end the turn: the goal is done and the row goes.
+        let snap = call(&mut s, json!({ "m": "cancel_goal" }));
+        assert!(actions(&snap).is_empty());
+        order_goal(&mut s, None);
+        let snap = call(&mut s, json!({ "m": "end_turn" }));
+        assert!(snap.economy.goal.is_none(), "{:?}", snap.economy.goal);
+    }
+
+    #[test]
+    fn egypt_builds_the_royal_tomb_then_can_pause_it() {
+        let mut s = session(Faction::Egypt);
+        let snap = order_goal(&mut s, None);
+        assert_eq!(actions(&snap), [&Action::Tomb { build: true }]);
+        let snap = call(&mut s, json!({ "m": "end_turn" }));
+        let Some(GoalRow::Action { label, .. }) = &snap.economy.goal else {
+            panic!("{:?}", snap.economy.goal);
+        };
+        assert_eq!(label, "Pause the Royal Tomb");
+        let snap = order_goal(&mut s, None);
+        assert_eq!(actions(&snap), [&Action::Tomb { build: false }]);
+    }
+
+    #[test]
+    fn athens_shares_the_learning_once() {
+        let mut s = session(Faction::Athens);
+        let snap = call(&mut s, json!({ "m": "open_goal" }));
+        let plate = snap.economy.goal_plate.unwrap();
+        assert_eq!(plate.heading, "Share the Learning?");
+        assert_eq!(
+            plate.rows.len(),
+            5,
+            "every rival receives: {:?}",
+            plate.rows
+        );
+        call(&mut s, json!({ "m": "close_economy" }));
+        let snap = order_goal(&mut s, None);
+        assert_eq!(actions(&snap), [&Action::Broadcast]);
+        let snap = call(&mut s, json!({ "m": "end_turn" }));
+        assert!(snap.economy.goal.is_none());
+    }
+
+    #[test]
+    fn sparta_retires_a_veteran_in_an_agoge_city() {
+        let mut s = session(Faction::Sparta);
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        let Some(GoalRow::Retire {
+            unit: None, why, ..
+        }) = &snap.economy.goal
+        else {
+            panic!("{:?}", snap.economy.goal);
+        };
+        assert!(why.is_some());
+        let mut s = edited(&mut s, |st| {
+            let capital = st.cities.values_mut().find(|c| c.owner == me()).unwrap();
+            capital.buildings.insert(BuildingKind::Agoge);
+            let at = capital.pos;
+            let soldier = st
+                .units
+                .values_mut()
+                .find(|u| {
+                    u.owner == me()
+                        && legatum_core::data::unit_stats(u.kind).military
+                        && u.kind != legatum_core::UnitKind::Scout
+                })
+                .unwrap();
+            soldier.pos = at;
+            soldier.xp = 10_000;
+        });
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        let Some(GoalRow::Retire {
+            unit: Some(unit),
+            retired: 0,
+            ..
+        }) = snap.economy.goal
+        else {
+            panic!("{:?}", snap.economy.goal);
+        };
+        let snap = order_goal(&mut s, Some(unit.0));
+        assert_eq!(actions(&snap), [&Action::RetireVeteran { unit }]);
+        let snap = call(&mut s, json!({ "m": "end_turn" }));
+        assert!(
+            matches!(snap.economy.goal, Some(GoalRow::Retire { retired: 1, .. })),
+            "{:?}",
+            snap.economy.goal
+        );
+    }
+
+    #[test]
+    fn the_celts_raise_the_warbands_then_wait() {
+        let mut s = session(Faction::Celts);
+        let snap = order_goal(&mut s, None);
+        assert_eq!(actions(&snap), [&Action::CallTheWild]);
+        let snap = call(&mut s, json!({ "m": "end_turn" }));
+        let Some(GoalRow::Action { why, .. }) = &snap.economy.goal else {
+            panic!("{:?}", snap.economy.goal);
+        };
+        assert!(
+            why.as_deref()
+                .is_some_and(|w| w.contains("raise the warbands again")
+                    || w.contains("already has a wild camp")),
+            "{why:?}"
+        );
+    }
+
+    #[test]
+    fn russia_enacts_scorched_earth_with_enough_improvements() {
+        let mut s = session(Faction::Russia);
+        let snap = call(&mut s, json!({ "m": "open_goal" }));
+        assert!(snap.economy.goal_plate.unwrap().blocker.is_some());
+        let mut s = edited(&mut s, |st| {
+            let mut n = 0;
+            for t in st.map.tiles.iter_mut() {
+                if n < legatum_core::goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS
+                    && t.city.is_none()
+                    && t.owner.is_none_or(|o| o == me())
+                {
+                    t.owner = Some(me());
+                    t.improved = true;
+                    n += 1;
+                }
+            }
+        });
+        let snap = order_goal(&mut s, None);
+        assert_eq!(actions(&snap), [&Action::ScorchedEarth]);
+        let snap = call(&mut s, json!({ "m": "end_turn" }));
+        assert!(snap.economy.goal.is_none());
+    }
+
+    #[test]
+    fn a_sakoku_empire_closes_the_country_then_can_reopen_it() {
+        let mut s = session(Faction::India);
+        let mut s = edited(&mut s, |st| {
+            st.players[0].goal_rule = Some(legatum_core::goals::GoalRule::Sakoku);
+        });
+        let snap = order_goal(&mut s, None);
+        assert_eq!(actions(&snap), [&Action::Sakoku { close: true }]);
+        let snap = call(&mut s, json!({ "m": "end_turn" }));
+        let Some(GoalRow::Action { label, .. }) = &snap.economy.goal else {
+            panic!("{:?}", snap.economy.goal);
+        };
+        assert_eq!(label, "Reopen the country");
+    }
+
+    #[test]
+    fn free_technologies_are_a_decision_until_chosen() {
+        let mut s = session(Faction::Switzerland);
+        let mut s = edited(&mut s, |st| {
+            st.players[0].free_techs_pending = 2;
+            st.players[0].free_techs_from = Some(PlayerId(1));
+        });
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        assert!(
+            snap.decisions
+                .iter()
+                .any(|d| matches!(d, legatum_client::Decision::FreeTechs { .. }))
+        );
+        // Next opens the choice, wherever the decision sits in the list.
+        let snap = call(&mut s, json!({ "m": "open_free_techs" }));
+        let free = snap.economy.free_techs.expect("the free-technology page");
+        assert_eq!(free.target, 2);
+        let open: Vec<TechId> = free
+            .rows
+            .iter()
+            .filter(|r| r.state == "open")
+            .map(|r| r.tech)
+            .take(3)
+            .collect();
+        assert!(open.len() >= 2);
+        // Only two fit: the third pick is not taken.
+        for tech in &open {
+            call(&mut s, json!({ "m": "pick_free_tech", "tech": tech }));
+        }
+        let snap = call(&mut s, json!({ "m": "confirm_free_techs" }));
+        assert!(snap.economy.free_techs.is_none());
+        assert_eq!(
+            actions(&snap),
+            [&Action::ChooseFreeTechs {
+                techs: open[..2].to_vec()
+            }]
+        );
+        assert!(
+            !snap
+                .decisions
+                .iter()
+                .any(|d| matches!(d, legatum_client::Decision::FreeTechs { .. }))
+        );
+        call(&mut s, json!({ "m": "end_turn" }));
+        let view = s.view.clone();
+        assert!(open[..2].iter().all(|t| view.research.known.contains(t)));
+    }
+
+    /// A city's build, chosen in the picker: the first unit it can build now.
+    fn build_a_unit(s: &mut ClientSession) -> (legatum_core::CityId, legatum_core::ProductionItem) {
+        let snap = call(s, json!({ "m": "snapshot" }));
+        let city = snap.cities[0].id;
+        let snap = call(s, json!({ "m": "open_production", "city": city }));
+        let Some(super::super::PickerSnapshot::Production { rows, .. }) = snap.picker else {
+            panic!("the production picker");
+        };
+        let row = rows
+            .iter()
+            .find(|r| {
+                r.blocked.is_none() && matches!(r.item, legatum_core::ProductionItem::Unit { .. })
+            })
+            .expect("a unit to build");
+        let item = row.item;
+        call(s, json!({ "m": "build", "city": city, "item": item }));
+        call(s, json!({ "m": "open_city", "city": city }));
+        (city, item)
+    }
+
+    #[test]
+    fn buying_the_build_with_gold_is_refused_when_short_and_finishes_it_when_paid() {
+        let mut s = session(Faction::Switzerland);
+        let mut s = edited(&mut s, |st| st.players[0].gold = 0);
+        let (city, item) = build_a_unit(&mut s);
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        let buy = snap
+            .economy
+            .city
+            .unwrap()
+            .buy
+            .expect("a Buy beside the build");
+        assert!(buy.price.is_some_and(|p| p > 0));
+        assert!(
+            buy.reason
+                .as_deref()
+                .is_some_and(|r| r.starts_with("Not enough Gold")),
+            "{buy:?}"
+        );
+        let snap = call(
+            &mut s,
+            json!({ "m": "buy_item", "city": city, "item": item }),
+        );
+        assert!(snap.notice.is_some(), "the core refuses it");
+        assert!(
+            !snap
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyItem { .. }))
+        );
+
+        let mut s = edited(&mut s, |st| st.players[0].gold = 5_000);
+        let (city, item) = build_a_unit(&mut s);
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        let buy = snap.economy.city.unwrap().buy.unwrap();
+        assert_eq!(buy.reason, None);
+        let price = buy.price.unwrap();
+        let snap = call(
+            &mut s,
+            json!({ "m": "buy_item", "city": city, "item": item }),
+        );
+        assert_eq!(snap.notice, None);
+        assert!(snap.economy.city.unwrap().buy.unwrap().queued);
+        assert!(snap.orders.contains(&Order::BuyItem { city, item }));
+        let before = snap.gold;
+        let snap = call(&mut s, json!({ "m": "end_turn" }));
+        let events = snap.last_turn.unwrap()["events"].to_string();
+        assert!(events.contains("ItemBought"), "{events}");
+        assert!(snap.gold <= before - price + snap.gold_per_turn.max(0) + 100);
+    }
+
+    #[test]
+    fn an_automated_city_chooses_its_own_build_at_end_turn() {
+        let mut s = session(Faction::Switzerland);
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        let city = snap.cities[0].id;
+        assert!(
+            snap.cities[0].producing.is_none(),
+            "the capital starts idle"
+        );
+        assert!(
+            snap.decisions
+                .iter()
+                .any(|d| matches!(d, legatum_client::Decision::City { .. }))
+        );
+        call(&mut s, json!({ "m": "open_city", "city": city }));
+        let snap = call(&mut s, json!({ "m": "automate", "city": city, "on": true }));
+        assert!(snap.economy.city.unwrap().automated);
+        assert!(
+            !snap
+                .decisions
+                .iter()
+                .any(|d| matches!(d, legatum_client::Decision::City { .. })),
+            "an automated city is no decision"
+        );
+        let snap = call(&mut s, json!({ "m": "end_turn" }));
+        assert!(snap.cities[0].producing.is_some(), "it chose a build");
+        let snap = call(&mut s, json!({ "m": "open_city", "city": city }));
+        assert!(snap.economy.city.unwrap().automated, "and stays automated");
+    }
+
+    #[test]
+    fn half_the_science_converts_once_every_technology_is_known() {
+        let mut s = session(Faction::Switzerland);
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        assert!(snap.economy.conversion.is_none());
+        let mut s = edited(&mut s, |st| {
+            st.players[0].techs = TechId::ALL.iter().copied().collect();
+            st.players[0].researching = None;
+            st.players[0].research_queue.clear();
+        });
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        let options = snap.economy.conversion.expect("the conversion's choices");
+        assert_eq!(options.len(), 3);
+        assert!(options[0].chosen, "Gold until changed");
+        let snap = call(&mut s, json!({ "m": "science_conversion", "to": "Food" }));
+        assert_eq!(snap.notice, None);
+        assert!(snap.economy.conversion.unwrap()[1].chosen);
+        call(&mut s, json!({ "m": "end_turn" }));
+        assert_eq!(
+            s.view.research.science_conversion,
+            legatum_core::ScienceConversion::Food
+        );
+    }
+
+    #[test]
+    fn the_research_goal_heads_for_a_later_technology_and_persists() {
+        let mut s = session(Faction::Switzerland);
+        let snap = call(&mut s, json!({ "m": "open_research" }));
+        assert!(snap.economy.research_goal.is_none());
+        let snap = call(&mut s, json!({ "m": "open_research_goal" }));
+        let techs = snap.economy.goal_techs.expect("the goal's list");
+        let goal = techs.last().expect("a later technology").tech;
+        let snap = call(&mut s, json!({ "m": "research_goal", "tech": goal }));
+        assert_eq!(snap.notice, None);
+        assert!(
+            snap.economy.goal_techs.is_none(),
+            "choosing closes the list"
+        );
+        assert!(snap.picker.is_some(), "back on the research picker");
+        assert_eq!(snap.economy.research_goal.as_ref().unwrap().item, goal);
+        let snap = call(&mut s, json!({ "m": "end_turn" }));
+        assert_eq!(snap.economy.research_goal.unwrap().item, goal);
+        // Clearing it.
+        let snap = call(&mut s, json!({ "m": "research_goal", "tech": null }));
+        assert!(snap.economy.research_goal.is_none());
+    }
+
+    #[test]
+    fn byzantium_buys_a_rival_city_that_touches_its_land() {
+        let mut s = session(Faction::Byzantium);
+        let mut s = edited(&mut s, |st| {
+            st.players[0].gold = 20_000;
+            let mine = st.cities.values().find(|c| c.owner == me()).unwrap().pos;
+            let rival = st
+                .cities
+                .values()
+                .find(|c| c.owner == PlayerId(1))
+                .unwrap()
+                .clone();
+            // A rival town three tiles off, on land, with one of its neighbours ours.
+            let at = mine
+                .ring(3)
+                .into_iter()
+                .find(|h| {
+                    st.map.get(*h).is_some_and(|t| {
+                        t.terrain.is_land() && t.terrain.move_cost().is_some() && t.city.is_none()
+                    }) && !st.units.values().any(|u| u.pos == *h)
+                })
+                .expect("a land tile");
+            let id = legatum_core::CityId(st.next_city_id);
+            st.next_city_id += 1;
+            let mut town = rival;
+            town.id = id;
+            town.pos = at;
+            town.name = "Testopolis".into();
+            town.is_capital = false;
+            town.original_capital = false;
+            town.buildings.clear();
+            town.population = 1;
+            st.cities.insert(id, town);
+            let tile = st.map.get_mut(at).unwrap();
+            tile.city = Some(id);
+            tile.owner = Some(PlayerId(1));
+            let near = at
+                .neighbors()
+                .into_iter()
+                .find(|n| n.distance(mine) == 2)
+                .unwrap();
+            st.map.get_mut(near).unwrap().owner = Some(me());
+            let teams = (st.players[0].team, st.players[1].team);
+            if let Some(d) = st.diplomacy.as_mut() {
+                d.meet(teams.0, teams.1);
+            }
+        });
+        let view = s.view.clone();
+        let town = view
+            .cities
+            .iter()
+            .find(|c| c.name == "Testopolis")
+            .expect("in sight");
+        let buy = legatum_client::purchase::my_city_buy(&view, town.id).expect("Byzantium's price");
+        assert_eq!(buy.blocker, None, "{buy:?}");
+        // A tap on the town opens its offer.
+        let snap = call(&mut s, json!({ "m": "tap", "hex": town.pos }));
+        let offer = snap.economy.city_buy.expect("the offer page");
+        assert_eq!((offer.price, offer.reason.clone()), (buy.price, None));
+        let snap = call(&mut s, json!({ "m": "buy_city", "city": town.id }));
+        assert_eq!(snap.notice, None);
+        assert!(snap.economy.city_buy.unwrap().queued);
+        let snap = call(&mut s, json!({ "m": "end_turn" }));
+        assert!(
+            snap.cities.iter().any(|c| c.name == "Testopolis"),
+            "the town is ours"
+        );
+    }
+
+    #[test]
+    fn byzantium_is_told_why_it_cannot_buy_and_others_cannot_at_all() {
+        let mut s = session(Faction::Switzerland);
+        let snap = call(&mut s, json!({ "m": "open_city_buy", "city": 1 }));
+        assert!(snap.notice.is_some() && snap.economy.city_buy.is_none());
+        let snap = call(&mut s, json!({ "m": "buy_city", "city": 1 }));
+        assert!(snap.notice.is_some() && snap.orders.is_empty());
+    }
+}

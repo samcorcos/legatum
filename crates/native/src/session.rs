@@ -13,6 +13,11 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
+
+/// Buying, automation, the faction goal's actions, research extras and Buy a city (`crates/native/src/economy.rs`): a
+/// child module, so it reads the session's state without widening it.
+#[path = "economy.rs"]
+pub mod economy;
 use legatum_client::envelope::{EnvelopeInfo, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
@@ -196,6 +201,8 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// Buying, automation, the faction goal, research extras and Buy a city (`economy.rs`).
+    pub economy: economy::EconomySnapshot,
 }
 
 #[derive(Debug, Serialize)]
@@ -332,6 +339,8 @@ pub struct ClientSession {
     feedback_on: bool,
     /// The turn whose record was last queued for upload, so one moment is queued once.
     uploaded_turn: Option<u32>,
+    /// The economy's open page (`economy.rs`).
+    economy: economy::Economy,
 }
 
 /// What a save carries besides the game and its orders: the spoken notes, and whether they were being taken.
@@ -423,6 +432,7 @@ impl ClientSession {
             notes: extras.notes,
             feedback_on: extras.feedback_on,
             uploaded_turn: None,
+            economy: economy::Economy::default(),
         };
         if !orders.is_empty() {
             // Keep the saved orders that are still valid, in order.
@@ -677,6 +687,12 @@ impl ClientSession {
     /// Answer one request with the snapshot after it. A refused action is not an error: the snapshot's
     /// `notice` says why. Errors are for requests that make no sense (a closed game, bad JSON).
     pub fn call(&mut self, request: &str) -> Result<Snapshot, String> {
+        let handled = self.economy_call(request);
+        if handled != Ok(false) {
+            self.publish_marks();
+            handled?;
+            return self.snapshot();
+        }
         let request: Request =
             serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
         let done = self.handle_request(request);
@@ -693,7 +709,8 @@ impl ClientSession {
             // ever given with its forecast hidden.
             Request::Tap { hex } => {
                 // A page covers the map: a tap that reaches it only puts the page away.
-                if self.page.is_some() {
+                if self.economy.page.take().is_some() {
+                } else if self.page.is_some() {
                     self.close_page();
                 } else if self.picker.take().is_none() {
                     self.tap(hex)?;
@@ -771,6 +788,7 @@ impl ClientSession {
             }
             Request::EndTurn => self.end_turn()?,
             Request::OpenCity { city } => {
+                self.economy.page = None;
                 if self.own_city(city) {
                     self.select(Some(Selection::City(city)));
                 } else {
@@ -779,6 +797,7 @@ impl ClientSession {
             }
             Request::OpenReport => {
                 if self.report.is_some() {
+                    self.economy.page = None;
                     // The report takes the city page's place: its city is put down.
                     if matches!(self.selected, Some(Selection::City(_))) {
                         self.select(None);
@@ -847,6 +866,9 @@ impl ClientSession {
 
     /// Put the open page away; a city page puts its city (and its open picker) down too.
     fn close_page(&mut self) {
+        if self.economy.page.take().is_some() {
+            return;
+        }
         if let Some(Page::City(_)) = self.page.take() {
             self.picker = None;
             self.select(None);
@@ -881,6 +903,15 @@ impl ClientSession {
             .iter()
             .find(|c| c.owner == self.view.me && c.pos == hex)
             .map(|c| c.id);
+        // Byzantium: a rival city it may buy opens its offer.
+        if unit.is_none()
+            && city.is_none()
+            && let Some(rival) = self.buyable_city_at(hex)
+        {
+            self.select(None);
+            self.economy.page = Some(economy::EconomyPage::CityBuy(rival));
+            return;
+        }
         self.select(match (unit, city) {
             (Some(u), _) => Some(Selection::Unit(u)),
             (None, Some(c)) => Some(Selection::City(c)),
@@ -1029,6 +1060,13 @@ impl ClientSession {
                 self.picker = Some(Picker::Research);
                 self.tap = None;
             }
+            Decision::FreeTechs { .. } => {
+                let chosen = legatum_client::goals::ordered_free_techs(&self.plan.orders)
+                    .unwrap_or_default();
+                self.picker = None;
+                self.tap = None;
+                self.economy.page = Some(economy::EconomyPage::FreeTechs { chosen });
+            }
             Decision::Unit { id, .. } => {
                 let waiting = |u: UnitId| {
                     decisions
@@ -1073,7 +1111,8 @@ impl ClientSession {
         }
         let wait_ms = ms(start);
         let step = Instant::now();
-        let orders = json!({ self.me.to_string(): self.plan.orders }).to_string();
+        // Automated cities choose their builds now, as the web's Ready does.
+        let orders = json!({ self.me.to_string(): self.orders_with_automation() }).to_string();
         let result = self.with_game(|g| g.end_turn_json(&orders))?;
         let mut result: Value = serde_json::from_str(&result).map_err(|e| e.to_string())?;
         let resolve_ms = ms(step);
@@ -1085,6 +1124,7 @@ impl ClientSession {
         self.tap = None;
         self.picker = None;
         self.page = None;
+        self.economy.page = None;
         self.turn_save = None;
         let step = Instant::now();
         self.start_planner()?;
@@ -1411,6 +1451,7 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
+            economy: self.economy_snapshot(),
         })
     }
 

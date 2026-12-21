@@ -31,6 +31,8 @@ struct Snapshot: Decodable {
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?
+    /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
+    let economy: EconomySnapshot?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).
