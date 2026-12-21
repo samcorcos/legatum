@@ -108,7 +108,7 @@ fn a_veteran_is_promoted_from_its_tray_and_still_acts() {
     assert!(!choices[0]["summary"].as_str().unwrap().is_empty());
     assert_eq!(
         promotion["note"],
-        "Free: it still acts. Kept when it upgrades."
+        "Free. The unit still acts and keeps it when it upgrades."
     );
 
     // Put off: Promote is one of the buttons and brings it back.
@@ -171,7 +171,7 @@ fn upgrade_costs_gold_and_says_why_when_it_cannot() {
         snap["selected"]["status"]
             .as_str()
             .unwrap()
-            .starts_with("Becomes a ")
+            .starts_with("Upgrades to ")
     );
     // A second tap takes it back.
     let snap = order(&mut s, "upgrade");
@@ -181,7 +181,7 @@ fn upgrade_costs_gold_and_says_why_when_it_cannot() {
     let snap = select(&mut s, away);
     let upgrade = action(&snap, "upgrade");
     assert!(keys(&snap, "more").contains(&"upgrade".to_string()));
-    assert_eq!(upgrade["why"], "Not in your land", "{upgrade}");
+    assert_eq!(upgrade["why"], "Not in your territory", "{upgrade}");
     assert!(upgrade["why_full"].is_string());
     let snap = order(&mut s, "upgrade");
     assert!(!has_order(&snap, "UpgradeUnit"));
@@ -293,6 +293,10 @@ fn a_captured_city_can_be_razed_from_its_page() {
     assert_eq!(raze["city"], taken.0);
     assert_eq!(raze["step"], "off");
     assert_eq!(raze["allowed"], true);
+    assert_eq!(
+        raze["rule"],
+        "A razed city loses 1 population a turn and you gain 10 Gold for each. At 0 population it is gone."
+    );
     let snap = call(
         &mut s,
         json!({"m": "unit_order", "do": "raze", "city": taken.0, "razing": true}),

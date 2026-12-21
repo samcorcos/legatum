@@ -141,7 +141,7 @@ pub struct PerkChoice {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PromotionOffer {
     pub choices: Vec<PerkChoice>,
-    /// The quiet line under the choices ("Free: it still acts. Kept when it upgrades.").
+    /// The quiet line under the choices ("Free. The unit still acts and keeps it when it upgrades.").
     pub note: String,
     /// The choice is the tray now (false once put off this turn: Promote is then one of the buttons).
     pub open: bool,
@@ -218,10 +218,11 @@ fn war_declaration(
     if let Some(a) = breach.filter(|a| a.blocked_reason.is_none()) {
         return Ok(a);
     }
-    Err(plain
+    let why = plain
         .and_then(|a| a.blocked_reason.clone())
         .or_else(|| breach.and_then(|a| a.blocked_reason.clone()))
-        .unwrap_or_else(|| "War cannot be declared on this empire now.".into()))
+        .unwrap_or_else(|| "War cannot be declared on this empire now".into());
+    Err(one_sentence(&why))
 }
 
 /// The team at Peace whose unit or city is on `h` (TS `peacefulAt`, military units first).
@@ -435,11 +436,12 @@ impl ClientSession {
         self.unit_orders.stops = None;
         if shoots_on_tap(&self.view, &unit, hex) {
             if !may_shoot(&self.view, &unit) {
+                let name = unit_name(&self.view, unit.owner, unit.kind);
                 self.tap = None;
                 self.notice = Some(if unit.moves_left <= 0 {
-                    "It has no moves left to shoot this turn.".into()
+                    format!("{name} has no moves left to shoot this turn.")
                 } else {
-                    "It can't shoot from here.".into()
+                    format!("{name} can't shoot from here.")
                 });
                 return Ok(true);
             }
@@ -521,11 +523,14 @@ impl ClientSession {
             return Ok(());
         }
         if peaceful_team_at(&self.view, hex).is_some() {
-            self.notice = Some("You are at Peace with them: a stop can't be there.".into());
+            self.notice = Some("You are at Peace with them, so the route can't stop there.".into());
             return Ok(());
         }
         let Some(leg) = route_leg(&self.view, unit, end, hex) else {
-            self.notice = Some("It can't get there.".into());
+            self.notice = Some(format!(
+                "{} can't get there.",
+                unit_name(&self.view, unit.owner, unit.kind)
+            ));
             return Ok(());
         };
         let path = join_route(unit.pos, &base, &leg);
@@ -712,7 +717,7 @@ impl ClientSession {
                         .on(healing)
                         .refused(why.clone());
                 if why.is_some() {
-                    action.why = Some("Not here".into());
+                    action.why = Some("Can't heal here".into());
                 } else {
                     action.why_full = heal_forecast(unit);
                 }
@@ -853,9 +858,9 @@ impl ClientSession {
                     let attack = if now {
                         format!("War starts now. Your {unit} {verb} their {target} this turn.")
                     } else if ask.ranged {
-                        format!("War begins next turn. Order your {unit} to fire then.")
+                        format!("War starts next turn. Order your {unit} to fire then.")
                     } else {
-                        format!("War begins next turn; your {unit} attacks then.")
+                        format!("War starts next turn; your {unit} attacks then.")
                     };
                     WarPrompt {
                         empire,
@@ -889,7 +894,7 @@ impl ClientSession {
                         allowed: offer == RazeOffer::Yes,
                         why: (offer == RazeOffer::Capital)
                             .then(|| "An original capital can't be razed.".into()),
-                        rule: "A razed city loses 1 Population a turn, paying 10 Gold for each, and is gone at 0.".into(),
+                        rule: raze_rule(view),
                     })
                 }),
             _ => None,
@@ -947,6 +952,32 @@ fn empire_of_team(view: &PlayerView, team: TeamId) -> String {
         .unwrap_or_else(|| "them".into())
 }
 
+/// One line on what razing does, true for this player: an empire with no Gold (the Inca) gets none.
+fn raze_rule(view: &PlayerView) -> String {
+    let no_gold = legatum_core::data::no_gold_rules(
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(view.me),
+    );
+    if no_gold {
+        "A razed city loses 1 population a turn. At 0 population it is gone.".into()
+    } else {
+        format!(
+            "A razed city loses 1 population a turn and you gain {} Gold for each. At 0 population it is gone.",
+            legatum_core::data::RAZE_GOLD_PER_POP
+        )
+    }
+}
+
+/// A refusal as one plain sentence: its first sentence, capital first, a full stop last.
+fn one_sentence(text: &str) -> String {
+    let first = text
+        .split(". ")
+        .next()
+        .unwrap_or(text)
+        .trim_end_matches('.');
+    sentence(first)
+}
+
 /// A core refusal as a sentence: capital first, a full stop last.
 fn sentence(text: &str) -> String {
     let mut chars = text.chars();
@@ -986,7 +1017,7 @@ fn status_line(view: &PlayerView, unit: &UnitView, pending: Option<&Order>) -> O
         Some(Order::SleepUnit { .. }) if unit.military => "Fortified until you wake it".into(),
         Some(Order::SleepUnit { .. }) => "Sleeping until you wake it".into(),
         Some(Order::UpgradeUnit { .. }) => match unit.upgrade_to {
-            Some(kind) => format!("Becomes a {} when you end the turn", to(kind)),
+            Some(kind) => format!("Upgrades to {} when you end the turn", to(kind)),
             None => "Upgrades when you end the turn".into(),
         },
         Some(Order::UpgradeSiege { .. }) => "Gets Siege when you end the turn".into(),
@@ -1036,5 +1067,9 @@ mod tests {
     fn a_refusal_reads_as_a_sentence() {
         assert_eq!(sentence("not enough gold"), "Not enough gold.");
         assert_eq!(sentence("Done."), "Done.");
+        assert_eq!(
+            one_sentence("you have a treaty with them. Break it first."),
+            "You have a treaty with them."
+        );
     }
 }

@@ -324,7 +324,7 @@ struct UnitOrderRazeSection: View {
     private var status: String {
         switch raze.step {
         case "starting": return "Razing starts when you end the turn."
-        case "on": return "Being razed."
+        case "on": return "Razing: the city loses 1 population each turn."
         case "stopping": return "Razing stops when you end the turn."
         default: return raze.rule
         }

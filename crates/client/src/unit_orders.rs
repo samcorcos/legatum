@@ -142,12 +142,12 @@ pub fn short_blocker(why: &str) -> String {
     }
     let lower = why.to_lowercase();
     if lower.contains("territory") {
-        return "Not in your land".into();
+        return "Not in your territory".into();
     }
     if lower.contains("own city") {
         return "Not in a city".into();
     }
-    "Not now".into()
+    "Can't do that yet".into()
 }
 
 /// TS `isExploring`: this turn's order wins over the unit's saved automation.
@@ -310,12 +310,11 @@ pub fn set_promotion(orders: &mut Vec<Order>, unit: UnitId, perk: VeteranPerk) {
 
 /// TS `promotionNote` for a land unit: it costs nothing, and what the perk then does.
 pub fn promotion_note(unit: &UnitView) -> String {
-    let free = "Free: it still acts.";
     let tier = unit.promotions.len() + 1;
     if unit.name.is_none() && tier == legatum_core::rules::promotion::MAX_VETERAN_TIERS as usize {
-        format!("{free} The unit earns a name.")
+        "Free. The unit still acts this turn.".into()
     } else {
-        format!("{free} Kept when it upgrades.")
+        "Free. The unit still acts and keeps it when it upgrades.".into()
     }
 }
 
@@ -355,13 +354,16 @@ mod tests {
         );
         assert_eq!(
             short_blocker("Units upgrade only in your territory"),
-            "Not in your land"
+            "Not in your territory"
         );
         assert_eq!(
             short_blocker("Inca units must stand in an own city to upgrade."),
             "Not in a city"
         );
-        assert_eq!(short_blocker("Something else entirely."), "Not now");
+        assert_eq!(
+            short_blocker("Something else entirely."),
+            "Can't do that yet"
+        );
         // The core's upgrade refusal names what is missing.
         assert_eq!(
             short_blocker(
@@ -484,7 +486,7 @@ mod tests {
         assert_eq!(orders.len(), 2, "its turn's action is kept");
         assert_eq!(
             promotion_note(&u),
-            "Free: it still acts. Kept when it upgrades."
+            "Free. The unit still acts and keeps it when it upgrades."
         );
     }
 }
