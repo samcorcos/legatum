@@ -172,7 +172,7 @@ for (const size of SIZES) {
       await fighter.getByRole('button', { name: 'Stay on guard' }).click();
       await expect(page.getByTestId('air-watch')).toContainText('Fighter on guard');
       await expect(page.getByTestId('air-watch')).toContainText('Waypost Seven');
-      await expect(page.getByTestId('air-watch')).toContainText('covers 4 tiles');
+      await expect(page.getByTestId('air-watch')).toContainText('covers 5 tiles');
       await movedOn(page, 901);
       await expect.poll(async () => (await airMarks(page)).wings[setup.own]).toBe('guard');
       // Reopened, its card keeps the answer.
