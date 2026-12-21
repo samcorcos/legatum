@@ -16,6 +16,7 @@ use crate::GAMES;
 use legatum_client::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, Screen, Suggestion, advisor_suggestion,
 };
+use legatum_client::cycle::{CycleEntry, next_in_cycle};
 use legatum_client::envelope::{EnvelopeInfo, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
@@ -794,7 +795,11 @@ impl ClientSession {
     }
 
     pub fn handle_request(&mut self, request: Request) -> Result<(), String> {
-        self.notice = None;
+        // A snapshot is a poll (the advisor's, while its plan is worked out): it never clears what
+        // the player was told.
+        if !matches!(request, Request::Snapshot) {
+            self.notice = None;
+        }
         match request {
             Request::Snapshot => {}
             // A tap on the map while a picker covers the tray only puts the picker away: no order is
@@ -1092,43 +1097,20 @@ impl ClientSession {
         }
     }
 
-    /// Select what the player owns on `hex`: a unit (one waiting for orders first), else the city. A repeat
-    /// tap goes round them, the units then the city (the web's `tileCycle`).
+    /// Select what the player owns on `hex`: a repeat tap goes round its units (military first), then the
+    /// city, and wraps (`legatum_client::cycle`, the web's `tileCycle`); a lone unit stays selected.
     fn select_at(&mut self, hex: Hex) {
-        let waiting: Vec<UnitId> = units_needing_orders(&self.view, &self.plan.orders)
-            .iter()
-            .map(|u| u.id)
-            .collect();
-        let mut here: Vec<&UnitView> = self
-            .view
-            .units
-            .iter()
-            .filter(|u| u.owner == self.view.me && u.pos == hex)
-            .collect();
-        here.sort_by_key(|u| (!waiting.contains(&u.id), u.id));
-        let current = here
-            .iter()
-            .position(|u| Some(Selection::Unit(u.id)) == self.selected);
-        let city = self
-            .view
-            .cities
-            .iter()
-            .find(|c| c.owner == self.view.me && c.pos == hex)
-            .map(|c| c.id);
-        let unit = match current {
-            Some(i) if i + 1 < here.len() => Some(here[i + 1].id),
-            // Past the last unit: the city there, else round to the first unit.
-            Some(_) if city.is_some() => None,
-            Some(_) if here.len() > 1 => Some(here[0].id),
-            Some(_) => None,
-            None => here.first().map(|u| u.id),
+        let current = match self.selected {
+            Some(Selection::Unit(u)) => Some(CycleEntry::Unit(u)),
+            Some(Selection::City(c)) => Some(CycleEntry::City(c)),
+            None => None,
         };
-        self.select(match (unit, city) {
-            (Some(u), _) => Some(Selection::Unit(u)),
-            (None, Some(c)) => Some(Selection::City(c)),
-            (None, None) if current.is_some() => self.selected,
-            _ => None,
-        });
+        self.select(
+            next_in_cycle(&self.view, hex, current).map(|entry| match entry {
+                CycleEntry::Unit(u) => Selection::Unit(u),
+                CycleEntry::City(c) => Selection::City(c),
+            }),
+        );
     }
 
     fn tap(&mut self, hex: Hex) -> Result<(), String> {
@@ -2286,6 +2268,39 @@ pub unsafe extern "C" fn legatum_client_last_note(client: *mut ClientSession) ->
         Some(text) => c_text(text.to_string()),
         None => std::ptr::null_mut(),
     }
+}
+
+/// Write your people's seal as a PNG of `px` device pixels to `out_path` (white, its shape in the alpha, for the
+/// advisor's tip line to tint), from the art beside `terrain_dir` (the web build's `terrain/` folder). 1 if
+/// written, else 0.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed; `terrain_dir` and
+/// `out_path` must be NUL-terminated strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_seal(
+    client: *mut ClientSession,
+    terrain_dir: *const c_char,
+    px: u32,
+    out_path: *const c_char,
+) -> i32 {
+    if client.is_null() || terrain_dir.is_null() || out_path.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a live session and NUL-terminated strings.
+    let (session, terrain, out) = unsafe {
+        (
+            &*client,
+            std::ffi::CStr::from_ptr(terrain_dir),
+            std::ffi::CStr::from_ptr(out_path),
+        )
+    };
+    let (Ok(terrain), Ok(out)) = (terrain.to_str(), out.to_str()) else {
+        return 0;
+    };
+    let faction = session.view.faction_of(session.view.me);
+    legatum_render::pieces::art::seal_png(std::path::Path::new(terrain), faction, px)
+        .is_some_and(|png| std::fs::write(out, png).is_ok()) as i32
 }
 
 /// End the session and close its game.

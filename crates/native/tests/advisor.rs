@@ -27,7 +27,16 @@ fn follow(s: &mut ClientSession, snap: &Value) {
             // The map's overlay rings the same tile.
             let (_, marks) = legatum_native::session::marks(s.handle()).expect("marks");
             assert_eq!(marks.advisor, Some(at), "{card}");
-            call(s, json!({"m": "tap", "hex": at}));
+            // "Tap Bern twice.", "Tap Bern 3 times.": as many taps as the step counts.
+            let words: Vec<&str> = step["instruction"].as_str().unwrap().split(' ').collect();
+            let taps = match words.as_slice() {
+                [.., "twice."] => 2,
+                [.., n, "more", "times."] | [.., n, "times."] => n.parse().unwrap(),
+                _ => 1,
+            };
+            for _ in 0..taps {
+                call(s, json!({"m": "tap", "hex": at}));
+            }
         }
         (Some("control"), Some("turn")) => {
             if card["id"] == "endTurn" {
@@ -117,6 +126,11 @@ fn a_new_player_follows_the_advisor_for_twelve_turns() {
                 }
                 continue;
             }
+            // The tip is one line: its current step in at most 8 words.
+            let line = card["steps"][card["current"].as_u64().unwrap() as usize]["instruction"]
+                .as_str()
+                .unwrap();
+            assert!(line.split(' ').count() <= 8, "longer than 8 words: {line}");
             let id = card["id"].as_str().unwrap().to_owned();
             if !ids.contains(&id) {
                 ids.push(id.clone());
@@ -197,4 +211,24 @@ fn the_advisor_can_be_turned_off_and_remembers_across_games() {
     let first = call(&mut s, json!({"m": "snapshot"}))["advisor"]["id"].clone();
     let snap = call(&mut s, json!({"m": "advisor_skip", "id": first}));
     assert_ne!(snap["advisor"]["id"], first);
+}
+
+#[test]
+fn the_advisors_poll_keeps_a_refusal_on_screen() {
+    let setup = serde_json::to_string(&solo_setup(5, Faction::Mongols)).unwrap();
+    let mut s = ClientSession::new(&setup).unwrap();
+    call(&mut s, json!({"m": "plan_ahead", "on": false}));
+    // Turn 1 has no report: the session refuses and says why.
+    let snap = call(&mut s, json!({"m": "open_report"}));
+    let notice = snap["notice"].clone();
+    assert!(notice.is_string(), "{snap}");
+    // The phone polls while the advisor's plan is worked out: the refusal stays.
+    let snap = call(&mut s, json!({"m": "snapshot"}));
+    assert_eq!(snap["notice"], notice);
+    s.wait_for_advice();
+    let snap = call(&mut s, json!({"m": "snapshot"}));
+    assert_eq!(snap["notice"], notice);
+    // The player's next action clears it.
+    let snap = call(&mut s, json!({"m": "advisor_seen", "id": "nothing"}));
+    assert!(snap["notice"].is_null());
 }

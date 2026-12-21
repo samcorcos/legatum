@@ -37,6 +37,11 @@ final class NativeGame: ObservableObject {
     @Published private(set) var refreshing = true
     /// How to Play is open (NativeGuide.swift), over the title or the game.
     @Published var guideOpen = false
+    /// The map tile the advisor rings is in the screen's lower third: its tip line moves under the top bar.
+    @Published private(set) var advisorTileLow = false
+    /// Your people's seal at the head of the advisor's tip line (white; tinted where it is drawn).
+    @Published private(set) var advisorSeal: UIImage?
+    private var advisorSealFaction: String?
     /// A snapshot is already asked for while the advisor's plan is worked out (`adviseAfter`).
     var advisorPolling = false
     /// This game already said once that a turn could not be saved.
@@ -66,6 +71,9 @@ final class NativeGame: ObservableObject {
         let engine = self.engine
         engine.onMapFailure = { [weak self] reason in
             DispatchQueue.main.async { self?.onClassic(reason) }
+        }
+        engine.onAdvisorLow = { [weak self] low in
+            DispatchQueue.main.async { self?.advisorTileLow = low }
         }
         engine.onTurnShown = { [weak self] at in
             DispatchQueue.main.async {
@@ -116,6 +124,20 @@ final class NativeGame: ObservableObject {
             engine.close()
             // The map is gone; let the view go on the main thread.
             DispatchQueue.main.async { withExtendedLifetime(view) {} }
+        }
+    }
+
+    /// Tell the map which tile the advisor rings (it says when that tile is low on the screen), and draw your
+    /// people's seal once per game.
+    private func trackAdvisor(_ next: Snapshot) {
+        let tile = next.advisor?.step?.target?.hex
+        let engine = self.engine
+        EngineThread.shared.async { engine.advisorTile = tile }
+        guard let faction = next.faction, faction != advisorSealFaction else { return }
+        advisorSealFaction = faction
+        EngineThread.shared.async {
+            let image = engine.seal(faction: faction, px: 66)
+            DispatchQueue.main.async { [weak self] in self?.advisorSeal = image }
         }
     }
 
@@ -436,6 +458,7 @@ final class NativeGame: ObservableObject {
             snapshot = next
             showSummary(of: next)
             adviseAfter(next)
+            trackAdvisor(next)
         case .failure(let error):
             // A request the session could not read is a bug, not a refusal: say so rather than fail silently.
             Feel.invalid()
@@ -495,6 +518,13 @@ final class EngineSide: NSObject {
     var onTurnShown: ((CFTimeInterval) -> Void)?
     /// Frames the map had presented when the last End turn changed the game; nil once its first frame is out.
     private var turnPresented: UInt64?
+    /// The tile the advisor rings, if any: `tick` says when it is in the lower third of the screen.
+    var advisorTile: HexPos? {
+        didSet { if advisorTile != oldValue { advisorLow = nil } }
+    }
+    private var advisorLow: Bool?
+    var onAdvisorLow: ((Bool) -> Void)?
+    private var layerHeight: Float = 0
 
     // MARK: Engine
 
@@ -666,6 +696,7 @@ final class EngineSide: NSObject {
     // MARK: Map
 
     func layout(layer: CAMetalLayer, width: UInt32, height: UInt32, scale: CGFloat) {
+        layerHeight = Float(height)
         if let map {
             legatum_map_resize(map, width, height)
             return
@@ -723,6 +754,36 @@ final class EngineSide: NSObject {
             turnPresented = nil
             onTurnShown?(link.targetTimestamp)
         }
+        placeAdvisor(map)
+    }
+
+    /// Say when the advisor's tile crosses into the screen's lower third (or there is no tile any more).
+    private func placeAdvisor(_ map: OpaquePointer) {
+        var low = false
+        if let tile = advisorTile, layerHeight > 0 {
+            var x: Float = 0
+            var y: Float = 0
+            guard legatum_map_place(map, tile.q, tile.r, &x, &y) != 0 else { return }
+            low = y > layerHeight * 2 / 3
+        }
+        if low != advisorLow {
+            advisorLow = low
+            onAdvisorLow?(low)
+        }
+    }
+
+    /// Your people's seal as a template image, written once per people and size (`legatum_client_seal`).
+    func seal(faction: String, px: UInt32) -> UIImage? {
+        guard let client, let web = Bundle.main.url(forResource: "public", withExtension: nil) else { return nil }
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("seal-\(faction)-\(px).png")
+        if !FileManager.default.fileExists(atPath: out.path) {
+            let terrain = web.appendingPathComponent("terrain").path
+            let made = terrain.withCString { dir in
+                out.path.withCString { path in legatum_client_seal(client, dir, px, path) }
+            }
+            guard made == 1 else { return nil }
+        }
+        return UIImage(contentsOfFile: out.path)?.withRenderingMode(.alwaysTemplate)
     }
 
     func close() {

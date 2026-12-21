@@ -11,6 +11,8 @@ struct HexPos: Decodable, Equatable {
 
 struct Snapshot: Decodable {
     let turn: Int
+    /// Your people (`Switzerland`), for the advisor's seal.
+    let faction: String?
     let finished: Bool
     let gold: Int
     let goldPerTurn: Int

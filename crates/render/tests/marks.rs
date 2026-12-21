@@ -389,3 +389,15 @@ fn chunk_uploads_are_bounded_per_frame() {
         frames.len()
     );
 }
+
+#[test]
+fn a_seal_is_a_png_of_the_factions_glyph() {
+    let terrain = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public/terrain");
+    let png =
+        legatum_render::pieces::art::seal_png(&terrain, legatum_core::Faction::Switzerland, 48)
+            .expect("the Swiss seal");
+    assert_eq!(&png[1..4], b"PNG");
+    let img = image::load_from_memory(&png).unwrap().to_rgba8();
+    assert_eq!(img.dimensions(), (48, 48));
+    assert!(img.pixels().any(|p| p[3] > 200), "the glyph is drawn");
+}

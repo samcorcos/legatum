@@ -79,7 +79,7 @@ struct GuideView: View {
     }
 
     private var contents: some View {
-        PageFrame(title: "How to Play", dismiss: .close, showsDock: false, onBack: close) {
+        PageFrame(title: "How to Play", dismiss: .close, showsDock: book?.chapters.isEmpty == false, onBack: close) {
             if let book {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(book.chapters.enumerated()), id: \.element.id) { index, chapter in
@@ -115,7 +115,15 @@ struct GuideView: View {
                     .foregroundColor(Atlas.bad)
             }
         } dock: {
-            EmptyView()
+            // The page's one call to action: read from the start.
+            Button {
+                Feel.select()
+                reading = 0
+            } label: {
+                Text("Start reading")
+                    .frame(minWidth: 132)
+            }
+            .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }
 }

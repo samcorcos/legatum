@@ -172,7 +172,11 @@ test fails when the file drifts from the TSX. The advisor's next tip is decided 
 for three turns), worded for taps and pointing at native controls: a gilt ring on the map tile, on the dock button,
 the top-bar research line or the menu, and on the advised picker row. The Hard AI plan it follows runs on a
 background thread. Not ported yet: strategy tips, discovery lessons, the new-era card, ranged attacks, pillage,
-promotions and automation.
+promotions and automation (`docs/design/advisor-discovery.md`, Native screens). The tip is spec §6's one line with
+your seal and ×. The native Guide names only controls the SwiftUI screens have: `GuideContent.tsx` takes `native`,
+and `guideExport.test.tsx` fails on any word for a control native lacks. Each lane that lands a feature natively
+(#2360 unit orders, #2352 Settings and saves, #2363 online, #2359 economy) writes its native Guide lines in the same
+change and takes its words off that guard.
 
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
 checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried

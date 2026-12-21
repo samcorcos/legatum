@@ -134,3 +134,29 @@ The lessons, their triggers, their lines and the card are the same as on today's
 | Ping | today's Ping button (`ping-button`), in the console's link column | read in code; needs a human teammate |
 | An urgent prompt that names the turn block (a city under attack, an aircraft) | the turn block; the line names it with its kind, "Click Bern (city under attack)." | `app/e2e/desk-clear-map.spec.ts` (the block's label) |
 
+
+## Native screens (`crates/client/src/advisor.rs`, the iPhone app's SwiftUI screens)
+
+The native advisor is a port of the core of `advisorSuggestion`, drawn as spec §6's one-line tip (`NativeAdvisor.swift`): at most 8 words, your people's seal, ×, and a gilt ring on the map tile or the control. `crates/native/tests/advisor.rs::a_new_player_follows_the_advisor_for_twelve_turns` plays 12 turns doing only what each tip says, through the session's requests, and checks every ring, row and line length.
+
+| What it teaches | Trigger and target | Coverage |
+| --- | --- | --- |
+| Turn report, then how to win | Turn 2+ (menu, then Turn report); turn 3+ once the report is read (a lesson, × is Got it) | `lessons_come_first_and_end_turn_last` |
+| Production | A city without a build: the turn button (Choose production) when it is the turn's first decision, else the city on the map (counting the tap cycle's taps: "Tap Bern twice." with a unit in it), Change production on its page, then the advised row, scrolled into view | `turn_one_teaches_the_capitals_build_through_the_turn_button`, `a_city_with_a_unit_in_it_counts_the_taps`, the 12-turn walk |
+| Research | The turn button (Choose research), else the research line at the top, then the advised row | `research_goes_through_the_turn_button_or_the_research_line` |
+| Move and attack | The unit, then its destination twice (or Move or Attack on the forecast strip) | `a_unit_is_moved_with_two_taps_then_its_button`, `an_attack_names_its_target` |
+| Found city, Sleep | The unit, then Found city or Sleep on its tray | `found_sleep_and_orders_native_screens_cannot_give` |
+| A Settler's city site | The ring on the Hard plan's destination when the taps can't get there (a tile your own unit holds), else no ring | the same test |
+| End turn | The turn button, once every decision is made; quiet after three turns of practice | `routines_stop_after_three_turns_of_practice` |
+
+Not on the native screens yet, each for its reason:
+
+- **Strategy tips** (`advisorTips.ts`: army, war, support, second defender, heal under threat, Gold, resource): each needs a control native lacks (Buy, Heal, Support) or a page (the race's army figures) to point at. Port each with its control.
+- **Discovery lessons** (`advisorDiscovery.ts`): they teach optional controls (Auto-explore, automation, queues, Heal, Pillage, Upgrade, Siege) that the native tray does not have yet.
+- **The new-era card**: native has no era moment yet (the moments lane).
+- **Ranged attacks, Pillage and promotions**: the native unit tray has none of these orders yet (the unit orders lane, #2360). A ranged plan order gets the plain "Give your unit an order" step.
+- **Automation and Auto-explore**: no Automate or Explore button natively; an Explore plan order says "Tap a tile near the dark edge, twice." with no ring, because the plan names no tile.
+- **Queues**: native production and research pick one item; there is no + Queue.
+- **Buy a tile**: the city page lists tiles to buy, but the Hard plan's tile purchases are not taught.
+- **End turn anyway**: the advisor never teaches ending with decisions left; the turn button's End turn anyway explains itself.
+- **Answering an offer** (`Decision::Diplomacy`): the race page shows the offer waiting; the advisor skips it.

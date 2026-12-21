@@ -25,9 +25,20 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
   (`legatum_wasm::advisor_brain`, shared with the web). The native session runs it on a background thread that
   takes the boxed `Brain` (it is `Send`) and returns it, so the brain's memory carries across turns. Snapshots say
   `advisor_pending` and Swift polls once while a plan is still running.
-- **A tap on the selected unit's own tile must cycle.** "Tap Bern." did nothing while Bern's garrison was selected,
-  because a tap with no pointer intent on the selected tile was ignored. `select_at` now cycles units, then the
-  city, like the web's tile cycle.
+- **A tap on the selected unit's own tile must cycle, and the advisor counts the taps.** "Tap Bern." did nothing
+  while Bern's garrison was selected, because a tap with no pointer intent on the selected tile was ignored. The
+  cycle now lives in `legatum_client::cycle` (the web's `tileCycle`: military units first, then the rest, then the
+  city; a lone unit stays selected), and both the session's taps and the advisor's "Tap Bern twice." / "Tap Bern
+  again." read it.
+- **A poll must not clear what the player was told.** Swift polls with `snapshot` while the advisor's plan runs; the
+  session cleared its refusal notice on every request, so a refusal flashed and vanished. `snapshot` now leaves it.
+- **A one-line tip needs short steps.** Spec §6 caps the tip at 8 words, so every step instruction is written to fit
+  ("Tap the menu, then Turn report.", "Get 10 VP and hold them 10 turns.") and the 12-turn walk asserts it; the
+  reason goes to VoiceOver's hint and shows when the line is tapped.
+- **SwiftUI cannot draw the heraldry SVGs.** The seal comes from Rust: `legatum_client_seal` rasterises
+  `heraldry/glyph-<people>.svg` (as the map's banners do) into a white PNG that Swift tints. Where the ringed tile
+  sits on screen comes from `legatum_map_place`, checked on each display refresh, so the tip moves under the top bar
+  when the tile is in the lower third.
 - **Some moves can't be taught by taps.** A plan that moves onto a tile holding your own unit has no Move intent
   there, so the advisor gives the plain "Give your X an order" step instead of a two-tap move.
 - **Swift must not reuse a top-level type name across files.** All the new types carry `Guide` or `Advisor`

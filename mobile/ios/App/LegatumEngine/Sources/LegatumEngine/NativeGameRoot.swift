@@ -31,6 +31,7 @@ public enum NativeScreens {
 }
 
 struct NativeGameRoot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var game: NativeGame
 
     var body: some View {
@@ -40,7 +41,7 @@ struct NativeGameRoot: View {
                 TitleView(game: game)
                 if game.guideOpen {
                     GuideView(close: { game.closeGuide() })
-                        .transition(.move(edge: .bottom))
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom))
                 }
             }
             .animation(.easeOut(duration: 0.22), value: game.guideOpen)

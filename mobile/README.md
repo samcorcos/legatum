@@ -79,9 +79,10 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     and Open Settings when the microphone was refused. Only text is kept;
   - How to Play and the advisor (`NativeGuide.swift`, `NativeAdvisor.swift`, `crates/client/src/advisor.rs`): How to
     Play is on the title and in the game menu and reads `guide/phone.json`, the web Guide rendered by
-    `app/src/ui/guideExport.test.tsx` with its `native` wording; the advisor card sits under the top bar and rings
-    the control or map tile to use next (the menu turns it off). Not ported: strategy tips, discovery lessons, the
-    new-era card, ranged attacks, pillage, promotions and automation (`plans/native-client.md`);
+    `app/src/ui/guideExport.test.tsx` with its `native` wording (a test keeps it to controls native has); the
+    advisor is a one-line tip with your seal and × (spec §6) that rings the control or map tile to use next (the
+    menu turns it off). Not ported: strategy tips, discovery lessons, the new-era card, ranged attacks, pillage,
+    promotions and automation (`docs/design/advisor-discovery.md`, Native screens);
   - no Load an earlier turn or Save to file yet: use the classic screens.
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap

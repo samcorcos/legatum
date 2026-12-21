@@ -21,6 +21,8 @@ struct PageFrame<Content: View, Dock: View>: View {
     let onBack: () -> Void
     let content: () -> Content
     let dock: () -> Dock
+    /// The advisor's tip, set by the game over its pages: it sits in the dock, above the call to action.
+    @Environment(\.advisorPageTip) private var tip
 
     init(title: String, kicker: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
          onBack: @escaping () -> Void,
@@ -74,10 +76,16 @@ struct PageFrame<Content: View, Dock: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             let docked = dock()
-            if showsDock, !(docked is EmptyView) {
-                HStack {
-                    Spacer(minLength: 0)
-                    docked
+            let hasDock = showsDock && !(docked is EmptyView)
+            if hasDock || tip != nil {
+                VStack(spacing: 10) {
+                    if let tip { tip }
+                    if hasDock {
+                        HStack {
+                            Spacer(minLength: 0)
+                            docked
+                        }
+                    }
                 }
                 .padding(16)
                 .background(Atlas.paper)
@@ -159,6 +167,20 @@ struct PickerList: View {
     }
 
     var body: some View {
+        // The advised row scrolls into view (the picker sheet and the city's picker page both scroll).
+        ScrollViewReader { proxy in
+            rows
+                .onAppear { reveal(proxy) }
+                .onChange(of: advised) { _ in reveal(proxy) }
+        }
+    }
+
+    private func reveal(_ proxy: ScrollViewProxy) {
+        guard let row = advised else { return }
+        DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(row, anchor: .center) } }
+    }
+
+    private var rows: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(Array(picker.rows.enumerated()), id: \.offset) { index, row in
                 let current = index == picker.current
@@ -201,6 +223,7 @@ struct PickerList: View {
                 .overlay(advised == index ? RoundedRectangle(cornerRadius: 10).stroke(Atlas.gilt, lineWidth: 3).padding(3)
                     .allowsHitTesting(false).accessibilityHidden(true) : nil)
                 .disabled(row.blocked != nil)
+                .id(index)
             }
         }
     }

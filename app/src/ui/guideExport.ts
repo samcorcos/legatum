@@ -3,8 +3,9 @@
 
 /**
  * One block of a chapter. `k`: `h` a heading, `h4` a subheading, `p` a paragraph, `li` a list item, `dt` a term and
- * `dd` its definition, `q` a quotation, `row` a table row (cells joined by " · "). `t`: the text, with bold as
- * `**…**` and `*`, `_`, `` ` ``, `[`, `]` and `\` escaped with a backslash (Markdown, inline only).
+ * `dd` its definition, `q` a quotation, `row` a table row (cells joined by " · "; the header row's cells bold, an empty
+ * cell blank). `t`: the text, with bold as `**…**` and `*`, `_`, `` ` ``, `[`, `]` and `\` escaped with a backslash
+ * (Markdown, inline only).
  */
 export interface GuideBlock { k: 'h' | 'h4' | 'p' | 'li' | 'dt' | 'dd' | 'q' | 'row'; t: string }
 
@@ -12,11 +13,14 @@ const BLOCKS: Record<string, GuideBlock['k']> = {
   H1: 'h', H2: 'h', H3: 'h', H4: 'h4', H5: 'h4', SUMMARY: 'h4', P: 'p', LI: 'li', DT: 'dt', DD: 'dd', BLOCKQUOTE: 'q', TR: 'row', FIGCAPTION: 'p',
 };
 const INLINE = new Set(['B', 'STRONG', 'EM', 'I', 'A', 'SPAN', 'SMALL', 'ABBR', 'CODE', 'SUB', 'SUP', 'TIME', 'LABEL']);
-/** Pictures, keys and decoration say nothing in text; a table's header row repeats what each cell says. */
-const SKIP = new Set(['SVG', 'IMG', 'FIGURE', 'SCRIPT', 'STYLE', 'KBD', 'PRE', 'THEAD', 'BUTTON', 'svg']);
+/** Pictures, keys and decoration say nothing in text. */
+const SKIP = new Set(['SVG', 'IMG', 'FIGURE', 'SCRIPT', 'STYLE', 'KBD', 'PRE', 'BUTTON', 'svg']);
 
 const escape = (s: string) => s.replace(/[\\`*_[\]]/g, (c) => `\\${c}`);
 const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/\s+([.,;:!?)])/g, '$1').trim();
+/** A paragraph led by a bold term with no stop before the next sentence ("**Peace** You can't…") reads "**Peace**. You
+ * can't…"; a bold subject (“**Make a deal** opens…”) is left alone. */
+const stopAfterTerm = (s: string) => s.replace(/^(\*\*[^*]*[^*.:;!?]\*\*) (?=[A-Z0-9“"])/, '$1. ');
 
 function skipped(el: Element): boolean {
   return SKIP.has(el.tagName) || SKIP.has(el.tagName.toUpperCase()) || el.getAttribute('aria-hidden') === 'true'
@@ -46,12 +50,17 @@ function holdsBlock(el: Element): boolean {
 export function guideBlocks(root: Element): GuideBlock[] {
   const out: GuideBlock[] = [];
   const push = (k: GuideBlock['k'], text: string) => {
-    const t = tidy(text);
+    const t = k === 'row' ? tidy(text) : stopAfterTerm(tidy(text));
     if (t && t !== '**') out.push({ k, t });
   };
   const walk = (el: Element, kind: GuideBlock['k']) => {
     if (kind === 'row') {
-      push('row', [...el.children].map((cell) => tidy(inline(cell))).filter(Boolean).join(' · '));
+      const cells = [...el.children].map((cell) => {
+        const t = tidy(inline(cell));
+        return cell.tagName === 'TH' && t ? `**${t}**` : t;
+      });
+      while (cells.length && !cells[cells.length - 1]) cells.pop();
+      push('row', cells.join(' · '));
       return;
     }
     let text = '';

@@ -13,7 +13,7 @@ struct GameView: View {
             || game.snapshot?.empire != nil
     }
 
-    /// The advisor's card, unless How to Play covers the game.
+    /// The advisor's tip, unless How to Play covers the game.
     private var advice: AdvisorCard? {
         game.guideOpen ? nil : game.snapshot?.advisor
     }
@@ -33,21 +33,28 @@ struct GameView: View {
                         }
                         .transition(.opacity)
                     }
-                    // Over the map, the advisor sits under the top bar, clear of the tray and the turn button.
-                    if let card = advice, !pageOpen {
-                        AdvisorCardView(card: card, game: game)
+                    // The advisor's tip (spec §6): above the foot, or under the top bar when what it points at is in
+                    // the lower third of the screen.
+                    if let card = advice, !pageOpen, game.adviceUp(card) {
+                        AdvisorTipLine(card: card, game: game)
                             .transition(.opacity)
                     }
                     Spacer(minLength: 0)
+                    if let card = advice, !pageOpen, !game.adviceUp(card) {
+                        AdvisorTipLine(card: card, game: game)
+                            .transition(.opacity)
+                    }
                     Foot(snapshot: snapshot, game: game)
                 }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
                 .animation(.easeOut(duration: 0.18), value: advice)
+                .animation(.easeOut(duration: 0.18), value: game.advisorTileLow)
                 .accessibilityHidden(pageOpen)
             }
-            // A page covers the map: your city's, the turn report, the race or a rival's.
+            // A page covers the map: your city's, the turn report, the race or a rival's. Its dock carries the
+            // advisor's tip above its call to action (`PageFrame`).
             Group {
                 if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     CityPageView(page: page, snapshot: snapshot, game: game)
@@ -58,30 +65,12 @@ struct GameView: View {
                     RivalsLayer(snapshot: snapshot, game: game)
                 }
             }
+            .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            // Over a page, the advisor sits above the page's dock, whose button it rings.
-            if let card = advice, pageOpen {
-                VStack {
-                    Spacer(minLength: 0)
-                    AdvisorCardView(card: card, game: game)
-                        .padding(.horizontal, 8)
-                        .padding(.bottom, 84)
-                }
-                .transition(.opacity)
-            }
             if game.guideOpen {
                 GuideView(close: { game.closeGuide() })
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom))
             }
-            // A page covers the map: your city's, or the turn report.
-            Group {
-                if let snapshot = game.snapshot, let page = snapshot.cityPage {
-                    CityPageView(page: page, snapshot: snapshot, game: game)
-                } else if let snapshot = game.snapshot, let report = snapshot.report {
-                    ReportPage(report: report, snapshot: snapshot, game: game)
-                }
-            }
-            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
         .animation(.easeOut(duration: 0.22), value: game.guideOpen)

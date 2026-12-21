@@ -161,12 +161,9 @@ fn a_unit_is_moved_with_two_taps_then_its_button() {
     let card = ask(&view, &[], Some(&plan), Screen::default(), &schooled()).unwrap();
     assert_eq!(card.id, format!("unit:{}", u.0));
     assert_eq!(card.title, "Move your Spearman");
-    assert_eq!(card.why, "Move closer to City 1.");
+    assert_eq!(card.why, "Keeps it near City 1.");
     assert_eq!(card.steps[0].instruction, "Tap your Spearman.");
-    assert_eq!(
-        card.steps[1].instruction,
-        "Tap the marked tile, then tap it again."
-    );
+    assert_eq!(card.steps[1].instruction, "Tap the marked tile twice.");
     assert_eq!(ring(&card, 1), Some(&AdvisorTarget::Tile { hex: to }));
 
     let held = Screen {
@@ -209,10 +206,7 @@ fn an_attack_names_its_target() {
     let card = ask(&view, &[], Some(&plan), Screen::default(), &schooled()).unwrap();
     assert_eq!(card.title, "Attack with your Spearman");
     assert_eq!(card.why, "This attacks an enemy unit.");
-    assert_eq!(
-        card.steps[1].instruction,
-        "Tap the Archer, then tap it again."
-    );
+    assert_eq!(card.steps[1].instruction, "Tap the Archer twice.");
 }
 
 #[test]
@@ -244,7 +238,7 @@ fn found_sleep_and_orders_native_screens_cannot_give() {
     assert_eq!(card.title, "Put your Spearman to sleep");
     assert_eq!(
         card.why,
-        "A sleeping military unit fortifies: it defends better and heals."
+        "Sleeping keeps it in place: it defends better and heals."
     );
     assert_eq!(control_of(&card, 1), Some(Control::Sleep));
 
@@ -291,7 +285,7 @@ fn research_goes_through_the_turn_button_or_the_research_line() {
     assert_eq!(card.id, "research", "the open picker is in hand");
     assert_eq!(
         card.steps[0].instruction,
-        "Tap No research chosen at the top."
+        "Tap the research line at the top."
     );
     assert_eq!(control_of(&card, 0), Some(Control::Research));
 }
@@ -416,4 +410,77 @@ fn memory_reads_old_and_partial_json() {
     assert!(!memory.enabled);
     assert!(memory.learned(Some(PracticeKind::EndTurn)));
     assert!(!memory.learned(Some(PracticeKind::Move)));
+}
+
+#[test]
+fn a_city_with_a_unit_in_it_counts_the_taps() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let guard = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
+    let other = unit(&mut s, 0, UnitKind::Spearman, hex(8, 8));
+    let view = view_of(s, 0);
+    let plan = [
+        Order::SetProduction {
+            city: c,
+            item: spearman(),
+        },
+        Order::SkipUnit { unit: guard },
+        Order::SkipUnit { unit: other },
+    ];
+    // Moves are practised, so the waiting unit elsewhere goes quiet and the city (not the
+    // turn's first decision) is reached through the map.
+    let mut memory = schooled();
+    memory.practice.insert(PracticeKind::Move, PRACTICE_TURNS);
+    let orders = [Order::SkipUnit { unit: guard }];
+    let tap_city = |screen: Screen| {
+        let card = ask(&view, &orders, Some(&plan), screen, &memory).expect("a card");
+        assert_eq!(card.id, format!("city:{}", c.0));
+        card.steps[card.current].instruction.clone()
+    };
+    // From nothing: the first tap selects the garrison, the second the city.
+    assert_eq!(crate::cycle::taps_to_city(&view, hex(3, 3), None), 2);
+    assert_eq!(tap_city(Screen::default()), "Tap City 1 twice.");
+    // With the garrison in hand, one more tap.
+    let held = Screen {
+        selected_unit: Some(guard),
+        ..Default::default()
+    };
+    assert_eq!(tap_city(held), "Tap City 1 again.");
+    // With a unit elsewhere in hand, the count starts over.
+    let away = Screen {
+        selected_unit: Some(other),
+        ..Default::default()
+    };
+    assert_eq!(tap_city(away), "Tap City 1 twice.");
+}
+
+#[test]
+fn the_tile_cycle_goes_round_and_keeps_a_lone_unit() {
+    use crate::cycle::{CycleEntry, next_in_cycle};
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let settler = unit(&mut s, 0, UnitKind::Settler, hex(3, 3));
+    let spear = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
+    let lone = unit(&mut s, 0, UnitKind::Spearman, hex(8, 8));
+    let view = view_of(s, 0);
+    let at = hex(3, 3);
+    // Military first, then the civilian, then the city, then round again.
+    let mut seen = Vec::new();
+    let mut cur = None;
+    for _ in 0..4 {
+        cur = next_in_cycle(&view, at, cur);
+        seen.push(cur.unwrap());
+    }
+    assert_eq!(
+        seen,
+        vec![
+            CycleEntry::Unit(spear),
+            CycleEntry::Unit(settler),
+            CycleEntry::City(c),
+            CycleEntry::Unit(spear),
+        ]
+    );
+    // A repeat tap on a lone unit keeps it.
+    let lone_entry = Some(CycleEntry::Unit(lone));
+    assert_eq!(next_in_cycle(&view, hex(8, 8), lone_entry), lone_entry);
 }

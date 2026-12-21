@@ -1,10 +1,11 @@
 import SwiftUI
 
-// The advisor on the native screens (plans/native-client.md, Phase 2b): one card saying the next decision, why, and
-// the exact tap, with a gilt ring on the control it points at (or on the map tile, drawn by the map's overlay). What
-// to say is worked out in Rust (crates/client/src/advisor.rs, from the session's Hard plan for your seat); this file
-// only draws it. The card never carries a filled button: the ring is the call to action, Got it and Not now are
-// quiet links.
+// The advisor on the native screens (plans/native-client.md, Phase 2b; docs/design/phone-native/02-spec.md §6): one
+// line of at most 8 words, headed by your people's seal and closed by ×, saying the tap to make now, with a gilt ring
+// on the control it points at (or on the map tile, drawn by the map's overlay). The reason is read by VoiceOver, or
+// shown under the line when it is tapped. What to say is worked out in Rust (crates/client/src/advisor.rs, from the
+// session's Hard plan for your seat); this file only draws it. The ring is the call to action; × does what Got it
+// (a lesson) or Not now (a decision) did; the menu turns the advisor off.
 
 /// The advisor's suggestion (`AdvisorCard` in crates/native/src/session.rs).
 struct AdvisorCard: Decodable, Equatable {
@@ -26,6 +27,16 @@ struct AdvisorCard: Decodable, Equatable {
         guard let target = step?.target, target.kind == "control" else { return nil }
         return target.name
     }
+
+    /// The tip's one line: the step to take now.
+    var line: String { step?.instruction ?? title }
+
+    /// Why, and how the rule works: read by VoiceOver, or shown when the line is tapped.
+    var reason: String { [why, detail].compactMap { $0 }.joined(separator: " ") }
+
+    /// The controls at the foot of the screen (the turn button, the tray's buttons, the open picker's rows): a tip
+    /// pointing at one sits under the top bar instead of above the foot.
+    static let lowControls: Set<String> = ["turn", "found", "sleep", "confirm", "build", "tech", "changeProduction"]
 }
 
 struct AdvisorStepTag: Decodable, Equatable {
@@ -37,6 +48,8 @@ struct AdvisorTargetTag: Decodable, Equatable {
     /// "tile" or "control".
     let kind: String
     let name: String?
+    /// The map tile a "tile" target rings.
+    let hex: HexPos?
 }
 
 extension Atlas {
@@ -81,6 +94,17 @@ extension NativeGame {
         send(["m": "advisor_seen", "id": id])
     }
 
+    /// The tip's ×: a lesson is learned (Got it), a decision is left for this turn (Not now).
+    func dismissAdvice(_ card: AdvisorCard) {
+        if card.acknowledge { advisorSeen(card.id) } else { advisorSkip(card.id) }
+    }
+
+    /// The tip sits under the top bar, not above the foot: its target is in the lower third of the screen.
+    func adviceUp(_ card: AdvisorCard) -> Bool {
+        if let name = card.ringed { return AdvisorCard.lowControls.contains(name) }
+        return card.step?.target?.kind == "tile" && advisorTileLow
+    }
+
     /// Not now: leave this suggestion for this turn.
     func advisorSkip(_ id: String) {
         Feel.select()
@@ -91,9 +115,6 @@ extension NativeGame {
         Feel.select()
         send(["m": "advisor_on", "on": on])
     }
-
-    /// Show every step again (for Settings).
-    func resetAdvisor() { send(["m": "advisor_reset"]) }
 
     func openGuide() {
         Feel.select()
@@ -116,71 +137,96 @@ extension NativeGame {
     }
 }
 
-/// The advisor's card: the decision, why, the step to take now, and quiet links.
-struct AdvisorCardView: View {
+/// The advisor's tip (spec §6): your seal, the step in one line of 38 points, and × (44 points). A tap on the line
+/// shows why under it; VoiceOver reads why as the hint.
+struct AdvisorTipLine: View {
     let card: AdvisorCard
-    let game: NativeGame
+    @ObservedObject var game: NativeGame
+    @State private var open = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(card.title)
-                .font(Atlas.title(17))
-                .foregroundColor(Atlas.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(card.why)
-                .font(Atlas.body(14))
-                .foregroundColor(Atlas.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            // How a rule works is for reading before acting: the first step only.
-            if let detail = card.detail, card.current == 0 {
-                Text(detail)
-                    .font(Atlas.body(13))
-                    .foregroundColor(Atlas.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            if let step = card.step {
-                VStack(alignment: .leading, spacing: 1) {
-                    if card.steps.count > 1 {
-                        Text("Step \(card.current + 1) of \(card.steps.count)")
-                            .font(Atlas.body(12))
-                            .foregroundColor(Atlas.muted)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                Button {
+                    Feel.select()
+                    open.toggle()
+                } label: {
+                    HStack(spacing: 8) {
+                        AdvisorSealMark(image: game.advisorSeal)
+                        Text(card.line)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundColor(Atlas.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Spacer(minLength: 0)
                     }
-                    Text(step.instruction)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(Atlas.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                    .frame(height: 38)
+                    .contentShape(Rectangle())
                 }
-                .padding(.top, 2)
+                .buttonStyle(.plain)
+                .accessibilityLabel(card.line)
+                .accessibilityHint(card.reason)
+                Button {
+                    game.dismissAdvice(card)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Atlas.muted)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .frame(width: 44, height: 38)
+                .accessibilityLabel(card.acknowledge ? "Got it" : "Not now")
             }
-            HStack(spacing: 18) {
-                Spacer(minLength: 0)
-                Button(card.acknowledge ? "Got it" : "Not now") {
-                    if card.acknowledge { game.advisorSeen(card.id) } else { game.advisorSkip(card.id) }
-                }
-                .buttonStyle(AdvisorLinkStyle())
-                Button("Turn off") { game.setAdvisor(false) }
-                    .buttonStyle(AdvisorLinkStyle())
-                    .accessibilityLabel("Turn the advisor off")
+            if open {
+                Text(card.reason)
+                    .font(Atlas.body(14))
+                    .foregroundColor(Atlas.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.trailing, 12)
+                    .padding(.bottom, 10)
+                    .accessibilityHidden(true)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 10)
+        .padding(.leading, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .plaque(corner: 14)
+        .plaque(corner: 12)
+        .onChange(of: card.id) { _ in open = false }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Advisor")
     }
 }
 
-/// A quiet link on the advisor's card: accent words, 44 points tall.
-struct AdvisorLinkStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundColor(Atlas.accent)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-            .opacity(configuration.isPressed ? 0.6 : 1)
+/// Your people's seal at the head of the tip, tinted gilt; a gilt dot until it is drawn.
+struct AdvisorSealMark: View {
+    let image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .renderingMode(.template)
+                    .scaledToFit()
+                    .foregroundColor(Atlas.gilt)
+            } else {
+                Circle().fill(Atlas.gilt).padding(6)
+            }
+        }
+        .frame(width: 22, height: 22)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Where a page shows the advisor's tip: in its dock, above its call to action (`PageFrame`).
+private struct AdvisorPageTipKey: EnvironmentKey {
+    static let defaultValue: AnyView? = nil
+}
+
+extension EnvironmentValues {
+    var advisorPageTip: AnyView? {
+        get { self[AdvisorPageTipKey.self] }
+        set { self[AdvisorPageTipKey.self] = newValue }
     }
 }
 

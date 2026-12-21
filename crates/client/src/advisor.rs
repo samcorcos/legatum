@@ -378,6 +378,34 @@ fn yield_gain(y: &legatum_core::Yields) -> Option<(i32, &'static str)> {
     .find(|(n, _)| *n > 0)
 }
 
+/// What a building with no yield does for `city`, in one short sentence.
+fn building_effect(building: BuildingKind, name: &str, city: &str) -> String {
+    match building {
+        // Only walled cities fire (rules: air.md, Walls).
+        BuildingKind::Walls => format!("With {name}, {city} fires on nearby enemies."),
+        BuildingKind::AirDefence => format!("{name} stops air strikes on {city}."),
+        b if legatum_core::data::building_stats(b).city_strength > 0 => {
+            format!("{name} makes {city} harder to take.")
+        }
+        _ => format!("{name} helps {city}."),
+    }
+}
+
+/// What a tile improvement adds, from the city's preview of the tile it would build on.
+fn improvement_effect(city: &CityView, item: &ProductionItem, name: &str) -> String {
+    let gain = city.detail.as_ref().and_then(|d| {
+        d.options
+            .iter()
+            .find(|o| o.item == *item)
+            .and_then(|o| o.improvement.as_ref())
+            .and_then(|i| yield_gain(&i.gain))
+    });
+    match gain {
+        Some((n, y)) => format!("{name} adds +{n} {y} on a tile near {}.", city.name),
+        None => format!("{name} improves a tile near {}.", city.name),
+    }
+}
+
 /// TS `researchWhy`: why the Hard plan researches `tech`, from what the view shows.
 pub fn research_why(view: &PlayerView, tech: TechId) -> String {
     let name = tech_name(tech);
@@ -519,7 +547,7 @@ pub fn production_why(view: &PlayerView, city: &CityView, item: Option<&Producti
             let name = item_name(item, Some(f));
             match yield_gain(&building_stats_for(f, building).yields) {
                 Some((n, y)) => format!("{name} adds {n} {y} in {}.", city.name),
-                None => format!("{name} helps {}.", city.name),
+                None => building_effect(building, &name, &city.name),
             }
         }
         ProductionItem::Improvement { .. } => {
@@ -532,7 +560,7 @@ pub fn production_why(view: &PlayerView, city: &CityView, item: Option<&Producti
             if repair {
                 format!("Repair the pillaged {name} at half cost to restore its tile bonus.")
             } else {
-                format!("{name} adds its tile bonus in {}.", city.name)
+                improvement_effect(city, item, &name)
             }
         }
         _ => format!("{} can put its Production to work.", city.name),
@@ -581,7 +609,7 @@ fn move_why(view: &PlayerView, unit: &UnitView, at: Hex) -> String {
         if home.pos.distance(at) <= 2 && danger {
             return format!("Guard {}: enemy units are near.", home.name);
         }
-        return format!("Move closer to {}.", home.name);
+        return format!("Keeps it near {}.", home.name);
     }
     "Move to explore or protect your empire.".into()
 }
@@ -589,6 +617,28 @@ fn move_why(view: &PlayerView, unit: &UnitView, at: Hex) -> String {
 /// The turn's first decision is this one: the turn button reads it and goes to it.
 fn first_decision(decisions: &[Decision], d: &Decision) -> bool {
     decisions.first() == Some(d)
+}
+
+/// The step that opens a city from the map, counting the taps the tile cycle needs
+/// (`crate::cycle`; TS `openCityStep`): a unit standing in the city is selected first.
+fn open_city_step(input: &AdvisorInput, city: &CityView) -> AdvisorStep {
+    use crate::cycle::{CycleEntry, taps_to_city, tile_cycle};
+    let screen = input.screen;
+    let current = screen
+        .selected_unit
+        .map(CycleEntry::Unit)
+        .or(screen.city_page.map(CycleEntry::City));
+    let n = taps_to_city(input.view, city.pos, current);
+    let on_tile = current.is_some_and(|c| tile_cycle(input.view, city.pos).contains(&c));
+    let name = &city.name;
+    let instruction = match (on_tile, n) {
+        (true, 1) => format!("Tap {name} again."),
+        (true, n) => format!("Tap {name} {n} more times."),
+        (false, 0 | 1) => format!("Tap {name}."),
+        (false, 2) => format!("Tap {name} twice."),
+        (false, n) => format!("Tap {name} {n} times."),
+    };
+    step(instruction, tile(city.pos))
 }
 
 fn city_suggestion(
@@ -631,7 +681,7 @@ fn city_suggestion(
     // decision; otherwise the city's own page leads there.
     let (steps, current) = if screen.production_picker == Some(city.id) {
         let open = if screen.city_page == Some(city.id) {
-            step(format!("Tap {}.", city.name), tile(city.pos))
+            open_city_step(input, city)
         } else {
             step("Tap Choose production.", control(Control::Turn))
         };
@@ -639,7 +689,7 @@ fn city_suggestion(
     } else if screen.city_page == Some(city.id) {
         (
             vec![
-                step(format!("Tap {}.", city.name), tile(city.pos)),
+                open_city_step(input, city),
                 step(
                     format!("Tap {page_button}."),
                     control(Control::ChangeProduction),
@@ -656,7 +706,7 @@ fn city_suggestion(
     } else {
         (
             vec![
-                step(format!("Tap {}.", city.name), tile(city.pos)),
+                open_city_step(input, city),
                 step(
                     format!("Tap {page_button}."),
                     control(Control::ChangeProduction),
@@ -694,7 +744,7 @@ fn research_suggestion(
         step("Tap Choose research.", control(Control::Turn))
     } else {
         step(
-            "Tap No research chosen at the top.",
+            "Tap the research line at the top.",
             control(Control::Research),
         )
     };
@@ -742,7 +792,8 @@ fn unit_suggestion(
         acknowledge: false,
     };
     let current = usize::from(in_hand);
-    let idle = |why: String| {
+    // `at`: where the Hard plan sends it, when the taps can't (a tile your own unit holds).
+    let idle = |why: String, at: Option<Hex>| {
         if unit.kind == UnitKind::Settler {
             let why = if is_score_game(view) {
                 format!(
@@ -756,10 +807,10 @@ fn unit_suggestion(
             return base(
                 format!("Move your {name} to a city site"),
                 why,
-                vec![step(
-                    "Move it to a safe city site and found a city there.",
-                    None,
-                )],
+                vec![match at {
+                    Some(at) => step("Move it to the ringed tile, then found.", tile(at)),
+                    None => step("Move it to a city site, then found.", None),
+                }],
                 current,
             );
         }
@@ -774,7 +825,7 @@ fn unit_suggestion(
         )
     };
     let Some(order) = order else {
-        return Some(idle("Each unit needs an order this turn.".into()));
+        return Some(idle("Each unit needs an order this turn.".into(), None));
     };
     match order {
         // A tap there would select your own unit or city instead (the native screens have no Move
@@ -790,7 +841,10 @@ fn unit_suggestion(
                 crate::intent::PointerIntent::Move | crate::intent::PointerIntent::Attack
             ) =>
         {
-            Some(idle("Each unit needs an order this turn.".into()))
+            Some(idle(
+                "Each unit needs an order this turn.".into(),
+                Some(*to),
+            ))
         }
         Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } => {
             let at = *to;
@@ -834,14 +888,14 @@ fn unit_suggestion(
             Some(base(
                 title,
                 why,
-                vec![step(format!("Tap {target}, then tap it again."), tile(at))],
+                vec![step(format!("Tap {target} twice."), tile(at))],
                 current,
             ))
         }
         Order::SleepUnit { .. } => Some(base(
             format!("Put your {name} to sleep"),
             if can_fortify(view, unit) {
-                "A sleeping military unit fortifies: it defends better and heals.".into()
+                "Sleeping keeps it in place: it defends better and heals.".into()
             } else {
                 "Sleeping keeps this unit in place. A nearby enemy can wake it.".into()
             },
@@ -860,14 +914,11 @@ fn unit_suggestion(
         } => Some(base(
             format!("Explore with your {name}"),
             "Exploring finds city sites, ruins and rivals.".into(),
-            vec![step(
-                "Tap a tile at the edge of the unexplored land, then tap it again.",
-                None,
-            )],
+            vec![step("Tap a tile near the dark edge, twice.", None)],
             current,
         )),
         // Orders the native screens cannot give yet: the plain step.
-        _ => Some(idle("Each unit needs an order this turn.".into())),
+        _ => Some(idle("Each unit needs an order this turn.".into(), None)),
     }
 }
 
@@ -875,6 +926,7 @@ fn unit_suggestion(
 pub fn how_to_win(view: &PlayerView) -> Suggestion {
     let mine = view.standings.iter().find(|s| s.team == view.team);
     let target = mine.map_or(10, |s| s.target);
+    let hold = legatum_core::data::VP_HOLD_TURNS;
     let team = if mine.is_some_and(|s| s.members.len() > 1) {
         " with your team"
     } else {
@@ -884,12 +936,15 @@ pub fn how_to_win(view: &PlayerView) -> Suggestion {
         return Suggestion {
             id: "howToWin".into(),
             title: "How to win".into(),
-            why: format!(
-                "Blitz: the highest score after turn {} wins. Cities, buildings, technologies and population all score.",
-                view.turn_limit.unwrap_or(legatum_core::blitz::TURN_LIMIT)
-            ),
+            why: "Cities, buildings, technologies and population all score.".into(),
             detail: None,
-            steps: Vec::new(),
+            steps: vec![step(
+                format!(
+                    "Highest score after turn {} wins.",
+                    view.turn_limit.unwrap_or(legatum_core::blitz::TURN_LIMIT)
+                ),
+                None,
+            )],
             current: 0,
             acknowledge: true,
         };
@@ -898,14 +953,13 @@ pub fn how_to_win(view: &PlayerView) -> Suggestion {
         id: "howToWin".into(),
         title: "How to win".into(),
         why: format!(
-            "Get {target} victory points (VP){team} and keep them for {} turns. If nobody does by turn {}, the most VP then wins.",
-            legatum_core::data::VP_HOLD_TURNS,
+            "Get {target} victory points (VP){team} and keep them for {hold} turns. If nobody does by turn {}, the most VP then wins. Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal.",
             view.turn_limit
                 .unwrap_or(legatum_core::data::DEFAULT_TURN_LIMIT)
         ),
         detail: None,
         steps: vec![step(
-            "Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal.",
+            format!("Get {target} VP and hold them {hold} turns."),
             None,
         )],
         current: 0,
@@ -940,7 +994,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
             why: "The Turn report lists battles, discoveries and failed orders.".into(),
             detail: None,
             steps: vec![step(
-                "Tap the menu at the top right, then Turn report.",
+                "Tap the menu, then Turn report.",
                 control(Control::Menu),
             )],
             current: 0,
@@ -982,6 +1036,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
             screen.production_picker == Some(*id) || screen.city_page == Some(*id)
         }
         Decision::Unit { id, .. } => screen.selected_unit == Some(*id),
+        Decision::Diplomacy { .. } => false,
     };
     let ordered = decisions
         .iter()
@@ -1053,6 +1108,8 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                     return Some(pan_hint(s));
                 }
             }
+            // Answering an offer is not taught on the native screens yet: the race page asks.
+            Decision::Diplomacy { .. } => continue,
         }
     }
     if !decisions.is_empty() || memory.learned(Some(PracticeKind::EndTurn)) {
