@@ -34,18 +34,26 @@ Each phase ships on its own and is tested before the next starts.
   lettered banners raised as `cityBannerRise`, with population, glyph, capital star, Walls level, meters and damage
   bar; the seals and names zoomed out. Each is painted once on the CPU and drawn as a GPU sprite. Tested against the
   web map's canvas for the same save and camera (`crates/render/tests/pieces.rs`, `tools/render-golden/web-map.cjs`).
-- Still to port from the web map: improvements, wonders and names stepping aside for banners (the overlay layers
-  still use town covers only), resource medallions, wonders' name labels (Georgia, not shipped), the Yam Relay
-  Station's rhumb lines and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the finished painting;
-  `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, selection, pending orders, lenses and
-  previews, siege rings and bars, veteran name ribbons, the strength cue, occupation padlocks, air wings, Rome's
-  Colonia and Egypt's tomb seals and the Yam badge; and every animation.
+- Resource medallions (the painted 32, 64 and 256 px art with the strategic rule, pillage stroke and dormant ring;
+  the far-zoom marks), drawn into the chunks between the wonder sites and the roads as `draw` orders them.
+  Improvements and medallions keep clear of the city banners as they stand at each level's zoom, built wonders choose
+  their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals and their names. The
+  overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test in
+  `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout).
+- Live refresh: a new view is taken into a copy of the painter on its own thread and swapped in as an `Arc`; paints
+  in flight finish from the painter they started with, and chunks it changed stay on screen until repainted. The
+  caller never waits (under 0.1 ms with every worker busy on a first paint; `crates/render/tests/chunks.rs`). A turn
+  stales only the chunks its changes reach (names by the set kept at each level, towns, banners and camps by their
+  footprint): on real turns of p893, 6 to 18 of 45 chunks at level 5, and a test checks against a fresh painter that
+  no changed chunk is missed. Taking the view in costs 5 to 25 ms off the drawing thread, mostly the painter's copy.
+- Still to port from the web map: wonders' name labels (Georgia, not shipped), the Yam Relay Station's rhumb lines
+  and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
+  finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, selection (the
+  mark, the movement reach), pending orders and routes, lenses and previews, siege rings and bars, veteran name
+  ribbons, the strength cue, occupation padlocks, air wings, Rome's Colonia and Egypt's tomb seals; yields; and every
+  animation.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
   colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
-- Before the native map follows live turn changes: a changed PlayerView reaches `Chunks::update`, which takes the
-  painter's write lock while a worker may hold its read lock through `paint_chunk` (seconds on the first dense
-  chunk). Measure a refresh during that first paint and take the swap off the main thread; until then "the main thread
-  never waits" holds for an unchanged view only (peer review of PR 2307).
 - Exit: the native map looks like the web map at every zoom, and holds 60 fps while chunks paint.
 
 ## Phase 2. The native iPhone app
