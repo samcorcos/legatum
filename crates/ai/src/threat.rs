@@ -1260,11 +1260,12 @@ impl<'a> Planner<'a> {
     /// Switch research to Walls' tech when a conqueror can reach an unwalled city. Stored
     /// science is one pool, so switching loses nothing. Returns whether research is set.
     pub(crate) fn threat_research(&mut self) -> bool {
-        if self.faction == legatum_core::Faction::Mongols {
+        if self.faction == legatum_core::Faction::Mongols && !self.hard_defense() {
             return false;
         }
         // Walls' tech is cheap: research it once any rival worth watching can reach an
-        // unwalled city, before it becomes the top threat.
+        // unwalled city, before it becomes the top threat. Hard Mongols cannot build Walls,
+        // so it rushes Archery then Bronze Working instead.
         let watched = self
             .ctx
             .own_cities
@@ -1278,14 +1279,26 @@ impl<'a> Planner<'a> {
         {
             return false;
         }
-        let walls = data::building_stats(legatum_core::BuildingKind::Walls);
-        let Some(tech) = walls.requires else {
-            return false;
-        };
         let r = &self.view().research;
-        if r.known.contains(&tech) {
-            return false;
-        }
+        let tech = if self.faction == legatum_core::Faction::Mongols {
+            let candidates = [
+                data::unit_stats(legatum_core::UnitKind::Spearman).requires,
+                data::unit_stats(legatum_core::UnitKind::CompositeArcher).requires,
+            ];
+            let Some(t) = candidates.into_iter().flatten().find(|t| !r.known.contains(t)) else {
+                return false;
+            };
+            t
+        } else {
+            let walls = data::building_stats(legatum_core::BuildingKind::Walls);
+            let Some(tech) = walls.requires else {
+                return false;
+            };
+            if r.known.contains(&tech) {
+                return false;
+            }
+            tech
+        };
         let mut needed = BTreeSet::new();
         crate::investment::prerequisites(tech, &r.known, &mut needed);
         needed.insert(tech);
@@ -2325,7 +2338,13 @@ mod tests {
         let (mut v, model) = conqueror_next_door();
         v.players.iter_mut().find(|p| p.id == ME).unwrap().faction = Faction::Mongols;
         let mut p = planner(&v, &model, Faction::Mongols);
-        assert!(!p.threat_research());
+        p.threat_research();
+        assert!(!p.orders.iter().any(|o| matches!(
+            o,
+            Order::SetResearch {
+                tech: legatum_core::TechId::Masonry
+            }
+        )));
         p.plan_threat_defense();
         assert!(p.orders.iter().any(|o| matches!(
             o,
