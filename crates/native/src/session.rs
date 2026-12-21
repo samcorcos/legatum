@@ -77,6 +77,8 @@ pub enum Request {
     Deselect,
     /// Select the next unit waiting for orders (after the selected one).
     NextUnit,
+    /// The turn button while decisions are left: go to the first of them (the web's Next).
+    NextDecision,
     /// Queue the previewed move or attack (the Move or Attack button).
     Confirm,
     /// The selected unit founds a city where it stands.
@@ -484,6 +486,7 @@ impl ClientSession {
             }
             Request::Deselect => self.select(None),
             Request::NextUnit => self.next_unit(),
+            Request::NextDecision => self.next_decision(),
             Request::Confirm => self.confirm()?,
             Request::Found => self.unit_command(|u| Order::FoundCity { unit: u })?,
             Request::Skip => self.unit_command(|u| Order::SkipUnit { unit: u })?,
@@ -723,6 +726,38 @@ impl ClientSession {
             None => self.plan = next,
         }
         Ok(())
+    }
+
+    /// The first decision left, as the web's Next: a city's build or the research opens its
+    /// picker; for units, the first waiting one unless a waiting unit is already in hand, then the
+    /// sweep goes on from it (so Next reaches every waiting unit, not two in turn). With the only
+    /// waiting unit in hand nothing changes; the screens re-centre on it.
+    fn next_decision(&mut self) {
+        let decisions = pending_decisions(&self.view, &self.plan.orders);
+        let Some(first) = decisions.first() else {
+            return;
+        };
+        match first {
+            Decision::City { id, .. } => {
+                self.picker = Some(Picker::Production(*id));
+                self.tap = None;
+            }
+            Decision::Research { .. } => {
+                self.picker = Some(Picker::Research);
+                self.tap = None;
+            }
+            Decision::Unit { id, .. } => {
+                let waiting = |u: UnitId| {
+                    decisions
+                        .iter()
+                        .any(|d| matches!(d, Decision::Unit { id, .. } if *id == u))
+                };
+                match self.selected_unit().map(|u| u.id).filter(|u| waiting(*u)) {
+                    Some(_) => self.next_unit(),
+                    None => self.select(Some(Selection::Unit(*id))),
+                }
+            }
+        }
     }
 
     fn next_unit(&mut self) {
@@ -1665,6 +1700,93 @@ mod tests {
             panic!("the research picker is open");
         };
         assert_eq!(current.map(|i| rows[i].item), Some(pick.item));
+    }
+
+    /// The turn button reaches every waiting unit: with three waiting and none given orders,
+    /// pressing it from the first goes round all three, never two in turn.
+    #[test]
+    fn next_decision_goes_round_every_waiting_unit() {
+        let mut s = session();
+        // Settle the cities and research so only units are left to decide, ending turns until
+        // three units or more wait for orders.
+        for _ in 0..30 {
+            // Found a city with any unit that can, so the cities train more units.
+            let snap = s.call(r#"{"m":"snapshot"}"#).unwrap();
+            for d in &snap.decisions {
+                if let Decision::Unit { id, .. } = d {
+                    let picked = s
+                        .call(&json!({ "m": "select_unit", "unit": id }).to_string())
+                        .unwrap();
+                    if let Some(Selected::Unit {
+                        found: Some(FoundState { ok: true, .. }),
+                        ..
+                    }) = picked.selected
+                    {
+                        s.call(r#"{"m":"found"}"#).unwrap();
+                    }
+                }
+            }
+            for _ in 0..8 {
+                let snap = s.call(r#"{"m":"snapshot"}"#).unwrap();
+                match snap.decisions.first() {
+                    Some(Decision::City { id, .. }) => {
+                        let id = *id;
+                        let snap = s.call(r#"{"m":"next_decision"}"#).unwrap();
+                        let Some(PickerSnapshot::Production { rows, .. }) = snap.picker else {
+                            panic!("the city's picker opens");
+                        };
+                        let row = rows.iter().find(|r| r.blocked.is_none()).unwrap();
+                        s.call(&json!({ "m": "build", "city": id, "item": row.item }).to_string())
+                            .unwrap();
+                    }
+                    Some(Decision::Research { .. }) => {
+                        let snap = s.call(r#"{"m":"next_decision"}"#).unwrap();
+                        let Some(PickerSnapshot::Research { rows, .. }) = snap.picker else {
+                            panic!("the research picker opens");
+                        };
+                        let row = rows.iter().find(|r| r.blocked.is_none()).unwrap();
+                        s.call(&json!({ "m": "research", "tech": row.item }).to_string())
+                            .unwrap();
+                    }
+                    _ => break,
+                }
+            }
+            let snap = s.call(r#"{"m":"snapshot"}"#).unwrap();
+            let units = snap
+                .decisions
+                .iter()
+                .filter(|d| matches!(d, Decision::Unit { .. }))
+                .count();
+            if units >= 3 {
+                break;
+            }
+            s.call(r#"{"m":"end_turn"}"#).unwrap();
+        }
+        let snap = s.call(r#"{"m":"deselect"}"#).unwrap();
+        let waiting: Vec<UnitId> = snap
+            .decisions
+            .iter()
+            .filter_map(|d| match d {
+                Decision::Unit { id, .. } => Some(*id),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            waiting.len() >= 3,
+            "the start has three units or more waiting: {waiting:?}"
+        );
+        let mut seen = Vec::new();
+        for _ in 0..waiting.len() {
+            s.call(r#"{"m":"next_decision"}"#).unwrap();
+            seen.push(s.selected_unit().expect("a unit in hand").id);
+        }
+        seen.sort();
+        seen.dedup();
+        assert_eq!(
+            seen.len(),
+            waiting.len(),
+            "Next reached every waiting unit: {seen:?}"
+        );
     }
 
     fn changes(s: &ClientSession) -> u64 {

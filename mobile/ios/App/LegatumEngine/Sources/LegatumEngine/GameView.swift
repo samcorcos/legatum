@@ -175,6 +175,10 @@ struct Foot: View {
                 turnRow
             }
         }
+        // An armed End turn anyway belongs to this turn's decisions: a new turn, or none left, disarms it (here on the
+        // foot, which stays when the turn row hides), so a new turn always takes its own two taps.
+        .onChange(of: snapshot.turn) { _ in armed = false }
+        .onChange(of: snapshot.decisions.isEmpty) { _ in armed = false }
     }
 
     /// End turn anyway, armed by a first tap ("Tap again to end turn") and ended by a second within 4 s

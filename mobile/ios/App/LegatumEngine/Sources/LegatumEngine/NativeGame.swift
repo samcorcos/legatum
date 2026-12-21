@@ -168,42 +168,18 @@ final class NativeGame: ObservableObject {
         }
     }
 
-    /// The turn button: the first decision left (as the web's Next), or End turn.
+    /// The turn button: the first decision left (as the web's Next; the session chooses, so that Next reaches every
+    /// waiting unit), or End turn. With the only waiting unit already in hand, the map glides back to it.
     func next() {
-        guard let first = snapshot?.decisions.first else {
+        guard let snapshot, let first = snapshot.decisions.first else {
             endTurn()
             return
         }
-        switch first.kind {
-        case "city": if let id = first.id { openProduction(id) }
-        case "research": openResearch()
-        default:
-            let inHand = snapshot?.selected?.isUnit == true && snapshot?.selected?.id == first.id
-            if let id = first.id, !inHand {
-                selectUnit(id)
-            } else if (snapshot?.decisions.filter { $0.kind == "unit" }.count ?? 0) > 1 {
-                // The first unit waiting is already in hand: go on to the next one, never re-select it.
-                nextUnit()
-            } else {
-                // It is the only one left: show it again, as Civ's "Unit needs orders" does.
-                recentre()
-            }
-        }
-    }
-
-    func endTurn() {
-        guard !busy, snapshot != nil else { return }
-        busy = true
-        Feel.ready()
-        let engine = self.engine
-        EngineThread.shared.async {
-            let result = engine.endTurn()
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.busy = false
-                self.apply(result, haptic: false)
-                if case .success = result { Feel.turnResolved() }
-            }
+        let units = snapshot.decisions.filter { $0.kind == "unit" }
+        if first.kind == "unit", units.count == 1, snapshot.selected?.isUnit == true, snapshot.selected?.id == first.id {
+            recentre()
+        } else {
+            send(["m": "next_decision"])
         }
     }
 
