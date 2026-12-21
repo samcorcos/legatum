@@ -1,0 +1,688 @@
+//! The marks drawn over the map for the turn being planned, as the web map draws them (`app/src/map/render.ts`
+//! `draw`): the selected unit's reach (a wash and a dotted edge), lines to the targets of the other units' pending
+//! orders, the selected unit's route with its turn roundels (in attack ink for an attack, the last roundel inverted
+//! while a tap waits for its second tap), and the selection mark (`drawSelection`, held still).
+//!
+//! The marks come from the player's session ([`Marks`], plain data); nothing here reads the game. Lines and washes are
+//! a [`Mesh`] in world pixels, rebuilt only when the marks or the zoom change (their widths are screen pixels, as on
+//! the web); the roundels and the selection mark are painted on the CPU like the pieces ([`crate::pieces::ink`]) and
+//! shown as sprites. None of it touches the land chunks: a new selection never repaints the map.
+//!
+//! The web draws these between its land and its units, and the native map does the same (over the painted chunks and
+//! their static layers, under units and banners), so a selected unit stands on its mark.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use legatum_core::hex::Hex;
+use tiny_skia::{LineCap, LineJoin, Pixmap};
+
+use crate::camera::Camera;
+use crate::geom::{self, HEX_SIZE};
+use crate::palette::Rgba;
+use crate::pieces::SpriteQuad;
+use crate::pieces::ink::{self, Align, Baseline, Faces, Ink, Pen};
+use crate::scene::Mesh;
+use crate::terrain::art::TerrainArt;
+
+/// What the overlay shows. Built by the session from its selection, preview and pending orders.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Marks {
+    /// The selected unit's or city's tile: the selection mark.
+    pub selected: Option<Hex>,
+    /// The tiles the selected unit can reach this turn, in the order `reach_tiles` gives them, and where it
+    /// stands (the edge goes round both).
+    pub reach: Vec<Hex>,
+    pub reach_from: Option<Hex>,
+    /// The selected unit's previewed or ordered route.
+    pub route: Option<Route>,
+    /// The other units' pending moves and attacks.
+    pub pending: Vec<PendingLine>,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Route {
+    /// Where the unit stands.
+    pub from: Hex,
+    pub steps: Vec<RouteStep>,
+    /// In attack ink.
+    pub attack: bool,
+    /// Waiting for a second tap: the last roundel is inverted with a tap-again ring (`pathConfirm`).
+    pub confirm: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct RouteStep {
+    pub hex: Hex,
+    /// 1-based turn the unit enters it.
+    pub turn: i32,
+    /// A turn ends here: a roundel.
+    pub ends_turn: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PendingLine {
+    pub from: Hex,
+    pub to: Hex,
+    pub attack: bool,
+}
+
+/// The atlas look's overlay inks (`ATLAS.ink` in `app/src/map/style.ts`) and the selection mark's
+/// (`map/selectionMark.ts`).
+pub mod inks {
+    use crate::pieces::ink::Ink;
+    pub const ROUTE: Ink = Ink::hex(0x9a3322);
+    pub const ATTACK: Ink = Ink::hex(0xa3392a);
+    pub const MARKER_FILL: Ink = Ink::hex(0xf4ecd9);
+    pub const REACH_FILL: Ink = Ink::rgba(255, 250, 235, 0.28);
+    pub const REACH_EDGE: Ink = Ink::hex(0x2b2419);
+    pub const SELECT_INK: Ink = Ink::hex(0xffffff);
+    pub const SELECT_HALO: Ink = Ink::hex(0x0b1924);
+}
+
+/// `K` in `app/src/map/grid.ts`.
+const K: f32 = HEX_SIZE / 27.0;
+
+/// The overlay for one map: the marks, and what was last built from them.
+pub struct Overlay {
+    art: Option<Arc<TerrainArt>>,
+    dpr: f64,
+    marks: Arc<Marks>,
+    /// Bumped by every change of marks.
+    version: u64,
+    /// The (version, zoom) the GPU has.
+    built: Option<(u64, u32)>,
+    selection: Option<(u32, Arc<Painted>)>,
+    roundels: HashMap<(i32, bool, bool), Arc<Painted>>,
+}
+
+struct Painted {
+    pixels: Arc<Pixmap>,
+    origin: (f64, f64),
+}
+
+impl Overlay {
+    /// An overlay painted at `dpr` device px per CSS px, lettering its roundels in the art's faces (no art or no
+    /// faces: no numerals).
+    pub fn new(art: Option<Arc<TerrainArt>>, dpr: f64) -> Overlay {
+        Overlay {
+            art,
+            dpr,
+            marks: Arc::new(Marks::default()),
+            version: 0,
+            built: None,
+            selection: None,
+            roundels: HashMap::new(),
+        }
+    }
+
+    /// Show these marks from the next frame. False (and nothing to redo) if they are the ones shown.
+    pub fn set(&mut self, marks: Marks) -> bool {
+        if *self.marks == marks {
+            return false;
+        }
+        self.marks = Arc::new(marks);
+        self.version += 1;
+        true
+    }
+
+    pub fn marks(&self) -> &Marks {
+        &self.marks
+    }
+
+    /// What to draw for `camera`, only when it changed since the last call (new marks or a new zoom): the lines and
+    /// washes, then the painted marks over them. None: keep what the GPU has.
+    pub fn frame(&mut self, camera: &Camera) -> Option<(Mesh, Vec<SpriteQuad>)> {
+        let key = (self.version, camera.zoom.to_bits());
+        if self.built == Some(key) {
+            return None;
+        }
+        self.built = Some(key);
+        Some(self.build(camera.zoom))
+    }
+
+    /// Build the overlay for a camera zoom of `zoom` device px per world px.
+    pub fn build(&mut self, zoom: f32) -> (Mesh, Vec<SpriteQuad>) {
+        let marks = self.marks.clone();
+        // World px per CSS px.
+        let k = (self.dpr / zoom as f64) as f32;
+        let hex_px = HEX_SIZE as f64 * zoom as f64 / self.dpr;
+        let mut m = Mesh::default();
+        let mut quads = Vec::new();
+
+        // Movement reach: a wash plus a dotted edge.
+        let reached = !marks.reach.is_empty();
+        if reached {
+            for h in &marks.reach {
+                let c = geom::hex_center(*h);
+                m.polygon(&hex_corners(c, HEX_SIZE - 2.0 * K), rgba(inks::REACH_FILL));
+            }
+            let mut tiles = marks.reach.clone();
+            if let Some(from) = marks.reach_from.filter(|f| !tiles.contains(f)) {
+                tiles.push(from);
+            }
+            for line in boundary(&tiles) {
+                stroke(
+                    &mut m,
+                    &line,
+                    1.2 * k,
+                    rgba(inks::REACH_EDGE),
+                    Some(&[1.5 * k, 3.0 * k]),
+                    true,
+                );
+            }
+        }
+
+        // Pending moves of other units: a dashed line and a dot. The reach left the round cap set (render.ts).
+        for l in &marks.pending {
+            let ink = if l.attack { inks::ATTACK } else { inks::ROUTE };
+            let (a, b) = (geom::hex_center(l.from), geom::hex_center(l.to));
+            stroke(
+                &mut m,
+                &[a, b],
+                1.5 * k,
+                rgba(ink.alpha(0.6)),
+                Some(&[3.0 * k, 5.0 * k]),
+                reached,
+            );
+            disc(&mut m, b, 3.5 * k, rgba(ink), 3.5 * zoom);
+        }
+
+        // The route, rounded through the hex centres, stopping short of the last marker (`drawRoute`).
+        if let Some(route) = &marks.route
+            && !route.steps.is_empty()
+        {
+            let ink = if route.attack {
+                inks::ATTACK
+            } else {
+                inks::ROUTE
+            };
+            let pts: Vec<[f32; 2]> = std::iter::once(route.from)
+                .chain(route.steps.iter().map(|s| s.hex))
+                .map(geom::hex_center)
+                .collect();
+            let n = pts.len();
+            let (last, prev) = (pts[n - 1], pts[n - 2]);
+            let d = ((last[0] - prev[0]).powi(2) + (last[1] - prev[1]).powi(2))
+                .sqrt()
+                .max(1e-6);
+            let cut = (12.0 * k).min(d * 0.5);
+            let end = [
+                last[0] - (last[0] - prev[0]) / d * cut,
+                last[1] - (last[1] - prev[1]) / d * cut,
+            ];
+            let mut line = vec![pts[0]];
+            if n == 2 {
+                line.push(end);
+            }
+            for i in 1..n.saturating_sub(1) {
+                let to = if i == n - 2 {
+                    end
+                } else {
+                    mid(pts[i], pts[i + 1])
+                };
+                quad_to(&mut line, pts[i], to, zoom);
+            }
+            stroke(
+                &mut m,
+                &line,
+                2.0 * k,
+                rgba(ink),
+                Some(&[6.0 * k, 4.0 * k]),
+                true,
+            );
+            let last_step = route.steps.len() - 1;
+            for (i, st) in route.steps.iter().enumerate() {
+                if !st.ends_turn {
+                    continue;
+                }
+                let confirm = route.confirm && i == last_step;
+                let p = self.roundel(st.turn, route.attack, confirm);
+                quads.push(quad(&p, geom::hex_center(st.hex), zoom));
+            }
+        }
+
+        // The selection mark, over the route.
+        if let Some(at) = marks.selected {
+            let p = self.selection(hex_px);
+            quads.push(quad(&p, geom::hex_center(at), zoom));
+        }
+        (m, quads)
+    }
+
+    fn roundel(&mut self, turn: i32, attack: bool, confirm: bool) -> Arc<Painted> {
+        let (art, dpr) = (self.art.clone(), self.dpr);
+        self.roundels
+            .entry((turn, attack, confirm))
+            .or_insert_with(|| {
+                let faces = art.as_ref().and_then(|a| a.pieces.faces.as_ref());
+                Arc::new(paint_roundel(faces, turn, attack, confirm, dpr))
+            })
+            .clone()
+    }
+
+    fn selection(&mut self, hex_px: f64) -> Arc<Painted> {
+        let key = (hex_px as f32).to_bits();
+        match &self.selection {
+            Some((k, p)) if *k == key => p.clone(),
+            _ => {
+                let p = Arc::new(paint_selection(hex_px, self.dpr));
+                self.selection = Some((key, p.clone()));
+                p
+            }
+        }
+    }
+}
+
+fn rgba(ink: Ink) -> Rgba {
+    [
+        ink.rgb[0],
+        ink.rgb[1],
+        ink.rgb[2],
+        (ink.a.clamp(0.0, 1.0) * 255.0).round() as u8,
+    ]
+}
+
+fn mid(a: [f32; 2], b: [f32; 2]) -> [f32; 2] {
+    [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0]
+}
+
+/// A painted mark centred on world point `at`, its pixels one for one with device pixels at `zoom`.
+fn quad(p: &Painted, at: [f32; 2], zoom: f32) -> SpriteQuad {
+    let (w, h) = (p.pixels.width() as f32, p.pixels.height() as f32);
+    let x0 = at[0] - p.origin.0 as f32 / zoom;
+    let y0 = at[1] - p.origin.1 as f32 / zoom;
+    SpriteQuad {
+        pixels: p.pixels.clone(),
+        rect: [x0, y0, x0 + w / zoom, y0 + h / zoom],
+        alpha: 1.0,
+    }
+}
+
+/// The corners of a pointy-top hex of radius `r` about `c` (`hexPath`).
+fn hex_corners(c: [f32; 2], r: f32) -> [[f32; 2]; 6] {
+    std::array::from_fn(|i| {
+        let d = geom::corner_dir(i);
+        [c[0] + d[0] * r, c[1] + d[1] * r]
+    })
+}
+
+/// Offset-coordinate neighbour across edge `e` (between corners `e` and `e + 1`: E, SE, SW, W, NW, NE), as
+/// `neighborIndex` in `app/src/map/grid.ts`.
+fn neighbour(h: Hex, e: usize) -> (i32, i32) {
+    const DIRS: [[(i32, i32); 6]; 2] = [
+        [(1, 0), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1)],
+        [(1, 0), (1, 1), (0, 1), (-1, 0), (0, -1), (1, -1)],
+    ];
+    let (c, r) = h.to_offset();
+    let d = DIRS[(r & 1) as usize][e];
+    (c + d.0, r + d.1)
+}
+
+/// The edge of a set of tiles as chained polylines in world px (`boundary` and `chain` in `grid.ts`, in the same order,
+/// so the dots fall where the web's do).
+pub fn boundary(tiles: &[Hex]) -> Vec<Vec<[f32; 2]>> {
+    let inside: std::collections::HashSet<(i32, i32)> =
+        tiles.iter().map(|h| h.to_offset()).collect();
+    let mut segs: Vec<[f32; 4]> = Vec::new();
+    for h in tiles {
+        let c = geom::hex_center(*h);
+        for e in 0..6 {
+            if inside.contains(&neighbour(*h, e)) {
+                continue;
+            }
+            let (a, b) = (geom::corner_dir(e), geom::corner_dir((e + 1) % 6));
+            segs.push([
+                c[0] + a[0] * HEX_SIZE,
+                c[1] + a[1] * HEX_SIZE,
+                c[0] + b[0] * HEX_SIZE,
+                c[1] + b[1] * HEX_SIZE,
+            ]);
+        }
+    }
+    let key = |x: f32, y: f32| ((x * 4.0).round() as i64, (y * 4.0).round() as i64);
+    let mut by_start: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (k, s) in segs.iter().enumerate() {
+        by_start.entry(key(s[0], s[1])).or_default().push(k);
+    }
+    let mut used = vec![false; segs.len()];
+    let mut out = Vec::new();
+    for k in 0..segs.len() {
+        if used[k] {
+            continue;
+        }
+        used[k] = true;
+        let mut pts = vec![[segs[k][0], segs[k][1]], [segs[k][2], segs[k][3]]];
+        let (mut cx, mut cy) = (segs[k][2], segs[k][3]);
+        loop {
+            let next = by_start
+                .get(&key(cx, cy))
+                .and_then(|c| c.iter().copied().find(|&j| !used[j]));
+            let Some(j) = next else { break };
+            used[j] = true;
+            (cx, cy) = (segs[j][2], segs[j][3]);
+            pts.push([cx, cy]);
+        }
+        out.push(pts);
+    }
+    out
+}
+
+/// A quadratic curve from the last point of `line` through control `c` to `to`, flattened to about 2 device px.
+fn quad_to(line: &mut Vec<[f32; 2]>, c: [f32; 2], to: [f32; 2], zoom: f32) {
+    let from = *line.last().expect("a start");
+    let len = ((c[0] - from[0]).hypot(c[1] - from[1]) + (to[0] - c[0]).hypot(to[1] - c[1])) * zoom;
+    let n = ((len / 2.0).ceil() as usize).clamp(1, 64);
+    for i in 1..=n {
+        let t = i as f32 / n as f32;
+        let u = 1.0 - t;
+        line.push([
+            u * u * from[0] + 2.0 * u * t * c[0] + t * t * to[0],
+            u * u * from[1] + 2.0 * u * t * c[1] + t * t * to[1],
+        ]);
+    }
+}
+
+/// A filled circle with edges about `px_radius` device px from the centre.
+fn disc(m: &mut Mesh, c: [f32; 2], r: f32, color: Rgba, px_radius: f32) {
+    let sides = ((px_radius * 2.0).ceil() as usize).clamp(8, 48);
+    m.regular(c, r, sides, 0.0, color);
+}
+
+/// Stroke a polyline `width` wide, dashed by `dash` (on, off, ... from the start, as a canvas restarts its dashes on
+/// every subpath), with round or butt caps. Joins are mitred; the marks here turn gently or are opaque, so a join's
+/// overlap never shows.
+fn stroke(
+    m: &mut Mesh,
+    pts: &[[f32; 2]],
+    width: f32,
+    color: Rgba,
+    dash: Option<&[f32]>,
+    round: bool,
+) {
+    match dash {
+        None => stroke_open(m, pts, width, color, round),
+        Some(pattern) => {
+            for piece in dashes(pts, pattern) {
+                stroke_open(m, &piece, width, color, round);
+            }
+        }
+    }
+}
+
+/// The "on" pieces of a dashed polyline.
+fn dashes(pts: &[[f32; 2]], pattern: &[f32]) -> Vec<Vec<[f32; 2]>> {
+    let mut out = Vec::new();
+    if pattern.iter().sum::<f32>() <= 0.0 {
+        return out;
+    }
+    let (mut k, mut left, mut on) = (0usize, pattern[0], true);
+    let mut cur: Vec<[f32; 2]> = vec![pts[0]];
+    for w in pts.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let len = (b[0] - a[0]).hypot(b[1] - a[1]);
+        let mut t = 0.0;
+        while len - t > left {
+            t += left;
+            let p = [
+                a[0] + (b[0] - a[0]) * t / len,
+                a[1] + (b[1] - a[1]) * t / len,
+            ];
+            if on {
+                cur.push(p);
+                out.push(std::mem::take(&mut cur));
+            } else {
+                cur = vec![p];
+            }
+            on = !on;
+            k = (k + 1) % pattern.len();
+            left = pattern[k];
+        }
+        left -= len - t;
+        if on {
+            cur.push(b);
+        }
+    }
+    if on && cur.len() > 1 {
+        out.push(cur);
+    }
+    out
+}
+
+fn stroke_open(m: &mut Mesh, pts: &[[f32; 2]], width: f32, color: Rgba, round: bool) {
+    let mut p: Vec<[f32; 2]> = Vec::with_capacity(pts.len());
+    for &q in pts {
+        if p.last()
+            .is_none_or(|l: &[f32; 2]| (l[0] - q[0]).hypot(l[1] - q[1]) > 1e-4)
+        {
+            p.push(q);
+        }
+    }
+    let hw = width / 2.0;
+    if p.len() < 2 {
+        // A zero-length dash: a round cap draws a dot, a butt cap nothing (as a canvas does).
+        if round && let Some(&c) = p.first() {
+            m.regular(c, hw, 8, 0.0, color);
+        }
+        return;
+    }
+    let dir = |a: [f32; 2], b: [f32; 2]| {
+        let l = (b[0] - a[0]).hypot(b[1] - a[1]);
+        [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
+    };
+    let n = p.len();
+    let mut side = Vec::with_capacity(n * 2);
+    for i in 0..n {
+        let d0 = if i > 0 {
+            dir(p[i - 1], p[i])
+        } else {
+            dir(p[0], p[1])
+        };
+        let d1 = if i + 1 < n { dir(p[i], p[i + 1]) } else { d0 };
+        let (n0, n1) = ([-d0[1], d0[0]], [-d1[1], d1[0]]);
+        let mut nm = [n0[0] + n1[0], n0[1] + n1[1]];
+        let l = nm[0].hypot(nm[1]);
+        let scale = if l < 1e-4 {
+            nm = n0;
+            1.0
+        } else {
+            nm = [nm[0] / l, nm[1] / l];
+            (1.0 / (nm[0] * n0[0] + nm[1] * n0[1]).max(0.5)).min(2.0)
+        };
+        let o = [nm[0] * hw * scale, nm[1] * hw * scale];
+        side.push([p[i][0] + o[0], p[i][1] + o[1]]);
+        side.push([p[i][0] - o[0], p[i][1] - o[1]]);
+    }
+    let base = m.vertices.len() as u32;
+    for &pos in &side {
+        m.vertices.push(crate::scene::Vertex {
+            pos,
+            color,
+            uv: [0.0; 2],
+            style: m.style,
+        });
+    }
+    for i in 0..n as u32 - 1 {
+        let (a, b, c, d) = (
+            base + 2 * i,
+            base + 2 * i + 1,
+            base + 2 * i + 2,
+            base + 2 * i + 3,
+        );
+        m.indices.extend([a, b, d, a, d, c]);
+    }
+    if round {
+        let d_start = dir(p[1], p[0]);
+        let d_end = dir(p[n - 2], p[n - 1]);
+        cap(m, p[0], d_start, hw, color);
+        cap(m, p[n - 1], d_end, hw, color);
+    }
+}
+
+/// A half disc of radius `r` at `c` bulging toward `d`.
+fn cap(m: &mut Mesh, c: [f32; 2], d: [f32; 2], r: f32, color: Rgba) {
+    let steps = 6;
+    let a0 = d[1].atan2(d[0]) - std::f32::consts::FRAC_PI_2;
+    let mut pts = vec![c];
+    for i in 0..=steps {
+        let a = a0 + std::f32::consts::PI * i as f32 / steps as f32;
+        pts.push([c[0] + r * a.cos(), c[1] + r * a.sin()]);
+    }
+    m.polygon(&pts, color);
+}
+
+/// `roman` in `app/src/brand/roman.ts`.
+pub fn roman(n: i32) -> String {
+    const ROMAN: [&str; 12] = [
+        "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII",
+    ];
+    usize::try_from(n - 1)
+        .ok()
+        .and_then(|i| ROMAN.get(i))
+        .map_or_else(|| n.to_string(), |s| s.to_string())
+}
+
+/// A turn roundel (`drawRoute`'s turn markers), centred on the origin.
+fn paint_roundel(
+    faces: Option<&Faces>,
+    turn: i32,
+    attack: bool,
+    confirm: bool,
+    dpr: f64,
+) -> Painted {
+    let color = if attack { inks::ATTACK } else { inks::ROUTE };
+    let mut pen = Pen::new(-19.0, -19.0, 19.0, 19.0, dpr);
+    let text_ink = if confirm {
+        // Touch tap-1 destination: an inverted roundel and a tap-again ring (held still).
+        let breath = 0.4;
+        pen.stroke(
+            ink::circle(0.0, 0.0, 15.0 + breath * 3.0),
+            color.alpha(0.48 - breath as f32 * 0.2),
+            1.8,
+        );
+        pen.fill(ink::circle(0.0, 0.0, 12.5), color);
+        pen.stroke(ink::circle(0.0, 0.0, 12.5), inks::MARKER_FILL, 1.6);
+        inks::MARKER_FILL
+    } else {
+        pen.fill(ink::circle(0.0, 0.0, 11.0), inks::MARKER_FILL);
+        pen.stroke(ink::circle(0.0, 0.0, 11.0), color, 1.4);
+        pen.stroke(ink::circle(0.0, 0.0, 8.0), color, 0.6);
+        color
+    };
+    if let Some(f) = faces {
+        pen.text(
+            &f.display,
+            &roman(turn),
+            0.0,
+            1.0,
+            13.0,
+            Align::Center,
+            Baseline::Middle,
+            text_ink,
+            None,
+        );
+    }
+    let (pixels, origin) = pen.finish();
+    Painted { pixels, origin }
+}
+
+/// The selection mark (`drawSelection` with the breath at rest, no orbit and no burst), centred on the origin.
+fn paint_selection(hex_px: f64, dpr: f64) -> Painted {
+    let r = hex_px * (24.0 / 27.0) * 0.92;
+    let ring_r = r + 1.5;
+    let halo = (hex_px * 0.2).clamp(3.0, 6.0);
+    let line = halo * 0.5;
+    let pulse = 0.5f32;
+    let reach = hex_px * 0.97 + halo + 2.0;
+    let mut pen = Pen::new(-reach, -reach, reach, reach, dpr);
+    let hex: Vec<(f64, f64)> = (0..6)
+        .map(|k| {
+            let d = geom::corner_dir(k);
+            (d[0] as f64 * hex_px * 0.97, d[1] as f64 * hex_px * 0.97)
+        })
+        .collect();
+    fn round(pen: &mut Pen, path: Option<tiny_skia::Path>, ink: Ink, w: f64) {
+        pen.stroke_dashed(path, ink, w, None, LineJoin::Round, LineCap::Butt)
+    }
+    pen.fill(
+        ink::polygon(&hex),
+        inks::SELECT_INK.alpha(0.09 + 0.11 * pulse),
+    );
+    round(
+        &mut pen,
+        ink::polygon(&hex),
+        inks::SELECT_HALO.alpha(0.9),
+        halo,
+    );
+    round(
+        &mut pen,
+        ink::polygon(&hex),
+        inks::SELECT_INK.alpha(0.82 + 0.18 * pulse),
+        line,
+    );
+    round(
+        &mut pen,
+        ink::circle(0.0, 0.0, ring_r),
+        inks::SELECT_HALO.alpha(0.85),
+        line + 1.6,
+    );
+    round(
+        &mut pen,
+        ink::circle(0.0, 0.0, ring_r),
+        inks::SELECT_INK.alpha(0.92),
+        line,
+    );
+    let (pixels, origin) = pen.finish();
+    Painted { pixels, origin }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dashes_split_a_line_into_its_pieces() {
+        let pieces = dashes(&[[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]], &[6.0, 4.0]);
+        assert_eq!(pieces.len(), 2);
+        assert_eq!(pieces[0], vec![[0.0, 0.0], [6.0, 0.0]]);
+        // The second dash turns the corner.
+        assert_eq!(pieces[1], vec![[10.0, 0.0], [10.0, 6.0]]);
+    }
+
+    #[test]
+    fn the_edge_of_one_tile_is_one_closed_ring() {
+        let lines = boundary(&[Hex::from_offset(3, 3)]);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].len(), 7);
+        let (a, b) = (lines[0][0], lines[0][6]);
+        assert!((a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3);
+        // Two neighbours share no edge.
+        let two = boundary(&[Hex::from_offset(3, 3), Hex::from_offset(4, 3)]);
+        let edges: usize = two.iter().map(|l| l.len() - 1).sum();
+        assert_eq!(edges, 10);
+    }
+
+    #[test]
+    fn marks_change_only_when_they_differ() {
+        let mut o = Overlay::new(None, 2.0);
+        let cam = Camera {
+            center: [0.0, 0.0],
+            zoom: 2.0,
+        };
+        assert!(o.frame(&cam).is_some(), "the first frame builds");
+        assert!(o.frame(&cam).is_none(), "nothing changed");
+        let marks = Marks {
+            selected: Some(Hex::from_offset(2, 2)),
+            ..Marks::default()
+        };
+        assert!(o.set(marks.clone()));
+        assert!(!o.set(marks), "the same marks again");
+        let (_, quads) = o.frame(&cam).expect("rebuilt");
+        assert_eq!(quads.len(), 1);
+        assert!(o.frame(&cam).is_none());
+        let zoomed = Camera { zoom: 2.5, ..cam };
+        assert!(o.frame(&zoomed).is_some(), "a new zoom rebuilds");
+        assert_eq!(roman(4), "IV");
+        assert_eq!(roman(13), "13");
+    }
+}

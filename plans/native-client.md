@@ -51,8 +51,8 @@ Each phase ships on its own and is tested before the next starts.
   no changed chunk is missed. Taking the view in costs 5 to 25 ms off the drawing thread, mostly the painter's copy.
 - Still to port from the web map: wonders' name labels (Georgia, not shipped), the Yam Relay Station's rhumb lines
   and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
-  finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, selection (the
-  mark, the movement reach), pending orders and routes, lenses and previews, siege rings and bars, veteran name
+  finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, the selection
+  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), lenses and previews, siege rings and bars, veteran name
   ribbons, the strength cue, occupation padlocks, air wings, Rome's Colonia and Egypt's tomb seals; yields; and every
   animation.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
@@ -83,8 +83,11 @@ Pull requests, each shipped and tested on its own:
    answering a snapshot; the AI's turn planned on a background thread from a copy of the state and the AI's memory
    while the player plans (not idle slices on the main thread), its brains adopted at End turn; a headless 40-turn
    game played only through that ABI, with determinism, a save round trip and End turn timings.
-3. The renderer's overlay layer (selection, reach, route with turn pips, targets, pending orders), map picking and
-   focus, and the chunk swap moved off the main thread.
+3. The renderer's overlay layer (`crates/render/src/overlay.rs`: selection, reach, route with turn pips and attack
+   end, pending orders), drawn over the land and under the pieces as the web does, from marks the session
+   publishes (attack targets on the map are PR 4, with the forecast strip); `legatum_map_pick` and
+   `legatum_map_focus`; chunk uploads capped per frame (the view take-in was already off the main thread). Golden
+   against the web's drawing (`crates/render/tests/marks.rs`).
 4. The SwiftUI shell behind the switch: the switch and fallback, title, game screen, unit tray, forecast strip, End
    turn. The iPhone workflow's path filters gain `crates/render/**` and `crates/client/**` (a governance path:
    maintainer merge).

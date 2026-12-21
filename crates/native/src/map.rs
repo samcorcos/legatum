@@ -4,8 +4,9 @@
 //! Every call comes from the app's main thread, the same thread as `legatum_engine_call` (the games live there).
 
 use crate::GAMES;
+use crate::session::{self, CLIENT_OWNER};
 use legatum_render::terrain::TerrainArt;
-use legatum_render::{Camera, Chunks, MapRenderer, Pieces, build_with};
+use legatum_render::{Camera, Chunks, MapRenderer, Overlay, Pieces, build_with};
 use std::ffi::{CString, c_char};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -28,6 +29,14 @@ pub struct NativeMap {
     /// Device pixels per point, as the web's devicePixelRatio (line widths in the painting follow it).
     dpr_hint: f64,
     land: Land,
+    /// The turn's marks over the land, read from the native session that plays the shown game, if any.
+    overlay: Overlay,
+    /// The version of the session's marks the overlay shows.
+    marks_seen: Option<u64>,
+    /// The shown map's size in tiles, for picking.
+    dims: (i32, i32),
+    /// An eased move of the camera to a tile (`legatum_map_focus`).
+    glide: Option<Glide>,
     /// The last readout `legatum_map_frame` handed out, kept alive until the next one.
     report: CString,
 }
@@ -88,7 +97,8 @@ impl NativeMap {
             color_space: Default::default(),
         };
         surface.configure(&device, &config);
-        let renderer = MapRenderer::new(&device, &queue, format);
+        let mut renderer = MapRenderer::new(&device, &queue, format);
+        renderer.set_chunk_budget(Some(CHUNK_UPLOADS_PER_FRAME));
         Some(NativeMap {
             surface,
             device,
@@ -105,6 +115,10 @@ impl NativeMap {
             art_dir: None,
             dpr_hint: 1.0,
             land: Land::None,
+            overlay: Overlay::new(None, 1.0),
+            marks_seen: None,
+            dims: (0, 0),
+            glide: None,
             report: CString::default(),
         })
     }
@@ -141,6 +155,7 @@ impl NativeMap {
             Poll::Same => return true,
             Poll::Changed(change, view) => (change, Arc::new(*view)),
         };
+        self.dims = (view.width, view.height);
         let painted = matches!(self.land, Land::Ready(_));
         match &mut self.land {
             Land::Ready(land) => {
@@ -158,7 +173,7 @@ impl NativeMap {
                         let art = Arc::new(TerrainArt::load(&dir).ok()?);
                         let mut pieces = Pieces::new(art.clone(), dpr, true);
                         pieces.update_shared(view.clone());
-                        Some((Chunks::new(&view, art, dpr, true), pieces))
+                        Some((Chunks::new(&view, art.clone(), dpr, true), pieces, art))
                     }));
                 }
             }
@@ -203,8 +218,11 @@ impl NativeMap {
             let Land::Building(job) = std::mem::replace(&mut self.land, Land::None) else {
                 unreachable!()
             };
-            if let Ok(Some(land)) = job.join() {
-                self.land = Land::Ready(Box::new(land));
+            if let Ok(Some((chunks, pieces, art))) = job.join() {
+                self.land = Land::Ready(Box::new((chunks, pieces)));
+                // The roundels can be lettered now: the overlay starts again with the art's faces.
+                self.overlay = Overlay::new(Some(art), self.dpr_hint);
+                self.marks_seen = None;
                 // Rebuild the mesh without the flat land and markers.
                 if let Some(shown) = &mut self.shown {
                     shown.3 = u64::MAX;
@@ -213,6 +231,18 @@ impl NativeMap {
         }
         if !self.refresh(false) {
             return 0;
+        }
+        if let Some(glide) = &self.glide {
+            let (center, done) = glide.at(glide.start.elapsed().as_secs_f32());
+            self.camera.center = center;
+            if done {
+                self.glide = None;
+            }
+        }
+        self.sync_marks();
+        if let Some((mesh, quads)) = self.overlay.frame(&self.camera) {
+            self.renderer
+                .set_overlay(&self.device, &self.queue, &mesh, &quads);
         }
         let (w, h) = (self.config.width as f32, self.config.height as f32);
         match &mut self.land {
@@ -246,11 +276,79 @@ impl NativeMap {
     }
 }
 
+impl NativeMap {
+    /// Follow the marks of the session that plays the shown game (nothing for a web view's game). A frame with no
+    /// new marks costs one lookup.
+    fn sync_marks(&mut self) {
+        let handle = match self.shown {
+            Some((owner, handle, _, _)) if owner == CLIENT_OWNER => Some(handle),
+            _ => None,
+        };
+        let version = handle.and_then(session::marks_version);
+        if version == self.marks_seen {
+            return;
+        }
+        self.marks_seen = version;
+        let marks = handle
+            .and_then(session::marks)
+            .map(|(_, m)| m)
+            .unwrap_or_default();
+        self.overlay.set(marks);
+    }
+
+    /// The tile under pixel (`x`, `y`), if it is on the shown map.
+    fn pick(&self, x: f32, y: f32) -> Option<legatum_core::Hex> {
+        self.shown?;
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
+        let hex = self.camera.hex_at(x, y, w, h);
+        let (c, r) = hex.to_offset();
+        (c >= 0 && r >= 0 && c < self.dims.0 && r < self.dims.1).then_some(hex)
+    }
+
+    /// Centre the camera on a tile, at once or eased over a moment.
+    fn focus(&mut self, hex: legatum_core::Hex, animate: bool) {
+        let to = legatum_render::geom::hex_center(hex);
+        self.glide = animate.then(|| Glide {
+            from: self.camera.center,
+            to,
+            start: Instant::now(),
+            secs: FOCUS_SECONDS,
+        });
+        if !animate {
+            self.camera.center = to;
+        }
+    }
+}
+
+/// New chunk textures a frame: a turn can bring a dozen repainted chunks (1 MB each) back at once.
+const CHUNK_UPLOADS_PER_FRAME: usize = 2;
+
+/// How long `legatum_map_focus` takes to glide to a tile.
+const FOCUS_SECONDS: f32 = 0.3;
+
+/// An eased move of the camera's centre.
+pub struct Glide {
+    from: [f32; 2],
+    to: [f32; 2],
+    start: Instant,
+    secs: f32,
+}
+
+impl Glide {
+    /// The centre `t` seconds in (eased out), and whether the glide is over.
+    pub fn at(&self, t: f32) -> ([f32; 2], bool) {
+        let k = (t / self.secs.max(1e-3)).clamp(0.0, 1.0);
+        let e = 1.0 - (1.0 - k).powi(3);
+        let lerp = |i: usize| self.from[i] + (self.to[i] - self.from[i]) * e;
+        ([lerp(0), lerp(1)], k >= 1.0)
+    }
+}
+
 /// The painted land with its units and city banners: not asked for (no art folder yet), being set up off the
 /// drawing thread, or ready.
 enum Land {
     None,
-    Building(JoinHandle<Option<(Chunks, Pieces)>>),
+    Building(JoinHandle<Option<(Chunks, Pieces, Arc<TerrainArt>)>>),
     Ready(Box<(Chunks, Pieces)>),
 }
 
@@ -263,6 +361,8 @@ impl NativeMap {
         self.art_dir = Some(dir);
         self.dpr_hint = dpr;
         self.land = Land::None;
+        self.overlay = Overlay::new(None, dpr);
+        self.marks_seen = None;
         if let Some(shown) = &mut self.shown {
             shown.3 = u64::MAX;
         }
@@ -430,7 +530,10 @@ pub extern "C" fn legatum_map_show(map: *mut NativeMap, owner: u32) -> i32 {
 /// Move the map by a drag of (`dx`, `dy`) pixels.
 #[unsafe(no_mangle)]
 pub extern "C" fn legatum_map_pan(map: *mut NativeMap, dx: f32, dy: f32) {
-    with_map(map, |m| m.camera.pan_by(dx, dy));
+    with_map(map, |m| {
+        m.glide = None;
+        m.camera.pan_by(dx, dy);
+    });
 }
 
 /// Zoom by `factor` about the pixel (`x`, `y`) (a pinch).
@@ -438,8 +541,46 @@ pub extern "C" fn legatum_map_pan(map: *mut NativeMap, dx: f32, dy: f32) {
 pub extern "C" fn legatum_map_zoom(map: *mut NativeMap, factor: f32, x: f32, y: f32) {
     with_map(map, |m| {
         let (w, h) = (m.config.width as f32, m.config.height as f32);
+        m.glide = None;
         m.camera.zoom_at(factor, x, y, w, h);
     });
+}
+
+/// The tile under pixel (`x`, `y`) of the layer, in axial coordinates (`*q`, `*r`). Returns 1 if it is on the shown
+/// map, else 0 (and leaves `*q`, `*r` alone).
+///
+/// # Safety
+/// `q` and `r` must be null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_map_pick(
+    map: *mut NativeMap,
+    x: f32,
+    y: f32,
+    q: *mut i32,
+    r: *mut i32,
+) -> i32 {
+    match with_map(map, |m| m.pick(x, y)) {
+        Some(hex) => {
+            // SAFETY: the caller passes writable pointers or null.
+            unsafe {
+                if !q.is_null() {
+                    *q = hex.q;
+                }
+                if !r.is_null() {
+                    *r = hex.r;
+                }
+            }
+            1
+        }
+        None => 0,
+    }
+}
+
+/// Centre the map on the tile at axial (`q`, `r`): eased over a moment if `animate`, else at once. A pan or pinch
+/// stops a glide.
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_map_focus(map: *mut NativeMap, q: i32, r: i32, animate: i32) {
+    with_map(map, |m| m.focus(legatum_core::Hex::new(q, r), animate != 0));
 }
 
 /// Draw one frame (call once per display refresh). Returns the CPU time it took, in microseconds.
@@ -555,6 +696,13 @@ mod tests {
         assert_eq!(legatum_map_render(map), 0);
         assert!(legatum_map_frame(map, 1.0).is_null());
         assert_eq!(legatum_map_showing(map), 0);
+        let (mut q, mut r) = (7, 8);
+        assert_eq!(
+            unsafe { legatum_map_pick(map, 1.0, 1.0, &mut q, &mut r) },
+            0
+        );
+        assert_eq!((q, r), (7, 8));
+        legatum_map_focus(map, 1, 2, 1);
         assert_eq!(
             unsafe { legatum_map_set_art(map, c"terrain".as_ptr(), 2.0) },
             0
@@ -604,6 +752,24 @@ mod tests {
                 .contains(" 0 submitted fps · slowest – ms · CPU – ms/frame")
         );
         assert!(reports[2].fps > 50.0, "recovers: {:?}", reports[2]);
+    }
+
+    #[test]
+    fn a_focus_glide_eases_to_the_tile_and_stops() {
+        let g = Glide {
+            from: [0.0, 0.0],
+            to: [100.0, -50.0],
+            start: Instant::now(),
+            secs: 0.3,
+        };
+        assert_eq!(g.at(0.0), ([0.0, 0.0], false));
+        let (half, done) = g.at(0.15);
+        assert!(
+            !done && half[0] > 50.0 && half[0] < 100.0,
+            "eased out: {half:?}"
+        );
+        assert_eq!(g.at(0.3), ([100.0, -50.0], true));
+        assert_eq!(g.at(9.0), ([100.0, -50.0], true));
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! Draws the map with wgpu: the painted land chunks ([`crate::chunks`]) as textured squares, then a [`Mesh`] of
-//! what stands on the land, uploaded once per view change, then the painted units and city banners
-//! ([`crate::pieces`]) as textured squares. One pipeline; the camera is a uniform. Works on any target wgpu can reach
+//! what stands on the land, uploaded once per view change, then the turn's marks ([`crate::overlay`]: a mesh and
+//! painted marks, uploaded when they change), then the painted units and city banners ([`crate::pieces`]) as
+//! textured squares. One pipeline; the camera is a uniform. Works on any target wgpu can reach
 //! (Metal, Vulkan, GL, WebGPU, WebGL2).
 //!
 //! The target must not be an sRGB format: colours and textures stay sRGB-encoded end to end, so blending happens on
@@ -24,16 +25,22 @@ pub struct MapRenderer {
     chunk_layout: wgpu::BindGroupLayout,
     /// Bound for the mesh (the bind group must always be complete).
     no_chunk: wgpu::BindGroup,
-    /// Uploaded chunks, kept while the same painting is shown; the ones to draw this frame, in order.
-    chunks: Vec<(Arc<tiny_skia::Pixmap>, wgpu::BindGroup)>,
+    /// Uploaded chunks, kept while the same painting is shown; the ones to draw this frame, in order, with the
+    /// world rectangle each covers.
+    chunks: Vec<(Arc<tiny_skia::Pixmap>, [f32; 4], wgpu::BindGroup)>,
     chunk_vertices: Option<wgpu::Buffer>,
-    /// Uploaded pieces, kept while the same painting is shown, in the order drawn this frame (a piece drawn twice is
-    /// listed twice).
-    sprites: Vec<(Arc<tiny_skia::Pixmap>, wgpu::BindGroup)>,
-    sprite_vertices: Option<wgpu::Buffer>,
-    vertices: Option<wgpu::Buffer>,
-    indices: Option<wgpu::Buffer>,
-    index_count: u32,
+    /// At most this many new chunk textures a frame (None: all of them). The rest wait for later frames, showing
+    /// the older painting of the same place meanwhile (or the stand-in under it).
+    chunk_budget: Option<usize>,
+    /// Chunk textures uploaded so far (tests and measurements).
+    chunk_uploads: u64,
+    /// The units and city banners.
+    sprites: SpriteLayer,
+    mesh: MeshBuffers,
+    /// The marks of the turn being planned ([`crate::overlay`]): a mesh, then painted marks, over the land and the
+    /// mesh and under the pieces.
+    overlay_mesh: MeshBuffers,
+    overlay_sprites: SpriteLayer,
     format: wgpu::TextureFormat,
     msaa: Option<(wgpu::TextureView, u32, u32)>,
 }
@@ -133,28 +140,47 @@ impl MapRenderer {
             no_chunk,
             chunks: Vec::new(),
             chunk_vertices: None,
-            sprites: Vec::new(),
-            sprite_vertices: None,
-            vertices: None,
-            indices: None,
-            index_count: 0,
+            chunk_budget: None,
+            chunk_uploads: 0,
+            sprites: SpriteLayer::default(),
+            mesh: MeshBuffers::default(),
+            overlay_mesh: MeshBuffers::default(),
+            overlay_sprites: SpriteLayer::default(),
             format,
             msaa: None,
         }
     }
 
-    /// Show these painted land chunks under the mesh, bottom first (call every frame: only new paintings upload).
+    /// Show these painted land chunks under the mesh, bottom first (call every frame: only new paintings upload, at
+    /// most the budget's worth a frame).
     pub fn set_chunks(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, chunks: &[Painted]) {
         let mut old = std::mem::take(&mut self.chunks);
+        let mut budget = self.chunk_budget.unwrap_or(usize::MAX);
         let mut vertices = Vec::with_capacity(chunks.len() * 6);
         for c in chunks {
-            let group = match old.iter().position(|(p, _)| Arc::ptr_eq(p, &c.pixels)) {
-                Some(k) => old.swap_remove(k).1,
-                None => {
+            let (pixels, group) = match old.iter().position(|(p, _, _)| Arc::ptr_eq(p, &c.pixels)) {
+                Some(k) => {
+                    let (p, _, g) = old.swap_remove(k);
+                    (p, g)
+                }
+                None if budget > 0 => {
+                    budget -= 1;
+                    self.chunk_uploads += 1;
                     let px = &c.pixels;
                     let view = upload(device, queue, px.width(), px.height(), px.data(), TEXELS);
-                    chunk_bind(device, &self.chunk_layout, &view)
+                    (
+                        c.pixels.clone(),
+                        chunk_bind(device, &self.chunk_layout, &view),
+                    )
                 }
+                // Over budget: the older painting of the same place until a later frame uploads this one.
+                None => match old.iter().position(|(_, r, _)| *r == c.rect) {
+                    Some(k) => {
+                        let (p, _, g) = old.swap_remove(k);
+                        (p, g)
+                    }
+                    None => continue,
+                },
             };
             let [x0, y0, x1, y1] = c.rect;
             let style = [CHUNK, 0, 0, 0];
@@ -173,7 +199,7 @@ impl MapRenderer {
                     style,
                 });
             }
-            self.chunks.push((c.pixels.clone(), group));
+            self.chunks.push((pixels, c.rect, group));
         }
         self.chunk_vertices = (!vertices.is_empty()).then(|| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -184,6 +210,26 @@ impl MapRenderer {
         });
     }
 
+    /// Upload at most `budget` new chunk textures a frame (None: every one at once, as tests and tools want). A
+    /// turn can bring a dozen repainted chunks back in the same frame; uploading them all would stall it.
+    pub fn set_chunk_budget(&mut self, budget: Option<usize>) {
+        self.chunk_budget = budget;
+    }
+
+    /// Chunk textures uploaded since the renderer was made.
+    pub fn chunk_uploads(&self) -> u64 {
+        self.chunk_uploads
+    }
+
+    /// Whether every chunk last given to [`MapRenderer::set_chunks`] is shown in its own painting.
+    pub fn chunks_current(&self, chunks: &[Painted]) -> bool {
+        chunks.len() == self.chunks.len()
+            && chunks
+                .iter()
+                .zip(&self.chunks)
+                .all(|(c, (p, _, _))| Arc::ptr_eq(&c.pixels, p))
+    }
+
     /// Show these painted pieces over the mesh, bottom first (call every frame: only new paintings upload).
     pub fn set_sprites(
         &mut self,
@@ -191,82 +237,26 @@ impl MapRenderer {
         queue: &wgpu::Queue,
         quads: &[SpriteQuad],
     ) {
-        type Groups = std::collections::HashMap<*const tiny_skia::Pixmap, wgpu::BindGroup>;
-        let mut old: Groups = self
-            .sprites
-            .drain(..)
-            .map(|(p, g)| (Arc::as_ptr(&p), g))
-            .collect();
-        let mut now = Groups::new();
-        let mut vertices = Vec::with_capacity(quads.len() * 6);
-        for q in quads {
-            let key = Arc::as_ptr(&q.pixels);
-            let group = match now.get(&key).cloned().or_else(|| old.remove(&key)) {
-                Some(g) => g,
-                None => {
-                    let px = &q.pixels;
-                    let view = upload(device, queue, px.width(), px.height(), px.data(), TEXELS);
-                    chunk_bind(device, &self.chunk_layout, &view)
-                }
-            };
-            now.insert(key, group.clone());
-            let [x0, y0, x1, y1] = q.rect;
-            let color = [
-                255,
-                255,
-                255,
-                (q.alpha.clamp(0.0, 1.0) * 255.0).round() as u8,
-            ];
-            let style = [SPRITE, 0, 0, 0];
-            for (pos, uv) in [
-                ([x0, y0], [0.0, 0.0]),
-                ([x1, y0], [1.0, 0.0]),
-                ([x1, y1], [1.0, 1.0]),
-                ([x0, y0], [0.0, 0.0]),
-                ([x1, y1], [1.0, 1.0]),
-                ([x0, y1], [0.0, 1.0]),
-            ] {
-                vertices.push(Vertex {
-                    pos,
-                    color,
-                    uv,
-                    style,
-                });
-            }
-            self.sprites.push((q.pixels.clone(), group));
-        }
-        self.sprite_vertices = (!vertices.is_empty()).then(|| {
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("map pieces"),
-                contents: bytemuck::cast_slice(&vertices),
-                usage: wgpu::BufferUsages::VERTEX,
-            })
-        });
+        self.sprites
+            .set(device, queue, &self.chunk_layout, quads, "map pieces");
     }
 
     /// Replace what is drawn (call when the view changes, not every frame).
     pub fn set_mesh(&mut self, device: &wgpu::Device, mesh: &Mesh) {
-        if mesh.indices.is_empty() {
-            self.vertices = None;
-            self.indices = None;
-            self.index_count = 0;
-            return;
-        }
-        self.vertices = Some(
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("map vertices"),
-                contents: bytemuck::cast_slice(&mesh.vertices),
-                usage: wgpu::BufferUsages::VERTEX,
-            }),
-        );
-        self.indices = Some(
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("map indices"),
-                contents: bytemuck::cast_slice(&mesh.indices),
-                usage: wgpu::BufferUsages::INDEX,
-            }),
-        );
-        self.index_count = mesh.indices.len() as u32;
+        self.mesh.set(device, mesh);
+    }
+
+    /// Replace the overlay: its lines and washes, then its painted marks (call when it changes, not every frame).
+    pub fn set_overlay(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        mesh: &Mesh,
+        quads: &[SpriteQuad],
+    ) {
+        self.overlay_mesh.set(device, mesh);
+        self.overlay_sprites
+            .set(device, queue, &self.chunk_layout, quads, "map overlay");
     }
 
     fn msaa_view(&mut self, device: &wgpu::Device, w: u32, h: u32) -> &wgpu::TextureView {
@@ -334,28 +324,133 @@ impl MapRenderer {
             pass.set_bind_group(0, &self.bind_group, &[]);
             if let Some(cv) = &self.chunk_vertices {
                 pass.set_vertex_buffer(0, cv.slice(..));
-                for (k, (_, group)) in self.chunks.iter().enumerate() {
+                for (k, (_, _, group)) in self.chunks.iter().enumerate() {
                     pass.set_bind_group(1, group, &[]);
                     let first = k as u32 * 6;
                     pass.draw(first..first + 6, 0..1);
                 }
             }
-            if let (Some(v), Some(i)) = (&self.vertices, &self.indices) {
-                pass.set_bind_group(1, &self.no_chunk, &[]);
-                pass.set_vertex_buffer(0, v.slice(..));
-                pass.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..self.index_count, 0, 0..1);
-            }
-            if let Some(sv) = &self.sprite_vertices {
-                pass.set_vertex_buffer(0, sv.slice(..));
-                for (k, (_, group)) in self.sprites.iter().enumerate() {
-                    pass.set_bind_group(1, group, &[]);
-                    let first = k as u32 * 6;
-                    pass.draw(first..first + 6, 0..1);
-                }
-            }
+            self.mesh.draw(&mut pass, &self.no_chunk);
+            self.overlay_mesh.draw(&mut pass, &self.no_chunk);
+            self.overlay_sprites.draw(&mut pass);
+            self.sprites.draw(&mut pass);
         }
         queue.submit([encoder.finish()]);
+    }
+}
+
+/// An indexed mesh on the GPU.
+#[derive(Default)]
+struct MeshBuffers {
+    buffers: Option<(wgpu::Buffer, wgpu::Buffer, u32)>,
+}
+
+impl MeshBuffers {
+    fn set(&mut self, device: &wgpu::Device, mesh: &Mesh) {
+        self.buffers = (!mesh.indices.is_empty()).then(|| {
+            let v = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("map vertices"),
+                contents: bytemuck::cast_slice(&mesh.vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+            let i = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("map indices"),
+                contents: bytemuck::cast_slice(&mesh.indices),
+                usage: wgpu::BufferUsages::INDEX,
+            });
+            (v, i, mesh.indices.len() as u32)
+        });
+    }
+
+    fn draw(&self, pass: &mut wgpu::RenderPass<'_>, no_chunk: &wgpu::BindGroup) {
+        if let Some((v, i, n)) = &self.buffers {
+            pass.set_bind_group(1, no_chunk, &[]);
+            pass.set_vertex_buffer(0, v.slice(..));
+            pass.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..*n, 0, 0..1);
+        }
+    }
+}
+
+/// Painted squares on the GPU, each from its own texture, kept while the same painting is shown, in the order
+/// drawn this frame (a painting drawn twice is listed twice).
+#[derive(Default)]
+struct SpriteLayer {
+    sprites: Vec<(Arc<tiny_skia::Pixmap>, wgpu::BindGroup)>,
+    vertices: Option<wgpu::Buffer>,
+}
+
+impl SpriteLayer {
+    fn set(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        layout: &wgpu::BindGroupLayout,
+        quads: &[SpriteQuad],
+        label: &str,
+    ) {
+        type Groups = std::collections::HashMap<*const tiny_skia::Pixmap, wgpu::BindGroup>;
+        let mut old: Groups = self
+            .sprites
+            .drain(..)
+            .map(|(p, g)| (Arc::as_ptr(&p), g))
+            .collect();
+        let mut now = Groups::new();
+        let mut vertices = Vec::with_capacity(quads.len() * 6);
+        for q in quads {
+            let key = Arc::as_ptr(&q.pixels);
+            let group = match now.get(&key).cloned().or_else(|| old.remove(&key)) {
+                Some(g) => g,
+                None => {
+                    let px = &q.pixels;
+                    let view = upload(device, queue, px.width(), px.height(), px.data(), TEXELS);
+                    chunk_bind(device, layout, &view)
+                }
+            };
+            now.insert(key, group.clone());
+            let [x0, y0, x1, y1] = q.rect;
+            let color = [
+                255,
+                255,
+                255,
+                (q.alpha.clamp(0.0, 1.0) * 255.0).round() as u8,
+            ];
+            let style = [SPRITE, 0, 0, 0];
+            for (pos, uv) in [
+                ([x0, y0], [0.0, 0.0]),
+                ([x1, y0], [1.0, 0.0]),
+                ([x1, y1], [1.0, 1.0]),
+                ([x0, y0], [0.0, 0.0]),
+                ([x1, y1], [1.0, 1.0]),
+                ([x0, y1], [0.0, 1.0]),
+            ] {
+                vertices.push(Vertex {
+                    pos,
+                    color,
+                    uv,
+                    style,
+                });
+            }
+            self.sprites.push((q.pixels.clone(), group));
+        }
+        self.vertices = (!vertices.is_empty()).then(|| {
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some(label),
+                contents: bytemuck::cast_slice(&vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            })
+        });
+    }
+
+    fn draw(&self, pass: &mut wgpu::RenderPass<'_>) {
+        if let Some(sv) = &self.vertices {
+            pass.set_vertex_buffer(0, sv.slice(..));
+            for (k, (_, group)) in self.sprites.iter().enumerate() {
+                pass.set_bind_group(1, group, &[]);
+                let first = k as u32 * 6;
+                pass.draw(first..first + 6, 0..1);
+            }
+        }
     }
 }
 

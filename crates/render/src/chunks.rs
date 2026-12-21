@@ -58,6 +58,8 @@ pub struct Chunks {
     updating: Option<mpsc::Receiver<Swap>>,
     queued: Option<Arc<PlayerView>>,
     frame: u64,
+    /// Chunks asked to be painted so far (tests and measurements).
+    paints: u64,
     /// Paint on rayon's threads (the app) or on the caller's thread before returning (tests, the PNG tool).
     background: bool,
 }
@@ -87,6 +89,7 @@ impl Chunks {
             updating: None,
             queued: None,
             frame: 0,
+            paints: 0,
             background,
         }
     }
@@ -236,7 +239,13 @@ impl Chunks {
         self.pending.is_empty() && !self.updating()
     }
 
+    /// How many chunks have been asked to be painted since the cache was made (the stand-in not counted).
+    pub fn paints(&self) -> u64 {
+        self.paints
+    }
+
     fn request(&mut self, key: Key) {
+        self.paints += 1;
         self.pending.insert(key);
         let (painter, generation) = (self.painter.clone(), self.generation);
         let tx = self.tx.clone();

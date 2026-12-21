@@ -25,15 +25,34 @@ use legatum_client::{
 };
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{CityId, Hex, Order, OrderError, PlayerId, ProductionItem, TechId, UnitId};
+use legatum_render::overlay::{Marks, PendingLine, Route, RouteStep};
 use legatum_wasm::{Game, PlannedTurn};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::{CStr, CString, c_char};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
 /// The `GAMES` owner of games the native screens play (never a web view's number).
 pub const CLIENT_OWNER: u32 = u32::MAX;
+
+thread_local! {
+    /// What each session's map overlay shows, by game handle, with a version bumped on every change: the map reads it
+    /// each frame for the game it shows (`map.rs`), so a tap needs no call of its own to redraw the marks.
+    static MARKS: RefCell<HashMap<u32, (u64, Marks)>> = RefCell::new(HashMap::new());
+}
+
+/// The version of the marks for game `handle`, if a session plays it.
+pub fn marks_version(handle: u32) -> Option<u64> {
+    MARKS.with(|m| m.borrow().get(&handle).map(|(v, _)| *v))
+}
+
+/// The marks for game `handle` and their version, if a session plays it.
+pub fn marks(handle: u32) -> Option<(u64, Marks)> {
+    MARKS.with(|m| m.borrow().get(&handle).cloned())
+}
 
 /// One request from the native screens (`{"m": "tap", "hex": {"q": 3, "r": 4}}`).
 #[derive(Debug, Deserialize)]
@@ -318,6 +337,7 @@ impl ClientSession {
                 .collect();
         }
         session.start_planner()?;
+        session.publish_marks();
         Ok(session)
     }
 
@@ -403,7 +423,9 @@ impl ClientSession {
     pub fn call(&mut self, request: &str) -> Result<Snapshot, String> {
         let request: Request =
             serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
-        self.handle_request(request)?;
+        let done = self.handle_request(request);
+        self.publish_marks();
+        done?;
         self.snapshot()
     }
 
@@ -735,6 +757,101 @@ impl ClientSession {
         Ok(())
     }
 
+    /// The overlay's marks for this moment: the selection, the selected unit's reach and its previewed (or ordered)
+    /// route, and lines to where the other units' pending orders go (`MapCanvas.tsx` `pathInfo`, `pendingLines`).
+    pub fn marks(&self) -> Marks {
+        let view = &self.view;
+        let unit = self.selected_unit();
+        let selected = match self.selected {
+            Some(Selection::Unit(_)) => unit.map(|u| u.pos),
+            Some(Selection::City(id)) => view.cities.iter().find(|c| c.id == id).map(|c| c.pos),
+            None => None,
+        };
+        let w = view.width.max(1) as usize;
+        let reach = unit
+            .filter(|u| u.max_moves > 0)
+            .map(|u| {
+                reach_tiles(view, u, None)
+                    .into_iter()
+                    .map(|i| Hex::from_offset((i % w) as i32, (i / w) as i32))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let route = unit.and_then(|u| {
+            let (to, confirm) = match self.tap {
+                Some(tap) if tap.unit == u.id => (tap.target, true),
+                _ => match self.plan.pending_unit_order(u.id) {
+                    Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) => {
+                        (*to, false)
+                    }
+                    _ => return None,
+                },
+            };
+            let preview = self.route(u.id, to);
+            (preview.path.is_some() && !preview.steps.is_empty()).then(|| Route {
+                from: u.pos,
+                steps: preview
+                    .steps
+                    .iter()
+                    .map(|s| RouteStep {
+                        hex: s.hex,
+                        turn: s.turn,
+                        ends_turn: s.ends_turn,
+                    })
+                    .collect(),
+                attack: preview.attack,
+                confirm,
+            })
+        });
+        let pending = self
+            .plan
+            .orders
+            .iter()
+            .filter_map(|o| {
+                let (id, to, ranged) = match o {
+                    Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
+                        (*unit, *to, false)
+                    }
+                    Order::RangedAttack { unit, target } => (*unit, *target, true),
+                    _ => return None,
+                };
+                let u = self
+                    .own_unit(id)
+                    .filter(|u| Some(u.id) != unit.map(|s| s.id))?;
+                Some(PendingLine {
+                    from: u.pos,
+                    to,
+                    attack: ranged || legatum_client::intent::enemy_at(view, to),
+                })
+            })
+            .collect();
+        Marks {
+            selected,
+            reach_from: unit.filter(|u| u.max_moves > 0).map(|u| u.pos),
+            reach,
+            route,
+            pending,
+        }
+    }
+
+    /// Publish the marks for the map, bumping their version if they changed.
+    fn publish_marks(&self) {
+        let marks = self.marks();
+        MARKS.with(|m| {
+            let mut all = m.borrow_mut();
+            match all.get_mut(&self.handle) {
+                Some((_, old)) if *old == marks => {}
+                Some((v, old)) => {
+                    *v += 1;
+                    *old = marks;
+                }
+                None => {
+                    all.insert(self.handle, (1, marks));
+                }
+            }
+        });
+    }
+
     fn forecast(&self, unit: UnitId, to: Hex) -> Option<ForecastSummary> {
         let answer = self
             .with_game(|g| g.forecast_json(self.me, unit.0, to.q, to.r, "Melee"))
@@ -900,6 +1017,7 @@ impl ClientSession {
 impl Drop for ClientSession {
     fn drop(&mut self) {
         // A plan still running finishes on its own and is dropped.
+        MARKS.with(|m| m.borrow_mut().remove(&self.handle));
         GAMES.with(|g| {
             if let Ok(mut games) = g.try_borrow_mut() {
                 games.remove(&self.handle);
@@ -1052,5 +1170,97 @@ pub unsafe extern "C" fn legatum_client_free(client: *mut ClientSession) {
     if !client.is_null() {
         // SAFETY: the pointer came from `Box::into_raw` in `c_session`.
         drop(unsafe { Box::from_raw(client) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session() -> ClientSession {
+        let setup =
+            legatum_wasm::standard_setup_json("11", "Egypt", "Rome", "Player", "B").unwrap();
+        let mut setup: Value = serde_json::from_str(&setup).unwrap();
+        setup["players"][1]["is_human"] = json!(false);
+        let mut s = ClientSession::new(&setup.to_string()).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        s
+    }
+
+    fn changes(s: &ClientSession) -> u64 {
+        s.with_game(|g| Ok(g.change_count())).unwrap()
+    }
+
+    /// Selecting, previewing and ordering change the map's marks (and their version) but never the game, so the map
+    /// redraws its overlay without taking in a new view or repainting land.
+    #[test]
+    fn taps_move_the_marks_and_never_the_game() {
+        let mut s = session();
+        let h = s.handle();
+        let game_changes = changes(&s);
+        let v0 = marks_version(h).expect("published at the start");
+        assert_eq!(
+            marks(h).unwrap().1,
+            Marks::default(),
+            "nothing selected yet"
+        );
+
+        let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
+        let Some(Selected::Unit { id, pos, .. }) = snap.selected else {
+            panic!("a unit is selected");
+        };
+        let v1 = marks_version(h).unwrap();
+        assert!(v1 > v0);
+        let m = marks(h).unwrap().1;
+        assert_eq!(m.selected, Some(pos));
+        assert_eq!(m.reach.len(), snap.reach.len());
+        assert!(!m.reach.is_empty(), "a unit with moves reaches somewhere");
+        assert_eq!(m.reach_from, Some(pos));
+        assert!(m.route.is_none());
+
+        // A request that changes nothing leaves the version alone.
+        s.call(r#"{"m":"snapshot"}"#).unwrap();
+        assert_eq!(marks_version(h), Some(v1));
+
+        // Preview the farthest reachable tile: a route waiting for its second tap.
+        let far = *snap
+            .reach
+            .iter()
+            .max_by_key(|t| (t.distance(pos), t.q, t.r))
+            .unwrap();
+        let tap = json!({ "m": "tap", "hex": far }).to_string();
+        s.call(&tap).unwrap();
+        let m = marks(h).unwrap().1;
+        let route = m.route.expect("a previewed route");
+        assert!(route.confirm);
+        assert_eq!(route.from, pos);
+        assert_eq!(route.steps.last().unwrap().hex, far);
+        assert!(route.steps.last().unwrap().ends_turn);
+
+        // The second tap orders it; the next unit is selected and the order shows as a pending line.
+        s.call(&tap).unwrap();
+        let m = marks(h).unwrap().1;
+        assert!(m.selected != Some(pos) || m.route.is_none());
+        let line = m
+            .pending
+            .iter()
+            .find(|l| l.from == pos)
+            .expect("a pending line");
+        assert_eq!(line.to, far);
+        assert!(!line.attack);
+        // Selecting the ordered unit again shows its route (no longer waiting for a tap) and no line of its own.
+        s.call(&json!({ "m": "select_unit", "unit": id }).to_string())
+            .unwrap();
+        let m = marks(h).unwrap().1;
+        assert!(!m.route.expect("its ordered route").confirm);
+        assert!(m.pending.iter().all(|l| l.from != pos));
+
+        s.call(r#"{"m":"deselect"}"#).unwrap();
+        let m = marks(h).unwrap().1;
+        assert_eq!((m.selected, m.reach.len(), m.route), (None, 0, None));
+        assert_eq!(m.pending.len(), 1);
+        assert_eq!(changes(&s), game_changes, "no tap changed the game");
+        drop(s);
+        assert_eq!(marks_version(h), None, "a closed session's marks go");
     }
 }

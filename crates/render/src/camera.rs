@@ -54,6 +54,21 @@ impl Camera {
         ]
     }
 
+    /// The screen point (top-left origin) world point (`x`, `y`) is drawn at.
+    pub fn world_to_screen(&self, x: f32, y: f32, vw: f32, vh: f32) -> [f32; 2] {
+        [
+            (x - self.center[0]) * self.zoom + vw / 2.0,
+            (y - self.center[1]) * self.zoom + vh / 2.0,
+        ]
+    }
+
+    /// The tile under screen point (`sx`, `sy`) (a tap), in axial coordinates. May be off the map.
+    pub fn hex_at(&self, sx: f32, sy: f32, vw: f32, vh: f32) -> legatum_core::hex::Hex {
+        let [x, y] = self.screen_to_world(sx, sy, vw, vh);
+        let (c, r) = geom::tile_at(x, y);
+        legatum_core::hex::Hex::from_offset(c, r)
+    }
+
     /// Move the map with a finger: the world point under the finger follows it.
     pub fn pan_by(&mut self, dx_screen: f32, dy_screen: f32) {
         self.center[0] -= dx_screen / self.zoom;
@@ -84,6 +99,43 @@ mod tests {
         cam.zoom_at(1.7, 100.0, 80.0, 800.0, 600.0);
         let after = cam.screen_to_world(100.0, 80.0, 800.0, 600.0);
         assert!((before[0] - after[0]).abs() < 1e-3 && (before[1] - after[1]).abs() < 1e-3);
+    }
+
+    /// A tap anywhere well inside a tile picks that tile, at every zoom and pan.
+    #[test]
+    fn a_tap_picks_the_tile_under_it_at_every_zoom() {
+        use legatum_core::hex::Hex;
+        let (vw, vh) = (1170.0, 2532.0);
+        let mut checked = 0;
+        for &zoom in &[MIN_ZOOM, 0.4, 0.9, 1.0, 1.7, 2.6, MAX_ZOOM] {
+            for &(pan_c, pan_r) in &[(0, 0), (37, 21), (79, 49)] {
+                let cam = Camera::on_tile(pan_c, pan_r, zoom);
+                for r in (pan_r - 12).max(0)..pan_r + 12 {
+                    for c in (pan_c - 12).max(0)..pan_c + 12 {
+                        let hex = Hex::from_offset(c, r);
+                        let [wx, wy] = geom::hex_center(hex);
+                        let [sx, sy] = cam.world_to_screen(wx, wy, vw, vh);
+                        assert_eq!(
+                            cam.hex_at(sx, sy, vw, vh),
+                            hex,
+                            "centre of {c},{r} at {zoom}"
+                        );
+                        // Points toward each corner, 85% of the way to the inscribed circle.
+                        let inner = geom::HEX_SIZE * 0.866 * 0.85 * zoom;
+                        for k in 0..6 {
+                            let d = geom::corner_dir(k);
+                            let (px, py) = (sx + d[0] * inner, sy + d[1] * inner);
+                            assert_eq!(cam.hex_at(px, py, vw, vh), hex, "near {c},{r} at {zoom}");
+                            let back = cam.screen_to_world(px, py, vw, vh);
+                            let again = cam.world_to_screen(back[0], back[1], vw, vh);
+                            assert!((again[0] - px).abs() < 0.01 && (again[1] - py).abs() < 0.01);
+                        }
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert!(checked > 1500, "{checked} tiles");
     }
 
     #[test]
