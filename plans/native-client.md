@@ -121,7 +121,12 @@ Pull requests, each shipped and tested on its own:
    New game with one plain line; a turn that could not be saved says so once per game. Native to classic
    (the classic title seeing a game played natively) is left for when the classic screens are retired or a player
    needs it.
-7. Turn transitions under 1 s on the maintainer's phone, measured and recorded; then 2a is done.
+7. Turn transitions under 1 s on the maintainer's phone, measured and recorded; then 2a is done. As built so far:
+   the game menu shows "Turn times" (the last End turn and the slowest this session, from the tap to the new turn
+   on screen, with the engine's part), and each turn is logged. Headless on a 4-core Linux machine
+   (`crates/native/tests/client_turn_loop.rs`): End turn 7 ms early (40 turns) and 33 ms at turn 141 with the AI
+   planned ahead (117 ms without); the AI's plan still running 0 to 71 ms after the player's orders at turn
+   141; a save (each autosave) 13.5 ms and 1 MB there. The phone's figures go here once measured.
 
 Exit: on TestFlight with Lockdown on and the switch on, start a game, move, attack, found, build, research and end
 turns with no web view; Continue picks up a game last played in the classic screens.

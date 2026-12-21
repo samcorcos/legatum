@@ -33,6 +33,9 @@ final class NativeGame: ObservableObject {
     @Published private(set) var refreshing = true
     /// This game already said once that a turn could not be saved.
     private var toldSaveFailed = false
+    /// How long each End turn took this session, from the tap to the new turn on screen (plans/native-client.md,
+    /// PR 7: under 1 s). The game menu shows the last and the slowest.
+    @Published private(set) var turnTimes: [TurnTime] = []
 
     /// The map view the engine draws into. It lives as long as the model, so its Metal layer outlives the map.
     let mapView: GameMapView
@@ -141,6 +144,18 @@ final class NativeGame: ObservableObject {
                 }
             }
         }
+    }
+
+    private func recordTurn(_ next: Snapshot, tapped: CFTimeInterval) {
+        let time = TurnTime(
+            turn: next.lastTurn?.turn ?? next.turn - 1,
+            seconds: CACurrentMediaTime() - tapped,
+            engineSeconds: (next.lastTurn?.ms?.total ?? 0) / 1000,
+            waitSeconds: (next.lastTurn?.ms?.wait ?? 0) / 1000
+        )
+        turnTimes.append(time)
+        NSLog("Turn %d: %.0f ms on screen (engine %.0f ms, waiting for the AI %.0f ms)", time.turn,
+              time.seconds * 1000, time.engineSeconds * 1000, time.waitSeconds * 1000)
     }
 
     /// Say once per game that a turn could not be saved; the game goes on.
@@ -262,6 +277,7 @@ final class NativeGame: ObservableObject {
         guard !busy, snapshot != nil else { return }
         busy = true
         Feel.ready()
+        let tapped = CACurrentMediaTime()
         let engine = self.engine
         EngineThread.shared.async {
             let result = engine.endTurn()
@@ -269,8 +285,12 @@ final class NativeGame: ObservableObject {
                 guard let self else { return }
                 self.busy = false
                 self.apply(result, haptic: false)
-                guard case .success = result else { return }
+                guard case .success(let next) = result else { return }
                 Feel.turnResolved()
+                // Timed once SwiftUI has drawn the new turn: the next pass of the main run loop.
+                DispatchQueue.main.async { [weak self] in
+                    self?.recordTurn(next, tapped: tapped)
+                }
                 // The new turn is on screen first; then it is kept.
                 EngineThread.shared.async {
                     guard !engine.autosave() else { return }
@@ -317,6 +337,15 @@ final class NativeGame: ObservableObject {
         summaryHide?.cancel()
         summary = []
     }
+}
+
+/// One End turn, timed from the tap to the new turn on screen.
+struct TurnTime {
+    let turn: Int
+    let seconds: Double
+    /// The engine's part (`last_turn.ms.total`), and the wait for the AI's plan within it.
+    let engineSeconds: Double
+    let waitSeconds: Double
 }
 
 /// Everything that touches the engine. Used on `EngineThread` only: the session and the map live there.

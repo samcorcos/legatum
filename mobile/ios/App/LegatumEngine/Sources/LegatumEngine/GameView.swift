@@ -33,7 +33,11 @@ private func signed(_ n: Int) -> String { n >= 0 ? "+\(n)" : "−\(-n)" }
 
 struct TopBar: View {
     let snapshot: Snapshot
-    let game: NativeGame
+    @ObservedObject var game: NativeGame
+
+    private func seconds(_ value: Double) -> String {
+        String(format: "%.2f s", value)
+    }
 
     private var research: String {
         guard let tech = snapshot.research.queue.first else { return "No research chosen" }
@@ -76,6 +80,13 @@ struct TopBar: View {
             Menu {
                 Button("Back to the title") { game.backToTitle() }
                 Button("Classic screens") { game.useClassicScreens() }
+                if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {
+                    // The test screens' turn timer (plans/native-client.md, PR 7).
+                    Section("Turn times") {
+                        Text("Last turn: \(seconds(last.seconds)) (game \(seconds(last.engineSeconds)))")
+                        Text("Slowest: \(seconds(slowest.seconds)), turn \(slowest.turn)")
+                    }
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 18, weight: .semibold))

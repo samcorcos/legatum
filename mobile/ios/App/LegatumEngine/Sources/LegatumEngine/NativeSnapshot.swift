@@ -199,6 +199,15 @@ struct LastTurn: Decodable {
     let finished: Bool?
     /// A few lines about what happened to the player.
     let lines: [String]?
+    /// Where the engine's End turn time went (milliseconds).
+    let ms: TurnMs?
+}
+
+struct TurnMs: Decodable {
+    /// The whole End turn in the engine.
+    let total: Double?
+    /// Waiting for the AI's plan, made while the player planned.
+    let wait: Double?
 }
 
 struct FactionChoice: Decodable, Identifiable, Equatable {

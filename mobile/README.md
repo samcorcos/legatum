@@ -43,6 +43,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     for a previewed move or attack, and one turn button that names the first decision left ("Choose production",
     "Choose research", "2 units need orders") and goes to it, with End turn anyway beside it, then End turn; a few
     lines about the turn that ended;
+  - the game menu's "Turn times": the last End turn and the slowest, from the tap to the new turn on screen;
   - no Load an earlier turn, Save to file, diplomacy, reports, Guide or advisor yet: use the classic screens.
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap

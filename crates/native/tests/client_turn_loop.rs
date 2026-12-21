@@ -112,6 +112,8 @@ struct Record {
     hashes: Vec<String>,
     /// End turn wall time, ms, per turn, as the caller saw it.
     end_turn_ms: Vec<f64>,
+    /// How long the test still waited for the AI's plan after its own decisions, ms, per turn.
+    plan_wait_ms: Vec<f64>,
     /// The session's own breakdown of each End turn (`last_turn.ms`).
     parts: Vec<Value>,
     attacks: u32,
@@ -271,7 +273,9 @@ fn play_until(c: &Client, plan_ahead: bool, save_at: Option<u32>, last: u32) -> 
         let s = c.call(json!({ "m": "snapshot" }));
         assert_orders_valid(c, &s["orders"]);
         if plan_ahead {
+            let waited = Instant::now();
             c.wait_for_plan();
+            rec.plan_wait_ms.push(waited.elapsed().as_secs_f64() * 1000.0);
             assert_eq!(c.call(json!({ "m": "snapshot" }))["plan_ahead"], "ready");
         }
         let start = Instant::now();
@@ -415,6 +419,13 @@ fn a_late_game_plays_the_same_with_the_ai_planned_ahead() {
     let ra = play_until(&a, true, None, first + turns - 1);
     let b = Client::load(save);
     let rb = play_until(&b, false, None, first + turns - 1);
+    let started = Instant::now();
+    let text = b.save();
+    println!(
+        "Turn {first}+: a save (what each autosave writes) took {:.1} ms, {} KB",
+        started.elapsed().as_secs_f64() * 1000.0,
+        text.len() / 1024
+    );
     assert_eq!(ra.hashes.len(), turns as usize);
     assert_eq!(rb.hashes, ra.hashes);
     // This save's archive is from an older build, so each load starts a new one (a new id and time).
@@ -422,6 +433,10 @@ fn a_late_game_plays_the_same_with_the_ai_planned_ahead() {
     println!(
         "Turn {first}+: {}",
         summary("End turn, AI planned ahead", &ra)
+    );
+    println!(
+        "Turn {first}+: the AI's plan was still running for {:?} ms after the player's orders",
+        ra.plan_wait_ms.iter().map(|m| m.round()).collect::<Vec<_>>()
     );
     println!(
         "Turn {first}+: {}",
