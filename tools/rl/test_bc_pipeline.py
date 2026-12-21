@@ -252,6 +252,36 @@ class TestMetricsStdlib(unittest.TestCase):
             train_bc.compute_roc_auc([0.5, 0.5, 0.5, 0.5], [0.0, 0.0, 1.0, 1.0]), 0.5
         )
         self.assertIsNone(train_bc.compute_roc_auc([0.2, 0.8], [1.0, 1.0]))
+        # Draw/unfinished labels (0.5) must be excluded from binary ROC-AUC
+        self.assertAlmostEqual(
+            train_bc.compute_roc_auc([0.1, 0.9, 0.2, 0.8], [0.0, 1.0, 0.5, 0.5]), 1.0
+        )
+        self.assertIsNone(train_bc.compute_roc_auc([0.2, 0.8], [0.5, 0.5]))
+
+    def test_preallocated_lbc_shard_loading(self) -> None:
+        if not train_bc.NUMPY_AVAILABLE:
+            self.skipTest("NumPy is not installed; skipping multi-shard loader test.")
+        import numpy as np
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            p1 = Path(tmpdir) / "s0.lbc"
+            p2 = Path(tmpdir) / "s1.lbc"
+            h1, d1 = train_bc.make_synthetic_shard_stdlib(num_samples=4, num_games=2, seed=1)
+            h2, d2 = train_bc.make_synthetic_shard_stdlib(num_samples=6, num_games=3, seed=2)
+            train_bc.write_lbc_shard(p1, d1, h1)
+            train_bc.write_lbc_shard(p2, d2, h2)
+
+            hdr, merged = train_bc.load_shard_files([p1, p2], spatial_fp16=False)
+            self.assertEqual(hdr.num_samples, 10)
+            self.assertEqual(merged["spatial"].dtype, np.float32)
+            self.assertEqual(merged["spatial"].shape[0], 10)
+
+            hdr16, merged16 = train_bc.load_shard_files([p1, p2], spatial_fp16=True)
+            self.assertEqual(hdr16.num_samples, 10)
+            self.assertEqual(merged16["spatial"].dtype, np.float16)
+            self.assertTrue(
+                np.allclose(merged["spatial"], merged16["spatial"].astype(np.float32), atol=1e-2)
+            )
 
 
 @unittest.skipUnless(
