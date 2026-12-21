@@ -241,8 +241,9 @@ struct FeedbackIndicator: View {
 struct FeedbackMenuItems: View {
     @ObservedObject var feedback: LiveFeedback
 
+    /// The menu's rows, for a Section the menu gives them (beside Settings).
     var body: some View {
-        Section {
+        Group {
             Toggle("Live game feedback", isOn: Binding(get: { feedback.on }, set: { _ in feedback.toggle() }))
             if feedback.on, feedback.notes > 0 {
                 if let last = feedback.lastNote {

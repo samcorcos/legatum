@@ -20,6 +20,7 @@ pub mod purchase;
 pub mod reach;
 pub mod rel;
 pub mod route;
+pub mod savefile;
 
 pub use founding::{FoundBlocker, found_city_blocker};
 pub use intent::{PointerIntent, TapMode, pointer_intent};

@@ -128,12 +128,14 @@ pub fn is_checkpoint(turns_ended: u32) -> bool {
     turns_ended <= 5 || turns_ended.is_multiple_of(5)
 }
 
-/// The record to upload (`historyToRecord`): the public archive with the notes added as `live_feedback`.
+/// The record to upload (`historyToRecord`): the public archive with the notes added as `live_feedback` and the
+/// times the player went back to an earlier turn as `rewinds`.
 /// Returns the game id and the record, or None for a game the server would never take (its id is not one the
 /// upload server accepts).
 pub fn upload_record(
     public_archive: &str,
     notes: &[Value],
+    rewinds: &[Value],
 ) -> Result<Option<(String, String)>, String> {
     let mut record: Value = serde_json::from_str(public_archive).map_err(|e| e.to_string())?;
     let Some(id) = record["metadata"]["game_id"].as_str().map(str::to_string) else {
@@ -146,6 +148,9 @@ pub fn upload_record(
     }
     if !notes.is_empty() {
         record["live_feedback"] = Value::Array(notes.to_vec());
+    }
+    if !rewinds.is_empty() {
+        record["rewinds"] = Value::Array(rewinds.to_vec());
     }
     let text = serde_json::to_string(&record).map_err(|e| e.to_string())?;
     Ok(Some((id, text)))
