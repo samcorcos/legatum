@@ -44,7 +44,7 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
       const d = sakokuDiffusion(view);
       return {
         gains: [`+${vp} VP after ${a?.sakoku?.target ?? 0} turns closed`],
-        costs: ["You can't declare war or join an Alliance", d.techs ? `Lose +${d.science} Science of tech diffusion on ${plural(d.techs, 'technology', 'technologies')}` : 'Technologies others know stop getting cheaper for you',
+        costs: ["You can't declare war or join an Alliance", d.techs ? `Technologies others know stop getting cheaper: ${plural(d.techs, 'technology costs', 'technologies cost')} ${d.science} more Science` : 'Technologies others know stop getting cheaper for you',
           'No foreign unit may enter your land at Peace'],
         rows: [], when,
       };
@@ -53,7 +53,7 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
       const s = a?.sakoku;
       return {
         gains: ['War, Alliances and tech diffusion again'],
-        costs: [s?.holding ? `−${vp} VP now, and your ${plural(s.turns ?? 0, 'closed turn', 'closed turns')} no longer count` : `Your ${plural(s?.turns ?? 0, 'closed turn', 'closed turns')} no longer count`],
+        costs: [s?.holding ? `−${vp} VP now, and your ${plural(s.turns ?? 0, 'closed turn', 'closed turns')} are lost` : `Your ${plural(s?.turns ?? 0, 'closed turn', 'closed turns')} are lost`],
         rows: [], when,
       };
     }
@@ -104,8 +104,8 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
       const se = a?.scorched_earth;
       return {
         gains: [kept],
-        costs: [`${plural(se?.improvements ?? 0, 'tile improvement', 'tile improvements')} destroyed at once`,
-          ...(se && se.strategic_deposits > 0 ? [`${plural(se.strategic_deposits, 'strategic deposit loses', 'strategic deposits lose')} its supply bonus until rebuilt`] : [])],
+        costs: [`${plural(se?.improvements ?? 0, 'tile improvement', 'tile improvements')} destroyed`,
+          ...(se && se.strategic_deposits > 0 ? [`${plural(se.strategic_deposits, 'strategic deposit loses', 'strategic deposits lose')} ${se.strategic_deposits === 1 ? 'its' : 'their'} supply bonus until rebuilt`] : [])],
         rows: [], when,
       };
     }
