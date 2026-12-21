@@ -113,7 +113,7 @@ final class NativeGame: ObservableObject {
         guard !busy else { return }
         Feel.select()
         problem = nil
-        setup.reset(faction: faction)
+        setup.open(faction: faction)
         screen = .setup
     }
 
@@ -174,6 +174,8 @@ final class NativeGame: ObservableObject {
                     self.summary = []
                     self.summaryTurn = snapshot.lastTurn?.turn
                     self.screen = .game
+                    // The next New game starts from a new map.
+                    self.setup.stale = true
                     if let named = expecting, snapshot.turn < named {
                         self.problem = "Your latest save (turn \(named)) could not be opened. Continue opened turn \(snapshot.turn) instead."
                     }

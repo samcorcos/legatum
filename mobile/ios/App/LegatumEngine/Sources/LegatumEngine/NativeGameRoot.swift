@@ -81,14 +81,9 @@ struct TitleView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 4) {
-                Text("Legatum")
-                    .font(Atlas.title(44))
-                    .foregroundColor(Atlas.ink)
-                Text("New game screens (test)")
-                    .font(Atlas.body(14))
-                    .foregroundColor(Atlas.muted)
-            }
+            Text("Legatum")
+                .font(Atlas.title(44))
+                .foregroundColor(Atlas.ink)
             .padding(.top, 24)
             .padding(.bottom, 12)
 

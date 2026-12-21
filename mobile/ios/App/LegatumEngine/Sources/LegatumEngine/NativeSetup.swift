@@ -57,8 +57,17 @@ final class NativeSetup: ObservableObject {
     /// The AI level a new game starts with: the last one chosen.
     private static let levelKey = "nativeLobbyLevel"
 
+    /// A game started since the page was last set up: the next New game is a new one.
+    var stale = false
+
+    /// Open the page: the lobby as the player left it, or a new one the first time and after a game started.
+    func open(faction: String) {
+        if page == nil || stale { reset(faction: faction) }
+    }
+
     /// A new free-for-all with a new map, you as `faction`, at the last AI level.
     func reset(faction: String) {
+        stale = false
         let level = UserDefaults.standard.string(forKey: Self.levelKey) ?? "Hard"
         let seed = String(UInt64.random(in: 1...UInt64.max))
         take(["m": "new", "mode": "solo", "seed": seed, "level": level])
@@ -122,6 +131,7 @@ struct SetupView: View {
     @State private var howBlitz = false
     @State private var more = false
     @State private var seedText = ""
+    @FocusState private var seedFocused: Bool
 
     var body: some View {
         if let seat = picking, let page = setup.page {
@@ -205,6 +215,7 @@ struct SetupView: View {
                 }
             }
             .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
         }
 
         SetupSection(title: "Map") {
@@ -216,16 +227,17 @@ struct SetupView: View {
             ForEach(page.notes, id: \.self) { Hint(text: $0) }
         }
 
-        Disclosure(title: "More options", sub: "Map seed", open: $more)
+        Disclosure(title: "Map seed", open: $more)
         if more {
-            SetupSection(title: "Map seed") {
-                HStack(spacing: 8) {
+            HStack(spacing: 8) {
                     TextField("Map seed", text: $seedText)
                         .keyboardType(.numberPad)
+                        .focused($seedFocused)
                         .font(Atlas.body(16))
                         .padding(.horizontal, 12)
                         .frame(minHeight: 44)
                         .background(RoundedRectangle(cornerRadius: 10).fill(Atlas.vellum))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Atlas.rule, lineWidth: 1))
                         .onChange(of: seedText) { text in
                             if text != page.lobby.seed { setup.change(["m": "set_seed", "seed": text]) }
                         }
@@ -234,6 +246,11 @@ struct SetupView: View {
                         seedText = String(UInt64.random(in: 1...UInt64.max))
                     }
                     .buttonStyle(AtlasButtonStyle())
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { seedFocused = false }
                 }
             }
         }
@@ -256,6 +273,8 @@ struct SetupView: View {
                     if let page = setup.page {
                         Text("\(page.isBlitz ? "Blitz · " : "")\(page.empires) empires · \(page.mapLabel.lowercased()) map")
                             .font(.system(size: 12))
+                            .minimumScaleFactor(1)
+                            .fixedSize(horizontal: false, vertical: true)
                             .opacity(0.8)
                     }
                 }
@@ -292,10 +311,10 @@ private struct OpponentsView: View {
                         }
                     }
                     .tint(Atlas.accent)
-                    .disabled(page.sharedTeams && setup.teamsOn)
                     .padding(16)
                 }
                 .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
 
                 VStack(spacing: 0) {
                     ForEach(seats(page), id: \.self) { i in
@@ -306,6 +325,7 @@ private struct OpponentsView: View {
                     }
                 }
                 .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
             }
         } dock: {
             Button("Done") {
@@ -357,6 +377,9 @@ private struct OpponentsView: View {
                     .padding(.horizontal, 12)
                     .frame(minHeight: 36)
                     .background(Capsule().stroke(Atlas.rule, lineWidth: 1))
+                    // Drawn 36 pt high; tapped across 44.
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
             }
         }
@@ -402,6 +425,7 @@ struct PeoplePicker: View {
                 }
             }
             .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
         } dock: {
             EmptyView()
         }
@@ -470,7 +494,7 @@ private struct SetupSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(title).font(Atlas.body(13).weight(.semibold)).foregroundColor(Atlas.muted).textCase(.uppercase)
+                Text(title).font(Atlas.title(19)).foregroundColor(Atlas.ink)
                 Spacer()
                 if let trailing { trailing }
             }
@@ -498,11 +522,14 @@ private struct Segments: View {
                         Text(option.line).font(Atlas.body(12)).multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                     }
-                    .foregroundColor(on ? Atlas.paper : Atlas.ink)
+                    .foregroundColor(on ? Atlas.ink : Atlas.muted)
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .padding(.vertical, 6)
                     .padding(.horizontal, 4)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(on ? Atlas.ink : Atlas.vellum))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
+                    // The one filled control is Start game: a chosen option is an ink outline.
+                    .overlay(RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(on ? Atlas.ink : Atlas.rule, lineWidth: on ? 1.5 : 1))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -557,6 +584,7 @@ private struct Row: View {
             .padding(.horizontal, 16)
             .frame(minHeight: 52)
             .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -584,7 +612,7 @@ private struct CountStepper: View {
             Feel.select()
             onStep(up)
         } label: {
-            Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).frame(width: 44, height: 36)
+            Image(systemName: symbol).font(.system(size: 14, weight: .semibold)).frame(width: 44, height: 44)
         }
         .foregroundColor(enabled ? Atlas.ink : Atlas.rule)
         .disabled(!enabled)
@@ -614,7 +642,7 @@ private struct Disclosure: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(open ? .isSelected : [])
+        .accessibilityValue(open ? "Expanded" : "Collapsed")
     }
 }
 
