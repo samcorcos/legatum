@@ -683,6 +683,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const p = hxCenter(hx);
     return worldToScreen(cam, w, h, p.x, p.y);
   };
+  // The lens tints the land under the roads, so a road stays whole across tinted tiles.
+  if (inp.lensTiles?.length) drawLens(ctx, inp.lensTiles, cam, w, h, view.width, dpr, look);
   // Roads: above terrain and improvements, below everything that stands on the land or marks it (towns, wonders and
   // their sites, yield icons, resource medallions, banners, units).
   const paintRoads = (ctx: CanvasRenderingContext2D) => {
@@ -726,7 +728,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   drawTombs(ctx, view, toScreen, hexPx, w, h, dpr, fixedLandmarkBoxes);
   // A town being founded or growing, walls going up, land changing hands: drawn into the land, under everything else.
   if (moments && momentView) drawMomentGround(ctx, moments.plan, moments.t, momentView);
-  if (inp.lensTiles?.length) drawLens(ctx, inp.lensTiles, cam, w, h, view.width, dpr, look);
   // Yield icons draw over the Settle tint, so the lens does not hide them.
   // Tile yields sit under every unit and banner: quiet enough to leave on.
   // A unit resting on a wonder's tile covers its middle: the bonus keeps clear of its counter.

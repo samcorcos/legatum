@@ -12,5 +12,8 @@ Date: 2026-12-21 (`app/src/map/render.ts`, `crates/render/src/terrain/overlay/mo
   came back within 1 of 255. Only 4:4:2 (by 9) and 5:6:2 (by 3) moved.
 - **On the web the move also put every tile overlay over the roads** (unpainted wonders' seals, natural wonders' bonus
   badges, reach wash, territory, placement and range marks), not only the medallions. A second move the same day put
-  the roads right after the improvements, so yield icons, lens tints, built wonders, their sites and their far-zoom
-  badges are over them too (issue 2322). Only the land, natural wonders and improvements are still under a road.
+  the roads right after the improvements, so yield icons, built wonders, their sites and their far-zoom badges are
+  over them too (issue 2322). The Settle tint had to move too, to just before the
+  roads: drawn over the roads it washes them out
+  until they look broken (check with `roadsFixture` and the Settle lens on; late saves have no tinted tiles). Only the
+  land, natural wonders, improvements and that tint are still under a road.
