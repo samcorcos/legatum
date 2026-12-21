@@ -113,7 +113,7 @@ enum NativeUploads {
         if let key = uploadKey(for: id) {
             request.setValue(key, forHTTPHeaderField: "X-Upload-Key")
         }
-        let answer = Answer()
+        let answer = UploadAnswer()
         let task = session.dataTask(with: request) { _, response, _ in
             answer.status = (response as? HTTPURLResponse)?.statusCode
             answer.done.signal()
@@ -148,7 +148,7 @@ enum NativeUploads {
 }
 
 /// The server's answer to one upload, filled in on URLSession's queue and read after `done` is signalled.
-private final class Answer {
+private final class UploadAnswer {
     var status: Int?
     let done = DispatchSemaphore(value: 0)
 }
