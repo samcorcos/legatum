@@ -10,3 +10,6 @@ Date: 2026-12-21 (`app/src/map/render.ts`, `crates/render/src/terrain/overlay/mo
   against a bound of 2.5), and no other chunk does.
 - **Regenerating the whole fixture is a cheap check of the harness**: with the order changed, 16 of the 18 old chunks
   came back within 1 of 255. Only 4:4:2 (by 9) and 5:6:2 (by 3) moved.
+- **On the web the move also put every tile overlay over the roads** (unpainted wonders' seals, natural wonders' bonus
+  badges, reach wash, territory, placement and range marks), not only the medallions. Still under the roads: yield
+  icons, lens tints, wonder paintings and sites, and the far-zoom badges of built wonders (issue 2322).
