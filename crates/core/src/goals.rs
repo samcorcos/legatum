@@ -227,7 +227,7 @@ pub fn spec_for(rule: GoalRule) -> GoalSpec {
         GoalRule::ScorchedEarth => goal(
             GoalKind::Permanent,
             RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS,
-            "owned tile improvements",
+            "tile improvements",
         ),
         // The Imperial Granaries: live, +100 net Food surplus per turn across all owned cities.
         GoalRule::ImperialGranaries => goal(

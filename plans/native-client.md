@@ -35,14 +35,14 @@ Each phase ships on its own and is tested before the next starts.
   bar; the seals and names zoomed out. Each is painted once on the CPU and drawn as a GPU sprite. Tested against the
   web map's canvas for the same save and camera (`crates/render/tests/pieces.rs`, `tools/render-golden/web-map.cjs`).
 - Resource medallions (the painted 32, 64 and 256 px art with the strategic rule, pillage stroke and dormant ring;
-  the far-zoom marks), drawn into the chunks between the wonder sites and the roads as `draw` orders them.
-  Improvements and medallions keep clear of the city banners as they stand at each level's zoom, built wonders choose
-  their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals and their names. The
-  overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test in
-  `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout).
-  One deliberate difference: when a medallion file is missing or will not decode, native draws the far-zoom mark in
-  its place, where the web skips it while it loads; the app-folder test keeps that case out of shipped apps. The
-  golden fixture has no level 0 or 1 chunk yet, so the far-zoom marks are checked by eye only (issue to follow).
+  the far-zoom marks), drawn into the chunks after the roads and before the names, as `draw` orders them: a road never
+  crosses a medallion. Improvements and medallions keep clear of the city banners as they stand at each level's zoom,
+  built wonders choose their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals
+  and their names. The overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test
+  in `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout). One
+  deliberate difference: when a medallion file is missing or will not decode, native draws the far-zoom mark in its
+  place, where the web skips it while it loads; the app-folder test keeps that case out of shipped apps. The fixture's
+  level 0 and 1 chunks (`0 0 0`, `1 1 0`) check the far-zoom marks.
 - Live refresh: a new view is taken into a copy of the painter on its own thread and swapped in as an `Arc`; paints
   in flight finish from the painter they started with, and chunks it changed stay on screen until repainted. The
   caller never waits (under 0.1 ms with every worker busy on a first paint; `crates/render/tests/chunks.rs`). A turn
@@ -187,6 +187,18 @@ until acknowledged), and the game menu has a Live game feedback switch whose spo
 uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech framework). Native engines now
 name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
 iPhone app played (on either screens) were named `native-...` and never uploaded.
+
+As built (2026-12-21): the economy and empire orders (`crates/native/src/economy.rs`, `crates/client/src/goals.rs`
+and `purchase.rs`, `NativeEconomy.swift`). The city page has Buy beside the build (its price, or why not: the
+city's one purchase, the Gold after the turn's other spending, the core's own reason) and an Automate switch;
+automated cities choose their builds at End turn through the web's chooser (`city_automation_orders`). The faction
+goal's action is a row over the turn button (the Aztecs' New Fire, Egypt's Royal Tomb and its pause, Athens'
+Share the Learning, Sparta's retiring veterans, the Celts' warbands, Russia's Scorched Earth, Sakoku), opening a
+plate with what it gains and costs and the one filled button; ordered, the row says so with a ×. A broadcast's free
+technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
+research goal (a later era's technology, its own list) and, once every technology is known, the Science
+conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
+build (the web's catalogue Buy), the turn report's lines for purchases, and the Age card payment (the moments lane).
 
 As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
 `NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,

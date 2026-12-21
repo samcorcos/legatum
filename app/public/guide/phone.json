@@ -364,7 +364,7 @@
     },
     {
      "k": "p",
-     "t": "You can buy buildings and units with Gold for twice their Production cost. Switzerland pays 175% instead. Banking takes a tenth off the Gold price. Faction cost changes also affect purchases. Buying units and buildings is in the classic screens (Menu → Classic screens). A purchase completes when the turn ends. It does not spend stored Production or replace a different build. Buying a unit leaves its saved progress in place. Buying a building puts any progress already spent on it toward the current or next build. Each city can buy one item a turn. Units need enough population and room to appear before they move. New units act next turn. A melee unit bought in a city that has a garrison still supports that city this turn (see Supporting a city)."
+     "t": "You can buy buildings and units with Gold for twice their Production cost. Switzerland pays 175% instead. Banking takes a tenth off the Gold price. Faction cost changes also affect purchases. On a city’s page, Buy beside the build buys what it is making, and shows the price or why not. A purchase completes when the turn ends. It does not spend stored Production or replace a different build. Buying a unit leaves its saved progress in place. Buying a building puts any progress already spent on it toward the current or next build. Each city can buy one item a turn. Units need enough population and room to appear before they move. New units act next turn. A melee unit bought in a city that has a garrison still supports that city this turn (see Supporting a city)."
     },
     {
      "k": "p",
@@ -404,11 +404,11 @@
     },
     {
      "k": "p",
-     "t": "Byzantium can buy a rival’s city with Gold. Buying a city is in the classic screens (Menu → Classic screens). The city must touch Byzantine land, and Byzantium must be at Peace or in an Alliance with its owner. Capitals and original capitals are never for sale, nor is a city still resisting its capture. Byzantium can buy one city per turn."
+     "t": "Byzantium can buy a rival’s city with Gold. Tap the city on the map to see its price and buy it. The city must touch Byzantine land, and Byzantium must be at Peace or in an Alliance with its owner. Capitals and original capitals are never for sale, nor is a city still resisting its capture. Byzantium can buy one city per turn."
     },
     {
      "k": "p",
-     "t": "The price is 75 Gold, plus 25 Gold per population and 20% of the Gold price of its buildings. Each Walls level adds 25%. Each military unit of the owner’s team in the city or next to it adds 20%. A city that holds a goal’s VP costs double. Each city Byzantium has already bought raises future prices by 50%."
+     "t": "The price is 75 Gold, plus 25 Gold per population and 20% of the Gold price of its buildings. Each Walls level adds 25%. Each military unit of the owner’s team in the city or next to it adds 20%. A city that holds a goal’s VP costs double. Each city Byzantium has already bought raises future prices by 50%. Its page lists every part of the price."
     },
     {
      "k": "p",
@@ -540,7 +540,11 @@
     },
     {
      "k": "p",
-     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology from two eras earlier. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Tap the research line at the top to see the technologies you can research now, with what each costs and how many turns it takes. Tap one to research it. A technology that must wait names the technologies it needs."
+     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research lists the technologies by era. Tap a card to open it and see everything it gives you; opening it changes nothing. Its Research button makes it your next research. If it needs other technologies first, they are queued ahead of it, cheapest first. This works for a technology several eras ahead too. A card that must wait names the technologies it needs, and numbered cards show your research order."
+    },
+    {
+     "k": "p",
+     "t": "A research goal fills an empty queue with every technology it needs, including every technology two or more eras back."
     },
     {
      "k": "p",
@@ -1496,7 +1500,7 @@
     },
     {
      "k": "p",
-     "t": "**Russia:** Mass Conscription halves the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected). Every land military unit requires city population 2 or more and consumes 1 population on training or purchase, and fights at −10% combat strength. Russia’s capital starts at population 2, so it can train a land military unit on turn 1; cities Russia founds later start at population 1. The Cossack replaces Cavalry and gains +20% combat strength when fighting in or next to Russian territory. The Zemstvo replaces the Mill and yields +4 Food and +1 Production. Scorched Earth (requires at least 20 owned tile improvements) destroys every owned tile improvement for +2 permanent VP."
+     "t": "**Russia:** Mass Conscription halves the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected). Every land military unit requires city population 2 or more and consumes 1 population on training or purchase, and fights at −10% combat strength. Russia’s capital starts at population 2, so it can train a land military unit on turn 1; cities Russia founds later start at population 1. The Cossack replaces Cavalry and gains +20% combat strength when fighting in or next to Russian territory. The Zemstvo replaces the Mill and yields +4 Food and +1 Production. Scorched Earth (requires at least 20 tile improvements) destroys every tile improvement you own for +2 permanent VP."
     },
     {
      "k": "p",
@@ -1512,7 +1516,7 @@
     },
     {
      "k": "p",
-     "t": "**The Royal Tomb (Egypt):** goes to whoever holds its city. Build it in the classic screens (Menu → Classic screens). While the work is on, none of your cities builds or grows. Each city loses its Production and its Food beyond what its people eat; its breakdown shows it. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves."
+     "t": "**The Royal Tomb (Egypt):** goes to whoever holds its city. Build the Royal Tomb from its row over the turn button. While the work is on, none of your cities builds or grows. Each city loses its Production and its Food beyond what its people eat; its breakdown shows it. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves."
     },
     {
      "k": "p",
@@ -1528,7 +1532,7 @@
     },
     {
      "k": "p",
-     "t": "Goal actions are in the classic screens (Menu → Classic screens): Athens can Share the Learning, the Celts can raise warbands, the Aztecs can kindle the New Fire, Egypt can build or pause the Royal Tomb, and Sparta can retire a veteran. Orders are confirmed first and happen when the turn ends. Share the Learning gives every rival outside Athens’ team 3 free technologies, chosen by the rival. A rival that captures an Athenian city also gains one free technology Athens knows that the captor lacks, once per city for each empire. Picks left after an era is finished carry into the next era. A free technology choice you receive stays on your list until you choose."
+     "t": "A faction goal’s action is a row over the turn button when it can be taken: Athens can Share the Learning, the Celts can raise warbands, the Aztecs can kindle the New Fire, Egypt can build or pause the Royal Tomb, and Sparta can retire a veteran. Tap the row to see what it gains and costs, then confirm; it happens when the turn ends. Share the Learning gives every rival outside Athens’ team 3 free technologies, chosen by the rival. A rival that captures an Athenian city also gains one free technology Athens knows that the captor lacks, once per city for each empire. Picks left after an era is finished carry into the next era. A free technology choice you receive stays on your list until you choose."
     },
     {
      "k": "p",

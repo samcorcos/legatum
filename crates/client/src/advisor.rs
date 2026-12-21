@@ -1064,7 +1064,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
             screen.production_picker == Some(*id) || screen.city_page == Some(*id)
         }
         Decision::Unit { id, .. } => screen.selected_unit == Some(*id),
-        Decision::Diplomacy { .. } => false,
+        Decision::Diplomacy { .. } | Decision::FreeTechs { .. } => false,
     };
     let ordered = decisions
         .iter()
@@ -1144,6 +1144,8 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
             }
             // Answering an offer is not taught on the native screens yet: the race page asks.
             Decision::Diplomacy { .. } => continue,
+            // Free technologies are their own decision on the turn button, with their own page.
+            Decision::FreeTechs { .. } => continue,
         }
     }
     if !decisions.is_empty() || memory.learned(Some(PracticeKind::EndTurn)) {

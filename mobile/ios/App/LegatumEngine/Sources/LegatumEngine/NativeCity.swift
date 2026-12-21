@@ -146,6 +146,10 @@ struct CityPageView: View {
             yields
             growth
             production
+            if let economy = snapshot.economy?.city, economy.city == page.id {
+                // Buy the build with Gold, and Automate (NativeEconomy.swift).
+                EconomyCityRows(city: economy, game: game, finished: snapshot.finished)
+            }
             if let tiles = page.tiles { buy(tiles) }
             defence
             built
@@ -351,7 +355,7 @@ struct CityPageView: View {
                         .font(Atlas.body(12))
                         .foregroundColor(Atlas.muted)
                     if row.queued {
-                        Text("Buying at turn end · tap to cancel")
+                        Text("Buying at turn end · Tap to cancel")
                             .font(Atlas.body(12))
                             .foregroundColor(Atlas.good)
                     } else if let why = row.short {

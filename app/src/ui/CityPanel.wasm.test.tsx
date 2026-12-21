@@ -128,7 +128,7 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
     expect(buy.disabled).toBe(true);
     expect(container.querySelector('.purchase-status')?.textContent).toContain('to spend');
     expect(buy.getAttribute('aria-describedby')).toBe('purchase-status-' + city.id);
-    expect(document.body.textContent).toContain('Not enough Gold: costs 160 Gold; you have 10');
+    expect(document.body.textContent).toContain('Costs 160 Gold. You have 10.');
     expect(validate).not.toHaveBeenCalled();
   });
 
