@@ -1,0 +1,342 @@
+//! The city page of the native screens (`plans/native-client.md` Phase 2b): one of your cities with every number
+//! it shows broken down (pillar 5), as the web phone's city page counts them (`app/src/mobile/pages/CityPage.tsx`,
+//! `mobile/trays/cityCards.ts::cityStats`, `cityProgress.ts::growthProgress`, `cityTileBuy.ts`). The session sends
+//! it in the snapshot while the page is open; Swift draws it (`NativeCity.swift`).
+
+use legatum_client::Plan;
+use legatum_client::city::{YieldLine, planned_yields, tile_where, yield_lines};
+use legatum_client::pickers::item_name;
+use legatum_core::view::{CityView, PlayerView};
+use legatum_core::{CityId, Hex, ProductionItem};
+use serde::Serialize;
+
+#[derive(Debug, Serialize)]
+pub struct CityPage {
+    pub id: CityId,
+    pub name: String,
+    pub capital: bool,
+    pub population: i32,
+    /// Food, Production, Gold (not for the Inca) and Science, with this turn's build counted.
+    pub yields: Vec<YieldLine>,
+    pub growth: Growth,
+    /// What it makes first after this turn's edits; None when it makes nothing.
+    pub making: Option<Making>,
+    /// The rest of its plan, by name.
+    pub then: Vec<String>,
+    pub defence: Defence,
+    pub buildings: Vec<Built>,
+    /// Tiles it can buy this turn; None for an empire that has no Gold.
+    pub tiles: Option<TileBuy>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Growth {
+    /// "Grows to 4 in 3 turns", "Starving", "Not growing".
+    pub line: String,
+    /// The rule behind it in a line.
+    pub tip: String,
+    pub stored: i32,
+    pub needed: i32,
+    pub bad: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Making {
+    pub name: String,
+    /// Progress and cost; no cost for a project, which runs until changed.
+    pub stored: i32,
+    pub cost: Option<i32>,
+    pub turns: Option<i32>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Defence {
+    pub hp: i32,
+    pub max_hp: i32,
+    pub strength: i32,
+    /// The Walls bar under the owner's name for its Walls ("Alpine Redoubt"), while it has one.
+    pub walls: Option<String>,
+    pub walls_hp: i32,
+    pub walls_max_hp: i32,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Built {
+    pub name: String,
+    /// Why it yields nothing now ("Idle, no Iron").
+    pub idle: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TileBuy {
+    pub gold: i32,
+    /// Why no tile can be bought this turn (its purchase is used, an occupation, resistance), or None.
+    pub blocker: Option<String>,
+    pub rows: Vec<TileRow>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TileRow {
+    pub tile: Hex,
+    /// "Hills (Iron), 2 tiles NE".
+    pub what: String,
+    pub price: i32,
+    /// Bought at the end of this turn (a second tap cancels).
+    pub queued: bool,
+    /// "Need 12 more Gold" when the treasury is short.
+    pub short: Option<String>,
+}
+
+fn turns(n: i32) -> String {
+    format!("{n} turn{}", if n == 1 { "" } else { "s" })
+}
+
+/// The page for your city `id`, or None if it is not one of yours.
+pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage> {
+    let city = view
+        .cities
+        .iter()
+        .find(|c| c.id == id && c.owner == view.me)?;
+    let d = city.detail.as_deref()?;
+    let faction = view.faction_of(view.me);
+    let queue = plan.production_queue(view, id);
+    let head = queue.first().copied();
+    let yields = planned_yields(city, plan.production_edited(id), head)?;
+    let making = head.map(|item| making(city, item, faction));
+    let walls = (city.walls_max_hp > 0).then(|| {
+        legatum_core::data::building_name_for(faction, legatum_core::BuildingKind::Walls)
+            .to_string()
+    });
+    let gold = view.economy.gold;
+    let queued = plan.buy_tile(id);
+    let tiles = (faction != legatum_core::Faction::Inca).then(|| TileBuy {
+        gold,
+        blocker: d.buy_tile_blocker.clone(),
+        rows: d
+            .buyable_tiles
+            .iter()
+            .map(|t| TileRow {
+                tile: t.tile,
+                what: tile_where(view, city.pos, t.tile),
+                price: t.price,
+                queued: queued == Some(t.tile),
+                short: (t.price > gold).then(|| format!("Need {} more Gold", t.price - gold)),
+            })
+            .collect(),
+    });
+    Some(CityPage {
+        id,
+        name: city.name.clone(),
+        capital: city.is_capital,
+        population: city.population,
+        yields: yield_lines(view, city, yields, head),
+        growth: growth(city),
+        making,
+        then: queue
+            .iter()
+            .skip(1)
+            .map(|item| item_name(item, Some(faction)))
+            .collect(),
+        defence: Defence {
+            hp: city.hp,
+            max_hp: city.max_hp,
+            strength: city.strength,
+            walls,
+            walls_hp: city.walls_hp,
+            walls_max_hp: city.walls_max_hp,
+        },
+        buildings: d
+            .buildings
+            .iter()
+            .map(|b| Built {
+                name: item_name(&ProductionItem::Building { building: *b }, Some(faction)),
+                idle: d
+                    .idle_buildings
+                    .iter()
+                    .find(|i| i.building == *b)
+                    .map(|i| format!("Idle, no {}", legatum_core::resources::name(i.resource))),
+            })
+            .collect(),
+        tiles,
+    })
+}
+
+/// The build in hand: its progress, cost and turns, from the city while it is what the city already makes, else
+/// from the build's option (as the picker counts it).
+fn making(city: &CityView, item: ProductionItem, faction: legatum_core::Faction) -> Making {
+    let name = item_name(&item, Some(faction));
+    let project = matches!(item, ProductionItem::Project { .. });
+    let d = city.detail.as_deref();
+    let (stored, cost) = match d {
+        Some(d) if d.producing == Some(item) => (d.production_stored, d.production_cost),
+        Some(d) => d
+            .options
+            .iter()
+            .find(|o| o.item == item)
+            .map_or((0, None), |o| (o.production_stored, Some(o.cost))),
+        None => (0, None),
+    };
+    Making {
+        name,
+        stored,
+        cost: cost.filter(|_| !project),
+        turns: if project {
+            None
+        } else {
+            crate::session::head_turns(city, item)
+        },
+    }
+}
+
+/// TS `growthProgress` and its row on the city page.
+fn growth(city: &CityView) -> Growth {
+    let d = city.detail.as_deref().expect("an own city's detail");
+    let next = city.population + 1;
+    let (line, bad) = if d.resistance > 0 {
+        ("Not growing while it resists".to_string(), true)
+    } else if city.razing {
+        ("Not growing while it is razed".to_string(), true)
+    } else if let Some(n) = d.turns_to_grow {
+        (format!("Grows to {next} in {}", turns(n)), false)
+    } else if let Some(n) = d.turns_to_starve {
+        (
+            format!("Starving: loses 1 population in {}", turns(n)),
+            true,
+        )
+    } else {
+        ("Not growing".to_string(), false)
+    };
+    let tip = if d.turns_to_grow.is_some() {
+        format!(
+            "Grows at {} Food; {} stored. Each growth claims one more tile.",
+            d.growth_threshold, d.food_stored
+        )
+    } else {
+        "A city grows when it has Food left after its people eat.".to_string()
+    };
+    Growth {
+        line,
+        tip,
+        stored: d.food_stored,
+        needed: d.growth_threshold,
+        bad,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::session::{ClientSession, Snapshot, solo_setup};
+    use legatum_core::Faction;
+    use serde_json::json;
+
+    fn session(faction: Faction) -> ClientSession {
+        let setup = solo_setup(7, faction);
+        let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        s
+    }
+
+    fn open_capital(s: &mut ClientSession) -> Snapshot {
+        let snap = s.call(r#"{"m":"snapshot"}"#).unwrap();
+        let city = snap.cities.first().expect("a capital").id;
+        s.call(&json!({ "m": "open_city", "city": city }).to_string())
+            .unwrap()
+    }
+
+    /// Every figure on the page has its sources: they add up to the figure (Food after what the people eat).
+    #[test]
+    fn every_yield_on_the_city_page_adds_up() {
+        for faction in [Faction::Switzerland, Faction::Egypt] {
+            let mut s = session(faction);
+            for _ in 0..6 {
+                s.call(r#"{"m":"end_turn"}"#).unwrap();
+            }
+            let snap = open_capital(&mut s);
+            let page = snap.city_page.expect("the city page is open");
+            assert!(matches!(
+                snap.selected,
+                Some(crate::session::Selected::City { .. })
+            ));
+            let keys: Vec<_> = page.yields.iter().map(|y| y.key).collect();
+            assert_eq!(keys, ["food", "production", "gold", "science"]);
+            for y in &page.yields {
+                if faction == Faction::Egypt && y.key == "production" {
+                    assert!(y.parts.is_empty(), "Egypt's Production is its surplus Food");
+                    continue;
+                }
+                let sum: i32 = y.parts.iter().map(|p| p.amount).sum();
+                assert_eq!(sum, y.value, "{faction:?} {}: {:?}", y.key, y.parts);
+            }
+            let food = &page.yields[0];
+            assert_eq!(
+                food.parts.last().unwrap().label,
+                format!("Eaten by {} population", page.population)
+            );
+            assert!(page.growth.needed > 0);
+        }
+    }
+
+    /// Change production from the page: the picker opens over it, a choice puts the picker away and the page
+    /// shows the new build, with the yields its tiles make. A tap on the map puts the page and its city down.
+    #[test]
+    fn the_page_changes_production_and_a_map_tap_closes_it() {
+        let mut s = session(Faction::Switzerland);
+        let snap = open_capital(&mut s);
+        let page = snap.city_page.unwrap();
+        let snap = s
+            .call(&json!({ "m": "open_production", "city": page.id }).to_string())
+            .unwrap();
+        let Some(crate::session::PickerSnapshot::Production { rows, current, .. }) = snap.picker
+        else {
+            panic!("the production picker is open");
+        };
+        assert!(snap.city_page.is_some(), "the page stays under the picker");
+        let pick = rows
+            .iter()
+            .enumerate()
+            .find(|(i, r)| Some(*i) != current && r.blocked.is_none() && r.turns.is_some())
+            .map(|(_, r)| r)
+            .expect("another build");
+        let snap = s
+            .call(&json!({ "m": "build", "city": page.id, "item": pick.item }).to_string())
+            .unwrap();
+        assert!(snap.picker.is_none());
+        let after = snap.city_page.expect("the page is still open");
+        let making = after.making.expect("a build");
+        assert_eq!(making.name, pick.name);
+        assert_eq!(making.turns, pick.turns);
+
+        let snap = s.call(r#"{"m":"tap","hex":{"q":0,"r":0}}"#).unwrap();
+        assert!(snap.city_page.is_none() && snap.selected.is_none());
+    }
+
+    /// Buy a tile from the page: a tap queues it (or says why not), a second tap cancels it.
+    #[test]
+    fn a_tile_is_bought_and_cancelled_from_the_page() {
+        let mut s = session(Faction::Switzerland);
+        for _ in 0..8 {
+            s.call(r#"{"m":"end_turn"}"#).unwrap();
+        }
+        let page = open_capital(&mut s).city_page.unwrap();
+        let tiles = page.tiles.expect("Switzerland has Gold");
+        let row = tiles.rows.first().expect("a tile next to the borders");
+        assert!(row.what.contains(" tile"), "{}", row.what);
+        let buy = json!({ "m": "buy_tile", "city": page.id, "tile": row.tile }).to_string();
+        let snap = s.call(&buy).unwrap();
+        let queued = snap.city_page.unwrap().tiles.unwrap().rows[0].queued;
+        if row.price <= tiles.gold && tiles.blocker.is_none() {
+            assert!(queued && snap.notice.is_none(), "{:?}", snap.notice);
+            let snap = s.call(&buy).unwrap();
+            assert!(!snap.city_page.unwrap().tiles.unwrap().rows[0].queued);
+            assert!(
+                snap.orders.is_empty()
+                    || !snap
+                        .orders
+                        .iter()
+                        .any(|o| matches!(o, legatum_core::Order::BuyTile { .. }))
+            );
+        } else {
+            assert!(!queued && snap.notice.is_some());
+        }
+    }
+}

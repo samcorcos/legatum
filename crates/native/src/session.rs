@@ -118,6 +118,19 @@ pub enum Request {
     PlanAhead {
         on: bool,
     },
+    /// Open your city's page (`city_page` in the snapshot); selecting the city opens it too.
+    OpenCity {
+        city: CityId,
+    },
+    /// Open the last turn's report (`report` in the snapshot).
+    OpenReport,
+    /// Put the open page away (a city page puts its city down).
+    ClosePage,
+    /// Buy `tile` for `city` at the end of this turn, or cancel it when it is the one queued.
+    BuyTile {
+        city: CityId,
+        tile: Hex,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +143,13 @@ enum Selection {
 enum Picker {
     Production(CityId),
     Research,
+}
+
+/// A page over the map: a city's, or the turn report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    City(CityId),
+    Report,
 }
 
 enum Planner {
@@ -172,6 +192,10 @@ pub struct Snapshot {
     pub last_turn: Option<Value>,
     /// "off", "idle", "running" or "ready": the AI's orders for this turn, planned in the background.
     pub plan_ahead: &'static str,
+    /// The open city page.
+    pub city_page: Option<crate::city::CityPage>,
+    /// The open turn report.
+    pub report: Option<crate::report::Report>,
 }
 
 #[derive(Debug, Serialize)]
@@ -293,6 +317,9 @@ pub struct ClientSession {
     picker: Option<Picker>,
     notice: Option<String>,
     last_turn: Option<Value>,
+    /// The last resolved turn's report, for the report page.
+    report: Option<crate::report::Report>,
+    page: Option<Page>,
     planner: Planner,
     /// The game's save at the start of this turn (nothing changes the game until End turn).
     turn_save: Option<String>,
@@ -365,6 +392,8 @@ impl ClientSession {
             picker: None,
             notice: None,
             last_turn: None,
+            report: None,
+            page: None,
             planner: Planner::Idle,
             turn_save: None,
             campaign: new_campaign(),
@@ -529,7 +558,10 @@ impl ClientSession {
             // A tap on the map while a picker covers the tray only puts the picker away: no order is
             // ever given with its forecast hidden.
             Request::Tap { hex } => {
-                if self.picker.take().is_none() {
+                // A page covers the map: a tap that reaches it only puts the page away.
+                if self.page.is_some() {
+                    self.close_page();
+                } else if self.picker.take().is_none() {
                     self.tap(hex)?;
                 }
             }
@@ -604,6 +636,34 @@ impl ClientSession {
                 self.edit_plan(|plan, view| plan.set_research_queue(techs, &view.research))?;
             }
             Request::EndTurn => self.end_turn()?,
+            Request::OpenCity { city } => {
+                if self.own_city(city) {
+                    self.select(Some(Selection::City(city)));
+                } else {
+                    self.notice = Some("That city is not yours.".into());
+                }
+            }
+            Request::OpenReport => {
+                if self.report.is_some() {
+                    // The report takes the city page's place: its city is put down.
+                    if matches!(self.selected, Some(Selection::City(_))) {
+                        self.select(None);
+                    }
+                    self.picker = None;
+                    self.tap = None;
+                    self.page = Some(Page::Report);
+                } else {
+                    self.notice = Some("No turn has ended yet.".into());
+                }
+            }
+            Request::ClosePage => self.close_page(),
+            Request::BuyTile { city, tile } => {
+                if self.own_city(city) {
+                    self.edit_plan(|plan, _| plan.toggle_buy_tile(city, tile))?;
+                } else {
+                    self.notice = Some("That city is not yours.".into());
+                }
+            }
             Request::PlanAhead { on } => {
                 if !on {
                     // A plan still running is let go: End turn plans as usual, the same orders.
@@ -631,11 +691,32 @@ impl ClientSession {
         }
     }
 
+    fn own_city(&self, city: CityId) -> bool {
+        self.view
+            .cities
+            .iter()
+            .any(|c| c.id == city && c.owner == self.view.me)
+    }
+
+    /// Selecting your city opens its page; selecting anything else closes it.
     fn select(&mut self, selection: Option<Selection>) {
         if self.selected != selection {
             self.tap = None;
         }
         self.selected = selection;
+        match selection {
+            Some(Selection::City(c)) => self.page = Some(Page::City(c)),
+            _ if matches!(self.page, Some(Page::City(_))) => self.page = None,
+            _ => {}
+        }
+    }
+
+    /// Put the open page away; a city page puts its city (and its open picker) down too.
+    fn close_page(&mut self) {
+        if let Some(Page::City(_)) = self.page.take() {
+            self.picker = None;
+            self.select(None);
+        }
     }
 
     /// Select what the player owns on `hex`: a unit (the next one there on a repeat tap, one waiting for
@@ -869,12 +950,15 @@ impl ClientSession {
         self.selected = None;
         self.tap = None;
         self.picker = None;
+        self.page = None;
         self.turn_save = None;
         let step = Instant::now();
         self.start_planner()?;
         let plan_start_ms = ms(step);
         let events = result["events_by_player"][self.me.to_string()].take();
-        let lines = turn_lines(&self.view, &events);
+        let report = turn_report(&self.view, &result, &events);
+        let lines = crate::report::summary(&report, TURN_LINES);
+        self.report = Some(report);
         self.last_turn = Some(json!({
             "lines": lines,
             "turn": result["turn"],
@@ -1185,6 +1269,14 @@ impl ClientSession {
             notice: self.notice.clone(),
             last_turn: self.last_turn.clone(),
             plan_ahead: self.plan_ahead_state(),
+            city_page: match self.page {
+                Some(Page::City(id)) => crate::city::city_page(view, &self.plan, id),
+                _ => None,
+            },
+            report: match self.page {
+                Some(Page::Report) => self.report.clone(),
+                _ => None,
+            },
         })
     }
 
@@ -1322,23 +1414,11 @@ fn risk_text(view: &PlayerView, risk: &RouteRisk) -> (String, bool) {
     (text, false)
 }
 
-/// The most this turn's summary says; the full report is the web's for now.
+/// The most the end-of-turn summary says; the report page has the rest.
 const TURN_LINES: usize = 4;
 
-/// A few lines about what happened to the player this turn, in the web report's words (`format.ts`): cities
-/// founded, captured and lost, growth, builds, research and eras, and units lost. Other events are left to the
-/// web's full report.
-fn turn_lines(view: &PlayerView, events: &Value) -> Vec<String> {
-    use legatum_core::data::{era_name, faction_name, tech_name};
-    let me = view.me;
-    let faction = view.faction_of(me);
-    let city = |id: CityId| {
-        view.cities
-            .iter()
-            .find(|c| c.id == id)
-            .map_or_else(|| "a city".to_string(), |c| c.name.clone())
-    };
-    let empire = |p: PlayerId| faction_name(view.faction_of(p));
+/// The report of the turn `result` resolved, from the events the player saw.
+fn turn_report(view: &PlayerView, result: &Value, events: &Value) -> crate::report::Report {
     let events: Vec<Event> = events
         .as_array()
         .map(|all| {
@@ -1347,48 +1427,10 @@ fn turn_lines(view: &PlayerView, events: &Value) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default();
-    events
-        .iter()
-        .filter_map(|e| match e {
-            Event::CityFounded { owner, name, .. } if *owner == me => {
-                Some(format!("You founded {name}"))
-            }
-            Event::CityCaptured {
-                city: c, from, to, ..
-            } if *to == me => Some(format!("You captured {} from {}", city(*c), empire(*from))),
-            Event::CityCaptured {
-                city: c, from, to, ..
-            } if *from == me => Some(format!("{} captured {} from you", empire(*to), city(*c))),
-            Event::UnitDestroyed {
-                owner, unit_kind, ..
-            } if *owner == me => Some(format!(
-                "Your {} was destroyed",
-                unit_name(view, me, *unit_kind)
-            )),
-            Event::ProductionCompleted {
-                city: c,
-                owner,
-                item,
-            } if *owner == me => Some(format!(
-                "{} completed {}",
-                city(*c),
-                item_name(item, Some(faction))
-            )),
-            Event::TechResearched { player, tech } if *player == me => {
-                Some(format!("You researched {}", tech_name(*tech)))
-            }
-            Event::EraEntered { player, era, .. } if *player == me => {
-                Some(format!("You entered the {} era", era_name(*era)))
-            }
-            Event::CityGrew {
-                city: c,
-                owner,
-                population,
-            } if *owner == me => Some(format!("{} grew to {population} population", city(*c))),
-            _ => None,
-        })
-        .take(TURN_LINES)
-        .collect()
+    let turn = result["turn"]
+        .as_u64()
+        .map_or(view.turn.saturating_sub(1), |t| t as u32);
+    crate::report::report(view, turn, &events)
 }
 
 // ---- C entry points (`include/legatum_engine.h`). One thread, like the engine calls: the native screens' engine
@@ -1744,7 +1786,7 @@ fn forecast_summary(
 
 /// Turns to finish `head` in `city`: the city's own count while it is what the city was already
 /// making (stored progress counts), else the picker's figure for it; None when neither knows.
-fn head_turns(city: &legatum_core::view::CityView, head: ProductionItem) -> Option<i32> {
+pub(crate) fn head_turns(city: &legatum_core::view::CityView, head: ProductionItem) -> Option<i32> {
     let d = city.detail.as_ref()?;
     if d.producing == Some(head) {
         return d.turns_to_complete;

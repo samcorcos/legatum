@@ -13,8 +13,11 @@ struct GameView: View {
                 VStack(spacing: 8) {
                     TopBar(snapshot: snapshot, game: game)
                     if !game.summary.isEmpty {
-                        TurnSummary(lines: game.summary) { game.dismissSummary() }
-                            .transition(.opacity)
+                        TurnSummary(lines: game.summary) {
+                            game.dismissSummary()
+                            game.openReport()
+                        }
+                        .transition(.opacity)
                     }
                     Spacer(minLength: 0)
                     Foot(snapshot: snapshot, game: game)
@@ -22,6 +25,12 @@ struct GameView: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
+            }
+            // A page covers the map: your city's, or the turn report.
+            if let snapshot = game.snapshot, let page = snapshot.cityPage {
+                CityPageView(page: page, snapshot: snapshot, game: game)
+            } else if let snapshot = game.snapshot, let report = snapshot.report {
+                ReportPage(report: report, snapshot: snapshot, game: game)
             }
         }
     }
@@ -78,6 +87,9 @@ struct TopBar: View {
             }
             Spacer(minLength: 0)
             Menu {
+                if snapshot.lastTurn != nil {
+                    Button("Turn report") { game.openReport() }
+                }
                 Button("Back to the title") { game.backToTitle() }
                 Button("Classic screens") { game.useClassicScreens() }
                 if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {
@@ -103,26 +115,34 @@ struct TopBar: View {
     }
 }
 
-/// What the turn that just ended did to you, for a few seconds (tap to put it away).
+/// What the turn that just ended did to you, for a few seconds (a tap opens the turn report).
 struct TurnSummary: View {
     let lines: [String]
-    let dismiss: () -> Void
+    let open: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                Text(line)
-                    .font(Atlas.body(14))
-                    .foregroundColor(Atlas.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Atlas.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .plaque(corner: 14)
-        .onTapGesture(perform: dismiss)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
         .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens the turn report")
     }
 }
 
@@ -174,12 +194,9 @@ struct Foot: View {
                 PickerSheet(picker: picker, snapshot: snapshot, game: game)
             } else if let preview = snapshot.preview {
                 ForecastStrip(preview: preview, game: game)
-            } else if let selected = snapshot.selected {
-                if selected.isUnit {
-                    UnitTray(unit: selected, game: game)
-                } else {
-                    CityTray(city: selected, game: game, decides: cityDecides(snapshot, selected.id))
-                }
+            } else if let selected = snapshot.selected, selected.isUnit {
+                // Your city opens its page (NativeCity.swift), not a tray.
+                UnitTray(unit: selected, game: game)
             }
             // The open picker is the decision: no turn row under it (its × puts it away).
             if snapshot.picker == nil {
@@ -339,49 +356,6 @@ struct UnitTray: View {
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 4)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .plaque()
-    }
-}
-
-// MARK: City tray
-
-/// Your city: what it makes and when, and the way to the production picker.
-struct CityTray: View {
-    let city: Selected
-    let game: NativeGame
-    /// The city is one of the turn's decisions: Choose production leads.
-    var decides = false
-
-    private var making: String {
-        guard let first = city.queue?.first else { return "Building nothing" }
-        guard let turns = city.turnsToComplete else { return "Making \(first.name)" }
-        return "Making \(first.name) · \(turns) \(turns == 1 ? "turn" : "turns")"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(city.name)
-                    .font(Atlas.title(22))
-                    .foregroundColor(Atlas.ink)
-                Spacer()
-                CloseButton { game.deselect() }
-            }
-            Text("Population \(city.population ?? 0)")
-                .font(Atlas.body(14))
-                .foregroundColor(Atlas.ink)
-            Text(making)
-                .font(Atlas.body(14))
-                .foregroundColor(Atlas.muted)
-            Button(city.queue?.isEmpty == false ? "Change production" : "Choose production") {
-                game.openProduction(city.id)
-            }
-            .buttonStyle(AtlasButtonStyle(filled: decides))
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)

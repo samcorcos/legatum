@@ -39,12 +39,20 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
   - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (Found city,
-    Skip, Sleep, Cancel order), the city tray with its production picker, the research picker, the forecast strip
-    for a previewed move or attack, and one turn button that names the first decision left ("Choose production",
-    "Choose research", "2 units need orders") and goes to it, with End turn anyway beside it, then End turn; a few
-    lines about the turn that ended;
+    Skip, Sleep, Cancel order), the research picker, the forecast strip for a previewed move or attack, and one
+    turn button that names the first decision left ("Choose production", "Choose research", "2 units need orders")
+    and goes to it, with End turn anyway beside it, then End turn; a few lines about the turn that ended, which open
+    the turn report;
+  - the city page (`NativeCity.swift`, `crates/native/src/city.rs`): tapping your city opens it: population and
+    growth, Food (left over after eating), Production, Gold and Science per turn with every source on a tap, what
+    it makes with its turns and the rest of its plan, buying a tile (a tap queues it, a second cancels), defence
+    and buildings; Change production in the bottom-right corner opens the production picker over the page;
+  - the turn report (`NativeReport.swift`, `crates/native/src/report.rs`), from the game menu or the end-of-turn
+    lines: last turn's events in three sections (War, Your empire, The world), most important first; a line with a
+    place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns
+    and movement are still only in the classic screens' report;
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
-  - no Load an earlier turn, Save to file, diplomacy, reports, Guide or advisor yet: use the classic screens.
+  - no Load an earlier turn, Save to file, diplomacy, Guide or advisor yet: use the classic screens.
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap
   with a JSON snapshot (`NativeSnapshot.swift` decodes the fields used). Every engine and map call runs on one

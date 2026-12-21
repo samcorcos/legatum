@@ -145,6 +145,13 @@ cards, score checks, wonders, losses); How to Play, the advisor and Settings; Lo
 online games. Each ships to TestFlight on its own. Exit: the new screens become the default, the app no longer
 loads the web view, and the test switch and the Turn times diagnostic go.
 
+As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
+`NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
+(`crates/client/src/city.rs`, after `cityStats`), growth, the build and its plan with Change production in the
+bottom-right slot (the picker opens over the page), tile buying as a list, defence and buildings. The report is
+built in Rust from the turn's events for the subset that concerns the player (`format.ts` has 113 cases; deals,
+campaigns and movement are not ported yet), and the end-of-turn lines are its first four.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.

@@ -1,0 +1,18 @@
+# Native city page and turn report: where the numbers come from (2026-12-21)
+
+- **A city's yields after a production change are not `detail.yields`.** A city's worked tiles follow its build
+  (`economy::auto_focus`), so the web phone (`cityCards.ts::cityStats`) reads the new build's
+  `ProductionOption.yields`, or `idle_yields` when the plan is emptied, once the turn's orders change the build.
+  The native page does the same through `legatum_client::city::planned_yields`, which, like the TypeScript, only
+  switches when the plan edits the city (`Plan::production_edited`) and the head differs from `producing`.
+- **Food is shown after eating.** `CityYields.sources` hold what the city makes; the 2 Food each population eats
+  (`data::FOOD_PER_POP`) is not a source. The page adds it as a last "Eaten by N population" part, so the parts
+  still add up to the figure shown (the test `every_yield_on_the_city_page_adds_up` holds every yield to that, and
+  Egypt's Production, which is surplus Food, has no parts).
+- **The web's turn report is 2,500 lines of TypeScript (`format.ts`, 113 event cases).** The native report
+  (`crates/native/src/report.rs`) ports only the events that concern the player and a few notable public ones; the
+  end-of-turn summary is now its first four lines, so the two never disagree. Porting the rest (deals, campaigns,
+  movement, combined assaults) is open work; until then the classic screens' report is the complete one.
+- **Selecting your city opens its page in the session, not in Swift.** `ClientSession::select` sets the page, so a
+  map tap, `select_city` and `open_city` all agree, and a map tap while a page is open only closes it (as a tap with
+  a picker open only closes the picker): no order is ever given from under a page.

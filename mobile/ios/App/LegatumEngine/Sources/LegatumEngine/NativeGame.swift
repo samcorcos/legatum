@@ -321,7 +321,13 @@ final class NativeGame: ObservableObject {
         }
     }
 
-    private func send(_ request: [String: Any]) {
+    /// Glide the map to a tile.
+    func focus(_ pos: HexPos) {
+        let engine = self.engine
+        EngineThread.shared.async { engine.focus(pos) }
+    }
+
+    func send(_ request: [String: Any]) {
         guard !busy, snapshot != nil else { return }
         let engine = self.engine
         EngineThread.shared.async {

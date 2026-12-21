@@ -1,0 +1,199 @@
+//! A city's numbers as the phone's city page shows them: the yields with this turn's production
+//! change counted, each with every source behind it (pillar 5), and tiles named from the city.
+//! Mirrors `app/src/mobile/trays/cityCards.ts::cityStats` (the figures and their one-line rules),
+//! `app/src/ui/bits.tsx::YieldSourceTable` (the sources) and `app/src/cityTileBuy.ts::tileWhere`
+//! with `app/src/empires.ts::bearing` (a tile's name).
+
+use legatum_core::data::FOOD_PER_POP;
+use legatum_core::economy::CityYields;
+use legatum_core::view::{CityView, PlayerView};
+use legatum_core::{Faction, Hex, IndustryProject, ProductionItem, Yields};
+use serde::Serialize;
+
+/// One source of a yield ("Grassland tiles +4") or a deduction ("Eaten by 2 population −4").
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct YieldPart {
+    pub label: String,
+    pub amount: i32,
+}
+
+/// One of the city's yields per turn: the figure shown, its one-line rule, and its sources. For
+/// every yield but Egypt's Production the parts add up to `value`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct YieldLine {
+    /// "food", "production", "gold" or "science".
+    pub key: &'static str,
+    pub name: &'static str,
+    /// Food left over after eating; the other yields per turn.
+    pub value: i32,
+    /// The figure is a loss (a city that eats more than it makes).
+    pub bad: bool,
+    /// The rule in a line, in the web's words ("Food 6, 4 eaten: 2 left over.").
+    pub tip: String,
+    pub parts: Vec<YieldPart>,
+    /// What the last line of the breakdown calls `value` ("Left over", "Per turn").
+    pub total_label: &'static str,
+}
+
+/// The yields the city makes with this turn's production plan: its own while the build is unchanged,
+/// else the new build's (its tiles follow the build), or its idle yields when the plan is emptied
+/// (TS `cityStats`'s `y`).
+pub fn planned_yields(
+    city: &CityView,
+    edited: bool,
+    head: Option<ProductionItem>,
+) -> Option<&CityYields> {
+    let d = city.detail.as_deref()?;
+    if !edited || head == d.producing {
+        return Some(&d.yields);
+    }
+    Some(match head {
+        Some(item) => d
+            .options
+            .iter()
+            .find(|o| o.item == item)
+            .map_or(&d.yields, |o| &o.yields),
+        None => d.idle_yields.as_ref().unwrap_or(&d.yields),
+    })
+}
+
+fn amount(y: Yields, key: &str) -> i32 {
+    match key {
+        "food" => y.food,
+        "production" => y.production,
+        "gold" => y.gold,
+        _ => y.science,
+    }
+}
+
+fn parts(yields: &CityYields, key: &str) -> Vec<YieldPart> {
+    yields
+        .sources
+        .iter()
+        .filter(|s| amount(s.yields, key) != 0)
+        .map(|s| YieldPart {
+            label: s.label.clone(),
+            amount: amount(s.yields, key),
+        })
+        .collect()
+}
+
+/// TS `cityStats` without its growth figure: Food (left over after eating), Production (Egypt:
+/// the surplus Food its build takes), Gold (not for the Inca, who have none) and Science.
+pub fn yield_lines(
+    view: &PlayerView,
+    city: &CityView,
+    yields: &CityYields,
+    head: Option<ProductionItem>,
+) -> Vec<YieldLine> {
+    let faction = view.faction_of(city.owner);
+    let y = yields.total;
+    let eaten = FOOD_PER_POP * city.population;
+    let surplus = y.food - eaten;
+    let mut food = parts(yields, "food");
+    food.push(YieldPart {
+        label: format!("Eaten by {} population", city.population),
+        amount: -eaten,
+    });
+    let mut lines = vec![YieldLine {
+        key: "food",
+        name: "Food",
+        value: surplus,
+        bad: surplus < 0,
+        tip: format!("Food {}, {eaten} eaten: {surplus} left over.", y.food),
+        parts: food,
+        total_label: "Left over",
+    }];
+    let grows = matches!(
+        head,
+        Some(ProductionItem::Project {
+            project: IndustryProject::Grow
+        })
+    );
+    if faction == Faction::Egypt {
+        lines.push(YieldLine {
+            key: "production",
+            name: "Production",
+            value: if head.is_some() && !grows {
+                y.production.max(0)
+            } else {
+                0
+            },
+            bad: false,
+            tip: format!(
+                "Egypt has no Production. Surplus Food builds what {} is working on.",
+                city.name
+            ),
+            parts: Vec::new(),
+            total_label: "Per turn",
+        });
+    } else {
+        lines.push(per_turn(yields, "production", "Production"));
+    }
+    if faction != Faction::Inca {
+        lines.push(per_turn(yields, "gold", "Gold"));
+    }
+    lines.push(per_turn(yields, "science", "Science"));
+    lines
+}
+
+fn per_turn(yields: &CityYields, key: &'static str, name: &'static str) -> YieldLine {
+    let value = amount(yields.total, key);
+    YieldLine {
+        key,
+        name,
+        value,
+        bad: value < 0,
+        tip: format!("{name} {value} a turn."),
+        parts: parts(yields, key),
+        total_label: "Per turn",
+    }
+}
+
+const COMPASS: [&str; 8] = ["E", "NE", "N", "NW", "W", "SW", "S", "SE"];
+
+/// TS `bearing`: the 8-point compass direction from `from` to `to` on the pointy-top map.
+pub fn bearing(from: Hex, to: Hex) -> &'static str {
+    let x = |h: Hex| 3f64.sqrt() * (f64::from(h.q) + f64::from(h.r) / 2.0);
+    let y = |h: Hex| 1.5 * f64::from(h.r);
+    let angle = (y(from) - y(to)).atan2(x(to) - x(from));
+    let sector = (angle / std::f64::consts::FRAC_PI_4).round() as i32;
+    COMPASS[sector.rem_euclid(8) as usize]
+}
+
+/// TS `tileWhere`: a tile as a player names it from the city, "Hills (Iron), 2 tiles NE".
+pub fn tile_where(view: &PlayerView, from: Hex, at: Hex) -> String {
+    let tile = view.tile(at);
+    let terrain = tile
+        .and_then(|t| t.terrain)
+        .map_or_else(|| "Tile".to_string(), |t| format!("{t:?}"));
+    let resource = tile
+        .and_then(|t| t.resource)
+        .map(|r| format!(" ({})", legatum_core::resources::name(r)))
+        .unwrap_or_default();
+    let n = from.distance(at);
+    format!(
+        "{terrain}{resource}, {n} tile{} {}",
+        if n == 1 { "" } else { "s" },
+        bearing(from, at)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bearings_follow_the_compass() {
+        let o = Hex { q: 0, r: 0 };
+        assert_eq!(bearing(o, Hex { q: 1, r: 0 }), "E");
+        assert_eq!(bearing(o, Hex { q: -1, r: 0 }), "W");
+        // Up the screen is north: r grows southward.
+        assert_eq!(bearing(o, Hex { q: 1, r: -1 }), "NE");
+        assert_eq!(bearing(o, Hex { q: 0, r: -1 }), "NW");
+        assert_eq!(bearing(o, Hex { q: -1, r: 1 }), "SW");
+        assert_eq!(bearing(o, Hex { q: 0, r: 1 }), "SE");
+        assert_eq!(bearing(o, Hex { q: 1, r: -2 }), "N");
+        assert_eq!(bearing(o, Hex { q: -1, r: 2 }), "S");
+    }
+}
