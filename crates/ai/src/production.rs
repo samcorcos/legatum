@@ -6820,20 +6820,11 @@ impl Planner<'_> {
         }
         candidates.sort_by_key(|&(prio, price, cid, tile)| (prio, price, cid, tile));
         let mut used_cities = std::collections::BTreeSet::new();
-        let urgent_oil_reserve = self.ordinary_gold_reserve().max(100);
-        let urgent_oil = (self.decisions.air_offense_v2 & 32) != 0
-            && self.difficulty == legatum_core::AiDifficulty::Hard
-            && spare_for(Resource::Oil).is_some_and(|s| s < 2);
-        for (prio, price, city, tile) in candidates {
+        for (_, price, city, tile) in candidates {
             if used_cities.contains(&city) || bought_tiles.contains(&tile) {
                 continue;
             }
-            let min_reserve = if prio == 3 && urgent_oil {
-                urgent_oil_reserve
-            } else {
-                reserve
-            };
-            if self.gold_left - price < min_reserve {
+            if self.gold_left - price < reserve {
                 continue;
             }
             self.gold_left -= price;
