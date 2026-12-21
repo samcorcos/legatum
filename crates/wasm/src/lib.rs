@@ -409,7 +409,33 @@ pub fn replay_tape_json(tape_json: &str) -> Result<String, String> {
     to_json(&hashes)
 }
 
+/// This turn's AI orders planned away from the `Game`, on any thread, for
+/// `Game::adopt_planned_turn`. The native app plans the AI this way while the player plans, so End
+/// Turn only resolves.
+pub struct PlannedTurn(Session);
+
+/// What `PlannedTurn::plan` needs from a game (`Game::plan_source`): its state and AI memory.
+pub struct PlanSource(session::PlanSource);
+
+impl PlannedTurn {
+    /// Plan every AI seat's orders for the turn of `source`, as End Turn would.
+    pub fn plan(source: PlanSource) -> PlannedTurn {
+        PlannedTurn(Session::planned_from(source.0))
+    }
+}
+
 impl Game {
+    /// Use the AI orders `planned` holds for this turn, with the brains that planned them. False
+    /// (and End Turn plans as usual) if it was planned from another state.
+    pub fn adopt_planned_turn(&mut self, planned: PlannedTurn) -> bool {
+        self.session.adopt_planned(planned.0)
+    }
+
+    /// This turn's state and AI memory, to plan the turn on another thread (`PlannedTurn::plan`).
+    pub fn plan_source(&self) -> PlanSource {
+        PlanSource(self.session.plan_source())
+    }
+
     fn invalidate_view(&mut self) {
         self.state_change = self.state_change.wrapping_add(1);
         self.view_cache.get_mut().take();

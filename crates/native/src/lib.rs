@@ -15,6 +15,7 @@
 //! `legatum_engine_release` when a web view goes away. A handle answers only its own web view.
 
 pub mod map;
+pub mod session;
 
 use legatum_wasm::Game;
 use serde_json::{Value, json};
@@ -103,7 +104,7 @@ impl Args<'_> {
     }
 }
 
-fn adopt(owner: u32, game: Game) -> Value {
+pub(crate) fn adopt(owner: u32, game: Game) -> Value {
     let handle = NEXT.with(|n| {
         let h = n.get();
         n.set(h.wrapping_add(1).max(1));

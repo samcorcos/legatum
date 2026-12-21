@@ -812,10 +812,12 @@ dependencies = [
 name = "legatum-native"
 version = "0.1.0"
 dependencies = [
+ "legatum-client",
  "legatum-core",
  "legatum-render",
  "legatum-wasm",
  "pollster",
+ "serde",
  "serde_json",
  "wgpu",
 ]

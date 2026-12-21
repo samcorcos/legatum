@@ -3,6 +3,7 @@
 #ifndef LEGATUM_ENGINE_H
 #define LEGATUM_ENGINE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 // `owner` names the web view asking: each game answers only the web view that made it.
@@ -32,5 +33,23 @@ int32_t legatum_map_set_art(LegatumMap *map, const char *terrain_dir, double dpr
 // 1 while a game is shown, 0 if there is none (never shown, or the game was closed).
 int32_t legatum_map_showing(LegatumMap *map);
 void legatum_map_free(LegatumMap *map);
+
+// The native game screens' session (crates/native/src/session.rs): one local game plus the player's
+// selection, previews and this turn's orders. Same thread as the engine calls. Its game is shown by
+// legatum_map_show(map, LEGATUM_CLIENT_OWNER).
+#define LEGATUM_CLIENT_OWNER 0xFFFFFFFFu
+typedef struct LegatumClient LegatumClient;
+// Start a game from GameSetup JSON (the first human seat plays). NULL on failure, with the reason in
+// *error when error is not NULL (free it with legatum_engine_free).
+LegatumClient *legatum_client_new(const char *setup_json, char **error);
+// Continue a saved game: `len` bytes of a legatum-save envelope (the web's format) or an engine save.
+LegatumClient *legatum_client_load(const uint8_t *save, size_t len, char **error);
+// One request, e.g. {"m":"tap","hex":{"q":3,"r":4}}, answered {"ok":true,"v":snapshot} or
+// {"ok":false,"e":message}. Free the answer with legatum_engine_free.
+char *legatum_client_call(LegatumClient *client, const char *request);
+// The game as a legatum-save envelope with this turn's orders, stamped saved_at_ms (ms since 1970, UTC).
+// NULL on failure. Free it with legatum_engine_free.
+char *legatum_client_save(LegatumClient *client, int64_t saved_at_ms);
+void legatum_client_free(LegatumClient *client);
 
 #endif

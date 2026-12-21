@@ -79,9 +79,10 @@ Pull requests, each shipped and tested on its own:
    needing orders and the 2a decisions, founding blockers, picker rows, the save envelope; ported from `app/src`
    with each module naming the TypeScript it mirrors. Rust unit tests, and `app/src/client.wasm.test.ts` comparing
    Rust and TypeScript on fixture saves through `Game.client_call`. No player-visible change.
-2. The native session and the `legatum_client_*` C ABI in `crates/native`: one JSON call per tap answering a
-   snapshot, idle AI planning ahead; a headless 40-turn game played only through that ABI, with determinism and a
-   save round trip.
+2. The native session and the `legatum_client_*` C ABI in `crates/native` (`src/session.rs`): one JSON call per tap
+   answering a snapshot; the AI's turn planned on a background thread from a copy of the state and the AI's memory
+   while the player plans (not idle slices on the main thread), its brains adopted at End turn; a headless 40-turn
+   game played only through that ABI, with determinism, a save round trip and End turn timings.
 3. The renderer's overlay layer (selection, reach, route with turn pips, targets, pending orders), map picking and
    focus, and the chunk swap moved off the main thread.
 4. The SwiftUI shell behind the switch: the switch and fallback, title, game screen, unit tray, forecast strip, End

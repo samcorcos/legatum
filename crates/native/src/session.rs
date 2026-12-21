@@ -1,0 +1,1056 @@
+//! The native game screens' session (`plans/native-client.md` Phase 2a): one local game, the player's
+//! UI state (selection, the tap preview, the open picker) and this turn's pending orders. Swift sends one
+//! JSON request per tap or button and draws the JSON snapshot it gets back; the `PlayerView` stays here.
+//!
+//! The rules are the web's: the game is a `legatum_wasm::Game` (the same setup, AI and turn resolution as
+//! the website's), and the turn logic is `legatum-client` (reach, routes, taps, the order plan, founding,
+//! pickers, the save envelope). The game sits in the engine's `GAMES` table under `CLIENT_OWNER`, so
+//! `legatum_map_show(map, CLIENT_OWNER)` draws it like any other.
+//!
+//! While the player plans, the AI's orders for the turn are planned on a background thread from a copy
+//! of the state and the AI's saved memory (`legatum_wasm::PlannedTurn`, what a save holds) and adopted at
+//! End turn, with the brains that planned them; a reloaded brain plans exactly what the original would, so the game is the one End turn would have
+//! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
+
+use crate::GAMES;
+use legatum_client::envelope::{EnvelopeInfo, build_envelope, parse_envelope};
+use legatum_client::founding::{found_blocker_text, is_founder_candidate};
+use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
+use legatum_client::pickers::{PickerRow, item_name, production_rows, research_rows, unit_name};
+use legatum_client::plan::{Decision, next_unit_needing_orders, unit_action};
+use legatum_client::route::RoutePreview;
+use legatum_client::{
+    Plan, PointerIntent, found_city_blocker, pending_decisions, pointer_intent, preview_route,
+    reach_tiles, units_needing_orders,
+};
+use legatum_core::view::{PlayerView, UnitView};
+use legatum_core::{CityId, Hex, Order, OrderError, PlayerId, ProductionItem, TechId, UnitId};
+use legatum_wasm::{Game, PlannedTurn};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::ffi::{CStr, CString, c_char};
+use std::thread::JoinHandle;
+use std::time::Instant;
+
+/// The `GAMES` owner of games the native screens play (never a web view's number).
+pub const CLIENT_OWNER: u32 = u32::MAX;
+
+/// One request from the native screens (`{"m": "tap", "hex": {"q": 3, "r": 4}}`).
+#[derive(Debug, Deserialize)]
+#[serde(tag = "m", rename_all = "snake_case")]
+pub enum Request {
+    /// Just the snapshot.
+    Snapshot,
+    /// A tap on a tile: select what is there, preview a move or attack, or confirm it on a second tap.
+    Tap {
+        hex: Hex,
+    },
+    SelectUnit {
+        unit: UnitId,
+    },
+    SelectCity {
+        city: CityId,
+    },
+    Deselect,
+    /// Select the next unit waiting for orders (after the selected one).
+    NextUnit,
+    /// Queue the previewed move or attack (the Move or Attack button).
+    Confirm,
+    /// The selected unit founds a city where it stands.
+    Found,
+    /// The selected unit waits this turn.
+    Skip,
+    /// The selected unit rests until woken (fortify).
+    Sleep,
+    /// Drop the selected unit's order for this turn.
+    CancelOrder,
+    /// Open the production picker for a city, or the research picker.
+    OpenProduction {
+        city: CityId,
+    },
+    OpenResearch,
+    ClosePicker,
+    /// Build `item` first in `city`, keeping the rest of its plan.
+    Build {
+        city: CityId,
+        item: ProductionItem,
+    },
+    /// Replace the city's production plan.
+    SetProductionQueue {
+        city: CityId,
+        queue: Vec<ProductionItem>,
+    },
+    /// Research `tech` next (a queue of one).
+    Research {
+        tech: TechId,
+    },
+    SetResearchQueue {
+        techs: Vec<TechId>,
+    },
+    /// Resolve the turn with the pending orders.
+    EndTurn,
+    /// Plan the AI's orders on a background thread while the player plans (on by default).
+    PlanAhead {
+        on: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Selection {
+    Unit(UnitId),
+    City(CityId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Picker {
+    Production(CityId),
+    Research,
+}
+
+enum Planner {
+    Off,
+    /// On, nothing planned for this turn yet (or the plan was refused).
+    Idle,
+    Running(JoinHandle<PlannedTurn>),
+}
+
+/// What the native screens draw: everything SwiftUI needs for this moment of the turn.
+#[derive(Debug, Serialize)]
+pub struct Snapshot {
+    pub turn: u32,
+    pub me: PlayerId,
+    pub faction: String,
+    pub finished: bool,
+    pub winner: Option<Value>,
+    pub gold: i32,
+    pub gold_per_turn: i32,
+    pub science_per_turn: i32,
+    pub research: ResearchSummary,
+    /// The player's cities, by id.
+    pub cities: Vec<CitySummary>,
+    pub selected: Option<Selected>,
+    /// The tiles the selected unit can reach this turn.
+    pub reach: Vec<Hex>,
+    /// The previewed move or attack, waiting for a second tap or Confirm.
+    pub preview: Option<Preview>,
+    /// Own units still waiting for orders, in id order.
+    pub units_needing_orders: Vec<UnitId>,
+    /// What still needs a decision before End turn ("Next" while any are left).
+    pub decisions: Vec<Decision>,
+    pub can_end_turn: bool,
+    pub picker: Option<PickerSnapshot>,
+    /// This turn's pending orders, as they will be submitted.
+    pub orders: Vec<Order>,
+    /// Why the last request did nothing (a refused order, an unreachable tile), in the web's words.
+    pub notice: Option<String>,
+    /// The last turn resolved this session.
+    pub last_turn: Option<Value>,
+    /// "off", "idle", "running" or "ready": the AI's orders for this turn, planned in the background.
+    pub plan_ahead: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CitySummary {
+    pub id: CityId,
+    pub name: String,
+    pub pos: Hex,
+    pub population: i32,
+    /// What it builds after this turn's edits.
+    pub producing: Option<Named<ProductionItem>>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ResearchSummary {
+    pub queue: Vec<Named<TechId>>,
+    pub turns_left: Option<i32>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Named<T> {
+    pub item: T,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Selected {
+    Unit {
+        id: UnitId,
+        name: String,
+        unit: legatum_core::UnitKind,
+        pos: Hex,
+        hp: i32,
+        moves_left: i32,
+        max_moves: i32,
+        military: bool,
+        /// This turn's order for the unit, if it has one.
+        order: Option<Order>,
+        /// Found city: None for a unit that never founds; else whether it can here, and why not.
+        found: Option<FoundState>,
+    },
+    City {
+        id: CityId,
+        name: String,
+        pos: Hex,
+        population: i32,
+        /// The city's plan after this turn's edits, the current build first.
+        queue: Vec<Named<ProductionItem>>,
+        turns_to_complete: Option<i32>,
+    },
+}
+
+#[derive(Debug, Serialize)]
+pub struct FoundState {
+    pub ok: bool,
+    pub blocker: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Preview {
+    pub unit: UnitId,
+    pub to: Hex,
+    #[serde(flatten)]
+    pub route: RoutePreview,
+    /// The fight, when the move is an attack.
+    pub forecast: Option<ForecastSummary>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct ForecastSummary {
+    pub win_chance: u32,
+    pub loss_chance: u32,
+    pub expected_damage_to_attacker: i32,
+    pub expected_damage_to_defender: i32,
+    pub attacker_hp: i32,
+    pub defender_hp: i32,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum PickerSnapshot {
+    Production {
+        city: CityId,
+        rows: Vec<PickerRow<ProductionItem>>,
+    },
+    Research {
+        rows: Vec<PickerRow<TechId>>,
+    },
+}
+
+/// A local game played on the native screens.
+pub struct ClientSession {
+    /// The game's handle in `GAMES` (owner `CLIENT_OWNER`).
+    handle: u32,
+    me: u8,
+    view: PlayerView,
+    plan: Plan,
+    selected: Option<Selection>,
+    tap: Option<TapOrder>,
+    picker: Option<Picker>,
+    notice: Option<String>,
+    last_turn: Option<Value>,
+    planner: Planner,
+    /// The game's save at the start of this turn (nothing changes the game until End turn).
+    turn_save: Option<String>,
+}
+
+impl ClientSession {
+    /// Start a game from GameSetup JSON (`Game::new`'s, e.g. from the engine's `standard_setup` with the
+    /// second seat made AI). The player is the first human seat.
+    pub fn new(setup_json: &str) -> Result<ClientSession, String> {
+        Self::start(Game::from_setup_json(setup_json)?, Vec::new())
+    }
+
+    /// Continue a saved game: a `legatum-save` envelope (the web's file and autosave format) or a bare
+    /// engine save. The envelope's pending orders for the player come back if they are still valid.
+    pub fn load(save: &str) -> Result<ClientSession, String> {
+        let (game, orders) = match parse_envelope(save) {
+            Ok(envelope) => {
+                let game = Game::from_save_json(&envelope.game)?;
+                let seat = game.first_human().unwrap_or(0) as usize;
+                let orders = envelope
+                    .pending_orders()
+                    .and_then(|mut seats| (seat < seats.len()).then(|| seats.swap_remove(seat)))
+                    .unwrap_or_default();
+                (game, orders)
+            }
+            Err(envelope_error) => match Game::from_save_json(save) {
+                Ok(game) => (game, Vec::new()),
+                Err(_) if save.trim_start().starts_with("{\"format\"") => {
+                    return Err(envelope_error);
+                }
+                Err(e) => return Err(e),
+            },
+        };
+        Self::start(game, orders)
+    }
+
+    fn start(game: Game, orders: Vec<Order>) -> Result<ClientSession, String> {
+        let me = game
+            .first_human()
+            .ok_or("this game has no human seat to play")?;
+        let view = game.player_view(me)?;
+        let handle = crate::adopt(CLIENT_OWNER, game)
+            .as_u64()
+            .and_then(|h| u32::try_from(h).ok())
+            .expect("a handle");
+        let mut session = ClientSession {
+            handle,
+            me,
+            view,
+            plan: Plan::default(),
+            selected: None,
+            tap: None,
+            picker: None,
+            notice: None,
+            last_turn: None,
+            planner: Planner::Idle,
+            turn_save: None,
+        };
+        if !orders.is_empty() {
+            // Keep the saved orders that are still valid, in order.
+            let errors = session.validate(&orders)?;
+            session.plan.orders = orders
+                .into_iter()
+                .enumerate()
+                .filter(|(i, _)| !errors.iter().any(|e| e.index == *i))
+                .map(|(_, o)| o)
+                .collect();
+        }
+        session.start_planner()?;
+        Ok(session)
+    }
+
+    /// The game's handle in `GAMES`, owner `CLIENT_OWNER`.
+    pub fn handle(&self) -> u32 {
+        self.handle
+    }
+
+    fn with_game<R>(&self, f: impl FnOnce(&mut Game) -> Result<R, String>) -> Result<R, String> {
+        GAMES.with(|g| match g.borrow_mut().get_mut(&self.handle) {
+            Some((owner, game)) if *owner == CLIENT_OWNER => f(game),
+            _ => Err("this game was closed".into()),
+        })
+    }
+
+    fn validate(&self, orders: &[Order]) -> Result<Vec<OrderError>, String> {
+        let text = serde_json::to_string(orders).map_err(|e| e.to_string())?;
+        let answer = self.with_game(|g| g.validate_json(self.me, &text))?;
+        serde_json::from_str(&answer).map_err(|e| e.to_string())
+    }
+
+    /// The game's save as it stands (the same all turn: only End turn changes the game).
+    pub fn game_save(&mut self) -> Result<String, String> {
+        if let Some(save) = &self.turn_save {
+            return Ok(save.clone());
+        }
+        let save = self.with_game(|g| Ok(g.save_json()))?;
+        self.turn_save = Some(save.clone());
+        Ok(save)
+    }
+
+    /// The `legatum-save` envelope for this moment, pending orders included, stamped `saved_at_ms`.
+    pub fn save(&mut self, saved_at_ms: i64) -> Result<String, String> {
+        let game = self.game_save()?;
+        let names = self
+            .view
+            .players
+            .iter()
+            .filter(|p| p.is_human)
+            .map(|p| p.name.clone())
+            .collect();
+        let mut pending = vec![Vec::new(); self.me as usize + 1];
+        pending[self.me as usize] = self.plan.orders.clone();
+        let envelope = build_envelope(
+            game,
+            EnvelopeInfo {
+                turn: self.view.turn,
+                names,
+                saved_at_ms,
+                playtest: None,
+                build: None,
+                pending_orders: Some(pending),
+            },
+        );
+        Ok(envelope.to_text())
+    }
+
+    /// Start planning this turn's AI orders on a background thread, if plan-ahead is on.
+    fn start_planner(&mut self) -> Result<(), String> {
+        if !matches!(self.planner, Planner::Idle) || self.view.finished {
+            return Ok(());
+        }
+        let source = self.with_game(|g| Ok(g.plan_source()))?;
+        let thread = std::thread::Builder::new()
+            .name("legatum-plan-ahead".into())
+            .spawn(move || PlannedTurn::plan(source))
+            .map_err(|e| e.to_string())?;
+        self.planner = Planner::Running(thread);
+        Ok(())
+    }
+
+    fn plan_ahead_state(&self) -> &'static str {
+        match &self.planner {
+            Planner::Off => "off",
+            Planner::Idle => "idle",
+            Planner::Running(t) if t.is_finished() => "ready",
+            Planner::Running(_) => "running",
+        }
+    }
+
+    /// Answer one request with the snapshot after it. A refused action is not an error: the snapshot's
+    /// `notice` says why. Errors are for requests that make no sense (a closed game, bad JSON).
+    pub fn call(&mut self, request: &str) -> Result<Snapshot, String> {
+        let request: Request =
+            serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
+        self.handle_request(request)?;
+        self.snapshot()
+    }
+
+    pub fn handle_request(&mut self, request: Request) -> Result<(), String> {
+        self.notice = None;
+        match request {
+            Request::Snapshot => {}
+            Request::Tap { hex } => self.tap(hex)?,
+            Request::SelectUnit { unit } => {
+                if self.own_unit(unit).is_some() {
+                    self.select(Some(Selection::Unit(unit)));
+                } else {
+                    self.notice = Some("That unit is not yours.".into());
+                }
+            }
+            Request::SelectCity { city } => {
+                if self
+                    .view
+                    .cities
+                    .iter()
+                    .any(|c| c.id == city && c.owner == self.view.me)
+                {
+                    self.select(Some(Selection::City(city)));
+                } else {
+                    self.notice = Some("That city is not yours.".into());
+                }
+            }
+            Request::Deselect => self.select(None),
+            Request::NextUnit => self.next_unit(),
+            Request::Confirm => self.confirm()?,
+            Request::Found => self.unit_command(|u| Order::FoundCity { unit: u })?,
+            Request::Skip => self.unit_command(|u| Order::SkipUnit { unit: u })?,
+            Request::Sleep => self.unit_command(|u| Order::SleepUnit {
+                unit: u,
+                until_healed: false,
+            })?,
+            Request::CancelOrder => {
+                if let Some(Selection::Unit(u)) = self.selected {
+                    self.plan.clear_unit_order(u);
+                }
+            }
+            Request::OpenProduction { city } => {
+                if self
+                    .view
+                    .cities
+                    .iter()
+                    .any(|c| c.id == city && c.owner == self.view.me)
+                {
+                    self.picker = Some(Picker::Production(city));
+                } else {
+                    self.notice = Some("That city is not yours.".into());
+                }
+            }
+            Request::OpenResearch => self.picker = Some(Picker::Research),
+            Request::ClosePicker => self.picker = None,
+            Request::Build { city, item } => {
+                self.edit_plan(|plan, view| plan.build(view, city, item))?;
+                if self.notice.is_none() {
+                    self.picker = None;
+                }
+            }
+            Request::SetProductionQueue { city, queue } => {
+                self.edit_plan(|plan, _| plan.set_production_queue(city, queue))?;
+            }
+            Request::Research { tech } => {
+                self.edit_plan(|plan, view| plan.set_research_queue(vec![tech], &view.research))?;
+                if self.notice.is_none() {
+                    self.picker = None;
+                }
+            }
+            Request::SetResearchQueue { techs } => {
+                self.edit_plan(|plan, view| plan.set_research_queue(techs, &view.research))?;
+            }
+            Request::EndTurn => self.end_turn()?,
+            Request::PlanAhead { on } => {
+                if !on {
+                    // A plan still running is let go: End turn plans as usual, the same orders.
+                    self.planner = Planner::Off;
+                } else if matches!(self.planner, Planner::Off) {
+                    self.planner = Planner::Idle;
+                    self.start_planner()?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn own_unit(&self, id: UnitId) -> Option<&UnitView> {
+        self.view
+            .units
+            .iter()
+            .find(|u| u.id == id && u.owner == self.view.me)
+    }
+
+    fn selected_unit(&self) -> Option<&UnitView> {
+        match self.selected {
+            Some(Selection::Unit(id)) => self.own_unit(id),
+            _ => None,
+        }
+    }
+
+    fn select(&mut self, selection: Option<Selection>) {
+        if self.selected != selection {
+            self.tap = None;
+        }
+        self.selected = selection;
+    }
+
+    /// Select what the player owns on `hex`: a unit (the next one there on a repeat tap, one waiting for
+    /// orders first), else the city, else nothing.
+    fn select_at(&mut self, hex: Hex) {
+        let waiting: Vec<UnitId> = units_needing_orders(&self.view, &self.plan.orders)
+            .iter()
+            .map(|u| u.id)
+            .collect();
+        let mut here: Vec<&UnitView> = self
+            .view
+            .units
+            .iter()
+            .filter(|u| u.owner == self.view.me && u.pos == hex)
+            .collect();
+        here.sort_by_key(|u| (!waiting.contains(&u.id), u.id));
+        let current = here
+            .iter()
+            .position(|u| Some(Selection::Unit(u.id)) == self.selected);
+        let unit = match current {
+            Some(i) if here.len() > 1 => Some(here[(i + 1) % here.len()].id),
+            Some(_) => None,
+            None => here.first().map(|u| u.id),
+        };
+        let city = self
+            .view
+            .cities
+            .iter()
+            .find(|c| c.owner == self.view.me && c.pos == hex)
+            .map(|c| c.id);
+        self.select(match (unit, city) {
+            (Some(u), _) => Some(Selection::Unit(u)),
+            (None, Some(c)) => Some(Selection::City(c)),
+            (None, None) if current.is_some() => self.selected,
+            _ => None,
+        });
+    }
+
+    fn tap(&mut self, hex: Hex) -> Result<(), String> {
+        let Some(unit) = self.selected_unit() else {
+            self.select_at(hex);
+            return Ok(());
+        };
+        let (id, pos) = (unit.id, unit.pos);
+        match pointer_intent(&self.view, Some(unit), hex, TapMode::Normal) {
+            PointerIntent::Select => self.select_at(hex),
+            PointerIntent::Move | PointerIntent::Attack => {
+                let context = TapOrder {
+                    unit: id,
+                    seat: self.me,
+                    turn: self.view.turn,
+                    mode: TapMode::Normal,
+                    target: hex,
+                };
+                match tap_order(self.tap.as_ref(), Some(context), Some(pos), hex) {
+                    TapAction::Select => self.select_at(hex),
+                    TapAction::Preview { order } => {
+                        if self.route(id, hex).path.is_some() {
+                            self.tap = Some(order);
+                        } else {
+                            self.tap = None;
+                            self.notice = Some("It can't get there.".into());
+                        }
+                    }
+                    TapAction::Confirm { .. } => self.confirm()?,
+                }
+            }
+            PointerIntent::Peaceful => {
+                self.tap = None;
+                self.notice = Some("You are at Peace with them: declare War first.".into());
+            }
+            PointerIntent::None => {
+                if hex != pos {
+                    self.tap = None;
+                    self.select_at(hex);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The route `unit` would take to `to`, with this turn's other orders (its own order is replaced).
+    fn route(&self, unit: UnitId, to: Hex) -> RoutePreview {
+        let others: Vec<Order> = self
+            .plan
+            .orders
+            .iter()
+            .filter(|o| unit_action(o) != Some(unit))
+            .cloned()
+            .collect();
+        preview_route(&self.view, &others, unit, to)
+    }
+
+    fn confirm(&mut self) -> Result<(), String> {
+        let Some(tap) = self.tap else {
+            self.notice = Some("Tap where it should go first.".into());
+            return Ok(());
+        };
+        let route = self.route(tap.unit, tap.target);
+        let Some(path) = route.path else {
+            self.tap = None;
+            self.notice = Some("It can't get there.".into());
+            return Ok(());
+        };
+        // TS `commands.ts::moveSelected`: a confirmed route of more than one step is followed as previewed.
+        let order = if path.len() > 1 {
+            Order::MoveUnitPath {
+                unit: tap.unit,
+                to: tap.target,
+                path,
+                stop_on_block: false,
+            }
+        } else {
+            Order::MoveUnit {
+                unit: tap.unit,
+                to: tap.target,
+            }
+        };
+        self.give(tap.unit, order)
+    }
+
+    fn unit_command(&mut self, order: impl FnOnce(UnitId) -> Order) -> Result<(), String> {
+        let Some(unit) = self.selected_unit().map(|u| u.id) else {
+            self.notice = Some("Select a unit first.".into());
+            return Ok(());
+        };
+        self.give(unit, order(unit))
+    }
+
+    /// Queue a unit's order; on success the next unit waiting for orders is selected.
+    fn give(&mut self, unit: UnitId, order: Order) -> Result<(), String> {
+        self.edit_plan(|plan, _| {
+            plan.set_unit_order(order).expect("a unit action");
+        })?;
+        if self.notice.is_none() {
+            self.tap = None;
+            let next = next_unit_needing_orders(&self.view, &self.plan.orders, Some(unit));
+            self.select(next.map(Selection::Unit));
+        }
+        Ok(())
+    }
+
+    /// Apply an edit to the plan, kept only if the core accepts the orders it adds or changes.
+    fn edit_plan(&mut self, edit: impl FnOnce(&mut Plan, &PlayerView)) -> Result<(), String> {
+        let mut next = self.plan.clone();
+        edit(&mut next, &self.view);
+        let before = self.validate(&self.plan.orders)?;
+        let refused_before: Vec<&Order> =
+            before.iter().map(|e| &self.plan.orders[e.index]).collect();
+        let after = self.validate(&next.orders)?;
+        let new_error = after
+            .iter()
+            .find(|e| !refused_before.contains(&&next.orders[e.index]));
+        match new_error {
+            Some(e) => self.notice = Some(e.message.clone()),
+            None => self.plan = next,
+        }
+        Ok(())
+    }
+
+    fn next_unit(&mut self) {
+        let current = self.selected_unit().map(|u| u.id);
+        match next_unit_needing_orders(&self.view, &self.plan.orders, current) {
+            Some(u) => self.select(Some(Selection::Unit(u))),
+            None => self.notice = Some("Every unit has its orders.".into()),
+        }
+    }
+
+    fn end_turn(&mut self) -> Result<(), String> {
+        if self.view.finished {
+            self.notice = Some("The game is over.".into());
+            return Ok(());
+        }
+        // Wall times in ms for the readout and the measurements (never fed back into the game).
+        let ms = |since: Instant| since.elapsed().as_secs_f64() * 1000.0;
+        let start = Instant::now();
+        let planner = std::mem::replace(&mut self.planner, Planner::Idle);
+        let mut planned_ahead = false;
+        match planner {
+            Planner::Running(thread) => {
+                // Waits only if the player ended the turn before the plan was ready.
+                if let Ok(planned) = thread.join() {
+                    planned_ahead = self.with_game(|g| Ok(g.adopt_planned_turn(planned)))?;
+                }
+            }
+            Planner::Off => self.planner = Planner::Off,
+            Planner::Idle => {}
+        }
+        let wait_ms = ms(start);
+        let step = Instant::now();
+        let orders = json!({ self.me.to_string(): self.plan.orders }).to_string();
+        let result = self.with_game(|g| g.end_turn_json(&orders))?;
+        let mut result: Value = serde_json::from_str(&result).map_err(|e| e.to_string())?;
+        let resolve_ms = ms(step);
+        let step = Instant::now();
+        self.view = self.with_game(|g| g.player_view(self.me))?;
+        let view_ms = ms(step);
+        self.plan = Plan::default();
+        self.selected = None;
+        self.tap = None;
+        self.picker = None;
+        self.turn_save = None;
+        let step = Instant::now();
+        self.start_planner()?;
+        let plan_start_ms = ms(step);
+        let events = result["events_by_player"][self.me.to_string()].take();
+        self.last_turn = Some(json!({
+            "turn": result["turn"],
+            "hash": result["hash"],
+            "finished": result["finished"],
+            "winner": result["winner"],
+            "events": events,
+            "planned_ahead": planned_ahead,
+            "ms": {
+                "total": ms(start),
+                "wait": wait_ms,
+                "resolve": resolve_ms,
+                "view": view_ms,
+                // Handing the state to the background plan.
+                "plan_start": plan_start_ms,
+            },
+        }));
+        Ok(())
+    }
+
+    fn forecast(&self, unit: UnitId, to: Hex) -> Option<ForecastSummary> {
+        let answer = self
+            .with_game(|g| g.forecast_json(self.me, unit.0, to.q, to.r, "Melee"))
+            .ok()?;
+        serde_json::from_str::<Option<ForecastSummary>>(&answer)
+            .ok()
+            .flatten()
+    }
+
+    /// What the screens draw now.
+    pub fn snapshot(&self) -> Result<Snapshot, String> {
+        let view = &self.view;
+        let orders = &self.plan.orders;
+        let faction = view.faction_of(view.me);
+        let selected = match self.selected {
+            Some(Selection::Unit(id)) => self.own_unit(id).map(|u| Selected::Unit {
+                id: u.id,
+                name: unit_name(view, u.owner, u.kind).into(),
+                unit: u.kind,
+                pos: u.pos,
+                hp: u.hp,
+                moves_left: u.moves_left,
+                max_moves: u.max_moves,
+                military: u.military,
+                order: self.plan.pending_unit_order(u.id).cloned(),
+                found: is_founder_candidate(view, u).then(|| {
+                    let blocker = found_city_blocker(view, u);
+                    FoundState {
+                        ok: blocker.is_none(),
+                        blocker: blocker.map(|b| found_blocker_text(view, &b, true)),
+                    }
+                }),
+            }),
+            Some(Selection::City(id)) => {
+                view.cities
+                    .iter()
+                    .find(|c| c.id == id)
+                    .map(|c| Selected::City {
+                        id: c.id,
+                        name: c.name.clone(),
+                        pos: c.pos,
+                        population: c.population,
+                        queue: self
+                            .plan
+                            .production_queue(view, c.id)
+                            .into_iter()
+                            .map(|item| Named {
+                                name: item_name(&item, Some(faction)),
+                                item,
+                            })
+                            .collect(),
+                        turns_to_complete: c.detail.as_ref().and_then(|d| d.turns_to_complete),
+                    })
+            }
+            None => None,
+        };
+        let reach = self
+            .selected_unit()
+            .map(|u| {
+                reach_tiles(view, u, None)
+                    .into_iter()
+                    .map(|i| {
+                        let w = view.width as usize;
+                        Hex::from_offset((i % w) as i32, (i / w) as i32)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let preview = self.tap.map(|tap| {
+            let route = self.route(tap.unit, tap.target);
+            let forecast = route
+                .attack
+                .then(|| self.forecast(tap.unit, tap.target))
+                .flatten();
+            Preview {
+                unit: tap.unit,
+                to: tap.target,
+                route,
+                forecast,
+            }
+        });
+        let decisions = pending_decisions(view, orders);
+        let picker = self.picker.map(|p| match p {
+            Picker::Production(city) => PickerSnapshot::Production {
+                city,
+                rows: production_rows(view, city),
+            },
+            Picker::Research => PickerSnapshot::Research {
+                rows: research_rows(view),
+            },
+        });
+        Ok(Snapshot {
+            turn: view.turn,
+            me: view.me,
+            faction: format!("{faction:?}"),
+            finished: view.finished,
+            winner: self
+                .last_turn
+                .as_ref()
+                .map(|t| t["winner"].clone())
+                .filter(|w| !w.is_null()),
+            gold: view.economy.gold,
+            gold_per_turn: view.economy.gold_per_turn.total,
+            science_per_turn: view.economy.science_per_turn.total,
+            research: ResearchSummary {
+                queue: self
+                    .plan
+                    .research_queue(&view.research)
+                    .into_iter()
+                    .map(|t| Named {
+                        item: t,
+                        name: legatum_core::data::tech_name(t).into(),
+                    })
+                    .collect(),
+                turns_left: view.research.turns_left,
+            },
+            cities: {
+                let mut cities: Vec<CitySummary> = view
+                    .cities
+                    .iter()
+                    .filter(|c| c.owner == view.me)
+                    .map(|c| CitySummary {
+                        id: c.id,
+                        name: c.name.clone(),
+                        pos: c.pos,
+                        population: c.population,
+                        producing: self.plan.production_queue(view, c.id).first().map(|item| {
+                            Named {
+                                name: item_name(item, Some(faction)),
+                                item: *item,
+                            }
+                        }),
+                    })
+                    .collect();
+                cities.sort_by_key(|c| c.id);
+                cities
+            },
+            selected,
+            reach,
+            preview,
+            units_needing_orders: units_needing_orders(view, orders)
+                .iter()
+                .map(|u| u.id)
+                .collect(),
+            can_end_turn: decisions.is_empty() && !view.finished,
+            decisions,
+            picker,
+            orders: orders.clone(),
+            notice: self.notice.clone(),
+            last_turn: self.last_turn.clone(),
+            plan_ahead: self.plan_ahead_state(),
+        })
+    }
+
+    /// Block until the background plan for this turn is ready (tests and measurements).
+    pub fn wait_for_plan(&self) {
+        while self.plan_ahead_state() == "running" {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+}
+
+impl Drop for ClientSession {
+    fn drop(&mut self) {
+        // A plan still running finishes on its own and is dropped.
+        GAMES.with(|g| {
+            if let Ok(mut games) = g.try_borrow_mut() {
+                games.remove(&self.handle);
+            }
+        });
+    }
+}
+
+// ---- C entry points (`include/legatum_engine.h`). Main thread only, like the engine calls. ----
+
+/// Run `f`, turning a panic into an error.
+fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|payload| {
+        Err(format!(
+            "internal error: {}",
+            legatum_wasm::panic_message(&*payload)
+        ))
+    })
+}
+
+fn c_text(text: String) -> *mut c_char {
+    // JSON escapes control characters, so the text holds no NUL byte.
+    CString::new(text).unwrap_or_default().into_raw()
+}
+
+/// A new session, or null with the reason in `*error` (when `error` is not null; free it with
+/// `legatum_engine_free`).
+unsafe fn c_session(
+    made: Result<ClientSession, String>,
+    error: *mut *mut c_char,
+) -> *mut ClientSession {
+    match made {
+        Ok(session) => Box::into_raw(Box::new(session)),
+        Err(e) => {
+            if !error.is_null() {
+                // SAFETY: the caller passes a writable pointer or null.
+                unsafe { *error = c_text(e) };
+            }
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Start a game for the native screens from GameSetup JSON. Null on failure, with the reason in `*error`.
+///
+/// # Safety
+/// `setup_json` must be a valid NUL-terminated string; `error` null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_new(
+    setup_json: *const c_char,
+    error: *mut *mut c_char,
+) -> *mut ClientSession {
+    let made = guarded(|| {
+        if setup_json.is_null() {
+            return Err("no setup".into());
+        }
+        // SAFETY: the caller passes a valid NUL-terminated string.
+        let text = unsafe { CStr::from_ptr(setup_json) }
+            .to_str()
+            .map_err(|_| "setup is not UTF-8".to_string())?;
+        ClientSession::new(text)
+    });
+    // SAFETY: as the caller promised.
+    unsafe { c_session(made, error) }
+}
+
+/// Continue a saved game (a `legatum-save` envelope or an engine save, `len` bytes of UTF-8). Null on
+/// failure, with the reason in `*error`.
+///
+/// # Safety
+/// `save` must point to `len` readable bytes; `error` null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_load(
+    save: *const u8,
+    len: usize,
+    error: *mut *mut c_char,
+) -> *mut ClientSession {
+    let made = guarded(|| {
+        if save.is_null() {
+            return Err("no save".into());
+        }
+        // SAFETY: the caller passes `len` readable bytes.
+        let bytes = unsafe { std::slice::from_raw_parts(save, len) };
+        let text = std::str::from_utf8(bytes).map_err(|_| "the save is not UTF-8".to_string())?;
+        ClientSession::load(text)
+    });
+    // SAFETY: as the caller promised.
+    unsafe { c_session(made, error) }
+}
+
+/// Answer one request (`{"m": "tap", "hex": {"q": 3, "r": 4}}`) with `{"ok": true, "v": snapshot}` or
+/// `{"ok": false, "e": message}`. Free the answer with `legatum_engine_free`.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new` or `_load` and not be freed; `request` a valid
+/// NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_call(
+    client: *mut ClientSession,
+    request: *const c_char,
+) -> *mut c_char {
+    let answer = guarded(|| {
+        if client.is_null() || request.is_null() {
+            return Err("no session or request".into());
+        }
+        // SAFETY: the caller passes a live session and a valid NUL-terminated string.
+        let (session, text) = unsafe { (&mut *client, CStr::from_ptr(request)) };
+        let text = text
+            .to_str()
+            .map_err(|_| "bad request: not UTF-8".to_string())?;
+        session
+            .call(text)
+            .and_then(|s| serde_json::to_value(s).map_err(|e| e.to_string()))
+    });
+    c_text(
+        match answer {
+            Ok(v) => json!({ "ok": true, "v": v }),
+            Err(e) => json!({ "ok": false, "e": e }),
+        }
+        .to_string(),
+    )
+}
+
+/// The game as a `legatum-save` envelope (the web's format, this turn's orders included), stamped
+/// `saved_at_ms` (milliseconds since 1970, UTC). Null on failure. Free it with `legatum_engine_free`.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new` or `_load` and not be freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_save(
+    client: *mut ClientSession,
+    saved_at_ms: i64,
+) -> *mut c_char {
+    if client.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: the caller passes a live session.
+    let session = unsafe { &mut *client };
+    guarded(|| session.save(saved_at_ms))
+        .map(c_text)
+        .unwrap_or(std::ptr::null_mut())
+}
+
+/// End the session and close its game.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new` or `_load`, and be freed once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_free(client: *mut ClientSession) {
+    if !client.is_null() {
+        // SAFETY: the pointer came from `Box::into_raw` in `c_session`.
+        drop(unsafe { Box::from_raw(client) });
+    }
+}
