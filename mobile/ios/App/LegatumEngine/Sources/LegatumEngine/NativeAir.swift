@@ -186,7 +186,8 @@ struct AirWingPageView: View {
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(over)
         } else if page.held, choice == nil, let hold = page.holdLabel {
-            Button("Undo \(hold)") { game.holdAir(page.plane) }
+            // "Undo" fits beside "Back to the map" at 320 pt; VoiceOver hears what it undoes.
+            Button("Undo") { game.holdAir(page.plane) }
                 .accessibilityLabel("Undo \(hold)")
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(over)
@@ -197,18 +198,13 @@ struct AirWingPageView: View {
         }
     }
 
-    /// The pair fits 288 pt with the filled one at 132 unless the quiet one is long ("Undo Stay on guard").
-    private var primaryWidth: CGFloat? {
-        page.held && page.fighter && choice == nil ? nil : 132
-    }
-
     /// The one filled button: the chosen row's order, Back to the map once it is answered, or keeping it as it is.
     @ViewBuilder private var primary: some View {
         if page.ordered || (page.held && choice == nil) {
             Button {
                 game.closePage()
             } label: {
-                Text("Back to the map").lineLimit(1).frame(minWidth: primaryWidth)
+                Text("Back to the map").lineLimit(1).frame(minWidth: 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
         } else if let chosen, let act = action(for: chosen) {
@@ -328,7 +324,7 @@ struct AirWingPageView: View {
                                         sub: "\(row.place) · \(row.kill ? "▲ " : "")\(row.result)",
                                         trailing: nil,
                                         chosen: chosen == .target(row.at), dim: row.peace,
-                                        warn: row.kill)
+                                        good: row.kill)
                         }
                         .buttonStyle(RowStyle())
                         .disabled(row.peace || over)
@@ -438,7 +434,8 @@ private struct AirRowLabel: View {
     let trailing: String?
     let chosen: Bool
     let dim: Bool
-    var warn: Bool = false
+    /// A strike that destroys its target: its line in the good colour.
+    var good: Bool = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
@@ -449,7 +446,7 @@ private struct AirRowLabel: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(sub)
                     .font(Atlas.body(12))
-                    .foregroundColor(warn ? Atlas.good : Atlas.muted)
+                    .foregroundColor(good ? Atlas.good : Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)

@@ -123,14 +123,16 @@ struct CampaignCardView: View {
                 .foregroundColor(Atlas.muted)
                 .lineLimit(2)
             HStack(spacing: 8) {
+                // The words keep their room on a 320 pt phone; the meter is a fixed width beside them.
                 Text(card.defence)
                     .font(Atlas.number(13))
                     .foregroundColor(Atlas.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.9)
+                    .lineLimit(2)
+                    .layoutPriority(1)
                 Meter(value: card.cityHp, max: card.cityMaxHp,
                       colour: card.walls ? Atlas.stone
                           : Atlas.health(Double(card.cityHp) / Double(Swift.max(card.cityMaxHp, 1))))
+                    .frame(width: 56)
             }
             .padding(.trailing, 10)
             if card.needsMelee {
@@ -200,8 +202,7 @@ struct CampaignOfferPlate: View {
             Text(offer.defence)
                 .font(Atlas.body(13))
                 .foregroundColor(Atlas.muted)
-                .lineLimit(1)
-                .minimumScaleFactor(0.9)
+                .lineLimit(2)
             Text(offer.gather)
                 .font(Atlas.body(13))
                 .foregroundColor(Atlas.muted)

@@ -55,7 +55,7 @@ pub struct AirPage {
     pub fighter: bool,
     /// What it is doing, in a line ("2 targets within 8 tiles").
     pub status: String,
-    /// A Fighter's guard and reach in a line; None for other aircraft (the targets say their reach).
+    /// A ready Fighter's guard radius in a line; None otherwise (its status says it).
     pub reach: Option<String>,
     /// "No Oil: half strength".
     pub unsupplied: Option<String>,
@@ -211,9 +211,11 @@ fn defence_line(view: &PlayerView, c: &CityView) -> String {
         legatum_core::BuildingKind::Walls,
     );
     let (hp, max) = (c.hp + c.walls_hp, c.max_hp + c.walls_max_hp);
+    // A breach destroys the Walls (`rules::battle` `destroy_walls`): `walls` is false and `walls_breached` true then.
+    // Standing Walls whose bar was never seen (`walls_max_hp` 0) are left out of the numbers, never called broken.
     if walls_stand(c) {
         format!("{}: {hp} of {max}, health and {walls}", c.name)
-    } else if c.walls {
+    } else if c.walls_breached && !c.walls {
         format!("{}: {hp} of {max}, health · {walls} broken", c.name)
     } else {
         format!("{}: {hp} of {max}, health", c.name)
@@ -531,9 +533,15 @@ impl ClientSession {
                 }
             }
             match (names.is_empty(), range) {
+                // The web's `noTargetReason`, word for word.
                 (false, _) => format!(
-                    "{} within reach, but at Peace: declare War to strike.",
-                    names.join(" and ")
+                    "{} {} within reach, but at Peace: declare War to strike. The strike can go in the same turn.",
+                    names.join(" and "),
+                    if names.len() == 1 && !names[0].ends_with('s') {
+                        "is"
+                    } else {
+                        "are"
+                    }
                 ),
                 (true, None) => "No enemy unit or city is visible on the map.".into(),
                 (true, Some(r)) => format!(
@@ -551,7 +559,8 @@ impl ClientSession {
             .filter(|s| has_unlimited_air_range(plane.kind) || scoutable.contains(&s.at))
             .map(|s| self.target_row(city, s, String::new(), false, false))
             .collect();
-        let reach = fighter.then(|| {
+        // Only beside "2 targets within 5 tiles": the guard line otherwise repeats the status ("On guard: covers …").
+        let reach = (fighter && matches!(state, AirState::Ready { .. })).then(|| {
             format!(
                 "Guards {} tiles around {}",
                 fighter_guard_radius(plane.kind),
@@ -1445,5 +1454,41 @@ mod tests {
             "{}",
             offer.defence
         );
+    }
+
+    #[test]
+    fn a_breached_city_says_its_walls_are_broken() {
+        let w = world(5);
+        let view = &w.session.view;
+        let mut c = view
+            .cities
+            .iter()
+            .find(|c| c.id == w.target)
+            .unwrap()
+            .clone();
+        // A breach destroys the Walls: no Walls, breached.
+        c.walls = false;
+        c.walls_breached = true;
+        c.walls_hp = 0;
+        c.walls_max_hp = 0;
+        assert!(
+            defence_line(view, &c).ends_with("health · Walls broken"),
+            "{}",
+            defence_line(view, &c)
+        );
+        // Standing Walls whose bar was never seen are not broken.
+        c.walls = true;
+        c.walls_breached = false;
+        assert!(!defence_line(view, &c).contains("broken"));
+        c.walls_max_hp = 100;
+        c.walls_hp = 80;
+        assert!(
+            defence_line(view, &c).contains("health and Walls"),
+            "{}",
+            defence_line(view, &c)
+        );
+        // Never built.
+        c.walls = false;
+        assert!(defence_line(view, &c).ends_with(", health"));
     }
 }

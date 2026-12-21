@@ -399,7 +399,7 @@ struct UnitTray: View {
                             game.setCampaign([unit.id], city: campaign.city)
                         }
                         .buttonStyle(AtlasButtonStyle())
-                        .accessibilityHint(campaign.label)
+                        .accessibilityHint("Joins the campaign against \(campaign.cityName)")
                     }
                 } else {
                     if let found = unit.found {
