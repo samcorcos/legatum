@@ -40,6 +40,9 @@ Each phase ships on its own and is tested before the next starts.
   their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals and their names. The
   overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test in
   `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout).
+  One deliberate difference: when a medallion file is missing or will not decode, native draws the far-zoom mark in
+  its place, where the web skips it while it loads; the app-folder test keeps that case out of shipped apps. The
+  golden fixture has no level 0 or 1 chunk yet, so the far-zoom marks are checked by eye only (issue to follow).
 - Live refresh: a new view is taken into a copy of the painter on its own thread and swapped in as an `Arc`; paints
   in flight finish from the painter they started with, and chunks it changed stay on screen until repainted. The
   caller never waits (under 0.1 ms with every worker busy on a first paint; `crates/render/tests/chunks.rs`). A turn
