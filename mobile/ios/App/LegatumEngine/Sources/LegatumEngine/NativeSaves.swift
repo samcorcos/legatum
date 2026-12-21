@@ -10,6 +10,10 @@ struct SaveRecord: Decodable, Equatable {
     let label: String
     /// The human players' peoples by id, e.g. "Switzerland".
     let faction: String?
+    /// Human seats in the game. The native screens play only a game with one.
+    let humans: Int?
+
+    var hasOtherPlayers: Bool { (humans ?? 1) > 1 }
 }
 
 /// The app's autosaves (crates/native/src/saves.rs): the native game screens keep one after each turn, and the

@@ -115,7 +115,10 @@ Pull requests, each shipped and tested on its own:
    after each End turn (once the new turn is on screen), when the app goes to the background and on Back to the
    title, this turn's orders included; the classic screens post each autosave to the app's `legatumAutosave`
    handler (`app/src/platform/appSaves.ts`), kept on a queue of its own. Continue, the title's primary when
-   there is a save, opens the newest game's newest turn that loads, under its own campaign id. Native to classic
+   there is a save, opens the newest game's newest turn that loads, under its own campaign id, and says so when
+   that is an older turn than it named; with a save, the people list waits behind New game; a game with other
+   human players is not continued here ("This game has other players"); a failed Continue gives the primary to
+   New game with one plain line; a turn that could not be saved says so once per game. Native to classic
    (the classic title seeing a game played natively) is left for when the classic screens are retired or a player
    needs it.
 7. Turn transitions under 1 s on the maintainer's phone, measured and recorded; then 2a is done.

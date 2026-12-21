@@ -41,6 +41,10 @@ pub struct SaveMeta {
     /// The human players' peoples, e.g. "Switzerland".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faction: Option<String>,
+    /// Human seats in the game, from the save itself (the store sets it): the native screens play only a game
+    /// with one, as the web's title only continues such a game locally.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub humans: Option<u32>,
 }
 
 impl SaveMeta {
@@ -106,7 +110,11 @@ fn remove(dir: &Path, meta: &SaveMeta) {
 /// Keep one turn's save, then drop what the store no longer keeps (see the module comment).
 pub fn keep(dir: &Path, meta: &SaveMeta, text: &str) -> Result<(), String> {
     check_campaign(&meta.campaign)?;
-    legatum_client::envelope::parse_envelope(text)?;
+    let envelope = legatum_client::envelope::parse_envelope(text)?;
+    let meta = &SaveMeta {
+        humans: Some(u32::try_from(envelope.names.len()).unwrap_or(u32::MAX)),
+        ..meta.clone()
+    };
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
     let stem = stem(dir, &meta.campaign, meta.turn);
@@ -189,6 +197,7 @@ mod tests {
             saved_at: legatum_client::envelope::iso_timestamp(ms),
             label: "Player 1".into(),
             faction: Some("Switzerland".into()),
+            humans: None,
         };
         keep(dir, &meta, &text).expect("kept");
     }
@@ -242,6 +251,8 @@ mod tests {
             ]
         );
         assert_eq!(newest_game(&dir).len(), 2);
+        // The store counts the human seats from the save, whatever the record said.
+        assert_eq!(latest(&dir).unwrap().humans, Some(1));
         // A third game drops the oldest one.
         save(&dir, "other", 1, 5_000);
         let games: Vec<String> = kept(&dir).into_iter().map(|(c, _)| c).collect();
@@ -258,6 +269,7 @@ mod tests {
             saved_at: "2026-12-21T00:00:00.000Z".into(),
             label: String::new(),
             faction: None,
+            humans: None,
         };
         assert!(keep(&dir, &meta, "{}").is_err());
         let meta = SaveMeta {

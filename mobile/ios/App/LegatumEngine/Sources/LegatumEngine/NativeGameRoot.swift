@@ -57,6 +57,8 @@ extension NativeGame {
 /// carrying on a game is the one primary when there is one, and Continue is left out when there is none.
 struct TitleView: View {
     @ObservedObject var game: NativeGame
+    /// "New game" was pressed with a game to carry on: the people list shows, and Start game leads.
+    @State private var choosing = false
 
     private var factionName: String {
         name(of: game.faction)
@@ -73,6 +75,23 @@ struct TitleView: View {
         return "\(who) · Turn \(save.turn)"
     }
 
+    /// A save this screen can continue.
+    private var continuable: SaveRecord? {
+        game.saved.flatMap { $0.hasOtherPlayers ? nil : $0 }
+    }
+
+    /// Continue leads while there is a game to carry on, until a new game is being chosen or Continue failed.
+    private var continueLeads: Bool {
+        continuable != nil && !choosing && !game.continueFailed
+    }
+
+    /// The people list shows when a new game is the way forward.
+    private var showPeople: Bool {
+        !continueLeads
+    }
+
+    private var waiting: Bool { game.busy || game.refreshing }
+
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 4) {
@@ -86,6 +105,76 @@ struct TitleView: View {
             .padding(.top, 24)
             .padding(.bottom, 12)
 
+            if showPeople {
+                peopleList
+            } else {
+                Spacer()
+            }
+
+            VStack(spacing: 10) {
+                if let problem = game.problem {
+                    Text(problem)
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.bad)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let save = game.saved {
+                    Button {
+                        game.continueGame()
+                    } label: {
+                        VStack(spacing: 1) {
+                            Text(game.continuing ? "Opening…" : "Continue")
+                            Text(save.hasOtherPlayers ? "This game has other players" : describe(save))
+                                .font(.system(size: 12))
+                                .minimumScaleFactor(1)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .opacity(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                    }
+                    .buttonStyle(AtlasButtonStyle(filled: continueLeads))
+                    .disabled(waiting || save.hasOtherPlayers)
+                }
+                if showPeople {
+                    Button {
+                        game.newGame()
+                    } label: {
+                        VStack(spacing: 1) {
+                            Text(game.busy && !game.continuing ? "Starting…" : "Start game")
+                            Text("\(factionName) · 6 empires · Standard map")
+                                .font(.system(size: 12))
+                                .minimumScaleFactor(1)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .opacity(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                    }
+                    .buttonStyle(AtlasButtonStyle(filled: true))
+                    .disabled(waiting)
+                } else {
+                    // With a game to carry on, choosing a people for a new one is a step away.
+                    Button("New game") {
+                        Feel.select()
+                        choosing = true
+                    }
+                    .buttonStyle(AtlasButtonStyle())
+                    .disabled(waiting)
+                }
+
+                Button("Classic screens") { game.useClassicScreens() }
+                    .buttonStyle(AtlasButtonStyle())
+            }
+            .padding(16)
+            .background(Atlas.paper)
+            .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
+        }
+        .background(Atlas.paper.ignoresSafeArea())
+    }
+
+    private var peopleList: some View {
+        VStack(spacing: 0) {
             Text("Choose your people")
                 .font(Atlas.title(20))
                 .foregroundColor(Atlas.ink)
@@ -121,53 +210,7 @@ struct TitleView: View {
                     }
                 }
             }
-
-            VStack(spacing: 10) {
-                if let problem = game.problem {
-                    Text(problem)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.bad)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let save = game.saved {
-                    Button {
-                        game.continueGame()
-                    } label: {
-                        VStack(spacing: 1) {
-                            Text(game.continuing ? "Opening…" : "Continue")
-                            Text(describe(save))
-                                .font(.system(size: 12))
-                                .opacity(0.8)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                    }
-                    .buttonStyle(AtlasButtonStyle(filled: true))
-                    .disabled(game.busy)
-                }
-                Button {
-                    game.newGame()
-                } label: {
-                    VStack(spacing: 1) {
-                        Text(game.busy && !game.continuing ? "Starting…" : "Start game")
-                        Text("\(factionName) · 6 empires · Standard map")
-                            .font(.system(size: 12))
-                            .opacity(0.8)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
-                }
-                .buttonStyle(AtlasButtonStyle(filled: game.saved == nil))
-                .disabled(game.busy)
-
-                Button("Classic screens") { game.useClassicScreens() }
-                    .buttonStyle(AtlasButtonStyle())
-            }
-            .padding(16)
-            .background(Atlas.paper)
-            .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
         }
-        .background(Atlas.paper.ignoresSafeArea())
     }
 }
 

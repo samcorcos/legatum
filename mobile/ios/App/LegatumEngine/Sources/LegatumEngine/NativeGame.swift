@@ -27,6 +27,12 @@ final class NativeGame: ObservableObject {
     @Published private(set) var saved: SaveRecord?
     /// Continue was pressed and the game is opening.
     @Published private(set) var continuing = false
+    /// The last Continue failed: starting a new game is the way forward.
+    @Published private(set) var continueFailed = false
+    /// Back on the title, the game just left is still being saved: the title waits for it.
+    @Published private(set) var refreshing = false
+    /// This game already said once that a turn could not be saved.
+    private var toldSaveFailed = false
 
     /// The map view the engine draws into. It lives as long as the model, so its Metal layer outlives the map.
     let mapView: GameMapView
@@ -65,7 +71,7 @@ final class NativeGame: ObservableObject {
             guard self?.screen == .game else { return }
             let task = UIApplication.shared.beginBackgroundTask(withName: "Autosave")
             EngineThread.shared.async {
-                engine.autosave()
+                _ = engine.autosave()
                 DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(task) }
             }
         })
@@ -93,48 +99,67 @@ final class NativeGame: ObservableObject {
 
     /// Continue the newest saved game (the native screens' or the classic screens').
     func continueGame() {
-        guard saved != nil else { return }
+        guard !busy, !refreshing, let save = saved, !save.hasOtherPlayers else { return }
         continuing = true
-        launch { $0.continueGame() }
+        launch(expecting: save.turn) { $0.continueGame() }
     }
 
-    private func launch(_ start: @escaping (EngineSide) -> Result<Snapshot, EngineError>) {
-        guard !busy else {
-            continuing = false
-            return
-        }
+    /// Open a game on the engine thread. `expecting` is the turn Continue named, to say so if an older one opened.
+    private func launch(expecting: Int? = nil, _ start: @escaping (EngineSide) -> Result<Snapshot, EngineError>) {
+        guard !busy, !refreshing else { return }
         busy = true
         problem = nil
+        toldSaveFailed = false
         Feel.commit()
         let engine = self.engine
         EngineThread.shared.async {
             let result = start(engine)
-            if case .success = result { engine.autosave() }
+            if case .success = result { _ = engine.autosave() }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.busy = false
+                let continued = self.continuing
                 self.continuing = false
                 switch result {
                 case .success(let snapshot):
+                    self.continueFailed = false
                     self.snapshot = snapshot
                     self.summary = []
                     self.summaryTurn = snapshot.lastTurn?.turn
                     self.screen = .game
+                    if let named = expecting, snapshot.turn < named {
+                        self.problem = "Your latest save (turn \(named)) could not be opened. Continue opened turn \(snapshot.turn) instead."
+                    }
                 case .failure(let error):
                     self.problem = error.message
+                    if continued {
+                        // The save that failed no longer leads: a new game is the way forward.
+                        self.continueFailed = true
+                        self.refreshSaved()
+                    }
                     Feel.invalid()
                 }
             }
         }
     }
 
+    /// Say once per game that a turn could not be saved; the game goes on.
+    private func saveFailed() {
+        guard !toldSaveFailed, screen == .game else { return }
+        toldSaveFailed = true
+        problem = "This turn could not be saved. Your game goes on."
+    }
+
     func backToTitle() {
         guard !busy else { return }
         Feel.select()
+        // The title waits for the save of the game just left, so Continue names it from its first frame.
+        refreshing = true
+        continueFailed = false
         let engine = self.engine
         EngineThread.shared.async {
             // Keep this turn's orders, so Continue comes back to them.
-            engine.autosave()
+            _ = engine.autosave()
             engine.endGame()
             DispatchQueue.main.async { [weak self] in self?.refreshSaved() }
         }
@@ -146,7 +171,10 @@ final class NativeGame: ObservableObject {
     private func refreshSaved() {
         NativeSaves.queue.async {
             let latest = NativeSaves.latest()
-            DispatchQueue.main.async { [weak self] in self?.saved = latest }
+            DispatchQueue.main.async { [weak self] in
+                self?.saved = latest
+                self?.refreshing = false
+            }
         }
     }
 
@@ -233,12 +261,16 @@ final class NativeGame: ObservableObject {
         EngineThread.shared.async {
             let result = engine.endTurn()
             DispatchQueue.main.async { [weak self] in
-                // The new turn is on screen first; then it is kept.
-                if case .success = result { EngineThread.shared.async { engine.autosave() } }
                 guard let self else { return }
                 self.busy = false
                 self.apply(result, haptic: false)
-                if case .success = result { Feel.turnResolved() }
+                guard case .success = result else { return }
+                Feel.turnResolved()
+                // The new turn is on screen first; then it is kept.
+                EngineThread.shared.async {
+                    guard !engine.autosave() else { return }
+                    DispatchQueue.main.async { [weak self] in self?.saveFailed() }
+                }
             }
         }
     }
@@ -355,10 +387,11 @@ final class EngineSide: NSObject {
         return call(["m": "next_unit"])
     }
 
-    /// Keep this moment, this turn's orders included, in the app's autosaves (crates/native/src/saves.rs).
-    func autosave() {
-        guard let client else { return }
-        _ = NativeSaves.folder.path.withCString { legatum_client_autosave(client, $0, NativeSaves.nowMs) }
+    /// Keep this moment, this turn's orders included, in the app's autosaves (crates/native/src/saves.rs). False if
+    /// it could not be kept (true with no game open: there is nothing to keep).
+    func autosave() -> Bool {
+        guard let client else { return true }
+        return NativeSaves.folder.path.withCString { legatum_client_autosave(client, $0, NativeSaves.nowMs) } == 1
     }
 
     func endGame() {
