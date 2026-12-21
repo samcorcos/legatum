@@ -62,3 +62,7 @@ A search over 486 simple formulas found none that brought India under 50%.
 ## India
 
 400 games with India in every game (seeds 5001 onward): India wins 66%. With one of its rules switched off: Food bonus off 60%, network off 40%, close cities off 33%. The head start hands India a finished city network on turn 2 that the standard game makes it build over 60 turns, and its drawback (corruption beyond 4 tiles) never applies to cities that close. Tracked as a follow-up; the score formula was deliberately not bent to hide it.
+
+## Update 2026-12-21: Hard builds for the score
+
+Hard now spends the last 15 turns on buildings that finish in time (gene `score_finish`, #2233). The bars above were measured before that. Off against on, with the search layers players meet, on 1,300 games: `docs/learnings/2026-12/21-blitz-hard-builds-for-score.md`.

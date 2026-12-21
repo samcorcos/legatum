@@ -76,7 +76,7 @@ export function warPlateTerms(view: PlayerView, team: TeamId, { attackText, alli
   const action = warAction(view, team);
   const ok = !!action && !action.blocked_reason;
   const lines = ok ? [
-    attackText ?? (action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn.' : `War begins turn ${action.effective_turn}.`),
+    attackText ?? (action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn.' : `War starts turn ${action.effective_turn}.`),
     ...warLines(action, view).map((line) => line.text),
     ...(action.cost > 0 ? [`Breaking the Alliance costs ${action.cost} Gold.`] : []),
     ...(action.cost === 0 ? [allies.length ? 'The war costs no Gold.' : 'Costs no Gold.'] : []),
@@ -95,7 +95,7 @@ export function warPlateTerms(view: PlayerView, team: TeamId, { attackText, alli
 type WarPrompt = NonNullable<ReturnType<typeof useGame.getState>['warPrompt']>;
 
 /**
- * What the attack does if War begins now, as the forecast strip would say it once at War: "Scout destroyed, you lose
+ * What the attack does if War starts now, as the forecast strip would say it once at War: "Scout destroyed, you lose
  * 12 health" (a target at Peace still gets its forecast, pillar 5). The forecast counts this declaration and the wars
  * already queued (#2099). Null when War starts later, or there is nothing to forecast.
  */
@@ -147,8 +147,8 @@ export function warPromptTerms(prompt: WarPrompt, outcome?: string | null): { at
   const now = 'action' in war && war.action.effective_turn === view.turn;
   const attackText = prompt.target && (unit || plane)
     ? now ? `War starts now. Your ${unitName} ${plane ? 'strikes' : prompt.ranged ? 'fires on' : 'attacks'} their ${targetName}${outcome ? `: ${outcome}.` : ' this turn.'}${pursuit}`
-      : prompt.ranged ? `War begins next turn. Order your ${unitName} to ${plane ? 'strike' : 'fire'} then.`
-        : `War begins next turn; your ${unitName} attacks then.${pursuit}`
+      : prompt.ranged ? `War starts next turn. Order your ${unitName} to ${plane ? 'strike' : 'fire'} then.`
+        : `War starts next turn; your ${unitName} attacks then.${pursuit}`
     : undefined;
   const plain = prompt.target && (unit || plane) && (!prompt.ranged || now)
     ? plane ? 'Declare War and strike' : 'Declare War and attack' : 'Declare War';
