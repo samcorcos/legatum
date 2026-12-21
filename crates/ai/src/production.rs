@@ -5257,7 +5257,14 @@ impl Planner<'_> {
                             {
                                 base /= 3;
                             }
-                            base + toll + self.swiss_market_priority() + goal
+                            let upkeep = if self.faction == Faction::India
+                                && self.difficulty == AiDifficulty::Hard
+                            {
+                                c.revenue_office_upkeep_savings.unwrap_or(0).max(0) * 80
+                            } else {
+                                0
+                            };
+                            base + toll + self.swiss_market_priority() + goal + upkeep
                         }
                         BuildingKind::Library => 80 + k.science * 4,
                         BuildingKind::YamRelayStation => self.hall_value(c, opt.turns),
