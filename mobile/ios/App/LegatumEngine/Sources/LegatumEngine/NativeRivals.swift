@@ -185,10 +185,15 @@ struct RaceChip: View {
         race.scoreGame ? thousands(f.score ?? 0) : "\(f.vp)"
     }
 
-    private var text: String {
-        let you = standing(vp: race.you.vp, target: race.you.target, score: race.you.score, scoreGame: race.scoreGame)
-        guard let rival = race.rival else { return you }
-        return race.leading ? "\(you) · You lead" : "\(you) · \(rival.name) \(figure(rival))"
+    /// Your own figure: never shortened, so the race stays visible however long the technology name beside it.
+    private var you: String {
+        standing(vp: race.you.vp, target: race.you.target, score: race.you.score, scoreGame: race.scoreGame)
+    }
+
+    /// The leader's part, the only part that may truncate.
+    private var lead: String? {
+        guard let rival = race.rival else { return nil }
+        return race.leading ? "· You lead" : "· \(rival.name) \(figure(rival))"
     }
 
     /// What VoiceOver reads: the numbers, not just the chip's name.
@@ -203,9 +208,14 @@ struct RaceChip: View {
     var body: some View {
         Button { game.openRivals() } label: {
             HStack(spacing: 4) {
-                Text(text)
+                Text(you)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .fixedSize()
+                if let lead {
+                    Text(lead)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
                 Image(systemName: "chevron.right")
                     .font(Atlas.body(10))
             }
