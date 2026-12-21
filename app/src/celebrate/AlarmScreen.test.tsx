@@ -40,7 +40,7 @@ it.each([false, true])('offers a peaceful exit alongside Declare War (near: %s)'
 it('waits for your fights, and End turn skips to it instead of ending the turn', async () => {
   const view = ageView({ vp: [4, 5, 3] });
   const pos = { q: 5, r: 5 };
-  const alarm = { kind: 'cityLost', team: 1, events: [0], city: { name: 'Lugano', pos, owner: 0 }, line: { text: 'Lugano was captured', details: [], players: [1], weight: 9, category: 'losses' } } as unknown as Alarm;
+  const alarm = { kind: 'cityLost', team: 1, events: [0], city: { name: 'Lugano', pos, owner: 0 }, line: { icon: 'city', tone: 'bad', text: 'Lugano was captured', details: [], players: [1], weight: 9, category: 'losses' } } as unknown as Alarm;
   const events = [{ type: 'Battle', attacker: 90, attacker_owner: 1, defender: { kind: 'City', city: 80, owner: 0 }, at: pos, attacker_at: { q: 6, r: 5 },
     damage_to_attacker: 0, damage_to_defender: 40, attacker_hp_after: 100, defender_hp_after: 0, ranged: true, meeting: false }] as unknown as Event[];
   const plan = buildCombatPlan(events, view, view, { queue: true })!;
