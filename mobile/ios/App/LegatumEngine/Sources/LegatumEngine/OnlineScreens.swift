@@ -33,16 +33,6 @@ struct OnlineScreen: View {
 
 // MARK: Kit
 
-/// A filled dock button's label: the same minimum width on every page.
-struct OnlineDockLabel: View {
-    let text: String
-    var wide = true
-
-    var body: some View {
-        Text(text).frame(minWidth: wide ? 132 : nil)
-    }
-}
-
 /// A dock: the notice (why the last tap did nothing) or a note above the buttons, the filled one on the right.
 struct OnlineDock<Buttons: View>: View {
     var notice: String?
@@ -92,7 +82,8 @@ struct OnlineField: View {
 /// A host action that affects other players, asked first (`NativeGame.onlineAsk`).
 enum OnlineAsk {
     case endGame
-    case remove(seat: Int, name: String, inGame: Bool)
+    /// `people` is set in a game under way: the empire that gets no orders.
+    case remove(seat: Int, name: String, people: String?)
 
     var title: String {
         switch self {
@@ -104,8 +95,9 @@ enum OnlineAsk {
     var message: String {
         switch self {
         case .endGame: return "Every player leaves and the game stops."
-        case .remove(_, _, let inGame):
-            return inGame ? "Their empire gets no orders until you open the seat." : "Their seat stays closed until you open it."
+        case .remove(_, _, let people):
+            if let people { return "\(people) gets no orders until you open the seat." }
+            return "Their seat stays closed until you open it."
         }
     }
 }
@@ -149,7 +141,10 @@ struct OnlineWaiting: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Opening")
         } dock: {
-            Button { onCancel() } label: { OnlineDockLabel(text: "Cancel") }
+            Button {
+                Feel.select()
+                onCancel()
+            } label: { Text("Cancel").frame(minWidth: 132) }
             .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }
@@ -170,7 +165,7 @@ struct OnlineEnded: View {
             Button {
                 Feel.select()
                 onBack()
-            } label: { OnlineDockLabel(text: "Back to the games") }
+            } label: { Text("Back to the games").frame(minWidth: 132) }
                 .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }
@@ -226,19 +221,28 @@ struct OnlineHome: View {
                 Text(codeHint)
                     .font(Atlas.body(13))
                     .foregroundColor(view.codeProblem == nil ? Atlas.muted : Atlas.bad)
+                // With a game to join in the dock, hosting is the quiet choice here, as on the web.
+                if joinLeads {
+                    hostButton(filled: false)
+                }
             }
         } dock: {
-            OnlineDock(notice: view.notice, note: view.hostBlocked ? view.hostLine : nil) {
-                if let row = lead, !view.hostLeads {
-                    hostButton(filled: false)
-                    Button { join(row) } label: { OnlineDockLabel(text: "Join \(row.name)") }
+            // The note (when hosting works again) only when no refusal is showing.
+            OnlineDock(notice: view.notice, note: view.notice == nil && view.hostBlocked ? view.hostLine : nil) {
+                if let row = lead, joinLeads {
+                    Button { join(row) } label: { Text("Join").frame(minWidth: 132) }
                         .buttonStyle(AtlasButtonStyle(filled: true))
+                        .accessibilityLabel("Join \(row.name)")
                 } else {
-                    hostButton(filled: true)
+                    // Refused for now (the relay's limit): still there, but quiet, as the web's cannotRetry.
+                    hostButton(filled: !view.hostBlocked)
                 }
             }
         }
     }
+
+    /// The dock joins a game rather than hosting one.
+    private var joinLeads: Bool { lead != nil && !view.hostLeads }
 
     private func hostButton(filled: Bool) -> some View {
         Button {
@@ -246,10 +250,10 @@ struct OnlineHome: View {
             online.setName(name)
             online.send(["m": "host"])
         } label: {
-            OnlineDockLabel(text: view.hostBusy ? "Opening…" : "Host a game", wide: filled)
+            Text(view.hostBusy ? "Opening…" : "Host a game").frame(minWidth: filled ? 132 : nil)
         }
         .buttonStyle(AtlasButtonStyle(filled: filled))
-        .disabled(view.hostBusy || view.hostBlocked || view.codeProblem != nil)
+        .disabled(view.hostBusy || view.codeProblem != nil)
     }
 
     private func join(_ row: OnlineGameRow) {
@@ -426,8 +430,10 @@ struct OnlineRoomPage: View {
         if let open = room.gameSeats {
             OnlineDock(notice: view.notice) {
                 if let seat = open.first {
-                    Button { takeGameSeat(seat) } label: { OnlineDockLabel(text: "Take \(seat.people)’s seat") }
+                    Button { takeGameSeat(seat) } label: { Text("Take seat").frame(minWidth: 132) }
                         .buttonStyle(AtlasButtonStyle(filled: true))
+                        .disabled(room.needCode && code.isEmpty)
+                        .accessibilityLabel("Take the \(seat.people) seat")
                 } else {
                     cancel
                 }
@@ -437,7 +443,7 @@ struct OnlineRoomPage: View {
                 Button {
                     Feel.commit()
                     online.send(["m": "start"])
-                } label: { OnlineDockLabel(text: "Start game") }
+                } label: { Text("Start game").frame(minWidth: 132) }
                 .buttonStyle(AtlasButtonStyle(filled: true))
                 .disabled(room.startProblem != nil)
             }
@@ -455,7 +461,7 @@ struct OnlineRoomPage: View {
                 Button {
                     if room.myReady { Feel.select() } else { Feel.ready() }
                     online.send(["m": "room_ready", "ready": !room.myReady])
-                } label: { OnlineDockLabel(text: room.myReady ? "Ready ✓" : "Ready") }
+                } label: { Text(room.myReady ? "Ready ✓" : "Ready").frame(minWidth: 132) }
                 .buttonStyle(AtlasButtonStyle(filled: true))
             }
         } else if let seat = firstOpen {
@@ -463,7 +469,7 @@ struct OnlineRoomPage: View {
                 Button {
                     Feel.commit()
                     online.send(["m": "room_take", "seat": seat.index])
-                } label: { OnlineDockLabel(text: "Take seat") }
+                } label: { Text("Take seat").frame(minWidth: 132) }
                 .buttonStyle(AtlasButtonStyle(filled: true))
                 .disabled(room.needCode && code.isEmpty)
             }
@@ -473,7 +479,10 @@ struct OnlineRoomPage: View {
     }
 
     private var cancel: some View {
-        Button { back() } label: { OnlineDockLabel(text: "Cancel") }
+        Button {
+            Feel.select()
+            back()
+        } label: { Text("Cancel").frame(minWidth: 132) }
             .buttonStyle(AtlasButtonStyle(filled: true))
     }
 
@@ -517,7 +526,7 @@ struct OnlineRoomPage: View {
                         online.send(["m": "room_take", "seat": seat.index])
                     }
                     .buttonStyle(AtlasButtonStyle())
-                    .overlay(Capsule().stroke(seat.index == firstOpen?.index && room.mySeat == nil ? Atlas.accent : Color.clear, lineWidth: 2))
+                    .overlay(Capsule().stroke(seat.index == firstOpen?.index && room.mySeat == nil && !(room.needCode && code.isEmpty) ? Atlas.accent : Color.clear, lineWidth: 2))
                     .disabled(room.needCode && code.isEmpty)
                 }
                 if room.host, !seat.mine {
@@ -554,7 +563,7 @@ struct OnlineRoomPage: View {
         let newTeam = (room.seats.map(\.teamId).max() ?? 0) + 1
         return Menu {
             if seat.canRemove {
-                Button("Remove \(name)", role: .destructive) { game.askRemove(seat: seat.index, name: name, inGame: false) }
+                Button("Remove \(name)", role: .destructive) { game.askRemove(seat: seat.index, name: name, people: nil) }
             }
             if seat.canOpen {
                 Button("Open \(name)’s seat") { game.onlineSeat(seat.index, remove: false) }
@@ -653,7 +662,7 @@ struct OnlineRoomPage: View {
                             Spacer()
                             Button("Take seat") { takeGameSeat(seat) }
                                 .buttonStyle(AtlasButtonStyle())
-                                .overlay(Capsule().stroke(index == 0 ? Atlas.accent : Color.clear, lineWidth: 2))
+                                .overlay(Capsule().stroke(index == 0 && !(room.needCode && code.isEmpty) ? Atlas.accent : Color.clear, lineWidth: 2))
                                 .disabled(room.needCode && code.isEmpty)
                         }
                         .padding(.horizontal, 12)
@@ -726,7 +735,7 @@ struct OnlineSeatBar: View {
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(Atlas.muted)
             }
             .font(Atlas.body(13))
@@ -772,7 +781,7 @@ struct OnlineSeatsPage: View {
                         .accessibilityElement(children: .combine)
                         Spacer(minLength: 8)
                         if seat.canRemove {
-                            Button("Remove") { game.askRemove(seat: seat.seat, name: seat.name, inGame: true) }
+                            Button("Remove") { game.askRemove(seat: seat.seat, name: seat.name, people: seat.people) }
                                 .buttonStyle(AtlasButtonStyle())
                                 .accessibilityLabel("Remove \(seat.name)")
                         } else if seat.canOpen {
@@ -787,7 +796,7 @@ struct OnlineSeatsPage: View {
             }
             .rowGroup()
         } dock: {
-            Button { game.closeOnlineSeats() } label: { OnlineDockLabel(text: "Back to the map") }
+            Button { game.closeOnlineSeats() } label: { Text("Back to the map").frame(minWidth: 132) }
                 .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }

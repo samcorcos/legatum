@@ -21,3 +21,5 @@
   and only frees sessions it made itself.
 - `OnlineView.http` hands each web request over once (`view()` takes them). A caller that drops one view's answer
   (the in-test relay did, at first) loses requests, and the room never opens.
+
+- Round 3 review: a "too fast" refusal from the relay (429 with Retry-After) used to leave Host a game disabled until the app restarted. `Hosting::Failed` now carries the time the wait ends and `tick()` returns it to `Idle`, and the button stays enabled but quiet, like the web's `cannotRetry`. Test: `a_refused_host_a_game_works_again_after_the_wait`.

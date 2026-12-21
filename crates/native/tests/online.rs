@@ -74,6 +74,8 @@ struct World {
     guests: HashMap<u32, usize>,
     /// Pieces of split messages carried to guests.
     chunks: usize,
+    /// The relay refuses new rooms: "too fast", with this Retry-After (seconds).
+    refuse_rooms: Option<u32>,
 }
 
 impl World {
@@ -88,6 +90,7 @@ impl World {
             room_announced: false,
             guests: HashMap::new(),
             chunks: 0,
+            refuse_rooms: None,
         }
     }
 
@@ -158,6 +161,10 @@ impl World {
         for want in wants {
             let path = want.url.trim_start_matches("https://relay.example");
             let (status, body) = match (want.method, path) {
+                ("POST", "/rooms") if self.refuse_rooms.is_some() => (
+                    429,
+                    json!({ "error": "You are opening games too quickly." }),
+                ),
                 ("POST", "/rooms") => {
                     self.room_announced = true;
                     (200, json!({ "room": ROOM, "host_key": KEY }))
@@ -183,7 +190,12 @@ impl World {
                 },
                 other => panic!("unexpected request {other:?}"),
             };
-            let request = json!({ "m": "http_done", "id": want.id, "status": status, "body": body.to_string() });
+            let mut request = json!({ "m": "http_done", "id": want.id, "status": status, "body": body.to_string() });
+            if status == 429
+                && let Some(secs) = self.refuse_rooms
+            {
+                request["retry_after"] = json!(secs.to_string());
+            }
             self.phones[i].call(&request.to_string(), self.now);
         }
         moved
@@ -590,4 +602,28 @@ fn a_large_map_plays_through_the_relay() {
     w.play(0, json!({ "m": "end_turn" }));
     w.play(1, json!({ "m": "end_turn" }));
     assert_eq!(w.turn(1), 2);
+}
+
+#[test]
+fn a_refused_host_a_game_works_again_after_the_wait() {
+    let mut w = World::new(&["Ada"]);
+    w.refuse_rooms = Some(90);
+    w.call(0, json!({ "m": "list", "on": true }));
+    let v = w.call(0, json!({ "m": "host" }));
+    assert_eq!(v.screen, "home");
+    let v = w.view(0);
+    assert_eq!(v["host_blocked"], true, "{v}");
+    assert!(v["notice"].is_string(), "{v}");
+    w.refuse_rooms = None;
+    w.wait(60_000.0);
+    assert_eq!(
+        w.view(0)["host_blocked"],
+        true,
+        "still within the relay's 90 s"
+    );
+    w.wait(31_000.0);
+    let v = w.view(0);
+    assert_eq!(v["host_blocked"], false, "{v}");
+    assert!(v["notice"].is_null(), "{v}");
+    assert_eq!(w.call(0, json!({ "m": "host" })).screen, "room");
 }

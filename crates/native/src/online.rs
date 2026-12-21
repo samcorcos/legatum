@@ -399,7 +399,8 @@ enum Games {
 enum Hosting {
     Idle,
     Starting,
-    Failed(Refusal, Option<u32>),
+    /// Refused, with the relay's wait in seconds and when Host a game works again (ms on the clock).
+    Failed(Refusal, Option<u32>, f64),
 }
 
 enum Role {
@@ -1085,6 +1086,15 @@ impl Online {
 
     fn tick(&mut self) {
         let now = self.now;
+        // A refused Host a game works again once the relay's wait has passed.
+        if let Hosting::Failed(refusal, secs, until) = self.hosting
+            && now >= until
+        {
+            self.hosting = Hosting::Idle;
+            if self.problem.as_deref() == Some(refusal.message(secs).as_str()) {
+                self.problem = None;
+            }
+        }
         if self.listing
             && self.role.is_none()
             && now >= self.next_poll
@@ -1187,11 +1197,13 @@ impl Online {
                             // The game never opened: back to the list, saying why.
                             self.role = None;
                             self.link = None;
-                            self.hosting = Hosting::Failed(refusal, secs);
+                            // Without the relay's wait, a minute: Host a game never stays refused for good.
+                            let wait_ms = f64::from(secs.unwrap_or(60)) * 1000.0;
+                            self.hosting = Hosting::Failed(refusal, secs, self.now + wait_ms);
                             self.problem = Some(refusal.message(secs));
                         } else {
                             // The relay forgot a running room and will not list it again yet: keep trying.
-                            self.note = Some(refusal.retry_line(secs));
+                            self.note = Some(Refusal::relisting_line(secs));
                             self.tunnel_retry_at = Some(self.now + host::MAX_BACKOFF_MS);
                         }
                     }
@@ -1464,7 +1476,7 @@ impl Online {
             .clone()
             .or_else(|| self.link.as_ref().and_then(|l| l.notice.clone()));
         let host_problem = match &self.hosting {
-            Hosting::Failed(r, s) => Some((r.retry_line(*s), r.retry_would_fail())),
+            Hosting::Failed(r, s, _) => Some((r.retry_line(*s), r.retry_would_fail())),
             _ => None,
         };
         let rows = self.game_rows();
