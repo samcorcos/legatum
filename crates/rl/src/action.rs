@@ -32,7 +32,8 @@ pub const DIPLO_ACTIONS: usize = 4;
 /// Maximum own units controlled by the Unit Tactics head.
 pub const MAX_UNITS: usize = 32;
 /// Number of choices per unit in the Unit Tactics head:
-/// 0=skip, 1..=6=step/attack neighbor dir 0..6, 7=ranged attack, 8=found city, 9=sleep.
+/// 0=skip/upgrade, 1..=6=step/attack neighbor dir 0..6, 7=ranged attack, 8=found city,
+/// 9=fog-safe tactical advance (settle / explore / engage visible hostile).
 pub const UNIT_ACTIONS: usize = 10;
 
 /// Flat `i32` action slice length per player:
@@ -498,6 +499,171 @@ pub fn compute_action_masks(state: &GameState, player: PlayerId) -> PlayerAction
     masks
 }
 
+/// Fog-safe tactical advance for unit action slot `9`:
+/// - Settler: found city if legal here, else step away from own cities to reach a settle site.
+/// - Scout: step toward a visible ruin or unexplored frontier.
+/// - Combat unit: ranged-attack if in range, else step toward nearest visible hostile city/unit,
+///   or advance toward unexplored tiles if no enemy is in sight.
+fn tactical_advance_order(
+    state: &GameState,
+    player: PlayerId,
+    unit: &Unit,
+    visible: &BitSet,
+    vision_cache: &mut Option<BitSet>,
+) -> Order {
+    let my_team = state.team_of(player);
+    let p_explored = &state.player(player).explored;
+
+    if unit.kind == UnitKind::Settler {
+        let found = Order::FoundCity { unit: unit.id };
+        if rules::validate_orders(state, player, std::slice::from_ref(&found)).is_empty() {
+            return found;
+        }
+        let own_city_positions: Vec<Hex> = state.cities_of(player).map(|c| c.pos).collect();
+        let mut best_to: Option<(i32, Hex)> = None;
+        for dir in 0..6 {
+            let to = unit.pos.neighbor(dir);
+            if !can_step_to(state, player, unit, to, visible) {
+                continue;
+            }
+            let min_city_dist = own_city_positions
+                .iter()
+                .map(|&cp| to.distance(cp))
+                .min()
+                .unwrap_or(10);
+            let score = min_city_dist * 10;
+            if best_to.is_none_or(|(bs, _)| score > bs) {
+                best_to = Some((score, to));
+            }
+        }
+        return match best_to {
+            Some((_, to)) => Order::MoveUnit { unit: unit.id, to },
+            None => Order::SkipUnit { unit: unit.id },
+        };
+    }
+
+    if unit.kind == UnitKind::Scout {
+        let mut best_to: Option<(i32, Hex)> = None;
+        for dir in 0..6 {
+            let to = unit.pos.neighbor(dir);
+            if !can_step_to(state, player, unit, to, visible) {
+                continue;
+            }
+            let mut score = 0i32;
+            if let Some(ti) = state.map.index(to) {
+                if visible.get(ti) && state.map.tiles[ti].ruin {
+                    score += 100;
+                }
+                for n_dir in 0..6 {
+                    let n2 = to.neighbor(n_dir);
+                    if let Some(ni) = state.map.index(n2) {
+                        if !p_explored.get(ni) {
+                            score += 5;
+                        } else if visible.get(ni) && state.map.tiles[ni].ruin {
+                            score += 40;
+                        }
+                    }
+                }
+            }
+            if best_to.is_none_or(|(bs, _)| score > bs) {
+                best_to = Some((score, to));
+            }
+        }
+        return match best_to {
+            Some((_, to)) => Order::MoveUnit { unit: unit.id, to },
+            None => Order::SkipUnit { unit: unit.id },
+        };
+    }
+
+    // Combat unit: shoot if ranged target is in range.
+    if let Some(target) = best_ranged_target(state, player, unit, vision_cache) {
+        return Order::RangedAttack {
+            unit: unit.id,
+            target,
+        };
+    }
+
+    // Nearest visible hostile city (at war) or visible hostile unit (strictly fog-safe).
+    let mut target_hex: Option<(i32, Hex)> = None;
+    for city in state.cities.values() {
+        if state.team_of(city.owner) == my_team {
+            continue;
+        }
+        let at_war = state
+            .diplomacy
+            .as_ref()
+            .is_none_or(|d| d.at_war(my_team, state.team_of(city.owner)));
+        if !at_war {
+            continue;
+        }
+        if let Some(ti) = state.map.index(city.pos)
+            && (visible.get(ti) || p_explored.get(ti))
+        {
+            let d = unit.pos.distance(city.pos);
+            if target_hex.is_none_or(|(bd, _)| d < bd) {
+                target_hex = Some((d, city.pos));
+            }
+        }
+    }
+    if target_hex.is_none() {
+        for other in state.units.values() {
+            if !other.owner.is_barbarian() {
+                if state.team_of(other.owner) == my_team {
+                    continue;
+                }
+                let at_war = state
+                    .diplomacy
+                    .as_ref()
+                    .is_none_or(|d| d.at_war(my_team, state.team_of(other.owner)));
+                if !at_war {
+                    continue;
+                }
+            }
+            if let Some(ti) = state.map.index(other.pos)
+                && visible.get(ti)
+            {
+                let d = unit.pos.distance(other.pos);
+                if target_hex.is_none_or(|(bd, _)| d < bd) {
+                    target_hex = Some((d, other.pos));
+                }
+            }
+        }
+    }
+
+    if let Some((_, goal)) = target_hex {
+        let mut best_to: Option<(i32, Hex)> = None;
+        for dir in 0..6 {
+            let to = unit.pos.neighbor(dir);
+            if !can_step_to(state, player, unit, to, visible) {
+                continue;
+            }
+            let d = to.distance(goal);
+            if best_to.is_none_or(|(bd, _)| d < bd) {
+                best_to = Some((d, to));
+            }
+        }
+        if let Some((_, to)) = best_to {
+            return Order::MoveUnit { unit: unit.id, to };
+        }
+    }
+
+    // No visible hostile: step toward nearest unexplored neighbor to find enemies/camps.
+    for dir in 0..6 {
+        let to = unit.pos.neighbor(dir);
+        if !can_step_to(state, player, unit, to, visible) {
+            continue;
+        }
+        for n_dir in 0..6 {
+            if let Some(ni) = state.map.index(to.neighbor(n_dir))
+                && !p_explored.get(ni)
+            {
+                return Order::MoveUnit { unit: unit.id, to };
+            }
+        }
+    }
+    Order::SkipUnit { unit: unit.id }
+}
+
 /// Deterministically decode a `PlayerAction` into legal `legatum_core::orders::Order`s.
 ///
 /// Any illegal or out-of-range action index is cleanly ignored (no-op), guaranteeing
@@ -656,10 +822,24 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
         }
     }
 
-    // 4. Unit Tactics head
+    // 4. Unit Tactics head (plus free veteran promotions and idle-unit upgrades)
     let visible = visibility::visible_tiles(state, my_team);
     let mut vision_cache = Some(visible.clone());
     for (idx, unit) in state.units_of(player).take(MAX_UNITS).enumerate() {
+        // Free veteran promotion (+20 HP and combat perk; does not consume unit's turn).
+        if let Some(choices) = rules::promotion::next_choices_for_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            p.faction,
+            unit.kind,
+            unit.xp,
+            &unit.promotions,
+        ) {
+            orders.push(Order::PromoteUnit {
+                unit: unit.id,
+                perk: choices[1],
+            });
+        }
+
         let choice = action.units[idx];
         match choice {
             1..=6 => {
@@ -684,13 +864,23 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                 }
             }
             9 => {
-                orders.push(Order::SleepUnit {
-                    unit: unit.id,
-                    until_healed: false,
-                });
+                orders.push(tactical_advance_order(
+                    state,
+                    player,
+                    unit,
+                    &visible,
+                    &mut vision_cache,
+                ));
             }
             _ => {
-                orders.push(Order::SkipUnit { unit: unit.id });
+                if let Ok((_, cost)) =
+                    rules::units::check_upgrade(state, player, unit.id, remaining_gold)
+                {
+                    remaining_gold = remaining_gold.saturating_sub(cost);
+                    orders.push(Order::UpgradeUnit { unit: unit.id });
+                } else {
+                    orders.push(Order::SkipUnit { unit: unit.id });
+                }
             }
         }
     }
