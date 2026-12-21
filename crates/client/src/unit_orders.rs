@@ -147,7 +147,28 @@ pub fn short_blocker(why: &str) -> String {
     if lower.contains("own city") {
         return "Not in a city".into();
     }
-    "Can't do that yet".into()
+    "Not now".into()
+}
+
+/// A Found city blocker in the 2 to 4 words that fit under its orb; the full sentence is the tray's status line
+/// (`founding::found_blocker_text`).
+pub fn found_short(blocker: &crate::founding::FoundBlocker) -> &'static str {
+    use crate::founding::FoundBlocker;
+    use legatum_core::settlement::SiteBlocker;
+    match blocker {
+        FoundBlocker::NotAFounder => "Can't found",
+        FoundBlocker::NeedsPromotion => "Needs promotion",
+        FoundBlocker::NeedsFullHealth { .. } => "Needs full health",
+        FoundBlocker::Site { blocker } => match blocker {
+            SiteBlocker::TooClose { .. } | SiteBlocker::CityTooClose => "Too close",
+            SiteBlocker::Unexplored | SiteBlocker::Water(_) | SiteBlocker::Impassable(_) => {
+                "Not on land"
+            }
+            SiteBlocker::Wonder(_) => "Natural wonder",
+            SiteBlocker::Foreign(_) => "Not your land",
+            SiteBlocker::FailedBefore => "Not now",
+        },
+    }
 }
 
 /// TS `isExploring`: this turn's order wins over the unit's saved automation.
@@ -308,14 +329,14 @@ pub fn set_promotion(orders: &mut Vec<Order>, unit: UnitId, perk: VeteranPerk) {
     orders.push(Order::PromoteUnit { unit, perk });
 }
 
-/// TS `promotionNote` for a land unit: it costs nothing and the unit still acts; the last tier names an unnamed
-/// unit, and the others are kept when it upgrades.
+/// TS `promotionNote` for a land unit, one line at 320 px: it costs nothing and the unit still acts; the last tier
+/// names an unnamed unit, and the others are kept when it upgrades.
 pub fn promotion_note(unit: &UnitView) -> String {
     let tier = unit.promotions.len() + 1;
     if unit.name.is_none() && tier == legatum_core::rules::promotion::MAX_VETERAN_TIERS as usize {
-        "Free. The unit still acts this turn and earns a name.".into()
+        "Free: it still acts, and earns a name.".into()
     } else {
-        "Free. The unit still acts and keeps it when it upgrades.".into()
+        "Free: it still acts. Kept when it upgrades.".into()
     }
 }
 
@@ -361,10 +382,7 @@ mod tests {
             short_blocker("Inca units must stand in an own city to upgrade."),
             "Not in a city"
         );
-        assert_eq!(
-            short_blocker("Something else entirely."),
-            "Can't do that yet"
-        );
+        assert_eq!(short_blocker("Something else entirely."), "Not now");
         // The core's upgrade refusal names what is missing.
         assert_eq!(
             short_blocker(
@@ -487,7 +505,7 @@ mod tests {
         assert_eq!(orders.len(), 2, "its turn's action is kept");
         assert_eq!(
             promotion_note(&u),
-            "Free. The unit still acts and keeps it when it upgrades."
+            "Free: it still acts. Kept when it upgrades."
         );
     }
 }

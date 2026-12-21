@@ -188,6 +188,14 @@ units take their `explore_step` at End turn. Follow-ups: the web's painted orb i
 in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets), and the
 web's target tags with damage on the map for a ranged unit.
 
+Not yet (unit orders, UI review of #2360):
+- Queued non-move orders (Upgrade, Siege, Disband, Pillage, Heal, Explore, Auto-fire) leave no trace on the map once
+  the unit is put down. They get rows in the economy lane's "At turn end" queued strip (#2359,
+  `crates/native/src/economy.rs`) once both merge, each with its own ×. A mark on the unit's counter needs the pieces
+  layer: the overlay (`crates/render/src/overlay.rs`) draws under the units, so a mark there would be hidden.
+- Spec §4 parity: an occupation-locked unit's tray (the web's lock line and its one order), Promote as a filled orb
+  when a promotion waits, the doomed unit's Upgrade as its filled orb, and Disband offered first while bankrupt.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.

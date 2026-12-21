@@ -19,7 +19,7 @@ enum Feel {
         } else if after.orders != before?.orders {
             // An order was given, changed or cancelled; confirming a previewed attack, or declaring War from the
             // prompt, is the firmer one.
-            if before?.warPrompt != nil && after.warPrompt == nil && after.orders != before?.orders {
+            if before?.warPrompt?.attacks == true && after.warPrompt == nil {
                 commitAttack()
             } else if before?.preview?.attack == true && after.preview == nil {
                 commitAttack()

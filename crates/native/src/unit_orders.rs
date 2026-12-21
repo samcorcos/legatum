@@ -150,7 +150,7 @@ pub struct PerkChoice {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PromotionOffer {
     pub choices: Vec<PerkChoice>,
-    /// The quiet line under the choices ("Free. The unit still acts and keeps it when it upgrades.").
+    /// The quiet line under the choices ("Free: it still acts. Kept when it upgrades.").
     pub note: String,
     /// The choice is the tray now (false once put off this turn: Promote is then one of the buttons).
     pub open: bool,
@@ -186,8 +186,11 @@ pub struct WarPrompt {
     pub replaces: Option<String>,
     /// Why War cannot be declared now (then only Keep the Peace is offered).
     pub blocked: Option<String>,
-    /// The filled button's words: always "Declare War".
+    /// The filled button's words: "Declare War and attack" (or "and fire") when the attack goes with it, else
+    /// "Declare War".
     pub confirm: String,
+    /// Declare War also queues the attack (War starts now): its haptic is an attack's.
+    pub attacks: bool,
 }
 
 /// The raze toggle on the open city page, for a city you captured (never an original capital: it has none).
@@ -670,9 +673,21 @@ impl ClientSession {
                 .then(|| legatum_client::founding::found_city_blocker(view, unit))
                 .flatten();
             let mut found = UnitAction::new("found", "Found city").on(founding);
-            found.why = blocker.as_ref().map(|b| found_blocker_text(view, b, true));
+            found.why = blocker
+                .as_ref()
+                .map(|b| legatum_client::unit_orders::found_short(b).to_string());
             found.why_full = blocker.as_ref().map(|b| found_blocker_text(view, b, false));
             found.primary = blocker.is_none() && !founding;
+            // Rome's Colonia Victrix: founding here scores its goal, as the web's Found button says.
+            if blocker.is_none()
+                && legatum_core::goals::known_colonia_founder(view, unit)
+                && legatum_core::goals::known_colonia_site(view, unit.pos)
+            {
+                found.sub = Some(format!(
+                    "+{} VP",
+                    legatum_core::goals::spec_in(view.rule_experiments, Faction::Rome).vp
+                ));
+            }
             all.push(found);
         }
         if unit.ranged > 0 && !legatum_core::data::attacks_in_melee(unit.kind) && !locked {
@@ -870,16 +885,27 @@ impl ClientSession {
                 more.push(disband);
             }
         }
-        if pending.is_some() {
+        // A queued order whose own orb shows it pressed is taken back there: no Cancel beside it (a move keeps
+        // Cancel, as nothing else shows it).
+        let pinned = pending
+            .and_then(order_key)
+            .filter(|key| all.iter().any(|a| a.key == *key && a.on && a.why.is_none()));
+        if pending.is_some() && pinned.is_none() {
             all.push(UnitAction::new("cancel", "Cancel order"));
         }
-        let (actions, rest) = split_actions(all);
+        let (actions, rest) = split_actions(all, pinned);
         more.splice(0..0, rest);
+        // A founder that cannot found here says why in full on the status line.
+        let found_why = actions
+            .iter()
+            .chain(&more)
+            .find(|a| a.key == "found")
+            .and_then(|a| a.why_full.clone());
         UnitOrders {
             actions,
             more,
             promotion,
-            status: status_line(view, unit, pending, orders),
+            status: status_line(view, unit, pending, orders).or(found_why),
             adding_stops: self.unit_orders.stops == Some(id),
         }
     }
@@ -928,7 +954,12 @@ impl ClientSession {
                             &action.order,
                         ),
                         blocked: None,
-                        confirm: "Declare War".into(),
+                        confirm: match (now, ask.ranged) {
+                            (true, true) => "Declare War and fire".into(),
+                            (true, false) => "Declare War and attack".into(),
+                            (false, _) => "Declare War".into(),
+                        },
+                        attacks: now,
                     }
                 }
                 Err(why) => WarPrompt {
@@ -939,6 +970,7 @@ impl ClientSession {
                     replaces: None,
                     blocked: Some(why),
                     confirm: "Declare War".into(),
+                    attacks: false,
                 },
             }
         });
@@ -1002,12 +1034,13 @@ impl ClientSession {
     }
 }
 
-/// TS `splitOrbs` with room for `TRAY_BUTTONS`: Cancel, Disband (once ordered), Done while adding stops, Fortify or
-/// Sleep and Skip turn never leave the tray; the rest fill what room is left in order (the filled orb first), and
+/// TS `splitOrbs` with room for `TRAY_BUTTONS`: Cancel (or the `pinned` orb of the queued order, in its place),
+/// Disband (once ordered), Done while adding stops, Fortify or Sleep and Skip turn never leave the tray; the rest fill what room is left in order (the filled orb first), and
 /// what does not fit goes to More.
-fn split_actions(all: Vec<UnitAction>) -> (Vec<UnitAction>, Vec<UnitAction>) {
+fn split_actions(all: Vec<UnitAction>, pinned: Option<&str>) -> (Vec<UnitAction>, Vec<UnitAction>) {
     let keep = |a: &UnitAction| match a.key {
         "cancel" => Some(0),
+        key if Some(key) == pinned => Some(0),
         "disband" => Some(1),
         "stops" if a.on => Some(1),
         "sleep" => Some(2),
@@ -1025,6 +1058,26 @@ fn split_actions(all: Vec<UnitAction>) -> (Vec<UnitAction>, Vec<UnitAction>) {
         .collect();
     let keys: Vec<&str> = kept.iter().chain(&shown).map(|a| a.key).collect();
     all.into_iter().partition(|a| keys.contains(&a.key))
+}
+
+/// The orb that shows `order` pressed, for orders that are not moves.
+fn order_key(order: &Order) -> Option<&'static str> {
+    Some(match order {
+        Order::UpgradeUnit { .. } => "upgrade",
+        Order::UpgradeSiege { .. } => "siege",
+        Order::DisbandUnit { .. } => "disband",
+        Order::Pillage { .. } => "pillage",
+        Order::SleepUnit {
+            until_healed: true, ..
+        } => "heal",
+        Order::SleepUnit { .. } => "sleep",
+        Order::SkipUnit { .. } => "skip",
+        Order::SetAutomation { .. } => "explore",
+        Order::SetAutoFire { .. } => "auto_fire",
+        Order::RangedAttack { .. } => "aim",
+        Order::FoundCity { .. } => "found",
+        _ => return None,
+    })
 }
 
 /// The order the war prompt's attack is: a shot, or a plain move into the target.
@@ -1150,7 +1203,7 @@ fn status_line(
         Some(Order::MoveUnit { .. } | Order::MoveUnitPath { .. }) => {
             "Ordered to move: its route is on the map".into()
         }
-        Some(Order::RangedAttack { .. }) => "Shoots when you end the turn".into(),
+        Some(Order::RangedAttack { .. }) => "Fires when you end the turn".into(),
         Some(Order::FoundCity { .. }) => "Founds a city when you end the turn".into(),
         Some(Order::SkipUnit { .. }) => "Skips this turn".into(),
         Some(Order::SleepUnit {
@@ -1169,7 +1222,7 @@ fn status_line(
             None => "Upgrades when you end the turn".into(),
         },
         Some(Order::UpgradeSiege { .. }) => "Gets Siege when you end the turn".into(),
-        Some(Order::DisbandUnit { .. }) => "Disbanded when you end the turn".into(),
+        Some(Order::DisbandUnit { .. }) => "Disbands when you end the turn".into(),
         Some(Order::Pillage { .. }) => "Pillages this tile when you end the turn".into(),
         Some(Order::SetAutomation {
             automation: Some(Automation::Explore),
@@ -1204,7 +1257,7 @@ mod tests {
         ]
         .map(action)
         .to_vec();
-        let (shown, rest) = split_actions(all);
+        let (shown, rest) = split_actions(all, None);
         let keys: Vec<_> = shown.iter().map(|a| a.key).collect();
         assert_eq!(keys, ["upgrade", "sleep", "skip", "cancel"]);
         let keys: Vec<_> = rest.iter().map(|a| a.key).collect();
@@ -1217,7 +1270,7 @@ mod tests {
             .map(action)
             .to_vec();
         all[1].on = true;
-        let (shown, rest) = split_actions(all);
+        let (shown, rest) = split_actions(all, None);
         let keys: Vec<_> = shown.iter().map(|a| a.key).collect();
         assert_eq!(keys, ["stops", "sleep", "skip", "cancel"]);
         assert_eq!(rest[0].key, "upgrade");

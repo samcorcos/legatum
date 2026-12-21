@@ -38,12 +38,12 @@ export function promotionOffered(asked: boolean, dismissedTurn: number | undefin
   return asked || dismissedTurn !== turn;
 }
 
-/** The quiet line under a phone chooser's title: it costs nothing, and what the perk then does (the native app's
- * `promotion_note` reads the same). */
+/** The quiet line under a phone chooser's title, one line at 320 px: it costs nothing, and what the perk then does
+ * (the native app's `promotion_note` reads the same). */
 export function promotionNote(unit: Pick<Promotable, 'promotions' | 'name' | 'air'>): string {
-  const who = unit.air ? 'The aircraft still flies' : 'The unit still acts';
-  if (promotionNamesUnit(unit)) return `Free. ${who} this turn and earns a name.`;
-  return `Free. ${who} and keeps it when it upgrades.`;
+  const free = `Free: it still ${unit.air ? 'flies' : 'acts'}`;
+  if (promotionNamesUnit(unit)) return `${free}, and earns a name.`;
+  return `${free}. Kept when it upgrades.`;
 }
 
 /** A veteran's new name as the player typed it, with spaces trimmed and runs of spaces closed up (plain text only). */

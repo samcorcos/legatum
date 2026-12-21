@@ -108,7 +108,7 @@ fn a_veteran_is_promoted_from_its_tray_and_still_acts() {
     assert!(!choices[0]["summary"].as_str().unwrap().is_empty());
     assert_eq!(
         promotion["note"],
-        "Free. The unit still acts and keeps it when it upgrades."
+        "Free: it still acts. Kept when it upgrades."
     );
 
     // Put off: Promote is one of the buttons and brings it back.
@@ -206,16 +206,15 @@ fn disband_is_in_more_and_asks_first() {
     );
     let snap = order(&mut s, "disband");
     assert!(has_order(&snap, "DisbandUnit"));
-    assert_eq!(
-        snap["selected"]["status"],
-        "Disbanded when you end the turn"
-    );
+    assert_eq!(snap["selected"]["status"], "Disbands when you end the turn");
     // Once ordered it stays on the tray, pressed, with no question and no saving under it; a tap takes it back.
     assert!(keys(&snap, "actions").contains(&"disband".to_string()));
     let disband = action(&snap, "disband");
     assert_eq!(disband["label"], "Disband");
     assert_eq!(disband["on"], true);
     assert!(disband["confirm"].is_null() && disband["sub"].is_null());
+    // Its pressed orb takes it back, so there is no Cancel order beside it.
+    assert!(!keys(&snap, "actions").contains(&"cancel".to_string()));
     let snap = order(&mut s, "disband");
     assert!(!has_order(&snap, "DisbandUnit"));
     order(&mut s, "disband");
@@ -367,7 +366,7 @@ fn an_archer_fires_on_a_tap_and_auto_fires_from_its_city() {
     let _ = foe;
 
     let snap = select(&mut s, archer);
-    assert_eq!(snap["selected"]["status"], "Shoots when you end the turn");
+    assert_eq!(snap["selected"]["status"], "Fires when you end the turn");
     let auto = action(&snap, "auto_fire");
     assert_eq!(auto["label"], "Auto-fire");
     let snap = order(&mut s, "auto_fire");
@@ -521,7 +520,7 @@ fn attacking_an_empire_at_peace_asks_to_declare_war() {
         panic!("War is blocked: {why}");
     }
     // War starts now: the attack goes with the declaration, and the page shows the fight.
-    assert_eq!(prompt["confirm"], "Declare War");
+    assert_eq!(prompt["confirm"], "Declare War and attack");
     assert_eq!(
         prompt["attack"],
         "War starts now. Your Spearman attacks their Spearman this turn."
@@ -603,7 +602,7 @@ fn a_ranged_war_now_fires_with_the_declaration() {
         prompt["attack"],
         "War starts now. Your Archer fires on their Spearman this turn."
     );
-    assert_eq!(prompt["confirm"], "Declare War");
+    assert_eq!(prompt["confirm"], "Declare War and fire");
     let snap = order(&mut s, "declare_war");
     assert!(
         orders_of(&snap)
@@ -641,4 +640,19 @@ fn a_founder_has_found_city_as_its_filled_orb() {
     assert_eq!(first["label"], "Found city");
     assert_eq!(first["primary"], true);
     assert!(snap["selected"]["actions"].as_array().unwrap().len() <= 4);
+}
+
+#[test]
+fn a_blocked_founder_says_why_in_short_on_the_orb_and_in_full_above() {
+    let mut settler = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(8, 8));
+        settler = spawn_unit(state, ME, UnitKind::Settler, at(9, 8));
+    });
+    let snap = select(&mut s, settler);
+    let found = action(&snap, "found");
+    assert_eq!(found["why"], "Too close", "{found}");
+    assert_eq!(found["primary"], false);
+    let full = found["why_full"].as_str().unwrap();
+    assert_eq!(snap["selected"]["status"], full);
 }

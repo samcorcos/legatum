@@ -52,6 +52,8 @@ struct UnitOrderWarPrompt: Decodable, Equatable {
     let replaces: String?
     let blocked: String?
     let confirm: String
+    /// Declare War also queues the attack (War starts now).
+    let attacks: Bool
 }
 
 /// The raze toggle on a captured city's page (`RazeControl`).
@@ -75,8 +77,13 @@ extension NativeGame {
         send(request)
     }
 
-    /// A tray button or a More line was tapped.
+    /// A tray button or a More line was tapped. A pressed Found city, Fortify or Skip takes its order back (there is
+    /// no Cancel beside it).
     func runUnitOrder(_ action: UnitOrderAction) {
+        if action.on, ["found", "sleep", "skip"].contains(action.key) {
+            cancelOrder()
+            return
+        }
         switch action.key {
         case "cancel": cancelOrder()
         case "skip": skip()
@@ -95,6 +102,11 @@ struct UnitOrderButtons: View {
     let game: NativeGame
     /// The order waiting for "Are you sure?" (Disband).
     @State private var asking: UnitOrderAction?
+    /// The tray's inner width, measured: the five columns (four orders and More) share it.
+    @State private var width: CGFloat = 320
+
+    /// A column: 64 pt, or a fifth of the tray when that is less (58 at a 320 pt screen, 57 when the tray has 286).
+    private var column: CGFloat { min(64, (width / 5).rounded(.down)) }
 
     var body: some View {
         let actions = unit.actions ?? []
@@ -114,13 +126,19 @@ struct UnitOrderButtons: View {
                         .disabled(action.why != nil)
                     }
                 } label: {
-                    UnitOrderOrb(key: "more", label: "More", sub: nil, why: nil, on: false, primary: false)
+                    UnitOrderOrb(key: "more", label: "More", sub: nil, why: nil, on: false, primary: false, column: column)
                 }
                 .buttonStyle(UnitOrderOrbStyle())
                 .accessibilityLabel("More orders")
             }
             Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GeometryReader { proxy in
+            Color.clear
+                .onAppear { width = proxy.size.width }
+                .onChange(of: proxy.size.width) { width = $0 }
+        })
         .confirmationDialog(asking?.confirm ?? "", isPresented: Binding(
             get: { asking != nil },
             set: { if !$0 { asking = nil } }
@@ -152,15 +170,13 @@ struct UnitOrderButtons: View {
             tapped(action)
         } label: {
             UnitOrderOrb(key: action.key, label: action.label, sub: action.sub, why: action.why, on: action.on,
-                         primary: action.primary)
+                         primary: action.primary, column: column)
         }
         .buttonStyle(UnitOrderOrbStyle())
         .disabled(action.why != nil || game.busy)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel([action.label, action.sub].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityValue(action.on ? "Ordered" : "")
+        .accessibilityValue(action.on ? "Ordered" : action.why ?? "")
         .accessibilityHint(action.whyFull ?? "")
-        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -185,7 +201,7 @@ private struct UnitOrderPressed: View {
     }
 }
 
-/// One orb: a 48 pt round button with its glyph, in a 64 pt column (58 on a 320 pt screen), its 12 pt label under it,
+/// One orb: a 48 pt round button with its glyph, in a column of at most 64 pt, its 12 pt label under it,
 /// then what it costs (quiet) or why it cannot be given (red, never dimmed). The filled orb is ink; an order given this
 /// turn has an ink ring twice as heavy; one that cannot be given has a dashed ring and a dimmed label.
 struct UnitOrderOrb: View {
@@ -195,9 +211,9 @@ struct UnitOrderOrb: View {
     let why: String?
     let on: Bool
     let primary: Bool
+    /// The column's width, from the tray's (`UnitOrderButtons`).
+    let column: CGFloat
     @Environment(\.isEnabled) private var isEnabled
-
-    private var column: CGFloat { UIScreen.main.bounds.width <= 320 ? 58 : 64 }
 
     /// A plain ink glyph for each order (the web's painted orb icons are not in the app yet).
     private var glyph: String {
@@ -423,7 +439,15 @@ struct UnitOrderRazeSection: View {
     let game: NativeGame
     @State private var asking = false
 
-    private var razing: Bool { raze.step == "on" || raze.step == "starting" }
+    /// The row's words: Raze this city, Don't raze (taking back this turn's order), Stop razing, or Keep razing.
+    private var label: String {
+        switch raze.step {
+        case "starting": return "Don't raze"
+        case "on": return "Stop razing"
+        case "stopping": return "Keep razing"
+        default: return "Raze this city"
+        }
+    }
 
     private var status: String {
         switch raze.step {
@@ -436,14 +460,15 @@ struct UnitOrderRazeSection: View {
 
     var body: some View {
         Button {
-            if razing {
-                game.unitOrder("raze", ["city": Int(raze.city), "razing": false])
-            } else {
-                asking = true
+            switch raze.step {
+            case "off": asking = true
+            // Resuming a raze already under way is a plain toggle.
+            case "stopping": game.unitOrder("raze", ["city": Int(raze.city), "razing": true])
+            default: game.unitOrder("raze", ["city": Int(raze.city), "razing": false])
             }
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(razing ? "Stop razing" : "Raze this city")
+                Text(label)
                     .font(Atlas.body(16))
                     .foregroundColor(Atlas.ink)
                 Text(status)

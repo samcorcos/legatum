@@ -390,6 +390,7 @@ struct ForecastStrip: View {
 
     private var when: String {
         let again = preview.attack ? "tap the target again" : "tap the tile again"
+        if preview.ranged == true { return "Fires this turn · \(again)" }
         if preview.turns <= 1 {
             return "\(preview.attack ? "Attacks" : "Arrives") this turn · \(again)"
         }
@@ -417,13 +418,27 @@ struct ForecastStrip: View {
                     .foregroundColor(preview.riskCalm == true ? Atlas.muted : Atlas.bad)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button {
-                game.confirm()
-            } label: {
-                Text(preview.ranged == true ? "Ranged Attack" : preview.attack ? "Attack" : "Move").frame(maxWidth: .infinity)
+            if preview.ranged == true {
+                // The strip's call to action, bottom right, like every native dock's.
+                HStack {
+                    Spacer(minLength: 0)
+                    Button {
+                        game.confirm()
+                    } label: {
+                        Text("Ranged Attack").frame(minWidth: 132)
+                    }
+                    .buttonStyle(AtlasButtonStyle(filled: true))
+                }
+                .padding(.trailing, 10)
+            } else {
+                Button {
+                    game.confirm()
+                } label: {
+                    Text(preview.attack ? "Attack" : "Move").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AtlasButtonStyle(filled: true))
+                .padding(.trailing, 10)
             }
-            .buttonStyle(AtlasButtonStyle(filled: true))
-            .padding(.trailing, 10)
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)

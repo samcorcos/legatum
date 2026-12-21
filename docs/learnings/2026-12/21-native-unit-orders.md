@@ -29,3 +29,6 @@ auto-explore, auto-fire, ranged shots, routes with stops, raze, and the Declare 
 - **One path for DeclareWar.** A second, local `war_declaration` that pushed the order itself bypassed
   `queue_diplomacy`'s one-order-per-empire slot, so the race and empire pages could not show it as "Declaring War"
   or cancel it. Every native declaration now goes through `legatum_client::diplomacy`.
+- **Shared text has a width budget on the web phone.** Lengthening the promotion note for parity with the native
+  tray broke `app/e2e/phone-promotion-tray.spec.ts` ("the note is one line" at 320×568), which CI's e2e-smoke does
+  not run. Both now say the short line. Run a screen's `phone-*.spec.ts` at 320 whenever its text changes.
