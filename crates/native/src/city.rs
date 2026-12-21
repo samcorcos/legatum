@@ -207,10 +207,7 @@ fn growth(city: &CityView) -> Growth {
         ("Not growing".to_string(), false)
     };
     let tip = if d.turns_to_grow.is_some() {
-        format!(
-            "Grows at {} Food; {} stored. Each growth claims one more tile.",
-            d.growth_threshold, d.food_stored
-        )
+        "Each growth claims one more tile.".to_string()
     } else {
         "A city grows when it has Food left after its people eat.".to_string()
     };

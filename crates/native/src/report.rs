@@ -251,7 +251,7 @@ fn line(c: &Ctx, e: &Event) -> Option<(Part, Row)> {
                 (*damage_to_attacker, *damage_to_defender)
             };
             let text = format!(
-                "{} attacked {target}: −{yours} to you, −{theirs} to them",
+                "{} attacked {target}: yours lost {yours} health, theirs lost {theirs} health",
                 cap(&by)
             );
             row(
@@ -330,7 +330,7 @@ fn line(c: &Ctx, e: &Event) -> Option<(Part, Row)> {
                 format!("{} city", cap(&c.whose(*owner)))
             };
             let text = format!(
-                "{whose} {} lost {population_lost} population to {} bombardment: {population_left} left",
+                "{whose} {} lost {population_lost} population to {} bombardment. {population_left} population left.",
                 c.city(*city),
                 c.whose(*by)
             );
@@ -371,7 +371,7 @@ fn line(c: &Ctx, e: &Event) -> Option<(Part, Row)> {
         Event::PeaceEstablished { relation } => {
             let other = c.other_team(relation.a, relation.b)?;
             let text = format!(
-                "Peace with {} · begins turn {}",
+                "You will be at Peace with {} from turn {}.",
                 c.team_name(other),
                 relation.effective_turn
             );
@@ -471,7 +471,7 @@ fn line(c: &Ctx, e: &Event) -> Option<(Part, Row)> {
         ),
         Event::ResearchQueueAdvanced { player, next: None } if c.mine(*player) => row(
             Part::Empire,
-            "Research queue finished: choose next".into(),
+            "Your research queue is empty. Choose what to research next.".into(),
             "neutral",
             None,
             2,

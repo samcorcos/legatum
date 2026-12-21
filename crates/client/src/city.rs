@@ -100,7 +100,11 @@ pub fn yield_lines(
         name: "Food",
         value: surplus,
         bad: surplus < 0,
-        tip: format!("Food {}, {eaten} eaten: {surplus} left over.", y.food),
+        tip: if surplus < 0 {
+            format!("Food {}, {eaten} eaten: {} short.", y.food, -surplus)
+        } else {
+            format!("Food {}, {eaten} eaten: {surplus} left over.", y.food)
+        },
         parts: food,
         total_label: "Left over",
     }];
@@ -121,7 +125,7 @@ pub fn yield_lines(
             },
             bad: false,
             tip: format!(
-                "Egypt has no Production. Surplus Food builds what {} is working on.",
+                "You have no Production. Surplus Food builds what {} is working on.",
                 city.name
             ),
             parts: Vec::new(),

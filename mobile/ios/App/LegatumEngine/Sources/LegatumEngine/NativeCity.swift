@@ -339,7 +339,7 @@ struct CityPageView: View {
 
     private func progress(_ making: CityMaking, cost: Int) -> String {
         let done = "\(making.stored) of \(cost) Production"
-        guard let turns = making.turns else { return "\(done) · not finishing at this rate" }
+        guard let turns = making.turns else { return "\(done) · will not finish at this rate" }
         return "\(done) · \(turns) \(turns == 1 ? "turn" : "turns") left"
     }
 
