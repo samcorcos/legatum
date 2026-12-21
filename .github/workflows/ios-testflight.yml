@@ -13,7 +13,8 @@ name: iPhone test build
 #   upload         signs that archive and sends it to TestFlight (the only job that reads the key)
 #
 # All three run, from master only, when:
-#   - a merge changes the phone interface (app/src/mobile/) or the shell (mobile/);
+#   - a merge changes the phone interface (app/src/mobile/), the shell (mobile/) or the Rust the app links
+#     (crates/native/, and the renderer, client and engine crates it builds on);
 #   - the nightly run finds the game changed in the last day (`changed` below), so phone work that lives
 #     elsewhere in app/ still reaches testers within a day;
 #   - someone runs the workflow by hand.
@@ -34,6 +35,9 @@ on:
       - 'mobile/**'
       - 'app/src/mobile/**'
       - 'crates/native/**'
+      - 'crates/render/**'
+      - 'crates/client/**'
+      - 'crates/wasm/**'
       - 'app/src/platform/nativeEngine.ts'
       - 'tools/release/ios-engine.sh'
   schedule:
@@ -46,6 +50,9 @@ on:
       - 'tools/release/app-dist.sh'
       - '.github/workflows/app-dist.yml'
       - 'crates/native/**'
+      - 'crates/render/**'
+      - 'crates/client/**'
+      - 'crates/wasm/**'
       - 'app/src/platform/nativeEngine.ts'
       - 'app/src/engineGame.ts'
       - 'app/src/wasmClient.ts'
