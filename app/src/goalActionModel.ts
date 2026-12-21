@@ -107,11 +107,11 @@ export function goalDialogOrder(view: PlayerView, dialog: GoalDialog, unit: Unit
       edit: (o) => setAction(o, { action: 'Tomb', build: dialog === 'Tomb' }) };
   }
   if (dialog === 'Sakoku' || dialog === 'SakokuReopen') {
-    return { message: dialog === 'Sakoku' ? 'Sakoku is ordered: the country closes when the turn ends' : 'The country is ordered to reopen: it happens when the turn ends',
+    return { message: dialog === 'Sakoku' ? 'Sakoku is ordered: the country closes when the turn ends' : 'The country reopens when the turn ends',
       edit: (o) => setAction(o, { action: 'Sakoku', close: dialog === 'Sakoku' }) };
   }
   const message = dialog === 'Swarm' ? 'The New Fire is ordered: it happens when the turn ends'
-    : dialog === 'ScorchedEarth' ? 'Scorched Earth is ordered: all owned improvements will be destroyed when the turn ends'
+    : dialog === 'ScorchedEarth' ? 'Scorched Earth is ordered: all your tile improvements will be destroyed when the turn ends'
     : dialog === 'Broadcast' ? 'Share the Learning is ordered: it goes out when the turn ends' : 'Raise the Warbands is ordered: camps rise when the turn ends';
   return { message, edit: (o) => setAction(o, { action: dialog }) };
 }

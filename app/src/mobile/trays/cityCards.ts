@@ -117,7 +117,7 @@ export function shortWhy(reason: string, short?: string): string {
 
 /** Why a purchase is refused, in two to four words, from `purchasePreviews`' sentence. */
 export function shortBuyWhy(reason: string, cost: number | null, gold: number): string {
-  if (/^Not enough Gold/.test(reason) && cost !== null) return `Need ${cost - gold} more Gold`;
+  if (/^Not enough Gold|^Costs \d+ Gold\. You have/.test(reason) && cost !== null) return `Need ${cost - gold} more Gold`;
   if (/^One purchase per city/.test(reason)) return 'Already bought this turn';
   if (/cannot be bought|can't be bought/i.test(reason)) return "Can't be bought";
   return shortWhy(reason);

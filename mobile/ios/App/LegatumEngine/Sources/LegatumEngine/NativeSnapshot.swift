@@ -42,6 +42,8 @@ struct Snapshot: Decodable {
     let momentsWaiting: Int?
     /// This turn's queued Age card payment, shown in the foot with Cancel.
     let agePayment: MomentPaymentInfo?
+    /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
+    let economy: EconomySnapshot?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).

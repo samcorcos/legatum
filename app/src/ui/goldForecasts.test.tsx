@@ -41,7 +41,7 @@ describe('Gold left for gifts, offers and Buy a city', () => {
     const pylos = view(500).cities[0] as CityView;
     expect(buyChoice(view(500), pylos, [upgrade])?.reason ?? null).toBeNull();
     const short = view(500, { units: [{ id: 7, owner: 0, upgrade_cost: 200 }] } as Partial<PlayerView>);
-    expect(buyChoice(short, pylos, [upgrade])?.reason).toBe('Needs 400 Gold: you have 300 after this turn\'s other orders');
+    expect(buyChoice(short, pylos, [upgrade])?.reason).toBe('Costs 400 Gold. You have 300.');
   });
 });
 
