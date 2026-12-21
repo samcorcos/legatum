@@ -50,6 +50,10 @@ impl NativeMap {
     unsafe fn new(layer: *mut std::ffi::c_void, width: u32, height: u32) -> Option<NativeMap> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::PRIMARY,
+            // wgpu tries out indirect command buffers when it opens a device, and the iOS Simulator's Metal ends the app
+            // at that. In this mode it does not; the renderer uses none of what the mode takes away.
+            #[cfg(target_abi = "sim")]
+            flags: wgpu::InstanceFlags::STRICT_WEBGPU_COMPLIANCE,
             ..wgpu::InstanceDescriptor::new_without_display_handle()
         });
         // SAFETY: the caller passes a live CAMetalLayer that outlives the map.
@@ -64,17 +68,8 @@ impl NativeMap {
             ..Default::default()
         }))
         .ok()?;
-        // TEMPORARY (PR 2383): what wgpu's default limits, which the app asked for until now, get here.
-        match pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())) {
-            Ok(_) => eprintln!("legatum map: the default limits are granted"),
-            Err(e) => eprintln!("legatum map: the default limits are refused: {e}"),
-        }
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("legatum map"),
-            // Only what the renderer needs (as its headless tests ask, crates/render/src/headless.rs): the defaults
-            // ask for more than the iOS Simulator's Metal has, and the map would not start there.
-            required_limits:
-                wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
             ..Default::default()
         }))
         .inspect_err(|e| eprintln!("legatum map: {e}"))

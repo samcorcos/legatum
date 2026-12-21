@@ -135,7 +135,7 @@ On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race cit
   `mobile/ios/screens/`, so it opens pages directly and the shipped app needs no test hook. Art comes from the end
   of `tools/release/app-dist.sh` (`--art-only`); sound is left out, so it is silent.
 - No iPhone on a current iOS is 320 points wide, so those pictures are the screens laid out at 320x568 in the corner of
-  an iPhone SE (3rd generation), cut to size. Layout, 2x pixels and the status bar's height are right; the status bar
+  an iPhone SE (3rd generation), cut to size (less one pixel on each side). Layout, 2x pixels and the status bar's height are right; the status bar
   itself is cut off, and a system sheet or alert would be placed for the bigger screen.
 
 ## Run it on a Mac

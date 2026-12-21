@@ -2,15 +2,17 @@
 
 PR #2383, issue 2374. `mobile/ios/screens/run.sh` photographs the SwiftUI pages.
 
-- **The map did not start in one Simulator run** (iPhone SE, iOS 26.5, a very busy Mac), so the app left for the classic
-  screens. The reason was dropped by an `.ok()?`. The likely one, not confirmed: `request_device` with wgpu's default
-  limits asks for more than the Simulator's Metal offers. `crates/native/src/map.rs` now asks only for what the
-  renderer's headless tests ask, and logs a refusal.
-- **A `UIWindow` smaller than the screen is not a small phone.** On iOS 26 the window was drawn shifted up and left by half
-  the difference. A child view controller in the corner of a full-size window is used instead.
+- **The map crashed every game in the Simulator.** When wgpu 31 opens a Metal device it tries out indirect command buffers
+  (`wgpu_hal::metal::icb_probe`), and the Simulator's Metal driver asserts and aborts the app instead of refusing. wgpu
+  skips the probe under `InstanceFlags::STRICT_WEBGPU_COMPLIANCE`, so `crates/native/src/map.rs` sets that flag, for the
+  Simulator target only. A first guess, that the default limits were refused, was wrong: the crash report had the answer.
+- **Read the crash report.** An app that crashes in the Simulator is a process of the Mac: `simctl launch` prints its pid
+  (`kill -0` tells at once that it is gone) and the report is in `~/Library/Logs/DiagnosticReports/<app>*.ips`.
+- **`sips --cropOffset 0 0` crops the middle, not the top left.** It made every 320 pt picture look shifted by half the
+  difference in size, which was blamed on iOS 26 and on three ways of laying the page out, all of them right.
 - **No Xcode project is needed.** Compiling the package's Swift files and the tour's own in one `swiftc` call gives the tour
   the package's internals, so the shipped app needs no test hook.
-- **A simulator's first boot can swamp a busy Mac** (minutes at a load in the hundreds). Keep the devices, share them, and
-  boot one at a time.
+- **A simulator's first start takes about 3 minutes** on GitHub's Mac runners, and can swamp a busy Mac. Keep the devices,
+  share them, and start one at a time.
 - **The engine always rebuilds:** `crates/wasm/build.rs` watches the branch's ref file, which a worktree does not have, so
   cargo reruns it every time. `LEGATUM_ENGINE_LIB` skips it.

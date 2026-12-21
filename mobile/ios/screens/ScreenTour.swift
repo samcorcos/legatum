@@ -141,8 +141,7 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
     }
 }
 
-/// The screens at the size of a smaller phone, in the top left corner of this one. Laid out by SwiftUI in a full-size
-/// host: a host (or a window) smaller than the scene draws its content off centre on iOS 26.
+/// The screens at the size of a smaller phone, in the top left corner of this one.
 private struct SmallPhone: View {
     let game: NativeGame
     let width: CGFloat

@@ -144,7 +144,8 @@ for size in "${sizes[@]}"; do
     done
     if [ -e "$documents/shown" ]; then
       xcrun simctl io "$udid" screenshot "$png" > /dev/null 2> "$build/shot.log" || { cat "$build/shot.log" >&2; exit 1; }
-      [ "$size" != 320 ] || sips --cropToHeightWidth 1136 640 --cropOffset 0 0 "$png" > /dev/null
+      # Less one pixel on each side: sips takes the offset 0 0 for "the middle".
+      [ "$size" != 320 ] || sips --cropToHeightWidth 1134 638 --cropOffset 1 1 "$png" > /dev/null
       step "ok      $page-$size.png"
       bad=0
     else
