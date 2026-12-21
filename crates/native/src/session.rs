@@ -172,6 +172,10 @@ pub enum Request {
         city: CityId,
         tile: Hex,
     },
+    /// Show the map through `lens` (the lens sheet, `crate::lens`).
+    SetLens {
+        lens: legatum_client::lens::Lens,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -247,6 +251,8 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// The map's lens and what the lens sheet says (`crate::lens`).
+    pub lens: crate::lens::LensSnapshot,
 }
 
 #[derive(Debug, Serialize)]
@@ -388,6 +394,8 @@ pub struct ClientSession {
     feedback_on: bool,
     /// The turn whose record was last queued for upload, so one moment is queued once.
     uploaded_turn: Option<u32>,
+    /// The map's lens (`crate::lens`).
+    lens: crate::lens::LensState,
 }
 
 /// The envelope fields a save carries through the native screens untouched (TS `SaveFile`'s extras).
@@ -617,6 +625,7 @@ impl ClientSession {
             notes: extras.notes,
             feedback_on: extras.feedback_on,
             uploaded_turn: None,
+            lens: Default::default(),
         };
         if !orders.is_empty() {
             // Keep the saved orders that are still valid, in order.
@@ -1072,6 +1081,10 @@ impl ClientSession {
                     self.notice = Some("That city is not yours.".into());
                 }
             }
+            Request::SetLens { lens } => {
+                let unit = self.selected_unit().map(|u| u.id);
+                self.lens.set(&self.view, unit, lens);
+            }
             Request::PlanAhead { on } => {
                 if !on {
                     // A plan still running is let go: End turn plans as usual, the same orders.
@@ -1519,6 +1532,7 @@ impl ClientSession {
             reach,
             route,
             pending,
+            settle: self.lens.marks(view, unit.map(|u| u.id), &self.plan.orders),
         }
     }
 
@@ -1752,6 +1766,9 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
+            lens: self
+                .lens
+                .snapshot(view, self.selected_unit().map(|u| u.id), orders),
         })
     }
 

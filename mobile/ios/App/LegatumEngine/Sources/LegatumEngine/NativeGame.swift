@@ -497,7 +497,8 @@ struct TurnTime {
 /// Everything that touches the engine. Used on `EngineThread` only: the session and the map live there.
 final class EngineSide: NSObject {
     private var client: OpaquePointer?
-    private var map: OpaquePointer?
+    /// Read by the map tools (NativeMapTools.swift).
+    private(set) var map: OpaquePointer?
     private var link: CADisplayLink?
     private var paused = false
     private var mapFailed = false

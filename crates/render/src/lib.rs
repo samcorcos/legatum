@@ -9,6 +9,7 @@ pub mod forest;
 pub mod geom;
 pub mod gpu;
 pub mod headless;
+pub mod minimap;
 pub mod noise;
 pub mod overlay;
 pub mod palette;

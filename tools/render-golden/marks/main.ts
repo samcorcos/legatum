@@ -1,5 +1,6 @@
-// The turn's marks as the web map draws them (render.ts `draw`): the selected unit's reach, the other units' pending
-// lines, the route with its turn roundels and the selection mark, in that order, onto a transparent canvas. The golden
+// The turn's marks as the web map draws them (render.ts `draw`): the Settle lens's tint (drawLens.ts), the selected
+// unit's reach, the other units' pending lines, the route with its turn roundels and the selection mark, in that order,
+// onto a transparent canvas. The golden
 // source of the native overlay (crates/render/src/overlay.rs). The marks themselves (reach tiles, route steps) come
 // from the fixture, so this checks the drawing only; crates/client's parity tests check how they are worked out.
 import '../../../app/src/brand/fonts';
@@ -10,12 +11,15 @@ import { HEX_SIZE, K, boundary, centerX, centerY, hexPath, tracePolylines } from
 import { hexToPixel, tileIndex } from '../../../app/src/hex';
 import { rgba } from '../../../app/src/theme';
 import * as render from '../../../app/src/map/render';
+import { drawLens } from '../../../app/src/map/drawLens';
+import type { SiteBand } from '../../../app/src/map/settleAdvice';
 
 type Marks = {
   width: number; height: number;
   selected: Hex | null; reach: Hex[]; reach_from: Hex | null;
   route: { from: Hex; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; confirm: boolean } | null;
   pending: { from: Hex; to: Hex; attack: boolean }[];
+  settle?: { hex: Hex; band: SiteBand; rank?: number; colonia?: boolean; faded?: boolean }[];
 };
 type Cam = { x: number; y: number; zoom: number };
 
@@ -26,6 +30,11 @@ function paint(ctx: CanvasRenderingContext2D, m: Marks, cam: Cam, w: number, h: 
   const worldT = () => ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - cam.x * z), dpr * (h / 2 - cam.y * z));
   const screenT = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const S2 = (hx: Hex) => { const p = hexToPixel(hx, HEX_SIZE); return render.worldToScreen(cam, w, h, p.x, p.y); };
+  // The Settle lens's tint pass (render.ts draws it with the land, under the turn's marks).
+  if (m.settle?.length) {
+    const tiles = m.settle.map((s) => ({ index: tileIndex(s.hex, W, H), band: s.band, rank: s.rank, colonia: s.colonia, faded: !!s.faded }));
+    drawLens(ctx, tiles, cam as unknown as Parameters<typeof drawLens>[2], w, h, W, dpr, 'atlas');
+  }
   worldT();
   // Movement reach: a wash plus an edge.
   if (m.reach.length) {

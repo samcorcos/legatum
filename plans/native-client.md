@@ -187,6 +187,34 @@ refused in the web's words when it is not a save, is damaged, has older rules or
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
 
+As built (2026-12-21): map lenses, the world map and city alarms (`NativeMapTools.swift`; `crates/client/src/lens.rs`,
+`alarms.rs`; `crates/native/src/lens.rs`, `worldmap.rs`; `crates/render/src/minimap.rs`). Two medallions on the right
+edge above the turn button, hidden while a tray, picker or forecast strip is at the foot: the Lens (marked while Settle
+is on) and the world map. The Lens opens a short sheet in the foot's place with Default and Settle as radio rows; a
+selected Settler (or a Roman veteran that can found) brings Settle by itself, unless the player chose another lens for
+it, as `resolveLens`. Under Settle the map shows each scored site's wash in its band's green with a rim, the top three
+ringed in ink and Rome's Colonia sites in gilt (`overlay.rs` `SettleMark`, the web's `drawLens` tint pass, golden in
+`crates/render/tests/marks.rs`), and the key (the five bands) stays on a slip above the medallions; the sheet adds the
+top three as buttons that move the map there, scored for the selected founder or, with none, for a stand-in Settler at
+the capital, in the web's words. The world map is the web's minimap (`minimapView.ts`) painted by the renderer on the
+CPU: terrain, fog, borders, units, cities and capitals, goal cities, your scouts, the map's view framed, and your
+cities under attack (red ring) or with an army closing (amber, dashed), as `citiesUnderAttack` sorts them; a tap moves
+the map there and closes the sheet, a drag pans under the finger (golden in `crates/render/tests/minimap.rs`).
+
+Not yet (map tools):
+- The Yields overlay (the Lens's third choice on the web: yield icons per tile, from the web's yield icon art, and
+  the terrain art faded a little under it).
+- The terrain art fading under Settle (`terrain.ts` `setArtFade`): the native land keeps its full art under the
+  lens's washes, so the washes read a little weaker on woods and hills than on the web. It needs a repaint of the
+  chunks with the art faded.
+- The rank badges on the map ("Best spot", "#2", "#3", the gilt "Best Colonia site"; `drawLens` labels pass): the top
+  three are ringed, and named only in the Lens sheet.
+- Tapping a tile under Settle for why it scores as it does (the web's site card).
+- Ping and a teammate's pings (only with a human teammate; the native screens play no shared games yet), and the
+  battle cues ("−24", "Destroyed") drawn over the map after a turn.
+- The city alarm's plate and capture forecast (`app/src/mobile/pages/race/AlarmPlate.tsx`): the native screens ring
+  the city on the world map only.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.

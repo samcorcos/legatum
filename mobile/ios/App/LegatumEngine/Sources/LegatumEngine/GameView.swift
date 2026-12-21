@@ -6,6 +6,8 @@ import SwiftUI
 struct GameView: View {
     @ObservedObject var game: NativeGame
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    /// The Lens or world map sheet open over the map (NativeMapTools.swift).
+    @State var mapTool: MapTool? = nil
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
@@ -29,12 +31,18 @@ struct GameView: View {
                         .transition(.opacity)
                     }
                     Spacer(minLength: 0)
-                    Foot(snapshot: snapshot, game: game)
+                    MapToolsFoot(snapshot: snapshot, game: game, tool: $mapTool) {
+                        Foot(snapshot: snapshot, game: game)
+                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
                 .accessibilityHidden(pageOpen)
+            }
+            if mapTool == .world, !pageOpen {
+                WorldMapLayer(game: game, tool: $mapTool)
+                    .transition(.opacity)
             }
             // A page covers the map: your city's, the turn report, the race or a rival's.
             Group {

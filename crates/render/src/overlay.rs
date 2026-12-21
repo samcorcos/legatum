@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use legatum_core::hex::Hex;
+use legatum_core::settlement::SiteBand;
 use tiny_skia::{LineCap, LineJoin, Pixmap};
 
 use crate::camera::Camera;
@@ -38,6 +39,26 @@ pub struct Marks {
     pub route: Option<Route>,
     /// The other units' pending moves and attacks.
     pub pending: Vec<PendingLine>,
+    /// The Settle lens: one per scored site, in tile order (row by row), as `buildLensTiles` lists them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settle: Vec<SettleMark>,
+}
+
+/// A scored city site under the Settle lens (`LensTile` in `app/src/map/lenses.ts`).
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SettleMark {
+    pub hex: Hex,
+    /// Poor to Exceptional: a paler to deeper green.
+    pub band: SiteBand,
+    /// One of the top three: ringed in ink.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rank: Option<u8>,
+    /// Rome: founding here makes the Colonia Victrix (a gilt ring).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub colonia: bool,
+    /// Out of sight now: the wash is fainter.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub faded: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -78,6 +99,33 @@ pub mod inks {
     pub const REACH_EDGE: Ink = Ink::hex(0x2b2419);
     pub const SELECT_INK: Ink = Ink::hex(0xffffff);
     pub const SELECT_HALO: Ink = Ink::hex(0x0b1924);
+}
+
+/// The Settle lens's washes (`ATLAS.lens` in `app/src/map/style.ts`, the same as the `--settle-*` tokens).
+pub mod lens {
+    use crate::pieces::ink::Ink;
+    use legatum_core::settlement::SiteBand;
+    /// A site out of sight is washed at `FADED / WASH` of its band's strength.
+    pub const WASH: f32 = 0.6;
+    pub const FADED: f32 = 0.38;
+    pub const RIM: f32 = 1.0;
+    pub const INK: Ink = Ink::hex(0x2b2419);
+    pub const PAPER: Ink = Ink::hex(0xf5eedb);
+    /// The house gilt (`CAPITAL_GILT`): Rome's Colonia ring.
+    pub const GILT: Ink = Ink::hex(0xc9a227);
+    /// `MAP_STYLES.atlas.pen.line`.
+    pub const PEN_LINE: f32 = 1.5;
+
+    /// Each band's green and how much of it covers the ground.
+    pub fn band(band: SiteBand) -> (Ink, f32) {
+        match band {
+            SiteBand::Poor => (Ink::hex(0x17a05e), 0.26),
+            SiteBand::Fair => (Ink::hex(0x0e8a4c), 0.5),
+            SiteBand::Good => (Ink::hex(0x097238), 0.66),
+            SiteBand::Great => (Ink::hex(0x06552c), 0.77),
+            SiteBand::Exceptional => (Ink::hex(0x033820), 0.84),
+        }
+    }
 }
 
 /// `K` in `app/src/map/grid.ts`.
@@ -149,6 +197,11 @@ impl Overlay {
         let hex_px = HEX_SIZE as f64 * zoom as f64 / self.dpr;
         let mut m = Mesh::default();
         let mut quads = Vec::new();
+
+        // The Settle lens (`drawLens`, its tint pass), under everything else here as on the web.
+        for site in &marks.settle {
+            settle_site(&mut m, site, k, hex_px as f32);
+        }
 
         // Movement reach: a wash plus a dotted edge.
         let reached = !marks.reach.is_empty();
@@ -296,6 +349,46 @@ fn quad(p: &Painted, at: [f32; 2], zoom: f32) -> SpriteQuad {
         pixels: p.pixels.clone(),
         rect: [x0, y0, x0 + w / zoom, y0 + h / zoom],
         alpha: 1.0,
+    }
+}
+
+/// One site of the Settle lens, as `drawLens` paints it in its tint pass: a wash the terrain reads through, a thin
+/// rim in the band's green, an ink ring with a paper edge on the top three, and a gilt ring inside the hex where Rome's
+/// founder makes the Colonia Victrix. `k` is world px per CSS px; `hex_px` the hex radius in CSS px.
+fn settle_site(m: &mut Mesh, site: &SettleMark, k: f32, hex_px: f32) {
+    let c = geom::hex_center(site.hex);
+    let r = HEX_SIZE * 0.93;
+    let (green, alpha) = lens::band(site.band);
+    let fade = if site.faded {
+        lens::FADED / lens::WASH
+    } else {
+        1.0
+    };
+    m.polygon(&hex_corners(c, r), rgba(green.alpha(alpha * fade)));
+    let rim = green.alpha((0.7 + alpha * 0.3) * fade);
+    hex_outline(m, c, r, lens::RIM * 1.4 * k, rgba(rim));
+    if site.rank.is_some() {
+        hex_outline(m, c, r, (lens::PEN_LINE + 2.4) * k, rgba(lens::PAPER));
+        hex_outline(m, c, r, lens::PEN_LINE * k, rgba(lens::INK));
+    }
+    if site.colonia {
+        let a = if site.faded { 0.75 } else { 1.0 };
+        let w = (hex_px * 0.14).max(3.6);
+        let inner = HEX_SIZE * 0.74;
+        hex_outline(m, c, inner, (w + 1.6) * k, rgba(lens::INK.alpha(a)));
+        hex_outline(m, c, inner, w * k, rgba(lens::GILT.alpha(a)));
+    }
+}
+
+/// A canvas stroke of a closed hex path (mitred joins): the band between the hexes whose edges lie `width / 2`
+/// inside and outside the path, as six trapezoids that never overlap, so a translucent outline is even all round.
+fn hex_outline(m: &mut Mesh, c: [f32; 2], r: f32, width: f32, color: Rgba) {
+    // A hex's edges are r·cos 30° from its centre: moving them by width / 2 moves the corners by that over cos 30°.
+    let d = width / 2.0 / (30f32).to_radians().cos();
+    let (outer, inner) = (hex_corners(c, r + d), hex_corners(c, (r - d).max(0.0)));
+    for i in 0..6 {
+        let j = (i + 1) % 6;
+        m.polygon(&[outer[i], outer[j], inner[j], inner[i]], color);
     }
 }
 
