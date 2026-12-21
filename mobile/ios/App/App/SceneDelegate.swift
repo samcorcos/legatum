@@ -37,7 +37,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
         guard let reason else { return }
         let note = UILabel()
-        note.text = "  The native screens could not start, so the classic screens are open. \(reason)  "
+        note.text = "  The new game screens could not start, so the classic screens are open. \(reason)  "
         note.numberOfLines = 0
         note.font = .systemFont(ofSize: 14, weight: .medium)
         note.textColor = UIColor(red: 0xF2 / 255, green: 0xEA / 255, blue: 0xD8 / 255, alpha: 1)

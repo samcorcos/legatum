@@ -23,6 +23,7 @@ use legatum_client::{
     Plan, PointerIntent, found_city_blocker, pending_decisions, pointer_intent, preview_route,
     reach_tiles, units_needing_orders,
 };
+use legatum_core::forecast::{BattleForecast, city_fire_outcome};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{
     AiDifficulty, CityId, Event, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
@@ -241,14 +242,25 @@ pub struct Preview {
     pub risk_calm: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+/// The fight as the web's forecast card counts it (`forecastModel.ts`, a lone attack): a walled
+/// city's shot is folded in when it falls on this unit (`city_fire_outcome`).
+#[derive(Debug, Serialize)]
 pub struct ForecastSummary {
     pub win_chance: u32,
     pub loss_chance: u32,
+    /// Health the attacker loses this turn, the city's shot included.
     pub expected_damage_to_attacker: i32,
+    /// Damage to the target's health (a city's, after its Walls bar took its share).
     pub expected_damage_to_defender: i32,
     pub attacker_hp: i32,
+    pub attacker_hp_after: i32,
     pub defender_hp: i32,
+    pub defender_hp_after: i32,
+    /// Health the city's shot takes from this unit (0 when it does not fire at it).
+    pub city_fire: i32,
+    /// The web's warning lines, in its words (`attackerRisk`, `cityStrikeWarning`).
+    pub risk: Option<String>,
+    pub strike: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -865,9 +877,11 @@ impl ClientSession {
         let answer = self
             .with_game(|g| g.forecast_json(self.me, unit.0, to.q, to.r, "Melee"))
             .ok()?;
-        serde_json::from_str::<Option<ForecastSummary>>(&answer)
+        let f = serde_json::from_str::<Option<BattleForecast>>(&answer)
             .ok()
-            .flatten()
+            .flatten()?;
+        let u = self.own_unit(unit)?;
+        Some(forecast_summary(&self.view, u, to, &f))
     }
 
     /// What the screens draw now.
@@ -1373,6 +1387,73 @@ pub unsafe extern "C" fn legatum_client_free(client: *mut ClientSession) {
 mod tests {
     use super::*;
 
+    /// A walled enemy city two columns from a Spearman: the card must count the city's shot
+    /// when it falls on that Spearman, and leave it out when a weaker unit of yours draws it.
+    #[test]
+    fn the_attack_card_counts_the_walled_citys_shot() {
+        use legatum_core::forecast::{AttackMode, forecast_attack_mode};
+        use legatum_core::game::{blank_game, spawn_unit};
+        use legatum_core::state::Map;
+        use legatum_core::{BuildingKind, Terrain, UnitKind};
+        let mut setup = GameSetup::standard(1, [Faction::Switzerland, Faction::Byzantium]);
+        (setup.width, setup.height) = (24, 16);
+        let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+        for r in &mut state.diplomacy.as_mut().unwrap().relations {
+            r.state = legatum_core::diplomacy::RelationState::War;
+        }
+        let (me, foe) = (PlayerId(0), PlayerId(2));
+        let at = |c, r| Hex::from_offset(c, r);
+        let settler = spawn_unit(&mut state, foe, UnitKind::Settler, at(7, 5));
+        let city = legatum_core::rules::cities::found_city(&mut state, settler, &mut Vec::new())
+            .expect("the city is founded");
+        state
+            .cities
+            .get_mut(&city)
+            .unwrap()
+            .buildings
+            .insert(BuildingKind::Walls);
+        let spear = spawn_unit(&mut state, me, UnitKind::Spearman, at(6, 5));
+        let card = |state: &mut legatum_core::GameState| {
+            legatum_core::visibility::update_explored(state);
+            let view = legatum_core::view::player_view(state, me);
+            let f = forecast_attack_mode(&view, spear, at(7, 5), AttackMode::Melee)
+                .expect("the Spearman can attack the city");
+            let u = view.units.iter().find(|u| u.id == spear).unwrap();
+            (forecast_summary(&view, u, at(7, 5), &f), f)
+        };
+
+        let (card_alone, f) = card(&mut state);
+        let faction = state.player(me).faction;
+        let fire = city_fire_outcome(&f, faction, UnitKind::Spearman).expect("the city fires");
+        assert!(fire.fire > 0);
+        assert_eq!(card_alone.city_fire, fire.fire);
+        assert_eq!(
+            card_alone.expected_damage_to_attacker,
+            fire.fire + fire.attack
+        );
+        assert_eq!(card_alone.attacker_hp_after, fire.hp_after);
+        assert_eq!(card_alone.win_chance, fire.win as u32);
+        assert!(
+            card_alone
+                .strike
+                .as_deref()
+                .unwrap()
+                .contains("will fire back")
+        );
+
+        // A wounded Spearman of yours in range draws the shot instead.
+        let warrior = spawn_unit(&mut state, me, UnitKind::Spearman, at(8, 5));
+        state.units.get_mut(&warrior).unwrap().hp = 40;
+        let (card_shielded, f) = card(&mut state);
+        assert_eq!(card_shielded.city_fire, 0);
+        assert!(card_shielded.strike.is_none());
+        assert_eq!(
+            card_shielded.expected_damage_to_attacker,
+            f.expected_damage_to_attacker
+        );
+        assert_eq!(card_shielded.win_chance, f.win_chance);
+    }
+
     fn session() -> ClientSession {
         let setup =
             legatum_wasm::standard_setup_json("11", "Egypt", "Rome", "Player", "B").unwrap();
@@ -1535,5 +1616,108 @@ mod tests {
                 "Your {name} is in the way and stays there this turn, so this unit waits behind it."
             )
         );
+    }
+}
+
+/// The shot of the city under attack lands on your team's military unit with the least health
+/// within two tiles, ties to the lowest id, and only while its owner is at war with you
+/// (`forecastWarnings.ts::cityShotTarget`).
+fn city_shot_target(view: &PlayerView, city: &legatum_core::view::CityView) -> Option<UnitId> {
+    if !legatum_client::rel::at_war(view, city.owner) {
+        return None;
+    }
+    let team: Vec<PlayerId> = view
+        .players
+        .iter()
+        .filter(|p| p.team == view.team)
+        .map(|p| p.id)
+        .collect();
+    view.units
+        .iter()
+        .filter(|o| {
+            o.military
+                && o.hp > 0
+                && team.contains(&o.owner)
+                && (1..=2).contains(&o.pos.distance(city.pos))
+        })
+        .min_by_key(|o| (o.hp, o.id))
+        .map(|o| o.id)
+}
+
+/// A lone attack's card numbers, as `forecastModel.ts` folds them (no partners, no pooled assault).
+fn forecast_summary(
+    view: &PlayerView,
+    u: &UnitView,
+    to: Hex,
+    f: &BattleForecast,
+) -> ForecastSummary {
+    let faction = view.faction_of(u.owner);
+    let label = unit_name(view, u.owner, u.kind);
+    let city = view.cities.iter().find(|c| c.pos == to);
+    let fire = city
+        .filter(|c| f.city_strike.is_some() && city_shot_target(view, c) == Some(u.id))
+        .and_then(|_| city_fire_outcome(f, faction, u.kind));
+    let military_defender = view
+        .units
+        .iter()
+        .any(|o| o.pos == to && o.owner != u.owner && o.military);
+    let own_walls = match (city, &fire) {
+        (Some(_), Some(fire)) if !military_defender => fire.walls,
+        (Some(_), None) if !military_defender => f.walls.as_ref().map_or(0, |w| w.expected_damage),
+        _ => 0,
+    };
+    let (win, loss, taken, dealt, hp_after) = match &fire {
+        Some(fire) => (
+            fire.win.max(0) as u32,
+            fire.loss.max(0) as u32,
+            fire.fire + fire.attack,
+            fire.dealt + fire.walls,
+            fire.hp_after,
+        ),
+        None => (
+            f.win_chance,
+            f.loss_chance,
+            f.expected_damage_to_attacker,
+            f.expected_damage_to_defender,
+            (f.attacker_hp - f.expected_damage_to_attacker).max(0),
+        ),
+    };
+    let hp_dealt = (dealt - own_walls).max(0);
+    let risk = match &fire {
+        Some(fire) => fire
+            .can_die
+            .then(|| format!("Your {label} will be destroyed (city fire included).")),
+        None => {
+            (!f.ranged && f.loss_chance > 0).then(|| format!("Your {label} will be destroyed."))
+        }
+    };
+    let strike = match (city, &fire, &f.city_strike) {
+        (Some(c), Some(fire), Some(cs)) => {
+            let deadly = legatum_core::combat::damage(
+                cs.city_strength.total,
+                cs.attacker_defense.total,
+                legatum_core::combat::ROLL_MAX,
+            ) >= f.attacker_hp;
+            Some(format!(
+                "{} will fire back: −{} health to your {label}{}. It fires at the unit with the least health in range.",
+                c.name,
+                fire.fire,
+                if deadly { ", which destroys it" } else { "" }
+            ))
+        }
+        _ => None,
+    };
+    ForecastSummary {
+        win_chance: win,
+        loss_chance: loss,
+        expected_damage_to_attacker: taken,
+        expected_damage_to_defender: hp_dealt,
+        attacker_hp: f.attacker_hp,
+        attacker_hp_after: hp_after,
+        defender_hp: f.defender_hp,
+        defender_hp_after: (f.defender_hp - hp_dealt).max(0),
+        city_fire: fire.map_or(0, |fire| fire.fire),
+        risk,
+        strike,
     }
 }

@@ -262,10 +262,10 @@ final class EngineSide: NSObject {
 
     /// One request to the session; the map is centred on a unit the session selected by itself.
     func call(_ request: [String: Any], tapped: HexPos? = nil) -> Result<Snapshot, EngineError> {
-        guard let client else { return .failure(EngineError("No game is open.")) }
-        guard let text = Self.json(request) else { return .failure(EngineError("The request could not be written.")) }
+        guard let client else { return .failure(EngineError("There is no game open.")) }
+        guard let text = Self.json(request) else { return .failure(EngineError("The game stopped working.")) }
         guard let answer = text.withCString({ legatum_client_call(client, $0) }) else {
-            return .failure(EngineError("The game did not answer."))
+            return .failure(EngineError("The game stopped working."))
         }
         let reply = String(cString: answer)
         legatum_engine_free(answer)
@@ -323,7 +323,7 @@ final class EngineSide: NSObject {
         let pointer = Unmanaged.passUnretained(layer).toOpaque()
         guard let made = legatum_map_new(pointer, width, height) else {
             mapFailed = true
-            onMapFailure?("The map could not start on this phone (no GPU).")
+            onMapFailure?("The map needs a graphics chip this phone does not have.")
             return
         }
         map = made

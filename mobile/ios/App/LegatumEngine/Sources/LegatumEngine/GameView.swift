@@ -241,7 +241,7 @@ struct UnitTray: View {
                             .buttonStyle(AtlasButtonStyle(filled: found.ok))
                             .disabled(!found.ok)
                     }
-                    Button("Skip turn") { game.skip() }
+                    Button("Skip") { game.skip() }
                         .buttonStyle(AtlasButtonStyle())
                     Button("Sleep") { game.sleep() }
                         .buttonStyle(AtlasButtonStyle())
@@ -270,7 +270,7 @@ struct CityTray: View {
     let game: NativeGame
 
     private var making: String {
-        guard let first = city.queue?.first else { return "Making nothing" }
+        guard let first = city.queue?.first else { return "Building nothing" }
         guard let turns = city.turnsToComplete else { return "Making \(first.name)" }
         return "Making \(first.name) · \(turns) \(turns == 1 ? "turn" : "turns")"
     }
@@ -324,19 +324,20 @@ struct ForecastStrip: View {
         }
     }
 
-    private func health(_ label: String, _ hp: Int, _ damage: Int) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
+    /// One row: who, health before → after, and the loss in red.
+    private func health(_ label: String, _ hp: Int, _ after: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(label)
-                .font(Atlas.body(12))
+                .font(Atlas.body(13))
                 .foregroundColor(Atlas.muted)
-            Text("Health \(hp) → \(max(0, hp - damage))")
+            Spacer(minLength: 4)
+            Text("\(hp) → \(after)")
                 .font(Atlas.number(14))
                 .foregroundColor(Atlas.ink)
-            Text(damage > 0 ? "−\(damage) health" : "No damage")
+            Text(after < hp ? "−\(hp - after)" : "No damage")
                 .font(Atlas.number(13))
-                .foregroundColor(damage > 0 ? Atlas.bad : Atlas.muted)
+                .foregroundColor(after < hp ? Atlas.bad : Atlas.muted)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     var body: some View {
@@ -353,13 +354,16 @@ struct ForecastStrip: View {
                 Text(line.text)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(line.colour)
-                HStack(alignment: .top, spacing: 12) {
-                    health("Your unit", f.attackerHp, f.expectedDamageToAttacker)
-                    health("The target", f.defenderHp, f.expectedDamageToDefender)
+                health(f.cityFire > 0 ? "Your unit (city fire included)" : "Your unit", f.attackerHp, f.attackerHpAfter)
+                    .padding(.trailing, 10)
+                health("The target", f.defenderHp, f.defenderHpAfter)
+                    .padding(.trailing, 10)
+                ForEach([f.strike, f.risk].compactMap { $0 }, id: \.self) { line in
+                    Text(line)
+                        .font(Atlas.body(13))
+                        .foregroundColor(Atlas.bad)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Text("Chance to win: \(f.winChance)%")
-                    .font(Atlas.number(13))
-                    .foregroundColor(Atlas.muted)
             }
             Text(when)
                 .font(Atlas.body(14))

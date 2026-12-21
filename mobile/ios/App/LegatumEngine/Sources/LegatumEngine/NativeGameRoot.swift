@@ -2,7 +2,7 @@ import Metal
 import SwiftUI
 import UIKit
 
-/// The native game screens behind the iOS Settings switch "Native game screens (test)" (plans/native-client.md,
+/// The native game screens behind the iOS Settings switch "New game screens (test)" (plans/native-client.md,
 /// Phase 2a; docs/design/decisions/2026-12/21-native-2a-turn-loop.md). With the switch on, the app opens these
 /// SwiftUI screens and never creates the web view, so the game plays with Lockdown Mode on.
 public enum NativeScreens {
@@ -14,10 +14,10 @@ public enum NativeScreens {
     /// Why the native screens cannot start on this phone, or nil if they can.
     public static func startProblem() -> String? {
         if MTLCreateSystemDefaultDevice() == nil {
-            return "The native game screens need a GPU this phone does not offer."
+            return "The new game screens need a graphics chip this phone does not have."
         }
         if LegatumEngine.protocolVersion() == nil {
-            return "The game engine did not answer."
+            return "The game stopped working."
         }
         return nil
     }
@@ -67,7 +67,7 @@ struct TitleView: View {
                 Text("Legatum")
                     .font(Atlas.title(44))
                     .foregroundColor(Atlas.ink)
-                Text("Native game screens (test)")
+                Text("New game screens (test)")
                     .font(Atlas.body(14))
                     .foregroundColor(Atlas.muted)
             }
@@ -139,7 +139,7 @@ struct TitleView: View {
                     Button("Classic screens") { game.useClassicScreens() }
                         .buttonStyle(AtlasButtonStyle())
                 }
-                Text("Continue comes in a later test build. A game in progress is in the classic screens.")
+                Text("Continue is not here yet. Your saved game is in the classic screens.")
                     .font(.system(size: 12))
                     .foregroundColor(Atlas.muted)
                     .multilineTextAlignment(.center)

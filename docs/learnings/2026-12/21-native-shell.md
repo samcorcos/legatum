@@ -1,6 +1,6 @@
 # The native screens call the engine on a thread of their own (2026-12-21)
 
-Phase 2a PR 4 (`plans/native-client.md`): the SwiftUI shell behind the Settings switch "Native game screens (test)".
+Phase 2a PR 4 (`plans/native-client.md`): the SwiftUI shell behind the Settings switch "New game screens (test)".
 
 - **A serial `DispatchQueue` is not enough for the engine.** The engine keeps its games, the session's marks and
   the map's link to them in thread-local storage (`GAMES`, `MARKS`; `Game` is not `Send`), and a serial queue runs
@@ -28,3 +28,5 @@ Phase 2a PR 4 (`plans/native-client.md`): the SwiftUI shell behind the Settings 
   units, in `format.ts`'s words) and `preview.risk_text` (`path.ts::routeRiskText`), so Swift has no name tables.
 - **Not verified here:** this container has no Swift compiler. The Swift is first compiled by the iPhone
   workflow's unsigned archive, and first run on TestFlight.
+
+- The native attack card first decoded only the core forecast's win, loss and damage, so against a walled city it left out the city's shot, which the web card folds in (`forecastModel.ts`). Port the card's arithmetic, not just its inputs: `session.rs::forecast_summary` now applies `city_fire_outcome` when the shot falls on this unit (`cityShotTarget`), and returns the web's warning lines as text. Test: `the_attack_card_counts_the_walled_citys_shot`.

@@ -64,13 +64,19 @@ struct Selected: Decodable {
     var isUnit: Bool { kind == "unit" }
 }
 
+/// The fight as the web's card counts it, a walled city's shot included (`ForecastSummary`).
 struct Forecast: Decodable {
     let winChance: Int
     let lossChance: Int
     let expectedDamageToAttacker: Int
     let expectedDamageToDefender: Int
     let attackerHp: Int
+    let attackerHpAfter: Int
     let defenderHp: Int
+    let defenderHpAfter: Int
+    let cityFire: Int
+    let risk: String?
+    let strike: String?
 }
 
 /// The move or attack waiting for a second tap (`Preview`, with the route flattened in).
@@ -123,9 +129,9 @@ enum SnapshotDecoder {
             if answer.ok, let value = answer.v {
                 return .success(value)
             }
-            return .failure(EngineError(answer.e ?? "The game did not answer."))
+            return .failure(EngineError(answer.e ?? "The game stopped working."))
         } catch {
-            return .failure(EngineError("The game's answer could not be read: \(error.localizedDescription)"))
+            return .failure(EngineError("The game stopped working."))
         }
     }
 }

@@ -24,7 +24,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   gap between them and the renderer's time per frame, and hides the map if the game is closed.
   The land is painted with the web build's art (`public/terrain/`, which `tools/release/app-dist.sh` fills: city, improvement, landmark, ruin and resource art, the unit
   miniatures and roundels, every icon and the faction glyphs; the fonts the names and banners are lettered in are checked in at `public/terrain/fonts`) through `legatum_map_set_art`; without it the map falls back to flat colours.
-- **Native game screens (test)**: a switch in iOS Settings → Legatum (`App/Settings.bundle`, UserDefaults
+- **New game screens (test)**: a switch in iOS Settings → Legatum (`App/Settings.bundle`, UserDefaults
   `nativeUI`, off by default; read when the app opens). Off, nothing changes. On, `SceneDelegate.swift` opens SwiftUI
   screens instead of the web view, which is then never created, so the game plays with Lockdown Mode on
   (`plans/native-client.md`, Phase 2a). If the native side cannot start (no GPU, or the engine does not answer), the
