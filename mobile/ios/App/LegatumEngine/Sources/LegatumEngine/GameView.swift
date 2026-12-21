@@ -10,7 +10,8 @@ struct GameView: View {
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
-            || game.snapshot?.empire != nil || (game.onlineSeatsOpen && game.snapshot?.online != nil)
+            || game.snapshot?.empire != nil || game.sidePage != nil
+            || (game.onlineSeatsOpen && game.snapshot?.online != nil)
     }
 
     var body: some View {
@@ -42,7 +43,14 @@ struct GameView: View {
             }
             // A page covers the map: your city's, the turn report, the race or a rival's.
             Group {
-                if let snapshot = game.snapshot, let page = snapshot.cityPage {
+                if let side = game.sidePage {
+                    switch side {
+                    case .settings:
+                        SettingsPage(leaveLabel: "Back to the map") { game.closeSidePage() }
+                    case .earlierTurns(let list):
+                        EarlierTurnsPage(list: list, game: game)
+                    }
+                } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
@@ -56,6 +64,8 @@ struct GameView: View {
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
+        .onAppear { NativeSound.shared.playMusic(people: game.snapshot?.faction) }
+        .onChange(of: game.snapshot?.faction) { NativeSound.shared.playMusic(people: $0) }
         .modifier(FeedbackConsent(feedback: game.feedback))
         .modifier(OnlineAskDialog(game: game))
         // VoiceOver hears when the turn stops waiting and when a player drops.
@@ -126,15 +136,31 @@ struct TopBar: View {
             FeedbackIndicator(feedback: game.feedback)
             Menu {
                 if snapshot.lastTurn != nil {
-                    Button("Turn report") { game.openReport() }
+                    Section {
+                        Button("Turn report") { game.openReport() }
+                    }
                 }
-                if let online = snapshot.online {
-                    OnlineMenuItems(status: online, game: game)
-                } else {
-                    Button("Back to the title") { game.backToTitle() }
-                    Button("Classic screens") { game.useClassicScreens() }
+                if snapshot.online == nil {
+                    // The host keeps an online game's turns (plans/native-client.md: not yet).
+                    Section {
+                        // How far back the game can go is said on the page; with nothing kept the entry waits.
+                        Button("Load an earlier turn") { game.openEarlierTurns() }
+                            .disabled(game.earliestKeptTurn == 0)
+                        Button("Save to file") { game.saveToFile() }
+                    }
                 }
-                FeedbackMenuItems(feedback: game.feedback)
+                Section {
+                    Button("Settings") { game.openSettings() }
+                    FeedbackMenuItems(feedback: game.feedback)
+                }
+                Section {
+                    if let online = snapshot.online {
+                        OnlineMenuItems(status: online, game: game)
+                    } else {
+                        Button("Back to the title") { game.backToTitle() }
+                        Button("Classic screens") { game.useClassicScreens() }
+                    }
+                }
                 if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {
                     // The test screens' turn timer (plans/native-client.md, PR 7).
                     Section("Turn times") {

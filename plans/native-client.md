@@ -188,8 +188,24 @@ Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Lin
 relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
 taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
 link (the web's link needs the site's address and build id, which the app does not carry), map pings, deal quotes,
-the observer's perspective, hosting from a save, and the host's game history. A host's game stops when the app
+the observer's perspective, hosting from a save, and the host's game history. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
 leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
+
+As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
+`NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,
+`earlier_turns`, `load_earlier`). Settings (title and game menu) is the web phone page less Full screen, Install,
+campaigns and map animations: Sound, Effects and Music volumes, Vibration, Show the advisor and Show every step
+again, in the one `NativeSettingsStore` (UserDefaults; the advisor rows act on the advisor's own memory,
+`legatum.native.advisor.v1`, and tell an open game through `onAdvisor` / `onAdvisorReset`); the version line at the
+foot. The native screens now play the web's sounds and music from the bundled `public/audio` and its manifest
+(effects through `Feel`, the title's music and your people's peace music; war music and the era shelf are still to
+come). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
+dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
+rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
+share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
+refused in the web's words when it is not a save, is damaged, has older rules or other human players. Fields of a
+web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
+switch and Turn times stay until native is the default.
 
 ## Phase 3. Web and desktop use the Rust map
 
