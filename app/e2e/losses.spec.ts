@@ -225,7 +225,7 @@ test('320: the phone notice and its × fit the window', async ({ page }) => {
 // open; the medallion skips to the alarm, and the sheet follows once it closes.
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
-  test('a lost city: the fights, then the plate, then This turn, with the dock in place throughout', async ({ page }) => {
+  test('a lost city: the fights, then the plate, then This turn; the dock stays while they play', async ({ page }) => {
     test.setTimeout(180_000);
     await page.addInitScript(() => {
       if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
