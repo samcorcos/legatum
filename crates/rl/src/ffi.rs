@@ -3,7 +3,7 @@
 //! Every exported function is wrapped in `std::panic::catch_unwind` so Rust panics
 //! never unwind across the FFI boundary.
 
-use crate::action::ACTION_DIM;
+use crate::action::{ACTION_DIM, MASK_LEN};
 use crate::encoder::{GLOBAL_LEN, MAX_HEIGHT, MAX_WIDTH, SPATIAL_CHANNELS};
 use crate::env::{MAX_ENVS, NUM_PLAYERS, VectorEnv};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -223,4 +223,142 @@ pub unsafe extern "C" fn legatum_vec_reward_ptr(env: *const VectorEnv) -> *const
         unsafe { (*env).rewards_slice().as_ptr() }
     }))
     .unwrap_or(ptr::null())
+}
+
+/// Flat legality mask length per player (`MASK_LEN = 526`).
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_vec_mask_len() -> usize {
+    MASK_LEN
+}
+
+/// Zero-copy pointer to flat per-seat legality masks (`[num_envs, 6, 526]` u8).
+///
+/// # Safety
+/// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_vec_masks_ptr(env: *const VectorEnv) -> *const u8 {
+    if env.is_null() {
+        return ptr::null();
+    }
+    catch_unwind(AssertUnwindSafe(|| unsafe {
+        (*env).masks_slice().as_ptr()
+    }))
+    .unwrap_or(ptr::null())
+}
+
+/// Zero-copy pointer to per-seat city flat tile indices (`[num_envs, 6, 16]` i32, `-1` if empty).
+///
+/// # Safety
+/// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_vec_city_tiles_ptr(env: *const VectorEnv) -> *const i32 {
+    if env.is_null() {
+        return ptr::null();
+    }
+    catch_unwind(AssertUnwindSafe(|| unsafe {
+        (*env).city_tiles_slice().as_ptr()
+    }))
+    .unwrap_or(ptr::null())
+}
+
+/// Zero-copy pointer to per-seat unit flat tile indices (`[num_envs, 6, 32]` i32, `-1` if empty).
+///
+/// # Safety
+/// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_vec_unit_tiles_ptr(env: *const VectorEnv) -> *const i32 {
+    if env.is_null() {
+        return ptr::null();
+    }
+    catch_unwind(AssertUnwindSafe(|| unsafe {
+        (*env).unit_tiles_slice().as_ptr()
+    }))
+    .unwrap_or(ptr::null())
+}
+
+/// Zero-copy pointer to per-seat alive flags (`[num_envs, 6]` u8).
+///
+/// # Safety
+/// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_vec_alive_ptr(env: *const VectorEnv) -> *const u8 {
+    if env.is_null() {
+        return ptr::null();
+    }
+    catch_unwind(AssertUnwindSafe(|| unsafe {
+        (*env).alive_slice().as_ptr()
+    }))
+    .unwrap_or(ptr::null())
+}
+
+/// Zero-copy pointer to last completed episode's per-seat winner flags (`[num_envs, 6]` u8).
+///
+/// # Safety
+/// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_vec_last_winners_ptr(env: *const VectorEnv) -> *const u8 {
+    if env.is_null() {
+        return ptr::null();
+    }
+    catch_unwind(AssertUnwindSafe(|| unsafe {
+        (*env).last_winners_slice().as_ptr()
+    }))
+    .unwrap_or(ptr::null())
+}
+
+/// Zero-copy pointer to last completed episode's per-seat VP ranks (`[num_envs, 6]` u8, 1..=6).
+///
+/// # Safety
+/// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_vec_last_ranks_ptr(env: *const VectorEnv) -> *const u8 {
+    if env.is_null() {
+        return ptr::null();
+    }
+    catch_unwind(AssertUnwindSafe(|| unsafe {
+        (*env).last_ranks_slice().as_ptr()
+    }))
+    .unwrap_or(ptr::null())
+}
+
+/// Zero-copy pointer to last completed episode's turn count (`[num_envs]` u32).
+///
+/// # Safety
+/// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_vec_last_turns_ptr(env: *const VectorEnv) -> *const u32 {
+    if env.is_null() {
+        return ptr::null();
+    }
+    catch_unwind(AssertUnwindSafe(|| unsafe {
+        (*env).last_turns_slice().as_ptr()
+    }))
+    .unwrap_or(ptr::null())
+}
+
+/// Configure per-seat controller modes (`[num_envs * 6]` u8: 0=neural, 1=hard_scripted, 2=hard_full).
+///
+/// Returns `0` on success, `-1` on invalid arguments or panic.
+///
+/// # Safety
+/// `env` must be valid and `modes_ptr` must be valid for `modes_len` reads of `u8`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_vec_set_seat_modes(
+    env: *mut VectorEnv,
+    modes_ptr: *const u8,
+    modes_len: usize,
+) -> i32 {
+    if env.is_null() || modes_ptr.is_null() {
+        return -1;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let vec_env = unsafe { &mut *env };
+        let modes = unsafe { std::slice::from_raw_parts(modes_ptr, modes_len) };
+        if vec_env.set_seat_modes(modes).is_ok() {
+            0
+        } else {
+            -1
+        }
+    }))
+    .unwrap_or(-1)
 }

@@ -39,6 +39,13 @@ pub const UNIT_ACTIONS: usize = 10;
 /// `1 (research) + 16 (cities) + 7 (diplomacy) + 32 (units) = 56`.
 pub const ACTION_DIM: usize = 1 + MAX_CITIES + MAX_RIVALS + MAX_UNITS;
 
+/// Flat `u8` legality mask length per player:
+/// `50 (research) + 16*8 (cities) + 7*4 (diplomacy) + 32*10 (units) = 526`.
+pub const MASK_LEN: usize = RESEARCH_ACTIONS
+    + MAX_CITIES * CITY_ACTIONS
+    + MAX_RIVALS * DIPLO_ACTIONS
+    + MAX_UNITS * UNIT_ACTIONS;
+
 /// Multi-head discrete action for one player on one turn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlayerAction {
@@ -116,6 +123,28 @@ pub struct PlayerActionMasks {
     pub num_cities: usize,
     pub num_rivals: usize,
     pub num_units: usize,
+}
+
+impl PlayerActionMasks {
+    /// Write all four legality masks contiguously into a flat `u8` slice of length >= `MASK_LEN`.
+    pub fn write_flat(&self, out: &mut [u8]) {
+        assert!(out.len() >= MASK_LEN);
+        let mut off = 0;
+        out[off..off + RESEARCH_ACTIONS].copy_from_slice(&self.research);
+        off += RESEARCH_ACTIONS;
+        for c in &self.cities {
+            out[off..off + CITY_ACTIONS].copy_from_slice(c);
+            off += CITY_ACTIONS;
+        }
+        for d in &self.diplomacy {
+            out[off..off + DIPLO_ACTIONS].copy_from_slice(d);
+            off += DIPLO_ACTIONS;
+        }
+        for u in &self.units {
+            out[off..off + UNIT_ACTIONS].copy_from_slice(u);
+            off += UNIT_ACTIONS;
+        }
+    }
 }
 
 impl Default for PlayerActionMasks {
