@@ -1,4 +1,4 @@
-// The native pages the screenshot tour opens (run.sh, README.md). One line per page: its file name, how to open it, and
+// The native pages the screenshot tour opens (run.sh; mobile/README.md). One line per page: its file name, how to open it, and
 // what is true once it is on screen (the tour fails when that never happens). `save` names a file in
 // crates/wasm/tests/fixtures/saves; `save: nil` stays on the title.
 let tourPages: [TourPage] = [

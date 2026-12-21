@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Screenshots of the native game screens (mobile/ios/App/LegatumEngine) in the iOS Simulator, one PNG per page of
-# Pages.swift, at 320x568 and 390x844 points. Needs an Apple-silicon Mac with Xcode. See README.md beside this file.
+# Pages.swift, at 320x568 and 390x844 points. Needs an Apple-silicon Mac with Xcode. See mobile/README.md.
 #   run.sh [--size 320|390] [--out DIR] [PAGE...]   build, then take every page (or only the ones named)
 #   run.sh --clean                                  delete the two simulators it made
 # The simulators are kept (shut down) between runs, and every checkout on a Mac shares them, one run at a time: a run
-# waits for the lock LEGATUM_SIM_LOCK (a folder, made by whoever holds it) before it starts one.
+# waits for the lock LEGATUM_SIM_LOCK (a folder, made by whoever holds it) before it starts one. LEGATUM_BUILD_QUEUE is
+# a command put in front of the two compiles, for a Mac that queues them.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 root=$PWD
@@ -42,7 +43,7 @@ lib=${LEGATUM_ENGINE_LIB:-}
 if [ -z "$lib" ]; then
   target=${CARGO_TARGET_DIR:-$root/target}
   rustup target add aarch64-apple-ios-sim
-  IPHONEOS_DEPLOYMENT_TARGET=15.0 cargo build --release --locked -p legatum-native --lib --target aarch64-apple-ios-sim
+  IPHONEOS_DEPLOYMENT_TARGET=15.0 ${LEGATUM_BUILD_QUEUE:-} cargo build --release --locked -p legatum-native --lib --target aarch64-apple-ios-sim
   lib=$target/aarch64-apple-ios-sim/release/liblegatum_native.a
 fi
 
@@ -80,7 +81,7 @@ cat > "$app/Info.plist" <<EOF
 </dict></plist>
 EOF
 echo "Compiling the screens"
-xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -Onone -module-name Screens \
+${LEGATUM_BUILD_QUEUE:-} xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -Onone -module-name Screens \
   -target arm64-apple-ios15.0-simulator -I crates/native/include "$lib" -lc++ \
   -framework Metal -framework QuartzCore -framework CoreGraphics -framework Foundation -framework Speech \
   -framework AVFoundation mobile/ios/App/LegatumEngine/Sources/LegatumEngine/*.swift mobile/ios/screens/*.swift \

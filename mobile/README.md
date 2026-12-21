@@ -101,6 +101,35 @@ Test builds are cut on GitHub, not here, by the **iPhone test build** workflow
 (`.github/workflows/ios-testflight.yml`): on a merge that changes this folder or `app/src/mobile/`, nightly when
 the game changed, or by hand from `master`. Setup and steps are in `docs/ops/releasing.md`.
 
+## Screenshots of the native screens
+
+`mobile/ios/screens/run.sh` opens every native page from a saved game in the iOS Simulator and saves one PNG per page at
+320x568 and 390x844 points (`mobile/ios/screens/out/`, not in Git). On a pull request that changes this folder or the
+native Rust, the job "Screenshots of the native screens" does the same and keeps the PNGs for a week:
+
+```sh
+gh run list --workflow ios-testflight.yml --branch <branch> --limit 1   # the run's id
+gh run download <run id> --name native-screens --dir <folder>           # race-320.png, race-390.png, ...
+```
+
+On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race city` takes only those pages, and
+`--size 320` only that width.
+
+- **A new page is one line in `mobile/ios/screens/Pages.swift`**: its name, how to open it, and what is true once it is
+  on screen. A page that never gets there fails the job, with the game's own notice. `open` can call anything on
+  `NativeGame`; `save:` picks another file of `crates/wasm/tests/fixtures/saves` (the default is a turn 20 game), and
+  `save: nil` stays on the title. Helpers such as `playTurn()` are in `ScreenTour.swift`.
+- After a change to Swift alone, skip the Rust build:
+  `LEGATUM_ENGINE_LIB=$PWD/target/aarch64-apple-ios-sim/release/liblegatum_native.a mobile/ios/screens/run.sh race`.
+- The two simulators, `legatum-screens-320` and `legatum-screens-390`, are made on the first run (slow), then kept shut
+  down and shared by every checkout on the Mac; runs wait for each other through a lock. `--clean` deletes them.
+- The tool is an app of its own: the `LegatumEngine` package's Swift files compiled together with the two in
+  `mobile/ios/screens/`, so it opens pages directly and the shipped app needs no test hook. Art comes from the end
+  of `tools/release/app-dist.sh` (`--art-only`); sound is left out, so it is silent.
+- No iPhone on a current iOS is 320 points wide, so those pictures are the screens laid out at 320x568 in the corner of
+  an iPhone SE (3rd generation), cut to size. Layout, 2x pixels and the status bar's height are right; the status bar
+  itself is cut off, and a system sheet or alert would be placed for the bigger screen.
+
 ## Run it on a Mac
 
 Needs Xcode and Node (the version in `.nvmrc`).

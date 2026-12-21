@@ -199,6 +199,12 @@ refused in the web's words when it is not a save, is damaged, has older rules or
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
 
+As built (2026-12-21): screenshots of the native screens (issue 2374). `mobile/ios/screens/run.sh` opens each page of
+`Pages.swift` from a saved game in the iOS Simulator, at 320x568 and 390x844, on a Mac and in the "Screenshots of the
+native screens" job of a pull request; UI reviewers judge those pictures (`mobile/README.md`). Every new native page
+adds its line there. Not yet: the game menu, content below the fold, larger text sizes, and pages the saved games cannot
+reach.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.
