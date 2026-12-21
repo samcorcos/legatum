@@ -31,6 +31,11 @@ struct Snapshot: Decodable {
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?
+    /// The advisor's next step (NativeAdvisor.swift), and whether its plan is still being worked out.
+    let advisor: AdvisorCard?
+    let advisorPending: Bool?
+    /// What the advisor remembers, kept on the phone (`AdvisorStore`).
+    let advisorMemory: JSONValue?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).

@@ -23,6 +23,8 @@ use legatum_core::view::{PlayerView, player_view};
 use legatum_core::*;
 use std::collections::BTreeSet;
 
+mod advisor;
+
 // ---- builders ----
 
 /// A 12 x 10 all-Grassland game, one player per entry of `teams`, every team pair at `state`.

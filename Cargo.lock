@@ -812,6 +812,7 @@ dependencies = [
 name = "legatum-native"
 version = "0.1.0"
 dependencies = [
+ "legatum-ai",
  "legatum-client",
  "legatum-core",
  "legatum-render",

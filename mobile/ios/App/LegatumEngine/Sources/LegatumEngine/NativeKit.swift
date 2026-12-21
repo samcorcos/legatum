@@ -152,6 +152,12 @@ struct PickerList: View {
         return n == 1 ? "1 turn" : "\(n) turns"
     }
 
+    /// The row the advisor points at (its step's "build" or "tech").
+    private var advised: Int? {
+        guard let card = game.snapshot?.advisor, card.ringed == "build" || card.ringed == "tech" else { return nil }
+        return card.row
+    }
+
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(Array(picker.rows.enumerated()), id: \.offset) { index, row in
@@ -191,6 +197,9 @@ struct PickerList: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(RowStyle())
+                // Inside the row's own edge: the group clips anything outside it.
+                .overlay(advised == index ? RoundedRectangle(cornerRadius: 10).stroke(Atlas.gilt, lineWidth: 3).padding(3)
+                    .allowsHitTesting(false).accessibilityHidden(true) : nil)
                 .disabled(row.blocked != nil)
             }
         }

@@ -192,6 +192,7 @@ fn cases() -> Vec<Value> {
         .max_by_key(|t| (t.distance(other.pos), t.q, t.r))
         .expect("somewhere to go");
     let marks = Marks {
+        advisor: None,
         selected: Some(unit.pos),
         reach: reach.clone(),
         reach_from: Some(unit.pos),
@@ -294,6 +295,7 @@ fn changing_the_marks_repaints_no_chunk() {
             .collect();
         let to = reach.last().copied().unwrap_or(u.pos);
         assert!(overlay.set(Marks {
+            advisor: None,
             selected: Some(u.pos),
             reach,
             reach_from: Some(u.pos),

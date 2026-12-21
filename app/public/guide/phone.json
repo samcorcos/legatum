@@ -1,0 +1,3146 @@
+{
+ "version": 1,
+ "source": "app/src/ui/GuideContent.tsx",
+ "chapters": [
+  {
+   "id": "start",
+   "label": "Begin your campaign",
+   "blocks": [
+    {
+     "k": "p",
+     "t": "Lead an empire, explore ruins, found cities and race for victory points (VP): reach your target, then hold it. If you have played turn-based 4X strategy games, the pieces will feel familiar. The difference is timing: everyone’s plans resolve together."
+    },
+    {
+     "k": "h",
+     "t": "Choose how you play"
+    },
+    {
+     "k": "h4",
+     "t": "Single Player"
+    },
+    {
+     "k": "p",
+     "t": "You against AI empires. The default is a free-for-all against five AI rivals on a Standard map; change seats and teams in setup (New game on a phone)."
+    },
+    {
+     "k": "h4",
+     "t": "Multiplayer · Host Game"
+    },
+    {
+     "k": "p",
+     "t": "Your browser tab runs the game and lists it so other players can find it. Because the host's tab runs the game, play online only with people you know. Anyone with the same version can join. Keep that tab open while you play: closing it ends the game for everyone. Your game gets a name in the game list, such as Golden Harbour 42. Tell your friends that name, or send them the invite link from the game room. Give your game a private code to lock it: players type it once to take a seat. Remove takes a player out of a seat and keeps it closed until you open it."
+    },
+    {
+     "k": "h4",
+     "t": "Multiplayer · Join Game"
+    },
+    {
+     "k": "p",
+     "t": "See hosted games by name, including full games and games under way. Choose the game your host named that has an open seat, or open their invite link. If this computer remembers your seat in a game under way, choose Rejoin beside the game, even if it is full. You need no private code to take back that seat. To take a new seat in a Locked game, ask the host for the private code. Choose your faction in your own row, then press Ready. If another player is not connected, the game tells you: the turn can end without them. A Hard AI plays their empire until they rejoin, unless the host has removed them. It builds, researches, moves and defends, but never declares war or makes or answers a treaty offer for them."
+    },
+    {
+     "k": "h",
+     "t": "Make the lobby yours"
+    },
+    {
+     "k": "p",
+     "t": "Set factions, teams and how many empires play; on a computer, also names and human or AI seats. The same team means shared vision, shared victory and no friendly attacks. Other teams start at Peace, with closed borders. Open Diplomacy from the Victory race to negotiate or declare War."
+    },
+    {
+     "k": "p",
+     "t": "Pick a map size and AI level; Advanced settings hold the map seed. Every empire’s first city gets the same Food and Production from its start tile and the tiles next to it: 8 of each. What lies farther out differs, so scout for your next resources. Most games end between turn 140 and 220, when an empire reaches the VP target. Movement, combat and yields follow the rules described below."
+    },
+    {
+     "k": "p",
+     "t": "A standard game ends at turn 500, when the team with the most VP wins. A Blitz game ends sooner, on score: see Victory. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. Hard AI looks two turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+    },
+    {
+     "k": "p",
+     "t": "If you join a waiting room, take a seat, choose your name and faction, then press Ready. The host starts once everyone is ready. If the host has already started, choose a seat in the running game."
+    },
+    {
+     "k": "p",
+     "t": "In a browser, Lockdown Mode on iPhone, iPad and Mac stops the game from starting. If you turn it off only for Legatum, the game starts, but each turn can take 30 seconds. For normal speed, turn Lockdown Mode off. If your browser cannot run the game for another reason, use a current version of Chrome, Safari, Edge or Firefox."
+    }
+   ]
+  },
+  {
+   "id": "turns",
+   "label": "Your first turns",
+   "blocks": [
+    {
+     "k": "p",
+     "t": "Tap any number for its breakdown. Use ⓘ beside an action to inspect it, and Close or tap outside to dismiss."
+    },
+    {
+     "k": "h",
+     "t": "Your capital is ready"
+    },
+    {
+     "k": "p",
+     "t": "Every empire starts with its capital founded on its starting tile. Choose what it builds on turn 1. Your Scout explores and your Spearman (or Horseman for the Mongols, Warak’aq for the Inca) can protect the start."
+    },
+    {
+     "k": "h",
+     "t": "Give units destinations"
+    },
+    {
+     "k": "p",
+     "t": "Select a unit, then tap a destination to preview its path and battle forecast, and tap it again or Confirm. Hold a tile for its actions. One finger pans and a pinch zooms. Double-tap a selected unit or a tile to zoom. Long routes carry on across turns."
+    },
+    {
+     "k": "p",
+     "t": "Fortify keeps a military unit where it is, healing and strengthening its defences. Sleep keeps civilians, Scouts and units at sea in place, healing and resting. Either order lasts until you give another order or an enemy military unit comes into sight within its movement range. This counts whether the enemy arrives there or walks closer. Choosing the order again ignores enemies already that close, until another one arrives. A waiting ranged unit does not fire. Heal rests a damaged unit the same way until it is back to full health, then returns it to your orders with a notice, so you cannot forget it. Skip this turn leaves the unit for now: the unit asks for orders again next turn. Auto-fire keeps a ranged unit in your city, shooting the best visible enemy in range every turn. Its map badge is a crosshair. Auto-explore sends a Scout or any land military unit to explore on its own. It avoids known armies and foreign borders closed to it, and steps back from known armies that come near. It rests when hurt, and asks for orders only when nothing is left to explore."
+    },
+    {
+     "k": "p",
+     "t": "On turn 1, Next starts with your capital's build, then steps through units and research. Later it steps through units and aircraft, then idle cities, then research. In each group it goes to the nearest one next, starting from the west, so you work your way across the map. When every decision is made, End turn finishes the turn. Choosing Build advances to the next decision. Reopen the city from Cities to inspect it or edit its plan. + Queue keeps the panel open."
+    },
+    {
+     "k": "h",
+     "t": "Choose production and research"
+    },
+    {
+     "k": "p",
+     "t": "Select your capital and choose a unit or building, then open Research and pick an available technology. Food grows a city, and Production builds what you choose. A Settler needs population 2. More cities grow your empire. Every empire starts at Peace, so your units can’t attack another empire’s units or cities until one side declares War. Early on, military units mostly guard your cities and escort Settlers."
+    },
+    {
+     "k": "h",
+     "t": "Ready your empire"
+    },
+    {
+     "k": "p",
+     "t": "The This Turn panel helps you find missing orders. In solo play, End turn plays out the turn once you confirm any pending decisions. In multiplayer, Ready locks in your plan, and the turn ends when every human seat is ready or the host’s turn timer runs out. Next takes you to each decision that needs orders. When none are left, the button becomes End turn (Ready in multiplayer). To end the turn earlier, open This Turn, which lists what is still undecided, and tap End turn anyway (Ready anyway in multiplayer)."
+    },
+    {
+     "k": "p",
+     "t": "The host can choose Unlimited or a time limit in multiplayer setup. When time runs out, your queued orders are used, even if you have unfinished decisions."
+    },
+    {
+     "k": "h",
+     "t": "Read what happened"
+    },
+    {
+     "k": "p",
+     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, discoveries and failed orders, then plan again."
+    },
+    {
+     "k": "p",
+     "t": "After the moves, your team’s fights play one at a time, your losses first; tap the map or Skip to see the rest at once. Tap a loss on the Losses card or in the turn report to watch its fight again."
+    },
+    {
+     "k": "p",
+     "t": "When a rival destroys your units, a Losses card lists them and any city lost with them, and says who did it when that is clear. A rival you haven’t met is “an unknown empire”. The turn report lists every loss."
+    },
+    {
+     "k": "p",
+     "t": "Your opponents’ current positions are visible where you have vision. Their orders are hidden. A unit that pulls back from an enemy next to it can still be hit as it leaves, but it completes its move if it survives. A melee attacker then takes the tile that unit left. Armies can collide on an empty tile."
+    },
+    {
+     "k": "h",
+     "t": "Diplomacy: Peace, Alliance or War"
+    },
+    {
+     "k": "li",
+     "t": "**Peace** You can’t attack each other. Peace signed after a War starts a 10-turn truce; neither side can declare War or be pulled into War with the other during it. After it ends, a declaration starts War at once."
+    },
+    {
+     "k": "li",
+     "t": "**Alliance** Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders. Each ally pays Gold a turn for its cities, but nothing while at War with an empire close to winning."
+    },
+    {
+     "k": "li",
+     "t": "**War** You can attack each other, and so can the allies who joined each side. A Peace treaty ends only the war between its two teams once both agree, then starts a 10-turn truce for that pair. Other wars continue."
+    },
+    {
+     "k": "p",
+     "t": "Peace keeps borders closed to foreign units, except an ally’s, an empire you have Open Borders with, and the land of whoever holds a Yam Relay Station. Crossing like this is not a provocation."
+    },
+    {
+     "k": "p",
+     "t": "**Deals.** Peace, an Alliance, Open Borders or a standalone **Trade** deal can carry Gold now, **Gold a turn for 30 turns**, and **30-turn strategic resource leases**. You can lease spare Iron, Niter, Coal, Oil or Silicon once both sides have revealed them. Gold now moves when the deal starts. You can only offer Gold a turn up to what you earn each turn. Active deals end if you go to War or one empire falls, and declaring War while owing Gold a turn is a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
+    },
+    {
+     "k": "p",
+     "t": "**Make a deal** opens the deal table. Pick the agreement and put Gold, Gold a turn, or strategic resources on either side. The table says at once whether an AI rival would accept now. An AI rival has up to 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows every met empire’s price for each agreement; tap a price to open that deal. Its **Sell** and **Buy** tabs rank Lump Gold or Gold-a-turn offers for strategic resources, with one-tap Propose and Customize. A price can change by next turn, because wars, supply and treasuries change."
+    },
+    {
+     "k": "p",
+     "t": "You can also give Gold to any empire you have met and are not at War with, from its row in Diplomacy. Both empires must use Gold (the Inca use no Gold). It arrives next turn, after this turn’s purchases."
+    },
+    {
+     "k": "p",
+     "t": "**Answer each call to arms separately.** You can answer several calls from the same ally in one turn. A call lapses if you leave the Alliance or declare War on the target before joining. If you accept several calls against the same empire, you join through the first call you received. The others lapse."
+    },
+    {
+     "k": "p",
+     "t": "For other diplomacy, you can queue one order per empire each turn. A new offer, declaration or reply to an offer replaces the previous order for that empire. While one offer between you waits for an answer, neither side can make another. Diplomacy shows an offer they turned down or left unanswered on their row for 5 turns. Empires you haven’t met stay hidden there until you meet them."
+    },
+    {
+     "k": "p",
+     "t": "**Open Borders** let each side’s units enter the other’s land at Peace. They share no sight. Either side can close them for free, and they also end if the two go to War or sign an Alliance. Units left inside may stay, but cannot heal or fortify there. A closed country (Sakoku) never opens its borders."
+    },
+    {
+     "k": "p",
+     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. You can give Gold to a teammate from the Your team section of the diplomacy panel. It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
+    },
+    {
+     "k": "p",
+     "t": "Tap an empire you are at Peace with. The plate asks for Declare War, which also sends your attack, or Keep the Peace to leave it alone."
+    },
+    {
+     "k": "p",
+     "t": "Every game starts with the teams you set in the lobby, and no Alliances. To put AI empires on one side, put them on one team. Some games saved earlier have AI empires allied in pairs. Those are ordinary Alliances: they cost upkeep, share no VP and end like any Alliance."
+    },
+    {
+     "k": "p",
+     "t": "An Alliance gives shared sight and open borders. Each side’s units may enter the other’s land and pass through allied units of the same class, but cannot end on their tiles. Allied cities are also transit-only. It also changes how wars work (see below). Each empire pays 1 Gold per owned city each turn, and never less than 1 Gold in all. Its Gold breakdown lists the total as Treaty upkeep."
+    },
+    {
+     "k": "p",
+     "t": "No Alliance upkeep while at War with an empire close to winning. An empire is close to winning when it is within 2 VP of its victory target or holding its target. The Alliance pays nothing on any turn either ally is at War with such an empire, and the Gold breakdown shows the upkeep and the waiver as two lines."
+    },
+    {
+     "k": "p",
+     "t": "You must have met an empire to offer it an Alliance, which means one of your units or cities has seen one of its units, cities or borders. Peace and War need no contact."
+    },
+    {
+     "k": "p",
+     "t": "For its first 10 turns an Alliance is protected: leaving inside that window costs 120 Gold and is a betrayal. The Inca use no Gold, so they can’t leave inside that window. Leaving later is free. Either way, leaving takes effect next turn and returns both teams to Peace. Declaring War on an ally is always a betrayal. It takes effect next turn and ends the Alliance. A betrayed team won’t ally with the betrayer for 20 turns, and Diplomacy shows who broke an Alliance and until when."
+    },
+    {
+     "k": "p",
+     "t": "**Allies defend each other, and join wars by choice.** If an empire declares War on your ally, you are at War with that empire too, in the same turn. If your ally declares War on someone, you get a call to arms: join the war, or decline and stay allied and at Peace with the target. Declining has no penalty and is no betrayal. A call you don’t answer lapses after two turns, which counts as declining. An Alliance that would make an empire fight its own ally cannot be signed, and neither can one that would break a recent peace."
+    },
+    {
+     "k": "p",
+     "t": "If either of you is at War when you sign, the offer lists what changes. The new ally joins at once the wars its partner is defending, and gets a separate call to arms for each war its partner started."
+    },
+    {
+     "k": "p",
+     "t": "A Peace offer is between two teams. Both must agree. It ends only the war between them. Wars with their allies go on, and both Alliances stay. Making Peace on your own is not a betrayal. An incoming Peace offer opens full-screen peace talks once; choose Decide later to leave it under Empires in Diplomacy, where Open peace talks brings it back. At War, Make a deal opens the deal table with Peace chosen. Declaring War opens a full-screen declaration that names who joins and who is asked to join."
+    },
+    {
+     "k": "p",
+     "t": "With a human teammate you can ping: tap the Ping button (the pin on the right edge), then a tile, or hold a tile and choose Ping this tile. A ring marks it on their map until the turn ends. Your next ping replaces your last. Your teammate gets a notice with a button that goes to the ping. Pings are not saved with the game."
+    },
+    {
+     "k": "p",
+     "t": "Before you commit, every diplomatic action shows its Gold cost, its upkeep, when it takes effect and whether it is a betrayal."
+    },
+    {
+     "k": "p",
+     "t": "The Relations tab in Diplomacy shows every met empire’s Peace, Alliance and War relationships in one table."
+    },
+    {
+     "k": "h",
+     "t": "Coming from other 4X games"
+    },
+    {
+     "k": "p",
+     "t": "There are no Builders or districts. Cities work tiles automatically, and they build both buildings and tile improvements as production items. Borders grow as cities gain population, you can buy tiles with Gold, and conquest can extend your territory. Diplomacy is Peace, Alliance or War, with explicit calls to arms. There is no navy yet. Victory is a race for points that everyone can watch, so a rival’s score matters long before you reach their capital."
+    },
+    {
+     "k": "h",
+     "t": "Barbarians"
+    },
+    {
+     "k": "p",
+     "t": "Camps appear in the fog from turn 10, away from cities and units. Each has a guard that never leaves and a scout. Barbarians are always hostile, so you never need to declare War on them."
+    },
+    {
+     "k": "p",
+     "t": "Barbarian camps get stronger units as the game goes on, from Spearmen and Archers up to Modern-era units. Camps field a unit once half the empires still in the game know its technology. Once half know Steel, their Howitzers and later guns fire over hills, forests and mountains at units they can see, like yours."
+    },
+    {
+     "k": "li",
+     "t": "**Stop raids:** kill the scout before it gets home. A scout that saw a city and reaches its camp sends three raiders at that city."
+    },
+    {
+     "k": "li",
+     "t": "**Raiders want Gold.** They capture Settlers, attack units in the open, and pillage your improvements. Each pillage carries Gold back to their camp."
+    },
+    {
+     "k": "li",
+     "t": "**Raiders attack cities with no working Walls.** A city they break into is burned. A capital or original capital is looted instead: you lose up to 20 Gold per population and 1 population. Barbarians then leave it alone for 20 turns. Raiders keep away from cities whose Walls still stand and pillage what they can reach."
+    },
+    {
+     "k": "li",
+     "t": "**Camps spend Gold on more raiders,** up to 6 at once."
+    },
+    {
+     "k": "li",
+     "t": "**Wounded barbarians retreat** to their camp when below 40 health. They heal only beside their camp, or by pillaging a Farm or Pasture."
+    },
+    {
+     "k": "li",
+     "t": "**Clear a camp:** beat the guard, then move any military unit onto the camp for 50 Gold (the Inca get 50 Food in their nearest city). Settlers held there are freed. An empty camp can also be shot or struck down, but that pays nothing. Borders that grow over a camp disperse it with no reward."
+    },
+    {
+     "k": "li",
+     "t": "**The Celts** are the one empire barbarians never attack: they leave Celtic units, cities and Settlers alone, and never raid a Celtic city."
+    },
+    {
+     "k": "p",
+     "t": "Some games saved earlier have barbarians off. In those, the Celtic goal Raise the Warbands still raises camps. Borders never disperse those camps, and Celtic players get no Gold for clearing them."
+    }
+   ]
+  },
+  {
+   "id": "cities",
+   "label": "Cities & research",
+   "blocks": [
+    {
+     "k": "h",
+     "t": "Raze a captured city"
+    },
+    {
+     "k": "p",
+     "t": "From the planning turn after capture, select a city you hold but did not found, other than an original capital (original capitals cannot be razed), and turn Raze on. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population. Turning Raze off stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders and faction goal buildings in the city are destroyed when it reaches 0 population, along with any VP they give. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
+    },
+    {
+     "k": "h",
+     "t": "Growth and production"
+    },
+    {
+     "k": "p",
+     "t": "Population is territory. A city works every tile it owns within 3 tiles, so you never assign workers. Each population above 1 claims one more tile. What the city is building steers which tile it claims next. Military units (the spear, archer and horse lines) and world wonders favour Production tiles. A Settler in a city below population 2 favours Food. Everything else favours a balance, including idle cities, Scouts and their faction replacements. The yield breakdown shows the emphasis and the reason for it. Each point of population eats 2 Food a turn, and any surplus grows the city. Starvation cannot reduce a city below 1 population."
+    },
+    {
+     "k": "p",
+     "t": "Progress bars show everything that builds up over time. In the city panel, Food, Production, Gold and Science per turn are always shown under the city’s population and strength; select a yield for its source breakdown. Compare cities (C) opens the table of your cities. The Growth bar shows stored Food against the Food needed. It also shows the turns to the next population and what that unlocks (a Settler needs population 2). It turns red when the city is starving, with the turns until it loses a population. The same bar is the territory bar. Its label names the tile the next growth claims; “Next tile” under the bar gives that tile’s yield, separate from the city’s per-turn totals. It says “blocks rivals” when that tile lies beyond 3 tiles, because you can’t work it."
+    },
+    {
+     "k": "p",
+     "t": "The city panel’s Tiles details count the tiles worked and owned. Now producing shows stored Production, Production per turn and turns until completion. Production and world wonders show stored Production against the Production needed. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and return later to finish its banked Production. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. Striped own tiles are beyond every own city's work radius: they block rivals but give no yield. Tap one to see which city owns it. The research cell in the top bar fills as Science builds up. When a city grows, the turn report says what the new population unlocks, and a growth that unlocks something gets a card. Each tile a city claims or gives back shows on the map with its terrain and yields."
+    },
+    {
+     "k": "p",
+     "t": "A city’s centre and worked tiles always give at least 3 Production in total, before buildings and faction penalties. Workshops add 2 more. Forges add 3 more. Factories add 5 more. Germany’s Ruhr Foundry replaces the Forge and gives +6 Production."
+    },
+    {
+     "k": "h",
+     "t": "Map key"
+    },
+    {
+     "k": "dt",
+     "t": "Blue stripes"
+    },
+    {
+     "k": "dd",
+     "t": "Yours, beyond a city’s 3-tile working range: it blocks rivals but yields nothing."
+    },
+    {
+     "k": "dt",
+     "t": "Dashed borders"
+    },
+    {
+     "k": "dd",
+     "t": "Territory line patterns identify empires. A dashed outline marks the selected city’s territory."
+    },
+    {
+     "k": "dt",
+     "t": "Red border"
+    },
+    {
+     "k": "dd",
+     "t": "An empire you are at War with."
+    },
+    {
+     "k": "dt",
+     "t": "Red ring"
+    },
+    {
+     "k": "dd",
+     "t": "This city is under attack. Its alarm in This Turn says how long it holds. If enemy units close by but not yet beside it would take it sooner, the alarm also says how soon: they are counted as striking from the turn after next."
+    },
+    {
+     "k": "dt",
+     "t": "Landmark"
+    },
+    {
+     "k": "dd",
+     "t": "A world wonder built by a city, shown on a nearby tile. Natural wonders are shown on their own tiles too."
+    },
+    {
+     "k": "p",
+     "t": "Instead of building, a city can run a project. A Gold project turns 25% of the city’s Production into Gold each turn, a Science project turns 10% into Science, and a Food project turns 25% into Food. Germany’s Gold and Science projects pay more: 50% and 25%. A Gold, Science or Food project never finishes: it runs until you pick something else. Its output appears in the city yield breakdown and forecasts."
+    },
+    {
+     "k": "p",
+     "t": "Egypt has no Food project: Grow does that job. Alone, Grow keeps growing; with a queued item after it, Grow finishes after +1 population and starts the next item. Egypt has no Production, so its Gold and Science projects use the city’s Food-made build progress. Surplus Food builds ordinary buildings; unassigned progress goes to units, Settlers, improvements and wonders, never to an ordinary building."
+    },
+    {
+     "k": "p",
+     "t": "Automate chooses economic buildings and tile improvements, favoring Gold, then Science and Production. It also considers growth when more population will help the city develop. It never trains units or spends Gold. World Wonder placement stays your choice."
+    },
+    {
+     "k": "p",
+     "t": "Your manual queue goes first. Once it empties, the city chooses investments that can pay off in the time left. When no worthwhile investment remains, it runs a Gold project. You can turn Automate off at any time."
+    },
+    {
+     "k": "p",
+     "t": "Production is banked per item. When you switch an active unit to a newer form, its progress adds to any saved progress for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its saved progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Each card in the production list shows its own progress (for example 38/75 banked). The city panel lists every banked item, and choosing a different build tells you what stays banked or carries over. Banked progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears its banks."
+    },
+    {
+     "k": "p",
+     "t": "+ Queue adds an item to the end of the city’s queue. The card says “In the queue” if the item is already queued, and “Queue full” once the queue holds 50 items. Queue all appears when a card has more than one thing to add. For a Farm, Mine or other tile improvement it adds every free tile, nearest first. For Walls it adds Walls and all their upgrades. It stops when the queue holds 50 items."
+    },
+    {
+     "k": "p",
+     "t": "Items you have researched but this city can’t build yet stay in the list, greyed out. Each one says why and how to fix it. A Settler at population 1 says how many turns until the city reaches population 2, and a building that needs a lower tier says which one. You can’t choose, queue or buy these items. Tapping one only shows why."
+    },
+    {
+     "k": "p",
+     "t": "Settlers start at 70 Production and cost 50 more for each additional city or Settler you currently have, so losing cities or Settlers lowers the cost again. Every Spartan Settler, the first included, costs 50% more. A city needs at least 2 population to choose, queue, continue or buy a Settler. The Settler uses up 1 population when it is done. The first growth, from population 1 to 2, costs 65 Food. If a city building a Settler falls below 2 population, its progress stays banked and the city asks for a new build. Escort your Settlers, because enemy military units can capture them. New cities must be at least four tiles from every existing city, allies’ cities included. India can found them three tiles apart."
+    },
+    {
+     "k": "p",
+     "t": "You can buy buildings and units with Gold for twice their Production cost. Switzerland pays 175% instead. Banking takes a tenth off the Gold price. Faction cost changes also affect purchases. A purchase completes after Ready. It does not spend stored Production or replace a different build. Buying a unit leaves its saved progress in place. Buying a building puts any progress already spent on it toward the current or next build. Each city can buy one item a turn. Units need enough population and room to appear before they move. New units act next turn. A melee unit bought in a city that has a garrison still supports that city this turn (see Supporting a city)."
+    },
+    {
+     "k": "p",
+     "t": "Your first two military units cost no upkeep. Each extra one costs 1 Gold a turn (3 for Switzerland). Scouts and Settlers never cost upkeep and never use up a free unit. Every empire starts with 60 Gold in its treasury. Switzerland’s income: Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest. Capturing a Swiss city takes a share of its owner’s treasury that matches the city’s share of that owner’s population. The share is doubled for a capital and never more than the whole treasury. A negative treasury can force a disband."
+    },
+    {
+     "k": "p",
+     "t": "**City upkeep.** Up to 5 cities cost no upkeep. With more, every city you own costs 1 Gold a turn for each city past 5, up to a maximum of 5 Gold per city (at 10 or more cities). At 6 cities, each costs 1 Gold (6 in all). At 7, each costs 2 (14 in all). From 10 cities on, each city costs 5 Gold (50 at 10 cities, +5 for each city after). An Indian city with a Revenue Office pays no city upkeep, but still counts toward the city total. The Settler build card, Found City action and city attack forecast show what another city would add each turn; the Revenue Office card shows what building one would save. Code of Laws makes one more city free."
+    },
+    {
+     "k": "h",
+     "t": "Borders"
+    },
+    {
+     "k": "p",
+     "t": "Population is territory. A new city owns its centre and the tiles around it, and works them all from the first turn. Every time it grows, it claims one more unowned tile next to its border. It claims the nearest tiles first, filling each ring (all the tiles at the same distance from the city) before starting the next. Within a ring it takes the best tile for the city’s focus, and known strategic deposits pull harder. A border can reach as far as growth takes it, but a city only works tiles within 3 tiles. At the end of a turn, an out-of-reach tile goes to the nearest city of the same empire that can work it. Tiles no city can work remain yours and block rivals, but give nothing."
+    },
+    {
+     "k": "p",
+     "t": "You can also buy a tile with Gold. Select a city, choose Buy a tile, then tap a highlighted tile on the map, then tap the same tile again to confirm; each shows its Gold price. A city can buy any explored, unowned tile next to its border within 3 tiles, in any order, so you can reach a deposit or get around a neighbour. Farther tiles only come from growth."
+    },
+    {
+     "k": "p",
+     "t": "A tile costs 40 Gold, plus 20 Gold for each tile the city has gained since it was founded, whether it grew or you bought it. Tiles in the second ring cost 125% of that, and tiles in the third ring 150%. A tile purchase is the city’s one purchase for the turn, shared with buying units and buildings. A tile you buy is never given back when the city loses population, and the city still gains a tile each time it grows."
+    },
+    {
+     "k": "p",
+     "t": "If two empires buy the same tile on the same turn, the city closer to it gets it. If both are just as close, the larger city gets it, then the older city, then the one paying more. Only an exact tie on all of these is a random draw. The other empire keeps its Gold and is told why."
+    },
+    {
+     "k": "p",
+     "t": "Population loss releases the least valuable unworked tile first (known strategic deposits rank higher; ties release the newest), or the newest claim if all are worked. A city boxed in by rivals catches up on its claims when land frees up. Cities in resistance don’t claim."
+    },
+    {
+     "k": "h",
+     "t": "Buying a city (Byzantium)"
+    },
+    {
+     "k": "p",
+     "t": "Byzantium can buy a rival’s city with Gold. Select the city and tap Buy. The city must touch Byzantine land, and Byzantium must be at Peace or in an Alliance with its owner. Capitals and original capitals are never for sale, nor is a city still resisting its capture. Byzantium can buy one city per turn."
+    },
+    {
+     "k": "p",
+     "t": "The price is 75 Gold, plus 25 Gold per population and 20% of the Gold price of its buildings. Each Walls level adds 25%. Each military unit of the owner’s team in the city or next to it adds 20%. A city that holds a goal’s VP costs double. Each city Byzantium has already bought raises future prices by 50%. Tap the price on the city panel to see every part of it."
+    },
+    {
+     "k": "p",
+     "t": "When the turn ends, the Gold goes to the seller and the city becomes yours. A bought city keeps its population, buildings, banked Production and land. It does not resist, and nobody scores for taking it. Its build list keeps only what Byzantium can build. Other empires’ units inside it move to a free city or tile, and are lost only if there is nowhere to go. A War declared on the same turn prevents the sale."
+    },
+    {
+     "k": "p",
+     "t": "**The fall of Constantinople.** Whoever captures Byzantium’s capital also captures every other Byzantine city at the same moment, each one as an ordinary capture. The capital’s tile card and banner say so."
+    },
+    {
+     "k": "h",
+     "t": "Resources: strategic supply begins with Iron"
+    },
+    {
+     "k": "p",
+     "t": "WheatCattleStoneCopperFishIronStrategicNiterStrategicCoalStrategicOilStrategicSiliconStrategic"
+    },
+    {
+     "k": "p",
+     "t": "Medallions at the top of a tile mark resources, as in Civ. A resource gives its bonus only after its tile is improved (see Improvements below): Wheat and Cattle +2 Food, Stone +2 Production, Copper +2 Gold, Fish +2 Food. All five are bonus resources and always visible."
+    },
+    {
+     "k": "p",
+     "t": "The Ancient era has no resource requirements. From the Classical era on, an era’s new land units and its key building use 1 of that era’s strategic resource."
+    },
+    {
+     "k": "row",
+     "t": "Ancient · None · No resource requirements; Markets and Workshops need nothing · —"
+    },
+    {
+     "k": "row",
+     "t": "Classical · **Iron** · Phalangites, Composite Archers, Cataphracts and Forges · Iron Working"
+    },
+    {
+     "k": "row",
+     "t": "Medieval · **Iron** · Pikemen, Crossbowmen, Knights and Universities · Iron Working (Iron continues)"
+    },
+    {
+     "k": "row",
+     "t": "Renaissance · **Niter** · Musketmen, Arquebusiers, Cuirassiers and Banks · Gunpowder"
+    },
+    {
+     "k": "row",
+     "t": "Industrial · **Coal** · Riflemen, Field Cannons, Cavalry and Factories · Industrialization"
+    },
+    {
+     "k": "row",
+     "t": "Machine Age · **Oil** · Trench Infantry, Howitzers, Early Tanks and Biplanes · Combustion"
+    },
+    {
+     "k": "row",
+     "t": "World War · **Oil** · Infantry, Artillery, Tanks, Fighters, Bombers and Research Labs · Combustion"
+    },
+    {
+     "k": "row",
+     "t": "Modern · **Oil** · Mechanised Infantry, Rocket Artillery, Main Battle Tanks, Jet Fighters and Jet Bombers · Combustion"
+    },
+    {
+     "k": "row",
+     "t": "Future · **Silicon** · Hunter-Killers, Combat Drones, Autonomous Armour and Stealth aircraft · Autonomous Systems"
+    },
+    {
+     "k": "p",
+     "t": "Everything on offer on turn 1 is free: the Spearman, Archer and Horseman, Settlers and the early buildings. So are Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks. One upgrade order reaches the most advanced researched unit in its line that you can supply, and pays the sum of each step’s Gold price. A unit that upgrades switches to the final unit’s resource: it gives back the old one and needs 1 spare of the new one. With Iron but no Niter, a Phalangite upgrades to the Pikeman, not the Musketman. A higher building keeps the needs of the ones below it, so a Factory city uses Iron for its Forge and Coal for the Factory."
+    },
+    {
+     "k": "p",
+     "t": "Iron Working reveals Iron on the map. Each later resource appears when you learn its technology: Gunpowder (Niter), Industrialization (Coal), Combustion (Oil) and Autonomous Systems (Silicon). A technology whose units or buildings use a resource comes after the technology that reveals it. Once revealed, each deposit inside your borders supplies 2 of its resource, whether or not you work it. Improved, it supplies 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine). German deposits supply twice as much: 4, or 6 improved. The improvement also adds its tile's yield. Nothing is stored: supply is what your deposits give you right now."
+    },
+    {
+     "k": "p",
+     "t": "A building or unit uses its supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more. You can still queue the item behind other work. A queued item starts by itself as soon as the supply is spare."
+    },
+    {
+     "k": "p",
+     "t": "Supply is counted at the end of every turn. When your buildings and units need more than your deposits supply, the newest go idle until supply returns. An idle building stops yielding, and an idle unit fights 25% weaker. Losing a deposit, or having it taken, can idle your army. Winning one can set it right."
+    },
+    {
+     "k": "p",
+     "t": "The top bar shows every revealed strategic resource in its own chip, as “Iron 1 / 6”: spare supply over total supply. The Research screen shows which technology reveals your era’s resource. If your era’s revealed resource is missing, its chip shows an alert and the tooltip names who holds the deposits you have seen."
+    },
+    {
+     "k": "p",
+     "t": "Tap a chip to see where that resource goes: your units by kind and your buildings by city. Show on map finds one on the map; when there are several, Show next on map steps through them. The list also shows builds in progress that hold supply, idle buildings or units, what the spare can still pay for and every deposit that supplies it."
+    },
+    {
+     "k": "p",
+     "t": "Every start has a Copper deposit two tiles away and an Iron deposit three to five tiles away, within reach of your borders or a nearby second city. Niter, Coal, Oil and Silicon lie in the borderlands between empires, so the later eras are won by expanding toward them or taking them."
+    },
+    {
+     "k": "p",
+     "t": "Known deposits have resource icons on the map. The map lens bar has Default and Settle; Yields (Y) can show tile yields over either. Borders grow toward known strategic deposits, and the Settle lens counts known resources (+12 per strategic deposit within two tiles)."
+    },
+    {
+     "k": "h",
+     "t": "Improvements: resources and terrain"
+    },
+    {
+     "k": "p",
+     "t": "There are no Builders. A city builds an **improvement** as a production item, aimed at one tile it owns and works (within 3 tiles), such as “Mine, Iron · 2 tiles NE”. Wheat takes a Farm, Cattle a Pasture, Stone a Quarry, and Fish takes Fishing Boats. Copper, Iron and Coal take a Mine, Niter a Saltpetre Works, Oil an Oil Well and Silicon a Quartz Mine. Silicon deposits are scarce. Your unimproved resources show faded, with a dashed ring (dormant). Improvements cost 30 to 40 Production and can be bought like any item. Egypt pays in Food, and has no Production, so it is not offered Quarries or Lumber Mills, or Mines on bare Hills. Mines on Copper, Iron and Coal are still offered."
+    },
+    {
+     "k": "p",
+     "t": "Worked tiles without a resource can also be improved once you research their technology. Irrigation unlocks Farms on Grassland and Plains (+1 Food). Bronze Working unlocks Mines on bare Hills (+1 Production). Machinery unlocks Lumber Mills on Forest (+1 Production). Green Revolution unlocks Aquaculture on Coast (+1 Food). Farms, Mines and Lumber Mills on tiles without a resource give +1 and never upgrade. Open a terrain improvement card, then choose Build, + Queue or Buy. The city picks the nearest eligible tile (inner ring first). If a bare-Hill Mine later reveals Iron or Coal, it becomes that resource’s Mine automatically. Other newly revealed resources keep your existing terrain improvement’s yield until you build their works over it."
+    },
+    {
+     "k": "p",
+     "t": "Resource improvements upgrade by themselves as you learn technologies. Masonry gives the Deep Quarry. Iron Working gives the Deep Mine: +1 Gold on Copper, +1 Production on Iron and +1 Production on Coal. Crop Rotation gives the Irrigated Farm and Ranch. Horsemanship adds 1 Production to Pastures and Ranches. Green Revolution upgrades Fishing Boats to Aquaculture (+1 Food). Steam Power adds another Production to resource Mines, and Combustion adds Gold to Oil Wells. You never need to rebuild. A captured city keeps its improvements for the captor. A released tile keeps its improvement; razing a city destroys its improvements."
+    },
+    {
+     "k": "p",
+     "t": "**Pillaging and occupying tiles:** While an enemy military unit or barbarian sits on one of your non-city tiles, that tile yields nothing and supplies no strategic resource. A land military unit (not a Scout or locked garrison) on an at-War rival’s improved land tile can **Pillage**. Coastal Fishing Boats and Aquaculture cannot be pillaged. Pillaging uses the unit’s turn, clears resting defence, and happens after combat if the unit survives. Pillaging a Farm or Pasture restores 50 health (up to 100). Pillaging a Quarry, Mine, Lumber Mill, Saltpetre Works, Oil Well or Quartz Mine pays instant Gold scaled by your era (25 × era). The Inca get that much Food in their nearest city instead. A pillaged tile loses its improvement yield bonus and improved strategic supply bonus until the owning city repairs it at half cost."
+    },
+    {
+     "k": "h",
+     "t": "Research with a purpose"
+    },
+    {
+     "k": "p",
+     "t": "Your capital makes +2 Production and +2 Science a turn, from turn 1. Every city also makes 1 Science for every 2 population. Libraries and their upgrades add more. The city yield breakdown lists the capital bonus separately. Capturing a capital removes its capital bonus, and the captor does not get a second capital. If you lose your capital, the next city you found becomes your new capital. Cities in resistance produce nothing."
+    },
+    {
+     "k": "h",
+     "t": "Eras and prerequisites"
+    },
+    {
+     "k": "p",
+     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology from two eras earlier. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research lists the technologies by era. Tap a card to open it and see everything it gives you; opening it changes nothing. Its Research button makes it your next research. If it needs other technologies first, they are queued ahead of it, cheapest first. This works for a technology several eras ahead too. A card that must wait names the technologies it needs, and numbered cards show your research order."
+    },
+    {
+     "k": "p",
+     "t": "The queue can span eras. Research puts the open technology first and keeps the rest of your queue behind it; + Queue adds it (and anything it needs) to the end. On a queued technology, Research first moves it to the front and Remove drops it. The dock at the foot lists your queue; tap Done when you are finished. The queue carries on as technologies finish."
+    },
+    {
+     "k": "p",
+     "t": "A technology costs its listed Science, less tech diffusion. Each other empire that already knows it takes 10% off its cost, up to 50%, and the cost breakdown lists the discount. Once you know Education, a technology another empire knows costs a further 5% less. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
+    },
+    {
+     "k": "dt",
+     "t": "Ancient"
+    },
+    {
+     "k": "dd",
+     "t": "Irrigation (+1 Food in every city, terrain Farms), Bronze Working (Workshops, Hill Mines), Masonry (Walls, the Marib Dam), Sailing (Coast embarkation), Currency (Markets), Writing (Library for Science). The Granary needs no research."
+    },
+    {
+     "k": "dt",
+     "t": "Classical"
+    },
+    {
+     "k": "dd",
+     "t": "Mathematics unlocks Phalangites (from Spearmen) and Siege. Engineering unlocks Composite Archers (from Archers) and Roadworks. Iron Working reveals Iron, unlocks Forges and improves Mines. Horsemanship unlocks Cataphracts (from Horsemen) and adds 1 Production to Pastures and Ranches. Code of Laws claims every city’s best tile 2 tiles out and makes one more city free of upkeep. Philosophy unlocks the Library of Alexandria and adds 1 Science in every city."
+    },
+    {
+     "k": "dt",
+     "t": "Medieval"
+    },
+    {
+     "k": "dd",
+     "t": "Feudalism unlocks Pikemen (from Phalangites) and Mills. Machinery unlocks Crossbowmen and Lumber Mills, and lets Siege do full damage to Walls up to level II. Guilds unlocks the Grand Canal and adds 1 Production for each Workshop, Forge and Factory. Chivalry unlocks Knights and Sparta’s Agoge. Education unlocks Universities and takes a further 5% off technologies another empire knows. Crop Rotation upgrades Farms and Pastures and adds 1 Food per Granary."
+    },
+    {
+     "k": "dt",
+     "t": "Renaissance"
+    },
+    {
+     "k": "dd",
+     "t": "Gunpowder reveals Niter and unlocks Musketmen and Arquebusiers. Metallurgy lets Siege do full damage to Walls up to level III. Military Engineering unlocks the Venetian Arsenal and halves the Gold cost of upgrading units. Banking unlocks Banks and makes production Gold purchases 10% cheaper. Printing Press gives 1 Science per Library and 1 Gold per Market."
+    },
+    {
+     "k": "dt",
+     "t": "Industrial to Future"
+    },
+    {
+     "k": "dd",
+     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization reveals Coal and unlocks Factories. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives road-start units +2 moves and extends Roadworks links to 12 tiles. Machine Age: Replaceable Parts unlocks Trench Infantry and heals units 5 more outside your territory. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil, unlocks Early Tanks and adds 1 Gold per Oil Well. Steel unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and heals units 10 more in your territory. Heavy Ordnance unlocks Artillery and Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Composite Armour Main Battle Tanks. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems reveals Silicon and unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city and frees Factories, Stock Exchanges and Research Labs from Coal and Oil. Recursive AI reveals the map to your team and adds 20% Production in every city."
+    },
+    {
+     "k": "p",
+     "t": "Stored Science carries over when you switch research. Each other empire that knows a technology makes it 10% cheaper for you, up to an ordinary diffusion cap of 50% (or 55% combined once you know Education). This is tech diffusion. Ruins give the first explorer a one-time reward: Gold, Science, population or a free Scout. Every ruin also gives Athens 20 Science."
+    },
+    {
+     "k": "p",
+     "t": "After you have researched every technology, choose whether Science yields Gold, Food or Production at 50%. Gold goes to the treasury from the empire’s total Science. Food or Production goes to each city from its own Science. You can change the choice every turn. The research panel forecasts all three, and the yield breakdown names the conversion."
+    },
+    {
+     "k": "h",
+     "t": "Natural wonders"
+    },
+    {
+     "k": "p",
+     "t": "Natural wonders are rare landmarks, shown on the map with their bonus on the tile. A wonder cannot hold a city and cannot be improved. Whoever owns its tile controls it: the city whose territory covers the tile gets +25% of one of its yields every turn, with no worker needed. The city’s yield breakdown lists it as its own line, and the bonus follows the tile if it changes hands."
+    },
+    {
+     "k": "p",
+     "t": "The first empire whose own unit or city sees a natural wonder earns a one-time reward. Aircraft and maps can reveal the wonder without earning the reward. Natural wonders award no VP. Tap one to see who holds it and what is still on offer. The Settle lens counts an unclaimed wonder near a site."
+    },
+    {
+     "k": "dt",
+     "t": "Mount Fuji"
+    },
+    {
+     "k": "p",
+     "t": "+25% Science to the owning city"
+    },
+    {
+     "k": "p",
+     "t": "Discovery reward: 50 Science"
+    },
+    {
+     "k": "p",
+     "t": "Found on Mountains"
+    },
+    {
+     "k": "dt",
+     "t": "Victoria Falls"
+    },
+    {
+     "k": "p",
+     "t": "+25% Food to the owning city"
+    },
+    {
+     "k": "p",
+     "t": "Discovery reward: 80 Gold"
+    },
+    {
+     "k": "p",
+     "t": "Found on Hills"
+    },
+    {
+     "k": "dt",
+     "t": "Grand Canyon"
+    },
+    {
+     "k": "p",
+     "t": "+25% Science to the owning city"
+    },
+    {
+     "k": "p",
+     "t": "Discovery reward: 50 Science"
+    },
+    {
+     "k": "p",
+     "t": "Found on Desert"
+    },
+    {
+     "k": "dt",
+     "t": "Giant's Causeway"
+    },
+    {
+     "k": "p",
+     "t": "+25% Production to the owning city"
+    },
+    {
+     "k": "p",
+     "t": "Discovery reward: 80 Gold"
+    },
+    {
+     "k": "p",
+     "t": "Found on Hills"
+    },
+    {
+     "k": "dt",
+     "t": "Uluru"
+    },
+    {
+     "k": "p",
+     "t": "+25% Gold to the owning city"
+    },
+    {
+     "k": "p",
+     "t": "Discovery reward: 80 Gold"
+    },
+    {
+     "k": "p",
+     "t": "Found on Desert"
+    },
+    {
+     "k": "dt",
+     "t": "Ha Long Bay"
+    },
+    {
+     "k": "p",
+     "t": "+25% Food to the owning city"
+    },
+    {
+     "k": "p",
+     "t": "Discovery reward: 50 Science"
+    },
+    {
+     "k": "p",
+     "t": "Found on Hills"
+    },
+    {
+     "k": "dt",
+     "t": "Iguazu Falls"
+    },
+    {
+     "k": "p",
+     "t": "+25% Food to the owning city"
+    },
+    {
+     "k": "p",
+     "t": "Discovery reward: 80 Gold"
+    },
+    {
+     "k": "p",
+     "t": "Found on Forest"
+    },
+    {
+     "k": "dt",
+     "t": "Great Barrier Reef"
+    },
+    {
+     "k": "p",
+     "t": "+25% Science to the owning city"
+    },
+    {
+     "k": "p",
+     "t": "Discovery reward: 50 Science"
+    },
+    {
+     "k": "p",
+     "t": "Found on the coast"
+    }
+   ]
+  },
+  {
+   "id": "combat",
+   "label": "Simultaneous combat",
+   "blocks": [
+    {
+     "k": "h",
+     "t": "Fight on your terms"
+    },
+    {
+     "k": "p",
+     "t": "Order a military unit into an enemy unit or city to attack in melee. Both sides can take damage, and wounds normally reduce a unit’s strength. Spartan infantry ignore that penalty. Forests and hills help defenders, but not Mongol military units. Fortification helps every faction. Armies that meet while moving get no terrain or fortification bonus."
+    },
+    {
+     "k": "p",
+     "t": "Archers and every other ranged unit fire from up to two tiles away, and the target can't hit back. Tap an enemy in range to shoot it, or tap Ranged attack, then the target. They cannot shoot and move in the same turn. A ranged unit in one of your cities can turn on Auto-fire from its unit card. It stays there and shoots the best visible enemy in range each turn, or holds when no shot is legal. It never declares War or spends Gold. Moving it or turning Auto-fire off returns it to manual control. A manual shot chooses its target for that turn. While auto-firing, it does not appear in the Next queue."
+    },
+    {
+     "k": "p",
+     "t": "A tag over an enemy shows what an attack would do: −31 is the health it would lose, ✕ means it would be destroyed, and ▼ means you would lose your unit. Walls −28 means the hit stays on the Walls. Stopped means an Air Defence stops the strike. Tap the target for the full forecast; Why? opens every number behind it."
+    },
+    {
+     "k": "p",
+     "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. Tap an enemy to charge it: it rides onto it, and a charge can take a city. To shoot, tap Ranged attack, then a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. When it could do either, the forecast is the charge, with the shot on one line under its head. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
+    },
+    {
+     "k": "h",
+     "t": "Special units"
+    },
+    {
+     "k": "p",
+     "t": "Every empire fields one special unit that replaces a plain unit for its people only. Each is a plain unit with one edge, and every number shows in the unit’s strength breakdown."
+    },
+    {
+     "k": "li",
+     "t": "**Reisläufer** (Switzerland) replaces the Pikeman: +50% against mounted units, on top of the usual bonus."
+    },
+    {
+     "k": "li",
+     "t": "**War Elephant** (India) replaces the Knight: +7 strength, 3 moves instead of 4, no penalty charging a city."
+    },
+    {
+     "k": "li",
+     "t": "**Tagmatic Soldier** (Byzantium) replaces the Pikeman: +4 strength, +10 Production."
+    },
+    {
+     "k": "li",
+     "t": "**Panzer** (Germany) replaces the Tank: +1 move."
+    },
+    {
+     "k": "li",
+     "t": "**Gaesatae** (Celts) replaces the Phalangite: +7 strength attacking, −5 defending."
+    },
+    {
+     "k": "li",
+     "t": "**Keshig** (Mongols) replaces the Cataphract: 17 ranged · range 2: shoots or charges each turn."
+    },
+    {
+     "k": "li",
+     "t": "**Spartan Hoplite** (Sparta) replaces the Spearman: +5 strength beside another Hoplite."
+    },
+    {
+     "k": "li",
+     "t": "**Peltast** (Athens) replaces the Composite Archer: 3 moves instead of 2, the same shot."
+    },
+    {
+     "k": "li",
+     "t": "**Eagle Warrior** (Aztecs) replaces the Spearman: +4 strength, +10 Production."
+    },
+    {
+     "k": "li",
+     "t": "**Chariot Archer** (Egypt) replaces the Archer: 3 moves instead of 2, +40% when shooting melee units; entering Forest or Hills takes its whole turn. A road through Forest or Hills lets it in at the road’s cost."
+    },
+    {
+     "k": "li",
+     "t": "**Legionary** (Rome) replaces the Phalangite: A city it founds starts at population 2."
+    },
+    {
+     "k": "li",
+     "t": "**Cossack** (Russia) replaces the Cavalry: +20% combat strength in or next to own territory."
+    },
+    {
+     "k": "li",
+     "t": "**Warak'aq** (Inca) replaces the Archer: Ignores Hills & Forest movement penalties; +20% ranged strength when attacking from Hills."
+    },
+    {
+     "k": "h",
+     "t": "Three classes, one triangle"
+    },
+    {
+     "k": "p",
+     "t": "Every military unit on land belongs to one of three classes. The **melee line** (Spearman, Phalangite, Pikeman, Musketman, Rifleman, Trench Infantry, Infantry, Mechanised Infantry, Hunter-Killer) counters **mounted** units. **Mounted** units (Horseman, Cataphract, Knight, Cuirassier, Cavalry, Early Tank, Tank, Main Battle Tank, Autonomous Armour) counter **ranged** units. They get 4 moves, except Early Tank (3), Tank and Main Battle Tank (5), and Autonomous Armour (6). **Ranged** units (Archer, Composite Archer, Crossbowman, Arquebusier, Field Cannon, Howitzer, Artillery, Rocket Artillery, Combat Drone) strike the melee line from where it cannot answer. Each class has one unit per era, oldest first as listed. The strength step between eras grows: 20%, 20%, 20%, 20%, 20%, 20%, 20%, 20%. Cities and Walls grow with their owner's era. Siege equipment lets a unit do full damage to Walls up to a set level, and aircraft strike from the air."
+    },
+    {
+     "k": "p",
+     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. The forecast lists it as its own line. The growing era steps can outweigh a counter's bonus; a counter one era behind is reliable only in the early eras. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses, as its own forecast line; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
+    },
+    {
+     "k": "p",
+     "t": "**Outrider:** a horse can ride away from a melee attacker that didn't start the turn beside it; armour, from the Early Tank on, cannot. A horse that stays is attacked; one that moves escapes. A melee unit that started beside it still strikes if it leaves. Ranged fire, city strikes and mounted attacks work as before."
+    },
+    {
+     "k": "p",
+     "t": "**Harrying:** a horse (Horseman to Cavalry, including a charging Keshig) pursues a fleeing target past its normal moves. The target must be visible and reachable at turn start. The horse keeps chasing until it overtakes and strikes the target. Pursuit stops if the target enters a healthy friendly city, the path is blocked, sight is lost, or the target dies. Ordinary travel and Keshig ranged shots never trigger Harrying. Armour from the Early Tank on does not have it."
+    },
+    {
+     "k": "p",
+     "t": "**Escorts:** if your unit pursues an enemy Settler or other civilian onto a tile guarded by an enemy military unit, your unit attacks the guard instead. If it wins and moves in, it captures the civilian. If the guard survives, the order ends. In a city, your unit stops and does not attack."
+    },
+    {
+     "k": "p",
+     "t": "Every military miniature wears its era on its base as a Roman numeral tab (I for Ancient up to IX for Future). Each era’s unit has its own figure, so a newer unit of the same class is easy to tell apart at a glance."
+    },
+    {
+     "k": "p",
+     "t": "Select one of your military units, and every enemy it could attack this turn shows a chip. A red rising triangle with a number means the enemy is that much stronger in that fight. A green falling triangle means it is weaker. The chip counts the class bonus but not terrain or fortification. Zoomed out, you see only the triangle. The attack forecast gives the full numbers and warns you first when a newer unit outclasses yours."
+    },
+    {
+     "k": "p",
+     "t": "No army wins by one class alone. Spearmen hold off horse but die to arrows, archers behind a spear screen are hard to reach on foot, and horse catch archers that stand alone. Watch what your rivals field and change your mix to answer it."
+    },
+    {
+     "k": "p",
+     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 1 of the new era’s resource where the new unit needs it. The unit panel shows the price and how it adds up."
+    },
+    {
+     "k": "h",
+     "t": "Aircraft (Machine Age on)"
+    },
+    {
+     "k": "p",
+     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Each uses 1 Oil supply while it exists, including when waiting in a city's hangar. You need spare Oil to start building one; without enough Oil, its strikes and interceptions are 25% weaker until supply returns. You build aircraft like units, but they live in a city's hangar (2 per city). Select one from the city's Hangar line or the unit rotation to see its side card and its art on the city. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you queue a Rebase to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city. The map rings what they cover while the aircraft or city is selected. When one is built, a card says what it does."
+    },
+    {
+     "k": "p",
+     "t": "**Healing.** An aircraft that takes no order recovers 20 health at the end of the turn in its hangar, 10 more with Mass Mobilisation. A turn it strikes, scouts, rebases, upgrades or intercepts, it recovers nothing. Heal keeps it resting until its health is full, even with targets in range, then asks you for orders again. A Fighter that is resting this way still guards. A Bomber that is resting does not strike. Any new order you give replaces the rest."
+    },
+    {
+     "k": "p",
+     "t": "**Disband.** Select your aircraft in the city’s Hangar or the unit rotation, then choose Disband. You can cancel before ending the turn. The aircraft leaves when the turn ends. You can buy or rebase another aircraft into its slot that turn. Any Oil or Silicon it used goes back to your supply."
+    },
+    {
+     "k": "p",
+     "t": "**Biplane.** Your team sees every tile within 4 tiles of its city, terrain or not, so your Howitzers can fire at what it spots. Each turn you may order it to strike a visible enemy unit or city within 3 tiles of its city, and the target can't hit back. Against a city's health it does 50% of the damage. Otherwise it stays on guard and intercepts enemy air strikes within 2 tiles of its city, like a Fighter. Once you know Air Power, choose for each Biplane: upgrade it to a Fighter or to a Bomber."
+    },
+    {
+     "k": "p",
+     "t": "**Bomber.** Each turn you may order it to strike a visible enemy unit or city within 8 tiles of its city. Its target can't hit back, and it gets +24 against city health. The forecast shows the numbers. An idle Bomber is in your Next queue like any unit. Pick the target on the map or in the Air wing, or choose Wait for target, Rebase or Skip this turn. Any order you give a Bomber answers it, and the queue moves on. Terrain never blocks a strike: it needs only a target in range that you can see. You must be at War, or declare War the same turn. The strike then happens once the war begins, as a ground attack does."
+    },
+    {
+     "k": "p",
+     "t": "**Fighter.** On guard it intercepts enemy air strikes within 4 tiles of its city, except a Stealth Bomber’s: the strike fails and the two aircraft trade damage. A Stealth Fighter also stops Stealth Bombers. Stay on guard keeps it guarding and stops it asking each turn, until an enemy comes near. Each Fighter intercepts one strike a turn, and a Fighter's own strike can be intercepted too. You can instead order it to strike a visible enemy unit or city within 5 tiles, with its own strength and no city bonus. A Fighter that strikes does not intercept that turn. A Fighter with a target in range asks whether to strike or stay on guard, and This Turn lists the ones on guard."
+    },
+    {
+     "k": "p",
+     "t": "**Jet Fighter and Jet Bomber.** Jet Engines upgrades Fighters to Jet Fighters. A Jet Fighter strikes up to 6 tiles away and guards 4 tiles around its city. Bombers upgrade to Jet Bombers, which strike up to 16 tiles away, with +29 against city health."
+    },
+    {
+     "k": "p",
+     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft trades damage with a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. The strike forecast says when a city has one."
+    },
+    {
+     "k": "p",
+     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes up to 7 tiles away and guards 5 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +31 against city health. Both use Silicon instead of Oil. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn. The turn report says when a Fighter met a strike."
+    },
+    {
+     "k": "p",
+     "t": "**Sight and Recon.** Every aircraft lets your team see every tile within 4 tiles of its city, terrain or not, so a strike at that range needs no scout on the ground. To strike farther out, order a Recon first. Pick any tile within the aircraft's range, and you see the 2 tiles around it next turn only. Then order the strike. A Recon uses the aircraft's order, so it cannot strike that turn, and a Fighter that scouts still guards. Select an aircraft, tap Recon, then tap a highlighted tile. A strike scouts the same way. You see the 2 tiles around its target next turn, so you can strike there again without a Recon."
+    },
+    {
+     "k": "h",
+     "t": "Sight and terrain"
+    },
+    {
+     "k": "p",
+     "t": "Units see two tiles, cities three (four once you know Flight), and any aircraft 4 around its city. Standing on Hills adds one. Forest and Hills hide the tiles beyond them from low ground, but a hilltop sees over both. Mountains block sight for everyone. The blocking tile and all tiles next to it stay visible. Archers and Crossbowmen need a clear line to shoot two tiles, though a shot at a unit next to them always works. Field Cannons need a clear line like other ranged units. From Steel, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in: full damage to Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend. Aircraft shoot over terrain, and so does a walled city: its City fire and the ranged units inside it. Their team must still see the target. A ranged unit in an unwalled city needs a clear line. When you pick a ranged target, red marks available targets and grey marks blocked ones. Inspect a grey target to see what blocks it, then move to a hill or a closer tile, or build Walls in your city."
+    },
+    {
+     "k": "h",
+     "t": "Roads"
+    },
+    {
+     "k": "p",
+     "t": "Entering a road tile costs 1 move, whatever the terrain. A unit that starts its turn on a road has +1 move that turn, or +2 with Railways. Roadworks link cities within 8 tiles, or 12 once their owner knows Railways. Everyone may use every road, rivals and enemies too. A road never opens a border, though. Peace still keeps foreign armies out, except inside the land of whoever holds a Yam Relay Station."
+    },
+    {
+     "k": "p",
+     "t": "Roads come two ways, and neither is ever removed. The Mongol Yam Relay Station lays roads once, when it is finished. They link every city on the map to the station’s city, enemy land included. While a station stands, a city founded later is linked the next turn. Any empire can also build Roadworks (140 Production, or buy it with Gold, after Engineering). Roadworks is a one-time build that links its city to every city within 8 tiles, whoever owns it, and to any city founded there later. It also gives +1 Gold. The Inca build the Tambos instead: 70 Production, +1 Food, and it links cities within 10 tiles (14 with Railways). Friendly units resting in a city with Tambos heal +10 health faster. Roads help both sides, so expect your rivals to use them."
+    },
+    {
+     "k": "h",
+     "t": "Rivers"
+    },
+    {
+     "k": "p",
+     "t": "Rivers run along tile edges from highlands to the sea. Every passable land tile beside a river (excluding natural landmarks) gets +1 Food, and a city founded on a river tile gets +2 Food instead. Crossing a river edge costs +1 move unless roads bridge both sides of the river. Melee attacks launched across a river deduct 20% of the attacker’s starting strength before bonuses; ranged fire and aircraft are unaffected."
+    },
+    {
+     "k": "h",
+     "t": "The Celts"
+    },
+    {
+     "k": "p",
+     "t": "**Barbarians don't attack the Celts.** No barbarian camp, scout or raider attacks, shoots or captures a Celtic unit, city or Settler, and a barbarian scout never sends a raid at a Celtic city. This covers every camp, including those the Celts raise. It protects only the Celts, not their teammates or allies. Barbarians never wake a fortified or sleeping Celtic unit, and never set off an alarm for the Celts. In return, Celtic walled cities and Auto-fire never shoot barbarians. The Celts can still attack barbarians and clear camps by giving the order, and a camp's tile still yields nothing to whoever works it."
+    },
+    {
+     "k": "p",
+     "t": "**Feeding the warbands.** Each turn the Celts pay 6 Gold for every barbarian camp within 3 tiles of their cities, including the camps they raise. A camp near two Celtic cities is paid for once. Clearing a camp ends its cost. The Gold breakdown lists it as Feeding the warbands."
+    },
+    {
+     "k": "p",
+     "t": "Celts sack and burn the cities they capture, carrying off 60 Gold per population. Original capitals are the exception: the Celts keep one they capture and hold it for its 1 VP like any other empire. A city you founded comes home intact when you retake it."
+    },
+    {
+     "k": "p",
+     "t": "A sack also raises a Celtic warband camp, with its guard and scout, on a free tile within 3 tiles of the ruins, in unowned land or Celtic territory. A tile in the territory of a Celtic city that has no camp yet comes first, so a sack can finish **Raise the Warbands** for that city. The camp counts toward the goal only if it stands in a Celtic city’s territory. If there is no such tile, there is no camp."
+    },
+    {
+     "k": "p",
+     "t": "The battle forecast opens with what happens, in words: who is destroyed, or that both units survive, and who takes more damage. Below that it shows the damage to each side and where each side’s strength comes from. Combat has no luck: the same fight always deals the same damage."
+    },
+    {
+     "k": "p",
+     "t": "The forecast describes the visible matchup, so enemy orders and other attacks can change the result. The forecast assumes a fortified defender stays fortified, and the card says so. A ranged unit that fires loses its fortification."
+    },
+    {
+     "k": "p",
+     "t": "A melee winner moves onto the defender’s tile. So an attack that can win also lists what waits there next turn: walled cities and visible enemy units that can reach the tile. Each comes with its damage and a risk word (Safe, Exposed, Likely lost). Units you cannot see are not counted. When you plot a move, the route avoids steps that known enemies can strike, if a route of the same length exists. If none does, it warns you."
+    },
+    {
+     "k": "h",
+     "t": "Veterans"
+    },
+    {
+     "k": "p",
+     "t": "Military units that survive a fight earn experience. They earn more for melee than for ranged fire, more for attacking, and more against stronger enemies. A kill earns extra experience. Fighting barbarians earns full experience until the first promotion, at 16 experience, and half experience after that. A unit gains promotion levels automatically at 16, 46, 90, 150, 226 experience, up to level 5, healing up to 20 health on each level-up before the next turn starts. Each level adds 10% of its starting strength to its melee and ranged strength. At levels 1, 2 and 3, land military units also unlock a permanent veteran promotion. Choose one of two perks as a free action: the unit still acts this turn. On a computer it opens as a card; on a phone it replaces the unit’s tray. Golden enlisted insignia show the level: one, two, then three chevrons at levels 1–3; levels 4 and 5 add one and two rockers below them. Spartan military units start at level 1, earn experience 50% faster, and are the only ones to reach level 6, Spartan Veteran, with three rockers and a gilt Λ. Upgrades keep promotions and perks. Every land and sea military unit keeps a battle record: battles fought, enemies destroyed and cities taken. Its unit card shows the record as marks: a sword per battle, a snapped spear per enemy destroyed, a tower per city taken. The third perk earns the unit a name from that record, such as Bronze Shields of Amyclae. The title says what it did best: took a city, destroyed three or more enemies, or held its ground. The place is the city you know that lies nearest to where it did it. The next turn opens on the naming. Keep the name or rename it there, or any time from its unit card (on a phone, its unit page, behind More). A unit you have already named keeps its name. The name stays with the unit through upgrades. When you zoom in, a named veteran shows its name on a ribbon under it on the map; where units stand close together, select it to see the name. Forecasts list every promotion and perk on both sides."
+    },
+    {
+     "k": "p",
+     "t": "A fight with a unit gives experience for how strong the enemy is compared with yours, doubled if you destroy it. Add 2 for melee or 1 for a ranged shot, and 1 for attacking. Once you know Ballistics, a ranged land unit earns 1 more experience for each shot at a unit. The total is at most 8. Spartan units then get half as much again. Each hit on a city with health left gives 3. When attacks that land together bring a city to 0 health, each of those attackers that survives gets 10 instead. A city already at 0 health gives none, and neither does bombarding it. Aircraft earn experience from strikes and interceptions, and keep it when they rebase."
+    },
+    {
+     "k": "p",
+     "t": "**Air promotions.** At levels 1, 2 and 3, an aircraft also picks one of two air perks, as a free action. The pairs are Dogfighter or Dive Bomber, then Precision Bombing or Ground Crew, then Ace or Pathfinder. Dogfighter and Ace make it stronger in interceptions, when a Fighter or an Air Defence meets a strike. Dive Bomber, Precision Bombing and Pathfinder make its strikes stronger. Ground Crew repairs it faster in its hangar. Every aircraft keeps a battle record. Its third perk gives it a name from its people's own history, as if painted on its nose. A Biplane, Fighter or Bomber gets a propeller name; later aircraft get a jet name. Rename it from its card. The perks and the name stay through upgrades."
+    },
+    {
+     "k": "p",
+     "t": "Spartans train for war under the agoge. Destroying an enemy military unit, Scouts and barbarians included, restores up to 100 health. The surviving Spartan melee units that damaged that unit this turn share it."
+    },
+    {
+     "k": "p",
+     "t": "Capturing a city fully heals Spartan melee units within two tiles. Every Settler and every non-military building costs 50% more Production, except Walls, Walls upgrades and Agoge. Military units trained at the Agoge start one level higher. A Hoplite gains +5 strength next to another Hoplite (the phalanx); it is lost on upgrade."
+    },
+    {
+     "k": "h",
+     "t": "Take cities with the melee line"
+    },
+    {
+     "k": "p",
+     "t": "Walled cities fire back. Before anyone moves each turn, every city with Walls fires once. Higher Walls levels and Switzerland’s Alpine Redoubt count too. The city fires at the visible enemy military unit with the least health within two tiles. Forest, Hills and Mountains do not block the shot, and it uses the city’s strength against the unit’s defence. The city takes no damage, and neither side earns experience. A city whose Walls are broken stops firing."
+    },
+    {
+     "k": "h",
+     "t": "Walls levels"
+    },
+    {
+     "k": "p",
+     "t": "Walls are a second bar in front of the city’s health. A city’s banner shows it in stone grey until the Walls fall. Building Walls gives a Walls bar at your current era’s level (Ancient I through Future IX) and +10 city strength. Standing Walls scale up automatically when you enter a new era: level I has 100, level V has 300, and level IX has 500. Entering a new era never heals damaged Walls."
+    },
+    {
+     "k": "p",
+     "t": "Upgrade Walls adds +10% to this city’s era-scaled Walls bar (stacking up to +50%) and repairs damaged Walls right away. The first upgrade costs 240 Production, and each further stack costs 80 more. You can queue several upgrades at once."
+    },
+    {
+     "k": "p",
+     "t": "Attacks on a walled city hit the Walls first and do half damage to them, from melee and ranged units alike. The part of a hit that breaks the Walls carries on into the city’s health in full. When the Walls reach 0 they are destroyed: the city stops firing, loses its Walls strength, and every later attack hits its health in full. Air strikes ignore Walls."
+    },
+    {
+     "k": "p",
+     "t": "Standing Walls repair 20 a turn after 5 quiet turns with no enemy military unit next to the city. You can also restore a damaged bar right away with Upgrade Walls, or Repair Walls at maximum fortification (+50%). Broken Walls never regrow: build Walls again to restore your era’s base bar (upgrades reset on breach). None of these can be finished or bought while the city is under attack: hit this turn or last turn, or with an enemy military unit next to it. The Production waits. A city can be captured only at 0 health, so a captured city never has Walls."
+    },
+    {
+     "k": "p",
+     "t": "The answer is Siege, an upgrade you equip on a land military unit once you know Mathematics. It costs no Gold, and the unit rests that turn. It uses 1 Iron supply while the unit lives, like a Pikeman. Short of supply, the newest units go idle and fight 25% weaker. A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped once in your own territory using 1 Iron supply, and the unit keeps it for good. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era."
+    },
+    {
+     "k": "p",
+     "t": "Siege removes the Walls’ +10 city strength. Against Walls above a unit’s Siege level, the attack deals 75% damage to the Walls; otherwise it deals full damage. The city still fires at Siege units until its Walls fall."
+    },
+    {
+     "k": "p",
+     "t": "From the Industrial era, guns break walls: a Rifleman, Cavalry, Field Cannon and every later land unit has Siege built in, without equipping anything or using Iron. In the Future era it does full damage up to level VIII, so a level IX city still slows the attack. A Siege unit that upgrades into one keeps the effect and frees its Iron."
+    },
+    {
+     "k": "p",
+     "t": "A unit with Siege shows its siege gear beside it on the map: an engine for archers, ladders or a tower for the melee line. Industrial and later units wear none. Rivals see it too. Equip it before the army leaves your land: the army marches as one, so the units you want covered need it first."
+    },
+    {
+     "k": "p",
+     "t": "A city without Walls cannot fire at all. Only its city health and its garrison defend it, which is why an early rush works. Walls are the counter. Walls are drawn as a ring around the city on the map, and the city panel says whether it can fire. When your unit starts within range of a walled city, the forecast for attacking that city shows the expected shot."
+    },
+    {
+     "k": "p",
+     "t": "Mongols start with a Horseman instead of a Spearman. Mongol horse-mounted units cost 33% less Production and Gold. The Mongols never build or upgrade Walls, in any era, and a walled city they capture loses its Walls. So Mongols must attack quickly and defend their open cities with garrisons, fast reinforcements and purchased units."
+    },
+    {
+     "k": "p",
+     "t": "A defender fights back once per turn. When several of your units attack the same unit or city in melee in the same movement round, they share its counterattack equally, and the strongest attacker takes any remainder. Units that attack it later that turn take no counterattack. Every attacker still deals its full damage, so ganging up is cheap. Ranged fire never draws a counterattack. A city’s shot and two units meeting head-on work as before."
+    },
+    {
+     "k": "p",
+     "t": "A city’s strength is 10, plus 2 per population, plus 10 while its Walls stand (15 for Switzerland’s Alpine Redoubt), less damage. All three numbers grow with its owner’s era. The city absorbs damage first. Hits land one at a time. The hit that empties the city’s health carries on to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. If that kills the garrison and a melee unit attacked the city that round, the strongest such unit captures it at once. Ranged overflow can kill a garrison but never captures. A garrison that steps out of its city that round is not reached. When several of your attacks hit a city in the same turn, the forecast lists each one’s share. It shows how much each takes off the Walls, off the city’s health, and off the garrison behind them. An air strike stopped by Air Defence deals nothing."
+    },
+    {
+     "k": "p",
+     "t": "If teammates move into an emptied city together, the one with the most health left takes it. If they are equally healthy, the stronger unit takes it, then the older unit."
+    },
+    {
+     "k": "p",
+     "t": "**Supporting a city.** Order a melee unit next to your own city to move into it. A melee unit you buy in a city that already has a garrison appears next to the city and supports it that turn without an order. If an enemy attacks the city that turn, the unit supports it from its own tile. The garrison and every supporter share the damage that gets past the city, and each of them fights back. If the garrison dies, the supporter best able to take the hits becomes the new garrison. The city falls only when the garrison and every supporter are destroyed. A supporter that is attacked itself gives no support that turn. Support lasts one turn: if nobody attacks, the unit stays put, and after a second quiet turn it needs new orders. Attacking out of a threatened city instead leaves its garrison to fight alone."
+    },
+    {
+     "k": "p",
+     "t": "Once a city starts a round at 0 health, attacks hit its garrison directly. A melee unit can march into a fallen city that has no garrison. A ranged unit or two in a threatened city put up a real fight even without Walls. The city soaks up attacks while they shoot every turn. Cities have 200 health and regain 20 health at the end of each turn. They do not regain it if they took damage that turn or an enemy military unit is next to them. Healing from empty to full takes 10 turns."
+    },
+    {
+     "k": "p",
+     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population. The hit on its last population destroys the city. Nothing is captured or looted, and the hit earns no experience. Its banner shows the population left as small marks in the empty health bar. A unit inside takes the hits first, so move one in to protect the people. An air strike that kills that unit with damage left over also kills 1 population, and so does every air strike after it that turn. Fighters and an Air Defence stop strikes. A shot waits until units have moved, so a unit that moves in first takes it, and your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
+    },
+    {
+     "k": "p",
+     "t": "A captured city loses half its population, but never drops below 1; a city that returns to its founder keeps its people. Every captured city then spends 6 turns in resistance and produces nothing. Retaking a city you lost gives back its territory at once and its yields when resistance ends."
+    },
+    {
+     "k": "p",
+     "t": "**Elimination.** An empire that loses its last city is eliminated, even if it still has Settlers. Its Settlers, Scouts and other non-combat units disband. Its other military units turn barbarian: they keep their health and promotions, and raid the nearest city that was taken from them. Units in a city, or on a tile with an ally’s unit, disband instead. With barbarians off, every unit disbands. Like all barbarians, rebels leave the Celts alone."
+    },
+    {
+     "k": "p",
+     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as the garrison holding it down: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The tile card and the attack forecast warn you before a unit enters or captures such a city. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
+    },
+    {
+     "k": "h",
+     "t": "Campaigns"
+    },
+    {
+     "k": "p",
+     "t": "A campaign hands a group of your land military units one enemy city to take, one you are at War with. From turn 100 or the Medieval era, the game offers a campaign when 3 of your units are headed for the same enemy city. The game offers to add units sent at a city a campaign already attacks. A campaign starts only when you choose Launch campaign or Add them to the campaign. Not now asks again only when another unit is sent there. Stop offering campaigns turns the offer off; turn Offer campaigns back on in Settings. You can also send a unit at the city, then choose Campaign on or Join campaign on its card. Each turn, when you end it, every member gets its order from the AI: it marches on the city and attacks it until it falls. A member in one of your cities marches too. The map draws the campaign as a broad arrow to its city, and each member shows a flag. This Turn lists it and says whether the army is marching, gathering or attacking. If the army loses its last melee or mounted unit, select a member to find an idle replacement. Send it to the city and choose Join campaign."
+    },
+    {
+     "k": "p",
+     "t": "When every member ends a turn within 3 tiles of the city, the army has gathered. It gains a **Prepared assault**: +25% strength on its attacks for its first 2 turns of fighting. The campaign section of the unit page (More) shows it while it lasts. Members do not wait for each other, so a scattered army fights without it. A campaign never spends Gold, upgrades or disbands a unit. Give a member your own order and it leaves the campaign; Call off on the campaign section of the unit page ends it for all. The campaign ends when the city falls or is destroyed, when its owner makes Peace with you, or when its army is gone. If the army goes 2 turns at the city without harming it, a notice asks whether to keep attacking or give orders yourself."
+    },
+    {
+     "k": "h",
+     "t": "Rest and make space"
+    },
+    {
+     "k": "p",
+     "t": "Units that neither move nor fight heal 10 health a turn, or 20 health in their own territory. Replaceable Parts adds 5 outside your territory, and Mass Mobilisation adds 10 inside it. Destroying enemy military units restores up to 100 health, and taking cities restores more. Stationary military units build +3 fortification each turn, up to +6. Moving or attacking clears it. This resting defence does not take units out of the order cycle."
+    },
+    {
+     "k": "p",
+     "t": "Skip (Space) lasts one turn: the unit does nothing and asks for orders again next turn. Military units on land can Fortify (F). Civilians, Scouts and units at sea can Sleep (F). Heal (H) is for a damaged unit. It rests and heals at the usual rate; the Heal button shows the rate and the turns to full. The turn the unit is at full health the order ends, a notice says so and the unit asks for orders. It wakes early for a new enemy like Fortify and Sleep. It heals nothing in closed foreign land, where the button is off. If Peace or expanding borders close the land under a healing unit, the order ends with a notice and it asks for orders again. An enemy military unit wakes either order once, with a notice, when it comes into sight within the unit’s full movement range. It counts whether the enemy arrives or walks closer. Sight shared by your team counts, but explored fog does not. Enemies already that close when you choose the order do not wake it again unless they leave that range and return. A different enemy arriving also wakes it. A waiting ranged unit does not fire, and any new order replaces Fortify, Sleep or Heal. Units left without orders stay put and return next turn."
+    },
+    {
+     "k": "p",
+     "t": "One military unit and one civilian unit fit on a tile. If your unit and a teammate's unit of the same class try to enter the same tile, both stop, so coordinate routes with teammates. An enemy that attacks a departing unit hits it once as it leaves, without its fortification. The unit still completes its move if it survives. A melee attacker takes its defender's tile if the defender is destroyed or has left. Each attack order is one attack. Afterwards the attacker needs new orders."
+    },
+    {
+     "k": "p",
+     "t": "If enemies block the way, an attacker never walks away from its target to go around them. It holds where it is and asks for orders."
+    },
+    {
+     "k": "p",
+     "t": "If units of empires that are not at War try to enter the same tile, nobody fights. The side with more total strength moves in and the other stays where it was. Your units and your teammate’s add up, a damaged unit counts for less, and a civilian counts for nothing. Equal strength is decided at random. A unit already on a tile is never pushed off."
+    }
+   ]
+  },
+  {
+   "id": "victory",
+   "label": "The victory race",
+   "blocks": [
+    {
+     "k": "p",
+     "t": "**10**VP · one-empire team"
+    },
+    {
+     "k": "p",
+     "t": "**20**VP · two-empire team"
+    },
+    {
+     "k": "p",
+     "t": "**+10**target per extra teammate"
+    },
+    {
+     "k": "p",
+     "t": "On a larger screen, open Rivals in the leader ribbon to see teams ranked by VP. Each row shows the team’s VP, any War or Alliance with you, and its Gold, army points, cities and Science per turn. Army points: each military unit and hangar aircraft adds its strength squared, divided by 20, scaled by its health. Army points at least 1.5 times yours are red. An empire you haven’t met shows only its VP, unless you are at War with it. Unmet teams with 0 VP and the same target share one row. Select a rival you’ve met to open Diplomacy. On a phone, the Victory race lists the teams the same way. Tap an empire you have met to see its Gold, army points, cities and Science per turn, and to Make a deal, Give Gold or, last, Declare War. Quick deals is the Victory race’s third tab."
+    },
+    {
+     "k": "p",
+     "t": "When a rival leads the next team by 3 VP or more, or is close to winning, a strip under its row says so. **Join the coalition** always makes you a member of the coalition against it. If other empires are already at War with it, joining also declares War on it and offers each of them an Alliance, in one confirmation. Each Alliance has its usual cost. If nobody fights it yet, you join next turn without declaring War, and the strip also offers to declare War alone. The leader sees the coalition against it on its own race panel."
+    },
+    {
+     "k": "h",
+     "t": "Blitz"
+    },
+    {
+     "k": "p",
+     "t": "The game ends after turn 40. The team with the highest score wins."
+    },
+    {
+     "k": "p",
+     "t": "Score: 100 per city, 50 per building, 40 per technology, 10 per population and 100 per VP."
+    },
+    {
+     "k": "p",
+     "t": "Every empire starts with 3 extra Settlers, and research costs half."
+    },
+    {
+     "k": "p",
+     "t": "If scores tie, the team with more VP wins. If that ties too, the team with more population wins."
+    },
+    {
+     "k": "p",
+     "t": "Anything you build, found or take on the last turn counts. An empire with no cities scores 0."
+    },
+    {
+     "k": "p",
+     "t": "Taking every rival capital wins at once, as in a standard game."
+    },
+    {
+     "k": "p",
+     "t": "Holding your team's VP target (10 VP solo, +10 per teammate) for 10 turns also wins at once."
+    },
+    {
+     "k": "p",
+     "t": "Every empire's score is public, met or not."
+    },
+    {
+     "k": "h",
+     "t": "The coalition"
+    },
+    {
+     "k": "p",
+     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The strip lists the members and their army points near the leader; tap the figure to see each member’s share. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
+    },
+    {
+     "k": "p",
+     "t": "Every member declares War on the leader in the same turn, before any movement, when one of three things happens. Two or more members who can declare War have as many army points near the leader as the leader has. The leader starts holding its victory target. Or the leader declares War on a member; the leader's Declare War screen warns of this. An empire that joins after the War has started declares War at the start of its next turn. Until then the strip lists it under Declaring War next turn, and its button, Declare War now, starts that War this turn. Members may still sign Peace on their own; a member that is not at War with the leader after that turn leaves the coalition. The coalition breaks up when the leader no longer leads by 3 VP and is not close to winning."
+    },
+    {
+     "k": "p",
+     "t": "Scores are checked after every turn. Teammates combine their points. Open the score ledger from the Victory race’s “Score ledger” link. Its columns show teams and empires in rank order, with your column in gilt and the team’s VP over its first member. Every way to score has a row; open a row for its rule and progress. The ledger shows the actual target and standings for your game. An empire you have not met shows as Unknown, with only its points."
+    },
+    {
+     "k": "h",
+     "t": "Winning · hold the target"
+    },
+    {
+     "k": "p",
+     "t": "Reaching the target is not enough: a team wins by VP only after it **holds** its target at the end of 10 turns in a row. The turn the target is reached counts as the first."
+    },
+    {
+     "k": "p",
+     "t": "The moment any team reaches its target, every player gets an alarm and a countdown starts, shown in the Victory race. Open the Score ledger to see how many points the team must lose, which points are permanent and where to find known objectives on the map. If that team ends a turn below its target, its count goes back to zero and the turn report says so. The game also ends when only one team survives, or at turn 500."
+    },
+    {
+     "k": "h",
+     "t": "Winning · hold the last capital"
+    },
+    {
+     "k": "p",
+     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. Capturing it or destroying it by bombardment makes it fall; retaking it restores it. No empire can raze an original capital, including the Celts. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
+    },
+    {
+     "k": "h",
+     "t": "World Ages · 1 VP or 2 VP per Age, kept for good"
+    },
+    {
+     "k": "p",
+     "t": "**One card per Age.** The first empire to enter an era begins that era’s Age. If several enter it on the same turn, a random draw picks the first. From that turn every empire sees the Age’s one card, drawn at random. A kind comes again only in the last Age, and never right after itself."
+    },
+    {
+     "k": "p",
+     "t": "**A card is a price.** Pay it and you keep its VP for good. Nothing scores by accident: you choose whether to pay, and when. Every empire can pay the same card, once each."
+    },
+    {
+     "k": "p",
+     "t": "**Pay.** Tap Pay on the card in the Victory race. The game shows what you give up and asks you to confirm. The payment happens when the turn ends. You can pay one Age card per turn."
+    },
+    {
+     "k": "p",
+     "t": "**1 VP or 2 VP.** The cards of the Classical, Medieval, Renaissance, Industrial, Machine and World War Ages are worth 1 VP. The cards of the Modern and Future Ages are worth 2 VP and cost more."
+    },
+    {
+     "k": "p",
+     "t": "**Prices can rise.** A card never expires. Its price can rise with each new Age. Once you start paying, the price stays fixed. When a price goes up, the score check shows the old price crossed out beside the new one."
+    },
+    {
+     "k": "p",
+     "t": "**Rivals see it.** Every payment is public. All empires are told who paid, what it cost them and their new score. An empire that has just paid is weaker for a while, and its rivals know where."
+    },
+    {
+     "k": "p",
+     "t": "There are seven kinds of card. Five are paid:"
+    },
+    {
+     "k": "li",
+     "t": "**Tribute.** Pay Gold: 320 in the Classical Age, then 450, 600, 760, 920, 1080, 1240, 1400 in each later Age. For 2 VP: 1900, 2100. The risk: an empty treasury buys no defenders. The Inca use no Gold, so they pay the same amount in Food: their cities give their surplus Food to it and don't grow until it is paid."
+    },
+    {
+     "k": "li",
+     "t": "**Treatise.** Spend Science equal to the cost of the Age’s two dearest technologies (three for 2 VP). Stored Science is taken at once. Then all your Science goes to the card. The risk: your research waits until it is paid."
+    },
+    {
+     "k": "li",
+     "t": "**Triumph.** Retire military units with 3 or more promotions, including aircraft: 1 unit in the Classical or Medieval Age, 2 units after that. For 2 VP: 4 units in the Modern or Future Age. You choose the units. The risk: your best units are gone for good."
+    },
+    {
+     "k": "li",
+     "t": "**Levy.** Give up all your supply of the Age’s strategic resource for 30 turns (every strategic resource for 2 VP). You need a deposit in your land and at least 2 units that use it (3 for 2 VP). The risk: units without supply fight 25% weaker."
+    },
+    {
+     "k": "li",
+     "t": "**Emigration.** Your largest cities each lose half their people: 1 city in the Classical or Medieval Age, 2 cities after that. For 2 VP: 4 cities in the Modern or Future Age. Only cities of 4 or more people count. The risk: those cities work fewer tiles."
+    },
+    {
+     "k": "p",
+     "t": "Two are not paid. They score by themselves when the turn ends:"
+    },
+    {
+     "k": "li",
+     "t": "**Breach.** Capture a city with Walls, or one whose Walls your team broke during this war (2 cities for 2 VP)."
+    },
+    {
+     "k": "li",
+     "t": "**Humble the mighty.** Capture a city from an empire ahead of you on VP (2 cities for 2 VP). If you tie for first, only other leaders count. If you lead outright, anyone in second place counts. Use VP at the start of the turn."
+    },
+    {
+     "k": "p",
+     "t": "Breach and Humble the mighty count only captures made after the Age begins, and never a capital or wonder city. For Humble the mighty, at 6–6–5 VP, the two leaders can score against each other. Neither can score against the team on 5 VP."
+    },
+    {
+     "k": "p",
+     "t": "For Breach, breaking a city’s Walls keeps it eligible for your team during the same war. Capturing the city or signing Peace clears that remembered breach. Rebuilding Walls also clears the remembered breach, though standing Walls still count."
+    },
+    {
+     "k": "p",
+     "t": "The Victory race shows every open card and its price or goal. A card you can pay now shows a Pay button. Each VP you gain is shown full screen with how you earned it, and a banner tells you when a rival gains one."
+    },
+    {
+     "k": "h",
+     "t": "Original capitals · +1 VP each while you hold it"
+    },
+    {
+     "k": "p",
+     "t": "The first city an empire founds is its original capital. Hold a rival’s first capital: 1 VP while you hold it. The point moves with the city. Original capitals cannot be razed, even by the Celts. If anyone takes the city from you, or it is destroyed by bombardment, you lose the point that turn, and a victory hold it was part of can break. Take it again and the point comes back. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing."
+    },
+    {
+     "k": "h",
+     "t": "World wonders"
+    },
+    {
+     "k": "p",
+     "t": "Each era unlocks one world wonder, and each adds its yield to its city. Ancient: the Marib Dam (Masonry, +1 Food). Classical: the Library of Alexandria (Philosophy, +1 Science). Medieval: the Grand Canal (Guilds, +2 Gold, or +2 Food for the Inca). Renaissance: the Venetian Arsenal (Military Engineering, +2 Production). Industrial: the Suez Canal (Steam Power, +2 Gold). Machine Age: the Highland Park Ford Plant (Assembly Line, +3 Production). World War: Bletchley Park (Electronics, +3 Science). Modern: Kennedy Space Center (Guided Missiles, +3 Science). Future: Fab 18 (Robotics, +4 Production). The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them. Each can be completed only once in the world. Each empire may complete at most one. All give their builder 1 VP while held. Choose an owned land tile within three tiles of the city when you build it. Tap the tile, then tap it again to confirm. The tile gives up its yield and improvement, stays with the city even when population falls, and changes hands with the city on capture. The canals are built on one land tile like any wonder; they do not carry units or open sea routes. World wonders must be built with Production."
+    },
+    {
+     "k": "p",
+     "t": "Every met rival building a wonder appears on its card. If two cities finish the same wonder on the same turn, the one with more Production left over gets it; an exact tie is a random draw. When another empire finishes first, your city stops building it and asks what to build next. Half its banked Production comes back as Gold, and the turn report names the winner and the refund. A met rival's card line shows its pace, so you can see a race you are losing. Capturing a rival’s completed wonder denies their 1 VP without awarding VP to the captor. Recapturing your own wonder restores your 1 VP; a Celtic sack or a Raze destroys it. Completion permanently uses the builder’s one, even after capture or destruction. Switching builds banks Production until the race ends."
+    },
+    {
+     "k": "h4",
+     "t": "World wonders in history"
+    },
+    {
+     "k": "h",
+     "t": "Marib Dam"
+    },
+    {
+     "k": "p",
+     "t": "Marib, Yemen · First millennium BCE onward"
+    },
+    {
+     "k": "p",
+     "t": "In the dry valleys of southern Arabia, the people of Saba built a dam and canals that brought water to extensive fields around Marib. Irrigation helped sustain settlements in an otherwise harsh landscape, alongside the kingdom’s wealth from the incense trade. This was more than a wall across a valley: it was a system for distributing water across farmland. Its remains show the close relationship between engineering, agriculture and organised government."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "UNESCO: Landmarks of the Ancient Kingdom of Saba"
+    },
+    {
+     "k": "h",
+     "t": "Library of Alexandria"
+    },
+    {
+     "k": "p",
+     "t": "Alexandria, Egypt · Third century BCE onward"
+    },
+    {
+     "k": "p",
+     "t": "The Ptolemaic kings gathered books and scholars in Alexandria, linking a royal library with the Mouseion, a community devoted to learning. Scholars compared manuscripts and worked to establish reliable editions of Greek writings. Gathering texts in one place made sustained study and exchange possible. Much about the library remains uncertain, including its size, access and changing collections. Its history cannot be reduced confidently to a single fire that destroyed all ancient knowledge."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "University College London"
+    },
+    {
+     "k": "h",
+     "t": "Grand Canal"
+    },
+    {
+     "k": "p",
+     "t": "China · Unified under the Sui in the seventh century"
+    },
+    {
+     "k": "p",
+     "t": "The Grand Canal joined waterways built over many centuries into a vast inland transport network. Grain, raw materials and armies could move between distant regions, helping supply cities and imperial administrations. Successive dynasties expanded and maintained it, while officials controlled traffic and collected taxes. Its historical power lay in connecting farms, markets and political centres. The canal made the movement of bulky supplies a foundation of government across a large territory."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "UNESCO: The Grand Canal"
+    },
+    {
+     "k": "h",
+     "t": "Venetian Arsenal"
+    },
+    {
+     "k": "p",
+     "t": "Venice · Medieval origins; Renaissance expansion"
+    },
+    {
+     "k": "p",
+     "t": "Venice’s Arsenal concentrated shipbuilding, repair and the making of naval equipment around protected basins. Carpenters, rope makers and other specialists worked in connected workshops, helping the republic maintain fleets for trade and war. Its growing facilities linked organised production to Venetian power in the Mediterranean. The Arsenal developed over centuries rather than springing from one invention. Its importance was the coordination of skilled labour, materials and waterfront space on an unusually large scale."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "City of Venice: Arsenal history"
+    },
+    {
+     "k": "h",
+     "t": "Suez Canal"
+    },
+    {
+     "k": "p",
+     "t": "Egypt · Opened in 1869"
+    },
+    {
+     "k": "p",
+     "t": "The Suez Canal connected the Mediterranean and Red Sea, giving ships a route between them without sailing around Africa. Digging began in 1859, and the waterway opened ten years later. Construction relied initially on forced Egyptian labour before greater mechanisation. Its strategic position made control of the canal a source of international conflict as well as trade. Egypt’s nationalisation in 1956 became a defining struggle over sovereignty and foreign power."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "Suez Canal Authority: canal history"
+    },
+    {
+     "k": "li",
+     "t": "Oxford University Press: labour and mechanisation"
+    },
+    {
+     "k": "h",
+     "t": "Highland Park Ford Plant"
+    },
+    {
+     "k": "p",
+     "t": "Michigan, United States · Moving assembly introduced in 1913"
+    },
+    {
+     "k": "p",
+     "t": "At Highland Park, Ford’s workers assembled cars as parts moved from one task to the next. Drawing on earlier industrial methods, the moving line sharply reduced assembly time and helped lower the price of the Model T. It changed the scale on which cars could be made and bought. The gains came with repetitive, exhausting work that many employees left. This achievement transformed both manufacturing and the daily experience of factory labour."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "Library of Congress: Ford’s moving assembly line"
+    },
+    {
+     "k": "li",
+     "t": "The Henry Ford: assembly line and workforce"
+    },
+    {
+     "k": "h",
+     "t": "Bletchley Park"
+    },
+    {
+     "k": "p",
+     "t": "Buckinghamshire, Britain · Second World War"
+    },
+    {
+     "k": "p",
+     "t": "At Bletchley Park, codebreakers and a much larger supporting workforce turned intercepted messages into intelligence for the Allied war effort. Women formed most of the staff, operating machinery, handling communications, translating and analysing information. Machines such as Colossus helped process the enormous volume of work. The achievement depended on organised teams and information moving between them, not one solitary genius. Secrecy concealed much of their contribution during the war and afterwards."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "Bletchley Park: the women of Bletchley Park"
+    },
+    {
+     "k": "h",
+     "t": "Kennedy Space Center"
+    },
+    {
+     "k": "p",
+     "t": "Florida, United States · Established in 1962"
+    },
+    {
+     "k": "p",
+     "t": "Kennedy Space Center brought together the buildings, test facilities and launch pads needed to send Apollo missions towards the Moon. On Merritt Island, enormous assembly spaces and coordinated ground operations turned spacecraft and rockets into vehicles ready for flight. The centre was one part of a much wider programme of research, manufacturing and mission control. Its contribution was the demanding final preparation and launch of machines that carried people beyond Earth."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "NASA: Kennedy Space Center history"
+    },
+    {
+     "k": "h",
+     "t": "Fab 18"
+    },
+    {
+     "k": "p",
+     "t": "Tainan, Taiwan · 3nm volume production milestone in 2022"
+    },
+    {
+     "k": "p",
+     "t": "At Fab 18, TSMC brought its 3nm chipmaking process into volume production in 2022. The advance made denser logic and lower power use possible compared with the company’s preceding 5nm process. A semiconductor fabrication plant turns intricate designs into chips that can be manufactured repeatedly at scale. Its importance lies in that productive capability, built through specialised equipment and engineering. The long-term historical significance of this recent achievement is still unfolding."
+    },
+    {
+     "k": "h4",
+     "t": "Historical sources"
+    },
+    {
+     "k": "li",
+     "t": "TSMC: Fab 18 production announcement"
+    },
+    {
+     "k": "h",
+     "t": "Faction goals"
+    },
+    {
+     "k": "p",
+     "t": "Every faction has a goal worth 2 VP. Sparta’s, Athens’, the Aztecs’ and Russia’s goals are earned once and kept for good. India’s, the Mongols’, Rome’s and Egypt’s goals go to whoever holds a particular prize, even a rival. Byzantium scores while its Walls of Constantinople stand in its first capital. Other goals score only while their condition holds. Switzerland’s Reserve, for example, scores only while its treasury holds the target amount."
+    },
+    {
+     "k": "p",
+     "t": "**Rome:** A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed. Rome cannot train or buy Settlers. Captured Settlers still work. Roman units gain +50% combat strength against barbarians. Clearing a camp with a Roman combat unit (not a Scout) founds a city on a valid site instead of paying Gold. Barbarians spawn extra camps on Rome’s frontier and prefer raiding Roman cities. A Legionary replaces the Phalangite and starts its new city at population 2. A Castrum replaces Walls; upgrading a melee unit in its city restores 50 health, up to full health, once per order. Founding follows combat, so a wounded founder stays a unit."
+    },
+    {
+     "k": "p",
+     "t": "**Russia:** Mass Conscription halves the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected). Every land military unit requires city population 2 or more and consumes 1 population on training or purchase, and fights at −10% combat strength. Russia’s capital starts at population 2, so it can train a land military unit on turn 1; cities Russia founds later start at population 1. The Cossack replaces Cavalry and gains +20% combat strength when fighting in or next to Russian territory. The Zemstvo replaces the Mill and yields +4 Food and +1 Production. Scorched Earth (requires at least 20 owned tile improvements) destroys every owned tile improvement for +2 permanent VP."
+    },
+    {
+     "k": "p",
+     "t": "**Colonia Victrix (Rome):** goes to whoever holds its city. Found a city with a level 3 melee veteran within 2 tiles of land a rival owns: it is your Colonia Victrix at once. A teammate’s land does not count. The site is judged from the borders on the turn the city is founded, so a site counts only once a rival’s border has grown that close. Only one stands at a time; while it stands, your veterans found ordinary cities."
+    },
+    {
+     "k": "p",
+     "t": "Select a level 3 melee veteran and the Settle lens rings each site that counts in gilt, judged from the land you have explored. Its top three picks are then Colonia sites, and on such a site its card offers “Found Colonia Victrix”. If no site you know counts yet, explore within 2 tiles of a rival’s land."
+    },
+    {
+     "k": "p",
+     "t": "Every empire sees where the Colonia Victrix stands, even through fog. Whoever holds its city scores 2 VP; capturing it takes the points, and retaking it brings them back. If it is razed or sacked, the points are gone and Rome may found another."
+    },
+    {
+     "k": "p",
+     "t": "**The Royal Tomb (Egypt):** goes to whoever holds its city. Build the Royal Tomb from its row in This Turn. While the work is on, none of your cities builds or grows. Each city loses its Production and its Food beyond what its people eat; its breakdown shows it. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves."
+    },
+    {
+     "k": "p",
+     "t": "After 15 turns of work the tomb stands at your capital, or at your largest city if you have no capital, and your cities build and grow again. You may pause at any time: the count is kept, and resuming carries on from it. Every empire sees the work, its count and the city where the tomb will stand, and the turn report says when it starts, pauses and finishes."
+    },
+    {
+     "k": "p",
+     "t": "Whoever holds the tomb’s city scores 2 VP; capturing it takes the points, and retaking it brings them back. If the city is razed or sacked, the tomb is gone and Egypt may build another from the start."
+    },
+    {
+     "k": "p",
+     "t": "A gilt-ringed seal on a city banner means that holding the city scores VP: the capital star, Rome’s laurel for the Colonia Victrix, and Egypt’s tomb for the Royal Tomb. A dashed seal means it does not stand yet: while Egypt builds, the tomb seal is dashed on the city where it will stand."
+    },
+    {
+     "k": "p",
+     "t": "Your goal action is a row in This Turn, even while blocked; the row says what is needed. Tap it to open the order. Athens can Share the Learning, the Celts can raise warbands, the Aztecs can kindle the New Fire, and Egypt can build or pause the Royal Tomb. In legacy Sakoku games, the country can be closed for the vow. Sparta can retire a veteran from This Turn or its unit card. When an action first becomes available, This Turn offers it once; Not now leaves the row in This Turn. The Celts’ Raise the Warbands is offered only when its 2 VP would bring you within 1 VP of victory; before that, use its row in This Turn. Athens’ Share the Learning is offered only when its 2 VP would win you the game; before that, use its row in This Turn. Orders are confirmed first and happen when the turn ends. Share the Learning gives every rival outside Athens’ team 3 free technologies, chosen by the rival. A rival that captures an Athenian city also gains one free technology Athens knows that the captor lacks, once per city for each empire. Picks left after an era is finished carry into the next era. A free technology choice you receive stays on your list until you choose."
+    },
+    {
+     "k": "p",
+     "t": "**The Imperial Diwan (India):** Indian cities may be founded three tiles apart and get +1 Food; each nearby Indian city adds 5% Food and Production. A Revenue Office replaces the Market and keeps +3 Gold; a city with an Office pays no city upkeep. Corruption cuts all yields by 10% per tile beyond radius four from the capital, capped at 100%, with a minimum of 3 Production."
+    },
+    {
+     "k": "p",
+     "t": "Build a Revenue Office in every city you own to unlock the Imperial Diwan. Whoever holds the city with the Diwan scores 2 VP; capturing it transfers the points."
+    },
+    {
+     "k": "p",
+     "t": "**The New Fire (Aztecs):** offer 30 population in one rite for 2 VP, kept for good. The biggest cities give population first, every city keeps at least 1, and borders shrink with population. Torches represent the offering; review each city’s population and territory loss before you order it."
+    },
+    {
+     "k": "p",
+     "t": "**Honour the Veterans (Sparta):** kept for good. Promote veterans to level 3 or higher, build an Agoge, and retire 3 of them there. A veteran standing in a city with an Agoge is offered \"Retire this veteran\", and the map marks the cities where he can. Each retired veteran leaves your army for good, and your progress is kept. The last one scores 2 VP. Rivals see only that the goal is done, and a retired army is a thinner one."
+    },
+    {
+     "k": "p",
+     "t": "**Raise the Warbands (Celts):** you lose the VP whenever a city has no camp. The Celts can raise a warband camp in each Celtic city’s territory that has none, on the farthest free tile. Each camp costs the Celts 6 Gold a turn. After that, the Celts wait 10 turns before they can raise the warbands again. A camp cleared during the wait stays gone until then. A warband camp is an ordinary barbarian camp with a guard and a scout: it raids your rivals and never the Celts. Borders never disperse it, and its tile yields nothing. The Celts score 2 VP while every city they own has a warband camp in its territory. They lose the VP the turn a camp is cleared, and a city founded afterwards has none until the Celts raise one. A rival that clears a camp takes the usual Gold reward; the Celts get none for clearing their own."
+    },
+    {
+     "k": "p",
+     "t": "**Ruhr Foundries (Germany):** Germany scores 2 VP while every city it owns has a Ruhr Foundry, with at least 4 cities. The Ruhr Foundry replaces the Forge at Iron Working and gives +6 Production when supplied with Iron. Germany loses the VP below 4 cities or if any city lacks a Foundry. It regains the VP when every city has one again."
+    },
+    {
+     "k": "p",
+     "t": "**The Walls of Constantinople (Byzantium):** Byzantium scores 2 VP while they stand in its first capital. Only that city can build them, not a later capital. They cost 600 Production, need Engineering and cannot be bought. They replace the city’s Walls and fire at enemies like Walls. Their Walls bar is bigger than ordinary Walls and grows with your era: 1500 in the Classical era, 3000 in the Industrial era and 5000 in the Future era. The bar grows when your era does, but the damage stays."
+    },
+    {
+     "k": "p",
+     "t": "The bar never mends while the city is under attack. Once 5 full turns pass with no hit on the city, it mends 10% of the full bar at the end of each turn. Breached Walls of Constantinople rise again the same way, starting at 10%. If the city is captured, they are destroyed: the captor gets no VP and no Walls, and Byzantium must build them again if it retakes the city."
+    },
+    {
+     "k": "p",
+     "t": "**The Yam Network (Mongols):** follows the Yam Relay Station’s tile. Choose an owned land tile within three tiles of its city when queuing it; the station replaces that tile’s yield and improvement. It costs 600 Production, or Gold. Each Mongol empire gets one and can rebuild it if destroyed. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Whoever holds its tile scores 2 VP and opens their land at Peace to all empires’ units. Capturing the city takes the tile, points and open road; a Celtic sack destroys the station. When the holder changes, units standing on land that has just closed must move out."
+    },
+    {
+     "k": "p",
+     "t": "Your team score is the sum of its members’ faction goals, scored Age cards, held rival original capitals, and held world wonders. You lose points when you lose a held goal, capital or wonder."
+    },
+    {
+     "k": "h",
+     "t": "When the race ends"
+    },
+    {
+     "k": "p",
+     "t": "If several teams finish holding their target on the same turn, the higher VP wins, then the higher population. An exact tie is a draw. A team still counting down when the last turn arrives does not win early. The team with the most VP at that turn wins instead, and tied leaders draw. The last surviving team also wins."
+    }
+   ]
+  },
+  {
+   "id": "factions",
+   "label": "The peoples",
+   "blocks": [
+    {
+     "k": "p",
+     "t": "Every faction is playable, with a rule it bends and a weakness that pays for it. Every faction goal scores 2 VP."
+    },
+    {
+     "k": "p",
+     "t": "Production and Gold figures below are the listed prices."
+    },
+    {
+     "k": "h",
+     "t": "Switzerland"
+    },
+    {
+     "k": "q",
+     "t": "“Guard the passes. Keep the accounts.”"
+    },
+    {
+     "k": "p",
+     "t": "Swiss communities guarded Alpine passes and later developed strong traditions of banking and public finance. In play, that wealth buys buildings and units cheaply but is exposed when a city falls."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Each city earns +1 Gold for every 2 population. Every 100 Gold in your treasury earns +1 Gold a turn in interest."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Military unit upkeep is triple: 3 Gold a turn instead of 1."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** You buy buildings and units at 175% of their Production cost in Gold (others pay 200%)."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Lose a city and its captor takes that city’s share of your treasury, by population (twice that for your capital)."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Reisläufer replaces the Pikeman: +50% against mounted units, on top of the usual bonus."
+    },
+    {
+     "k": "p",
+     "t": "Alpine Redoubt replaces Walls: 120 Production, +15 city strength in the Ancient era, adjusted by era. Needs Masonry."
+    },
+    {
+     "k": "p",
+     "t": "Alpine Redoubt compared with Walls: +5 city strength, costs 20 more Production."
+    },
+    {
+     "k": "p",
+     "t": "Reisläufer compared with the Pikeman: +50% of its strength against mounted units, on top of the usual bonus."
+    },
+    {
+     "k": "p",
+     "t": "Goal: The Reserve: Keep 5,000 Gold in your treasury. You lose the 2 VP while it is below that, and regain it once it recovers (+2 VP while held)."
+    },
+    {
+     "k": "h",
+     "t": "India"
+    },
+    {
+     "k": "q",
+     "t": "“Akbar's regional courts bind a populous empire.”"
+    },
+    {
+     "k": "p",
+     "t": "Akbar ruled a populous Mughal empire through provincial courts and a central treasury. Compact settlements grow quickly, but distant provinces resist the centre."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** A city gains 5% Food and Production for every other Indian city within 5 tiles."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Corruption cuts all four yields by 10% per tile beyond 4 from the capital. At 14 tiles its Food, Gold and Science reach zero, though Production never falls below 3."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total. Build one in every owned city to unlock the Imperial Diwan; whoever holds its city scores 2 VP."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** War Elephant replaces the Knight: +7 strength, 3 moves instead of 4, no penalty charging a city."
+    },
+    {
+     "k": "p",
+     "t": "Revenue Office replaces Market: 60 Production, +3 Gold. Needs Currency. Only India can build the Imperial Diwan after every owned city has one."
+    },
+    {
+     "k": "p",
+     "t": "Revenue Office compared with the Market: its city pays no city upkeep."
+    },
+    {
+     "k": "p",
+     "t": "War Elephant compared with the Knight: +7 strength, −1 move, no strength penalty charging a city."
+    },
+    {
+     "k": "p",
+     "t": "Goal: The Imperial Diwan: Every city you own needs a Revenue Office before you can build the Imperial Diwan. Whoever holds its city scores 2 VP; capture transfers the points (+2 VP while you hold the Imperial Diwan)."
+    },
+    {
+     "k": "h",
+     "t": "Byzantium"
+    },
+    {
+     "k": "q",
+     "t": "“Hold Constantinople.”"
+    },
+    {
+     "k": "p",
+     "t": "The eastern Roman Empire held Constantinople for a thousand years. It took the Armenian kingdoms of Vaspurakan in 1021 and Ani in 1045 when their kings ceded them for estates and titles."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Buy a rival’s city that touches your land while you are at Peace or allied with its owner. Capitals and original capitals are never for sale, nor is a city still resisting its capture. The price is 75 Gold, plus 25 per population and 20% of the Gold price of its buildings. Each Walls level adds 25%, and each military unit of the owner’s team in or next to the city adds 20%. A city that holds a goal’s VP costs double. Each city you have already bought raises future prices by 50%. The sale completes when the turn ends: the city is yours with its population, buildings and land, and its owner gets the Gold. You can buy one city per turn."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** If a rival captures your capital, every other Byzantine city falls to it at the same moment, each captured as usual."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Tagmatic Soldier replaces the Pikeman: +4 strength, +10 Production."
+    },
+    {
+     "k": "p",
+     "t": "Tagmatic Soldier replaces Pikeman: 162 Production, 33 strength, 2 moves. Needs Feudalism. Phalangite upgrade costs 84 Gold."
+    },
+    {
+     "k": "p",
+     "t": "Tagmatic Soldier compared with the Pikeman: +4 strength, costs 10 more Production."
+    },
+    {
+     "k": "p",
+     "t": "Goal: The Walls of Constantinople: Build them in your first capital (600 Production, cannot be bought). You hold 2 VP while they stand. Their Walls bar grows with each era. After 5 turns without an attack they mend 10% of the bar each turn, and breached Walls rise again. If the city is captured they are destroyed: the captor gains nothing, and you must rebuild them if you retake it."
+    },
+    {
+     "k": "h",
+     "t": "Germany"
+    },
+    {
+     "k": "q",
+     "t": "“Coal, steel, and skilled hands.”"
+    },
+    {
+     "k": "p",
+     "t": "Nineteenth-century German-speaking lands became centres of engineering, coal and steel. Their workshops and foundries draw workers from farms to drive industry."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Ruhr Foundry: +6 Production (a Forge gives +3)."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Each Production building in a German city costs 1 Food."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Your strategic deposits supply twice as much."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Your Gold and Science projects turn 50% and 25% of a city’s Production into Gold and Science. Other empires get 25% and 10%."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Panzer replaces the Tank: +1 move."
+    },
+    {
+     "k": "p",
+     "t": "Ruhr Foundry replaces Forge: 320 Production. Needs Iron Working. Upgrades a Workshop in a city of 4 or more. Needs Iron."
+    },
+    {
+     "k": "p",
+     "t": "Goal: Ruhr Foundries: Have a Ruhr Foundry in every city you own, with at least 4 cities, to hold 2 VP (+2 VP while held)."
+    },
+    {
+     "k": "h",
+     "t": "Celts"
+    },
+    {
+     "k": "q",
+     "t": "“Raid, burn and move on.”"
+    },
+    {
+     "k": "p",
+     "t": "Celtic-speaking peoples formed many communities across Europe, not one state. In play, warbands raid and burn rather than hold what they take."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** A sack carries off 60 Gold per population and raises a warband camp near the ruins."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Celts burn the cities they capture, except original capitals, which they keep. A city you founded comes home intact when you retake it."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Barbarians don't attack the Celts."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Each barbarian camp within 3 tiles of your cities costs 6 Gold a turn."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Gaesatae replaces the Phalangite: +7 strength attacking, −5 defending."
+    },
+    {
+     "k": "p",
+     "t": "Gaesatae compared with the Phalangite: +7 strength when attacking; −5 strength when defending."
+    },
+    {
+     "k": "p",
+     "t": "Goal: Raise the Warbands: Raise a warband camp in the territory of each Celtic city. You can do it again 10 turns later. Barbarians don't attack the Celts, so the camps raid your rivals only. Each camp costs 6 Gold a turn. You hold the VP while every city has one (+2 VP while held)."
+    },
+    {
+     "k": "h",
+     "t": "Mongols"
+    },
+    {
+     "k": "q",
+     "t": "“Across the steppe, news travels.”"
+    },
+    {
+     "k": "p",
+     "t": "Mongol horse archers shot at full gallop; the yam relay network linked an empire."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Your military units, Scouts too, get +1 move."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Your units get no terrain defence. You never build or upgrade Walls."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Your starting military unit is a Horseman instead of a Spearman. Horse-mounted units (Horseman through Cavalry) cost 33% less Production and Gold."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Horsemanship unlocks it. A Cataphract that can shoot, 17 ranged strength, 2 tiles."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** A Keshig costs 109 Production."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** A city with a Market at least 8 tiles from your capital earns +2 Gold more."
+    },
+    {
+     "k": "p",
+     "t": "Keshig replaces Cataphract: 109 Production, 31 strength, 17 ranged · range 2, 5 moves."
+    },
+    {
+     "k": "p",
+     "t": "Keshig compared with the Cataphract: +17 ranged, costs 41 less Production, shoots or charges each turn, never both."
+    },
+    {
+     "k": "p",
+     "t": "Goal: The Yam Network: Build the Yam Relay Station on a chosen tile, one per empire. It replaces that tile's yield and improvement, and lays roads to every city on the map. Whoever holds its tile scores the VP, and every empire's units may cross that holder's land at Peace. Capture the city and both follow you. If the station is destroyed, it can be rebuilt (+2 VP while you hold the Yam Relay Station)."
+    },
+    {
+     "k": "h",
+     "t": "Sparta"
+    },
+    {
+     "k": "q",
+     "t": "“Train in the agoge. Hold the line.”"
+    },
+    {
+     "k": "p",
+     "t": "Spartan citizens trained for war through the agoge and fought in disciplined hoplite formations, supported by coerced helot labour."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Your military units start at level 1, gain experience 50% faster and can reach level 6, Spartan Veteran. Each level adds 10% to a unit’s strength."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Destroying an enemy unit restores up to 100 health, shared among surviving melee units that hit it. Capturing a city fully heals melee units within 2 tiles."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Settlers and non-military buildings cost 50% more Production. Walls, Walls upgrades and the Agoge cost the normal price."
+    },
+    {
+     "k": "p",
+     "t": "Spartan Hoplite replaces Spearman: 80 Production, 20 strength, 2 moves. Military units trained at the Agoge start one level higher."
+    },
+    {
+     "k": "p",
+     "t": "Spartan Hoplite compared with the Spearman: +5 strength next to another Hoplite (the phalanx); it is lost on upgrade."
+    },
+    {
+     "k": "p",
+     "t": "Goal: Honour the Veterans: Promote 3 veterans to level 3 or higher, build an Agoge, and retire them there. Each one leaves your army for good (+2 VP once, kept for good)."
+    },
+    {
+     "k": "h",
+     "t": "Athens"
+    },
+    {
+     "k": "q",
+     "t": "“Debate in the agora. Study at the Lyceum.”"
+    },
+    {
+     "k": "p",
+     "t": "Classical Athens was known for civic debate and learning. In play, Athenian scholarship brings quick discoveries at a cost to its treasury."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Every ruin also gives you 20 Science."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Your Markets give +1 Gold a turn instead of +3, at the normal 60 Production."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** The Lyceum replaces the Library and gives +5 Science a turn."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** A rival that captures one of your cities gets one free technology Athens knows that the captor lacks (once per city for each rival)."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Peltast replaces the Composite Archer: 3 moves instead of 2, the same shot."
+    },
+    {
+     "k": "p",
+     "t": "Lyceum replaces Library: 70 Production, +5 Science. Needs Writing."
+    },
+    {
+     "k": "p",
+     "t": "Lyceum compared with the Library: +2 Science, costs 10 less Production."
+    },
+    {
+     "k": "p",
+     "t": "Peltast compared with the Composite Archer: +1 move."
+    },
+    {
+     "k": "p",
+     "t": "Goal: Share the Learning: Share your learning once: every living empire outside your team gains 3 free technologies of its choice, at once (+2 VP once, kept for good)."
+    },
+    {
+     "k": "h",
+     "t": "Aztecs"
+    },
+    {
+     "k": "q",
+     "t": "“War feeds the city. Torches carry the New Fire.”"
+    },
+    {
+     "k": "p",
+     "t": "From Tenochtitlan, a city of canals and causeways, the Mexica fought to take captives. At the New Fire ceremony, torches carried a renewed flame to the cities."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Flower Wars: when Aztec melee units help kill an enemy military unit and survive, the nearest Aztec city gains +1 population (no barbarians or Scouts)."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** The Aztecs cannot train horse-mounted units; Early Tanks, Tanks and later armour are allowed."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Eagle Warrior replaces the Spearman: +4 strength, +10 Production."
+    },
+    {
+     "k": "p",
+     "t": "Eagle Warrior compared with the Spearman: +4 strength, costs 10 more Production."
+    },
+    {
+     "k": "p",
+     "t": "Goal: The New Fire: Offer 30 population in one rite, biggest cities first; every city keeps 1. Cities and borders shrink (+2 VP once, kept for good)."
+    },
+    {
+     "k": "h",
+     "t": "Egypt"
+    },
+    {
+     "k": "q",
+     "t": "“The river builds everything.”"
+    },
+    {
+     "k": "p",
+     "t": "The Nile flood fed the builders of Egypt. In play, each city chooses between building with its Food and growing with it."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Egyptian cities get +50% Food. Food beyond what their people eat builds whatever the city is working on, units and Settlers included."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Royal Granary replaces the Granary and gives +3 Food total."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Chariot Archer replaces the Archer: 3 moves instead of 2, +40% when shooting melee units; entering Forest or Hills takes its whole turn."
+    },
+    {
+     "k": "p",
+     "t": "Royal Granary replaces Granary: 50 Food, +3 Food total."
+    },
+    {
+     "k": "p",
+     "t": "Royal Granary compared with the Granary: +1 Food."
+    },
+    {
+     "k": "p",
+     "t": "Chariot Archer compared with the Archer: +1 move, +40% strength when it shoots melee units; entering Forest or Hills takes its whole turn."
+    },
+    {
+     "k": "p",
+     "t": "Goal: The Royal Tomb: While you build it, none of your cities builds or grows. After 15 turns of work it stands at your capital. Whoever holds that city scores 2 VP."
+    },
+    {
+     "k": "h",
+     "t": "Rome"
+    },
+    {
+     "k": "q",
+     "t": "“Serve the legion. Earn the land.”"
+    },
+    {
+     "k": "p",
+     "t": "Roman veterans received land after military service. In play, each new city costs a seasoned soldier, leaving fewer defenders in the field."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Rome cannot train or buy Settlers."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Roman units gain +50% combat strength against barbarians. Clearing a camp on a valid site founds a city instead of paying Gold."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Legionary replaces the Phalangite: A city it founds starts at population 2."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health, up to full health, once per upgrade order."
+    },
+    {
+     "k": "p",
+     "t": "Legionary replaces the Phalangite: a city it founds starts at population 2. Castrum replaces Walls: 100 Production, +10 city strength. Needs Masonry. Upgrading a melee unit here restores 50 health."
+    },
+    {
+     "k": "p",
+     "t": "Legionary compared with the Phalangite: a city founded by this Legionary starts at population 2 instead of 1."
+    },
+    {
+     "k": "p",
+     "t": "Castrum compared with Walls: upgrading a melee unit in this city restores 50 health, up to full health, once per order."
+    },
+    {
+     "k": "p",
+     "t": "Goal: Colonia Victrix: Found a city with a level 3 melee veteran within 2 tiles of a rival's land. Whoever holds that city scores 2 VP."
+    },
+    {
+     "k": "h",
+     "t": "Russia"
+    },
+    {
+     "k": "q",
+     "t": "“Endless land. Endless levies.”"
+    },
+    {
+     "k": "p",
+     "t": "Across vast steppe and forest, Russia raised massive conscript armies from its populous heartland and burned the countryside before invaders."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Mass Conscription halves the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected)."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Every land military unit requires city population 2+ and consumes 1 population on training or purchase."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Your capital starts at population 2, so it can train a land military unit on turn 1. Cities you found later start at population 1."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Mass Conscription reduces the melee and ranged combat strength of Russian land military units by 10% (Scouts and Aircraft are unaffected)."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Zemstvo replaces the Mill and gives +4 Food and +1 Production."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Cossack replaces the Cavalry: +20% combat strength in or next to own territory."
+    },
+    {
+     "k": "p",
+     "t": "Cossack replaces Cavalry: +20% combat strength in or next to own territory. Zemstvo replaces Mill: 200 Production, +4 Food, +1 Production. Needs Feudalism."
+    },
+    {
+     "k": "p",
+     "t": "Zemstvo compared with the Mill: +1 Food, +1 Production."
+    },
+    {
+     "k": "p",
+     "t": "Cossack compared with the Cavalry: +20% combat strength in or next to own territory."
+    },
+    {
+     "k": "p",
+     "t": "Goal: Scorched Earth: Destroy every tile improvement your empire owns (requires at least 20 standing improvements) to score 2 permanent VP (+2 VP once, kept for good)."
+    },
+    {
+     "k": "h",
+     "t": "Inca"
+    },
+    {
+     "k": "q",
+     "t": "“Stone, roads, and full granaries — no coin.”"
+    },
+    {
+     "k": "p",
+     "t": "Tawantinsuyu ran without coinage: subjects paid mit'a labour tax, stone roads linked the Andes, and state granaries fed the empire."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** No Gold at all; each military unit past two costs 3 Food/turn from your cities."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1)."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Tambos replaces Roadworks (70 Production, 10/14 tile range, +1 Food, +10 health heal)."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Warak'aq replaces the Archer: Ignores Hills & Forest movement penalties; +20% ranged strength when attacking from Hills."
+    },
+    {
+     "k": "p",
+     "t": "Warak'aq replaces the Archer: +20% ranged strength from Hills. Tambos replaces Roadworks: 70 Production, +1 Food. Needs Engineering. Links cities within 10 tiles (14 with Railways). Friendly units resting here heal +10 health faster."
+    },
+    {
+     "k": "p",
+     "t": "Tambos compared with the Roadworks: +1 Food, costs 70 less Production, links cities within 10 tiles (14 with Railways); friendly units resting here heal +10 health faster."
+    },
+    {
+     "k": "p",
+     "t": "Warak'aq compared with the Archer: +20% ranged strength when attacking from Hills."
+    },
+    {
+     "k": "p",
+     "t": "Goal: The Imperial Granaries: Hold at least +100 net Food surplus per turn across all owned cities combined (after population and Mit'a army Food upkeep) (+2 VP while held)."
+    }
+   ]
+  },
+  {
+   "id": "controls",
+   "label": "Controls & saves",
+   "blocks": [
+    {
+     "k": "dt",
+     "t": "Tap, then tap again"
+    },
+    {
+     "k": "dd",
+     "t": "Select a unit, tap a destination for the path and forecast, then tap it again or Confirm to order."
+    },
+    {
+     "k": "dt",
+     "t": "Drag / pinch / double-tap"
+    },
+    {
+     "k": "dd",
+     "t": "Pan with one finger. Pinch to zoom around both fingers. Double-tap a selected unit or an inspection tile to zoom in; a second destination tap confirms its order."
+    },
+    {
+     "k": "dt",
+     "t": "Hold a tile"
+    },
+    {
+     "k": "dd",
+     "t": "Open its context actions. Use Select here to change selection."
+    },
+    {
+     "k": "dt",
+     "t": "Tap a number / ⓘ"
+    },
+    {
+     "k": "dd",
+     "t": "Read a breakdown without issuing an action. Close or tap outside to dismiss."
+    },
+    {
+     "k": "dt",
+     "t": "Research"
+    },
+    {
+     "k": "dd",
+     "t": "Tap a technology to open it. Research makes it your next research, with anything it needs queued ahead of it; + Queue adds it to the end. Done closes Research."
+    },
+    {
+     "k": "dt",
+     "t": "Cities"
+    },
+    {
+     "k": "dd",
+     "t": "Every city and unit of yours, from Cities in the menu. Tap the sort control for the next order; tap a row to go to it."
+    },
+    {
+     "k": "dt",
+     "t": "Next and End turn"
+    },
+    {
+     "k": "dd",
+     "t": "Next steps through the decisions left this turn: units and aircraft, then idle cities, then research, nearest first. Once none are left it becomes End turn. To end early, open This Turn, which lists what is still waiting, and tap End turn anyway."
+    },
+    {
+     "k": "dt",
+     "t": "AI vs AI observer"
+    },
+    {
+     "k": "dd",
+     "t": "Open More options on New game and set First empire to Watch. The playback bar at the foot steps back, plays or pauses, steps forward and sets the speed; its portrait chooses whose view you see, or Everything. The advisor stays off because spectators give no orders."
+    },
+    {
+     "k": "h",
+     "t": "Save and resume"
+    },
+    {
+     "k": "p",
+     "t": "Local games autosave after every turn, and your browser keeps the last 10 turns. AI vs AI observer games do not autosave or overwrite your saved game. Continue on the main menu loads the newest one. If it will not open, Continue offers the turn before it. Orders you have entered this turn are kept too, and come back when you Continue. While a game is open, Resume returns to it. Starting a new game, or opening a file with Load Game, asks first, and replaces the saved game. If the game keeps crashing on the same turn, the crash screen offers Reload on the previous turn, so Continue opens the turn before. If this browser cannot keep your saves, the game says so once. Use Menu → Save to file for a copy that lives on your computer, and Load Game to open one."
+    },
+    {
+     "k": "p",
+     "t": "To undo a mistake, choose Menu → Load an earlier turn and pick a turn. The game opens at the start of that turn, and you lose the turns after it. Online games cannot go back."
+    },
+    {
+     "k": "p",
+     "t": "In an online game, the host’s tab keeps the game: a reload carries on, and closing the tab ends it unless the host saved it. To carry on later, the host chooses Save to file in the menu, then Host a saved game on the Multiplayer screen. Players join the newly hosted game from the game list and take their former seats. How to Play keeps your screen and pending plans in place, but other players can still finish the turn while you read."
+    },
+    {
+     "k": "h",
+     "t": "Help when you need it"
+    },
+    {
+     "k": "p",
+     "t": "Open How to Play from the main menu or Menu in a game. The advisor is on by default. It explains one recommended action at a time and shows where to tap. It never gives orders for you: you make each move yourself. Its routine recommendations draw on a strong AI empire’s plan; other tips react to what is happening on your map. Not now moves to the next decision; turn it off in Settings. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Routine steps are moving a unit, Fortify, Sleep, Skip, Auto-explore, End turn and Close Research. It still recommends builds, research, new cities and attacks. It teaches the research queue once. To see routine pointers again, use Show every step again in Settings."
+    },
+    {
+     "k": "p",
+     "t": "When you enter a new era, the advisor shows one choice to consider. The new-era advice shows once for each era. Now and then the advisor also gives advice with a reason. It may warn you about war, a wounded unit near enemies or a city losing Food. It may suggest more military units when a neighbour's army is stronger, a way to claim a resource you lack, or a use for saved Gold. It explains a conquered city's garrison and may suggest Peace when your units are stuck there. When enemies can attack a city of yours, it may ask a unit beside the city to support it, or suggest buying or building a second defender there. Support advice comes back every turn the city is in danger, because support lasts one turn. Switzerland never gets the Gold advice, because its Gold earns interest. If the problem is still there, the same advice can come back later, with a longer wait each time. Got it or Not now puts a piece of advice away."
+    },
+    {
+     "k": "p",
+     "t": "When an empire declares War on you in the first 50 turns, the advisor shows one card that turn. It names your city closest to the enemy army. It says how long that city would hold if all of that army within 6 tiles attacked it, the same forecast a city under attack shows. It counts your military units within 3 tiles, suggests where to move them, and suggests a defender or Walls to build there."
+    },
+    {
+     "k": "h",
+     "t": "Fill the screen"
+    },
+    {
+     "k": "p",
+     "t": "Settings has Full screen. It also has Install Legatum, which gives the game its own window without browser tabs. Each shows only if your browser supports it."
+    }
+   ]
+  },
+  {
+   "id": "credits",
+   "label": "Credits",
+   "blocks": [
+    {
+     "k": "h",
+     "t": "Artwork"
+    },
+    {
+     "k": "p",
+     "t": "Legatum’s original artwork, cinematics, writing and branding are All Rights Reserved (to the extent rights exist; see LICENSE-ART). The Niter, Oil and Silicon resource medallions were generated with an OpenAI image model, selected and resized for the game. Their prompts and provenance are in the resource art README."
+    },
+    {
+     "k": "h",
+     "t": "Music"
+    },
+    {
+     "k": "p",
+     "t": "\"Eclipse Legion\" by vitalezzz (https://opengameart.org/content/eclipse-legion), CC0 1.0. The full piece plays on the title screen and during peaceful play; an intense excerpt plays during an empire war. Source"
+    },
+    {
+     "k": "p",
+     "t": "The peoples’ music and the war drums are from 0 A.D. by Wildfire Games, CC BY-SA 3.0, edited for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "Juno Protect You"
+    },
+    {
+     "k": "li",
+     "t": "Forging a City-State"
+    },
+    {
+     "k": "li",
+     "t": "Harvest Festival"
+    },
+    {
+     "k": "li",
+     "t": "Only 300 Stood"
+    },
+    {
+     "k": "li",
+     "t": "The Hellespont"
+    },
+    {
+     "k": "li",
+     "t": "Cradle of Civilization"
+    },
+    {
+     "k": "li",
+     "t": "Valley of the Nile"
+    },
+    {
+     "k": "li",
+     "t": "Karmic Confluence"
+    },
+    {
+     "k": "li",
+     "t": "Eastern Dreams"
+    },
+    {
+     "k": "li",
+     "t": "Red Dawn"
+    },
+    {
+     "k": "li",
+     "t": "Celtic Pride"
+    },
+    {
+     "k": "li",
+     "t": "Northern Frontier"
+    },
+    {
+     "k": "li",
+     "t": "Midwinter"
+    },
+    {
+     "k": "li",
+     "t": "Tale of Warriors"
+    },
+    {
+     "k": "li",
+     "t": "Taiko 1"
+    },
+    {
+     "k": "li",
+     "t": "Taiko 2"
+    },
+    {
+     "k": "p",
+     "t": "From the Renaissance on, and for the Aztecs, much of the music is by Alexander Zhelanov and Stian Grenborgen, from FreeCol, CC BY 4.0, edited for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "Sunrise"
+    },
+    {
+     "k": "li",
+     "t": "Founders"
+    },
+    {
+     "k": "li",
+     "t": "Tailwind"
+    },
+    {
+     "k": "li",
+     "t": "Settlers Routine"
+    },
+    {
+     "k": "li",
+     "t": "Fearless Sailors"
+    },
+    {
+     "k": "li",
+     "t": "Free Colonist"
+    },
+    {
+     "k": "li",
+     "t": "El Dorado"
+    },
+    {
+     "k": "li",
+     "t": "Lost City"
+    },
+    {
+     "k": "p",
+     "t": "The Aztecs’ own music is by Alexandr Zhelanov, edited for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "Great Pyramids, CC BY 3.0. Source"
+    },
+    {
+     "k": "li",
+     "t": "Life in Forest, CC BY 3.0. Source"
+    },
+    {
+     "k": "li",
+     "t": "Ritual Traps, CC BY 4.0. Source"
+    },
+    {
+     "k": "li",
+     "t": "Face to Face, CC BY 3.0. Source"
+    },
+    {
+     "k": "p",
+     "t": "More of the later music is by Tobias Escher and the Unknown Horizons team, CC BY-SA 3.0, edited for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "Unknown Horizons Main Theme"
+    },
+    {
+     "k": "li",
+     "t": "Gameplay 3"
+    },
+    {
+     "k": "li",
+     "t": "Gameplay 4"
+    },
+    {
+     "k": "li",
+     "t": "Beware the Ship's Kobold!"
+    },
+    {
+     "k": "li",
+     "t": "Battle"
+    },
+    {
+     "k": "li",
+     "t": "Sea Fight"
+    },
+    {
+     "k": "p",
+     "t": "Machine Age and World War music uses Public Domain and CC0 orchestral recordings from Musopen and the Peabody Symphony Orchestra (Wikimedia Commons), edited for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "Symphony No. 9 \"From the New World\", II. Largo, by Antonín Dvořák (Musopen)"
+    },
+    {
+     "k": "li",
+     "t": "Symphony No. 5, IV. Adagietto, by Gustav Mahler (Peabody Symphony Orchestra)"
+    },
+    {
+     "k": "li",
+     "t": "Symphony No. 3 in F major, Op. 90, II. Andante, by Johannes Brahms (Musopen Symphony)"
+    },
+    {
+     "k": "li",
+     "t": "Symphony No. 9 \"From the New World\", IV. Allegro con fuoco, by Antonín Dvořák (Musopen)"
+    },
+    {
+     "k": "li",
+     "t": "Night on Bald Mountain, by Modest Mussorgsky (Musopen)"
+    },
+    {
+     "k": "li",
+     "t": "Symphony No. 4 in E minor, Op. 98, IV. Allegro energico e passionato, by Johannes Brahms (Musopen Symphony)"
+    },
+    {
+     "k": "p",
+     "t": "The music of the Modern and Future eras is by LupusMechanicus, from the Warzone 2100 soundtracks, CC BY-SA 3.0, edited for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "Incoming Transmission"
+    },
+    {
+     "k": "li",
+     "t": "Advanced Manufacturing"
+    },
+    {
+     "k": "li",
+     "t": "New Dawn"
+    },
+    {
+     "k": "li",
+     "t": "Undisclosed Location"
+    },
+    {
+     "k": "li",
+     "t": "Awakened"
+    },
+    {
+     "k": "li",
+     "t": "Launch Codes"
+    },
+    {
+     "k": "h",
+     "t": "Sound effects"
+    },
+    {
+     "k": "li",
+     "t": "Kenney (kenney.nl), CC0: Music Jingles, RPG Audio, Impact Sounds."
+    },
+    {
+     "k": "li",
+     "t": "\"Short Choir\" by Breviceps (freesound.org/s/444491), CC0."
+    },
+    {
+     "k": "li",
+     "t": "\"Level up\" by Bastianhallo (freesound.org/s/682633), CC0."
+    },
+    {
+     "k": "li",
+     "t": "\"Tanks Shooting (excerpt)\" by qubodup (freesound.org), CC0, edited by the Unciv team and for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "\"VHCL\\_S\\_Airplane\\_Prop\\_001.wav\" by conleec (freesound.org), CC0, edited for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "\"Airliner Flyby.wav\" by mffm (freesound.org), CC0, edited for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "\"sea waves atmo.wav\" by monotraum (freesound.org), CC0, edited for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "\"Combat drone multi-rotor pass\" by Legatum, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)."
+    },
+    {
+     "k": "li",
+     "t": "\"old musket bang.wav\" by bruno.auzet (freesound.org), CC0 1.0, edited for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "\"MaleDeathSound13.wav\" by Blankened (freesound.org), CC0 1.0, edited for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "\"Male Death Sound\" by Blankened (freesound.org), CC0 1.0, edited for Legatum."
+    },
+    {
+     "k": "li",
+     "t": "“uzzi\\_full\\_single” by Deganoth (freesound.org), CC BY 4.0, edited for Legatum. Source"
+    },
+    {
+     "k": "li",
+     "t": "“ceremonial cannon fire” by DylanSmithSound (freesound.org), CC BY 4.0, edited for Legatum. Source"
+    },
+    {
+     "k": "li",
+     "t": "“Incoming Artillery Strike Cinematic Explosion” by EvanBoyerman (freesound.org), CC BY 3.0, edited for Legatum. Source"
+    },
+    {
+     "k": "li",
+     "t": "Battle sounds and the sounds of birds, wind and snow are from 0 A.D. by Wildfire Games, CC BY-SA 3.0, edited for Legatum."
+    },
+    {
+     "k": "p",
+     "t": "Sounds were trimmed, loudness-matched and re-encoded. The edited 0 A.D., Unknown Horizons and Warzone 2100 music stays under CC BY-SA 3.0."
+    },
+    {
+     "k": "h4",
+     "t": "Full sound credits"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_PIZZI03.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_PIZZI02.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_PIZZI04.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_PIZZI12.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Short Choir — \"Short Choir\" by Breviceps (freesound.org/s/444491), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "RPG Audio: handleSmallLeather.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Impact Sounds: impactWood\\_light\\_001.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "RPG Audio: bookFlip1.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "RPG Audio: dropLeather.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "RPG Audio: creak1.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "RPG Audio: bookOpen.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "RPG Audio: cloth3.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "RPG Audio: bookFlip3.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Impact Sounds: impactMetal\\_heavy\\_000.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "RPG Audio: handleCoins2.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "RPG Audio: bookClose.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "RPG Audio: bookPlace1.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "RPG Audio: bookFlip2.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Impact Sounds: impactMetal\\_light\\_000.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Impact Sounds: impactPunch\\_heavy\\_002.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Impact Sounds: impactPlank\\_medium\\_000.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_PIZZI16.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_PIZZI05.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Impact Sounds: impactWood\\_heavy\\_002.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_PIZZI10.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_HIT10.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_HIT03.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_PIZZI06.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Short Choir — \"Short Choir\" by Breviceps (freesound.org/s/444491), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_HIT15.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_HIT11.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_PIZZI15.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_PIZZI07.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "RPG Audio: metalLatch.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Music Jingles: jingles\\_PIZZI16.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Impact Sounds: impactWood\\_medium\\_001.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Level up — \"Level up\" by Bastianhallo (freesound.org/s/682633), CC0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Eclipse Legion — \"Eclipse Legion\" by vitalezzz (https://opengameart.org/content/eclipse-legion), CC0 1.0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Eclipse Legion — \"Eclipse Legion\" by vitalezzz (https://opengameart.org/content/eclipse-legion), CC0 1.0 (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Juno Protect You — \"Juno Protect You\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Forging a City-State — \"Forging a City-State\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Harvest Festival — \"Harvest Festival\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Only 300 Stood — \"Only 300 Stood\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "The Hellespont — \"The Hellespont\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Cradle of Civilization — \"Cradle of Civilization\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Valley of the Nile — \"Valley of the Nile\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Karmic Confluence — \"Karmic Confluence\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Eastern Dreams — \"Eastern Dreams\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Red Dawn — \"Red Dawn\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Celtic Pride — \"Celtic Pride\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Northern Frontier — \"Northern Frontier\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Midwinter — \"Midwinter\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Tale of Warriors — \"Tale of Warriors\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Taiko 1 — \"Taiko 1\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Taiko 2 — \"Taiko 2\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "day\\_temperate\\_gen\\_03.ogg — \"day\\_temperate\\_gen\\_03.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "wind\\_11.ogg — \"wind\\_11.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "snowstorm\\_11.ogg — \"snowstorm\\_11.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "bow\\_attack\\_07.ogg — \"bow\\_attack\\_07.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "bow\\_attack\\_02.ogg — \"bow\\_attack\\_02.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "bow\\_attack\\_05.ogg — \"bow\\_attack\\_05.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "arrow\\_dirt\\_01.ogg — \"arrow\\_dirt\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "arrow\\_dirt\\_02.ogg — \"arrow\\_dirt\\_02.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "arrow\\_dirt\\_03.ogg — \"arrow\\_dirt\\_03.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "swordhit\\_10a.ogg — \"swordhit\\_10a.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "swordhit\\_11a.ogg — \"swordhit\\_11a.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "swordhit\\_12.ogg — \"swordhit\\_12.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "mstep110.ogg — \"mstep110.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "mstep111.ogg — \"mstep111.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "mstep112.ogg — \"mstep112.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "ballist\\_attack\\_01.ogg — \"ballist\\_attack\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "ballist\\_attack\\_02.ogg — \"ballist\\_attack\\_02.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "siegeprojectilehit\\_03.ogg — \"siegeprojectilehit\\_03.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "siegeprojectilehit\\_04.ogg — \"siegeprojectilehit\\_04.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "siegeprojectilehit\\_01.ogg — \"siegeprojectilehit\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "male\\_death\\_01.ogg — \"male\\_death\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "death\\_15.ogg — \"death\\_15.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "death\\_14.ogg — \"death\\_14.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "building\\_collapse\\_large\\_01.ogg — \"building\\_collapse\\_large\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "building\\_collapse\\_large\\_02.ogg — \"building\\_collapse\\_large\\_02.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Sunrise — \"Sunrise\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Founders — \"Founders\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Tailwind — \"Tailwind\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Settlers Routine — \"Settlers Routine\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Fearless Sailors — \"Fearless Sailors\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Free Colonist — \"Free Colonist\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Great Pyramids — \"Great Pyramids\" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited for Legatum (CC-BY-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Life in Forest — \"Life in Forest\" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited for Legatum (CC-BY-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Ritual Traps — \"Ritual Traps\" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Face to Face — \"Face to Face\" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited for Legatum (CC-BY-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "El Dorado — \"El Dorado\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Lost City — \"Lost City\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Unknown Horizons Main Theme — \"Unknown Horizons Main Theme\" by Tobias Escher, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Gameplay 3 — \"Gameplay 3\" by Tobias Escher, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Gameplay 4 — \"Gameplay 4\" by Tobias Escher, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Beware the Ship's Kobold! — \"Beware the Ship's Kobold!\" by Tobias Escher, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Battle — \"Battle\" by the Unknown Horizons team, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Sea Fight — \"Sea Fight\" by the Unknown Horizons team, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Incoming Transmission — \"Incoming Transmission\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Advanced Manufacturing — \"Advanced Manufacturing\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "New Dawn — \"New Dawn\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Undisclosed Location — \"Undisclosed Location\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Awakened — \"Awakened\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Launch Codes — \"Launch Codes\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "uzzi\\_full\\_single — \"uzzi\\_full\\_single\" by Deganoth (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "ceremonial cannon fire — \"ceremonial cannon fire\" by DylanSmithSound (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Tanks Shooting (excerpt) — \"Tanks Shooting (excerpt)\" by qubodup (freesound.org), CC0, edited by the Unciv team and for Legatum (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Incoming Artillery Strike Cinematic Explosion — \"Incoming Artillery Strike Cinematic Explosion\" by EvanBoyerman (freesound.org), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited by the Unciv team and for Legatum (CC-BY-3.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "VHCL\\_S\\_Airplane\\_Prop\\_001.wav — \"VHCL\\_S\\_Airplane\\_Prop\\_001.wav\" by conleec (freesound.org), CC0, edited for Legatum (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Airliner Flyby.wav — \"Airliner Flyby.wav\" by mffm (freesound.org), CC0, edited for Legatum (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "sea waves atmo.wav — \"sea waves atmo.wav\" by monotraum (freesound.org), CC0, edited for Legatum (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Combat drone multi-rotor pass — \"Combat drone multi-rotor pass\" by Legatum, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "MLRS Rocket Launch (take 1) — Legatum (generated with Google Flow, Veo 3.1) (LicenseRef-Legatum-Original). Source"
+    },
+    {
+     "k": "li",
+     "t": "MLRS Rocket Launch (take 2) — Legatum (generated with Google Flow, Veo 3.1) (LicenseRef-Legatum-Original). Source"
+    },
+    {
+     "k": "li",
+     "t": "uzzi\\_full\\_single — \"uzzi\\_full\\_single\" by Deganoth (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "uzzi\\_full\\_single — \"uzzi\\_full\\_single\" by Deganoth (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Symphony No. 9 \"From the New World\", II. Largo — \"Symphony No. 9 \"From the New World\", II. Largo\" by Antonín Dvořák (Musopen), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source"
+    },
+    {
+     "k": "li",
+     "t": "Symphony No. 5, IV. Adagietto — \"Symphony No. 5, IV. Adagietto\" by Gustav Mahler (Peabody Symphony Orchestra), CC0 1.0 (Wikimedia Commons), edited for Legatum (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Symphony No. 3 in F major, Op. 90, II. Andante — \"Symphony No. 3 in F major, Op. 90, II. Andante\" by Johannes Brahms (Musopen Symphony), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source"
+    },
+    {
+     "k": "li",
+     "t": "Symphony No. 9 \"From the New World\", IV. Allegro con fuoco — \"Symphony No. 9 \"From the New World\", IV. Allegro con fuoco\" by Antonín Dvořák (Musopen), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source"
+    },
+    {
+     "k": "li",
+     "t": "Night on Bald Mountain — \"Night on Bald Mountain\" by Modest Mussorgsky (Musopen), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source"
+    },
+    {
+     "k": "li",
+     "t": "Symphony No. 4 in E minor, Op. 98, IV. Allegro energico e passionato — \"Symphony No. 4 in E minor, Op. 98, IV. Allegro energico e passionato\" by Johannes Brahms (Musopen Symphony), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source"
+    },
+    {
+     "k": "li",
+     "t": "old musket bang.wav — \"old musket bang.wav\" by bruno.auzet (freesound.org), CC0 1.0, edited for Legatum (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "MaleDeathSound13.wav — \"MaleDeathSound13.wav\" by Blankened (freesound.org), CC0 1.0, edited for Legatum (CC0-1.0). Source"
+    },
+    {
+     "k": "li",
+     "t": "Male Death Sound — \"Male Death Sound\" by Blankened (freesound.org), CC0 1.0, edited for Legatum (CC0-1.0). Source"
+    },
+    {
+     "k": "h",
+     "t": "Software and licence"
+    },
+    {
+     "k": "p",
+     "t": "Legatum’s code is source-available under the PolyForm Noncommercial License 1.0.0 (free for personal and non-commercial use; commercial use requires a licence). The game is built on open-source software and bundles the Cormorant and Libre Franklin typefaces under the SIL Open Font License."
+    },
+    {
+     "k": "h4",
+     "t": "Open-source licences"
+    },
+    {
+     "k": "p",
+     "t": "Loading…"
+    }
+   ]
+  }
+ ]
+}

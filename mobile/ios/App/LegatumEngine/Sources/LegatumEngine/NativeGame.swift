@@ -35,6 +35,10 @@ final class NativeGame: ObservableObject {
     @Published private(set) var continueFailed = false
     /// The title is still reading the newest save (at launch, or after the game just left was saved): it waits.
     @Published private(set) var refreshing = true
+    /// How to Play is open (NativeGuide.swift), over the title or the game.
+    @Published var guideOpen = false
+    /// A snapshot is already asked for while the advisor's plan is worked out (`adviseAfter`).
+    var advisorPolling = false
     /// This game already said once that a turn could not be saved.
     private var toldSaveFailed = false
     /// How long each End turn of this game took, from the tap to the new turn on screen: the map's first frame drawn
@@ -378,6 +382,7 @@ final class NativeGame: ObservableObject {
             problem = nil
             snapshot = next
             showSummary(of: next)
+            adviseAfter(next)
         case .failure(let error):
             // A request the session could not read is a bug, not a refusal: say so rather than fail silently.
             Feel.invalid()
@@ -482,6 +487,8 @@ final class EngineSide: NSObject {
         client = made
         // The AI plans its turn on a background thread while the player plans (on by default; asked for anyway).
         _ = call(["m": "plan_ahead", "on": true])
+        // The advisor remembers what this player has learned, across games.
+        _ = call(["m": "advisor_memory", "memory": AdvisorStore.load()])
         showGame()
         // Start with the first unit waiting for orders selected, and the map on it.
         return call(["m": "next_unit"])

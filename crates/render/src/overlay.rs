@@ -38,6 +38,9 @@ pub struct Marks {
     pub route: Option<Route>,
     /// The other units' pending moves and attacks.
     pub pending: Vec<PendingLine>,
+    /// The tile the advisor's step points at: a gilt ring (the web's `.advisor-ring.map-target`).
+    #[serde(default)]
+    pub advisor: Option<Hex>,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -78,6 +81,8 @@ pub mod inks {
     pub const REACH_EDGE: Ink = Ink::hex(0x2b2419);
     pub const SELECT_INK: Ink = Ink::hex(0xffffff);
     pub const SELECT_HALO: Ink = Ink::hex(0x0b1924);
+    /// The advisor's ring (`--gilt` in `app/src/ui/vpParts.css`).
+    pub const GILT: Ink = Ink::hex(0x8f6f1c);
 }
 
 /// `K` in `app/src/map/grid.ts`.
@@ -93,6 +98,7 @@ pub struct Overlay {
     /// The (version, zoom) the GPU has.
     built: Option<(u64, u32)>,
     selection: Option<(u32, Arc<Painted>)>,
+    advisor: Option<(u32, Arc<Painted>)>,
     roundels: HashMap<(i32, bool, bool), Arc<Painted>>,
 }
 
@@ -112,6 +118,7 @@ impl Overlay {
             version: 0,
             built: None,
             selection: None,
+            advisor: None,
             roundels: HashMap::new(),
         }
     }
@@ -247,6 +254,11 @@ impl Overlay {
             let p = self.selection(hex_px);
             quads.push(quad(&p, geom::hex_center(at), zoom));
         }
+        // The advisor's ring, over everything it points at.
+        if let Some(at) = marks.advisor {
+            let p = self.advisor_ring(hex_px);
+            quads.push(quad(&p, geom::hex_center(at), zoom));
+        }
         (m, quads)
     }
 
@@ -259,6 +271,18 @@ impl Overlay {
                 Arc::new(paint_roundel(faces, turn, attack, confirm, dpr))
             })
             .clone()
+    }
+
+    fn advisor_ring(&mut self, hex_px: f64) -> Arc<Painted> {
+        let key = (hex_px as f32).to_bits();
+        match &self.advisor {
+            Some((k, p)) if *k == key => p.clone(),
+            _ => {
+                let p = Arc::new(paint_advisor_ring(hex_px, self.dpr));
+                self.advisor = Some((key, p.clone()));
+                p
+            }
+        }
     }
 
     fn selection(&mut self, hex_px: f64) -> Arc<Painted> {
@@ -586,6 +610,40 @@ fn paint_roundel(
     Painted { pixels, origin }
 }
 
+/// The advisor's ring on a tile: a gilt hex just outside the tile with a soft gilt halo, the web's
+/// `.advisor-ring.map-target` at rest (the web's pulse is left out: the map redraws only on change).
+fn paint_advisor_ring(hex_px: f64, dpr: f64) -> Painted {
+    let r = hex_px * 1.04;
+    let line = (hex_px * 0.12).clamp(2.5, 4.0);
+    let halo = line * 3.0;
+    let reach = r + halo;
+    let mut pen = Pen::new(-reach, -reach, reach, reach, dpr);
+    let hex: Vec<(f64, f64)> = (0..6)
+        .map(|k| {
+            let d = geom::corner_dir(k);
+            (d[0] as f64 * r, d[1] as f64 * r)
+        })
+        .collect();
+    pen.stroke_dashed(
+        ink::polygon(&hex),
+        inks::GILT.alpha(0.3),
+        halo,
+        None,
+        LineJoin::Round,
+        LineCap::Butt,
+    );
+    pen.stroke_dashed(
+        ink::polygon(&hex),
+        inks::GILT,
+        line,
+        None,
+        LineJoin::Round,
+        LineCap::Butt,
+    );
+    let (pixels, origin) = pen.finish();
+    Painted { pixels, origin }
+}
+
 /// The selection mark (`drawSelection` with the breath at rest, no orbit and no burst), centred on the origin.
 fn paint_selection(hex_px: f64, dpr: f64) -> Painted {
     let r = hex_px * (24.0 / 27.0) * 0.92;
@@ -684,5 +742,29 @@ mod tests {
         assert!(o.frame(&zoomed).is_some(), "a new zoom rebuilds");
         assert_eq!(roman(4), "IV");
         assert_eq!(roman(13), "13");
+    }
+
+    #[test]
+    fn the_advisor_ring_is_drawn_over_the_selection() {
+        let mut o = Overlay::new(None, 2.0);
+        let at = Hex::from_offset(3, 2);
+        o.set(Marks {
+            selected: Some(at),
+            advisor: Some(at),
+            ..Marks::default()
+        });
+        let (_, quads) = o.build(2.0);
+        assert_eq!(quads.len(), 2);
+        let ring = &quads[1];
+        // Gilt, and wider than the tile: it reads around a unit or city standing there.
+        let c = geom::hex_center(at);
+        assert!(ring.rect[0] < c[0] - HEX_SIZE && ring.rect[2] > c[0] + HEX_SIZE);
+        let gilt = ring
+            .pixels
+            .pixels()
+            .iter()
+            .filter(|p| p.alpha() == 255)
+            .count();
+        assert!(gilt > 100, "a solid gilt line ({gilt} opaque pixels)");
     }
 }

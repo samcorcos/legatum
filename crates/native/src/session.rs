@@ -13,6 +13,9 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
+use legatum_client::advisor::{
+    AdvisorInput, AdvisorMemory, AdvisorTarget, Control, Screen, Suggestion, advisor_suggestion,
+};
 use legatum_client::envelope::{EnvelopeInfo, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
@@ -131,6 +134,24 @@ pub enum Request {
         city: CityId,
         tile: Hex,
     },
+    /// What the advisor remembers, as the phone kept it (`advisor_memory` in the snapshot).
+    AdvisorMemory {
+        memory: AdvisorMemory,
+    },
+    /// The advisor's lesson `id` is acknowledged (Got it).
+    AdvisorSeen {
+        id: String,
+    },
+    /// Not now: the advisor leaves suggestion `id` for this turn.
+    AdvisorSkip {
+        id: String,
+    },
+    /// Turn the advisor on or off.
+    AdvisorOn {
+        on: bool,
+    },
+    /// Show every step again: forget the routines practised.
+    AdvisorReset,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,6 +171,14 @@ enum Picker {
 enum Page {
     City(CityId),
     Report,
+}
+
+/// The Hard plan the advisor explains, for this seat and turn (the web's `advisor_orders`), worked out on a
+/// background thread by a brain kept across turns.
+enum Advice {
+    Idle,
+    Running(JoinHandle<(Box<dyn legatum_ai::Brain>, Vec<Order>)>),
+    Ready(Vec<Order>),
 }
 
 enum Planner {
@@ -196,6 +225,20 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// The advisor's next step, if it has one (`legatum_client::advisor`).
+    pub advisor: Option<AdvisorCard>,
+    /// The advisor's plan for this turn is still being worked out: ask again shortly for its advice.
+    pub advisor_pending: bool,
+    /// What the advisor remembers, for the phone to keep.
+    pub advisor_memory: AdvisorMemory,
+}
+
+/// The advisor's suggestion, with the picker row its current step rings when that picker is open.
+#[derive(Debug, Serialize)]
+pub struct AdvisorCard {
+    #[serde(flatten)]
+    pub suggestion: Suggestion,
+    pub row: Option<usize>,
 }
 
 #[derive(Debug, Serialize)]
@@ -326,6 +369,11 @@ pub struct ClientSession {
     /// The game's autosaves share this id (`crate::saves`): a new one for a new or loaded game, the save's own
     /// on Continue.
     campaign: String,
+    advisor: AdvisorMemory,
+    /// Suggestions put off with Not now this turn.
+    advisor_skipped: Vec<String>,
+    advice: Advice,
+    advisor_brain: Option<Box<dyn legatum_ai::Brain>>,
 }
 
 /// A new campaign id for the autosave store: `native-` and hex, unique on this phone.
@@ -397,6 +445,10 @@ impl ClientSession {
             planner: Planner::Idle,
             turn_save: None,
             campaign: new_campaign(),
+            advisor: AdvisorMemory::default(),
+            advisor_skipped: Vec::new(),
+            advice: Advice::Idle,
+            advisor_brain: None,
         };
         if !orders.is_empty() {
             // Keep the saved orders that are still valid, in order.
@@ -409,6 +461,7 @@ impl ClientSession {
                 .collect();
         }
         session.start_planner()?;
+        session.start_advice();
         session.publish_marks();
         Ok(session)
     }
@@ -546,6 +599,7 @@ impl ClientSession {
         let request: Request =
             serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
         let done = self.handle_request(request);
+        self.collect_advice();
         self.publish_marks();
         done?;
         self.snapshot()
@@ -652,6 +706,7 @@ impl ClientSession {
                     self.picker = None;
                     self.tap = None;
                     self.page = Some(Page::Report);
+                    self.advisor.mark_seen("report");
                 } else {
                     self.notice = Some("No turn has ended yet.".into());
                 }
@@ -664,6 +719,21 @@ impl ClientSession {
                     self.notice = Some("That city is not yours.".into());
                 }
             }
+            Request::AdvisorMemory { memory } => {
+                self.advisor = memory;
+                self.start_advice();
+            }
+            Request::AdvisorSeen { id } => self.advisor.mark_seen(&id),
+            Request::AdvisorSkip { id } => {
+                if !self.advisor_skipped.contains(&id) {
+                    self.advisor_skipped.push(id);
+                }
+            }
+            Request::AdvisorOn { on } => {
+                self.advisor.enabled = on;
+                self.start_advice();
+            }
+            Request::AdvisorReset => self.advisor.practice.clear(),
             Request::PlanAhead { on } => {
                 if !on {
                     // A plan still running is let go: End turn plans as usual, the same orders.
@@ -719,8 +789,8 @@ impl ClientSession {
         }
     }
 
-    /// Select what the player owns on `hex`: a unit (the next one there on a repeat tap, one waiting for
-    /// orders first), else the city, else nothing.
+    /// Select what the player owns on `hex`: a unit (one waiting for orders first), else the city. A repeat
+    /// tap goes round them, the units then the city (the web's `tileCycle`).
     fn select_at(&mut self, hex: Hex) {
         let waiting: Vec<UnitId> = units_needing_orders(&self.view, &self.plan.orders)
             .iter()
@@ -736,17 +806,20 @@ impl ClientSession {
         let current = here
             .iter()
             .position(|u| Some(Selection::Unit(u.id)) == self.selected);
-        let unit = match current {
-            Some(i) if here.len() > 1 => Some(here[(i + 1) % here.len()].id),
-            Some(_) => None,
-            None => here.first().map(|u| u.id),
-        };
         let city = self
             .view
             .cities
             .iter()
             .find(|c| c.owner == self.view.me && c.pos == hex)
             .map(|c| c.id);
+        let unit = match current {
+            Some(i) if i + 1 < here.len() => Some(here[i + 1].id),
+            // Past the last unit: the city there, else round to the first unit.
+            Some(_) if city.is_some() => None,
+            Some(_) if here.len() > 1 => Some(here[0].id),
+            Some(_) => None,
+            None => here.first().map(|u| u.id),
+        };
         self.select(match (unit, city) {
             (Some(u), _) => Some(Selection::Unit(u)),
             (None, Some(c)) => Some(Selection::City(c)),
@@ -789,10 +862,9 @@ impl ClientSession {
                 self.notice = Some("You are at Peace with them: declare War first.".into());
             }
             PointerIntent::None => {
-                if hex != pos {
-                    self.tap = None;
-                    self.select_at(hex);
-                }
+                // Another tap on the unit's own tile goes on to what else is there (its city).
+                self.tap = None;
+                self.select_at(hex);
             }
         }
         Ok(())
@@ -940,12 +1012,20 @@ impl ClientSession {
         let wait_ms = ms(start);
         let step = Instant::now();
         let orders = json!({ self.me.to_string(): self.plan.orders }).to_string();
+        let before = self.view.clone();
         let result = self.with_game(|g| g.end_turn_json(&orders))?;
         let mut result: Value = serde_json::from_str(&result).map_err(|e| e.to_string())?;
         let resolve_ms = ms(step);
         let step = Instant::now();
         self.view = self.with_game(|g| g.player_view(self.me))?;
         let view_ms = ms(step);
+        // The routines this turn practised (TS `practise`), then the new turn's advice.
+        let practised = legatum_client::advisor::practised(&before, &self.plan.orders);
+        self.advisor.practise(&practised);
+        self.advisor_skipped.clear();
+        if let Advice::Running(_) = std::mem::replace(&mut self.advice, Advice::Idle) {
+            // A plan still running is let go (its brain with it): End turn never waits for advice.
+        }
         self.plan = Plan::default();
         self.selected = None;
         self.tap = None;
@@ -955,6 +1035,7 @@ impl ClientSession {
         let step = Instant::now();
         self.start_planner()?;
         let plan_start_ms = ms(step);
+        self.start_advice();
         let events = result["events_by_player"][self.me.to_string()].take();
         let report = turn_report(&self.view, &result, &events);
         let lines = crate::report::summary(&report, TURN_LINES);
@@ -1047,7 +1128,14 @@ impl ClientSession {
                 })
             })
             .collect();
+        let advisor = self
+            .advice_now()
+            .and_then(|s| match s.steps.get(s.current)?.target {
+                Some(AdvisorTarget::Tile { hex }) => Some(hex),
+                _ => None,
+            });
         Marks {
+            advisor,
             selected,
             reach_from: unit.filter(|u| u.max_moves > 0).map(|u| u.pos),
             reach,
@@ -1195,6 +1283,17 @@ impl ClientSession {
                 PickerSnapshot::Research { rows, current }
             }
         });
+        let picker_rows: Vec<Value> = match &picker {
+            Some(PickerSnapshot::Production { rows, .. }) => rows
+                .iter()
+                .map(|r| serde_json::to_value(r.item).unwrap_or(Value::Null))
+                .collect(),
+            Some(PickerSnapshot::Research { rows, .. }) => rows
+                .iter()
+                .map(|r| serde_json::to_value(r.item).unwrap_or(Value::Null))
+                .collect(),
+            None => Vec::new(),
+        };
         Ok(Snapshot {
             turn: view.turn,
             me: view.me,
@@ -1277,7 +1376,110 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
+            advisor: self.advice_now().map(|suggestion| {
+                let row =
+                    suggestion
+                        .steps
+                        .get(suggestion.current)
+                        .and_then(|step| match &step.target {
+                            Some(AdvisorTarget::Control {
+                                name: Control::Build | Control::Tech,
+                                value: Some(value),
+                            }) => picker_rows.iter().position(|item| item == value),
+                            _ => None,
+                        });
+                AdvisorCard { suggestion, row }
+            }),
+            advisor_pending: matches!(self.advice, Advice::Running(_)),
+            advisor_memory: self.advisor.clone(),
         })
+    }
+
+    /// What is in the player's hand, for the advisor.
+    fn advisor_screen(&self) -> Screen {
+        Screen {
+            selected_unit: match self.selected {
+                Some(Selection::Unit(u)) => Some(u),
+                _ => None,
+            },
+            city_page: match self.page {
+                Some(Page::City(c)) => Some(c),
+                _ => None,
+            },
+            production_picker: match self.picker {
+                Some(Picker::Production(c)) => Some(c),
+                _ => None,
+            },
+            research_picker: self.picker == Some(Picker::Research),
+            report_open: self.page == Some(Page::Report),
+            preview: self.tap.map(|t| (t.unit, t.target)),
+        }
+    }
+
+    /// The advisor's suggestion for this moment.
+    fn advice_now(&self) -> Option<Suggestion> {
+        let plan = match &self.advice {
+            Advice::Ready(orders) => Some(orders.as_slice()),
+            _ => None,
+        };
+        advisor_suggestion(&AdvisorInput {
+            view: &self.view,
+            orders: &self.plan.orders,
+            plan,
+            screen: self.advisor_screen(),
+            memory: &self.advisor,
+            skipped: &self.advisor_skipped,
+        })
+    }
+
+    /// Ask the advisor's Hard brain for this turn's plan on a background thread, while the advisor is on.
+    fn start_advice(&mut self) {
+        if !self.advisor.enabled || self.view.finished || !matches!(self.advice, Advice::Idle) {
+            return;
+        }
+        let view = self.view.clone();
+        let faction = view.faction_of(view.me);
+        let brain = self
+            .advisor_brain
+            .take()
+            .unwrap_or_else(|| legatum_wasm::advisor_brain(&view, faction));
+        let spawned = std::thread::Builder::new()
+            .name("legatum-advisor".into())
+            .spawn(move || {
+                let mut brain = brain;
+                let orders = brain.orders(&view);
+                (brain, orders)
+            });
+        // No thread, no plan: the advisor still teaches the decisions, without the Hard choice.
+        self.advice = match spawned {
+            Ok(thread) => Advice::Running(thread),
+            Err(_) => Advice::Ready(Vec::new()),
+        };
+    }
+
+    /// Take the advisor's plan once it is ready.
+    fn collect_advice(&mut self) {
+        if !matches!(&self.advice, Advice::Running(t) if t.is_finished()) {
+            return;
+        }
+        if let Advice::Running(thread) = std::mem::replace(&mut self.advice, Advice::Idle) {
+            self.advice = match thread.join() {
+                Ok((brain, orders)) => {
+                    self.advisor_brain = Some(brain);
+                    Advice::Ready(orders)
+                }
+                Err(_) => Advice::Ready(Vec::new()),
+            };
+        }
+    }
+
+    /// Block until the advisor's plan for this turn is ready (tests).
+    pub fn wait_for_advice(&mut self) {
+        while matches!(&self.advice, Advice::Running(t) if !t.is_finished()) {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        self.collect_advice();
+        self.publish_marks();
     }
 
     /// Block until the background plan for this turn is ready (tests and measurements).

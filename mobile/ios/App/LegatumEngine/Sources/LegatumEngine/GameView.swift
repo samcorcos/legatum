@@ -12,6 +12,11 @@ struct GameView: View {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil
     }
 
+    /// The advisor's card, unless How to Play covers the game.
+    private var advice: AdvisorCard? {
+        game.guideOpen ? nil : game.snapshot?.advisor
+    }
+
     var body: some View {
         ZStack {
             MapView(game: game)
@@ -27,12 +32,18 @@ struct GameView: View {
                         }
                         .transition(.opacity)
                     }
+                    // Over the map, the advisor sits under the top bar, clear of the tray and the turn button.
+                    if let card = advice, !pageOpen {
+                        AdvisorCardView(card: card, game: game)
+                            .transition(.opacity)
+                    }
                     Spacer(minLength: 0)
                     Foot(snapshot: snapshot, game: game)
                 }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
+                .animation(.easeOut(duration: 0.18), value: advice)
                 .accessibilityHidden(pageOpen)
             }
             // A page covers the map: your city's, or the turn report.
@@ -44,8 +55,23 @@ struct GameView: View {
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            // Over a page, the advisor sits above the page's dock, whose button it rings.
+            if let card = advice, pageOpen {
+                VStack {
+                    Spacer(minLength: 0)
+                    AdvisorCardView(card: card, game: game)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 84)
+                }
+                .transition(.opacity)
+            }
+            if game.guideOpen {
+                GuideView(close: { game.closeGuide() })
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+            }
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
+        .animation(.easeOut(duration: 0.22), value: game.guideOpen)
     }
 }
 
@@ -96,12 +122,17 @@ struct TopBar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(RowStyle())
+                .advisorRing(game.ringed == "research", corner: 10)
                 .accessibilityHint("Choose research")
             }
             Spacer(minLength: 0)
             Menu {
                 if snapshot.lastTurn != nil {
                     Button("Turn report") { game.openReport() }
+                }
+                Button("How to Play") { game.openGuide() }
+                Button(game.advisorOn ? "Turn the advisor off" : "Turn the advisor on") {
+                    game.setAdvisor(!game.advisorOn)
                 }
                 Button("Back to the title") { game.backToTitle() }
                 Button("Classic screens") { game.useClassicScreens() }
@@ -119,6 +150,7 @@ struct TopBar: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
+            .advisorRing(game.ringed == "menu")
             .accessibilityLabel("Menu")
         }
         .padding(.leading, 14)
@@ -267,6 +299,7 @@ struct Foot: View {
                 .frame(minWidth: 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: !trayLeads))
+            .advisorRing(game.ringed == "turn")
             .disabled(game.busy || snapshot.finished)
         }
     }
@@ -348,12 +381,14 @@ struct UnitTray: View {
                     if let found = unit.found {
                         Button("Found city") { game.found() }
                             .buttonStyle(AtlasButtonStyle(filled: found.ok))
+                            .advisorRing(game.ringed == "found")
                             .disabled(!found.ok)
                     }
                     Button("Skip") { game.skip() }
                         .buttonStyle(AtlasButtonStyle())
                     Button("Sleep") { game.sleep() }
                         .buttonStyle(AtlasButtonStyle())
+                        .advisorRing(game.ringed == "sleep")
                 }
             }
             if unit.order == nil, let found = unit.found, !found.ok, let blocker = found.blocker {
@@ -452,6 +487,7 @@ struct ForecastStrip: View {
                 Text(preview.attack ? "Attack" : "Move").frame(maxWidth: .infinity)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
+            .advisorRing(game.ringed == "confirm")
             .padding(.trailing, 10)
         }
         .padding(.leading, 14)

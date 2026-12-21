@@ -165,6 +165,7 @@ struct CityPageView: View {
                         .frame(minWidth: 132)
                 }
                 .buttonStyle(AtlasButtonStyle(filled: true))
+                .advisorRing(game.ringed == "changeProduction")
                 .disabled(game.busy || snapshot.finished)
             }
         }

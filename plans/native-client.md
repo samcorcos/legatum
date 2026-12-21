@@ -156,6 +156,16 @@ bottom-right slot (the picker is a pushed page), tile buying as a list with each
 built in Rust from the turn's events for the subset that concerns the player (`format.ts` has 113 cases; deals,
 campaigns and movement are not ported yet), and the end-of-turn lines are its first four.
 
+As built: How to Play and the advisor (`NativeGuide.swift`, `NativeAdvisor.swift`; `crates/client/src/advisor.rs`).
+The Guide has one source: `GuideContent.tsx` rendered with the phone and touch wording becomes
+`app/public/guide/phone.json` (`app/src/ui/guideExport.ts`), which the app bundles and SwiftUI reads. A vitest
+test fails when the file drifts from the TSX. The advisor's next tip is decided in Rust from the web's
+`advisorSuggestion` (the lessons, the build and research tips, unit moves, Found, Sleep, End turn, and practice
+for three turns), worded for taps and pointing at native controls: a gilt ring on the map tile, on the dock button,
+the top-bar research line or the menu, and on the advised picker row. The Hard AI plan it follows runs on a
+background thread. Not ported yet: strategy tips, discovery lessons, the new-era card, ranged attacks, pillage,
+promotions and automation.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.

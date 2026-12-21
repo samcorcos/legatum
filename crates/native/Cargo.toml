@@ -12,6 +12,7 @@ repository.workspace = true
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
+legatum-ai.workspace = true
 legatum-client.workspace = true
 legatum-core.workspace = true
 legatum-render = { path = "../render" }

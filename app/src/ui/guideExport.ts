@@ -1,0 +1,72 @@
+// The Guide's rendered chapters as plain blocks for screens that cannot run React (the native iPhone screens read
+// app/public/guide/phone.json, written from GuideContent.tsx by guideExport.test.tsx). No JSX.
+
+/**
+ * One block of a chapter. `k`: `h` a heading, `h4` a subheading, `p` a paragraph, `li` a list item, `dt` a term and
+ * `dd` its definition, `q` a quotation, `row` a table row (cells joined by " · "). `t`: the text, with bold as
+ * `**…**` and `*`, `_`, `` ` ``, `[`, `]` and `\` escaped with a backslash (Markdown, inline only).
+ */
+export interface GuideBlock { k: 'h' | 'h4' | 'p' | 'li' | 'dt' | 'dd' | 'q' | 'row'; t: string }
+
+const BLOCKS: Record<string, GuideBlock['k']> = {
+  H1: 'h', H2: 'h', H3: 'h', H4: 'h4', H5: 'h4', SUMMARY: 'h4', P: 'p', LI: 'li', DT: 'dt', DD: 'dd', BLOCKQUOTE: 'q', TR: 'row', FIGCAPTION: 'p',
+};
+const INLINE = new Set(['B', 'STRONG', 'EM', 'I', 'A', 'SPAN', 'SMALL', 'ABBR', 'CODE', 'SUB', 'SUP', 'TIME', 'LABEL']);
+/** Pictures, keys and decoration say nothing in text; a table's header row repeats what each cell says. */
+const SKIP = new Set(['SVG', 'IMG', 'FIGURE', 'SCRIPT', 'STYLE', 'KBD', 'PRE', 'THEAD', 'BUTTON', 'svg']);
+
+const escape = (s: string) => s.replace(/[\\`*_[\]]/g, (c) => `\\${c}`);
+const tidy = (s: string) => s.replace(/\s+/g, ' ').replace(/\s+([.,;:!?)])/g, '$1').trim();
+
+function skipped(el: Element): boolean {
+  return SKIP.has(el.tagName) || SKIP.has(el.tagName.toUpperCase()) || el.getAttribute('aria-hidden') === 'true'
+    || el.classList.contains('guide-unlock-art');
+}
+
+/** An inline element's text, bold kept. */
+function inline(node: Node): string {
+  if (node.nodeType === 3) return escape(node.textContent ?? '');
+  if (node.nodeType !== 1) return '';
+  const el = node as Element;
+  if (skipped(el)) return '';
+  const inner = [...el.childNodes].map(inline).join('');
+  if ((el.tagName === 'B' || el.tagName === 'STRONG') && inner.trim()) {
+    const lead = inner.match(/^\s*/)![0], trail = inner.match(/\s*$/)![0];
+    return `${lead}**${inner.trim()}**${trail}`;
+  }
+  return inner;
+}
+
+/** Whether an element holds a block element (then it is a container, not a line of text). */
+function holdsBlock(el: Element): boolean {
+  return [...el.children].some((c) => !skipped(c) && (!INLINE.has(c.tagName) || holdsBlock(c)));
+}
+
+/** The chapter's blocks in reading order: a block element's own text is a block; containers pass through. */
+export function guideBlocks(root: Element): GuideBlock[] {
+  const out: GuideBlock[] = [];
+  const push = (k: GuideBlock['k'], text: string) => {
+    const t = tidy(text);
+    if (t && t !== '**') out.push({ k, t });
+  };
+  const walk = (el: Element, kind: GuideBlock['k']) => {
+    if (kind === 'row') {
+      push('row', [...el.children].map((cell) => tidy(inline(cell))).filter(Boolean).join(' · '));
+      return;
+    }
+    let text = '';
+    for (const node of [...el.childNodes]) {
+      if (node.nodeType === 3) { text += escape(node.textContent ?? ''); continue; }
+      if (node.nodeType !== 1) continue;
+      const child = node as Element;
+      if (skipped(child)) continue;
+      if (INLINE.has(child.tagName) && !holdsBlock(child)) { text += inline(child); continue; }
+      push(kind, text);
+      text = '';
+      walk(child, BLOCKS[child.tagName] ?? 'p');
+    }
+    push(kind, text);
+  };
+  walk(root, 'p');
+  return out;
+}
