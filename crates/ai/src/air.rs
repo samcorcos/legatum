@@ -2231,6 +2231,66 @@ mod tests {
             "Athens peace Biplane pre-build caps at 3"
         );
     }
+
+    #[test]
+    fn bomber_split_upgrades_second_biplane_to_bomber_even_with_guard_upgrade_active() {
+        let mut view = ViewBuilder::new(24, 16)
+            .known_techs(&[
+                legatum_core::TechId::Combustion,
+                legatum_core::TechId::Flight,
+                legatum_core::TechId::AirPower,
+            ])
+            .city(1, ME, off(5, 8), 6)
+            .city(2, RIVAL, off(12, 8), 5)
+            .era_of(RIVAL.0, data::era_index(legatum_core::TechId::AirPower))
+            .aircraft(10, UnitKind::Biplane, 1)
+            .aircraft(11, UnitKind::Biplane, 1)
+            .build();
+        view.economy.gold = 2_000;
+        view.economy.gold_per_turn.total = 50;
+        for plane in &mut view.aircraft {
+            plane.upgrade_options = vec![
+                legatum_core::view::AircraftUpgradeOption {
+                    via: UnitKind::Fighter,
+                    to: UnitKind::Fighter,
+                    cost: 200,
+                },
+                legatum_core::view::AircraftUpgradeOption {
+                    via: UnitKind::Bomber,
+                    to: UnitKind::Bomber,
+                    cost: 220,
+                },
+            ];
+        }
+        let policy = FrontPolicy {
+            by_era: 2,
+            upgrade: true,
+            bomber_split: true,
+            ..Default::default()
+        };
+        let orders =
+            air_orders_with_offense(&view, true, false, &[], 100, true, true, true, policy);
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::UpgradeAircraft {
+                    plane: UnitId(10),
+                    to: None
+                }
+            )),
+            "first Biplane becomes a Fighter for minimum guard: {orders:?}"
+        );
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::UpgradeAircraft {
+                    plane: UnitId(11),
+                    to: Some(UnitKind::Bomber)
+                }
+            )),
+            "second Biplane splits into a Bomber when bomber_split is active: {orders:?}"
+        );
+    }
 }
 
 #[cfg(test)]

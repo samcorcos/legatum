@@ -266,16 +266,7 @@ pub fn refine_turn(
     refine_diplomacy(view, &base, &ctx, faction, posture, &mut orders);
 
     // 3. Value-guided strategic gold spending (unit upgrades + surplus high-ROI buys).
-    refine_gold_spending(
-        view,
-        &base,
-        &ctx,
-        faction,
-        posture,
-        memory.byz_city_buy_reserve,
-        memory.air_offense_v2,
-        &mut orders,
-    );
+    refine_gold_spending(view, &base, &ctx, faction, posture, memory, &mut orders);
 
     orders
 }
@@ -752,10 +743,11 @@ fn refine_gold_spending(
     ctx: &StrategicContext,
     faction: Faction,
     posture: WinPosture,
-    byz_city_buy_reserve: i32,
-    air_offense_v2: i32,
+    memory: &WinPlanMemory,
     orders: &mut Vec<Order>,
 ) {
+    let byz_city_buy_reserve = memory.byz_city_buy_reserve;
+    let air_offense_v2 = memory.air_offense_v2;
     if view.turn < 15 {
         return;
     }
