@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-21 (issue #2303). Rules 163, Hard AI, master `115f8c0c`.
 
-**Finding.** An empire whose nearest rival capital is Spartan is eliminated before turn 60 in 25.7% of games. Switching off any one of Sparta's three combat rules saves about one in twenty of them, so trimming the phalanx from +5 to +3 would do little.
+**Finding.** An empire whose nearest rival capital is Spartan is eliminated before turn 60 in 25.7% of games. Removing one of Sparta's three combat rules at a time reduced eliminations from 25.7% to 24.1–24.5% of exposed neighbours, so trimming the phalanx from +5 to +3 would do little.
 
 | Arm (Sparta's rule switched off) | Exposed neighbours eliminated before turn 60 | Saved / newly lost |
 | --- | --- | --- |
