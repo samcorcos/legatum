@@ -300,6 +300,9 @@ impl VectorEnv {
 
     /// Configure per-seat controller modes (`[num_envs * 6]`):
     /// `0` = neural (`actions_ptr`), `1` = scripted Hard AI, `2` = full SearchBrain Hard AI.
+    ///
+    /// Note: seats with `mode != SEAT_MODE_NEURAL` skip per-turn spatial/global/mask/tile encoding
+    /// in `step()` to avoid wasted work, so their slice entries remain stale after stepping.
     pub fn set_seat_modes(&mut self, modes: &[u8]) -> Result<(), &'static str> {
         if modes.len() != self.num_envs * NUM_PLAYERS {
             return Err("seat modes length must equal num_envs * NUM_PLAYERS");
