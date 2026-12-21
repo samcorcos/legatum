@@ -1,0 +1,198 @@
+//! The painted map in the browser: `legatum-render` drawing on an `OffscreenCanvas` with WebGPU, or WebGL2 where
+//! there is none. The web app runs it in a worker behind `?rustmap=1` (`app/src/rustmap/rustmap.worker.ts`), which hands it
+//! one player's filtered view, the camera, and a way to read the art.
+#![cfg(target_arch = "wasm32")]
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use legatum_core::view::PlayerView;
+use legatum_render::terrain::TerrainArt;
+use legatum_render::{Camera, Chunks, MapRenderer, Pieces, build_with, files, work};
+use wasm_bindgen::prelude::*;
+
+/// The folder the art is offered under (`app/src/rustmap/art.ts`).
+const TERRAIN: &str = "terrain";
+/// New chunk textures a frame, as on iPhone.
+const CHUNK_UPLOADS_PER_FRAME: usize = 2;
+
+#[wasm_bindgen]
+pub struct RustMap {
+    surface: wgpu::Surface<'static>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    config: wgpu::SurfaceConfiguration,
+    backend: wgpu::Backend,
+    renderer: MapRenderer,
+    art: Arc<TerrainArt>,
+    dpr: f64,
+    /// The land and the pieces, once a view has been shown.
+    land: Option<(Chunks, Pieces)>,
+}
+
+fn js(e: impl std::fmt::Display) -> JsError {
+    JsError::new(&e.to_string())
+}
+
+#[wasm_bindgen]
+impl RustMap {
+    /// A map on `canvas`, painted at `dpr` device px per CSS px. `listed` names the art files whose folders the
+    /// renderer looks through; `read(path)` gives any file's bytes, or undefined. `webgl` leaves WebGPU out.
+    pub async fn create(
+        canvas: web_sys::OffscreenCanvas,
+        dpr: f64,
+        webgl: bool,
+        listed: Vec<String>,
+        read: js_sys::Function,
+    ) -> Result<RustMap, JsError> {
+        std::panic::set_hook(Box::new(|info| {
+            web_sys::console::error_1(&info.to_string().into());
+        }));
+        files::offer(
+            listed.into_iter().map(PathBuf::from).collect(),
+            Box::new(move |path| {
+                let bytes = read.call1(&JsValue::NULL, &path.into()).ok()?;
+                Some(bytes.dyn_into::<js_sys::Uint8Array>().ok()?.to_vec())
+            }),
+        );
+        let backends = if webgl {
+            wgpu::Backends::GL
+        } else {
+            wgpu::Backends::BROWSER_WEBGPU | wgpu::Backends::GL
+        };
+        // A canvas keeps the first kind of context it gives, so WebGPU is ruled out before the surface is made.
+        let instance = wgpu::util::new_instance_with_webgpu_detection(wgpu::InstanceDescriptor {
+            backends,
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
+        })
+        .await;
+        let (width, height) = (canvas.width().max(1), canvas.height().max(1));
+        let surface = instance
+            .create_surface(wgpu::SurfaceTarget::OffscreenCanvas(canvas))
+            .map_err(js)?;
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                compatible_surface: Some(&surface),
+                ..Default::default()
+            })
+            .await
+            .map_err(js)?;
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor {
+                label: Some("legatum map"),
+                required_limits: wgpu::Limits::downlevel_webgl2_defaults()
+                    .using_resolution(adapter.limits()),
+                ..Default::default()
+            })
+            .await
+            .map_err(js)?;
+        let caps = surface.get_capabilities(&adapter);
+        // Blend in gamma space, as a browser canvas does (legatum_render::gpu): a plain, non-sRGB target.
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| f.remove_srgb_suffix() == *f)
+            .ok_or_else(|| js("no plain surface format"))?;
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            width,
+            height,
+            present_mode: wgpu::PresentMode::Fifo,
+            desired_maximum_frame_latency: 2,
+            alpha_mode: wgpu::CompositeAlphaMode::Auto,
+            view_formats: vec![],
+            color_space: Default::default(),
+        };
+        surface.configure(&device, &config);
+        let mut renderer = MapRenderer::new(&device, &queue, format);
+        renderer.set_chunk_budget(Some(CHUNK_UPLOADS_PER_FRAME));
+        let art = TerrainArt::load(Path::new(TERRAIN)).map_err(js)?;
+        Ok(RustMap {
+            surface,
+            device,
+            queue,
+            config,
+            backend: adapter.get_info().backend,
+            renderer,
+            art: Arc::new(art),
+            dpr,
+            land: None,
+        })
+    }
+
+    /// Which graphics API draws the map: `webgpu` or `webgl2`.
+    pub fn backend(&self) -> String {
+        match self.backend {
+            wgpu::Backend::BrowserWebGpu => "webgpu".into(),
+            _ => "webgl2".into(),
+        }
+    }
+
+    /// Show a player's view (the JSON of the web app's filtered `PlayerView`). Every view after the first must be
+    /// the same player's of the same game: what is already painted stays up until its repaint.
+    pub fn show(&mut self, view: &str) -> Result<(), JsError> {
+        let view: Arc<PlayerView> = Arc::new(serde_json::from_str(view).map_err(js)?);
+        let mesh = build_with(&view, true);
+        self.renderer.set_mesh(&self.device, &mesh);
+        match &mut self.land {
+            Some((chunks, pieces)) => {
+                chunks.update_shared(view.clone());
+                pieces.update_shared(view);
+            }
+            None => {
+                let chunks = Chunks::new(&view, self.art.clone(), self.dpr, true);
+                let mut pieces = Pieces::new(self.art.clone(), self.dpr, true);
+                pieces.update_shared(view);
+                self.land = Some((chunks, pieces));
+            }
+        }
+        Ok(())
+    }
+
+    /// The canvas changed size (device px).
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.config.width = width.max(1);
+        self.config.height = height.max(1);
+        self.surface.configure(&self.device, &self.config);
+    }
+
+    /// Draw one frame centred on world point (`x`, `y`) at `zoom` device px per world px. True once everything on
+    /// screen is shown in its own painting; until then, call [`RustMap::paint`] and draw again.
+    pub fn draw(&mut self, x: f32, y: f32, zoom: f32) -> bool {
+        let Some((chunks, pieces)) = &mut self.land else {
+            return true;
+        };
+        let camera = Camera {
+            center: [x, y],
+            zoom,
+        };
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
+        let land = chunks.visible(&camera, w, h);
+        self.renderer.set_chunks(&self.device, &self.queue, &land);
+        let quads = pieces.visible(&camera, w, h);
+        self.renderer.set_sprites(&self.device, &self.queue, &quads);
+        let settled = chunks.settled() && pieces.settled() && self.renderer.chunks_current(&land);
+        let frame = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(f)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
+            _ => {
+                self.surface.configure(&self.device, &self.config);
+                return false;
+            }
+        };
+        let target = frame.texture.create_view(&Default::default());
+        let (w, h) = (self.config.width, self.config.height);
+        self.renderer
+            .draw(&self.device, &self.queue, &target, w, h, &camera);
+        self.queue.present(frame);
+        settled
+    }
+
+    /// Paint one waiting chunk or piece. False if none was waiting.
+    pub fn paint(&mut self) -> bool {
+        work::run_next()
+    }
+}

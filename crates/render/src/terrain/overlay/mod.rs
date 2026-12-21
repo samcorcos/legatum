@@ -64,14 +64,11 @@ pub struct Files {
 impl Files {
     fn dir(dir: &Path, keep: impl Fn(&str) -> bool) -> Files {
         let mut files = HashMap::new();
-        if let Ok(rd) = std::fs::read_dir(dir) {
-            for e in rd.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if let Some(stem) = name.strip_suffix(".png")
-                    && keep(stem)
-                {
-                    files.insert(stem.to_string(), (e.path(), OnceLock::new()));
-                }
+        for (name, path) in crate::files::list(dir) {
+            if let Some(stem) = name.strip_suffix(".png")
+                && keep(stem)
+            {
+                files.insert(stem.to_string(), (path, OnceLock::new()));
             }
         }
         Files { files }
@@ -84,7 +81,7 @@ impl Files {
     pub fn get(&self, key: &str) -> Option<Arc<Sprite>> {
         let (path, cell) = self.files.get(key)?;
         cell.get_or_init(|| {
-            let img = image::open(path).ok()?.to_rgba8();
+            let img = crate::files::image(path).ok()?.to_rgba8();
             let (w, h) = img.dimensions();
             Some(Arc::new(Sprite::from_straight(
                 w as usize,
@@ -124,7 +121,7 @@ impl OverlayArt {
     /// `<terrain>/../wonders`.
     pub fn locate(terrain: &Path) -> OverlayArt {
         let repo = terrain.join("../../src/assets");
-        let base = if repo.join("improvements").is_dir() {
+        let base = if crate::files::is_dir(&repo.join("improvements")) {
             repo
         } else {
             terrain.to_path_buf()
@@ -138,18 +135,14 @@ impl OverlayArt {
             construction: Files::dir(&base.join("construction"), |s| s.starts_with("building-")),
             wonders: Files::dir(&terrain.join("../wonders"), |s| s.contains("-b-")),
             resources: resources::ResourceArt::new(Files::dir(&base.join("resources"), all)),
-            icons: std::fs::read_dir(base.join("icons"))
-                .map(|rd| {
-                    rd.flatten()
-                        .filter_map(|e| {
-                            let name = e.file_name().to_string_lossy().into_owned();
-                            let stem = name.strip_suffix(".svg")?;
-                            stem.starts_with("building-")
-                                .then(|| (stem.to_string(), e.path()))
-                        })
-                        .collect()
+            icons: crate::files::list(&base.join("icons"))
+                .into_iter()
+                .filter_map(|(name, path)| {
+                    let stem = name.strip_suffix(".svg")?;
+                    stem.starts_with("building-")
+                        .then(|| (stem.to_string(), path))
                 })
-                .unwrap_or_default(),
+                .collect(),
             tinted: Mutex::new(HashMap::new()),
             feathered: Mutex::new(HashMap::new()),
             fonts: Fonts::locate(terrain),
@@ -184,7 +177,7 @@ impl OverlayArt {
             return v.clone();
         }
         let made = self.icons.get(name).and_then(|path| {
-            let data = std::fs::read(path).ok()?;
+            let data = crate::files::read(path).ok()?;
             let tree =
                 resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default()).ok()?;
             let mut pm = Pixmap::new(size, size)?;
