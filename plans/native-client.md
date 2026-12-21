@@ -26,8 +26,8 @@ Each phase ships on its own and is tested before the next starts.
   improvement pieces, towns and walls, fog, borders and the unexplored veil, in the web's 512 px chunks and levels.
   The GPU shows the chunks (`crates/render/src/chunks.rs`), painted on background threads. Done in #2306.
 - The static layers the web draws over its chunks, painted into the same chunks after the land, in the web's order
-  (`crates/render/src/terrain/overlay/`): natural wonders, improvement paintings, built wonders and their
-  construction stages, roads, sea, range and region names, ruins and barbarian camps. Tested the same way against
+  (`crates/render/src/terrain/overlay/`): natural wonders, improvement paintings, roads, built wonders
+  and their construction stages, sea, range and region names, ruins and barbarian camps. Tested the same way against
   the web's own drawing of those layers (`crates/render/tests/overlays.rs`).
 - Units and city banners (`crates/render/src/pieces/`): the painted miniatures with their owner ring, class
   roundel, era plaque, health, rank, fortify mark, order badges and stack count; class roundels zoomed out; the
