@@ -322,6 +322,16 @@ let labelCache: { view: PlayerView; labels: MapLabel[] } | null = null;
 
 let surfaceMarks: { view: PlayerView; cache: TerrainCache; dpr: number; variant: ReturnType<typeof getBorderVariant> } | null = null;
 
+// A fully revealed observer view can have the same player id as a fogged
+// seat. Even one stale stand-in chunk would show the previous perspective.
+export function clearPerspectiveTerrain() {
+  for (const cache of caches.values()) cache.dispose();
+  caches.clear();
+  lastView = null;
+  lastTerrain = null;
+  surfaceMarks = null;
+}
+
 export function releaseSurfaceMarks() {
   surfaceMarks = null;
 }

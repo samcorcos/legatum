@@ -10,7 +10,7 @@ import type { Hex, Order, PlayerView, UnitView } from '../types';
 import { distance, hexEq, hexToPixel, pixelToHex, tileIndex, within } from '../hex';
 import { cityFireIsLethal, routeCityFireText, upgradeSaves } from '../cityFire';
 import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
-import { draw, HEX_SIZE, perf, recoverTerrainCaches, releaseSurfaceMarks, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type TerritoryOverlay } from './render';
+import { draw, HEX_SIZE, perf, recoverTerrainCaches, clearPerspectiveTerrain, releaseSurfaceMarks, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
 import { onIconLoad } from '../icons';
 import { tileCycle } from './tileCycle';
@@ -193,6 +193,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const bannerHits = useRef<ReturnType<typeof draw>['bannerHits']>([]);
   const liftedHits = useRef<ReturnType<typeof draw>['liftedHits']>([]);
   const cam = useRef<Camera>({ x: 0, y: 0, zoom: 0.9 });
+  // While GPU work drains, gestures can advance the requested camera.
+  // Anchors and picks must stay on the last frame the player can see.
+  const presented = useRef<Camera | null>(null);
+  const visibleCamera = () => presented.current ?? cam.current;
   /** The last jump-to (focus.seq) this map has acted on. */
   const appliedSeq = useRef(0);
   const size = useRef({ w: 800, h: 600, dpr: 1 });
@@ -394,6 +398,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // before captureStream can encode that cleared canvas as a black frame.
     if (canvas?.hasAttribute('data-map-recording')) paintRecording.current?.();
     return () => {
+      clearPerspectiveTerrain();
+      presented.current = null;
       labels.current = [];
       banners.current = [];
       bannerHits.current = [];
@@ -1140,14 +1146,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     setMapProjector((h: Hex) => {
       const canvas = canvasRef.current;
       if (!canvas) return null;
-      const rect = canvas.getBoundingClientRect(), p = hexToPixel(h, HEX_SIZE), c = cam.current;
+      const rect = canvas.getBoundingClientRect(), p = hexToPixel(h, HEX_SIZE), c = visibleCamera();
       return { x: rect.left + (p.x - c.x) * c.zoom + size.current.w / 2, y: rect.top + (p.y - c.y) * c.zoom + size.current.h / 2, radius: HEX_SIZE * c.zoom };
     });
     // Debug/testing hook: where a hex is on screen (CSS pixels, relative to the canvas).
     (window as unknown as { legatumMap: unknown }).legatumMap = {
       toScreen: (h: Hex) => {
         const p = hexToPixel(h, HEX_SIZE);
-        const c = cam.current;
+        const c = visibleCamera();
         return { x: (p.x - c.x) * c.zoom + size.current.w / 2, y: (p.y - c.y) * c.zoom + size.current.h / 2 };
       },
       /** Frame timing: { frames, drawMs, maxMs, workMs } since the last reset(). */
@@ -1179,7 +1185,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     };
     // A look change swaps the map palette: redraw.
     const unregister = registerMapCamera({
-      viewport: () => ({ ...cam.current, w: size.current.w, h: size.current.h }),
+      viewport: () => ({ ...visibleCamera(), w: size.current.w, h: size.current.h }),
       center: (x, y, smooth) => {
         cancelZoom();
         cancelAnimationFrame(focusAnimation.current);
@@ -1232,7 +1238,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (!el || !v) return;
     // The phone shell's Turn medallion and notices hold the corner: the rose may step up past them a short way (#2131).
     const shell = !!el.closest('.game')?.querySelector('.m-shell');
-    const { x, y, covered } = compassPlace(worldBounds(v), cam.current, size.current.w, size.current.h, [...panels.current, ...labels.current], undefined, shell ? COMPASS_CLIMB : 0);
+    const { x, y, covered } = compassPlace(worldBounds(v), visibleCamera(), size.current.w, size.current.h, [...panels.current, ...labels.current], undefined, shell ? COMPASS_CLIMB : 0);
     const transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
     if (el.style.transform !== transform) el.style.transform = transform;
     if (el.classList.contains('covered') !== covered) el.classList.toggle('covered', covered);
@@ -1433,9 +1439,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       hoverDirty.current = false;
       dirty.current = false;
       clampCamera(cam.current, f.view, size.current.w, size.current.h);
-      // Tell the minimap where the map looks, only when that changed.
-      const where = `${cam.current.x},${cam.current.y},${cam.current.zoom},${size.current.w},${size.current.h}`;
-      if (where !== reported) { reported = where; notifyMapCamera(); }
       let unitPos = new Map<number, { x: number; y: number }>();
       let unitShift: Map<number, { x: number; y: number }> | undefined;
       let unitMotion: Map<number, FxUnitMotion> | undefined;
@@ -1579,6 +1582,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         return;
       }
       const { pending, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input, underlay);
+      if (!pulseOnly) presented.current = underlay ? { ...cam.current } : null;
+      // Tell the minimap where the map looks, only when that changed.
+      const where = `${cam.current.x},${cam.current.y},${cam.current.zoom},${size.current.w},${size.current.h}`;
+      if (where !== reported) { reported = where; notifyMapCamera(); }
       if (underlay && recording3d) recordingGround.current?.();
       if (pulseOnly) ctx.restore();
       // A waiting ribbon drawn (closed) this frame starts opening now; the next frame picks it up.
@@ -1707,7 +1714,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   }, [hover?.hex.q, hover?.hex.r]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hexAtScreen = (sx: number, sy: number): Hex => {
-    const w = screenToWorld(cam.current, size.current.w, size.current.h, sx, sy);
+    const w = screenToWorld(visibleCamera(), size.current.w, size.current.h, sx, sy);
     return pixelToHex(w.x, w.y, HEX_SIZE);
   };
   // What a click or hover at a screen point acts on: a token raised clear of a banner (its head pokes
@@ -2020,14 +2027,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Cards sit beside the hovered hex, clear of the selected unit and the docked panels.
   const toScreen = (h: Hex) => {
     const p = hexToPixel(h, HEX_SIZE);
-    const c = cam.current;
+    const c = visibleCamera();
     return { x: (p.x - c.x) * c.zoom + size.current.w / 2, y: (p.y - c.y) * c.zoom + size.current.h / 2 };
   };
   const peaceHere = !hover || !warView ? null : intent === 'peaceful' ? peacefulAt(warView, hover.hex)
     : mode === 'ranged' && ownSel?.military ? rangedPeaceAt(warView, hover.hex) : null;
   const cardAnchor: CardAnchor | null = hover ? (() => {
     const at = toScreen(hover.hex);
-    const r = HEX_SIZE * cam.current.zoom;
+    const r = HEX_SIZE * visibleCamera().zoom;
     const rect = (p: Rect) => ({ left: p.x, top: p.y, right: p.x + p.w, bottom: p.y + p.h });
     const avoid = panels.current.map(rect);
     const u = ownSel ? toScreen(ownSel.pos) : null;

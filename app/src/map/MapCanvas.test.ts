@@ -4,7 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { MapCanvas } from './MapCanvas';
-import { draw, HEX_SIZE, type Camera } from './render';
+import { tileOnScreen } from './screenPos';
+import { clearPerspectiveTerrain, draw, HEX_SIZE, type Camera } from './render';
 import { hexEq, hexToPixel, neighbors, tileIndex } from '../hex';
 import { useGame } from '../store';
 import * as cityFire from '../cityFire';
@@ -18,7 +19,7 @@ import { setOverlay } from './overlays';
 import { Game } from '../wasm-pkg/legatum.js';
 
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
-vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
+vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), clearPerspectiveTerrain: vi.fn(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
 
 let root: Root;
 let map: HTMLCanvasElement;
@@ -119,17 +120,43 @@ it('keeps both visible layers together until the GPU can draw the latest camera'
   const redraw = () => (window as unknown as { legatumMap: { redraw(): void } }).legatumMap.redraw();
   vi.mocked(draw).mockClear();
   gpu.draw.mockReturnValueOnce('defer');
-  camera().x += 3;
+  capture();
+  const unit = useGame.getState().views![0].units[0];
+  const shown = tileOnScreen(unit.pos)!;
+  act(() => useGame.getState().select(null));
+  camera().x += HEX_SIZE * Math.sqrt(3);
   redraw();
   frame(performance.now());
   expect(draw).not.toHaveBeenCalled();
   expect(map.dataset.mapMode).toBe('3d');
   expect(document.querySelector('[data-map-surface]')).toBe(layer);
+  expect(tileOnScreen(unit.pos)).toEqual(shown);
+  mouse('pointerdown', unit.pos);
+  mouse('pointerup', unit.pos);
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: unit.id });
   camera().x += 1;
   frame(performance.now());
+  expect(tileOnScreen(unit.pos)!.x).not.toBe(shown.x);
   expect(draw).toHaveBeenCalledOnce();
   expect(vi.mocked(draw).mock.lastCall![2]).toBe(true);
   expect(vi.mocked(draw).mock.lastCall![1]).toBe(gpu.draw.mock.lastCall![0]);
+});
+
+it('evicts painted chunks before recording a fogged seat with the same player id', () => {
+  const state = useGame.getState();
+  expect(state.views![0].me).toBe(0);
+  act(() => useGame.setState({ observer: { ...state.observer, active: true, perspective: 'god' } }));
+  frame(performance.now());
+  const clear = vi.mocked(clearPerspectiveTerrain);
+  clear.mockClear();
+  vi.mocked(draw).mockClear();
+  map.toggleAttribute('data-map-recording', true);
+  const filtered = { ...state.views![0] };
+  act(() => useGame.setState({ observer: { ...state.observer, active: true, perspective: 0 }, views: [filtered] }));
+  expect(clear).toHaveBeenCalledOnce();
+  expect(draw).toHaveBeenCalled();
+  expect(clear.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(draw).mock.invocationCallOrder[0]);
+  expect(vi.mocked(draw).mock.calls[0][1].view).toBe(filtered);
 });
 
 it('records the current ground behind the marks only during capture and after successful presentation', async () => {
