@@ -62,6 +62,8 @@ final class NativeSound {
     /// Where each track was left, so it goes on from there when it is chosen again, as the web's do.
     private var places: [String: TimeInterval] = [:]
     private var gap: DispatchWorkItem?
+    /// A call or an alarm has the sound: nothing starts until it ends, or the app comes back.
+    private var interrupted = false
     private var musicGain = NativeSettingsStore.shared.musicGain
     private let delegate = SoundTrackEnd()
     private var settingsWatch: AnyCancellable?
@@ -93,8 +95,7 @@ final class NativeSound {
             guard entry.mood != nil, let root else { return false }
             return FileManager.default.fileExists(atPath: root.appendingPathComponent(entry.file).path)
         }
-        // Play alongside other apps' audio, and stay silent with the ringer switch off, as a game should.
-        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        takeSession()
         delegate.onEnd = { [weak self] in self?.trackEnded($0) }
         settingsWatch = NativeSettingsStore.shared.objectWillChange.sink { [weak self] _ in
             // The store publishes before it changes: read it on the next pass.
@@ -115,8 +116,16 @@ final class NativeSound {
                                             object: session, queue: .main) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             switch raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) {
-            case .began?: self?.pauseMusic()
-            case .ended?: self?.resumeMusic()
+            case .began?:
+                // iOS 15 also reports, once the app is back, that it was suspended: no end follows, and the music has
+                // already come back.
+                let reason = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
+                guard reason != AVAudioSession.InterruptionReason.appWasSuspended.rawValue else { return }
+                self?.interrupted = true
+                self?.pauseMusic()
+            case .ended?:
+                self?.interrupted = false
+                self?.resumeMusic()
             default: break
             }
         })
@@ -126,8 +135,17 @@ final class NativeSound {
         })
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification,
                                             object: nil, queue: .main) { [weak self] _ in
+            // Not every interruption reports its end.
+            self?.interrupted = false
             self?.resumeMusic()
         })
+    }
+
+    /// Play alongside other apps' audio, and stay silent with the ringer switch off, as a game should. Live game
+    /// feedback, which needs the microphone, gives the session back here.
+    func takeSession() {
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+        resumeMusic()
     }
 
     // MARK: Effects
@@ -201,9 +219,9 @@ final class NativeSound {
         return try? JSONDecoder().decode(MusicPlaying.self, from: Data(value.utf8))
     }
 
-    /// Music may be heard: it is turned up, the app is on screen and the player's own audio is not playing.
+    /// Music may be heard: it is turned up, the app is on screen and nothing else has the sound.
     private var audible: Bool {
-        musicGain > 0 && !yields && UIApplication.shared.applicationState != .background
+        musicGain > 0 && !interrupted && !yields && UIApplication.shared.applicationState != .background
     }
 
     /// Put `file` on, crossing over from the track `last` if one plays.
@@ -228,7 +246,11 @@ final class NativeSound {
                 places[last] = old.currentTime
             }
         }
-        if audible { sound(fadingIn: fadingIn) }
+        if file != nil, track == nil {
+            nextAfterSilence() // The file does not play: on to another.
+        } else if audible {
+            sound(fadingIn: fadingIn)
+        }
     }
 
     /// The old track has faded out: stop it where it is, and take the choice that waited.
@@ -263,11 +285,15 @@ final class NativeSound {
         sound(fadingIn: true)
     }
 
-    /// The track ran out: the next one after a short silence.
+    /// The track ran out.
     private func trackEnded(_ player: AVAudioPlayer) {
         guard player === track, let file = playing?.track else { return }
         places[file] = nil
         track = nil
+        nextAfterSilence()
+    }
+
+    private func nextAfterSilence() {
         let work = DispatchWorkItem { [weak self] in
             guard let self, let next = self.ask(nil) else { return }
             self.playing = next

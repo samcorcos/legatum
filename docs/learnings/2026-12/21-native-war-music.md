@@ -16,5 +16,10 @@
   dropped before the choice, so a missing track is skipped, never silence.
 - `swiftc -typecheck` passes code that does not compile (a closure in `init` that captured `self` too early); `swiftc
   -emit-sil -wmo -o /dev/null` with the same arguments catches it.
+- Three audio session traps, found by reading, none seen on a phone. `setActive(false)` stops every player in the app, so
+  live game feedback ending would have cut the music; it now sets the category back to `.ambient` instead (which also
+  makes the silent switch count again). During a call the app can still be on screen, so a pause at its start is not
+  enough: a timer or a new War could start a track over the call until an `interrupted` flag held it. And iOS 15 reports
+  an interruption with the reason `appWasSuspended` after the app is back, with no end to follow: ignore it.
 - Nobody has listened to it. Checked: the sequence of tracks over recorded games. Playback (fades, places, interruptions)
   has not been checked in a simulator or on a phone.

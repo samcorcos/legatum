@@ -339,7 +339,8 @@ private final class SpeechListener {
             tapped = false
         }
         if activated {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            // Not deactivated: that would stop the game's music, which shares the session.
+            NativeSound.shared.takeSession()
             activated = false
         }
     }
