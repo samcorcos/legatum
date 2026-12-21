@@ -26,7 +26,7 @@ final class NativeGame: ObservableObject {
     /// The last resolved turn's lines, shown for a moment.
     @Published private(set) var summary: [String] = []
     /// Why starting a game failed, on the title.
-    @Published private(set) var problem: String?
+    @Published var problem: String?
     /// The newest saved game, for Continue on the title (`NativeSaves`).
     @Published private(set) var saved: SaveRecord?
     /// Continue was pressed and the game is opening.

@@ -49,7 +49,7 @@ final class NativeSound {
         // Play alongside other apps' audio, and stay silent with the ringer switch off, as a game should.
         try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
         delegate.onEnd = { [weak self] in self?.trackEnded() }
-        settingsWatch = NativeSettingsStore.shared.objectWillChange.sink { [weak self] in
+        settingsWatch = NativeSettingsStore.shared.objectWillChange.sink { [weak self] _ in
             // The store publishes before it changes: read it on the next pass.
             DispatchQueue.main.async { self?.volumeChanged() }
         }
