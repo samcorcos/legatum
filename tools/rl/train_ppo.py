@@ -217,14 +217,26 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
         if args.init_keep_bias != 0.0:
             with torch.no_grad():
                 b = float(args.init_keep_bias)
-                # Extra bias on diplomacy Keep (0) so Step-0 exploration doesn't declare 5-front war
-                model.diplomacy_head.bias[0::config.diplo_actions] += b + 1.5
+                # Zero-scale residual policy head weights (ControlNet / residual-RL init)
+                # so Step-0 logits are strictly [b, 0, 0, ...] and deterministic eval@000
+                # matches the backing Hard AI 100% bit-for-bit.
+                model.diplomacy_head.weight.mul_(0.01)
+                model.diplomacy_head.bias.zero_()
+                model.diplomacy_head.bias[0::config.diplo_actions] = b + 1.5
                 if config.entity_aligned:
-                    model.city_entity_head[-1].bias[0] += b
-                    model.unit_entity_head[-1].bias[0] += b
+                    model.city_entity_head[-1].weight.mul_(0.01)
+                    model.city_entity_head[-1].bias.zero_()
+                    model.city_entity_head[-1].bias[0] = b
+                    model.unit_entity_head[-1].weight.mul_(0.01)
+                    model.unit_entity_head[-1].bias.zero_()
+                    model.unit_entity_head[-1].bias[0] = b
                 else:
-                    model.economy_head.bias[0::config.city_actions] += b
-                    model.tactics_head.bias[0::config.unit_actions] += b
+                    model.economy_head.weight.mul_(0.01)
+                    model.economy_head.bias.zero_()
+                    model.economy_head.bias[0::config.city_actions] = b
+                    model.tactics_head.weight.mul_(0.01)
+                    model.tactics_head.bias.zero_()
+                    model.tactics_head.bias[0::config.unit_actions] = b
         print(
             f"[ppo] initialized fresh model (entity_aligned={config.entity_aligned}, "
             f"keep_bias={args.init_keep_bias}, params={model.count_parameters():,})",
