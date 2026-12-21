@@ -230,27 +230,27 @@ struct SetupView: View {
         Disclosure(title: "Map seed", open: $more)
         if more {
             HStack(spacing: 8) {
-                    TextField("Map seed", text: $seedText)
-                        .keyboardType(.numberPad)
-                        .focused($seedFocused)
-                        .font(Atlas.body(16))
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 44)
-                        .background(RoundedRectangle(cornerRadius: 10).fill(Atlas.vellum))
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Atlas.rule, lineWidth: 1))
-                        .onChange(of: seedText) { text in
-                            if text != page.lobby.seed { setup.change(["m": "set_seed", "seed": text]) }
-                        }
+                TextField("Map seed", text: $seedText)
+                    .keyboardType(.numberPad)
+                    .focused($seedFocused)
+                    .font(Atlas.body(16))
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Atlas.vellum))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Atlas.rule, lineWidth: 1))
+                    .onChange(of: seedText) { text in
+                        if text != page.lobby.seed { setup.change(["m": "set_seed", "seed": text]) }
+                    }
+                // The number pad has no return key, and a keyboard toolbar needs a navigation view on iOS 15.
+                if seedFocused {
+                    Button("Done") { seedFocused = false }
+                        .buttonStyle(AtlasButtonStyle())
+                } else {
                     Button("New map") {
                         Feel.select()
                         seedText = String(UInt64.random(in: 1...UInt64.max))
                     }
                     .buttonStyle(AtlasButtonStyle())
-            }
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { seedFocused = false }
                 }
             }
         }
