@@ -47,7 +47,7 @@ struct ReportPage: View {
     }
 
     var body: some View {
-        PageFrame(
+        CityFrame(
             title: "Turn \(report.turn) report",
             kicker: nil,
             close: { game.closePage() },

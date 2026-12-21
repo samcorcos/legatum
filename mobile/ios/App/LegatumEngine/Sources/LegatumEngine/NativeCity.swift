@@ -99,7 +99,7 @@ private func colour(_ key: String) -> Color {
 }
 
 /// A page over the map: its title and × on top, its rows in the middle, and its one action at the foot's right.
-struct PageFrame<Content: View, Foot: View>: View {
+struct CityFrame<Content: View, Foot: View>: View {
     let title: String
     let kicker: String?
     let close: () -> Void
@@ -194,7 +194,7 @@ struct CityPageView: View {
     }
 
     var body: some View {
-        PageFrame(
+        CityFrame(
             title: page.name,
             kicker: "\(page.capital ? "Your capital" : "Your city") · \(page.population) population",
             close: { game.closePage() },
