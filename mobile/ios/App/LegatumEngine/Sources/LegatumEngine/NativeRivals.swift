@@ -250,17 +250,34 @@ struct RaceBeside: ViewModifier {
 
 // MARK: Page parts (the frame, headings and row groups are the shared kit, NativeKit.swift)
 
-/// A notice (why the last tap did nothing), at the top of a page's body.
-private struct RivalsNotice: View {
-    let text: String?
+/// A race page's dock: the notice (why the last tap did nothing) above the buttons, so it is always in view; the
+/// filled button bottom right.
+private struct RivalsDock<Buttons: View>: View {
+    let notice: String?
+    @ViewBuilder let buttons: () -> Buttons
 
     var body: some View {
-        if let text {
-            Text(text)
-                .font(Atlas.body(14))
-                .foregroundColor(Atlas.bad)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .trailing, spacing: 8) {
+            if let notice {
+                Text(notice)
+                    .font(Atlas.body(14))
+                    .foregroundColor(Atlas.bad)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: 8) {
+                buttons()
+            }
         }
+    }
+}
+
+/// A filled dock button: the same minimum width on every page.
+private struct DockLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text).frame(minWidth: 132)
     }
 }
 
@@ -304,7 +321,6 @@ struct RivalsPageView: View {
 
     var body: some View {
         PageFrame(title: "Victory race", dismiss: .close, onBack: { game.closeRivals() }) {
-            RivalsNotice(text: snapshot.notice ?? game.problem)
             VStack(spacing: 0) {
                 ForEach(Array(page.rows.enumerated()), id: \.offset) { index, row in
                     if index > 0 { RowSeparator() }
@@ -313,12 +329,14 @@ struct RivalsPageView: View {
             }
             .rowGroup()
         } dock: {
-            if let row = waiting, let team = row.team {
-                Button("Answer \(row.name ?? "the offer")") { game.openEmpire(team) }
-                    .buttonStyle(AtlasButtonStyle(filled: true))
-            } else {
-                Button("Back to the map") { game.closeRivals() }
-                    .buttonStyle(AtlasButtonStyle(filled: true))
+            RivalsDock(notice: snapshot.notice ?? game.problem) {
+                if let row = waiting, let team = row.team {
+                    Button { game.openEmpire(team) } label: { DockLabel(text: "Answer \(row.name ?? "the offer")") }
+                        .buttonStyle(AtlasButtonStyle(filled: true))
+                } else {
+                    Button { game.closeRivals() } label: { DockLabel(text: "Back to the map") }
+                        .buttonStyle(AtlasButtonStyle(filled: true))
+                }
             }
         }
     }
@@ -417,8 +435,7 @@ struct EmpirePageView: View {
     @State private var amount = 50
 
     var body: some View {
-        PageFrame(title: page.name, dismiss: .back, onBack: { game.openRivals() }) {
-            RivalsNotice(text: snapshot.notice ?? game.problem)
+        PageFrame(title: page.name, kicker: kicker, dismiss: .back, onBack: { game.openRivals() }) {
             standingView
             figures
             if !page.answers.isEmpty { answers }
@@ -427,44 +444,37 @@ struct EmpirePageView: View {
             }
             if !page.offers.isEmpty { offers }
             if let gift = page.gift { giveGold(gift) }
-            ForEach(Array(page.endings.enumerated()), id: \.offset) { _, ending in
-                endingView(ending)
-            }
-            if let war = page.war {
-                Rectangle().fill(Atlas.rule).frame(height: 1)
-                WarControl(war: war, team: page.team, name: page.name, game: game)
-            }
+            if !page.endings.isEmpty || page.war != nil { endingsAndWar }
         } dock: {
-            if let card = page.waiting {
-                Button("Decline") { game.answer(card.id, accept: false) }
-                    .buttonStyle(AtlasButtonStyle())
-                Button(card.accept) { game.answer(card.id, accept: true) }
-                    .buttonStyle(AtlasButtonStyle(filled: true))
-            } else {
-                Button("Back to the map") { game.closeRivals() }
-                    .buttonStyle(AtlasButtonStyle(filled: true))
+            RivalsDock(notice: snapshot.notice ?? game.problem) {
+                if let card = page.waiting {
+                    Button("Decline") { game.answer(card.id, accept: false) }
+                        .buttonStyle(AtlasButtonStyle())
+                    Button { game.answer(card.id, accept: true) } label: { DockLabel(text: card.accept) }
+                        .buttonStyle(AtlasButtonStyle(filled: true))
+                } else {
+                    Button { game.closeRivals() } label: { DockLabel(text: "Back to the map") }
+                        .buttonStyle(AtlasButtonStyle(filled: true))
+                }
             }
         }
         .onAppear { amount = min(50, max(1, page.gift?.free ?? 1)) }
     }
 
+    /// Under the title: their place in the race and where you stand ("2nd · Peace · Open Borders").
+    private var kicker: String {
+        let relation = page.openBorders && page.relation != "Alliance" ? "\(page.relation) · Open Borders" : page.relation
+        return ([page.rank].compactMap { $0 } + [relation]).joined(separator: " · ")
+    }
+
     private var standingView: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if let rank = page.rank {
-                    Text(rank).font(Atlas.number(15)).foregroundColor(Atlas.muted)
-                }
-                Text(standing(vp: page.vp, target: page.target, score: page.score, scoreGame: page.score != nil))
-                    .font(Atlas.number(17))
-                    .foregroundColor(Atlas.ink)
-                Spacer(minLength: 8)
-                Text(page.openBorders && page.relation != "Alliance" ? "\(page.relation) · Open Borders" : page.relation)
-                    .font(Atlas.title(15))
-                    .foregroundColor(relationColour(page.relation))
-            }
+            Text(standing(vp: page.vp, target: page.target, score: page.score, scoreGame: page.score != nil))
+                .font(Atlas.number(17))
+                .foregroundColor(Atlas.ink)
             if page.score == nil {
                 // How close they are to winning; the number is the line above.
-                Meter(value: page.vp, max: page.target, colour: Atlas.accent)
+                Meter(value: page.vp, max: page.target, colour: Atlas.ink)
             }
             ForEach(page.relationLines, id: \.self) { line in
                 Text(line)
@@ -518,7 +528,7 @@ struct EmpirePageView: View {
                 }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(card.answered == nil ? Atlas.accent : Atlas.rule, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(card.id == page.waiting?.id ? Atlas.accent : Atlas.rule, lineWidth: 1))
             }
         }
     }
@@ -599,6 +609,27 @@ struct EmpirePageView: View {
                 RivalsNote(text: "\(page.name) gets it when you end the turn. You keep \(thousands(gift.free - n)) Gold.")
             }
         }
+    }
+
+    /// Leaving the Alliance, closing borders and Declare War, in one outlined group, War last.
+    private var endingsAndWar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(page.endings.enumerated()), id: \.offset) { index, ending in
+                if index > 0 { RowSeparator() }
+                endingView(ending)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let war = page.war {
+                if !page.endings.isEmpty { RowSeparator() }
+                WarControl(war: war, team: page.team, name: page.name, game: game)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .rowGroup()
     }
 
     private func endingView(_ ending: EndingRow) -> some View {
