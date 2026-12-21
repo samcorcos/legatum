@@ -23,7 +23,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   test screen: hold three fingers on the game to open it; it shows frames actually submitted per second, the longest
   gap between them and the renderer's time per frame, and hides the map if the game is closed.
   The land is painted with the web build's art (`public/terrain/`, which `tools/release/app-dist.sh` fills: city, improvement, landmark, ruin and resource art, the unit
-  miniatures and roundels, every icon, the faction glyphs and the fonts the names and banners are lettered in) through `legatum_map_set_art`; without it the map falls back to flat colours.
+  miniatures and roundels, every icon and the faction glyphs; the fonts the names and banners are lettered in are checked in at `public/terrain/fonts`) through `legatum_map_set_art`; without it the map falls back to flat colours.
 
 Test builds are cut on GitHub, not here, by the **iPhone test build** workflow
 (`.github/workflows/ios-testflight.yml`): on a merge that changes this folder or `app/src/mobile/`, nightly when
