@@ -11,8 +11,10 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
   a vitest test fails when it drifts (`GUIDE_WRITE=1 npx vitest run src/ui/guideExport.test.tsx` refreshes it).
   Anyone editing the Guide must refresh it in the same change. The vitest run needs the wasm package
   (`setupWasm.ts`); a worktree without one can copy `app/src/wasm-pkg` from a checkout that has it.
-- **The web phone wording names web controls.** Some Guide lines mention This Turn, the Victory race and Next; the
-  native app's names differ in places. Fix that in `GuideContent.tsx` (its phone branch), never in the JSON.
+- **Native wording goes through a `native` flag, never the JSON.** The web phone layout reads the same `phone`
+  lines, so where the native screens differ (the turn button instead of Next and This Turn, research as a list, a
+  city's page from the map) `GuideContent.tsx` takes `native` (only the export passes it) and branches there.
+  Lines about screens native has not built yet (the Victory race, This Turn goals, queues) still read as the web's.
 - **The advisor's choice is Rust; the wording is for taps.** `crates/client/src/advisor.rs` ports the core of
   `advisorSuggestion` (lessons, build, research, moves, Found, Sleep, End turn, three turns of practice) against
   native controls. Each step names a target (a tile, or a control such as `turn`, `changeProduction`, `research`,

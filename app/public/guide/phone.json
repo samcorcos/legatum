@@ -94,7 +94,7 @@
     },
     {
      "k": "p",
-     "t": "On turn 1, Next starts with your capital's build, then steps through units and research. Later it steps through units and aircraft, then idle cities, then research. In each group it goes to the nearest one next, starting from the west, so you work your way across the map. When every decision is made, End turn finishes the turn. Choosing Build advances to the next decision. Reopen the city from Cities to inspect it or edit its plan. + Queue keeps the panel open."
+     "t": "The button at the bottom right names the next decision and takes you to it. On turn 1 it starts with your capital's build (Choose production), then your units, then research (Choose research). When every decision is made, it reads End turn. Tap your city to open its page and change what it builds."
     },
     {
      "k": "h",
@@ -102,7 +102,7 @@
     },
     {
      "k": "p",
-     "t": "Select your capital and choose a unit or building, then open Research and pick an available technology. Food grows a city, and Production builds what you choose. A Settler needs population 2. More cities grow your empire. Every empire starts at Peace, so your units can’t attack another empire’s units or cities until one side declares War. Early on, military units mostly guard your cities and escort Settlers."
+     "t": "Tap your capital and choose a unit or building, then tap the research line at the top and pick a technology. Food grows a city, and Production builds what you choose. A Settler needs population 2. More cities grow your empire. Every empire starts at Peace, so your units can’t attack another empire’s units or cities until one side declares War. Early on, military units mostly guard your cities and escort Settlers."
     },
     {
      "k": "h",
@@ -110,7 +110,7 @@
     },
     {
      "k": "p",
-     "t": "The This Turn panel helps you find missing orders. In solo play, End turn plays out the turn once you confirm any pending decisions. In multiplayer, Ready locks in your plan, and the turn ends when every human seat is ready or the host’s turn timer runs out. Next takes you to each decision that needs orders. When none are left, the button becomes End turn (Ready in multiplayer). To end the turn earlier, open This Turn, which lists what is still undecided, and tap End turn anyway (Ready anyway in multiplayer)."
+     "t": "The button at the bottom right takes you to each decision that needs orders. When none are left, it reads End turn. To end the turn earlier, tap End turn anyway beside it, then tap again to confirm."
     },
     {
      "k": "p",
@@ -568,11 +568,7 @@
     },
     {
      "k": "p",
-     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology from two eras earlier. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research lists the technologies by era. Tap a card to open it and see everything it gives you; opening it changes nothing. Its Research button makes it your next research. If it needs other technologies first, they are queued ahead of it, cheapest first. This works for a technology several eras ahead too. A card that must wait names the technologies it needs, and numbered cards show your research order."
-    },
-    {
-     "k": "p",
-     "t": "The queue can span eras. Research puts the open technology first and keeps the rest of your queue behind it; + Queue adds it (and anything it needs) to the end. On a queued technology, Research first moves it to the front and Remove drops it. The dock at the foot lists your queue; tap Done when you are finished. The queue carries on as technologies finish."
+     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology from two eras earlier. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Tap the research line at the top to see the technologies you can research now, with what each costs and how many turns it takes. Tap one to research it. A technology that must wait names the technologies it needs."
     },
     {
      "k": "p",
@@ -2256,7 +2252,7 @@
     },
     {
      "k": "dd",
-     "t": "Tap a technology to open it. Research makes it your next research, with anything it needs queued ahead of it; + Queue adds it to the end. Done closes Research."
+     "t": "Tap the research line at the top, then tap a technology to research it."
     },
     {
      "k": "dt",
@@ -2264,15 +2260,15 @@
     },
     {
      "k": "dd",
-     "t": "Every city and unit of yours, from Cities in the menu. Tap the sort control for the next order; tap a row to go to it."
+     "t": "Tap one of your cities on the map to open its page: its yields, growth, what it builds and the tiles it can buy."
     },
     {
      "k": "dt",
-     "t": "Next and End turn"
+     "t": "The turn button"
     },
     {
      "k": "dd",
-     "t": "Next steps through the decisions left this turn: units and aircraft, then idle cities, then research, nearest first. Once none are left it becomes End turn. To end early, open This Turn, which lists what is still waiting, and tap End turn anyway."
+     "t": "The button at the bottom right names the next decision left this turn and takes you to it. Once none are left it reads End turn. To end early, tap End turn anyway beside it, then tap again."
     },
     {
      "k": "dt",

@@ -20,7 +20,7 @@ function chapters() {
   try {
     const window = new Window();
     return GUIDE_SECTIONS.map((s) => {
-      const html = renderToStaticMarkup(<GuideContent section={s.id} phone />);
+      const html = renderToStaticMarkup(<GuideContent section={s.id} phone native />);
       const root = window.document.createElement('div');
       root.innerHTML = html;
       return { id: s.id, label: s.label, blocks: guideBlocks(root as unknown as Element) };
