@@ -38,10 +38,16 @@ Hard playing the seat itself from just before Flight (`air-<faction>-preflight.j
 
 McNemar 26 against 25, p = 1.0: the rules change does not move Hard's results. Hard builds about 3 Bombers a game and lands 20 to 27 strikes, against 54 to 61 for the recorded human rush, so Hard barely uses the air war on either rule set; its wins come from the ground. Strikes ordered fall 22% on rules 164, most likely because fewer strikes pass Hard's own worth-it checks at the lower strength (not traced).
 
+## Human gate and censuses
+
+- `tools/sim/human_bench.py`, `37bc0ece1` against `9d91b9959` (rules 163): Gate PASS. The gate covers turns 1 to 100, before aircraft exist, so it says nothing about the air war.
+- Six-player censuses on `37bc0ece1`, 1,600 pairs each, 0 panics (PR 2312 comments; before #2330). Hard: best/worst 1.91x to 1.74x, one move at p < 0.05 (Aztecs +3.7 pp, p = 0.009; uncorrected, 13 tests). Normal (rules and guard together): best/worst without Rome 1.91x to 2.12x, Switzerland -4.8 pp (p = 0.006); Rome won 5 of 704 on the baseline.
+- On `60a06c3a2`, which includes #2330: 800 pairs each, seeds 93001..93800, 0 panics. Easy is identical in every game (run 50911300751). Hard has no significant move, best/worst 1.81x to 2.01x (Sparta 21.6%, Mongols 10.7%; largest move Sparta +3.4 pp, p = 0.14; run 50911305031). Both ratios are above pillar 8's 1.5x bound.
+
 ## Not measured
 
-- The Normal guard's effect on Normal AI-against-AI games and on faction balance (no census: nothing was pushed).
-- Easy rivals. `tools/sim/human_bench.py`. A six-player census on rules 164. Browser (Playwright) tests.
+- The Normal guard apart from the rules change in AI-against-AI games, and any Normal census that includes #2330.
+- Browser (Playwright) tests.
 - Any game where a human plays against the guard, or defends with Fighters against a Hard Bomber rush.
 - The fixtures were recorded on rules 163 and replayed on 164 by re-versioning; the recorded orders were never chosen with the weaker Bomber in mind.
 
