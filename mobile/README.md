@@ -54,8 +54,10 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - live game feedback (`LiveFeedback.swift`): a switch in the game menu, per game, asking once for consent. While
     on, the phone's speech recognizer (on the phone where it can) turns what the player says into text; each line
     is kept with the turn and what was selected, saved with the game (`liveFeedback` in the save, as the web's)
-    and sent with its record as `live_feedback`. A microphone in the top bar shows it is listening; the menu has
-    Delete my last note. Only text is kept;
+    and sent with its record as `live_feedback`. A microphone in the top bar is red only while it hears, pulses
+    once when a line is kept, and turns grey and crossed out if listening stops by itself (the notice line says so
+    once, with a warning haptic; a tap on it tries again). The menu shows the last note above Delete my last note,
+    and Open Settings when the microphone was refused. Only text is kept;
   - no Load an earlier turn, Save to file, diplomacy, reports, Guide or advisor yet: use the classic screens.
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap

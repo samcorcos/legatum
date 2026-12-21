@@ -1842,6 +1842,23 @@ pub unsafe extern "C" fn legatum_client_drop_last_note(client: *mut ClientSessio
     i32::try_from(session.notes().len()).unwrap_or(i32::MAX)
 }
 
+/// The text of the game's last spoken note, or null if it has none. Free it with `legatum_engine_free`.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_last_note(client: *mut ClientSession) -> *mut c_char {
+    if client.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: the caller passes a live session.
+    let session = unsafe { &*client };
+    match session.notes().last().and_then(|n| n["text"].as_str()) {
+        Some(text) => c_text(text.to_string()),
+        None => std::ptr::null_mut(),
+    }
+}
+
 /// End the session and close its game.
 ///
 /// # Safety
@@ -2161,6 +2178,15 @@ mod tests {
         assert!(s.add_note("oops", 1_795_000_000_000));
         assert!(s.drop_last_note());
         assert_eq!(s.notes().len(), 1);
+        // SAFETY: a live session; the answer is a string the engine made, freed once.
+        unsafe {
+            let last = legatum_client_last_note(&mut s);
+            assert_eq!(
+                CStr::from_ptr(last).to_str().unwrap(),
+                "the settler should go north"
+            );
+            crate::legatum_engine_free(last);
+        }
         let note = s.notes()[0].clone();
         assert_eq!(
             (note["turn"].as_u64(), note["text"].as_str()),

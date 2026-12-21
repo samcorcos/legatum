@@ -79,6 +79,8 @@ int32_t legatum_client_feedback(LegatumClient *client, int32_t set);
 int32_t legatum_client_add_note(LegatumClient *client, const char *text, int64_t now_ms);
 // Take back the last note. Returns how many are left.
 int32_t legatum_client_drop_last_note(LegatumClient *client);
+// The last note's text, or NULL if there is none. Free it with legatum_engine_free.
+char *legatum_client_last_note(LegatumClient *client);
 // These two touch no game, so any thread may call them. The newest save's record as JSON ({"campaign",
 // "turn","savedAt","label","faction","humans"}), or NULL if there is none; free it with legatum_engine_free.
 char *legatum_saves_latest(const char *dir);

@@ -135,18 +135,18 @@ final class NativeGame: ObservableObject {
         let engine = self.engine
         EngineThread.shared.async {
             let result = start(engine)
-            let noted: (on: Bool, notes: Int)
+            let noted: (on: Bool, notes: Int, last: String?)
             if case .success = result {
                 _ = engine.autosave()
                 engine.queueUpload()
                 noted = engine.feedbackState()
             } else {
-                noted = (false, 0)
+                noted = (false, 0, nil)
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.busy = false
-                if case .success = result { self.feedback.opened(on: noted.on, notes: noted.notes) }
+                if case .success = result { self.feedback.opened(on: noted.on, notes: noted.notes, last: noted.last) }
                 let continued = self.continuing
                 self.continuing = false
                 switch result {
@@ -182,15 +182,23 @@ final class NativeGame: ObservableObject {
         feedback.keep = { [weak feedback] line in
             EngineThread.shared.async {
                 let notes = engine.addNote(line)
-                DispatchQueue.main.async { feedback?.counted(notes) }
+                let last = engine.lastNote()
+                DispatchQueue.main.async { feedback?.counted(notes, last: last) }
             }
         }
         feedback.dropLast = { [weak feedback] in
-            Feel.select()
+            Feel.commit()
             EngineThread.shared.async {
                 let notes = engine.dropLastNote()
-                DispatchQueue.main.async { feedback?.counted(notes) }
+                let last = engine.lastNote()
+                DispatchQueue.main.async { feedback?.counted(notes, last: last) }
             }
+        }
+        // Listening that stops by itself is said once, with a warning, in the game's notice line.
+        feedback.onStopped = { [weak self] in
+            guard let self, self.screen == .game else { return }
+            Feel.invalid()
+            self.problem = LiveFeedback.stoppedNotice
         }
     }
 
@@ -509,10 +517,18 @@ final class EngineSide: NSObject {
         if queued == 1 { NativeUploads.flush() }
     }
 
-    /// Whether live game feedback is on for this game, and how many notes it has.
-    func feedbackState() -> (on: Bool, notes: Int) {
-        guard let client else { return (false, 0) }
-        return (legatum_client_feedback(client, -1) == 1, Int(legatum_client_add_note(client, nil, NativeSaves.nowMs)))
+    /// Whether live game feedback is on for this game, how many notes it has, and the last one's text.
+    func feedbackState() -> (on: Bool, notes: Int, last: String?) {
+        guard let client else { return (false, 0, nil) }
+        let on = legatum_client_feedback(client, -1) == 1
+        return (on, Int(legatum_client_add_note(client, nil, NativeSaves.nowMs)), lastNote())
+    }
+
+    /// The last note's text, if the game has one.
+    func lastNote() -> String? {
+        guard let client, let text = legatum_client_last_note(client) else { return nil }
+        defer { legatum_engine_free(text) }
+        return String(cString: text)
     }
 
     func setFeedback(_ on: Bool) {

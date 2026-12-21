@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import Speech
 import SwiftUI
+import UIKit
 
 /// Live game feedback (#1888, the web's `app/src/liveFeedback.ts`) on the native game screens: while it is on, the
 /// phone turns what the player says into text, and each finished line goes to the game (`legatum_client_add_note`),
@@ -23,8 +24,14 @@ final class LiveFeedback: ObservableObject {
     }
 
     /// The player's consent line, shown the first time they turn it on (the web's `LIVE_FEEDBACK_CONSENT_TEXT`).
-    static let consent = "While you play, your phone turns what you say into text (Apple may do this on its servers). "
-        + "Only the text is kept, and it is sent with your game to help us improve it. Nearby voices can be picked up."
+    static let consent = "While you play, what you say is turned into text, on your phone or on Apple's servers. "
+        + "Legatum keeps only the text and sends it with your game, to help us improve Legatum. "
+        + "Nearby voices can be picked up."
+    /// The reason shown when the player has not allowed the microphone or speech recognition: the menu then offers
+    /// Open Settings instead of Try again.
+    static let refused = "Allow Microphone and Speech Recognition for Legatum in Settings."
+    /// The one line the game shows when listening stops by itself.
+    static let stoppedNotice = "Listening stopped. Open the menu to try again."
     private static let consentKey = "legatum.liveFeedbackConsented"
 
     /// On for this game (saved with it).
@@ -32,6 +39,10 @@ final class LiveFeedback: ObservableObject {
     @Published private(set) var status: Status = .off
     /// Notes this game has kept, for Delete my last note.
     @Published private(set) var notes = 0
+    /// The last note's text, shown above Delete my last note.
+    @Published private(set) var lastNote: String?
+    /// Goes up each time a note is kept, so the microphone can pulse once (never on Continue or a delete).
+    @Published private(set) var kept = 0
     /// The consent question is showing.
     @Published var asking = false
 
@@ -39,6 +50,8 @@ final class LiveFeedback: ObservableObject {
     var persist: ((Bool) -> Void)?
     var keep: ((String) -> Void)?
     var dropLast: (() -> Void)?
+    /// Listening stopped by itself: the game says so once.
+    var onStopped: (() -> Void)?
 
     private var listener: SpeechListener?
 
@@ -81,9 +94,10 @@ final class LiveFeedback: ObservableObject {
     }
 
     /// A game opened: its own switch and notes (Continue brings back a game that had it on).
-    func opened(on wasOn: Bool, notes: Int) {
+    func opened(on wasOn: Bool, notes: Int, last: String?) {
         stop()
         self.notes = notes
+        lastNote = last
         on = false
         guard wasOn else { return }
         if consented {
@@ -101,10 +115,23 @@ final class LiveFeedback: ObservableObject {
         stop()
         on = false
         notes = 0
+        lastNote = nil
     }
 
-    func counted(_ notes: Int) {
+    /// The game's count of notes and the last one's text, after a note was kept or deleted.
+    func counted(_ notes: Int, last: String?) {
+        if notes > self.notes {
+            kept += 1
+            Feel.select()
+        }
         self.notes = notes
+        lastNote = last
+    }
+
+    /// Open the phone's Settings for Legatum (after the microphone or speech recognition was refused).
+    func openSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
     }
 
     /// The app left the screen or came back: iOS stops the microphone in the background.
@@ -133,6 +160,7 @@ final class LiveFeedback: ObservableObject {
         listener.onStatus = { [weak self, weak listener] status in
             guard let self, let listener, self.listener === listener, self.status != status else { return }
             self.status = status
+            if case .problem = status { self.onStopped?() }
         }
         listener.onLine = { [weak self] line in self?.keep?(line) }
         self.listener = listener
@@ -148,25 +176,55 @@ final class LiveFeedback: ObservableObject {
 
 // MARK: Views
 
-/// The top bar's small sign that the game is listening: a red microphone while it hears, grey while it starts or
-/// waits, and a crossed-out one when it stopped (the game menu says why). Nothing while it is off.
+/// The top bar's small sign that the game is listening: a red microphone only while it hears, grey while it starts
+/// or waits, and a grey crossed-out one when it stopped (a tap tries again; the game menu says why). It pulses once
+/// when a note is kept. Nothing while it is off.
 struct FeedbackIndicator: View {
     @ObservedObject var feedback: LiveFeedback
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
+    private var stopped: String? {
+        if case .problem(let why) = feedback.status { return why }
+        return nil
+    }
 
     private var look: (symbol: String, colour: Color, label: String) {
         switch feedback.status {
         case .listening: return ("mic.fill", Atlas.bad, "Listening for your feedback")
-        case .problem: return ("mic.slash", Atlas.bad, "Live game feedback stopped. Open the menu.")
+        case .problem: return ("mic.slash", Atlas.muted, LiveFeedback.stoppedNotice)
+        case .paused: return ("mic", Atlas.muted, "Live game feedback is paused")
         default: return ("mic", Atlas.muted, "Live game feedback is starting")
         }
     }
 
     var body: some View {
         if feedback.on {
-            Image(systemName: look.symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(look.colour)
-                .accessibilityLabel(look.label)
+            Button {
+                guard let why = stopped else { return }
+                if why == LiveFeedback.refused {
+                    feedback.openSettings()
+                } else {
+                    feedback.retry()
+                }
+            } label: {
+                Image(systemName: look.symbol)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(look.colour)
+                    .scaleEffect(pulse ? 1.25 : 1)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .allowsHitTesting(stopped != nil)
+            .accessibilityLabel(look.label)
+            .onChange(of: feedback.kept) { _ in
+                guard !reduceMotion else { return }
+                withAnimation(.easeOut(duration: 0.15)) { pulse = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    withAnimation(.easeIn(duration: 0.15)) { pulse = false }
+                }
+            }
         }
     }
 }
@@ -179,13 +237,28 @@ struct FeedbackMenuItems: View {
         Section {
             Toggle("Live game feedback", isOn: Binding(get: { feedback.on }, set: { _ in feedback.toggle() }))
             if feedback.on, feedback.notes > 0 {
-                Button("Delete my last note") { feedback.dropLast?() }
+                if let last = feedback.lastNote {
+                    Text(Self.clipped(last))
+                        .foregroundColor(Atlas.muted)
+                }
+                Button("Delete my last note", role: .destructive) { feedback.dropLast?() }
             }
             if feedback.on, case .problem(let why) = feedback.status {
                 Text(why)
-                Button("Try again") { feedback.retry() }
+                if why == LiveFeedback.refused {
+                    Button("Open Settings") { feedback.openSettings() }
+                } else {
+                    Button("Try again") { feedback.retry() }
+                }
             }
         }
+    }
+}
+
+extension FeedbackMenuItems {
+    /// The last note as the menu shows it: about 40 characters, then "…".
+    static func clipped(_ text: String) -> String {
+        text.count <= 40 ? text : String(text.prefix(39)).trimmingCharacters(in: .whitespaces) + "…"
     }
 }
 
@@ -233,7 +306,7 @@ private final class SpeechListener {
                 DispatchQueue.main.async {
                     guard let self, !self.stopped else { return }
                     guard speech == .authorized, mic else {
-                        self.onStatus?(.problem("Allow Microphone and Speech Recognition for Legatum in Settings."))
+                        self.onStatus?(.problem(LiveFeedback.refused))
                         return
                     }
                     self.startAudio()
@@ -341,7 +414,7 @@ private final class SpeechListener {
                     let atOnce = self.heard.isEmpty && Date().timeIntervalSince(self.lineStarted) < 2
                     self.failures = atOnce ? self.failures + 1 : 0
                     if self.failures >= 5 {
-                        self.onStatus?(.problem("Live game feedback stopped. Turn it off and on to try again."))
+                        self.onStatus?(.problem("Listening stopped."))
                         self.stop()
                         return
                     }

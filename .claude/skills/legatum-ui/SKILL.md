@@ -401,6 +401,11 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 - **Guide text describes the game as it is, never its history** (plain-language review, 2026-11-26): no "this change" or "before this update"; say "games saved earlier" when an old save behaves differently.
 - **A resource medallion is never crossed by a road** (UI review, PR 2321): medallions draw above roads, or their slot keeps clear of them. Today both the web and the native map draw roads over medallions; fix both together.
 - **The native screens follow the phone spec like the web shell** (UI review, PR 2328): `docs/design/phone-native/02-spec.md` governs the SwiftUI screens too, they use the game's bundled faces (never system fonts), and their forecast and report text comes from Rust in the web's words (`ForecastSummary.risk`, `strike`), so the two never say different things about one fight. A walled city's shot is in every number the card shows.
+- **Live game feedback on the native screens** (plain-language and UI review, PR 2348):
+  - A listening or recording state that stops by itself says so once, with a notice and a haptic; its stopped glyph never shares the active colour (red means only "hearing you").
+  - A delete-last action shows what it will delete and uses the destructive role.
+  - A privacy line names who does the processing, without brackets, and never says "not kept" for something a third party may keep ("Legatum never keeps…").
+  - A reason line beside a Try again button never gives a different way to retry.
 - **An open picker or sheet absorbs map taps** (UI review, PR 2333): a tap on the map while a picker covers the tray only puts it away. No order is ever given while its forecast is hidden.
 - **Every figure in a tray comes from the plan's current choice** (UI review, PR 2333), never from the turn's start: after "Change production" the turns are the new build's.
 - **A filled control always changes something** (UI review, PR 2333): a turn button that would re-select what is already selected goes on to the next one instead, and when it is the only one left it re-centres the map on it. Test the cycle with one item left: wrapping round to the same item is the case that breaks.
