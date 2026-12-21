@@ -7,15 +7,18 @@ pub mod env;
 pub mod ffi;
 
 pub use action::{
-    ACTION_DIM, CITY_ACTIONS, DIPLO_ACTIONS, MAX_CITIES, MAX_RIVALS, MAX_UNITS, PlayerAction,
-    PlayerActionMasks, RESEARCH_ACTIONS, UNIT_ACTIONS, compute_action_masks, decode_orders,
-    sample_masked_action,
+    ACTION_DIM, CITY_ACTIONS, DIPLO_ACTIONS, MASK_LEN, MAX_CITIES, MAX_RIVALS, MAX_UNITS,
+    PlayerAction, PlayerActionMasks, RESEARCH_ACTIONS, UNIT_ACTIONS, compute_action_masks,
+    decode_orders, sample_masked_action,
 };
 pub use encoder::{
     GLOBAL_LEN, MAX_HEIGHT, MAX_RIVAL_SLOTS, MAX_TILES, MAX_WIDTH, SPATIAL_CHANNELS, SPATIAL_LEN,
     encode_observation,
 };
-pub use env::{MAX_ENVS, NUM_PLAYERS, VectorEnv, six_player_setup};
+pub use env::{
+    MAX_ENVS, NUM_PLAYERS, SEAT_MODE_HARD_FULL, SEAT_MODE_HARD_SCRIPTED, SEAT_MODE_NEURAL,
+    VectorEnv, six_player_setup,
+};
 
 #[cfg(test)]
 mod tests {
@@ -403,5 +406,43 @@ mod tests {
             ffi::legatum_vec_reset(ptr, 88);
             ffi::legatum_vec_free(ptr);
         }
+    }
+
+    #[test]
+    fn masks_export_and_hard_ai_seat_modes_work_cleanly() {
+        let mut env = VectorEnv::new(1, 9001, 48, 32, Some(15));
+        assert_eq!(env.masks_slice().len(), NUM_PLAYERS * MASK_LEN);
+        assert_eq!(env.alive_slice(), &[1u8; NUM_PLAYERS]);
+
+        // Verify seat 0 flat mask matches compute_action_masks byte-for-byte.
+        let mut expected = vec![0u8; MASK_LEN];
+        compute_action_masks(env.env_state(0), PlayerId(0)).write_flat(&mut expected);
+        assert_eq!(&env.masks_slice()[..MASK_LEN], &expected[..]);
+
+        // Configure 1 neural seat (0) vs 5 fast scripted Hard AI seats (1..5).
+        let modes = [
+            SEAT_MODE_NEURAL,
+            SEAT_MODE_HARD_SCRIPTED,
+            SEAT_MODE_HARD_SCRIPTED,
+            SEAT_MODE_HARD_SCRIPTED,
+            SEAT_MODE_HARD_SCRIPTED,
+            SEAT_MODE_HARD_SCRIPTED,
+        ];
+        env.set_seat_modes(&modes).expect("set_seat_modes");
+
+        let mut finished = false;
+        for _ in 0..20 {
+            env.step(None).expect("step with Hard AI seats");
+            if env.dones_slice()[0] != 0 {
+                finished = true;
+                break;
+            }
+        }
+        assert!(finished, "15-turn game with Hard AI seats should finish");
+        assert!(env.last_turns_slice()[0] >= 15);
+        // Ranks must be a valid permutation of 1..=6.
+        let mut ranks: Vec<u8> = env.last_ranks_slice().to_vec();
+        ranks.sort();
+        assert_eq!(ranks, vec![1, 2, 3, 4, 5, 6]);
     }
 }

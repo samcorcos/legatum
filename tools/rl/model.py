@@ -119,6 +119,7 @@ class ModelConfig:
     global_hidden: int = 128
     fusion_hidden: int = 192
     value_hidden: int = 64
+    entity_aligned: bool = False
 
     def validate(self) -> None:
         if self.schema_version != SCHEMA_VERSION:
@@ -299,9 +300,22 @@ if TORCH_AVAILABLE:
             )
 
             self.research_head = nn.Linear(c.fusion_hidden, c.research_actions)
-            self.economy_head = nn.Linear(c.fusion_hidden, c.max_cities * c.city_actions)
             self.diplomacy_head = nn.Linear(c.fusion_hidden, c.max_rivals * c.diplo_actions)
-            self.tactics_head = nn.Linear(c.fusion_hidden, c.max_units * c.unit_actions)
+            if c.entity_aligned:
+                entity_in = c.trunk_channels + c.fusion_hidden
+                self.city_entity_head = nn.Sequential(
+                    nn.Linear(entity_in, 128),
+                    nn.SiLU(inplace=True),
+                    nn.Linear(128, c.city_actions),
+                )
+                self.unit_entity_head = nn.Sequential(
+                    nn.Linear(entity_in, 128),
+                    nn.SiLU(inplace=True),
+                    nn.Linear(128, c.unit_actions),
+                )
+            else:
+                self.economy_head = nn.Linear(c.fusion_hidden, c.max_cities * c.city_actions)
+                self.tactics_head = nn.Linear(c.fusion_hidden, c.max_units * c.unit_actions)
 
             self.value_head = nn.Sequential(
                 nn.Linear(c.fusion_hidden, c.value_hidden),
@@ -315,10 +329,28 @@ if TORCH_AVAILABLE:
                 return sum(p.numel() for p in params if p.requires_grad)
             return sum(p.numel() for p in params)
 
+        def _gather_entity_features(
+            self,
+            feat_map: torch.Tensor,
+            tiles: Optional[torch.Tensor],
+            num_slots: int,
+        ) -> torch.Tensor:
+            """Gather local Conv2d features `[B, num_slots, C]` at each entity's flat tile index."""
+            B, C, H, W = feat_map.shape
+            if tiles is None:
+                return torch.zeros((B, num_slots, C), dtype=feat_map.dtype, device=feat_map.device)
+            feat_flat = feat_map.permute(0, 2, 3, 1).reshape(B, H * W, C)
+            valid = (tiles >= 0) & (tiles < H * W)
+            safe_idx = tiles.clamp(0, H * W - 1).long().unsqueeze(-1).expand(-1, -1, C)
+            gathered = feat_flat.gather(1, safe_idx)
+            return torch.where(valid.unsqueeze(-1), gathered, torch.zeros_like(gathered))
+
         def forward(
             self,
             spatial: torch.Tensor,
             global_obs: torch.Tensor,
+            city_tiles: Optional[torch.Tensor] = None,
+            unit_tiles: Optional[torch.Tensor] = None,
         ) -> Dict[str, torch.Tensor]:
             c = self.config
             if spatial.ndim != 4:
@@ -347,9 +379,22 @@ if TORCH_AVAILABLE:
 
             batch_size = fused.shape[0]
             research_logits = self.research_head(fused)
-            economy_logits = self.economy_head(fused).view(batch_size, c.max_cities, c.city_actions)
             diplomacy_logits = self.diplomacy_head(fused).view(batch_size, c.max_rivals, c.diplo_actions)
-            tactics_logits = self.tactics_head(fused).view(batch_size, c.max_units, c.unit_actions)
+            if c.entity_aligned:
+                city_local = self._gather_entity_features(feat_map, city_tiles, c.max_cities)
+                city_in = torch.cat(
+                    [city_local, fused.unsqueeze(1).expand(-1, c.max_cities, -1)], dim=-1
+                )
+                economy_logits = self.city_entity_head(city_in)
+
+                unit_local = self._gather_entity_features(feat_map, unit_tiles, c.max_units)
+                unit_in = torch.cat(
+                    [unit_local, fused.unsqueeze(1).expand(-1, c.max_units, -1)], dim=-1
+                )
+                tactics_logits = self.unit_entity_head(unit_in)
+            else:
+                economy_logits = self.economy_head(fused).view(batch_size, c.max_cities, c.city_actions)
+                tactics_logits = self.tactics_head(fused).view(batch_size, c.max_units, c.unit_actions)
 
             value_logit = self.value_head(fused).squeeze(-1)
             if c.value_activation == "tanh":

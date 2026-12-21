@@ -69,6 +69,15 @@ struct GameView: View {
                 GuideView(close: { game.closeGuide() })
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom))
             }
+            // A page covers the map: your city's, or the turn report.
+            Group {
+                if let snapshot = game.snapshot, let page = snapshot.cityPage {
+                    CityPageView(page: page, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, let report = snapshot.report {
+                    ReportPage(report: report, snapshot: snapshot, game: game)
+                }
+            }
+            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
         .animation(.easeOut(duration: 0.22), value: game.guideOpen)
