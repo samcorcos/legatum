@@ -177,9 +177,9 @@ app announces the web build's label, `buildLabel` and `relayUrl` in `app-config.
 `tools/release/app-dist.sh`), joining (with a private code), and Host a game, which runs the website's own host
 engine (`legatum_wasm::host::net::NetHost`) on the phone behind one relay tunnel. The game room has the seats, your
 people, Ready, and for the host the map size, AI level, seat kinds and teams, Remove (asked first) and Open seat, and Start game; the host's leaving asks "End the game for everyone?" once
-guests are in.
+guests are in. A game whose host is away shows a waiting line with a spinner in its room (not a refusal).
 In the game the native session runs in online mode: its view comes from the host, its orders go to the host as they
-change, End turn is Ready (again: Keep planning), one hairline line on the map says who is away, and who is still planning once you are Ready (a tap opens the Players page; a host that cannot be read shows a waiting line, not a refusal), a Ready that would end the
+change, End turn is Ready (again: Keep planning), one hairline line on the map says who is away, and who is still planning once you are Ready (a tap opens the Players page), a Ready that would end the
 turn without away players asks first, and forecasts are asked of the host. A guest reconnects by itself with its
 seat's credential (kept between launches); another device taking the seat stops it; the host can remove a player
 or open a seat, and a late guest takes an open seat from the list. Rust holds the protocol and the screens' state;
