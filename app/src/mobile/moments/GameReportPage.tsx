@@ -9,7 +9,6 @@ import { growthMetrics, METRICS, seriesOf, type Metric, type PostGame } from '..
 import type { PlayerId, PlayerView } from '../../types';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
-import { isScoreGame, playerScore } from '../../score';
 
 type Part = 'summary' | 'time' | 'battles';
 const PARTS: { id: Part; label: string }[] = [{ id: 'summary', label: 'Summary' }, { id: 'time', label: 'Over time' }, { id: 'battles', label: 'Battles' }];
@@ -37,7 +36,7 @@ export function GameReportPage({ view, pg, leave, onBack, onTitle, onMap }: { vi
       {PARTS.map((p) => <button key={p.id} type="button" role="tab" aria-selected={part === p.id} className={part === p.id ? 'on' : undefined} data-part={p.id} onClick={() => { feel.select(); setPart(p.id); }}>{p.label}</button>)}
     </div>
     <div className="m-gr-body" role="tabpanel" aria-label={PARTS.find((p) => p.id === part)!.label}>
-      {part === 'summary' ? <Summary pg={pg} view={view} /> : part === 'time' ? <OverTime pg={pg} view={view} /> : <Battles pg={pg} />}
+      {part === 'summary' ? <Summary pg={pg} /> : part === 'time' ? <OverTime pg={pg} view={view} /> : <Battles pg={pg} />}
     </div>
     <footer className="m-gr-dock">
       <button type="button" className="m-plate-link" onClick={() => { feel.select(); onMap(); }}>View the map</button>
@@ -46,20 +45,15 @@ export function GameReportPage({ view, pg, leave, onBack, onTitle, onMap }: { vi
   </section>;
 }
 
-function Summary({ pg, view }: { pg: PostGame; view: PlayerView }) {
-  const scored = isScoreGame(view);
-  const vp = new Map(pg.stats.map((r) => [r.empire.id, r.vp]));
-  const scoreMap = new Map(view.players.map((p) => [p.id, playerScore(p)]));
-  const standings = scored
-    ? [...pg.empires].sort((a, b) => Number(b.winner) - Number(a.winner) || Number(b.alive) - Number(a.alive) || (scoreMap.get(b.id) ?? 0) - (scoreMap.get(a.id) ?? 0) || (vp.get(b.id) ?? 0) - (vp.get(a.id) ?? 0))
-    : pg.empires;
+function Summary({ pg }: { pg: PostGame }) {
+  const final = new Map(pg.stats.map((r) => [r.empire.id, pg.scored ? r.score : r.vp]));
   const story = pg.timeline.filter((t) => t.yours || t.major).slice(-STORY);
   return <>
     <ol className="m-gr-rows" aria-label="Final standings" data-testid="report-standings">
-      {standings.map((e) => <li key={e.id} className={`${e.mine ? 'mine' : ''}${e.alive ? '' : ' fallen'}`}>
+      {pg.empires.map((e) => <li key={e.id} className={`${e.mine ? 'mine' : ''}${e.alive ? '' : ' fallen'}`}>
         <Portrait faction={e.faction} size={36} />
         <p><b>{e.label}</b><small>{e.winner ? 'Won the game' : e.fell !== undefined ? `Fell on turn ${e.fell}` : e.alive ? 'Still standing' : 'Fallen'}</small></p>
-        <span className="m-gr-vp"><Icon name="vp" size={16} /><b>{scored ? fmt(scoreMap.get(e.id) ?? 0) : (vp.get(e.id) ?? 0)}</b></span>
+        <span className="m-gr-vp"><Icon name="vp" size={16} /><b>{fmt(final.get(e.id) ?? 0)}</b></span>
       </li>)}
     </ol>
     {story.length > 0 && <>

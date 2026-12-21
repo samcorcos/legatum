@@ -17,7 +17,6 @@ import { useGame } from '../store';
 import { playTimeReportLine, playTimeSummary } from '../playTime';
 import { hasMapReplay } from '../mapReplay';
 import { MapReplay } from './MapReplay';
-import { isScoreGame, playerScore } from '../score';
 
 type Tab = 'race' | 'map' | 'growth' | 'timeline' | 'stats';
 export const POSTGAME_ARMY_TEXT = 'highest army points reached';
@@ -70,25 +69,20 @@ function lines(pg: PostGame, view: PlayerView, metric: Metric): ChartLine[] {
 function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView; focus: PlayerId | null; onFocus(id: PlayerId | null): void }) {
   const [box, height] = useHeight(180);
   const touch = useCoarsePointer();
-  const scored = isScoreGame(view);
   const data = useMemo(() => lines(pg, view, 'vp'), [pg, view]);
   const finalVp = (id: PlayerId) => seriesOf(view.history!, 'vp', id).at(-1) ?? 0;
-  const scoreMap = useMemo(() => new Map(view.players.map((p) => [p.id, playerScore(p)])), [view.players]);
-  const finalScore = (id: PlayerId) => scoreMap.get(id) ?? 0;
-  const legendEmpires = useMemo(() => (scored
-    ? [...pg.empires].sort((a, b) => Number(b.winner) - Number(a.winner) || Number(b.alive) - Number(a.alive) || finalScore(b.id) - finalScore(a.id) || finalVp(b.id) - finalVp(a.id))
-    : pg.empires), [scored, pg.empires, scoreMap, view.history]);
+  const finalScores = useMemo(() => new Map(pg.stats.map((r) => [r.empire.id, r.score])), [pg.stats]);
   return (
     <div className="pg-tab pg-race" role="tabpanel" aria-label="Victory race">
       <div className="pg-plot">
         <div className="pg-chart" ref={box}>
-          <HistoryChart first={pg.firstTurn} last={pg.lastTurn} lines={data} eras={pg.eras} target={scored ? undefined : pg.target} step height={height}
+          <HistoryChart first={pg.firstTurn} last={pg.lastTurn} lines={data} eras={pg.eras} target={pg.target} step height={height}
             label="VP of every empire over the game" unit="VP" markers={pg.markers} focus={focus} onFocus={onFocus} />
         </div>
-        <Legend empires={legendEmpires} values={scored ? finalScore : finalVp} focus={focus} onFocus={onFocus} unit={scored ? 'score' : 'VP'} />
+        <Legend empires={pg.empires} values={pg.scored ? (id) => finalScores.get(id) ?? 0 : finalVp} focus={focus} onFocus={onFocus} unit={pg.scored ? 'score' : 'VP'} />
       </div>
       <p className="pg-note">
-        {scored
+        {pg.scored
           ? `Decided on score (final scores listed on the right). Chart shows VP at the end of each turn. Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. ${touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}`
           : `VP at the end of each turn. Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. ${touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}`}
       </p>
@@ -162,6 +156,7 @@ function TimelineTab({ pg, view }: { pg: PostGame; view: PlayerView }) {
 }
 
 const COLS: { key: keyof Omit<StatRow, 'empire'>; label: string; icon: string; title: string }[] = [
+  { key: 'score', label: 'Score', icon: 'vp', title: 'Score at the end' },
   { key: 'vp', label: 'VP', icon: 'vp', title: 'VP at the end' },
   { key: 'peakVp', label: 'Peak VP', icon: 'vp', title: 'Most VP held at any point' },
   { key: 'cities', label: 'Cities', icon: 'city', title: 'Cities at the end (most at any point below)' },
@@ -178,7 +173,8 @@ const COLS: { key: keyof Omit<StatRow, 'empire'>; label: string; icon: string; t
 
 function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof playTimeSummary> }) {
   // A game recorded before Production was kept has no Production column.
-  const cols = COLS.filter((c) => c.key !== 'production' || pg.stats.some((r) => r.production > 0));
+  // A score game shows the score that decided it in place of Peak VP.
+  const cols = COLS.filter((c) => (c.key !== 'production' || pg.stats.some((r) => r.production > 0)) && c.key !== (pg.scored ? 'peakVp' : 'score'));
   const best = Object.fromEntries(cols.map((c) => [c.key, Math.max(...pg.stats.map((r) => r[c.key]))]));
   return (
     <div className="pg-tab pg-stats" role="tabpanel" aria-label="Statistics">
@@ -210,7 +206,7 @@ function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof 
           </tbody>
         </table>
       </div>
-      <p className="pg-note">Cities: held at the end / most ever held. Peak VP: most VP held at any point. Production and Science: made over the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
+      <p className="pg-note">Cities: held at the end / most ever held. {pg.scored ? '' : 'Peak VP: most VP held at any point. '}Production and Science: made over the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
     </div>
   );
 }

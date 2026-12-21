@@ -7,6 +7,7 @@ import { empireNameOf } from './empires';
 import { playerInk } from './theme';
 import { WONDER_INFO } from './wonders';
 import { pluralPeople } from './plural';
+import { isScoreGame, playerScore } from './score';
 import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } from './types';
 
 export type Metric = 'vp' | 'cities' | 'territory' | 'population' | 'production' | 'science' | 'techs' | 'gold' | 'army';
@@ -91,6 +92,8 @@ const MAJOR = new Set<Chronicle['kind']>(['Won', 'Drawn', 'Eliminated', 'HoldSta
 
 export interface StatRow {
   empire: ReportEmpire;
+  /** The final score (0 unless the game was decided on score). */
+  score: number;
   vp: number;
   peakVp: number;
   cities: number;
@@ -111,9 +114,11 @@ export interface StatRow {
 export interface PostGame {
   firstTurn: number;
   lastTurn: number;
-  /** Ordered: winners first, then by final VP, then seat. */
+  /** Decided on score (Blitz), not on a VP target. */
+  scored: boolean;
+  /** Ordered: winners first, then by final score in a score game, then by final VP, then seat. */
   empires: ReportEmpire[];
-  /** The VP target, when every team shares one (the chart draws it). */
+  /** The VP target, when every team shares one (the chart draws it); null in a score game, which it did not decide. */
   target: number | null;
   eras: EraBand[];
   markers: Marker[];
@@ -148,6 +153,8 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   const fell = new Map<PlayerId, number>();
   for (const c of chronicle) if (c.kind === 'Eliminated' && !fell.has(c.player)) fell.set(c.player, c.turn);
   const last = (id: PlayerId, m: Metric) => seriesOf(h, m, id).at(-1) ?? 0;
+  const scored = isScoreGame(view);
+  const scores = new Map(view.players.map((p) => [p.id, playerScore(p)]));
   const empires: ReportEmpire[] = view.players.map((p) => {
     const name = empireNameOf([p], view.players);
     return {
@@ -157,7 +164,7 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
       alive: p.alive, ...(fell.has(p.id) || !p.alive ? { fell: fell.get(p.id) ?? lastTurn } : {}),
     };
   });
-  empires.sort((a, b) => Number(b.winner) - Number(a.winner) || last(b.id, 'vp') - last(a.id, 'vp') || Number(b.alive) - Number(a.alive) || a.id - b.id);
+  empires.sort((a, b) => Number(b.winner) - Number(a.winner) || scores.get(b.id)! - scores.get(a.id)! || last(b.id, 'vp') - last(a.id, 'vp') || Number(b.alive) - Number(a.alive) || a.id - b.id);
   const byId = new Map(empires.map((e) => [e.id, e]));
   const nameOf = (id: PlayerId | null | undefined) => id === null || id === undefined ? 'Nobody' : id >= 255 ? 'Barbarians' : byId.get(id)?.label ?? `Empire ${id + 1}`;
   const teamName = (team: TeamId) => {
@@ -173,10 +180,10 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   });
   const markers = chronicle.flatMap((c) => marker(c, view, nameOf, teamName, neutral));
   return {
-    firstTurn: h.first_turn, lastTurn, empires,
-    target: targets.size === 1 ? [...targets][0] : null,
+    firstTurn: h.first_turn, lastTurn, scored, empires,
+    target: !scored && targets.size === 1 ? [...targets][0] : null,
     eras, markers, timeline,
-    stats: empires.map((e) => statRow(e, h, chronicle)),
+    stats: empires.map((e) => statRow(e, h, chronicle, scores.get(e.id)!)),
     partial: h.first_turn > 1,
     neutral,
   };
@@ -285,7 +292,7 @@ function marker(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | null | u
   return [];
 }
 
-function statRow(e: ReportEmpire, h: GameHistory, chronicle: Chronicle[]): StatRow {
+function statRow(e: ReportEmpire, h: GameHistory, chronicle: Chronicle[], score: number): StatRow {
   const s = h.empires[e.id];
   const max = (xs: number[] | undefined) => (xs?.length ? Math.max(...xs) : 0);
   const team = e.team;
@@ -299,7 +306,7 @@ function statRow(e: ReportEmpire, h: GameHistory, chronicle: Chronicle[]): StatR
     if (c.kind === 'War' && (c.a === team || c.b === team)) wars++;
   }
   return {
-    empire: e,
+    empire: e, score,
     vp: s?.vp.at(-1) ?? 0, peakVp: max(s?.vp),
     cities: s?.cities.at(-1) ?? 0, peakCities: max(s?.cities),
     population: s?.population.at(-1) ?? 0,

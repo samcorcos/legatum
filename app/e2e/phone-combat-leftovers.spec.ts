@@ -214,7 +214,7 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await page.getByTestId('air-target-list').tap();
     const war = sheet.locator('[data-testid="air-target-row"][data-relation="War"]');
     await expect(war).toHaveCount(1);
-    await expect(war).not.toContainText('When the War begins');
+    await expect(war).not.toContainText('When the War starts');
     await expect(war.locator('.m-ftag')).toBeVisible();
     await snap(page, size.width, '4-air-war-list');
     await war.tap();
