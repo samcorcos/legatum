@@ -44,6 +44,9 @@ pub struct Marks {
     /// The open aircraft's base: its range rings and, while it aims, the tiles it can pick.
     #[serde(default)]
     pub air: Option<AirMarks>,
+    /// The target cities of your running campaigns: a ring in attack ink on each (a tap selects the campaign).
+    #[serde(default)]
+    pub campaigns: Vec<Hex>,
 }
 
 /// A base's range rings and an aim's candidates (`app/src/map/airOverlay.ts`, `AirOverlay`).
@@ -263,6 +266,15 @@ impl Overlay {
                     );
                 }
             }
+        }
+
+        // Each running campaign's target: a ring in attack ink round the city, on a pale under-stroke.
+        for &c in &marks.campaigns {
+            let centre = geom::hex_center(c);
+            let mut ring = hex_corners(centre, HEX_SIZE * 0.95).to_vec();
+            ring.push(ring[0]);
+            stroke(&mut m, &ring, 5.0 * k, rgba(inks::RING_UNDER), None, true);
+            stroke(&mut m, &ring, 2.6 * k, rgba(inks::ATTACK), None, true);
         }
 
         // A wing mark on each base: a vellum disc, ringed, with a swept-wing silhouette.
@@ -814,6 +826,15 @@ mod tests {
         });
         let (ringed, _) = o.build(2.0);
         assert!(ringed.vertices.len() > marked.vertices.len());
+        // A running campaign rings its target city.
+        o.set(Marks {
+            air_bases: vec![base],
+            air: Some(air.clone()),
+            campaigns: vec![Hex::from_offset(14, 8)],
+            ..Marks::default()
+        });
+        let (campaign, _) = o.build(2.0);
+        assert!(campaign.vertices.len() > ringed.vertices.len());
         // The rings are the edge of every tile within their radius: one closed loop each.
         assert_eq!(boundary(&hexes_within(base, 4)).len(), 1);
         assert_eq!(hexes_within(base, 4).len(), 61);

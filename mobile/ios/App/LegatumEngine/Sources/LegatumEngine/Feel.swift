@@ -17,12 +17,16 @@ enum Feel {
         if after.notice != nil {
             invalid()
         } else if after.orders != before?.orders {
-            // An order was given, changed or cancelled; confirming a previewed attack is the firmer one.
-            if before?.preview?.attack == true && after.preview == nil {
+            // An order was given, changed or cancelled; confirming a previewed attack, or an air strike, is the firmer one.
+            let strikes = { (s: Snapshot?) in s?.orders.filter { $0.type == "AirStrike" }.count ?? 0 }
+            if (before?.preview?.attack == true && after.preview == nil) || strikes(after) > strikes(before) {
                 commitAttack()
             } else {
                 commit()
             }
+        } else if let before, before.turn == after.turn, before.decisions.count != after.decisions.count {
+            // A decision answered without an order (an aircraft kept as it is).
+            commit()
         } else if let preview = after.preview, preview.to != before?.preview?.to {
             Feel.preview()
         } else if after.selected?.id != before?.selected?.id || after.selected?.kind != before?.selected?.kind {

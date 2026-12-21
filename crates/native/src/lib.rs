@@ -18,6 +18,7 @@ pub mod city;
 pub mod feedback;
 pub mod map;
 pub mod report;
+pub mod rivals;
 pub mod saves;
 pub mod session;
 

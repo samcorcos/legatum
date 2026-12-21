@@ -1,5 +1,6 @@
 // Parity of the shared Rust client logic (`crates/client`, through `Game.client_call`) with the TypeScript it will
-// replace: reach, route previews, tap intents, units needing orders, the next unit and the 2a decisions, on real saves,
+// replace: reach, route previews, tap intents, units needing orders, the next unit, the decisions (offers to answer
+// included), the race and who is not met yet, on real saves,
 // for every unit of every living empire and every tile in its range.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -13,6 +14,9 @@ import { nextUnitNeedingOrders, unitsNeedingOrders } from './orders';
 import { pendingDecisions } from './turnFlow';
 import { spotsIn } from './airWing';
 import { campaignsOf, phaseLabel } from './campaigns';
+import { incomingOffers } from './diplomacy';
+import { unmetTeam } from './empires';
+import { buildTracks } from './vp';
 import { distance, hexAt, tileIndex } from './hex';
 import type { Hex, Order, PlayerView, UnitView } from './types';
 
@@ -162,6 +166,22 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         expect(spots.length).toBe(view.cities.filter((c) => c.owner === view.me).length * ranges.length);
         expect(call<{ city: number; members: number[]; label: string }[]>(view, { m: 'campaigns', orders: [] }))
           .toEqual(campaignsOf(view, []).map((c) => ({ city: c.city, members: c.members.map((u) => u.id), label: phaseLabel(c) })));
+        // Offers and calls to answer, by id: with nothing queued, and with a War on each offer's sender queued
+        // (it settles the offer: playtest 8.9.2).
+        const diplomacyIds = (ds: { kind: string; id?: number }[]) => ds.filter((d) => d.kind === 'diplomacy').map((d) => d.id);
+        expect(diplomacyIds(rustDecisions)).toEqual(diplomacyIds(pendingDecisions(view, []) as { kind: string; id?: number }[]));
+        for (const p of incomingOffers(view)) {
+          const war: Order[] = [{ type: 'DeclareWar', against: p.from === view.team ? p.to : p.from, breach: false }];
+          expect(diplomacyIds(call(view, { m: 'pending_decisions', orders: war })), `offer ${p.id} with War on its sender`)
+            .toEqual(diplomacyIds(pendingDecisions(view, war) as { kind: string; id?: number }[]));
+        }
+        // The race: the same teams in the same order and ranks, and the same empires hidden as not met.
+        if (!view.players.some((p) => p.score?.length)) {
+          const race = call<{ team: number; rank: number; unmet: boolean }[]>(view, { m: 'race' });
+          const tracks = buildTracks(view, { aliveOnly: true });
+          expect(race.map((r) => [r.team, r.rank]), 'race order').toEqual(tracks.map((t) => [t.team, t.rank]));
+          expect(race.map((r) => r.unmet), 'unmet empires').toEqual(tracks.map((t) => unmetTeam(view, t.team)));
+        }
         units += own.length;
       }
       expect(units).toBeGreaterThan(0);

@@ -13,7 +13,8 @@ struct AirWingPage: Decodable {
     let hp: Int
     let fighter: Bool
     let status: String
-    let reach: String
+    /// A Fighter's guard and reach; nil for other aircraft.
+    let reach: String?
     let unsupplied: String?
     let ordered: Bool
     let held: Bool
@@ -21,6 +22,8 @@ struct AirWingPage: Decodable {
     let targets: [AirTargetRow]
     let noTarget: String?
     let reconBlocker: String?
+    let scoutLine: String
+    let scouts: [AirTargetRow]
     let rebases: [AirRebaseRow]
     let upgrades: [AirUpgradeRow]
     let holdLabel: String?
@@ -37,6 +40,7 @@ struct AirHangarRow: Decodable {
 struct AirTargetRow: Decodable {
     let at: HexPos
     let name: String
+    let short: String
     let place: String
     let result: String
     let peace: Bool
@@ -59,6 +63,7 @@ struct AirUpgradeRow: Decodable {
     let cost: Int
     let effect: String
     let need: String?
+    let uses: String?
     let blocker: String?
 }
 
@@ -94,8 +99,10 @@ extension NativeGame {
     func aimAir(_ plane: UInt32, _ aim: String) { send(["m": "aim_air", "plane": Int(plane), "aim": aim]) }
     func stopAim() { send(["m": "stop_aim"]) }
     func airStrike(_ plane: UInt32, _ at: HexPos) {
-        Feel.commitAttack()
         send(["m": "air_strike", "plane": Int(plane), "target": ["q": Int(at.q), "r": Int(at.r)]])
+    }
+    func airRecon(_ plane: UInt32, _ at: HexPos) {
+        send(["m": "air_recon", "plane": Int(plane), "target": ["q": Int(at.q), "r": Int(at.r)]])
     }
     func rebase(_ plane: UInt32, to city: UInt32) { send(["m": "rebase", "plane": Int(plane), "to": Int(city)]) }
     func upgradeAircraft(_ plane: UInt32, to via: String) {
@@ -108,6 +115,7 @@ extension NativeGame {
 /// What the player picked on the page, waiting for the button bottom right.
 private enum AirChoice: Equatable {
     case target(HexPos)
+    case scout(HexPos)
     case rebase(UInt32)
     case upgrade(String)
 }
@@ -130,7 +138,7 @@ struct AirWingPageView: View {
     var body: some View {
         PageFrame(
             title: page.name,
-            kicker: "Based in \(page.cityName) · Health \(page.hp)",
+            kicker: "Based in \(page.cityName)",
             dismiss: .close,
             onBack: { game.closePage() }
         ) {
@@ -153,10 +161,7 @@ struct AirWingPageView: View {
                 }
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
-                    if page.held, choice == nil, !page.ordered {
-                        Button("Give orders") { game.holdAir(page.plane) }
-                            .buttonStyle(AtlasButtonStyle())
-                    }
+                    quiet
                     primary
                 }
             }
@@ -165,27 +170,60 @@ struct AirWingPageView: View {
         .onChange(of: page.ordered) { _ in choice = nil }
     }
 
-    /// The one filled button: the chosen row's order, Cancel order, or keeping it as it is.
-    @ViewBuilder private var primary: some View {
+    /// The row the dock answers: the one tapped, else the best target in reach (until it is held).
+    private var chosen: AirChoice? {
+        if let choice { return choice }
+        guard !page.ordered, !page.held, let best = page.targets.first(where: { !$0.peace }) else { return nil }
+        return .target(best.at)
+    }
+
+    /// The quiet button on the dock's left: Cancel order, the undo of Wait, or Wait beside a chosen order.
+    @ViewBuilder private var quiet: some View {
         if page.ordered {
             Button("Cancel order") { game.cancelAirOrder(page.plane) }
-                .buttonStyle(AtlasButtonStyle(filled: true))
+                .buttonStyle(AtlasButtonStyle())
                 .disabled(over)
-        } else if let choice, let chosen = action(for: choice) {
+        } else if page.held, choice == nil, let hold = page.holdLabel {
+            Button("Undo \(hold)") { game.holdAir(page.plane) }
+                .buttonStyle(AtlasButtonStyle())
+                .disabled(over)
+        } else if chosen != nil, !page.held, let hold = page.holdLabel {
+            Button(hold) { game.holdAir(page.plane) }
+                .buttonStyle(AtlasButtonStyle())
+                .disabled(over)
+        }
+    }
+
+    /// The pair fits 288 pt with the filled one at 132 unless the quiet one is long ("Undo Stay on guard").
+    private var primaryWidth: CGFloat? {
+        page.held && page.fighter && choice == nil ? nil : 132
+    }
+
+    /// The one filled button: the chosen row's order, Back to the map once it is answered, or keeping it as it is.
+    @ViewBuilder private var primary: some View {
+        if page.ordered || (page.held && choice == nil) {
             Button {
-                chosen.act()
+                game.closePage()
             } label: {
-                Text(chosen.label).lineLimit(2).multilineTextAlignment(.center).frame(minWidth: 132)
+                Text("Back to the map").lineLimit(1).frame(minWidth: primaryWidth)
+            }
+            .buttonStyle(AtlasButtonStyle(filled: true))
+        } else if let chosen, let act = action(for: chosen) {
+            Button {
+                act.act()
+            } label: {
+                Text(act.label).lineLimit(2).multilineTextAlignment(.center).frame(minWidth: 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
             .disabled(over)
-        } else if page.held {
-            Button("Done") { game.closePage() }
-                .buttonStyle(AtlasButtonStyle(filled: true))
         } else if let hold = page.holdLabel {
-            Button(hold) { game.holdAir(page.plane) }
-                .buttonStyle(AtlasButtonStyle(filled: true))
-                .disabled(over)
+            Button {
+                game.holdAir(page.plane)
+            } label: {
+                Text(hold).lineLimit(1).frame(minWidth: 132)
+            }
+            .buttonStyle(AtlasButtonStyle(filled: true))
+            .disabled(over)
         }
     }
 
@@ -193,7 +231,10 @@ struct AirWingPageView: View {
         switch choice {
         case .target(let at):
             guard let row = page.targets.first(where: { $0.at == at }), !row.peace else { return nil }
-            return ("Strike", { game.airStrike(page.plane, at) })
+            return ("Strike \(row.short)", { game.airStrike(page.plane, at) })
+        case .scout(let at):
+            guard page.reconBlocker == nil, let row = page.scouts.first(where: { $0.at == at }) else { return nil }
+            return ("Scout \(row.short)", { game.airRecon(page.plane, at) })
         case .rebase(let city):
             guard let row = page.rebases.first(where: { $0.city == city }), row.available else { return nil }
             return ("Move to \(row.name)", { game.rebase(page.plane, to: city) })
@@ -218,10 +259,14 @@ struct AirWingPageView: View {
                     .font(Atlas.number(13))
                     .foregroundColor(Atlas.muted)
             }
-            Text(page.reach)
-                .font(Atlas.body(13))
-                .foregroundColor(Atlas.muted)
-                .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Health \(page.hp)")
+            if let reach = page.reach {
+                Text(reach)
+                    .font(Atlas.body(13))
+                    .foregroundColor(Atlas.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let unsupplied = page.unsupplied {
                 Text(unsupplied)
                     .font(Atlas.body(13))
@@ -240,11 +285,11 @@ struct AirWingPageView: View {
                     Button {
                         if row.id != page.plane { game.openAir(row.id) }
                     } label: {
-                        AirRowLabel(title: row.name, sub: row.status, trailing: "\(row.hp)",
-                                    chosen: row.id == page.plane, dim: false)
+                        AirRowLabel(title: row.name, mark: row.id == page.plane ? " · this aircraft" : nil,
+                                    sub: row.status, trailing: "Health \(row.hp)", chosen: false, dim: false)
                     }
                     .buttonStyle(RowStyle())
-                    .accessibilityHint(row.free ? "Its order this turn is free" : "Its order this turn is given")
+                    .accessibilityHint(row.free ? "No order yet this turn" : "Has its order this turn")
                 }
             }
             .rowGroup()
@@ -267,15 +312,15 @@ struct AirWingPageView: View {
                         Button {
                             Feel.select()
                             choice = .target(row.at)
-                            game.focus(row.at)
                         } label: {
                             AirRowLabel(title: row.name, sub: "\(row.place) · \(row.result)",
                                         trailing: row.peace ? "Peace" : nil,
-                                        chosen: choice == .target(row.at), dim: row.peace,
+                                        chosen: chosen == .target(row.at), dim: row.peace,
                                         warn: row.kill)
                         }
                         .buttonStyle(RowStyle())
                         .disabled(row.peace || over)
+                        .accessibilityAddTraits(chosen == .target(row.at) ? .isSelected : [])
                     }
                 }
                 .rowGroup()
@@ -289,11 +334,30 @@ struct AirWingPageView: View {
     private var scout: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Scout")
-            Text(page.reconBlocker ?? "Choose a tile on the map: you see 2 tiles around it next turn. It still uses this turn's order.")
+            Text(page.reconBlocker ?? page.scoutLine)
                 .font(Atlas.body(13))
                 .foregroundColor(Atlas.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if page.reconBlocker == nil {
+                // The places it can scout as a list (VoiceOver's path), beside choosing any tile on the map.
+                if !page.scouts.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(Array(page.scouts.enumerated()), id: \.offset) { index, row in
+                            if index > 0 { RowSeparator() }
+                            Button {
+                                Feel.select()
+                                choice = .scout(row.at)
+                            } label: {
+                                AirRowLabel(title: row.name, sub: row.place, trailing: nil,
+                                            chosen: chosen == .scout(row.at), dim: false)
+                            }
+                            .buttonStyle(RowStyle())
+                            .disabled(over)
+                            .accessibilityAddTraits(chosen == .scout(row.at) ? .isSelected : [])
+                        }
+                    }
+                    .rowGroup()
+                }
                 Button("Choose a tile") { game.aimAir(page.plane, "recon") }
                     .buttonStyle(AtlasButtonStyle())
                     .disabled(over)
@@ -316,10 +380,11 @@ struct AirWingPageView: View {
                         choice = .rebase(row.city)
                     } label: {
                         AirRowLabel(title: row.name, sub: row.blocker ?? "\(row.count) of \(row.cap) in its hangar",
-                                    trailing: nil, chosen: choice == .rebase(row.city), dim: !row.available)
+                                    trailing: nil, chosen: chosen == .rebase(row.city), dim: !row.available)
                     }
                     .buttonStyle(RowStyle())
                     .disabled(!row.available || over)
+                    .accessibilityAddTraits(chosen == .rebase(row.city) ? .isSelected : [])
                 }
             }
             .rowGroup()
@@ -336,12 +401,14 @@ struct AirWingPageView: View {
                         Feel.select()
                         choice = .upgrade(row.via)
                     } label: {
-                        AirRowLabel(title: "To \(row.name)", sub: row.blocker ?? row.effect,
-                                    trailing: "\(row.cost) Gold", chosen: choice == .upgrade(row.via),
+                        AirRowLabel(title: "To \(row.name)",
+                                    sub: row.blocker ?? [row.effect, row.uses].compactMap { $0 }.joined(separator: " · "),
+                                    trailing: "\(row.cost) Gold", chosen: chosen == .upgrade(row.via),
                                     dim: row.blocker != nil)
                     }
                     .buttonStyle(RowStyle())
                     .disabled(row.blocker != nil || over)
+                    .accessibilityAddTraits(chosen == .upgrade(row.via) ? .isSelected : [])
                 }
             }
             .rowGroup()
@@ -349,9 +416,11 @@ struct AirWingPageView: View {
     }
 }
 
-/// A row on the air wing page: what, a line under it, a figure on the right, a check when chosen.
+/// A row on the air wing page: what, a line under it, a figure on the right; the chosen row is outlined in ink.
 private struct AirRowLabel: View {
     let title: String
+    /// A muted note after the title (" · this aircraft").
+    var mark: String? = nil
     let sub: String
     let trailing: String?
     let chosen: Bool
@@ -361,9 +430,9 @@ private struct AirRowLabel: View {
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                (Text(title).foregroundColor(dim ? Atlas.muted : Atlas.ink)
+                    + Text(mark ?? "").foregroundColor(Atlas.muted))
                     .font(Atlas.body(15))
-                    .foregroundColor(dim ? Atlas.muted : Atlas.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(sub)
                     .font(Atlas.body(12))
@@ -376,16 +445,13 @@ private struct AirRowLabel: View {
                     .font(Atlas.number(14))
                     .foregroundColor(Atlas.muted)
             }
-            if chosen {
-                Image(systemName: "checkmark")
-                    .foregroundColor(Atlas.ink)
-            }
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12).fill(chosen ? Atlas.vellum : Color.clear))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(chosen ? Atlas.ink : Color.clear, lineWidth: 1.5))
         .contentShape(Rectangle())
-        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }
 
@@ -398,30 +464,28 @@ struct AirAimBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(aim.target == nil ? aim.title : "Strike")
+                Text(aim.title)
                     .font(Atlas.title(22))
                     .foregroundColor(Atlas.ink)
                 Spacer()
                 CloseButton { game.stopAim() }
             }
             if let t = aim.target {
-                Text(t.name)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(Atlas.ink)
                 Text(t.result)
                     .font(Atlas.body(14))
                     .foregroundColor(Atlas.ink)
                 if t.defenderHp > 0 {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("The target")
+                        Text("Health")
                             .font(Atlas.body(13))
                             .foregroundColor(Atlas.muted)
-                        Spacer(minLength: 4)
                         Text("\(t.defenderHp) → \(t.defenderHpAfter)")
                             .font(Atlas.number(14))
                             .foregroundColor(Atlas.ink)
+                        Spacer(minLength: 0)
                     }
-                    .padding(.trailing, 10)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Health \(t.defenderHp) to \(t.defenderHpAfter)")
                 }
                 Text(t.intercept ?? "It can't hit back · tap the target again")
                     .font(Atlas.body(13))
@@ -429,8 +493,12 @@ struct AirAimBar: View {
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Spacer(minLength: 0)
-                    Button("Strike") { game.airStrike(aim.plane, t.at) }
-                        .buttonStyle(AtlasButtonStyle(filled: true))
+                    Button {
+                        game.airStrike(aim.plane, t.at)
+                    } label: {
+                        Text("Strike").frame(minWidth: 132)
+                    }
+                    .buttonStyle(AtlasButtonStyle(filled: true))
                 }
                 .padding(.trailing, 10)
             } else {
@@ -466,7 +534,7 @@ struct AirCitySection: View {
                             game.openAir(plane.id)
                         } label: {
                             HStack(spacing: 8) {
-                                AirRowLabel(title: plane.name, sub: plane.status, trailing: "\(plane.hp)",
+                                AirRowLabel(title: plane.name, sub: plane.status, trailing: "Health \(plane.hp)",
                                             chosen: false, dim: false)
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 12, weight: .semibold))

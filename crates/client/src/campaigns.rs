@@ -89,18 +89,18 @@ impl Campaign<'_> {
         }
     }
 
-    /// TS `stageLine`: the stage in a sentence.
+    /// TS `stageLine`: the stage in a sentence; nothing while it marches (the track says it).
     pub fn stage(&self) -> String {
         let name = self.target.map_or("the city", |c| c.name.as_str());
         let prepared = self.record.map_or(0, |r| r.prepared_left);
         match self.phase() {
-            (Phase::March, _) => format!("Marching on {name}."),
+            (Phase::March, _) => String::new(),
             (Phase::Gather, n) => format!(
-                "{n} of {} within {GATHER_RADIUS} tiles of {name}. With all of them there, attacks get +{PREPARED_PERCENT}%.",
+                "{n} of {} within {GATHER_RADIUS} tiles of {name}. With all of them there, attacks get +{PREPARED_PERCENT}% strength.",
                 self.members.len()
             ),
             (Phase::Assault, _) if prepared > 0 => format!(
-                "Prepared assault: +{PREPARED_PERCENT}% on attacks for {prepared} more turn{} of fighting.",
+                "Attacks get +{PREPARED_PERCENT}% strength for {prepared} more turn{}.",
                 if prepared == 1 { "" } else { "s" }
             ),
             (Phase::Assault, _) => format!("Attacking {name}."),

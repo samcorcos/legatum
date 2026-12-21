@@ -269,25 +269,66 @@ fn is_are(names: &[String]) -> String {
     format!("{} {}", names.join(" and "), if one { "is" } else { "are" })
 }
 
-/// TS `airHeadline`: the one line of what the aircraft is doing now.
-pub fn air_headline(plane: &AircraftView, city: &CityView, state: &AirState) -> String {
+/// What a queued air order aims at, in a word or two: "Surat", "the Rifleman", "the barbarian camp".
+pub fn target_words(view: &PlayerView, at: Hex) -> String {
+    if let Some(c) = view.cities.iter().find(|c| c.pos == at) {
+        return c.name.clone();
+    }
+    if let Some(u) = view
+        .units
+        .iter()
+        .find(|u| u.pos == at && u.owner != view.me)
+    {
+        return format!("the {}", unit_name(u.kind));
+    }
+    if view.barbarian_camps.iter().any(|c| c.pos == at) {
+        return "the barbarian camp".into();
+    }
+    "a tile".into()
+}
+
+/// The order's present-tense line, naming its target: "Striking Surat this turn", "Moving to Bern this turn".
+fn ordered_line(view: &PlayerView, order: &Order, fighter: bool) -> String {
+    let cut = if fighter {
+        ", so it will not intercept"
+    } else {
+        ""
+    };
+    match order {
+        Order::AirStrike { target, .. } => {
+            format!("Striking {} this turn{cut}", target_words(view, *target))
+        }
+        Order::AirRecon { .. } if fighter => "Scouting this turn; it still guards".into(),
+        Order::AirRecon { .. } => "Scouting this turn".into(),
+        Order::UpgradeAircraft { .. } => "Upgrading this turn".into(),
+        Order::Rebase { to, .. } => {
+            let name = view
+                .cities
+                .iter()
+                .find(|c| c.id == *to)
+                .map_or("another city", |c| c.name.as_str());
+            format!("Moving to {name} this turn{cut}")
+        }
+        Order::DisbandUnit { .. } => "Disbands at turn end".into(),
+        _ => "Has its order this turn".into(),
+    }
+}
+
+/// TS `airHeadline`: the one line of what the aircraft is doing now (a queued order names its target).
+pub fn air_headline(
+    view: &PlayerView,
+    plane: &AircraftView,
+    city: &CityView,
+    state: &AirState,
+) -> String {
     let unlimited = has_unlimited_air_range(plane.kind);
     let range = strike_range(plane.kind);
-    if let AirState::Ordered {
-        order: Order::DisbandUnit { .. },
-    } = state
-    {
-        return "Disbands at turn end".into();
+    let fighter = is_fighter(plane.kind);
+    if let AirState::Ordered { order } = state {
+        return ordered_line(view, order, fighter);
     }
-    if is_fighter(plane.kind) {
+    if fighter {
         return match state {
-            AirState::Ordered { order } => match order {
-                Order::AirStrike { .. } => "Striking this turn, so it will not intercept",
-                Order::AirRecon { .. } => "Scouting this turn; it still guards",
-                Order::UpgradeAircraft { .. } => "Upgrading this turn",
-                _ => "Rebasing this turn, so it will not intercept",
-            }
-            .into(),
             AirState::Ready { targets } => {
                 format!("Ready: {} within {range} tiles", plural(*targets, "target"))
             }
@@ -299,13 +340,6 @@ pub fn air_headline(plane: &AircraftView, city: &CityView, state: &AirState) -> 
         };
     }
     match state {
-        AirState::Ordered { order } => match order {
-            Order::AirStrike { .. } => "Striking this turn",
-            Order::AirRecon { .. } => "Scouting this turn",
-            Order::UpgradeAircraft { .. } => "Upgrading this turn",
-            _ => "Rebasing this turn",
-        }
-        .into(),
         AirState::Ready { targets } if unlimited => {
             format!("Ready: {} visible", plural(*targets, "target"))
         }
@@ -343,21 +377,18 @@ pub fn recon_blocker(
     orders: &[Order],
 ) -> Option<String> {
     if view.finished {
-        return Some("Recon unavailable: the game is over.".into());
+        return Some("Can't scout: the game is over.".into());
     }
     if pending_air_order(view, orders, plane.id).is_some() {
-        return Some(
-            "Recon unavailable: this aircraft already has an order this turn (one per aircraft)."
-                .into(),
-        );
+        return Some("Can't scout: it already has an order this turn.".into());
     }
     if !recon_targets(view, city.pos, plane.kind).is_empty() {
         return None;
     }
     Some(match reach(plane.kind) {
-        None => "Recon unavailable: no other tile is on the map.".into(),
+        None => "Can't scout: no other tile is on the map.".into(),
         Some(r) => format!(
-            "Recon unavailable: no tile within {r} tiles of {} is on the map.",
+            "Can't scout: no tile within {r} tiles of {} is on the map.",
             city.name
         ),
     })
@@ -460,6 +491,8 @@ pub struct UpgradeRow {
     pub effect: String,
     /// The supply the new form uses, when it changes.
     pub need: Option<String>,
+    /// "Uses 1 Oil": the supply the new form draws, if any.
+    pub uses: Option<String>,
     /// Why it cannot be bought now.
     pub blocker: Option<String>,
 }
@@ -532,6 +565,8 @@ pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -
                 cost: option.cost,
                 effect: upgrade_effect(option.to),
                 need: need_name,
+                uses: legatum_core::resources::unit_need(option.to)
+                    .map(|n| format!("Uses 1 {}", legatum_core::resources::name(n))),
                 blocker,
             }
         })

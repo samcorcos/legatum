@@ -143,11 +143,19 @@ turns with no web view; Continue picks up a game last played in the classic scre
 Order (maintainer's priority is the phone): the rest of game setup (map size, AI level, empires, teams); the city
 screen with its breakdowns and tile buying, and the turn report; diplomacy and the victory race; game moments (Age
 cards, score checks, wonders, losses); How to Play, the advisor and Settings; Load an earlier turn and Save to file;
-online games. Each ships to TestFlight on its own. As built: New game (`NativeSetup.swift`) with your
-people, Standard or Blitz, opponents (count, people, teams), AI level, map size and seed, on the web's lobby rules
-ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity: `app/src/lobby.wasm.test.ts`, 400 random runs
-of 30 changes); the title is Continue, New game and Classic screens. Exit: the new screens become the default, the app no longer
+online games. Each ships to TestFlight on its own. Exit: the new screens become the default, the app no longer
 loads the web view, and the test switch and the Turn times diagnostic go.
+
+As built:
+- New game (`NativeSetup.swift`) with your people, Standard or Blitz, opponents (count, people, teams), AI level,
+  map size and seed, on the web's lobby rules ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity:
+  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game and Classic screens.
+- Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
+  `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
+  page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
+  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with Cancel;
+  headless in `crates/native/tests/client_diplomacy.rs`. Not yet: the deal table (Gold per turn, resources, What
+  would it take?), the coalition pact and the Score ledger.
 
 As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
 `NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
@@ -167,14 +175,16 @@ As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `camp
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
 doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
 another city (hangar room shown), Upgrade (the Biplane's Fighter or Bomber choice, Gold and supply checked), and the
-filled button bottom right gives the chosen order, Cancel order, or Stay on guard / Wait. Aim on the map rings the
-base's ranges (`Marks::air`, drawn in `crates/render/src/overlay.rs` as the web's `airOverlay.ts`) and marks the
+filled button bottom right gives the chosen order (the best target is pre-chosen: "Strike Surat" beside a quiet
+Wait), or once it has an order "Back to the map" beside a quiet Cancel order. Aim on the map rings the aiming
+aircraft's strike range (`Marks::air`, drawn in `crates/render/src/overlay.rs` as the web's `airOverlay.ts`) and marks the
 candidates; a first tap on a target shows the strike's forecast and a second (or Strike) orders it. Every base has a
-small wing mark on the map. An aircraft with a target in reach is a decision ("Aircraft ready"). Campaigns: a unit
-sent at an enemy city gets "Campaign on X" above its tray; a member's card replaces the tray (stage track, army, the
-city's health, Leave campaign, Call off); three units sent at one city from turn 100 or the Medieval era are offered
-a campaign (Launch campaign or Not now); at End turn the session adds the AI's orders for each campaign's members.
-Not yet: aircraft Sleep and Heal, the ring labels and off-screen rebase pointer on the map, disbanding or renaming an
+small wing mark on the map, and every queued strike, recon or rebase draws a line from its base. An aircraft with a
+target in reach is a decision ("Aircraft ready"). Campaigns: a unit sent at an enemy city gets Start campaign (or
+Join) in its tray; each running campaign rings its target city, and a tap there selects its first unit; a member's card replaces the tray (stage track, army, the
+city's health, Call off, Leave campaign); three units sent at one city from turn 100 or the Medieval era are offered
+a campaign, as the one bottom surface (Start campaign, or × for Not now); at End turn the session adds the AI's orders for each campaign's members.
+Not yet: aircraft Sleep and Heal (so an aircraft is a decision only while a target is in reach), the ring labels and off-screen rebase pointer on the map, disbanding or renaming an
 aircraft, promotions, the campaign dispatches after a turn (city taken, stalled) and This Turn's campaign rows.
 
 ## Phase 3. Web and desktop use the Rust map

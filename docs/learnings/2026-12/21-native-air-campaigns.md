@@ -22,3 +22,11 @@
 - **Child module for a session feature.** `air.rs` is declared inside `session.rs` (`#[path = "air.rs"] mod air;`),
   so it reads the session's private state without making fields `pub(crate)`, and the parallel lanes' edits to
   `session.rs` stay a few lines each.
+- **A pre-send haptic plus `Feel.after` plays twice.** `NativeGame.send` already runs `Feel.after(before, after)` on
+  every answer, so a request method that also called `Feel.commit()` before sending gave two haptics for one tap.
+  Order-changing requests play none of their own; `Feel.after` picks the firmer `commitAttack` when the count of
+  `AirStrike` orders rises, and a plain commit when only the decisions changed (Wait or Stay on guard is not an
+  order, so the orders diff alone missed it).
+- **An order the map does not draw is invisible.** `marks().pending` only knew unit moves and ranged attacks, so a
+  queued strike, recon or rebase showed nowhere on the map; aircraft orders now draw from their base city, and each
+  running campaign rings its target city (`Marks::campaigns`), which a tap selects.
