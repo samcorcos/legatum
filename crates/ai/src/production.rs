@@ -1601,23 +1601,11 @@ impl Planner<'_> {
     /// `air_guard_fighters`: how many guard aircraft are still missing while enemy aircraft are
     /// known. Fighters, Biplanes (they upgrade) and those being built or bought this turn count.
     pub(crate) fn guard_fighters_missing(&self) -> i32 {
-        let mut want = self.decisions.air_guard_fighters;
+        let want = self.decisions.air_guard_fighters;
         if want <= 0 || self.difficulty != AiDifficulty::Hard || !self.air_front() {
             return 0;
         }
         let v = self.view();
-        if (self.decisions.air_offense_v2 & 2) != 0
-            && v.research.known.contains(&legatum_core::TechId::AirPower)
-        {
-            let own_bombers_total = self.own_bombers_in_flight_or_queue();
-            let rival_air_evidence = v.air_sightings.iter().any(|a| {
-                !a.owner.is_barbarian() && !v.same_team(v.me, a.owner) && !v.allied(v.me, a.owner)
-            }) || v.air_contacts.iter().any(|a| {
-                !a.owner.is_barbarian() && !v.same_team(v.me, a.owner) && !v.allied(v.me, a.owner)
-            });
-            let floor = if rival_air_evidence { 3 } else { 2 };
-            want = want.min(floor + own_bombers_total);
-        }
         let based = v
             .aircraft
             .iter()
@@ -1745,7 +1733,7 @@ impl Planner<'_> {
                     && c.detail.as_ref().is_some_and(|d| {
                         matches!(d.producing, Some(ProductionItem::Unit { unit })
                             if data::is_fighter(unit)
-                                || ((self.decisions.air_offense_v2 & 4) != 0 && data::is_bomber(unit)))
+                                || ((self.decisions.air_offense_v2 & 2) != 0 && data::is_bomber(unit)))
                     })
             })
             .map(|(_, c)| c.id)
@@ -1908,10 +1896,10 @@ impl Planner<'_> {
         (based + building + bought) as i32
     }
 
-    /// `air_offense_v2` bit 4 (#2237): proactively put missing Bombers into production
+    /// `air_offense_v2` bit 2 (#2237): proactively put missing Bombers into production
     /// once Air Power is known (mirroring `plan_air_guard`), without starving the Fighter guard.
     pub(crate) fn plan_air_offense_production(&mut self) {
-        if self.difficulty != AiDifficulty::Hard || (self.decisions.air_offense_v2 & 4) == 0 {
+        if self.difficulty != AiDifficulty::Hard || (self.decisions.air_offense_v2 & 2) == 0 {
             return;
         }
         let v = self.view();
