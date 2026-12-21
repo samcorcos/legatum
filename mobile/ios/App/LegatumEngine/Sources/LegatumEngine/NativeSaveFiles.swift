@@ -46,7 +46,6 @@ extension NativeGame {
     /// Open "Load an earlier turn" with this game's kept turns.
     func openEarlierTurns() {
         guard !busy, snapshot != nil else { return }
-        Feel.select()
         let engine = self.engine
         EngineThread.shared.async {
             let list = engine.earlierTurns()
@@ -57,6 +56,8 @@ extension NativeGame {
                     Feel.invalid()
                     return
                 }
+                Feel.select()
+                self.earliestKeptTurn = list.turns.map(\.turn).min() ?? 0
                 self.sideProblem = nil
                 self.sidePage = .earlierTurns(list)
             }
@@ -78,7 +79,6 @@ extension NativeGame {
     /// Save this moment, this turn's orders included, to a file the player sends anywhere (the share sheet).
     func saveToFile() {
         guard !busy, let turn = snapshot?.turn else { return }
-        Feel.select()
         let engine = self.engine
         EngineThread.shared.async {
             let text = engine.saveText()
@@ -88,6 +88,7 @@ extension NativeGame {
                     Feel.invalid()
                     return
                 }
+                Feel.select()
                 SaveFileSharing.share(url)
             }
         }
@@ -187,8 +188,9 @@ private final class SaveFilePickerDelegate: NSObject, UIDocumentPickerDelegate {
     }
 }
 
-/// Load an earlier turn: the kept turns, newest first, as radio rows; the dock says which turns are played again and
-/// what is lost, over the one filled button that goes back (app/src/mobile/pages/EarlierTurnPage.tsx).
+/// Load an earlier turn: the kept turns, newest first, the chosen one marked with an accent checkmark; the dock says
+/// which turns are played again and what is lost, over the one filled button that goes back
+/// (app/src/mobile/pages/EarlierTurnPage.tsx). With none kept, the dock's button goes back to the map.
 struct EarlierTurnsPage: View {
     let list: EarlierTurnsList
     @ObservedObject var game: NativeGame
@@ -199,8 +201,7 @@ struct EarlierTurnsPage: View {
     }
 
     var body: some View {
-        PageFrame(title: "Load an earlier turn", dismiss: .close, showsDock: pick != nil,
-                  onBack: { game.closeSidePage() }) {
+        PageFrame(title: "Load an earlier turn", dismiss: .close, onBack: { game.closeSidePage() }) {
             if list.turns.isEmpty {
                 Text(list.empty)
                     .font(Atlas.body(15))
@@ -237,11 +238,19 @@ struct EarlierTurnsPage: View {
                     Button {
                         game.goBack(to: pick.turn)
                     } label: {
-                        Text(game.busy ? "Opening…" : "Go back to turn \(pick.turn)")
+                        Text(game.busy ? "Opening…" : "Go back to turn \(pick.turn)").frame(minWidth: 132)
                     }
                     .buttonStyle(AtlasButtonStyle(filled: true))
                     .disabled(game.busy)
                 }
+            } else {
+                // Nothing to go back to: the way forward is back to the map.
+                Button {
+                    game.closeSidePage()
+                } label: {
+                    Text("Back to the map").frame(minWidth: 132)
+                }
+                .buttonStyle(AtlasButtonStyle(filled: true))
             }
         }
     }
@@ -263,17 +272,12 @@ struct EarlierTurnsPage: View {
                         .foregroundColor(Atlas.muted)
                 }
                 Spacer(minLength: 8)
-                ZStack {
-                    Circle().stroke(Atlas.ink, lineWidth: 1)
-                    if on {
-                        Circle().fill(Atlas.ink)
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(Atlas.paper)
-                    }
+                if on {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Atlas.accent)
+                        .accessibilityHidden(true)
                 }
-                .frame(width: 22, height: 22)
-                .accessibilityHidden(true)
             }
             .padding(.vertical, 10)
             .padding(.horizontal, 12)

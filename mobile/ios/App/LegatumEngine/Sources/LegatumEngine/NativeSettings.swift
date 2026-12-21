@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // Settings on the native screens (plans/native-client.md, Phase 2b): the web's phone Settings page
 // (app/src/mobile/pages/SettingsPage.tsx) less what means nothing here (Full screen, Install, campaigns and map
@@ -109,10 +110,11 @@ final class NativeSettingsStore: ObservableObject {
     var musicGain: Float { gain(music) }
 }
 
-/// The Settings page, from the title or the game menu. Nothing on it is the next action, so it has no filled
-/// button: it closes with the × top left.
+/// The Settings page, from the title or the game menu. Every change applies at once, so the dock's one filled
+/// button goes back where the player came from (`leaveLabel`: "Back to the map" or "Back to the title").
 struct SettingsPage: View {
     @ObservedObject var settings = NativeSettingsStore.shared
+    let leaveLabel: String
     let onClose: () -> Void
     /// Show every step again was pressed: the row says so for a moment.
     @State private var resetDone = false
@@ -131,12 +133,20 @@ struct SettingsPage: View {
                     Feel.select()
                     settings.showEveryStepAgain()
                     resetDone = true
+                    UIAccessibility.post(notification: .announcement, argument: "Every step will show again.")
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { resetDone = false }
                 } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Show every step again").font(Atlas.body(17)).foregroundColor(Atlas.ink)
-                        Text("Steps you know stop showing after a few turns")
-                            .font(Atlas.body(13)).foregroundColor(Atlas.muted)
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Show every step again").font(Atlas.body(17)).foregroundColor(Atlas.ink)
+                            Text("Steps you know stop showing after a few turns")
+                                .font(Atlas.body(13)).foregroundColor(Atlas.muted)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Atlas.muted)
+                            .accessibilityHidden(true)
                     }
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
@@ -148,7 +158,15 @@ struct SettingsPage: View {
         }
     }
 
+    /// The web build's Playtest label when the app carries it (`buildLabel` in `public/app-config.json`), as the
+    /// web's Settings shows it; else the app's version.
     private var version: String {
+        if let url = Bundle.main.url(forResource: "public", withExtension: nil)?.appendingPathComponent("app-config.json"),
+           let data = try? Data(contentsOf: url),
+           let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let label = config["buildLabel"] as? String, !label.isEmpty {
+            return label
+        }
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "?"
         let build = info?["CFBundleVersion"] as? String
@@ -156,7 +174,7 @@ struct SettingsPage: View {
     }
 
     var body: some View {
-        PageFrame(title: "Settings", dismiss: .close, showsDock: false, onBack: onClose) {
+        PageFrame(title: "Settings", dismiss: .close, onBack: onClose) {
             VStack(alignment: .leading, spacing: 8) {
                 SectionHeading(title: "Sound")
                 VStack(spacing: 0) {
@@ -189,7 +207,13 @@ struct SettingsPage: View {
                 .foregroundColor(Atlas.muted)
                 .frame(maxWidth: .infinity, alignment: .center)
         } dock: {
-            EmptyView()
+            Button {
+                Feel.select()
+                onClose()
+            } label: {
+                Text(leaveLabel).frame(minWidth: 132)
+            }
+            .buttonStyle(AtlasButtonStyle(filled: true))
         }
         .onAppear { settings.refreshAdvisor() }
     }
@@ -231,7 +255,8 @@ struct SettingsSliderRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(label).font(Atlas.body(17)).foregroundColor(Atlas.ink)
+                // The slider says its own name to VoiceOver.
+                Text(label).font(Atlas.body(17)).foregroundColor(Atlas.ink).accessibilityHidden(true)
                 Spacer()
                 Text("\(Int((value * 100).rounded()))")
                     .font(Atlas.number(15))

@@ -1,6 +1,7 @@
 import AVFoundation
 import Combine
 import Foundation
+import UIKit
 
 // Sound on the native screens: the web's effects and music (app/src/feel/sound.ts), from the same files and the same
 // manifest (public/audio/manifest.json, bundled with the app), at the volumes Settings keeps
@@ -31,6 +32,10 @@ final class NativeSound {
     private var gap: DispatchWorkItem?
     private let delegate = SoundTrackEnd()
     private var settingsWatch: AnyCancellable?
+    private var observers: [NSObjectProtocol] = []
+
+    /// The player's own audio (a podcast, their music) is playing: the game's music yields to it.
+    private var yields: Bool { AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint }
 
     private init() {
         root = Bundle.main.url(forResource: "public", withExtension: nil)?.appendingPathComponent("audio")
@@ -47,12 +52,40 @@ final class NativeSound {
         effectFiles = effects
         music = entries.filter { $0.mood != nil }
         // Play alongside other apps' audio, and stay silent with the ringer switch off, as a game should.
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
         delegate.onEnd = { [weak self] in self?.trackEnded() }
         settingsWatch = NativeSettingsStore.shared.objectWillChange.sink { [weak self] _ in
             // The store publishes before it changes: read it on the next pass.
             DispatchQueue.main.async { self?.volumeChanged() }
         }
+        let center = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+        observers.append(center.addObserver(forName: AVAudioSession.silenceSecondaryAudioHintNotification,
+                                            object: session, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionSilenceSecondaryAudioHintTypeKey] as? UInt
+            switch raw.flatMap(AVAudioSession.SilenceSecondaryAudioHintType.init(rawValue:)) {
+            case .begin?: self?.track?.pause()
+            case .end?: self?.resumeMusic()
+            default: break
+            }
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification,
+                                            object: session, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            if raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) == .ended { self?.resumeMusic() }
+        })
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification,
+                                            object: nil, queue: .main) { [weak self] _ in
+            self?.resumeMusic()
+        })
+    }
+
+    /// Carry on with the music after an interruption, the app's return, or the player's own audio stopping: only
+    /// when music is wanted and nothing of the player's is playing.
+    private func resumeMusic() {
+        guard let track, !track.isPlaying, NativeSettingsStore.shared.musicGain > 0, !yields else { return }
+        track.volume = NativeSettingsStore.shared.musicGain
+        track.play()
     }
 
     // MARK: Effects
@@ -123,7 +156,7 @@ final class NativeSound {
         player.volume = NativeSettingsStore.shared.musicGain
         trackFile = file
         track = player
-        if player.volume > 0 { player.play() }
+        if player.volume > 0, !yields { player.play() }
     }
 
     /// A track ended: another from the pool after a short silence (`MUSIC_GAP_MS`).
@@ -139,7 +172,7 @@ final class NativeSound {
         guard let track else { return }
         let gain = NativeSettingsStore.shared.musicGain
         track.volume = gain
-        if gain > 0, !track.isPlaying { track.play() }
+        if gain > 0, !track.isPlaying, !yields { track.play() }
         if gain == 0, track.isPlaying { track.pause() }
     }
 }

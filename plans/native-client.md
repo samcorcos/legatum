@@ -143,11 +143,19 @@ turns with no web view; Continue picks up a game last played in the classic scre
 Order (maintainer's priority is the phone): the rest of game setup (map size, AI level, empires, teams); the city
 screen with its breakdowns and tile buying, and the turn report; diplomacy and the victory race; game moments (Age
 cards, score checks, wonders, losses); How to Play, the advisor and Settings; Load an earlier turn and Save to file;
-online games. Each ships to TestFlight on its own. As built: New game (`NativeSetup.swift`) with your
-people, Standard or Blitz, opponents (count, people, teams), AI level, map size and seed, on the web's lobby rules
-ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity: `app/src/lobby.wasm.test.ts`, 400 random runs
-of 30 changes); the title is Continue, New game and Classic screens. Exit: the new screens become the default, the app no longer
+online games. Each ships to TestFlight on its own. Exit: the new screens become the default, the app no longer
 loads the web view, and the test switch and the Turn times diagnostic go.
+
+As built:
+- New game (`NativeSetup.swift`) with your people, Standard or Blitz, opponents (count, people, teams), AI level,
+  map size and seed, on the web's lobby rules ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity:
+  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game and Classic screens.
+- Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
+  `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
+  page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
+  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with Cancel;
+  headless in `crates/native/tests/client_diplomacy.rs`. Not yet: the deal table (Gold per turn, resources, What
+  would it take?), the coalition pact and the Score ledger.
 
 As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
 `NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
@@ -174,7 +182,7 @@ foot. The native screens now play the web's sounds and music from the bundled `p
 come). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
 dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
 rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
-share sheet; Open a saved file (title and game menu) takes a `.json` or `.legatum` file from the document picker,
+share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
 refused in the web's words when it is not a save, is damaged, has older rules or other human players. Fields of a
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.

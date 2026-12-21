@@ -9,7 +9,8 @@ struct GameView: View {
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
-        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.sidePage != nil
+        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
+            || game.snapshot?.empire != nil || game.sidePage != nil
     }
 
     var body: some View {
@@ -35,12 +36,12 @@ struct GameView: View {
                 .animation(.easeOut(duration: 0.18), value: game.summary)
                 .accessibilityHidden(pageOpen)
             }
-            // A page covers the map: your city's, or the turn report.
+            // A page covers the map: your city's, the turn report, the race or a rival's.
             Group {
                 if let side = game.sidePage {
                     switch side {
                     case .settings:
-                        SettingsPage { game.closeSidePage() }
+                        SettingsPage(leaveLabel: "Back to the map") { game.closeSidePage() }
                     case .earlierTurns(let list):
                         EarlierTurnsPage(list: list, game: game)
                     }
@@ -48,6 +49,9 @@ struct GameView: View {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil {
+                    // The race and diplomacy pages (NativeRivals.swift).
+                    RivalsLayer(snapshot: snapshot, game: game)
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -107,20 +111,39 @@ struct TopBar: View {
                 }
                 .buttonStyle(RowStyle())
                 .accessibilityHint("Choose research")
+                // The victory race shares the research line, on the right (NativeRivals.swift).
+                .modifier(RaceBeside(race: snapshot.race, game: game))
             }
             Spacer(minLength: 0)
             FeedbackIndicator(feedback: game.feedback)
             Menu {
                 if snapshot.lastTurn != nil {
-                    Button("Turn report") { game.openReport() }
+                    Section {
+                        Button("Turn report") { game.openReport() }
+                    }
                 }
-                Button("Load an earlier turn") { game.openEarlierTurns() }
-                Button("Save to file") { game.saveToFile() }
-                Button("Open a saved file") { game.openSavedFile() }
-                Button("Settings") { game.openSettings() }
-                Button("Back to the title") { game.backToTitle() }
-                Button("Classic screens") { game.useClassicScreens() }
-                FeedbackMenuItems(feedback: game.feedback)
+                Section {
+                    Button {
+                        game.openEarlierTurns()
+                    } label: {
+                        // The web's line under the row: how far back this game can go.
+                        if let earliest = game.earliestKeptTurn {
+                            Text("Load an earlier turn")
+                            Text(earliest == 0 ? "None saved yet" : "Back as far as turn \(earliest)")
+                        } else {
+                            Text("Load an earlier turn")
+                        }
+                    }
+                    Button("Save to file") { game.saveToFile() }
+                }
+                Section {
+                    Button("Settings") { game.openSettings() }
+                    FeedbackMenuItems(feedback: game.feedback)
+                }
+                Section {
+                    Button("Back to the title") { game.backToTitle() }
+                    Button("Classic screens") { game.useClassicScreens() }
+                }
                 if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {
                     // The test screens' turn timer (plans/native-client.md, PR 7).
                     Section("Turn times") {
@@ -202,6 +225,8 @@ struct Foot: View {
             return ("Choose production", name)
         case "research":
             return ("Choose research", nil)
+        case "diplomacy":
+            return ("Answer \(first.empire ?? "the offer")", first.what)
         default:
             let units = snapshot.decisions.filter { $0.kind == "unit" }.count
             return (units == 1 ? "1 unit needs orders" : "\(units) units need orders", nil)

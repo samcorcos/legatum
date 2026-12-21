@@ -39,6 +39,8 @@ final class NativeGame: ObservableObject {
     @Published var sidePage: NativeSidePage?
     /// Why the side page's action failed, said on that page.
     @Published var sideProblem: String?
+    /// The earliest turn Load an earlier turn can go back to (0: none kept yet; nil: not known), for the menu.
+    @Published var earliestKeptTurn: Int?
     /// This game already said once that a turn could not be saved.
     private var toldSaveFailed = false
     /// How long each End turn of this game took, from the tap to the new turn on screen: the map's first frame drawn
@@ -170,15 +172,16 @@ final class NativeGame: ObservableObject {
         busy = true
         problem = nil
         toldSaveFailed = false
-        Feel.commit()
         let engine = self.engine
         EngineThread.shared.async {
             let result = start(engine)
             let noted: (on: Bool, notes: Int, last: String?)
+            var earliest: Int?
             if case .success = result {
                 _ = engine.autosave()
                 engine.queueUpload()
                 noted = engine.feedbackState()
+                earliest = engine.earliestKeptTurn()
             } else {
                 noted = (false, 0, nil)
             }
@@ -190,6 +193,8 @@ final class NativeGame: ObservableObject {
                 self.continuing = false
                 switch result {
                 case .success(let snapshot):
+                    Feel.commit()
+                    self.earliestKeptTurn = earliest
                     self.continueFailed = false
                     self.turnTimes = []
                     self.timing = nil
@@ -415,8 +420,11 @@ final class NativeGame: ObservableObject {
                 EngineThread.shared.async {
                     let kept = engine.autosave()
                     engine.queueUpload()
-                    guard !kept else { return }
-                    DispatchQueue.main.async { [weak self] in self?.saveFailed() }
+                    let earliest = engine.earliestKeptTurn()
+                    DispatchQueue.main.async { [weak self] in
+                        self?.earliestKeptTurn = earliest
+                        if !kept { self?.saveFailed() }
+                    }
                 }
             }
         }
@@ -428,6 +436,7 @@ final class NativeGame: ObservableObject {
         EngineThread.shared.async { engine.focus(pos) }
     }
 
+    /// One request to the session; the answer is drawn. (Also used by the race and diplomacy pages, NativeRivals.swift.)
     func send(_ request: [String: Any]) {
         guard !busy, snapshot != nil else { return }
         let engine = self.engine
@@ -553,6 +562,12 @@ final class EngineSide: NSObject {
         }) else { return nil }
         defer { legatum_engine_free(answer) }
         return try? JSONDecoder().decode(EarlierTurnsList.self, from: Data(String(cString: answer).utf8))
+    }
+
+    /// The earliest kept turn before this one (0 if there is none), or nil if the saves could not be read.
+    func earliestKeptTurn() -> Int? {
+        guard let list = earlierTurns() else { return nil }
+        return list.turns.map(\.turn).min() ?? 0
     }
 
     /// Go back to the start of this game's kept turn `turn`; this game stays open if that fails.
