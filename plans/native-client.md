@@ -35,14 +35,14 @@ Each phase ships on its own and is tested before the next starts.
   bar; the seals and names zoomed out. Each is painted once on the CPU and drawn as a GPU sprite. Tested against the
   web map's canvas for the same save and camera (`crates/render/tests/pieces.rs`, `tools/render-golden/web-map.cjs`).
 - Resource medallions (the painted 32, 64 and 256 px art with the strategic rule, pillage stroke and dormant ring;
-  the far-zoom marks), drawn into the chunks between the wonder sites and the roads as `draw` orders them.
-  Improvements and medallions keep clear of the city banners as they stand at each level's zoom, built wonders choose
-  their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals and their names. The
-  overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test in
-  `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout).
-  One deliberate difference: when a medallion file is missing or will not decode, native draws the far-zoom mark in
-  its place, where the web skips it while it loads; the app-folder test keeps that case out of shipped apps. The
-  golden fixture has no level 0 or 1 chunk yet, so the far-zoom marks are checked by eye only (issue to follow).
+  the far-zoom marks), drawn into the chunks after the roads and before the names, as `draw` orders them: a road never
+  crosses a medallion. Improvements and medallions keep clear of the city banners as they stand at each level's zoom,
+  built wonders choose their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals
+  and their names. The overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test
+  in `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout). One
+  deliberate difference: when a medallion file is missing or will not decode, native draws the far-zoom mark in its
+  place, where the web skips it while it loads; the app-folder test keeps that case out of shipped apps. The fixture's
+  level 0 and 1 chunks (`0 0 0`, `1 1 0`) check the far-zoom marks.
 - Live refresh: a new view is taken into a copy of the painter on its own thread and swapped in as an `Arc`; paints
   in flight finish from the painter they started with, and chunks it changed stay on screen until repainted. The
   caller never waits (under 0.1 ms with every worker busy on a first paint; `crates/render/tests/chunks.rs`). A turn
