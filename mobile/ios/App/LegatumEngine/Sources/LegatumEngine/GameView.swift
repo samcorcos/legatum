@@ -41,7 +41,7 @@ struct GameView: View {
                 if let side = game.sidePage {
                     switch side {
                     case .settings:
-                        SettingsPage(leaveLabel: "Back to the map") { game.closeSidePage() }
+                        SettingsPage(game: game, leaveLabel: "Back to the map") { game.closeSidePage() }
                     case .earlierTurns(let list):
                         EarlierTurnsPage(list: list, game: game)
                     }

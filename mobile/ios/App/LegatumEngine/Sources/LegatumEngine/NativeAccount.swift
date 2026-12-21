@@ -1,0 +1,564 @@
+import Combine
+import Foundation
+import LegatumEngineC
+import Security
+import UIKit
+
+// Signing in and synced games on the native screens (plans/native-client.md, Phase 2b), against the website's own
+// accounts server (infra/accounts). What to send and what an answer means is in Rust (crates/native/src/cloud.rs);
+// this file sends it, and keeps the session token.
+//
+// The token is in the iOS Keychain and in this process's memory, nowhere else: never in UserDefaults, a file, a save,
+// a game upload, a log or an address. Nothing here logs a request or an answer.
+
+/// What the Account page, Settings' row and the title show (`Page` in cloud.rs).
+struct AccountState: Decodable, Equatable {
+    let email: String?
+    let status: String
+    let settings: String
+    let listed: Bool
+    let games: [SyncedGame]
+    let local: LocalGame?
+    let offer: Offer?
+
+    struct SyncedGame: Decodable, Equatable {
+        let campaign: String
+        let name: String
+        let turn: Int
+        let detail: String
+        /// What opening it costs on this phone, if anything.
+        let forecast: String?
+        /// Why this phone cannot open it.
+        let blocked: String?
+    }
+
+    /// The newest game this phone keeps, when no account has it.
+    struct LocalGame: Decodable, Equatable {
+        let turn: Int
+        let name: String
+    }
+
+    /// A synced game newer than what this phone keeps, for the title's Continue.
+    struct Offer: Decodable, Equatable {
+        let campaign: String
+        let name: String
+        let turn: Int
+    }
+}
+
+final class NativeAccount: ObservableObject {
+    static let shared = NativeAccount()
+
+    /// The accounts server, from the web build the app carries (`public/app-config.json`, written by
+    /// tools/release/app-dist.sh from the same LEGATUM_ACCOUNTS_URL the website is built with). HTTPS only. Nil when
+    /// the build has no accounts, as the web's `accountsEnabled()`: nothing is shown and nothing is sent.
+    static let server: URL? = {
+        guard let file = Bundle.main.url(forResource: "public", withExtension: nil)?
+                .appendingPathComponent("app-config.json"),
+              let data = try? Data(contentsOf: file),
+              let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let text = config["accountsUrl"] as? String,
+              let parts = URLComponents(string: text), parts.scheme == "https", parts.host?.isEmpty == false,
+              parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
+              parts.path.isEmpty else { return nil }
+        return parts.url
+    }()
+
+    static var enabled: Bool { server != nil }
+
+    enum Step { case email, code }
+
+    /// What the player is waiting for.
+    enum Work: Equatable {
+        case sendingCode, signingIn, syncing, deleting
+        case removing(String)
+        case opening(String)
+    }
+
+    @Published private(set) var state: AccountState?
+    @Published private(set) var step = Step.email
+    @Published var email = ""
+    @Published var code = ""
+    @Published private(set) var work: Work?
+    @Published private(set) var refreshing = false
+    /// Why the player's last action failed.
+    @Published var problem: String?
+
+    var signedIn: Bool { state?.email != nil }
+
+    /// Everything below runs here, one exchange at a time, off the main and engine threads.
+    private let queue = DispatchQueue(label: "legatum.account", qos: .utility)
+    private let http = AccountHTTP()
+    // Used on `queue` only.
+    private var cloud: OpaquePointer?
+    private var token: String?
+    // Main thread only.
+    /// The Keychain has been read for a session from before.
+    private var loaded = false
+    /// Sign out was pressed and is not finished: a page read before it is not shown.
+    private var leaving = false
+
+    /// Application Support/Cloud: what is synced, never who is signed in (`sync.json`).
+    private static let folder = NativeSaves.folder.deletingLastPathComponent()
+        .appendingPathComponent("Cloud", isDirectory: true)
+
+    private init() {
+        guard Self.enabled else { return }
+        queue.async { [self] in
+            cloud = NativeSaves.folder.path.withCString { saves in
+                Self.folder.path.withCString { legatum_cloud_new(saves, $0) }
+            }
+        }
+    }
+
+    /// Read the session an earlier run kept, once. Before the phone's first unlock neither the Keychain nor
+    /// UserDefaults can be read, so that waits until the app is next on screen.
+    private func load() {
+        guard !loaded, let server = Self.server, UIApplication.shared.isProtectedDataAvailable else { return }
+        loaded = true
+        queue.async { [self] in
+            guard let kept = AccountKeychain.read(for: server) else { return }
+            token = kept.token
+            _ = ask(["m": "session", "account": ["id": kept.id, "email": kept.email]])
+        }
+        show()
+    }
+
+    // MARK: Syncing
+
+    /// Read the account's synced games, then send what is due (TS `refreshCloudSaves`).
+    func refresh() {
+        guard Self.enabled, !refreshing else { return }
+        load()
+        refreshing = true
+        show(syncing: true)
+        queue.async { [self] in
+            if token != nil, let request = try? ask(["m": "list"]).get() {
+                let reply = send(request)
+                finish(ask(["m": "listed", "status": reply.status, "body": reply.text]))
+                push()
+            }
+            DispatchQueue.main.async { self.refreshing = false }
+            show()
+        }
+    }
+
+    /// A game was just kept in the autosaves (`EngineSide.cloudNote`): it goes up if it is this account's.
+    func kept(_ note: String?) {
+        guard Self.enabled, let note else { return }
+        queue.async { [self] in
+            guard token != nil else { return }
+            _ = call(note)
+            show(syncing: true)
+            push()
+            show()
+        }
+    }
+
+    /// Send what could not be sent before.
+    func resume() {
+        guard Self.enabled else { return }
+        load()
+        queue.async { [self] in
+            guard token != nil else { return }
+            push()
+            show()
+        }
+    }
+
+    /// Send every upload due, one by one, until there is none or the server cannot be reached.
+    private func push() {
+        while token != nil, let request = try? ask(["m": "next"]).get(), let campaign = request["campaign"] as? String {
+            let reply = send(request)
+            let answer = ask(["m": "sent", "campaign": campaign, "status": reply.status, "body": reply.text])
+            finish(answer)
+            guard case .success(let v) = answer, v["stop"] == nil else { return }
+        }
+    }
+
+    // MARK: Signing in
+
+    func sendCode() {
+        let email = self.email
+        act(.sendingCode) { [self] in
+            try exchange(["m": "send_code", "email": email], then: "code_sent")
+            DispatchQueue.main.async { self.step = .code }
+        }
+    }
+
+    func changeEmail() {
+        step = .email
+        code = ""
+        problem = nil
+    }
+
+    func signIn() {
+        guard let server = Self.server else { return }
+        let (email, code) = (self.email, self.code)
+        act(.signingIn) { [self] in
+            let v = try exchange(["m": "verify", "email": email, "code": code], then: "verified")
+            guard let token = v["token"] as? String, let id = v["id"] as? String,
+                  let address = v["email"] as? String else { throw EngineError("Unexpected reply from the accounts service.") }
+            self.token = token
+            guard AccountKeychain.keep(.init(server: server.absoluteString, token: token, id: id, email: address)) else {
+                endSession()
+                throw EngineError("This phone could not keep your sign-in. Try again.")
+            }
+            DispatchQueue.main.async {
+                self.code = ""
+                self.email = ""
+                self.step = .email
+                self.refresh()
+            }
+        }
+    }
+
+    /// Forget the account at once, then tell the server (TS `signOut`): if it cannot be reached, its side of the
+    /// session ends by itself after 90 days.
+    func signOut() {
+        AccountKeychain.clear()
+        leaving = true
+        state = nil
+        problem = nil
+        // Exchanges under way end now, as if unanswered.
+        http.close()
+        queue.async { [self] in
+            http.reopen()
+            endSession()
+            show { self.leaving = false }
+        }
+    }
+
+    private func endSession() {
+        let request = ask(["m": "sign_out"])
+        if token != nil, case .success(let v) = request { _ = send(v) }
+        token = nil
+    }
+
+    func deleteAccount() {
+        act(.deleting) { [self] in
+            try exchange(["m": "delete_account"], then: "account_deleted")
+        }
+    }
+
+    // MARK: Synced games
+
+    /// Sync the newest game on this phone that no account has.
+    func syncLocal() {
+        act(.syncing) { [self] in
+            let local = try ask(["m": "sync_local"]).get()
+            push()
+            _ = try ask(["m": "local_synced", "campaign": local["campaign"] ?? ""]).get()
+        }
+    }
+
+    func remove(_ campaign: String) {
+        act(.removing(campaign)) { [self] in
+            try exchange(["m": "remove", "campaign": campaign], then: "removed", ["campaign": campaign])
+        }
+    }
+
+    /// Download a synced game and open it in place of any game open (kept first in the autosaves), as Open a saved
+    /// file does. `fromTitle`: Continue asked for it, so a failure is said on the title and Continue goes back to
+    /// the game on this phone.
+    func open(_ campaign: String, in game: NativeGame, fromTitle: Bool = false) {
+        guard !game.busy, !game.refreshing, work == nil else { return }
+        work = .opening(campaign)
+        problem = nil
+        let failed: (String) -> Void = { [self] why in
+            work = nil
+            if fromTitle { game.problem = why } else { problem = why }
+            Feel.invalid()
+        }
+        queue.async { [self] in
+            do {
+                let request = try ask(["m": "download", "campaign": campaign]).get()
+                let reply = send(request)
+                let answer = ask(["m": "downloaded", "status": reply.status])
+                finish(answer)
+                let v = try answer.get()
+                if let ended = v["error"] as? String { throw EngineError(ended) }
+                DispatchQueue.main.async {
+                    game.launch(then: { error in
+                        if let error {
+                            failed(error.message)
+                        } else {
+                            self.work = nil
+                            game.sidePage = nil
+                        }
+                    }) { engine in
+                        let result = engine.openSynced(reply.data, campaign: campaign)
+                        // Before the game's own first save is noted (`kept`), so that goes on from this revision.
+                        var opened = false
+                        if case .success = result { opened = true }
+                        self.opened(campaign, ok: opened)
+                        return result
+                    }
+                }
+            } catch {
+                if fromTitle { opened(campaign, ok: false) }
+                let why = (error as? EngineError)?.message ?? ""
+                DispatchQueue.main.async { failed(why) }
+            }
+        }
+    }
+
+    private func opened(_ campaign: String, ok: Bool) {
+        queue.async { [self] in
+            _ = ask(["m": "opened", "campaign": campaign, "ok": ok])
+            show()
+        }
+    }
+
+    // MARK: Plumbing
+
+    /// Run one thing the player asked for; a failure is said on the page.
+    private func act(_ kind: Work, _ body: @escaping () throws -> Void) {
+        guard work == nil else { return }
+        work = kind
+        problem = nil
+        queue.async { [self] in
+            var failure: String?
+            do { try body() } catch { failure = (error as? EngineError)?.message }
+            show {
+                self.work = nil
+                if let failure {
+                    self.problem = failure
+                    Feel.invalid()
+                } else if kind != .sendingCode {
+                    Feel.commit()
+                }
+            }
+        }
+    }
+
+    /// Ask Rust for a request, send it, and tell Rust the answer. Throws the player's line.
+    @discardableResult
+    private func exchange(_ request: [String: Any], then answer: String,
+                          _ extra: [String: Any] = [:]) throws -> [String: Any] {
+        let reply = send(try ask(request).get())
+        let result = ask(extra.merging(["m": answer, "status": reply.status, "body": reply.text]) { $1 })
+        finish(result)
+        let v = try result.get()
+        if let ended = v["error"] as? String { throw EngineError(ended) }
+        return v
+    }
+
+    /// The server ended the session (or the account is gone): drop the token.
+    private func finish(_ answer: Result<[String: Any], EngineError>) {
+        guard case .success(let v) = answer, v["signed_out"] as? Bool == true else { return }
+        token = nil
+        AccountKeychain.clear()
+        let why = v["error"] as? String
+        if let why { DispatchQueue.main.async { self.problem = why } }
+    }
+
+    /// Read the page again and show it on the main thread, with `then` in the same step.
+    private func show(syncing: Bool = false, then: (() -> Void)? = nil) {
+        queue.async { [self] in
+            let page = call(EngineSide.json([
+                "m": "page", "now_ms": NativeSaves.nowMs, "syncing": syncing,
+                "utc_offset_s": TimeZone.current.secondsFromGMT(),
+            ]) ?? "")
+            struct PageAnswer: Decodable { let v: AccountState }
+            let next = try? JSONDecoder().decode(PageAnswer.self, from: Data(page.utf8)).v
+            DispatchQueue.main.async {
+                if let next, !(self.leaving && next.email != nil) { self.state = next }
+                then?()
+            }
+        }
+    }
+
+    private func call(_ request: String) -> String {
+        guard let cloud, let answer = request.withCString({ legatum_cloud_call(cloud, $0) }) else { return "" }
+        defer { legatum_engine_free(answer) }
+        return String(cString: answer)
+    }
+
+    private func ask(_ request: [String: Any]) -> Result<[String: Any], EngineError> {
+        guard let text = EngineSide.json(request),
+              let answer = try? JSONSerialization.jsonObject(with: Data(call(text).utf8)) as? [String: Any] else {
+            return .failure(EngineError("Something went wrong. Try again."))
+        }
+        if answer["ok"] as? Bool == true { return .success(answer["v"] as? [String: Any] ?? [:]) }
+        return .failure(EngineError(answer["e"] as? String ?? "Something went wrong. Try again."))
+    }
+
+    /// Send one request (`Http` in cloud.rs) to the accounts server, the token added when it asks for it.
+    private func send(_ http: [String: Any]) -> AccountHTTP.Reply {
+        guard let server = Self.server, let path = http["path"] as? String, path.hasPrefix("/v1/"),
+              let url = URL(string: server.absoluteString + path), url.host == server.host,
+              let limit = http["max_bytes"] as? Int else { return .none }
+        var request = URLRequest(url: url)
+        request.httpMethod = http["method"] as? String
+        for (name, value) in http["headers"] as? [String: String] ?? [:] {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
+        if http["auth"] as? Bool == true {
+            guard let token else { return .none }
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        if let body = http["body"] as? String {
+            request.httpBody = Data(body.utf8)
+        } else if let file = http["body_file"] as? String {
+            guard let data = try? Data(contentsOf: URL(fileURLWithPath: file)) else { return .none }
+            request.httpBody = data
+        }
+        return self.http.send(request, limit: limit)
+    }
+}
+
+/// One request at a time to the accounts server: nothing cached, no cookies, no redirects followed (the token goes to
+/// the one server only), and no more of an answer read than the caller allows.
+private final class AccountHTTP: NSObject, URLSessionDataDelegate {
+    struct Reply {
+        /// 0: no answer, or one that was cut off or too big.
+        let status: Int
+        let data: Data
+        var text: String { String(decoding: data, as: UTF8.self) }
+        static let none = Reply(status: 0, data: Data())
+    }
+
+    private let lock = NSLock()
+    private var task: URLSessionTask?
+    private var data = Data()
+    private var limit = 0
+    private var reply = Reply.none
+    private var closed = false
+    private let done = DispatchSemaphore(value: 0)
+
+    private lazy var session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForResource = 120
+        config.waitsForConnectivity = false
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        config.urlCredentialStorage = nil
+        config.tlsMinimumSupportedProtocolVersion = .TLSv12
+        return URLSession(configuration: config, delegate: self, delegateQueue: nil)
+    }()
+
+    /// Send and wait. Not on the main thread.
+    func send(_ request: URLRequest, limit: Int) -> Reply {
+        let task = session.dataTask(with: request)
+        lock.lock()
+        if closed {
+            lock.unlock()
+            task.cancel()
+            return .none
+        }
+        self.task = task
+        self.limit = limit
+        data = Data()
+        reply = .none
+        lock.unlock()
+        task.resume()
+        done.wait()
+        lock.lock()
+        defer { lock.unlock() }
+        self.task = nil
+        data = Data()
+        return reply
+    }
+
+    /// End the exchange under way, and any before `reopen`, as unanswered.
+    func close() {
+        lock.lock()
+        defer { lock.unlock() }
+        closed = true
+        task?.cancel()
+    }
+
+    func reopen() {
+        lock.lock()
+        defer { lock.unlock() }
+        closed = false
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+
+    // The bytes arrive unpacked, so a small answer that unpacks to a huge one stops here too.
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        if data.count + chunk.count > limit {
+            dataTask.cancel()
+        } else {
+            data.append(chunk)
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock()
+        // One never waited for (`closed`) signals nobody.
+        guard task === self.task else {
+            lock.unlock()
+            return
+        }
+        if error == nil, let status = (task.response as? HTTPURLResponse)?.statusCode {
+            reply = Reply(status: status, data: data)
+        }
+        lock.unlock()
+        done.signal()
+    }
+}
+
+/// The session in the iOS Keychain: readable only while the phone is unlocked, only on this phone (never synced to
+/// iCloud Keychain, and of no use in a backup restored to another phone).
+private enum AccountKeychain {
+    struct Session: Codable {
+        /// The server that gave the token: it is never sent to another.
+        let server: String
+        let token: String
+        let id: String
+        let email: String
+    }
+
+    private static let item: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrService as String: "legatum.account",
+        kSecAttrAccount as String: "session",
+        kSecAttrSynchronizable as String: false,
+    ]
+    /// The Keychain outlives the app; UserDefaults do not. Without this mark the app was just installed, and what an
+    /// earlier install left is cleared.
+    private static let installedKey = "legatum.native.account.installed"
+
+    static func read(for server: URL) -> Session? {
+        guard UserDefaults.standard.bool(forKey: installedKey) else {
+            clear()
+            UserDefaults.standard.set(true, forKey: installedKey)
+            return nil
+        }
+        var query = item
+        query[kSecReturnData as String] = true
+        var found: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else {
+            return nil
+        }
+        guard let session = try? JSONDecoder().decode(Session.self, from: data),
+              session.server == server.absoluteString else {
+            clear()
+            return nil
+        }
+        return session
+    }
+
+    static func keep(_ session: Session) -> Bool {
+        guard let data = try? JSONEncoder().encode(session) else { return false }
+        clear()
+        var add = item
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func clear() {
+        SecItemDelete(item as CFDictionary)
+    }
+}

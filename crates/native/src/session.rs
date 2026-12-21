@@ -384,6 +384,8 @@ pub struct ClientSession {
     /// The game's autosaves share this id (`crate::saves`): a new one for a new or loaded game, the save's own
     /// on Continue.
     campaign: String,
+    /// How this game came to be, until its first `cloud_note` tells the synced games (`crate::cloud`).
+    cloud_note: crate::cloud::Note,
     /// What the save this game came from carried that the session does not use (rewinds, unit intros,
     /// newer fields), written back into every save so a game moving between the web and the phone keeps it.
     carried: Carried,
@@ -532,6 +534,24 @@ impl ClientSession {
             .map_err(|e| savefile::load_error_message(&e, envelope.playtest.as_deref()))
     }
 
+    /// Open a synced game (`crate::cloud`): checked as a chosen file is, under the campaign it is synced as.
+    pub fn open_synced(text: &str, campaign: &str) -> Result<ClientSession, String> {
+        if !legatum_client::account::is_id(campaign) {
+            return Err(crate::cloud::open_error(""));
+        }
+        let mut session = Self::open_file(text).map_err(|e| crate::cloud::open_error(&e))?;
+        session.campaign = campaign.into();
+        session.cloud_note = crate::cloud::Note::Same;
+        Ok(session)
+    }
+
+    /// The `mark` request (`crate::cloud`) for this game, once it is kept in the autosaves. How the game came to be
+    /// is said once: one started signed out is not claimed by signing in later.
+    pub fn cloud_note(&mut self) -> String {
+        let note = std::mem::take(&mut self.cloud_note);
+        json!({ "m": "mark", "campaign": self.campaign, "note": note }).to_string()
+    }
+
     /// The kept turns of this game before the one being played (`crate::saves`), newest first, in the
     /// page's words (`saved_ago` at `now_ms`, in the phone's time zone `utc_offset_s` east of UTC).
     pub fn earlier_turns(
@@ -583,6 +603,7 @@ impl ClientSession {
         let text = crate::saves::read(dir, &meta).map_err(|_| problem())?;
         let mut session = Self::load(&text).map_err(|_| problem())?;
         session.campaign = self.campaign.clone();
+        session.cloud_note = crate::cloud::Note::Rewound;
         let mut rewinds = self.carried.rewinds.clone();
         rewinds.push(json!({
             "at": legatum_client::envelope::iso_timestamp(now_ms),
@@ -621,6 +642,7 @@ impl ClientSession {
             planner: Planner::Idle,
             turn_save: None,
             campaign: new_campaign(),
+            cloud_note: crate::cloud::Note::New,
             carried: Carried::default(),
             quotes: RefCell::new(BTreeMap::new()),
             notes: extras.notes,
@@ -863,6 +885,7 @@ impl ClientSession {
             match crate::saves::read(dir, &meta).and_then(|text| Self::load(&text)) {
                 Ok(mut session) => {
                     session.campaign = meta.campaign;
+                    session.cloud_note = crate::cloud::Note::Same;
                     return Ok(session);
                 }
                 Err(e) => why = e,
@@ -1953,7 +1976,7 @@ fn turn_report(view: &PlayerView, result: &Value, events: &Value) -> crate::repo
 // thread. ----
 
 /// Run `f`, turning a panic into an error.
-fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|payload| {
         Err(format!(
             "internal error: {}",
@@ -1962,7 +1985,7 @@ fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     })
 }
 
-fn c_text(text: String) -> *mut c_char {
+pub(crate) fn c_text(text: String) -> *mut c_char {
     // JSON escapes control characters, so the text holds no NUL byte.
     CString::new(text).unwrap_or_default().into_raw()
 }
@@ -2089,7 +2112,7 @@ pub unsafe extern "C" fn legatum_client_save(
 ///
 /// # Safety
 /// `dir` null or a valid NUL-terminated string.
-unsafe fn c_dir(dir: *const c_char) -> Result<std::path::PathBuf, String> {
+pub(crate) unsafe fn c_dir(dir: *const c_char) -> Result<std::path::PathBuf, String> {
     if dir.is_null() {
         return Err("no folder".into());
     }
@@ -2208,6 +2231,52 @@ pub unsafe extern "C" fn legatum_client_open_file(
     });
     // SAFETY: as the caller promised.
     unsafe { c_session(made, error) }
+}
+
+/// Open a synced game's `len` bytes under its campaign id: checked as `legatum_client_open_file` checks a file, or
+/// null with the player's line in `*error`.
+///
+/// # Safety
+/// `text` must point to `len` readable bytes; `campaign` a valid NUL-terminated string; `error` null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_open_synced(
+    text: *const u8,
+    len: usize,
+    campaign: *const c_char,
+    error: *mut *mut c_char,
+) -> *mut ClientSession {
+    let made = guarded(|| {
+        if text.is_null() || campaign.is_null() {
+            return Err(crate::cloud::open_error(""));
+        }
+        // SAFETY: the caller passes `len` readable bytes and a valid string.
+        let (bytes, campaign) = unsafe {
+            (
+                std::slice::from_raw_parts(text, len),
+                CStr::from_ptr(campaign),
+            )
+        };
+        ClientSession::open_synced(
+            std::str::from_utf8(bytes).unwrap_or(""),
+            campaign.to_str().unwrap_or(""),
+        )
+    });
+    // SAFETY: as the caller promised.
+    unsafe { c_session(made, error) }
+}
+
+/// The request that tells `legatum_cloud_call` this game was just kept (`ClientSession::cloud_note`). Free it with
+/// `legatum_engine_free`.
+///
+/// # Safety
+/// `client` must be a live session.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_cloud_note(client: *mut ClientSession) -> *mut c_char {
+    if client.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: the caller passes a live session.
+    c_text(unsafe { &mut *client }.cloud_note())
 }
 
 /// The "Load an earlier turn" page for this game (`EarlierTurns` as JSON): the kept turns before this

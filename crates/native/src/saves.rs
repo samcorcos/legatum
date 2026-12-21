@@ -48,7 +48,7 @@ pub struct SaveMeta {
 }
 
 impl SaveMeta {
-    fn when(&self) -> i64 {
+    pub(crate) fn when(&self) -> i64 {
         legatum_client::envelope::parse_iso_timestamp(&self.saved_at).unwrap_or(0)
     }
 }
@@ -78,7 +78,7 @@ fn with_ext(stem: &Path, ext: &str) -> PathBuf {
 }
 
 /// Write `bytes` to `path` by way of a temporary file in the same folder, so a cut-off write leaves the old file.
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = with_ext(path, ".tmp");
     fs::write(&tmp, bytes).map_err(|e| format!("could not write {}: {e}", tmp.display()))?;
     fs::rename(&tmp, path).map_err(|e| format!("could not keep {}: {e}", path.display()))
