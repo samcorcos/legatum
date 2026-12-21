@@ -1,7 +1,8 @@
 // The Rust map (crates/render in WebAssembly) behind ?rustmap=1, on the hosted build under its real security headers.
 //   scripts/build-wasm.sh && scripts/build-rustmap.sh && scripts/build-web.sh --skip-wasm
 //   cd app && npm run e2e:hosted -- rustmap
-// Without the package (scripts/build-rustmap.sh) only the first two tests apply. WebGPU needs a real graphics card:
+// Without the package (scripts/build-rustmap.sh) only the first test applies. That the flag costs nobody else a download
+// is checked in e2e/turn-flow.spec.ts. WebGPU needs a real graphics card:
 // LEGATUM_WEBGPU=1 also runs the map on it.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
@@ -17,16 +18,14 @@ type MapWindow = Window & {
 const save = readFileSync(new URL('../../crates/wasm/tests/fixtures/saves/p892-sea-rect-t141.current.legatum', import.meta.url), 'utf8');
 const assets = new URL('../dist/assets/', import.meta.url);
 const built = existsSync(assets) && readdirSync(assets).some((f) => /^legatum_rustmap_bg-.*\.wasm$/.test(f));
-const RUST_MAP = /rust-?map/i;
 
 const webgpu = process.env.LEGATUM_WEBGPU === '1';
 test.use({ viewport: { width: 1000, height: 600 }, ...(webgpu ? { launchOptions: { args: ['--enable-gpu', '--use-angle=metal', '--enable-unsafe-webgpu'] } } : {}) });
 
 async function open(page: Page, query: string) {
-  const seen = { requests: [] as string[], errors: [] as string[] };
-  page.on('request', (r) => seen.requests.push(new URL(r.url()).pathname));
-  page.on('console', (m) => { if (m.type() === 'error') seen.errors.push(m.text()); });
-  page.on('pageerror', (e) => seen.errors.push(e.message));
+  const errors: string[] = [];
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.addInitScript((game) => {
     localStorage.setItem('legatum.autosave.v1', game);
@@ -35,7 +34,7 @@ async function open(page: Page, query: string) {
   await page.goto(`/?client=wasm${query}`);
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.map-wrap canvas').first()).toBeVisible({ timeout: 60_000 });
-  return seen;
+  return errors;
 }
 
 const settled = (page: Page) => page.waitForFunction(() => (window as unknown as MapWindow).legatumRustMap?.stats.settled, null, { timeout: 120_000 });
@@ -59,13 +58,6 @@ async function colours(page: Page): Promise<number> {
   }, shot);
 }
 
-test('without the flag nothing of it is downloaded', async ({ page }) => {
-  const seen = await open(page, '');
-  await expect(page.locator('canvas[data-game-map]')).toBeVisible();
-  await page.waitForLoadState('networkidle');
-  expect(seen.requests.filter((path) => RUST_MAP.test(path))).toEqual([]);
-});
-
 test('a map that cannot start gives way to the ordinary one', async ({ page }) => {
   await page.route(/legatum_rustmap_bg-.*\.wasm$/, (route) => route.abort());
   await open(page, '&rustmap=1');
@@ -76,7 +68,7 @@ test('a map that cannot start gives way to the ordinary one', async ({ page }) =
 for (const [query, backend] of [['webgl2', 'webgl2'], ...(webgpu ? [['1', 'webgpu']] : [])]) {
   test(`draws the game, pans, zooms and follows a new view with ${backend}`, async ({ page }) => {
     test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
-    const seen = await open(page, `&rustmap=${query}`);
+    const errors = await open(page, `&rustmap=${query}`);
     await settled(page);
     expect((await stats(page)).backend).toBe(backend);
     // Leave only the map on screen.
@@ -103,6 +95,6 @@ for (const [query, backend] of [['webgl2', 'webgl2'], ...(webgpu ? [['1', 'webgp
     });
     await expect.poll(async () => (await stats(page)).frames).toBeGreaterThan(frames);
     expect(await colours(page)).toBeGreaterThan(100);
-    expect(seen.errors).toEqual([]);
+    expect(errors).toEqual([]);
   });
 }
