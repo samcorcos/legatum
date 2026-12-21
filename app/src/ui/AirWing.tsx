@@ -226,7 +226,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                   : <RelationBadge kind="War" text={t.forecast ? 'War' : 'War declared'} quiet />}
                   <span className="air-sep" aria-hidden="true">·</span>
                   {t.peace ? 'Declare War and strike'
-                  : !t.forecast ? 'The strike happens once the war begins'
+                  : !t.forecast ? 'The strike happens once the War starts'
                   : t.forecast.air_defence ? <>Air Defence stops the strike: your {name} loses <Amounts text={`${t.forecast.air_defence.expected_damage_to_attacker} health`} />{t.forecast.air_defence.loss_chance > 0 ? ' and is destroyed' : ''} · its strength {t.forecast.air_defence.interceptor_strength} against your {t.forecast.air_defence.striker_strength}</>
                   : <><Amounts text={strikeOutcome(t.forecast, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === t.spot.owner)?.faction))} />{t.forecast.win_chance < 100 && t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
               </button>

@@ -55,14 +55,13 @@ function SiegeCard({ a }: { a: CityAlarm }) {
     : a.forecast.joinTurns !== undefined ? (a.forecast.turns !== null ? (hit ? `Falls in ${a.forecast.joinTurns}–${a.forecast.turns} turns` : `Could fall in ${a.forecast.joinTurns}–${a.forecast.turns} turns`) : (a.forecast.joinTurns <= 1 ? 'May fall next turn' : `May fall in ${a.forecast.joinTurns} turns`))
     : a.forecast.turns === 1 ? (hit ? 'Falls next turn' : 'Could fall next turn')
     : a.forecast.turns !== null ? (hit ? `Falls in ${a.forecast.turns} turns` : `Could fall in ${a.forecast.turns} turns`)
-      : a.forecast.text;
+      : a.forecast.text.startsWith('Holds for now') ? 'Holds for now' : a.forecast.text;
   return (
     <section className={`siege-card ${a.kind} ${a.forecast.level}`} aria-label={title} data-city={a.cityId} data-level={a.forecast.level} data-kind={a.kind}>
       <header className="siege-head">
         <span className="siege-mark" aria-hidden="true"><Icon name={a.kind === 'attack' ? 'ui-siege' : 'ui-alert'} size={20} /></span>
         <h4 className="siege-title">{title}</h4>
         {a.kind === 'attack' && <span className="siege-empire"> · {a.from}</span>}
-        {approachingWhen && <span className="siege-approach-time"> · {approachingWhen}</span>}
       </header>
       {a.kind === 'attack' && <div className="siege-hp" role="img" aria-label={`${now} of ${max} ${unit}${walled ? (a.hit?.wallsLost ? `, ${a.hit.wallsLost} lost last turn` : '') : (a.hit ? `, ${a.hit.lost} lost last turn` : '')}`} data-walls={walled || undefined}>
         <span className="siege-bar" aria-hidden="true">
@@ -77,12 +76,14 @@ function SiegeCard({ a }: { a: CityAlarm }) {
       </Tip>
       <div className="siege-foot">
         <span className="siege-who">{whoLine(a)}</span>
-        <span className="siege-compact-who">{a.kind === 'attack' ? a.from : whoLine(a)}</span>
         <button className="btn siege-go" onClick={go} aria-label={`Go to ${a.name}`}><span className="siege-go-full">Go to city</span><span className="siege-go-short">Go</span></button>
       </div>
-      {a.kind === 'attack' && <p className="siege-compact-facts">
-        <b>{now}/{max} {unit}</b>{lost && <> · {lost}</>} · {compactForecast}
-      </p>}
+      {/* The short window's card: the deciding facts on one line, with who is attacking and the full forecast on hover. */}
+      <Tip content={<>{a.forecast.text}. {whoLine(a)}<br />{a.forecast.detail}</>} className="siege-compact-tip" placement="top">
+        <span className="siege-compact-facts">{approachingWhen
+          ? <><b>{approachingWhen}</b> · {whoLine(a)}</>
+          : <><b>{now}/{max} {unit}</b>{lost && <> · {lost}</>} · {compactForecast}</>}</span>
+      </Tip>
     </section>
   );
 }
