@@ -5184,4 +5184,69 @@ pub(crate) mod tests {
         assert!(im.upgraded, "Iron Mine upgrades to Deep Mine");
         assert!(im.railways, "Iron Mine gets Railways flag");
     }
+
+    #[test]
+    fn movement_path_with_early_returns_match_passability_and_borders() {
+        let mut setup = GameSetup::all_ai(41);
+        setup.players.truncate(2);
+        setup.width = 14;
+        setup.height = 10;
+        let mut s = crate::new_game(&setup);
+        for t in &mut s.map.tiles {
+            t.terrain = Terrain::Plains;
+            t.owner = None;
+            t.city = None;
+            t.river = 0;
+        }
+        let from = Hex::from_offset(3, 4);
+        let mountain = Hex::from_offset(5, 4);
+        let coast = Hex::from_offset(4, 4);
+        let foreign_inner = Hex::from_offset(9, 4);
+        let foreign_outer = Hex::from_offset(8, 4);
+        s.map.get_mut(mountain).unwrap().terrain = Terrain::Mountains;
+        s.map.get_mut(coast).unwrap().terrain = Terrain::Coast;
+        for h in foreign_inner.within_iter(1) {
+            if let Some(t) = s.map.get_mut(h) {
+                t.owner = Some(P1);
+            }
+        }
+        let tile_count = s.map.tiles.len();
+        for i in 0..tile_count {
+            s.player_mut(P0).explored.set(i);
+        }
+        visibility::update_explored(&mut s);
+
+        let v = player_view(&s, P0);
+        let entry = v.entry_table(P0, UnitKind::Spearman);
+
+        // `from == to`: on-map returns empty path, off-map returns None.
+        assert_eq!(v.movement_path_with(&entry, from, from), Some(Vec::new()));
+        let off_map = Hex::from_offset(-1, -1);
+        assert_eq!(v.movement_path_with(&entry, off_map, off_map), None);
+
+        // Impassable destinations (Mountain, and Coast without Currency).
+        assert_eq!(v.movement_path_with(&entry, from, mountain), None);
+        assert_eq!(v.movement_path_with(&entry, from, coast), None);
+
+        // `open_from && !open_to`: Peace borders block entry from open land.
+        assert_eq!(v.movement_path_with(&entry, from, foreign_outer), None);
+
+        // `!open_from`: a unit trapped in foreign land can still egress step-by-step.
+        let egress = v.movement_path_with(&entry, foreign_inner, foreign_outer);
+        assert!(
+            egress.is_some(),
+            "egress from deeper foreign tile toward open land must still succeed"
+        );
+
+        // With the embarkation tech, Coast becomes passable.
+        s.player_mut(P0).techs.insert(crate::data::EMBARK_TECH);
+        let v_embark = player_view(&s, P0);
+        let entry_embark = v_embark.entry_table(P0, UnitKind::Spearman);
+        assert!(
+            v_embark
+                .movement_path_with(&entry_embark, from, coast)
+                .is_some(),
+            "Coast destination must succeed once EMBARK_TECH enables embarkation"
+        );
+    }
 }

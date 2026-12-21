@@ -18,6 +18,17 @@ use std::rc::Rc;
 
 pub(crate) type MovementRegions = Rc<Vec<u32>>;
 
+/// Scoped RAII guard for `Planner::outlook_cache`. Holds `&Planner` so the borrow checker
+/// forbids any `&mut Planner` mutation while memoization is active, and clears the cache on drop.
+pub(crate) struct OutlookMemoGuard<'p, 'a>(&'p Planner<'a>);
+
+impl Drop for OutlookMemoGuard<'_, '_> {
+    fn drop(&mut self) {
+        self.0.outlook_memo_active.set(false);
+        self.0.outlook_cache.borrow_mut().clear();
+    }
+}
+
 /// The scripted AI. Knobs are chosen per faction; decisions are deterministic given the view
 /// and the seed plus prior observations. All evidence comes from PlayerView; session saves
 /// preserve the observation memory.
@@ -849,7 +860,6 @@ impl ScriptedBrain {
         p.update_roster();
         p.reconcile_campaign();
         p.choose_plan();
-        p.outlook_cache.borrow_mut().clear();
         p.choose_rome_opening();
         p.choose_rome_second_war();
         p.note_operation_took();
@@ -1757,7 +1767,9 @@ pub(crate) struct Planner<'a> {
     /// keyed by `(target_team, at_war)` so unreachable assault tiles fail in O(1).
     pub(crate) prospective_regions:
         RefCell<BTreeMap<(legatum_core::TeamId, bool), MovementRegions>>,
-    /// Cached `campaign_outlook(city)` results while `orders` is empty and `stance_forecast` is off.
+    /// Cached `campaign_outlook(city)` results, enabled only inside a pure-`&self` RAII
+    /// `OutlookMemoGuard` scope (so no `Planner` mutation can ever stale an entry).
+    pub(crate) outlook_memo_active: std::cell::Cell<bool>,
     pub(crate) outlook_cache:
         RefCell<BTreeMap<legatum_core::CityId, Option<crate::plan::CampaignOutlook>>>,
     pub work_plan: Option<crate::investment::WorkPlan>,
@@ -1885,6 +1897,7 @@ impl<'a> Planner<'a> {
             held_gold: Default::default(),
             prospective_war: Default::default(),
             prospective_regions: Default::default(),
+            outlook_memo_active: Default::default(),
             outlook_cache: Default::default(),
             declaration_routes: Default::default(),
             shared_routes: None,
@@ -1985,6 +1998,17 @@ impl<'a> Planner<'a> {
 
     pub fn has_acted(&self, u: UnitId) -> bool {
         self.acted.contains(&u)
+    }
+
+    /// Enables `campaign_outlook` memoization for the lifetime of the returned guard.
+    /// Because the guard borrows `&self`, Rust's borrow checker forbids any `&mut self`
+    /// mutation of `Planner` (`campaigns`, `orders`, etc.) while the memo is active,
+    /// and `Drop` clears the cache immediately on exit.
+    pub(crate) fn enter_outlook_memo(&self) -> OutlookMemoGuard<'_, 'a> {
+        debug_assert!(!self.outlook_memo_active.get());
+        self.outlook_cache.borrow_mut().clear();
+        self.outlook_memo_active.set(true);
+        OutlookMemoGuard(self)
     }
 
     /// Cached prospective `PlayerView` with `RelationState::War` against `team`.
