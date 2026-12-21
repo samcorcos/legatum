@@ -67,6 +67,20 @@ void legatum_client_free(LegatumClient *client);
 int32_t legatum_client_autosave(LegatumClient *client, const char *dir, int64_t saved_at_ms);
 // Continue the newest saved game (its newest turn that loads). NULL on failure, with the reason in *error.
 LegatumClient *legatum_client_continue(const char *dir, char **error);
+// Game uploads (crates/native/src/feedback.rs): when this moment is one of the web's checkpoints (the start, each of
+// the first five ended turns, every fifth after, the end), write the game's public record, gzipped, as
+// dir/<game id>.json.gz for the app to send. 1 if a record was queued, 0 if none is due, -1 if it could not be written.
+int32_t legatum_client_queue_upload(LegatumClient *client, const char *dir);
+// Live game feedback: `set` 1 turns it on for this game, 0 off, -1 only asks. Returns 1 if it is on, else 0. Saves
+// keep it, so Continue turns it back on.
+int32_t legatum_client_feedback(LegatumClient *client, int32_t set);
+// Keep one spoken note (text only), stamped with this turn, now_ms and what the player is looking at; saved with
+// the game and uploaded with its record. Returns how many notes the game has.
+int32_t legatum_client_add_note(LegatumClient *client, const char *text, int64_t now_ms);
+// Take back the last note. Returns how many are left.
+int32_t legatum_client_drop_last_note(LegatumClient *client);
+// The last note's text, or NULL if there is none. Free it with legatum_engine_free.
+char *legatum_client_last_note(LegatumClient *client);
 // These two touch no game, so any thread may call them. The newest save's record as JSON ({"campaign",
 // "turn","savedAt","label","faction","humans"}), or NULL if there is none; free it with legatum_engine_free.
 char *legatum_saves_latest(const char *dir);
