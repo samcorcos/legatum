@@ -47,15 +47,32 @@ pub fn next_in_cycle(
     }
 }
 
-/// Taps on the tile still needed to select its city from `current` (0 when it is selected or
-/// there is no city of yours there).
-pub fn taps_to_city(view: &PlayerView, hex: Hex, current: Option<CycleEntry>) -> usize {
+/// Taps on the tile still needed to select `target` from `current` (0 when it is selected or is
+/// not on the tile).
+pub fn taps_to(
+    view: &PlayerView,
+    hex: Hex,
+    current: Option<CycleEntry>,
+    target: CycleEntry,
+) -> usize {
     let cycle = tile_cycle(view, hex);
-    let Some(target) = cycle.iter().position(|e| matches!(e, CycleEntry::City(_))) else {
+    let Some(target) = cycle.iter().position(|e| *e == target) else {
         return 0;
     };
     match current.and_then(|c| cycle.iter().position(|e| *e == c)) {
         Some(i) => (target + cycle.len() - i) % cycle.len(),
         None => target + 1,
+    }
+}
+
+/// Taps on the tile still needed to select its city from `current` (0 when it is selected or
+/// there is no city of yours there).
+pub fn taps_to_city(view: &PlayerView, hex: Hex, current: Option<CycleEntry>) -> usize {
+    match tile_cycle(view, hex)
+        .into_iter()
+        .find(|e| matches!(e, CycleEntry::City(_)))
+    {
+        Some(city) => taps_to(view, hex, current, city),
+        None => 0,
     }
 }

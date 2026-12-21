@@ -155,7 +155,7 @@ Not on the native screens yet, each for its reason:
 - **Discovery lessons** (`advisorDiscovery.ts`): they teach optional controls (Auto-explore, automation, queues, Heal, Pillage, Upgrade, Siege) that the native tray does not have yet.
 - **The new-era card**: native has no era moment yet (the moments lane).
 - **Ranged attacks, Pillage and promotions**: the native unit tray has none of these orders yet (the unit orders lane, #2360). A ranged plan order gets the plain "Give your unit an order" step.
-- **Automation and Auto-explore**: no Automate or Explore button natively; an Explore plan order says "Tap a tile near the dark edge, twice." with no ring, because the plan names no tile.
+- **Automation and Auto-explore**: no Automate or Explore button natively; an Explore plan order says "Tap a tile near the dark edge, twice." with no ring, because the plan names no tile. Moving the unit by hand is what native practises: three turns of moves quiet the step (`exploring_by_hand_quiets_the_explore_step`). The race and rival pages get no tip (`Screen::rivals_open`), as the report does; a unit on a shared tile counts its taps ("Tap your Settler twice.", `a_unit_on_a_shared_tile_counts_the_taps`).
 - **Queues**: native production and research pick one item; there is no + Queue.
 - **Buy a tile**: the city page lists tiles to buy, but the Hard plan's tile purchases are not taught.
 - **End turn anyway**: the advisor never teaches ending with decisions left; the turn button's End turn anyway explains itself.

@@ -176,7 +176,10 @@ promotions and automation (`docs/design/advisor-discovery.md`, Native screens). 
 your seal and ×. The native Guide names only controls the SwiftUI screens have: `GuideContent.tsx` takes `native`,
 and `guideExport.test.tsx` fails on any word for a control native lacks. Each lane that lands a feature natively
 (#2360 unit orders, #2363 online, #2359 economy; Settings and saves, #2352, have landed) writes its native Guide lines in the same
-change and takes its words off that guard.
+change and takes its words off that guard (#2359 and #2360 add native Buy and Upgrade lines). Links in the
+Guide print their address after their text, so Credits keep each licence and source readable. Not yet: the
+native Guide's pictures (unlock paintings, resource icons, wonder thumbnails), and the advisor's cream "place"
+ring variant on the map (only the gilt ring is drawn).
 
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
 checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried

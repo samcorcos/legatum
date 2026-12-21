@@ -64,10 +64,17 @@ describe('the native Guide export', () => {
   // one on native (unit orders, online, the economy) writes its native Guide lines in
   // GuideContent.tsx (the `native` flag) and takes its words off this list.
   it('names only controls the native screens have', () => {
-    const absent = /Confirm|Hold a tile|Double-tap|double-tap|ⓘ|Full screen|Install Legatum|This Turn|Skip this turn|Ping|Quick deals|Relations tab|deal table|Make a deal|Score ledger|Load Game|Auto-fire|Auto-explore|Ranged attack\b(?!s)|\+ Queue|Join the coalition|Launch campaign|Air wing|observer/;
+    const absent = /Confirm|Hold a tile|Double-tap|double-tap|ⓘ|Full screen|Install Legatum|This Turn|Skip this turn|Ping|Quick deals|Relations tab|deal table|Make a deal|Score ledger|Load Game|Auto-fire|Auto-explore|Ranged attack\b(?!s)|\+ Queue|Join the coalition|Launch campaign|Air wing|observer|\(([A-Z])\)|\bpanel\b|lens bar|tap Buy|choose Buy|Buy a tile|after Ready|press Ready|Declare War now|the strip/;
     // A sentence that sends the player to Classic screens may name what is there.
     const sentences = live.chapters.flatMap((c) => c.blocks.flatMap((b) => b.t.split(/(?<=[.:!?])\s+/).map((t) => `${c.id}: ${t}`)));
     const hits = sentences.filter((t) => !t.includes('Classic screens') && absent.test(t));
     expect(hits).toEqual([]);
+  });
+
+  // The app shows no links: Credits print each licence and source address (CC BY and BY-SA attribution).
+  it('prints the addresses of links', () => {
+    const lines = live.chapters.flatMap((c) => c.blocks.map((b) => b.t));
+    expect(lines.filter((t) => /\bSource\.?$/.test(t))).toEqual([]);
+    expect(lines.some((t) => /CC BY \S+ \(https:\/\/creativecommons\.org\//.test(t))).toBe(true);
   });
 });

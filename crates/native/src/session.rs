@@ -1869,6 +1869,7 @@ impl ClientSession {
             },
             research_picker: self.picker == Some(Picker::Research),
             report_open: self.page == Some(Page::Report),
+            rivals_open: matches!(self.page, Some(Page::Rivals | Page::Empire(_))),
             preview: self.tap.map(|t| (t.unit, t.target)),
         }
     }

@@ -34,7 +34,7 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
   session cleared its refusal notice on every request, so a refusal flashed and vanished. `snapshot` now leaves it.
 - **A one-line tip needs short steps.** Spec §6 caps the tip at 8 words, so every step instruction is written to fit
   ("Tap the menu, then Turn report.", "Get 10 VP and hold them 10 turns.") and the 12-turn walk asserts it; the
-  reason goes to VoiceOver's hint and shows when the line is tapped.
+  reason goes to VoiceOver's hint (the line has no body: a tap on it does nothing).
 - **SwiftUI cannot draw the heraldry SVGs.** The seal comes from Rust: `legatum_client_seal` rasterises
   `heraldry/glyph-<people>.svg` (as the map's banners do) into a white PNG that Swift tints. Where the ringed tile
   sits on screen comes from `legatum_map_place`, checked on each display refresh, so the tip moves under the top bar

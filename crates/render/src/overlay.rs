@@ -614,7 +614,8 @@ fn paint_roundel(
 /// `.advisor-ring.map-target` at rest (the web's pulse is left out: the map redraws only on change).
 fn paint_advisor_ring(hex_px: f64, dpr: f64) -> Painted {
     let r = hex_px * 1.04;
-    let line = (hex_px * 0.12).clamp(2.5, 4.0);
+    // Big and unmissable (the user): about the web's 6 px line at a close zoom, thinner only far out.
+    let line = (hex_px * 0.14).clamp(3.0, 6.0);
     let halo = line * 3.0;
     let reach = r + halo;
     let mut pen = Pen::new(-reach, -reach, reach, reach, dpr);
@@ -626,7 +627,7 @@ fn paint_advisor_ring(hex_px: f64, dpr: f64) -> Painted {
         .collect();
     pen.stroke_dashed(
         ink::polygon(&hex),
-        inks::GILT.alpha(0.3),
+        inks::GILT.alpha(0.45),
         halo,
         None,
         LineJoin::Round,

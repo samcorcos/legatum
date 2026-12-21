@@ -21,8 +21,13 @@ final class NativeGame: ObservableObject {
     /// The New game page's lobby.
     let setup = NativeSetup()
     @Published private(set) var snapshot: Snapshot?
-    /// A turn is resolving, or a game is starting: buttons wait.
-    @Published private(set) var busy = false
+    /// A turn is resolving, or a game is starting: buttons wait. When it clears, Settings' queued advisor changes
+    /// reach the game (after the answer that cleared it is drawn).
+    @Published private(set) var busy = false {
+        didSet {
+            if !busy { DispatchQueue.main.async { [weak self] in self?.sendSettingsChanges() } }
+        }
+    }
     /// The last resolved turn's lines, shown for a moment.
     @Published private(set) var summary: [String] = []
     /// Why starting a game failed, on the title.
@@ -44,6 +49,10 @@ final class NativeGame: ObservableObject {
     private var advisorSealFaction: String?
     /// A snapshot is already asked for while the advisor's plan is worked out (`adviseAfter`).
     var advisorPolling = false
+    /// Settings' advisor changes waiting for a turn to finish resolving (`settingsChange`).
+    private var settingsQueue: [[String: Any]] = []
+    /// Settings' advisor changes the session has not answered yet: snapshots until then carry an older memory.
+    private(set) var settingsOpen = 0
     /// Settings or Load an earlier turn, over the title or the map (`NativeSaveFiles.swift`).
     @Published var sidePage: NativeSidePage?
     /// Why the side page's action failed, said on that page.
@@ -83,8 +92,8 @@ final class NativeGame: ObservableObject {
         }
         // Settings' Show the advisor and Show every step again reach an open game (they also write the memory the
         // next game reads).
-        NativeSettingsStore.onAdvisor = { [weak self] on in self?.send(["m": "advisor_on", "on": on]) }
-        NativeSettingsStore.onAdvisorReset = { [weak self] in self?.send(["m": "advisor_reset"]) }
+        NativeSettingsStore.onAdvisor = { [weak self] on in self?.settingsChange(["m": "advisor_on", "on": on]) }
+        NativeSettingsStore.onAdvisorReset = { [weak self] in self?.settingsChange(["m": "advisor_reset"]) }
         engine.onTurnShown = { [weak self] at in
             DispatchQueue.main.async {
                 self?.timing?.mapShown = at
@@ -476,11 +485,53 @@ final class NativeGame: ObservableObject {
         }
     }
 
-    private func apply(_ result: Result<Snapshot, EngineError>, haptic: Bool) {
+    /// The advisor's poll while its plan is worked out (`adviseAfter`): a snapshot drawn with no haptic or sound,
+    /// leaving any problem line as it is.
+    func pollAdvice() {
+        guard !busy, snapshot != nil else { return }
+        let engine = self.engine
+        EngineThread.shared.async {
+            let result = engine.call(["m": "snapshot"])
+            DispatchQueue.main.async { [weak self] in self?.apply(result, haptic: false, keepsProblem: true) }
+        }
+    }
+
+    /// A Settings change for the open game's advisor (`advisor_on`, `advisor_reset`). While a turn resolves it waits
+    /// in a queue, never dropped; until the session has answered it, snapshots do not write the advisor's memory
+    /// back over what Settings stored.
+    func settingsChange(_ request: [String: Any]) {
+        guard snapshot != nil else { return }
+        settingsQueue.append(request)
+        settingsOpen += 1
+        sendSettingsChanges()
+    }
+
+    private func sendSettingsChanges() {
+        guard !settingsQueue.isEmpty else { return }
+        guard snapshot != nil else {
+            settingsOpen -= settingsQueue.count
+            settingsQueue = []
+            return
+        }
+        guard !busy else { return }
+        let requests = settingsQueue
+        settingsQueue = []
+        let engine = self.engine
+        EngineThread.shared.async {
+            let results = requests.map { engine.call($0) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.settingsOpen -= requests.count
+                if let last = results.last { self.apply(last, haptic: false, keepsProblem: true) }
+            }
+        }
+    }
+
+    private func apply(_ result: Result<Snapshot, EngineError>, haptic: Bool, keepsProblem: Bool = false) {
         switch result {
         case .success(let next):
             if haptic { Feel.after(snapshot, next) }
-            problem = nil
+            if !keepsProblem { problem = nil }
             snapshot = next
             showSummary(of: next)
             adviseAfter(next)

@@ -13,9 +13,10 @@ struct GameView: View {
             || game.snapshot?.empire != nil || game.sidePage != nil
     }
 
-    /// The advisor's tip, unless How to Play covers the game.
+    /// The advisor's tip, unless How to Play covers the game. It waits while the turn's summary shows, so the two
+    /// never stack under the top bar.
     private var advice: AdvisorCard? {
-        game.guideOpen ? nil : game.snapshot?.advisor
+        game.guideOpen || !game.summary.isEmpty ? nil : game.snapshot?.advisor
     }
 
     var body: some View {
@@ -53,8 +54,8 @@ struct GameView: View {
                 .animation(.easeOut(duration: 0.18), value: game.advisorTileLow)
                 .accessibilityHidden(pageOpen)
             }
-            // A page covers the map: your city's, the turn report, the race or a rival's. Its dock carries the
-            // advisor's tip above its call to action (`PageFrame`).
+            // A page covers the map: your city's, the turn report, the race or a rival's, Settings or Load an earlier
+            // turn. Your city's dock carries the advisor's tip above its call to action (`PageFrame`).
             Group {
                 if let side = game.sidePage {
                     switch side {
@@ -64,7 +65,9 @@ struct GameView: View {
                         EarlierTurnsPage(list: list, game: game)
                     }
                 } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
+                    // Only the city page (with its picker) carries the tip: its steps name that page's controls.
                     CityPageView(page: page, snapshot: snapshot, game: game)
+                        .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil {
@@ -72,7 +75,6 @@ struct GameView: View {
                     RivalsLayer(snapshot: snapshot, game: game)
                 }
             }
-            .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             if game.guideOpen {
                 GuideView(close: { game.closeGuide() })

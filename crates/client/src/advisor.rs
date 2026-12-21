@@ -161,6 +161,8 @@ pub struct Screen {
     pub production_picker: Option<CityId>,
     pub research_picker: bool,
     pub report_open: bool,
+    /// The victory race or a rival's page is open: none of the advisor's steps can be done there.
+    pub rivals_open: bool,
     /// A previewed move or attack, waiting for a second tap or its button.
     pub preview: Option<(UnitId, Hex)>,
 }
@@ -619,26 +621,47 @@ fn first_decision(decisions: &[Decision], d: &Decision) -> bool {
     decisions.first() == Some(d)
 }
 
-/// The step that opens a city from the map, counting the taps the tile cycle needs
-/// (`crate::cycle`; TS `openCityStep`): a unit standing in the city is selected first.
-fn open_city_step(input: &AdvisorInput, city: &CityView) -> AdvisorStep {
-    use crate::cycle::{CycleEntry, taps_to_city, tile_cycle};
+/// The current selection, as the tile cycle sees it.
+fn selection(input: &AdvisorInput) -> Option<crate::cycle::CycleEntry> {
+    use crate::cycle::CycleEntry;
     let screen = input.screen;
-    let current = screen
+    screen
         .selected_unit
         .map(CycleEntry::Unit)
-        .or(screen.city_page.map(CycleEntry::City));
-    let n = taps_to_city(input.view, city.pos, current);
-    let on_tile = current.is_some_and(|c| tile_cycle(input.view, city.pos).contains(&c));
-    let name = &city.name;
+        .or(screen.city_page.map(CycleEntry::City))
+}
+
+/// "Tap {what}", counting the taps the tile cycle needs (`crate::cycle`; TS `openCityStep`): on a
+/// shared tile a unit standing first is selected first.
+fn tap_step(
+    input: &AdvisorInput,
+    what: &str,
+    at: Hex,
+    entry: crate::cycle::CycleEntry,
+) -> AdvisorStep {
+    use crate::cycle::{taps_to, tile_cycle};
+    let current = selection(input);
+    let n = taps_to(input.view, at, current, entry);
+    let on_tile = current.is_some_and(|c| tile_cycle(input.view, at).contains(&c));
     let instruction = match (on_tile, n) {
-        (true, 1) => format!("Tap {name} again."),
-        (true, n) => format!("Tap {name} {n} more times."),
-        (false, 0 | 1) => format!("Tap {name}."),
-        (false, 2) => format!("Tap {name} twice."),
-        (false, n) => format!("Tap {name} {n} times."),
+        (true, 1) => format!("Tap {what} again."),
+        (true, 2) => format!("Tap {what} twice more."),
+        (true, n) => format!("Tap {what} {n} more times."),
+        (false, 0 | 1) => format!("Tap {what}."),
+        (false, 2) => format!("Tap {what} twice."),
+        (false, n) => format!("Tap {what} {n} times."),
     };
-    step(instruction, tile(city.pos))
+    step(instruction, tile(at))
+}
+
+/// The step that opens a city from the map: a unit standing in the city is selected first.
+fn open_city_step(input: &AdvisorInput, city: &CityView) -> AdvisorStep {
+    tap_step(
+        input,
+        &city.name,
+        city.pos,
+        crate::cycle::CycleEntry::City(city.id),
+    )
 }
 
 fn city_suggestion(
@@ -780,7 +803,12 @@ fn unit_suggestion(
         return None;
     }
     let name = unit_label(view, unit);
-    let first = step(format!("Tap your {name}."), tile(unit.pos));
+    let first = tap_step(
+        input,
+        &format!("your {name}"),
+        unit.pos,
+        crate::cycle::CycleEntry::Unit(unit.id),
+    );
     let in_hand = input.screen.selected_unit == Some(unit.id);
     let base = |title: String, why: String, rest: Vec<AdvisorStep>, current: usize| Suggestion {
         id: format!("unit:{}", unit.id.0),
@@ -860,7 +888,7 @@ fn unit_suggestion(
             let target = match (city, enemy) {
                 (Some(c), _) => c.name.clone(),
                 (None, Some(e)) => format!("the {}", unit_name(view, e.owner, e.kind)),
-                _ => "the marked tile".into(),
+                _ => "the ringed tile".into(),
             };
             let why = move_why(view, unit, at);
             let supported = (!attack).then(|| supported_city(view, unit, at)).flatten();
@@ -983,8 +1011,8 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
         return None;
     }
     let skipped = |id: &str| input.skipped.iter().any(|s| s == id);
-    // The report teaches itself once open.
-    if screen.report_open {
+    // The report teaches itself once open; the race and rival pages name none of its controls.
+    if screen.report_open || screen.rivals_open {
         return None;
     }
     if view.turn > 1 && !memory.seen("report") && !screen.picker_open() {
@@ -1097,6 +1125,12 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                         && !plan.is_some_and(|p| opens_war(view, p, o))
                 });
                 let kind = match choice {
+                    // The native screens have no Auto-explore: the player explores by moving the
+                    // unit, so moving is what is practised and what quiets the step.
+                    Some(Order::SetAutomation {
+                        automation: Some(legatum_core::Automation::Explore),
+                        ..
+                    }) => Some(PracticeKind::Move),
                     Some(o) => practice_kind(Some(o), view),
                     None if unit.kind == UnitKind::Settler => None,
                     None => Some(PracticeKind::Move),

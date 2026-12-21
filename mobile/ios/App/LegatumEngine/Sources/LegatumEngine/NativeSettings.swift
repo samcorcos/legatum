@@ -80,7 +80,7 @@ final class NativeSettingsStore: ObservableObject {
         defaults.set(text, forKey: Self.advisorKey)
     }
 
-    /// Read the advisor's memory again: a game may have changed it (the advisor's own Turn off).
+    /// Read the advisor's memory again: a game may have changed it (lessons seen, routines practised).
     func refreshAdvisor() {
         let memory = Self.advisorMemory(defaults)
         advisor = memory["enabled"] as? Bool ?? true

@@ -163,7 +163,7 @@ fn a_unit_is_moved_with_two_taps_then_its_button() {
     assert_eq!(card.title, "Move your Spearman");
     assert_eq!(card.why, "Keeps it near City 1.");
     assert_eq!(card.steps[0].instruction, "Tap your Spearman.");
-    assert_eq!(card.steps[1].instruction, "Tap the marked tile twice.");
+    assert_eq!(card.steps[1].instruction, "Tap the ringed tile twice.");
     assert_eq!(ring(&card, 1), Some(&AdvisorTarget::Tile { hex: to }));
 
     let held = Screen {
@@ -187,7 +187,7 @@ fn a_unit_is_moved_with_two_taps_then_its_button() {
     assert_eq!(card.current, 2);
     assert_eq!(
         card.steps[2].instruction,
-        "Tap Move, or tap the marked tile again."
+        "Tap Move, or tap the ringed tile again."
     );
     assert_eq!(control_of(&card, 2), Some(Control::Confirm));
 }
@@ -307,6 +307,12 @@ fn lessons_come_first_and_end_turn_last() {
         ..Default::default()
     };
     assert_eq!(ask(&view, &[], None, reading, &memory), None);
+    // So do the race and rival pages: none of its steps can be done there.
+    let race = Screen {
+        rivals_open: true,
+        ..Default::default()
+    };
+    assert_eq!(ask(&view, &[], None, race, &memory), None);
 
     memory.mark_seen("report");
     let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();
@@ -483,4 +489,77 @@ fn the_tile_cycle_goes_round_and_keeps_a_lone_unit() {
     // A repeat tap on a lone unit keeps it.
     let lone_entry = Some(CycleEntry::Unit(lone));
     assert_eq!(next_in_cycle(&view, hex(8, 8), lone_entry), lone_entry);
+}
+
+#[test]
+fn exploring_by_hand_quiets_the_explore_step() {
+    // The native screens have no Auto-explore: a Scout the plan sends exploring is moved by hand,
+    // and three turns of that quiet its step.
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let scout = unit(&mut s, 0, UnitKind::Scout, hex(5, 5));
+    let view = view_of(s, 0);
+    let tech = view.research.available[0].tech;
+    let orders = [
+        Order::SetProduction {
+            city: c,
+            item: spearman(),
+        },
+        Order::SetResearch { tech },
+    ];
+    let plan = [Order::SetAutomation {
+        unit: scout,
+        automation: Some(Automation::Explore),
+        path: Vec::new(),
+        stop_reason: None,
+    }];
+    let moved = [Order::MoveUnit {
+        unit: scout,
+        to: hex(5, 6),
+    }];
+    let mut memory = schooled();
+    for turn in 0..PRACTICE_TURNS {
+        let card = ask(&view, &orders, Some(&plan), Screen::default(), &memory).expect("a card");
+        assert_eq!(card.id, format!("unit:{}", scout.0), "turn {turn}");
+        assert_eq!(
+            card.steps[1].instruction,
+            "Tap a tile near the dark edge, twice."
+        );
+        memory.practise(&practised(&view, &moved));
+    }
+    assert_eq!(
+        ask(&view, &orders, Some(&plan), Screen::default(), &memory),
+        None
+    );
+}
+
+#[test]
+fn a_unit_on_a_shared_tile_counts_the_taps() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let spear = unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    let settler = unit(&mut s, 0, UnitKind::Settler, hex(5, 5));
+    let view = view_of(s, 0);
+    let tech = view.research.available[0].tech;
+    let orders = [
+        Order::SetProduction {
+            city: c,
+            item: spearman(),
+        },
+        Order::SetResearch { tech },
+        Order::SkipUnit { unit: spear },
+    ];
+    let plan = [Order::SkipUnit { unit: spear }];
+    let first = |screen: Screen| {
+        let card = ask(&view, &orders, Some(&plan), screen, &schooled()).expect("a card");
+        assert_eq!(card.id, format!("unit:{}", settler.0));
+        card.steps[0].instruction.clone()
+    };
+    // The Spearman stands first on the tile: two taps reach the Settler, one with it in hand.
+    assert_eq!(first(Screen::default()), "Tap your Settler twice.");
+    let held = Screen {
+        selected_unit: Some(spear),
+        ..Default::default()
+    };
+    assert_eq!(first(held), "Tap your Settler again.");
 }

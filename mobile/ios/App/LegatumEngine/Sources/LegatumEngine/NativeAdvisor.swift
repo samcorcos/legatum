@@ -2,10 +2,10 @@ import SwiftUI
 
 // The advisor on the native screens (plans/native-client.md, Phase 2b; docs/design/phone-native/02-spec.md §6): one
 // line of at most 8 words, headed by your people's seal and closed by ×, saying the tap to make now, with a gilt ring
-// on the control it points at (or on the map tile, drawn by the map's overlay). The reason is read by VoiceOver, or
-// shown under the line when it is tapped. What to say is worked out in Rust (crates/client/src/advisor.rs, from the
+// on the control it points at (or on the map tile, drawn by the map's overlay). The line has no body: VoiceOver
+// reads the reason as its hint. What to say is worked out in Rust (crates/client/src/advisor.rs, from the
 // session's Hard plan for your seat); this file only draws it. The ring is the call to action; × does what Got it
-// (a lesson) or Not now (a decision) did; the menu turns the advisor off.
+// (a lesson) or Not now (a decision) did; Settings turns the advisor off.
 
 /// The advisor's suggestion (`AdvisorCard` in crates/native/src/session.rs).
 struct AdvisorCard: Decodable, Equatable {
@@ -118,73 +118,56 @@ extension NativeGame {
 
     /// Keep what the advisor remembers, and while its plan is still being worked out ask again shortly.
     func adviseAfter(_ next: Snapshot) {
-        if let memory = next.advisorMemory { AdvisorStore.save(memory) }
+        if settingsOpen == 0, let memory = next.advisorMemory { AdvisorStore.save(memory) }
         guard next.advisorPending == true, !advisorPolling else { return }
         advisorPolling = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
             guard let self else { return }
             self.advisorPolling = false
             guard self.screen == .game, !self.busy else { return }
-            self.send(["m": "snapshot"])
+            self.pollAdvice()
         }
     }
 }
 
-/// The advisor's tip (spec §6): your seal, the step in one line of 38 points, and × (44 points). A tap on the line
-/// shows why under it; VoiceOver reads why as the hint.
+/// The advisor's tip (spec §6): your seal, the step in one line of 38 points, and × (44 points). VoiceOver reads why
+/// as the hint.
 struct AdvisorTipLine: View {
     let card: AdvisorCard
     @ObservedObject var game: NativeGame
-    @State private var open = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
-                Button {
-                    Feel.select()
-                    open.toggle()
-                } label: {
-                    HStack(spacing: 8) {
-                        AdvisorSealMark(image: game.advisorSeal)
-                        Text(card.line)
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundColor(Atlas.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Spacer(minLength: 0)
-                    }
-                    .frame(height: 38)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(card.line)
-                .accessibilityHint(card.reason)
-                Button {
-                    game.dismissAdvice(card)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(Atlas.muted)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .frame(width: 44, height: 38)
-                .accessibilityLabel(card.acknowledge ? "Got it" : "Not now")
-            }
-            if open {
-                Text(card.reason)
-                    .font(Atlas.body(14))
+        HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                AdvisorSealMark(image: game.advisorSeal)
+                Text(card.line)
+                    .font(Atlas.body(15).weight(.semibold))
                     .foregroundColor(Atlas.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.trailing, 12)
-                    .padding(.bottom, 10)
-                    .accessibilityHidden(true)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 0)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(card.line)
+            .accessibilityHint(card.reason)
+            Button {
+                game.dismissAdvice(card)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(Atlas.body(13).weight(.semibold))
+                    .foregroundColor(Atlas.muted)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // 44 points to tap on a 38-point line: the target reaches 3 points past the plaque, top and bottom.
+            .padding(.vertical, -3)
+            .accessibilityLabel(card.acknowledge ? "Got it" : "Not now")
         }
+        .frame(height: 38)
         .padding(.leading, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .plaque(corner: 12)
-        .onChange(of: card.id) { _ in open = false }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Advisor")
     }

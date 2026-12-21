@@ -38,6 +38,10 @@ function inline(node: Node): string {
     const lead = inner.match(/^\s*/)![0], trail = inner.match(/\s*$/)![0];
     return `${lead}**${inner.trim()}**${trail}`;
   }
+  // The app shows no links: a web address is printed after its text, so a licence and its source stay
+  // readable (CC BY and BY-SA attribution needs both).
+  const href = el.tagName === 'A' ? el.getAttribute('href') ?? '' : '';
+  if (/^https?:\/\//.test(href) && !inner.includes(href)) return inner.trim() ? `${inner} (${escape(href)})` : escape(href);
   return inner;
 }
 

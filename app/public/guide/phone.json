@@ -48,10 +48,6 @@
     },
     {
      "k": "p",
-     "t": "If you join a waiting room, take a seat, choose your name and faction, then press Ready. The host starts once everyone is ready. If the host has already started, choose a seat in the running game."
-    },
-    {
-     "k": "p",
      "t": "In a browser, Lockdown Mode on iPhone, iPad and Mac stops the game from starting. If you turn it off only for Legatum, the game starts, but each turn can take 30 seconds. For normal speed, turn Lockdown Mode off. If your browser cannot run the game for another reason, use a current version of Chrome, Safari, Edge or Firefox."
     }
    ]
@@ -170,7 +166,7 @@
     },
     {
      "k": "p",
-     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. You can give Gold to a teammate from the Your team section of the diplomacy panel. It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
+     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. Giving Gold to a teammate is in the classic screens (Menu → Classic screens). It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
     },
     {
      "k": "p",
@@ -284,11 +280,11 @@
     },
     {
      "k": "p",
-     "t": "Progress bars show everything that builds up over time. In the city panel, Food, Production, Gold and Science per turn are always shown under the city’s population and strength; select a yield for its source breakdown. Compare cities (C) opens the table of your cities. The Growth bar shows stored Food against the Food needed. It also shows the turns to the next population and what that unlocks (a Settler needs population 2). It turns red when the city is starving, with the turns until it loses a population. The same bar is the territory bar. Its label names the tile the next growth claims; “Next tile” under the bar gives that tile’s yield, separate from the city’s per-turn totals. It says “blocks rivals” when that tile lies beyond 3 tiles, because you can’t work it."
+     "t": "Progress bars show everything that builds up over time. In the city page, Food, Production, Gold and Science per turn are always shown under the city’s population and strength; tap a yield for its source breakdown. The Growth bar shows stored Food against the Food needed. It also shows the turns to the next population and what that unlocks (a Settler needs population 2). It turns red when the city is starving, with the turns until it loses a population. The same bar is the territory bar. Its label names the tile the next growth claims; “Next tile” under the bar gives that tile’s yield, separate from the city’s per-turn totals. It says “blocks rivals” when that tile lies beyond 3 tiles, because you can’t work it."
     },
     {
      "k": "p",
-     "t": "The city panel’s Tiles details count the tiles worked and owned. Now producing shows stored Production, Production per turn and turns until completion. Production and world wonders show stored Production against the Production needed. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and return later to finish its banked Production. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. Striped own tiles are beyond every own city's work radius: they block rivals but give no yield. Tap one to see which city owns it. The research cell in the top bar fills as Science builds up. When a city grows, the turn report says what the new population unlocks, and a growth that unlocks something gets a card. Each tile a city claims or gives back shows on the map with its terrain and yields."
+     "t": "Now producing shows stored Production, Production per turn and turns until completion. Production and world wonders show stored Production against the Production needed. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and return later to finish its banked Production. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. Striped own tiles are beyond every own city's work radius: they block rivals but give no yield. Tap one to see which city owns it. The research cell in the top bar fills as Science builds up. When a city grows, the turn report says what the new population unlocks, and a growth that unlocks something gets a card. Each tile a city claims or gives back shows on the map with its terrain and yields."
     },
     {
      "k": "p",
@@ -356,7 +352,7 @@
     },
     {
      "k": "p",
-     "t": "Production is banked per item. When you switch an active unit to a newer form, its progress adds to any saved progress for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its saved progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Each card in the production list shows its own progress (for example 38/75 banked). The city panel lists every banked item, and choosing a different build tells you what stays banked or carries over. Banked progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears its banks."
+     "t": "Production is banked per item. When you switch an active unit to a newer form, its progress adds to any saved progress for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its saved progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Each card in the production list shows its own progress (for example 38/75 banked). Banked progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears its banks."
     },
     {
      "k": "p",
@@ -368,7 +364,7 @@
     },
     {
      "k": "p",
-     "t": "You can buy buildings and units with Gold for twice their Production cost. Switzerland pays 175% instead. Banking takes a tenth off the Gold price. Faction cost changes also affect purchases. A purchase completes after Ready. It does not spend stored Production or replace a different build. Buying a unit leaves its saved progress in place. Buying a building puts any progress already spent on it toward the current or next build. Each city can buy one item a turn. Units need enough population and room to appear before they move. New units act next turn. A melee unit bought in a city that has a garrison still supports that city this turn (see Supporting a city)."
+     "t": "You can buy buildings and units with Gold for twice their Production cost. Switzerland pays 175% instead. Banking takes a tenth off the Gold price. Faction cost changes also affect purchases. Buying units and buildings is in the classic screens (Menu → Classic screens). A purchase completes when the turn ends. It does not spend stored Production or replace a different build. Buying a unit leaves its saved progress in place. Buying a building puts any progress already spent on it toward the current or next build. Each city can buy one item a turn. Units need enough population and room to appear before they move. New units act next turn. A melee unit bought in a city that has a garrison still supports that city this turn (see Supporting a city)."
     },
     {
      "k": "p",
@@ -388,7 +384,7 @@
     },
     {
      "k": "p",
-     "t": "You can also buy a tile with Gold. Select a city, choose Buy a tile, then tap a highlighted tile on the map, then tap the same tile again to confirm; each shows its Gold price. A city can buy any explored, unowned tile next to its border within 3 tiles, in any order, so you can reach a deposit or get around a neighbour. Farther tiles only come from growth."
+     "t": "You can also buy a tile with Gold. Open a city and tap a tile in its list of tiles to buy; each shows its Gold price. It is bought when the turn ends, and a second tap cancels it. A city can buy any explored, unowned tile next to its border within 3 tiles, in any order, so you can reach a deposit or get around a neighbour. Farther tiles only come from growth."
     },
     {
      "k": "p",
@@ -408,11 +404,11 @@
     },
     {
      "k": "p",
-     "t": "Byzantium can buy a rival’s city with Gold. Select the city and tap Buy. The city must touch Byzantine land, and Byzantium must be at Peace or in an Alliance with its owner. Capitals and original capitals are never for sale, nor is a city still resisting its capture. Byzantium can buy one city per turn."
+     "t": "Byzantium can buy a rival’s city with Gold. Buying a city is in the classic screens (Menu → Classic screens). The city must touch Byzantine land, and Byzantium must be at Peace or in an Alliance with its owner. Capitals and original capitals are never for sale, nor is a city still resisting its capture. Byzantium can buy one city per turn."
     },
     {
      "k": "p",
-     "t": "The price is 75 Gold, plus 25 Gold per population and 20% of the Gold price of its buildings. Each Walls level adds 25%. Each military unit of the owner’s team in the city or next to it adds 20%. A city that holds a goal’s VP costs double. Each city Byzantium has already bought raises future prices by 50%. Tap the price on the city panel to see every part of it."
+     "t": "The price is 75 Gold, plus 25 Gold per population and 20% of the Gold price of its buildings. Each Walls level adds 25%. Each military unit of the owner’s team in the city or next to it adds 20%. A city that holds a goal’s VP costs double. Each city Byzantium has already bought raises future prices by 50%."
     },
     {
      "k": "p",
@@ -508,7 +504,7 @@
     },
     {
      "k": "p",
-     "t": "Known deposits have resource icons on the map. The map lens bar has Default and Settle; Yields (Y) can show tile yields over either. Borders grow toward known strategic deposits, and the Settle lens counts known resources (+12 per strategic deposit within two tiles)."
+     "t": "Known deposits have resource icons on the map. Borders grow toward known strategic deposits, and the classic screens’ Settle lens counts known resources (+12 per strategic deposit within two tiles)."
     },
     {
      "k": "h",
@@ -596,7 +592,7 @@
     },
     {
      "k": "p",
-     "t": "After you have researched every technology, choose whether Science yields Gold, Food or Production at 50%. Gold goes to the treasury from the empire’s total Science. Food or Production goes to each city from its own Science. You can change the choice every turn. The research panel forecasts all three, and the yield breakdown names the conversion."
+     "t": "After you have researched every technology, choose whether Science yields Gold, Food or Production at 50%. Gold goes to the treasury from the empire’s total Science. Food or Production goes to each city from its own Science. You can change the choice every turn. The research page forecasts all three, and the yield breakdown names the conversion."
     },
     {
      "k": "h",
@@ -862,7 +858,7 @@
     },
     {
      "k": "p",
-     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 1 of the new era’s resource where the new unit needs it. The unit panel shows the price and how it adds up."
+     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 1 of the new era’s resource where the new unit needs it. Upgrading is in the classic screens (Menu → Classic screens)."
     },
     {
      "k": "h",
@@ -1038,7 +1034,7 @@
     },
     {
      "k": "p",
-     "t": "A city without Walls cannot fire at all. Only its city health and its garrison defend it, which is why an early rush works. Walls are the counter. Walls are drawn as a ring around the city on the map, and the city panel says whether it can fire. When your unit starts within range of a walled city, the forecast for attacking that city shows the expected shot."
+     "t": "A city without Walls cannot fire at all. Only its city health and its garrison defend it, which is why an early rush works. Walls are the counter. Walls are drawn as a ring around the city on the map. When your unit starts within range of a walled city, the forecast for attacking that city shows the expected shot."
     },
     {
      "k": "p",
@@ -1176,7 +1172,7 @@
     },
     {
      "k": "p",
-     "t": "Every member declares War on the leader in the same turn, before any movement, when one of three things happens. Two or more members who can declare War have as many army points near the leader as the leader has. The leader starts holding its victory target. Or the leader declares War on a member; the leader's Declare War screen warns of this. An empire that joins after the War has started declares War at the start of its next turn. Until then the strip lists it under Declaring War next turn, and its button, Declare War now, starts that War this turn. Members may still sign Peace on their own; a member that is not at War with the leader after that turn leaves the coalition. The coalition breaks up when the leader no longer leads by 3 VP and is not close to winning."
+     "t": "Every member declares War on the leader in the same turn, before any movement, when one of three things happens. Two or more members who can declare War have as many army points near the leader as the leader has. The leader starts holding its victory target. Or the leader declares War on a member; the leader's Declare War screen warns of this. An empire that joins after the War has started declares War at the start of its next turn. Members may still sign Peace on their own; a member that is not at War with the leader after that turn leaves the coalition. The coalition breaks up when the leader no longer leads by 3 VP and is not close to winning."
     },
     {
      "k": "p",
@@ -1316,7 +1312,7 @@
     },
     {
      "k": "li",
-     "t": "UNESCO: Landmarks of the Ancient Kingdom of Saba"
+     "t": "UNESCO: Landmarks of the Ancient Kingdom of Saba (https://whc.unesco.org/en/list/1700/)"
     },
     {
      "k": "h",
@@ -1336,7 +1332,7 @@
     },
     {
      "k": "li",
-     "t": "University College London"
+     "t": "University College London (https://www.ucl.ac.uk/museums-static/digitalegypt/writing/library/alexandria.html)"
     },
     {
      "k": "h",
@@ -1356,7 +1352,7 @@
     },
     {
      "k": "li",
-     "t": "UNESCO: The Grand Canal"
+     "t": "UNESCO: The Grand Canal (https://whc.unesco.org/en/list/1443/)"
     },
     {
      "k": "h",
@@ -1376,7 +1372,7 @@
     },
     {
      "k": "li",
-     "t": "City of Venice: Arsenal history"
+     "t": "City of Venice: Arsenal history (https://www.comune.venezia.it/it/content/storia-dellarsenale-venezia)"
     },
     {
      "k": "h",
@@ -1396,11 +1392,11 @@
     },
     {
      "k": "li",
-     "t": "Suez Canal Authority: canal history"
+     "t": "Suez Canal Authority: canal history (https://www.suezcanal.gov.eg/English/About/SuezCanal/Pages/CanalHistory.aspx)"
     },
     {
      "k": "li",
-     "t": "Oxford University Press: labour and mechanisation"
+     "t": "Oxford University Press: labour and mechanisation (https://academic.oup.com/edited-volume/55995/chapter-abstract/440961490)"
     },
     {
      "k": "h",
@@ -1420,11 +1416,11 @@
     },
     {
      "k": "li",
-     "t": "Library of Congress: Ford’s moving assembly line"
+     "t": "Library of Congress: Ford’s moving assembly line (https://guides.loc.gov/this-month-in-business-history/October/Ford)"
     },
     {
      "k": "li",
-     "t": "The Henry Ford: assembly line and workforce"
+     "t": "The Henry Ford: assembly line and workforce (https://www.thehenryford.org/collections/explore/sets/detail/lesson-the-moving-assembly-line-and-work-force)"
     },
     {
      "k": "h",
@@ -1444,7 +1440,7 @@
     },
     {
      "k": "li",
-     "t": "Bletchley Park: the women of Bletchley Park"
+     "t": "Bletchley Park: the women of Bletchley Park (https://artsandculture.google.com/story/the-women-of-bletchley-park-bletchley-park/qgVxQIAxvdB-JA?hl=en)"
     },
     {
      "k": "h",
@@ -1464,7 +1460,7 @@
     },
     {
      "k": "li",
-     "t": "NASA: Kennedy Space Center history"
+     "t": "NASA: Kennedy Space Center history (https://www.nasa.gov/kennedy/kennedy-space-center-history/)"
     },
     {
      "k": "h",
@@ -1484,7 +1480,7 @@
     },
     {
      "k": "li",
-     "t": "TSMC: Fab 18 production announcement"
+     "t": "TSMC: Fab 18 production announcement (https://pr.tsmc.com/english/news/2986)"
     },
     {
      "k": "h",
@@ -2216,7 +2212,7 @@
     },
     {
      "k": "p",
-     "t": "Open How to Play from the title or Menu. The advisor is on by default. It shows one step at a time in a line on the map and rings what to tap. It never gives orders for you: you make each move yourself. Its steps draw on a strong AI empire’s plan. Tap the line to read why; × puts it away. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Settings turns it off and has Show every step again."
+     "t": "Open How to Play from the title or Menu. The advisor is on by default. It shows one step at a time in a line on the map and rings what to tap. It never gives orders for you: you make each move yourself. Its steps draw on a strong AI empire’s plan. × puts it away. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Settings turns it off and has Show every step again."
     }
    ]
   },
@@ -2238,11 +2234,11 @@
     },
     {
      "k": "p",
-     "t": "\"Eclipse Legion\" by vitalezzz (https://opengameart.org/content/eclipse-legion), CC0 1.0. The full piece plays on the title screen and during peaceful play; an intense excerpt plays during an empire war. Source"
+     "t": "\"Eclipse Legion\" by vitalezzz (https://opengameart.org/content/eclipse-legion), CC0 1.0. The full piece plays on the title screen and during peaceful play; an intense excerpt plays during an empire war. Source (https://opengameart.org/content/eclipse-legion)"
     },
     {
      "k": "p",
-     "t": "The peoples’ music and the war drums are from 0 A.D. by Wildfire Games, CC BY-SA 3.0, edited for Legatum."
+     "t": "The peoples’ music and the war drums are from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum."
     },
     {
      "k": "li",
@@ -2310,7 +2306,7 @@
     },
     {
      "k": "p",
-     "t": "From the Renaissance on, and for the Aztecs, much of the music is by Alexander Zhelanov and Stian Grenborgen, from FreeCol, CC BY 4.0, edited for Legatum."
+     "t": "From the Renaissance on, and for the Aztecs, much of the music is by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum."
     },
     {
      "k": "li",
@@ -2346,27 +2342,27 @@
     },
     {
      "k": "p",
-     "t": "The Aztecs’ own music is by Alexandr Zhelanov, edited for Legatum."
+     "t": "The Aztecs’ own music is by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), edited for Legatum."
     },
     {
      "k": "li",
-     "t": "Great Pyramids, CC BY 3.0. Source"
+     "t": "Great Pyramids, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Source (https://opengameart.org/content/forgotten-music-of-aztecs)"
     },
     {
      "k": "li",
-     "t": "Life in Forest, CC BY 3.0. Source"
+     "t": "Life in Forest, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Source (https://opengameart.org/content/forgotten-music-of-aztecs)"
     },
     {
      "k": "li",
-     "t": "Ritual Traps, CC BY 4.0. Source"
+     "t": "Ritual Traps, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Source (https://opengameart.org/content/ritual-traps)"
     },
     {
      "k": "li",
-     "t": "Face to Face, CC BY 3.0. Source"
+     "t": "Face to Face, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Source (https://opengameart.org/content/forgotten-music-of-aztecs)"
     },
     {
      "k": "p",
-     "t": "More of the later music is by Tobias Escher and the Unknown Horizons team, CC BY-SA 3.0, edited for Legatum."
+     "t": "More of the later music is by Tobias Escher and the Unknown Horizons (https://unknown-horizons.org/) team, CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum."
     },
     {
      "k": "li",
@@ -2394,7 +2390,7 @@
     },
     {
      "k": "p",
-     "t": "Machine Age and World War music uses Public Domain and CC0 orchestral recordings from Musopen and the Peabody Symphony Orchestra (Wikimedia Commons), edited for Legatum."
+     "t": "Machine Age and World War music uses Public Domain and CC0 orchestral recordings from Musopen (https://musopen.org/) and the Peabody Symphony Orchestra (Wikimedia Commons (https://commons.wikimedia.org/)), edited for Legatum."
     },
     {
      "k": "li",
@@ -2422,7 +2418,7 @@
     },
     {
      "k": "p",
-     "t": "The music of the Modern and Future eras is by LupusMechanicus, from the Warzone 2100 soundtracks, CC BY-SA 3.0, edited for Legatum."
+     "t": "The music of the Modern and Future eras is by LupusMechanicus, from the Warzone 2100 (https://wz2100.net/) soundtracks, CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum."
     },
     {
      "k": "li",
@@ -2498,19 +2494,19 @@
     },
     {
      "k": "li",
-     "t": "“uzzi\\_full\\_single” by Deganoth (freesound.org), CC BY 4.0, edited for Legatum. Source"
+     "t": "“uzzi\\_full\\_single” by Deganoth (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum. Source (https://freesound.org/people/Deganoth/sounds/348685/)"
     },
     {
      "k": "li",
-     "t": "“ceremonial cannon fire” by DylanSmithSound (freesound.org), CC BY 4.0, edited for Legatum. Source"
+     "t": "“ceremonial cannon fire” by DylanSmithSound (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum. Source (https://freesound.org/people/DylanSmithSound/sounds/274826/)"
     },
     {
      "k": "li",
-     "t": "“Incoming Artillery Strike Cinematic Explosion” by EvanBoyerman (freesound.org), CC BY 3.0, edited for Legatum. Source"
+     "t": "“Incoming Artillery Strike Cinematic Explosion” by EvanBoyerman (freesound.org), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited for Legatum. Source (https://freesound.org/people/EvanBoyerman/sounds/530886/)"
     },
     {
      "k": "li",
-     "t": "Battle sounds and the sounds of birds, wind and snow are from 0 A.D. by Wildfire Games, CC BY-SA 3.0, edited for Legatum."
+     "t": "Battle sounds and the sounds of birds, wind and snow are from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum."
     },
     {
      "k": "p",
@@ -2522,503 +2518,503 @@
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_PIZZI03.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_PIZZI03.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_PIZZI02.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_PIZZI02.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_PIZZI04.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_PIZZI04.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_PIZZI12.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_PIZZI12.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Short Choir — \"Short Choir\" by Breviceps (freesound.org/s/444491), CC0 (CC0-1.0). Source"
+     "t": "Short Choir — \"Short Choir\" by Breviceps (freesound.org/s/444491), CC0 (CC0-1.0). Source (https://freesound.org/people/Breviceps/sounds/444491/)"
     },
     {
      "k": "li",
-     "t": "RPG Audio: handleSmallLeather.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "RPG Audio: handleSmallLeather.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/rpg-audio)"
     },
     {
      "k": "li",
-     "t": "Impact Sounds: impactWood\\_light\\_001.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Impact Sounds: impactWood\\_light\\_001.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/impact-sounds)"
     },
     {
      "k": "li",
-     "t": "RPG Audio: bookFlip1.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "RPG Audio: bookFlip1.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/rpg-audio)"
     },
     {
      "k": "li",
-     "t": "RPG Audio: dropLeather.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "RPG Audio: dropLeather.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/rpg-audio)"
     },
     {
      "k": "li",
-     "t": "RPG Audio: creak1.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "RPG Audio: creak1.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/rpg-audio)"
     },
     {
      "k": "li",
-     "t": "RPG Audio: bookOpen.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "RPG Audio: bookOpen.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/rpg-audio)"
     },
     {
      "k": "li",
-     "t": "RPG Audio: cloth3.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "RPG Audio: cloth3.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/rpg-audio)"
     },
     {
      "k": "li",
-     "t": "RPG Audio: bookFlip3.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "RPG Audio: bookFlip3.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/rpg-audio)"
     },
     {
      "k": "li",
-     "t": "Impact Sounds: impactMetal\\_heavy\\_000.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Impact Sounds: impactMetal\\_heavy\\_000.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/impact-sounds)"
     },
     {
      "k": "li",
-     "t": "RPG Audio: handleCoins2.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "RPG Audio: handleCoins2.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/rpg-audio)"
     },
     {
      "k": "li",
-     "t": "RPG Audio: bookClose.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "RPG Audio: bookClose.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/rpg-audio)"
     },
     {
      "k": "li",
-     "t": "RPG Audio: bookPlace1.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "RPG Audio: bookPlace1.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/rpg-audio)"
     },
     {
      "k": "li",
-     "t": "RPG Audio: bookFlip2.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "RPG Audio: bookFlip2.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/rpg-audio)"
     },
     {
      "k": "li",
-     "t": "Impact Sounds: impactMetal\\_light\\_000.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Impact Sounds: impactMetal\\_light\\_000.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/impact-sounds)"
     },
     {
      "k": "li",
-     "t": "Impact Sounds: impactPunch\\_heavy\\_002.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Impact Sounds: impactPunch\\_heavy\\_002.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/impact-sounds)"
     },
     {
      "k": "li",
-     "t": "Impact Sounds: impactPlank\\_medium\\_000.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Impact Sounds: impactPlank\\_medium\\_000.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/impact-sounds)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_PIZZI16.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_PIZZI16.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_PIZZI05.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_PIZZI05.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Impact Sounds: impactWood\\_heavy\\_002.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Impact Sounds: impactWood\\_heavy\\_002.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/impact-sounds)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_PIZZI10.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_PIZZI10.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_HIT10.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_HIT10.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_HIT03.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_HIT03.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_PIZZI06.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_PIZZI06.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Short Choir — \"Short Choir\" by Breviceps (freesound.org/s/444491), CC0 (CC0-1.0). Source"
+     "t": "Short Choir — \"Short Choir\" by Breviceps (freesound.org/s/444491), CC0 (CC0-1.0). Source (https://freesound.org/people/Breviceps/sounds/444491/)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_HIT15.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_HIT15.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_HIT11.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_HIT11.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_PIZZI15.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_PIZZI15.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_PIZZI07.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_PIZZI07.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "RPG Audio: metalLatch.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "RPG Audio: metalLatch.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/rpg-audio)"
     },
     {
      "k": "li",
-     "t": "Music Jingles: jingles\\_PIZZI16.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Music Jingles: jingles\\_PIZZI16.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/music-jingles)"
     },
     {
      "k": "li",
-     "t": "Impact Sounds: impactWood\\_medium\\_001.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source"
+     "t": "Impact Sounds: impactWood\\_medium\\_001.ogg — Kenney (kenney.nl), CC0 (CC0-1.0). Source (https://kenney.nl/assets/impact-sounds)"
     },
     {
      "k": "li",
-     "t": "Level up — \"Level up\" by Bastianhallo (freesound.org/s/682633), CC0 (CC0-1.0). Source"
+     "t": "Level up — \"Level up\" by Bastianhallo (freesound.org/s/682633), CC0 (CC0-1.0). Source (https://freesound.org/people/Bastianhallo/sounds/682633/)"
     },
     {
      "k": "li",
-     "t": "Eclipse Legion — \"Eclipse Legion\" by vitalezzz (https://opengameart.org/content/eclipse-legion), CC0 1.0 (CC0-1.0). Source"
+     "t": "Eclipse Legion — \"Eclipse Legion\" by vitalezzz (https://opengameart.org/content/eclipse-legion), CC0 1.0 (CC0-1.0). Source (https://opengameart.org/content/eclipse-legion)"
     },
     {
      "k": "li",
-     "t": "Eclipse Legion — \"Eclipse Legion\" by vitalezzz (https://opengameart.org/content/eclipse-legion), CC0 1.0 (CC0-1.0). Source"
+     "t": "Eclipse Legion — \"Eclipse Legion\" by vitalezzz (https://opengameart.org/content/eclipse-legion), CC0 1.0 (CC0-1.0). Source (https://opengameart.org/content/eclipse-legion)"
     },
     {
      "k": "li",
-     "t": "Juno Protect You — \"Juno Protect You\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Juno Protect You — \"Juno Protect You\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Juno\\_Protect\\_You.ogg)"
     },
     {
      "k": "li",
-     "t": "Forging a City-State — \"Forging a City-State\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Forging a City-State — \"Forging a City-State\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Forging\\_a\\_City-State.ogg)"
     },
     {
      "k": "li",
-     "t": "Harvest Festival — \"Harvest Festival\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Harvest Festival — \"Harvest Festival\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Harvest\\_Festival.ogg)"
     },
     {
      "k": "li",
-     "t": "Only 300 Stood — \"Only 300 Stood\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Only 300 Stood — \"Only 300 Stood\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Only\\_300\\_Stood.ogg)"
     },
     {
      "k": "li",
-     "t": "The Hellespont — \"The Hellespont\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "The Hellespont — \"The Hellespont\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/The\\_Hellespont.ogg)"
     },
     {
      "k": "li",
-     "t": "Cradle of Civilization — \"Cradle of Civilization\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Cradle of Civilization — \"Cradle of Civilization\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Cradle\\_of\\_Civilization.ogg)"
     },
     {
      "k": "li",
-     "t": "Valley of the Nile — \"Valley of the Nile\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Valley of the Nile — \"Valley of the Nile\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Valley\\_of\\_the\\_Nile.ogg)"
     },
     {
      "k": "li",
-     "t": "Karmic Confluence — \"Karmic Confluence\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Karmic Confluence — \"Karmic Confluence\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Karmic\\_Confluence.ogg)"
     },
     {
      "k": "li",
-     "t": "Eastern Dreams — \"Eastern Dreams\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Eastern Dreams — \"Eastern Dreams\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Eastern\\_Dreams.ogg)"
     },
     {
      "k": "li",
-     "t": "Red Dawn — \"Red Dawn\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Red Dawn — \"Red Dawn\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Red\\_Dawn.ogg)"
     },
     {
      "k": "li",
-     "t": "Celtic Pride — \"Celtic Pride\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Celtic Pride — \"Celtic Pride\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Celtic\\_Pride.ogg)"
     },
     {
      "k": "li",
-     "t": "Northern Frontier — \"Northern Frontier\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Northern Frontier — \"Northern Frontier\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Northern\\_Frontier.ogg)"
     },
     {
      "k": "li",
-     "t": "Midwinter — \"Midwinter\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Midwinter — \"Midwinter\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Midwinter.ogg)"
     },
     {
      "k": "li",
-     "t": "Tale of Warriors — \"Tale of Warriors\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Tale of Warriors — \"Tale of Warriors\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Tale\\_of\\_Warriors.ogg)"
     },
     {
      "k": "li",
-     "t": "Taiko 1 — \"Taiko 1\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Taiko 1 — \"Taiko 1\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Taiko\\_1.ogg)"
     },
     {
      "k": "li",
-     "t": "Taiko 2 — \"Taiko 2\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Taiko 2 — \"Taiko 2\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/music/Taiko\\_2.ogg)"
     },
     {
      "k": "li",
-     "t": "day\\_temperate\\_gen\\_03.ogg — \"day\\_temperate\\_gen\\_03.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "day\\_temperate\\_gen\\_03.ogg — \"day\\_temperate\\_gen\\_03.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/ambient/dayscape/day\\_temperate\\_gen\\_03.ogg)"
     },
     {
      "k": "li",
-     "t": "wind\\_11.ogg — \"wind\\_11.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "wind\\_11.ogg — \"wind\\_11.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/ambient/weather/wind\\_11.ogg)"
     },
     {
      "k": "li",
-     "t": "snowstorm\\_11.ogg — \"snowstorm\\_11.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "snowstorm\\_11.ogg — \"snowstorm\\_11.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/ambient/weather/snowstorm\\_11.ogg)"
     },
     {
      "k": "li",
-     "t": "bow\\_attack\\_07.ogg — \"bow\\_attack\\_07.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "bow\\_attack\\_07.ogg — \"bow\\_attack\\_07.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/weapon/bow\\_attack\\_07.ogg)"
     },
     {
      "k": "li",
-     "t": "bow\\_attack\\_02.ogg — \"bow\\_attack\\_02.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "bow\\_attack\\_02.ogg — \"bow\\_attack\\_02.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/weapon/bow\\_attack\\_02.ogg)"
     },
     {
      "k": "li",
-     "t": "bow\\_attack\\_05.ogg — \"bow\\_attack\\_05.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "bow\\_attack\\_05.ogg — \"bow\\_attack\\_05.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/weapon/bow\\_attack\\_05.ogg)"
     },
     {
      "k": "li",
-     "t": "arrow\\_dirt\\_01.ogg — \"arrow\\_dirt\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "arrow\\_dirt\\_01.ogg — \"arrow\\_dirt\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/impact/arrow\\_dirt\\_01.ogg)"
     },
     {
      "k": "li",
-     "t": "arrow\\_dirt\\_02.ogg — \"arrow\\_dirt\\_02.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "arrow\\_dirt\\_02.ogg — \"arrow\\_dirt\\_02.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/impact/arrow\\_dirt\\_02.ogg)"
     },
     {
      "k": "li",
-     "t": "arrow\\_dirt\\_03.ogg — \"arrow\\_dirt\\_03.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "arrow\\_dirt\\_03.ogg — \"arrow\\_dirt\\_03.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/impact/arrow\\_dirt\\_03.ogg)"
     },
     {
      "k": "li",
-     "t": "swordhit\\_10a.ogg — \"swordhit\\_10a.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "swordhit\\_10a.ogg — \"swordhit\\_10a.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/weapon/swordhit\\_10a.ogg)"
     },
     {
      "k": "li",
-     "t": "swordhit\\_11a.ogg — \"swordhit\\_11a.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "swordhit\\_11a.ogg — \"swordhit\\_11a.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/weapon/swordhit\\_11a.ogg)"
     },
     {
      "k": "li",
-     "t": "swordhit\\_12.ogg — \"swordhit\\_12.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "swordhit\\_12.ogg — \"swordhit\\_12.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/weapon/swordhit\\_12.ogg)"
     },
     {
      "k": "li",
-     "t": "mstep110.ogg — \"mstep110.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "mstep110.ogg — \"mstep110.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/actor/mounted/movement/mstep110.ogg)"
     },
     {
      "k": "li",
-     "t": "mstep111.ogg — \"mstep111.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "mstep111.ogg — \"mstep111.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/actor/mounted/movement/mstep111.ogg)"
     },
     {
      "k": "li",
-     "t": "mstep112.ogg — \"mstep112.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "mstep112.ogg — \"mstep112.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/actor/mounted/movement/mstep112.ogg)"
     },
     {
      "k": "li",
-     "t": "ballist\\_attack\\_01.ogg — \"ballist\\_attack\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "ballist\\_attack\\_01.ogg — \"ballist\\_attack\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/siege/ballist\\_attack\\_01.ogg)"
     },
     {
      "k": "li",
-     "t": "ballist\\_attack\\_02.ogg — \"ballist\\_attack\\_02.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "ballist\\_attack\\_02.ogg — \"ballist\\_attack\\_02.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/siege/ballist\\_attack\\_02.ogg)"
     },
     {
      "k": "li",
-     "t": "siegeprojectilehit\\_03.ogg — \"siegeprojectilehit\\_03.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "siegeprojectilehit\\_03.ogg — \"siegeprojectilehit\\_03.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/impact/siegeprojectilehit\\_03.ogg)"
     },
     {
      "k": "li",
-     "t": "siegeprojectilehit\\_04.ogg — \"siegeprojectilehit\\_04.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "siegeprojectilehit\\_04.ogg — \"siegeprojectilehit\\_04.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/impact/siegeprojectilehit\\_04.ogg)"
     },
     {
      "k": "li",
-     "t": "siegeprojectilehit\\_01.ogg — \"siegeprojectilehit\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "siegeprojectilehit\\_01.ogg — \"siegeprojectilehit\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/impact/siegeprojectilehit\\_01.ogg)"
     },
     {
      "k": "li",
-     "t": "male\\_death\\_01.ogg — \"male\\_death\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "male\\_death\\_01.ogg — \"male\\_death\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/actor/human/death/male\\_death\\_01.ogg)"
     },
     {
      "k": "li",
-     "t": "death\\_15.ogg — \"death\\_15.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "death\\_15.ogg — \"death\\_15.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/actor/human/death/death\\_15.ogg)"
     },
     {
      "k": "li",
-     "t": "death\\_14.ogg — \"death\\_14.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "death\\_14.ogg — \"death\\_14.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/actor/human/death/death\\_14.ogg)"
     },
     {
      "k": "li",
-     "t": "building\\_collapse\\_large\\_01.ogg — \"building\\_collapse\\_large\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "building\\_collapse\\_large\\_01.ogg — \"building\\_collapse\\_large\\_01.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/destruction/building\\_collapse\\_large\\_01.ogg)"
     },
     {
      "k": "li",
-     "t": "building\\_collapse\\_large\\_02.ogg — \"building\\_collapse\\_large\\_02.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "building\\_collapse\\_large\\_02.ogg — \"building\\_collapse\\_large\\_02.ogg\" from 0 A.D. by Wildfire Games (https://www.wildfiregames.com/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://raw.githubusercontent.com/0ad/0ad/master/binaries/data/mods/public/audio/attack/destruction/building\\_collapse\\_large\\_02.ogg)"
     },
     {
      "k": "li",
-     "t": "Sunrise — \"Sunrise\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "Sunrise — \"Sunrise\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/f/freecol/freecol\\_1.1.0-1\\_all.deb (usr/share/games/freecol/default/resources/music/default/sunrise.ogg))"
     },
     {
      "k": "li",
-     "t": "Founders — \"Founders\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "Founders — \"Founders\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/f/freecol/freecol\\_1.1.0-1\\_all.deb (usr/share/games/freecol/default/resources/music/default/founders.ogg))"
     },
     {
      "k": "li",
-     "t": "Tailwind — \"Tailwind\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "Tailwind — \"Tailwind\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/f/freecol/freecol\\_1.1.0-1\\_all.deb (usr/share/games/freecol/default/resources/music/default/tailwind.ogg))"
     },
     {
      "k": "li",
-     "t": "Settlers Routine — \"Settlers Routine\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "Settlers Routine — \"Settlers Routine\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/f/freecol/freecol\\_1.1.0-1\\_all.deb (usr/share/games/freecol/default/resources/music/default/settlers-routine.ogg))"
     },
     {
      "k": "li",
-     "t": "Fearless Sailors — \"Fearless Sailors\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "Fearless Sailors — \"Fearless Sailors\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/f/freecol/freecol\\_1.1.0-1\\_all.deb (usr/share/games/freecol/default/resources/music/default/fearless-sailors.ogg))"
     },
     {
      "k": "li",
-     "t": "Free Colonist — \"Free Colonist\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "Free Colonist — \"Free Colonist\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/f/freecol/freecol\\_1.1.0-1\\_all.deb (usr/share/games/freecol/default/resources/music/default/free-colonist.ogg))"
     },
     {
      "k": "li",
-     "t": "Great Pyramids — \"Great Pyramids\" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited for Legatum (CC-BY-3.0). Source"
+     "t": "Great Pyramids — \"Great Pyramids\" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited for Legatum (CC-BY-3.0). Source (https://opengameart.org/content/forgotten-music-of-aztecs (1 Great pyramids.mp3))"
     },
     {
      "k": "li",
-     "t": "Life in Forest — \"Life in Forest\" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited for Legatum (CC-BY-3.0). Source"
+     "t": "Life in Forest — \"Life in Forest\" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited for Legatum (CC-BY-3.0). Source (https://opengameart.org/content/forgotten-music-of-aztecs (3 Life in forest.mp3))"
     },
     {
      "k": "li",
-     "t": "Ritual Traps — \"Ritual Traps\" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "Ritual Traps — \"Ritual Traps\" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://opengameart.org/content/ritual-traps (Ritual traps.ogg))"
     },
     {
      "k": "li",
-     "t": "Face to Face — \"Face to Face\" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited for Legatum (CC-BY-3.0). Source"
+     "t": "Face to Face — \"Face to Face\" by Alexandr Zhelanov (https://soundcloud.com/alexandr-zhelanov), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited for Legatum (CC-BY-3.0). Source (https://opengameart.org/content/forgotten-music-of-aztecs (2 Face to face.mp3))"
     },
     {
      "k": "li",
-     "t": "El Dorado — \"El Dorado\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "El Dorado — \"El Dorado\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/f/freecol/freecol\\_1.1.0-1\\_all.deb (usr/share/games/freecol/default/resources/music/default/el-dorado.ogg))"
     },
     {
      "k": "li",
-     "t": "Lost City — \"Lost City\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "Lost City — \"Lost City\" by Alexander Zhelanov and Stian Grenborgen, from FreeCol (https://www.freecol.org/), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/f/freecol/freecol\\_1.1.0-1\\_all.deb (usr/share/games/freecol/default/resources/music/default/lost-city.ogg))"
     },
     {
      "k": "li",
-     "t": "Unknown Horizons Main Theme — \"Unknown Horizons Main Theme\" by Tobias Escher, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Unknown Horizons Main Theme — \"Unknown Horizons Main Theme\" by Tobias Escher, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/u/unknown-horizons/unknown-horizons\\_2019.1-7\\_all.deb (usr/share/unknown-horizons/content/audio/music/menu/main\\_theme.ogg))"
     },
     {
      "k": "li",
-     "t": "Gameplay 3 — \"Gameplay 3\" by Tobias Escher, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Gameplay 3 — \"Gameplay 3\" by Tobias Escher, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/u/unknown-horizons/unknown-horizons\\_2019.1-7\\_all.deb (usr/share/unknown-horizons/content/audio/music/uh\\_gameplay3.ogg))"
     },
     {
      "k": "li",
-     "t": "Gameplay 4 — \"Gameplay 4\" by Tobias Escher, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Gameplay 4 — \"Gameplay 4\" by Tobias Escher, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/u/unknown-horizons/unknown-horizons\\_2019.1-7\\_all.deb (usr/share/unknown-horizons/content/audio/music/uh\\_gameplay4.ogg))"
     },
     {
      "k": "li",
-     "t": "Beware the Ship's Kobold! — \"Beware the Ship's Kobold!\" by Tobias Escher, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Beware the Ship's Kobold! — \"Beware the Ship's Kobold!\" by Tobias Escher, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/u/unknown-horizons/unknown-horizons\\_2019.1-7\\_all.deb (usr/share/unknown-horizons/content/audio/music/beware\\_the\\_ships\\_kobold.ogg))"
     },
     {
      "k": "li",
-     "t": "Battle — \"Battle\" by the Unknown Horizons team, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Battle — \"Battle\" by the Unknown Horizons team, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/u/unknown-horizons/unknown-horizons\\_2019.1-7\\_all.deb (usr/share/unknown-horizons/content/audio/music/battle.ogg))"
     },
     {
      "k": "li",
-     "t": "Sea Fight — \"Sea Fight\" by the Unknown Horizons team, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Sea Fight — \"Sea Fight\" by the Unknown Horizons team, from Unknown Horizons (https://unknown-horizons.org/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/u/unknown-horizons/unknown-horizons\\_2019.1-7\\_all.deb (usr/share/unknown-horizons/content/audio/music/seafight.ogg))"
     },
     {
      "k": "li",
-     "t": "Incoming Transmission — \"Incoming Transmission\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Incoming Transmission — \"Incoming Transmission\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/w/warzone2100/warzone2100-music\\_4.4.2-1build3\\_all.deb (usr/share/games/warzone2100/music/albums/legacy\\_soundtrack/track6.opus))"
     },
     {
      "k": "li",
-     "t": "Advanced Manufacturing — \"Advanced Manufacturing\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Advanced Manufacturing — \"Advanced Manufacturing\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/w/warzone2100/warzone2100-music\\_4.4.2-1build3\\_all.deb (usr/share/games/warzone2100/music/albums/legacy\\_soundtrack/track8.opus))"
     },
     {
      "k": "li",
-     "t": "New Dawn — \"New Dawn\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "New Dawn — \"New Dawn\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/w/warzone2100/warzone2100-music\\_4.4.2-1build3\\_all.deb (usr/share/games/warzone2100/music/albums/legacy\\_soundtrack/track12.opus))"
     },
     {
      "k": "li",
-     "t": "Undisclosed Location — \"Undisclosed Location\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Undisclosed Location — \"Undisclosed Location\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/w/warzone2100/warzone2100-music\\_4.4.2-1build3\\_all.deb (usr/share/games/warzone2100/music/albums/aftermath\\_soundtrack/track19.opus))"
     },
     {
      "k": "li",
-     "t": "Awakened — \"Awakened\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Awakened — \"Awakened\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/w/warzone2100/warzone2100-music\\_4.4.2-1build3\\_all.deb (usr/share/games/warzone2100/music/albums/legacy\\_soundtrack/track11.opus))"
     },
     {
      "k": "li",
-     "t": "Launch Codes — \"Launch Codes\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source"
+     "t": "Launch Codes — \"Launch Codes\" by LupusMechanicus, from the Warzone 2100 community soundtracks (https://wz2100.net/), CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/), edited for Legatum (CC-BY-SA-3.0). Source (https://archive.ubuntu.com/ubuntu/pool/universe/w/warzone2100/warzone2100-music\\_4.4.2-1build3\\_all.deb (usr/share/games/warzone2100/music/albums/aftermath\\_soundtrack/track27.opus))"
     },
     {
      "k": "li",
-     "t": "uzzi\\_full\\_single — \"uzzi\\_full\\_single\" by Deganoth (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "uzzi\\_full\\_single — \"uzzi\\_full\\_single\" by Deganoth (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://raw.githubusercontent.com/yairm210/Unciv/master/android/assets/sounds/shot.mp3 (a copy of https://freesound.org/people/Deganoth/sounds/348685/))"
     },
     {
      "k": "li",
-     "t": "ceremonial cannon fire — \"ceremonial cannon fire\" by DylanSmithSound (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "ceremonial cannon fire — \"ceremonial cannon fire\" by DylanSmithSound (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://raw.githubusercontent.com/yairm210/Unciv/master/android/assets/sounds/cannon.mp3 (a copy of https://freesound.org/people/DylanSmithSound/sounds/274826/))"
     },
     {
      "k": "li",
-     "t": "Tanks Shooting (excerpt) — \"Tanks Shooting (excerpt)\" by qubodup (freesound.org), CC0, edited by the Unciv team and for Legatum (CC0-1.0). Source"
+     "t": "Tanks Shooting (excerpt) — \"Tanks Shooting (excerpt)\" by qubodup (freesound.org), CC0, edited by the Unciv team and for Legatum (CC0-1.0). Source (https://raw.githubusercontent.com/yairm210/Unciv/master/android/assets/sounds/tankshot.mp3 (a copy of https://freesound.org/people/qubodup/sounds/189344/))"
     },
     {
      "k": "li",
-     "t": "Incoming Artillery Strike Cinematic Explosion — \"Incoming Artillery Strike Cinematic Explosion\" by EvanBoyerman (freesound.org), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited by the Unciv team and for Legatum (CC-BY-3.0). Source"
+     "t": "Incoming Artillery Strike Cinematic Explosion — \"Incoming Artillery Strike Cinematic Explosion\" by EvanBoyerman (freesound.org), CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), edited by the Unciv team and for Legatum (CC-BY-3.0). Source (https://raw.githubusercontent.com/yairm210/Unciv/master/android/assets/sounds/artillery.mp3 (a copy of https://freesound.org/people/EvanBoyerman/sounds/530886/))"
     },
     {
      "k": "li",
-     "t": "VHCL\\_S\\_Airplane\\_Prop\\_001.wav — \"VHCL\\_S\\_Airplane\\_Prop\\_001.wav\" by conleec (freesound.org), CC0, edited for Legatum (CC0-1.0). Source"
+     "t": "VHCL\\_S\\_Airplane\\_Prop\\_001.wav — \"VHCL\\_S\\_Airplane\\_Prop\\_001.wav\" by conleec (freesound.org), CC0, edited for Legatum (CC0-1.0). Source (https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/3-193767-A-47.wav (a clip of https://freesound.org/people/conleec/sounds/193767/))"
     },
     {
      "k": "li",
-     "t": "Airliner Flyby.wav — \"Airliner Flyby.wav\" by mffm (freesound.org), CC0, edited for Legatum (CC0-1.0). Source"
+     "t": "Airliner Flyby.wav — \"Airliner Flyby.wav\" by mffm (freesound.org), CC0, edited for Legatum (CC0-1.0). Source (https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-235956-A-47.wav (a clip of https://freesound.org/people/mffm/sounds/235956/))"
     },
     {
      "k": "li",
-     "t": "sea waves atmo.wav — \"sea waves atmo.wav\" by monotraum (freesound.org), CC0, edited for Legatum (CC0-1.0). Source"
+     "t": "sea waves atmo.wav — \"sea waves atmo.wav\" by monotraum (freesound.org), CC0, edited for Legatum (CC0-1.0). Source (https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-208810-A-11.wav and https://raw.githubusercontent.com/karolpiczak/ESC-50/master/audio/5-208810-B-11.wav (clips of https://freesound.org/people/monotraum/sounds/208810/))"
     },
     {
      "k": "li",
-     "t": "Combat drone multi-rotor pass — \"Combat drone multi-rotor pass\" by Legatum, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) (CC0-1.0). Source"
+     "t": "Combat drone multi-rotor pass — \"Combat drone multi-rotor pass\" by Legatum, CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/) (CC0-1.0). Source (https://github.com/samcorcos/legatum/blob/master/tools/audio/build\\_original\\_fx.py)"
     },
     {
      "k": "li",
-     "t": "MLRS Rocket Launch (take 1) — Legatum (generated with Google Flow, Veo 3.1) (LicenseRef-Legatum-Original). Source"
+     "t": "MLRS Rocket Launch (take 1) — Legatum (generated with Google Flow, Veo 3.1) (LicenseRef-Legatum-Original). Source (https://flow.google.com)"
     },
     {
      "k": "li",
-     "t": "MLRS Rocket Launch (take 2) — Legatum (generated with Google Flow, Veo 3.1) (LicenseRef-Legatum-Original). Source"
+     "t": "MLRS Rocket Launch (take 2) — Legatum (generated with Google Flow, Veo 3.1) (LicenseRef-Legatum-Original). Source (https://flow.google.com)"
     },
     {
      "k": "li",
-     "t": "uzzi\\_full\\_single — \"uzzi\\_full\\_single\" by Deganoth (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "uzzi\\_full\\_single — \"uzzi\\_full\\_single\" by Deganoth (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://raw.githubusercontent.com/yairm210/Unciv/master/android/assets/sounds/shot.mp3 (a copy of https://freesound.org/people/Deganoth/sounds/348685/))"
     },
     {
      "k": "li",
-     "t": "uzzi\\_full\\_single — \"uzzi\\_full\\_single\" by Deganoth (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source"
+     "t": "uzzi\\_full\\_single — \"uzzi\\_full\\_single\" by Deganoth (freesound.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), edited for Legatum (CC-BY-4.0). Source (https://raw.githubusercontent.com/yairm210/Unciv/master/android/assets/sounds/shot.mp3 (a copy of https://freesound.org/people/Deganoth/sounds/348685/))"
     },
     {
      "k": "li",
-     "t": "Symphony No. 9 \"From the New World\", II. Largo — \"Symphony No. 9 \"From the New World\", II. Largo\" by Antonín Dvořák (Musopen), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source"
+     "t": "Symphony No. 9 \"From the New World\", II. Largo — \"Symphony No. 9 \"From the New World\", II. Largo\" by Antonín Dvořák (Musopen), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source (https://commons.wikimedia.org/wiki/File:Antonin\\_Dvorak\\_-\\_symphony\\_no.\\_9\\_in\\_e\\_minor\\_'from\\_the\\_new\\_world',\\_op.\\_95\\_-\\_ii.\\_largo.ogg)"
     },
     {
      "k": "li",
-     "t": "Symphony No. 5, IV. Adagietto — \"Symphony No. 5, IV. Adagietto\" by Gustav Mahler (Peabody Symphony Orchestra), CC0 1.0 (Wikimedia Commons), edited for Legatum (CC0-1.0). Source"
+     "t": "Symphony No. 5, IV. Adagietto — \"Symphony No. 5, IV. Adagietto\" by Gustav Mahler (Peabody Symphony Orchestra), CC0 1.0 (Wikimedia Commons), edited for Legatum (CC0-1.0). Source (https://commons.wikimedia.org/wiki/File:Mahler\\_Symphony\\_No.\\_5,\\_IV.\\_Adagietto.ogg)"
     },
     {
      "k": "li",
-     "t": "Symphony No. 3 in F major, Op. 90, II. Andante — \"Symphony No. 3 in F major, Op. 90, II. Andante\" by Johannes Brahms (Musopen Symphony), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source"
+     "t": "Symphony No. 3 in F major, Op. 90, II. Andante — \"Symphony No. 3 in F major, Op. 90, II. Andante\" by Johannes Brahms (Musopen Symphony), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source (https://commons.wikimedia.org/wiki/File:Brahms\\_-\\_Symphony\\_No.\\_3\\_in\\_F\\_major,\\_Op.\\_90\\_-\\_II.\\_Andante\\_(Musopen\\_Symphony).flac)"
     },
     {
      "k": "li",
-     "t": "Symphony No. 9 \"From the New World\", IV. Allegro con fuoco — \"Symphony No. 9 \"From the New World\", IV. Allegro con fuoco\" by Antonín Dvořák (Musopen), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source"
+     "t": "Symphony No. 9 \"From the New World\", IV. Allegro con fuoco — \"Symphony No. 9 \"From the New World\", IV. Allegro con fuoco\" by Antonín Dvořák (Musopen), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source (https://commons.wikimedia.org/wiki/File:Antonin\\_Dvorak\\_-\\_symphony\\_no.\\_9\\_in\\_e\\_minor\\_'from\\_the\\_new\\_world',\\_op.\\_95\\_-\\_iv.\\_allegro\\_con\\_fuoco.ogg)"
     },
     {
      "k": "li",
-     "t": "Night on Bald Mountain — \"Night on Bald Mountain\" by Modest Mussorgsky (Musopen), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source"
+     "t": "Night on Bald Mountain — \"Night on Bald Mountain\" by Modest Mussorgsky (Musopen), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source (https://commons.wikimedia.org/wiki/File:Modest\\_Mussorgsky\\_-\\_night\\_on\\_bald\\_mountain.ogg)"
     },
     {
      "k": "li",
-     "t": "Symphony No. 4 in E minor, Op. 98, IV. Allegro energico e passionato — \"Symphony No. 4 in E minor, Op. 98, IV. Allegro energico e passionato\" by Johannes Brahms (Musopen Symphony), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source"
+     "t": "Symphony No. 4 in E minor, Op. 98, IV. Allegro energico e passionato — \"Symphony No. 4 in E minor, Op. 98, IV. Allegro energico e passionato\" by Johannes Brahms (Musopen Symphony), Public Domain (Musopen / Wikimedia Commons), edited for Legatum (Public-Domain). Source (https://commons.wikimedia.org/wiki/File:Brahms\\_-\\_Symphony\\_No.\\_4\\_in\\_E\\_minor,\\_Op.\\_98\\_-\\_IV.\\_Allegro\\_energico\\_e\\_passionato\\_-\\_Pi%C3%B9\\_allegro\\_(Musopen\\_Symphony).flac)"
     },
     {
      "k": "li",
-     "t": "old musket bang.wav — \"old musket bang.wav\" by bruno.auzet (freesound.org), CC0 1.0, edited for Legatum (CC0-1.0). Source"
+     "t": "old musket bang.wav — \"old musket bang.wav\" by bruno.auzet (freesound.org), CC0 1.0, edited for Legatum (CC0-1.0). Source (https://freesound.org/people/bruno.auzet/sounds/538795/)"
     },
     {
      "k": "li",
-     "t": "MaleDeathSound13.wav — \"MaleDeathSound13.wav\" by Blankened (freesound.org), CC0 1.0, edited for Legatum (CC0-1.0). Source"
+     "t": "MaleDeathSound13.wav — \"MaleDeathSound13.wav\" by Blankened (freesound.org), CC0 1.0, edited for Legatum (CC0-1.0). Source (https://freesound.org/people/Blankened/sounds/577032/)"
     },
     {
      "k": "li",
-     "t": "Male Death Sound — \"Male Death Sound\" by Blankened (freesound.org), CC0 1.0, edited for Legatum (CC0-1.0). Source"
+     "t": "Male Death Sound — \"Male Death Sound\" by Blankened (freesound.org), CC0 1.0, edited for Legatum (CC0-1.0). Source (https://freesound.org/people/Blankened/sounds/554443/)"
     },
     {
      "k": "h",
