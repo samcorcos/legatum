@@ -105,16 +105,20 @@ def evaluate_model_vs_hard(
                 sp = env.spatial_np[env_idx_arr, neural_seats]
                 gl = env.global_np[env_idx_arr, neural_seats]
                 mk = env.masks_np[env_idx_arr, neural_seats]
+                ct = env.city_tiles_np[env_idx_arr, neural_seats] if env.city_tiles_np is not None else None
+                ut = env.unit_tiles_np[env_idx_arr, neural_seats] if env.unit_tiles_np is not None else None
 
                 sp_t = torch.from_numpy(sp).to(device, non_blocking=True)
                 gl_t = torch.from_numpy(gl).to(device, non_blocking=True)
                 mk_t = torch.from_numpy(mk).to(device, non_blocking=True)
+                ct_t = torch.from_numpy(ct).to(device, non_blocking=True) if ct is not None else None
+                ut_t = torch.from_numpy(ut).to(device, non_blocking=True) if ut is not None else None
                 m_res, m_eco, m_dip, m_tac = unpack_flat_masks(mk_t)
 
                 with torch.amp.autocast(
                     device_type=device.type, dtype=torch.bfloat16, enabled=amp_enabled
                 ):
-                    out = model(sp_t, gl_t)
+                    out = model(sp_t, gl_t, city_tiles=ct_t, unit_tiles=ut_t)
 
                 if deterministic:
                     flat = select_masked_flat_actions(out, m_res, m_eco, m_dip, m_tac)

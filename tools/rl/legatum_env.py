@@ -162,6 +162,12 @@ def _bind_lib(lib: ctypes.CDLL) -> ctypes.CDLL:
         lib.legatum_vec_masks_ptr.argtypes = [c_void_p]
         lib.legatum_vec_masks_ptr.restype = ctypes.POINTER(ctypes.c_uint8)
 
+        if hasattr(lib, "legatum_vec_city_tiles_ptr"):
+            lib.legatum_vec_city_tiles_ptr.argtypes = [c_void_p]
+            lib.legatum_vec_city_tiles_ptr.restype = ctypes.POINTER(ctypes.c_int32)
+            lib.legatum_vec_unit_tiles_ptr.argtypes = [c_void_p]
+            lib.legatum_vec_unit_tiles_ptr.restype = ctypes.POINTER(ctypes.c_int32)
+
         lib.legatum_vec_alive_ptr.argtypes = [c_void_p]
         lib.legatum_vec_alive_ptr.restype = ctypes.POINTER(ctypes.c_uint8)
 
@@ -259,12 +265,24 @@ class LegatumVecEnv:
         self._dn_ptr = self._lib.legatum_vec_done_ptr(self._ptr)
         if self._has_v2_ext:
             self._mk_ptr = self._lib.legatum_vec_masks_ptr(self._ptr)
+            self._ct_ptr = (
+                self._lib.legatum_vec_city_tiles_ptr(self._ptr)
+                if hasattr(self._lib, "legatum_vec_city_tiles_ptr")
+                else None
+            )
+            self._ut_ptr = (
+                self._lib.legatum_vec_unit_tiles_ptr(self._ptr)
+                if hasattr(self._lib, "legatum_vec_unit_tiles_ptr")
+                else None
+            )
             self._al_ptr = self._lib.legatum_vec_alive_ptr(self._ptr)
             self._lw_ptr = self._lib.legatum_vec_last_winners_ptr(self._ptr)
             self._lr_ptr = self._lib.legatum_vec_last_ranks_ptr(self._ptr)
             self._lt_ptr = self._lib.legatum_vec_last_turns_ptr(self._ptr)
         else:
             self._mk_ptr = None
+            self._ct_ptr = None
+            self._ut_ptr = None
             self._al_ptr = None
             self._lw_ptr = None
             self._lr_ptr = None
@@ -463,6 +481,34 @@ class LegatumVecEnv:
         )
 
     @property
+    def city_tiles_np(self) -> Any:
+        """Owned NumPy copy `[N, 6, 16]` int32 flat city tile indices (`-1` if empty)."""
+        self._ensure_open()
+        if _np is None or self._ct_ptr is None:
+            return None
+        return (
+            _np.ctypeslib.as_array(
+                self._ct_ptr, shape=(self.num_envs * self.num_players * MAX_CITIES,)
+            )
+            .reshape(self.num_envs, self.num_players, MAX_CITIES)
+            .copy()
+        )
+
+    @property
+    def unit_tiles_np(self) -> Any:
+        """Owned NumPy copy `[N, 6, 32]` int32 flat unit tile indices (`-1` if empty)."""
+        self._ensure_open()
+        if _np is None or self._ut_ptr is None:
+            return None
+        return (
+            _np.ctypeslib.as_array(
+                self._ut_ptr, shape=(self.num_envs * self.num_players * MAX_UNITS,)
+            )
+            .reshape(self.num_envs, self.num_players, MAX_UNITS)
+            .copy()
+        )
+
+    @property
     def alive_np(self) -> Any:
         """Owned NumPy copy `[N, 6]` uint8 alive flags."""
         self._ensure_open()
@@ -557,6 +603,8 @@ class LegatumVecEnv:
                 "_rw_ptr",
                 "_dn_ptr",
                 "_mk_ptr",
+                "_ct_ptr",
+                "_ut_ptr",
                 "_al_ptr",
                 "_lw_ptr",
                 "_lr_ptr",

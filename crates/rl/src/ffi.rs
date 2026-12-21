@@ -246,6 +246,36 @@ pub unsafe extern "C" fn legatum_vec_masks_ptr(env: *const VectorEnv) -> *const 
     .unwrap_or(ptr::null())
 }
 
+/// Zero-copy pointer to per-seat city flat tile indices (`[num_envs, 6, 16]` i32, `-1` if empty).
+///
+/// # Safety
+/// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_vec_city_tiles_ptr(env: *const VectorEnv) -> *const i32 {
+    if env.is_null() {
+        return ptr::null();
+    }
+    catch_unwind(AssertUnwindSafe(|| unsafe {
+        (*env).city_tiles_slice().as_ptr()
+    }))
+    .unwrap_or(ptr::null())
+}
+
+/// Zero-copy pointer to per-seat unit flat tile indices (`[num_envs, 6, 32]` i32, `-1` if empty).
+///
+/// # Safety
+/// `env` must be valid. Pointer remains valid until `legatum_vec_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_vec_unit_tiles_ptr(env: *const VectorEnv) -> *const i32 {
+    if env.is_null() {
+        return ptr::null();
+    }
+    catch_unwind(AssertUnwindSafe(|| unsafe {
+        (*env).unit_tiles_slice().as_ptr()
+    }))
+    .unwrap_or(ptr::null())
+}
+
 /// Zero-copy pointer to per-seat alive flags (`[num_envs, 6]` u8).
 ///
 /// # Safety

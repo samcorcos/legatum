@@ -38,6 +38,8 @@ from model import (  # noqa: E402
     GLOBAL_DIM,
     MAP_HEIGHT,
     MAP_WIDTH,
+    MAX_CITIES,
+    MAX_UNITS,
     SCHEMA_VERSION,
     SPATIAL_C,
     LegatumPolicyValueNet,
@@ -165,18 +167,41 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
 
     if args.init_checkpoint:
         ckpt = torch.load(args.init_checkpoint, map_location=device, weights_only=False)
-        config = ModelConfig.from_dict(ckpt["model_config"])
+        cfg_dict = dict(ckpt["model_config"])
+        if args.entity_aligned:
+            cfg_dict["entity_aligned"] = True
+        config = ModelConfig.from_dict(cfg_dict)
         model = LegatumPolicyValueNet(config).to(device)
-        model.load_state_dict(ckpt["model_state_dict"])
+        src_sd = ckpt["model_state_dict"]
+        if args.entity_aligned and not ckpt["model_config"].get("entity_aligned", False):
+            # Transfer all matching trunk + global + fusion + research + diplomacy + value weights
+            dst_sd = model.state_dict()
+            loaded_keys = [
+                k for k, v in src_sd.items() if k in dst_sd and dst_sd[k].shape == v.shape
+            ]
+            for k in loaded_keys:
+                dst_sd[k] = src_sd[k]
+            model.load_state_dict(dst_sd)
+            print(
+                f"[ppo] warm-started entity-aligned model from BC {args.init_checkpoint} "
+                f"(transferred {len(loaded_keys)}/{len(dst_sd)} tensors, params={model.count_parameters():,})",
+                flush=True,
+            )
+        else:
+            model.load_state_dict(src_sd)
+            print(
+                f"[ppo] warm-started from {args.init_checkpoint} "
+                f"(epoch={ckpt.get('epoch')}, params={model.count_parameters():,})",
+                flush=True,
+            )
+    else:
+        config = ModelConfig(entity_aligned=args.entity_aligned)
+        model = LegatumPolicyValueNet(config).to(device)
         print(
-            f"[ppo] warm-started from {args.init_checkpoint} "
-            f"(epoch={ckpt.get('epoch')}, params={model.count_parameters():,})",
+            f"[ppo] initialized fresh model (entity_aligned={config.entity_aligned}, "
+            f"params={model.count_parameters():,})",
             flush=True,
         )
-    else:
-        config = ModelConfig()
-        model = LegatumPolicyValueNet(config).to(device)
-        print(f"[ppo] initialized fresh model (params={model.count_parameters():,})", flush=True)
 
     ref_model: Optional[LegatumPolicyValueNet] = None
     if args.bc_kl_coef > 0.0 and args.init_checkpoint:
@@ -219,6 +244,8 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
     buf_spatial = np.empty((T, n_slots, MAP_HEIGHT, MAP_WIDTH, SPATIAL_C), dtype=np.float16)
     buf_global = np.empty((T, n_slots, GLOBAL_DIM), dtype=np.float32)
     buf_masks = np.empty((T, n_slots, MASK_LEN), dtype=np.uint8)
+    buf_city_tiles = np.full((T, n_slots, MAX_CITIES), -1, dtype=np.int16)
+    buf_unit_tiles = np.full((T, n_slots, MAX_UNITS), -1, dtype=np.int16)
     buf_actions = np.empty((T, n_slots, ACTION_DIM), dtype=np.int32)
     buf_logprobs = np.empty((T, n_slots), dtype=np.float32)
     buf_values = np.empty((T, n_slots), dtype=np.float32)
@@ -257,21 +284,27 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
                     sp = env.spatial_np[neural_e, neural_s]
                     gl = env.global_np[neural_e, neural_s]
                     mk = env.masks_np[neural_e, neural_s]
+                    ct = env.city_tiles_np[neural_e, neural_s]
+                    ut = env.unit_tiles_np[neural_e, neural_s]
                     al = env.alive_np[neural_e, neural_s]
 
                     buf_spatial[t] = sp.astype(np.float16, copy=False)
                     buf_global[t] = gl
                     buf_masks[t] = mk
+                    buf_city_tiles[t] = ct.astype(np.int16, copy=False)
+                    buf_unit_tiles[t] = ut.astype(np.int16, copy=False)
                     buf_alive[t] = al.astype(np.float32)
 
                     sp_t = torch.from_numpy(sp).to(device, non_blocking=True)
                     gl_t = torch.from_numpy(gl).to(device, non_blocking=True)
                     mk_t = torch.from_numpy(mk).to(device, non_blocking=True)
+                    ct_t = torch.from_numpy(ct).to(device, non_blocking=True)
+                    ut_t = torch.from_numpy(ut).to(device, non_blocking=True)
 
                     with torch.amp.autocast(
                         device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16
                     ):
-                        out = model(sp_t, gl_t)
+                        out = model(sp_t, gl_t, city_tiles=ct_t, unit_tiles=ut_t)
 
                     flat_act, lp, _, _ = evaluate_policy_heads(out, mk_t)
                     val = out["value"].float()
@@ -339,6 +372,8 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
             f_sp = buf_spatial.reshape(-1, MAP_HEIGHT, MAP_WIDTH, SPATIAL_C)
             f_gl = buf_global.reshape(-1, GLOBAL_DIM)
             f_mk = buf_masks.reshape(-1, MASK_LEN)
+            f_ct = buf_city_tiles.reshape(-1, MAX_CITIES)
+            f_ut = buf_unit_tiles.reshape(-1, MAX_UNITS)
             f_act = buf_actions.reshape(-1, ACTION_DIM)
             f_lp = buf_logprobs.reshape(-1)
             f_adv = advantages.reshape(-1)
@@ -367,6 +402,8 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
                     sp_t = torch.from_numpy(f_sp[mb].astype(np.float32)).to(device, non_blocking=True)
                     gl_t = torch.from_numpy(f_gl[mb]).to(device, non_blocking=True)
                     mk_t = torch.from_numpy(f_mk[mb]).to(device, non_blocking=True)
+                    ct_t = torch.from_numpy(f_ct[mb].astype(np.int32)).to(device, non_blocking=True)
+                    ut_t = torch.from_numpy(f_ut[mb].astype(np.int32)).to(device, non_blocking=True)
                     act_t = torch.from_numpy(f_act[mb]).to(device, non_blocking=True)
                     old_lp_t = torch.from_numpy(f_lp[mb]).to(device, non_blocking=True)
                     adv_t = torch.from_numpy((f_adv[mb] - adv_mean) / adv_std).to(device, non_blocking=True)
@@ -376,11 +413,11 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
                     with torch.amp.autocast(
                         device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16
                     ):
-                        out = model(sp_t, gl_t)
+                        out = model(sp_t, gl_t, city_tiles=ct_t, unit_tiles=ut_t)
                         ref_out = None
                         if ref_model is not None:
                             with torch.no_grad():
-                                ref_out = ref_model(sp_t, gl_t)
+                                ref_out = ref_model(sp_t, gl_t, city_tiles=ct_t, unit_tiles=ut_t)
 
                     _, new_lp, ent, bc_kl = evaluate_policy_heads(out, mk_t, act_t, ref_out)
                     log_ratio = (new_lp - old_lp_t).clamp(-10.0, 10.0)
@@ -506,6 +543,11 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
 def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Stage B: Masked PPO self-play + Hard AI league trainer.")
     p.add_argument("--init-checkpoint", type=str, default=None, help="BC warm-start .pt checkpoint.")
+    p.add_argument(
+        "--entity-aligned",
+        action="store_true",
+        help="Use per-city and per-unit local Conv2d spatial gather heads.",
+    )
     p.add_argument("--out-dir", type=str, default="runs/ppo_stage_b")
     p.add_argument("--num-envs", type=int, default=16)
     p.add_argument("--hard-seats", type=int, default=3, help="Number of fast scripted Hard AI seats per 6p env (0..5).")

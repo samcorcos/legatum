@@ -14,7 +14,8 @@
 //!   beyond 16 or unit beyond 32 receives no decoded order from the action vector.
 
 use crate::action::{
-    ACTION_DIM, MASK_LEN, PlayerAction, compute_action_masks, decode_orders, sample_masked_action,
+    ACTION_DIM, MASK_LEN, MAX_CITIES, MAX_UNITS, PlayerAction, compute_action_masks, decode_orders,
+    sample_masked_action,
 };
 use crate::encoder::{GLOBAL_LEN, MAX_HEIGHT, MAX_WIDTH, SPATIAL_LEN, encode_observation};
 use legatum_ai::search::{SearchBrain, SearchConfig};
@@ -172,6 +173,38 @@ fn compute_ranks(state: &GameState, vp: &[u32; NUM_PLAYERS]) -> [u8; NUM_PLAYERS
     ranks
 }
 
+fn write_entity_tiles(
+    state: &GameState,
+    pid: PlayerId,
+    city_out: &mut [i32],
+    unit_out: &mut [i32],
+) {
+    city_out.fill(-1);
+    unit_out.fill(-1);
+    let w = state.map.width as usize;
+    if w == 0 {
+        return;
+    }
+    for (idx, city) in state.cities_of(pid).take(MAX_CITIES).enumerate() {
+        if let Some(ti) = state.map.index(city.pos) {
+            let x = ti % w;
+            let y = ti / w;
+            if x < MAX_WIDTH && y < MAX_HEIGHT {
+                city_out[idx] = (y * MAX_WIDTH + x) as i32;
+            }
+        }
+    }
+    for (idx, unit) in state.units_of(pid).take(MAX_UNITS).enumerate() {
+        if let Some(ti) = state.map.index(unit.pos) {
+            let x = ti % w;
+            let y = ti / w;
+            if x < MAX_WIDTH && y < MAX_HEIGHT {
+                unit_out[idx] = (y * MAX_WIDTH + x) as i32;
+            }
+        }
+    }
+}
+
 /// Parallel vectorized environment managing `N` independent 6-player `GameState`s.
 pub struct VectorEnv {
     num_envs: usize,
@@ -189,6 +222,8 @@ pub struct VectorEnv {
     spatial: Vec<f32>,
     global: Vec<f32>,
     masks: Vec<u8>,
+    city_tiles: Vec<i32>,
+    unit_tiles: Vec<i32>,
     alive: Vec<u8>,
     rewards: Vec<f32>,
     dones: Vec<u8>,
@@ -250,6 +285,8 @@ impl VectorEnv {
             spatial: vec![0.0; num_envs * NUM_PLAYERS * SPATIAL_LEN],
             global: vec![0.0; num_envs * NUM_PLAYERS * GLOBAL_LEN],
             masks: vec![0; num_envs * NUM_PLAYERS * MASK_LEN],
+            city_tiles: vec![-1; num_envs * NUM_PLAYERS * MAX_CITIES],
+            unit_tiles: vec![-1; num_envs * NUM_PLAYERS * MAX_UNITS],
             alive: vec![1; num_envs * NUM_PLAYERS],
             rewards: vec![0.0; num_envs * NUM_PLAYERS],
             dones: vec![0; num_envs],
@@ -339,6 +376,8 @@ impl VectorEnv {
         let env_spatial_stride = NUM_PLAYERS * SPATIAL_LEN;
         let env_global_stride = NUM_PLAYERS * GLOBAL_LEN;
         let env_mask_stride = NUM_PLAYERS * MASK_LEN;
+        let env_city_tile_stride = NUM_PLAYERS * MAX_CITIES;
+        let env_unit_tile_stride = NUM_PLAYERS * MAX_UNITS;
         let base_seed = self.base_seed;
         let w = self.width;
         let h = self.height;
@@ -357,6 +396,8 @@ impl VectorEnv {
             .zip(self.spatial.par_chunks_mut(env_spatial_stride))
             .zip(self.global.par_chunks_mut(env_global_stride))
             .zip(self.masks.par_chunks_mut(env_mask_stride))
+            .zip(self.city_tiles.par_chunks_mut(env_city_tile_stride))
+            .zip(self.unit_tiles.par_chunks_mut(env_unit_tile_stride))
             .zip(self.alive.par_chunks_mut(NUM_PLAYERS))
             .zip(self.last_winners.par_chunks_mut(NUM_PLAYERS))
             .zip(self.last_ranks.par_chunks_mut(NUM_PLAYERS))
@@ -377,22 +418,31 @@ impl VectorEnv {
                                                         (
                                                             (
                                                                 (
-                                                                    (((env, ep), rng), prev_vp),
-                                                                    prev_alive,
+                                                                    (
+                                                                        (
+                                                                            (
+                                                                                ((env, ep), rng),
+                                                                                prev_vp,
+                                                                            ),
+                                                                            prev_alive,
+                                                                        ),
+                                                                        done,
+                                                                    ),
+                                                                    env_brains,
                                                                 ),
-                                                                done,
+                                                                modes,
                                                             ),
-                                                            env_brains,
+                                                            rew_chunk,
                                                         ),
-                                                        modes,
+                                                        sp_chunk,
                                                     ),
-                                                    rew_chunk,
+                                                    gl_chunk,
                                                 ),
-                                                sp_chunk,
+                                                mask_chunk,
                                             ),
-                                            gl_chunk,
+                                            ct_chunk,
                                         ),
-                                        mask_chunk,
+                                        ut_chunk,
                                     ),
                                     alive_chunk,
                                 ),
@@ -485,6 +535,8 @@ impl VectorEnv {
                         let sp_off = p * SPATIAL_LEN;
                         let gl_off = p * GLOBAL_LEN;
                         let mk_off = p * MASK_LEN;
+                        let ct_off = p * MAX_CITIES;
+                        let ut_off = p * MAX_UNITS;
                         encode_observation(
                             env,
                             pid,
@@ -493,6 +545,12 @@ impl VectorEnv {
                         );
                         compute_action_masks(env, pid)
                             .write_flat(&mut mask_chunk[mk_off..mk_off + MASK_LEN]);
+                        write_entity_tiles(
+                            env,
+                            pid,
+                            &mut ct_chunk[ct_off..ct_off + MAX_CITIES],
+                            &mut ut_chunk[ut_off..ut_off + MAX_UNITS],
+                        );
                     }
                 },
             );
@@ -503,30 +561,47 @@ impl VectorEnv {
         let env_spatial_stride = NUM_PLAYERS * SPATIAL_LEN;
         let env_global_stride = NUM_PLAYERS * GLOBAL_LEN;
         let env_mask_stride = NUM_PLAYERS * MASK_LEN;
+        let env_city_tile_stride = NUM_PLAYERS * MAX_CITIES;
+        let env_unit_tile_stride = NUM_PLAYERS * MAX_UNITS;
 
         self.envs
             .par_iter()
             .zip(self.spatial.par_chunks_mut(env_spatial_stride))
             .zip(self.global.par_chunks_mut(env_global_stride))
             .zip(self.masks.par_chunks_mut(env_mask_stride))
+            .zip(self.city_tiles.par_chunks_mut(env_city_tile_stride))
+            .zip(self.unit_tiles.par_chunks_mut(env_unit_tile_stride))
             .zip(self.alive.par_chunks_mut(NUM_PLAYERS))
-            .for_each(|((((env, sp_chunk), gl_chunk), mask_chunk), alive_chunk)| {
-                for (p, alive_slot) in alive_chunk.iter_mut().enumerate().take(NUM_PLAYERS) {
-                    let pid = PlayerId(p as u8);
-                    *alive_slot = u8::from(env.player(pid).alive);
-                    let sp_off = p * SPATIAL_LEN;
-                    let gl_off = p * GLOBAL_LEN;
-                    let mk_off = p * MASK_LEN;
-                    encode_observation(
-                        env,
-                        pid,
-                        &mut sp_chunk[sp_off..sp_off + SPATIAL_LEN],
-                        &mut gl_chunk[gl_off..gl_off + GLOBAL_LEN],
-                    );
-                    compute_action_masks(env, pid)
-                        .write_flat(&mut mask_chunk[mk_off..mk_off + MASK_LEN]);
-                }
-            });
+            .for_each(
+                |(
+                    (((((env, sp_chunk), gl_chunk), mask_chunk), ct_chunk), ut_chunk),
+                    alive_chunk,
+                )| {
+                    for (p, alive_slot) in alive_chunk.iter_mut().enumerate().take(NUM_PLAYERS) {
+                        let pid = PlayerId(p as u8);
+                        *alive_slot = u8::from(env.player(pid).alive);
+                        let sp_off = p * SPATIAL_LEN;
+                        let gl_off = p * GLOBAL_LEN;
+                        let mk_off = p * MASK_LEN;
+                        let ct_off = p * MAX_CITIES;
+                        let ut_off = p * MAX_UNITS;
+                        encode_observation(
+                            env,
+                            pid,
+                            &mut sp_chunk[sp_off..sp_off + SPATIAL_LEN],
+                            &mut gl_chunk[gl_off..gl_off + GLOBAL_LEN],
+                        );
+                        compute_action_masks(env, pid)
+                            .write_flat(&mut mask_chunk[mk_off..mk_off + MASK_LEN]);
+                        write_entity_tiles(
+                            env,
+                            pid,
+                            &mut ct_chunk[ct_off..ct_off + MAX_CITIES],
+                            &mut ut_chunk[ut_off..ut_off + MAX_UNITS],
+                        );
+                    }
+                },
+            );
     }
 
     pub fn num_envs(&self) -> usize {
@@ -563,6 +638,14 @@ impl VectorEnv {
 
     pub fn masks_slice(&self) -> &[u8] {
         &self.masks
+    }
+
+    pub fn city_tiles_slice(&self) -> &[i32] {
+        &self.city_tiles
+    }
+
+    pub fn unit_tiles_slice(&self) -> &[i32] {
+        &self.unit_tiles
     }
 
     pub fn alive_slice(&self) -> &[u8] {
