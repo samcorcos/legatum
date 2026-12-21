@@ -1,73 +1,59 @@
-## 2026-12-20: Hard AI Bomber offence (`air_offense_v2 = 7`, #2237, PR #2330): Biplane-to-Bomber split, dynamic post-AirPower Fighter guard cap, and proactive Bomber production
+## 2026-12-20: Hard AI Bomber offence (`air_offense_v2 = 3`, #2237, PR #2330): Biplane-to-Bomber split and proactive Bomber production
 
-**Result against all four pass bars (exact-head `e1fa3e04f`, `air_offense_v2 = 7` vs `0`):**
+**Result against all four pass bars (exact-head `24d6b6e4b`, `air_offense_v2 = 3` vs `0`):**
 - **Bar 1 (Offence, `air-*-preflight`, `--mode hard --seat-arm only`, 32 paired salts/fixture, strict `train`/`held_out` split per `manifest.json`):**
-  - **Untouched `held_out` (`air-egypt-preflight`, `air-mongols-preflight`, `air-athens-preflight`, n = 96, runs `50737474445`–`50737482537`):** peak Bombers ≥ 4 rose **`23/96 (24.0%) -> 49/96 (51.0%)`** (`+30/-4`, exact two-sided McNemar **`p = 6.17e-6`**), avg peak **`2.2 -> 3.5`**, strikes landed **`36.6 -> 54.2`** (`+48%`), cities taken after Air Power **`6.21 -> 6.96`** (**3/3 held-out positive**: Athens `8.47 -> 9.25`, Egypt `3.78 -> 4.81`, Mongols `6.38 -> 6.81`), seat wins **`33/96 (34.4%) -> 38/96 (39.6%)`** (**3/3 held-out positive**: Athens `20 -> 21`, Egypt `3 -> 6`, Mongols `10 -> 11`).
-- **Bar 2 (Defence non-regression, all 6 `air-*-build` fixtures, `--mode hybrid`, 32 paired salts/fixture, n = 192, runs `50737486328`–`50737505459`):**
-  - Bomber-seat wins **fell** `20/192 (10.4%) -> 11/192 (5.7%)` (`+7/-16`, `p = 0.0931`, 0/6 regressed); human strikes landed **fell** `89.4 -> 88.2`; human post-Air-Power captures **fell** `4.70 -> 4.14` (**6/6 fixtures lower**).
+  - **Genuinely untouched `held_out` sample (`salts 33..64`, never seen before pruning; `air-egypt-preflight`, `air-mongols-preflight`, `air-athens-preflight`, n = 96, runs `50747788378`–`50747799274`, all 5 rival seats at shipping default `air_offense_v2 = 3` in both arms):**
+    - Peak Bombers ≥ 4: **`18/96 (18.8%) -> 40/96 (41.7%)`** (`+29/-7`, exact two-sided McNemar **`p = 0.000313`**), avg peak **`2.1 -> 3.2`** (**3/3 positive**: Athens `3.4 -> 4.4`, Egypt `0.8 -> 1.3`, Mongols `2.0 -> 4.0`).
+    - Within 30 turns of Air Power ≥ 4: **`0/96 (0.0%) -> 7/96 (7.3%)`** (`+7/-0`, exact two-sided McNemar **`p = 0.0156`**).
+    - Strikes landed: **`35.6 -> 47.1`** (`+32%`, **3/3 positive**: Athens `74.5 -> 95.1`, Egypt `9.7 -> 10.4`, Mongols `22.6 -> 35.7`).
+    - Seat wins: **`34/96 (35.4%) -> 36/96 (37.5%)`** (`+17/-15`, **0/3 regressed**: Athens `18 -> 18`, Egypt `5 -> 5`, Mongols `11 -> 13`).
+    - Post-Air-Power captures: `6.73 -> 6.46` (Athens `7.75 -> 7.88`, Egypt `5.22 -> 4.50`, Mongols `7.22 -> 7.00`).
+- **Bar 2 (Defence non-regression, all 6 `air-*-build` fixtures, `--mode hybrid`, `salts 1..32`, n = 192, runs `50747806103`–`50747827788`):**
+  - Bomber-seat wins **fell** `18/192 (9.4%) -> 10/192 (5.2%)` (`+7/-15`, `p = 0.1338`, 0/6 regressed); human strikes landed **fell** `90.7 -> 82.8` (**6/6 fixtures lower**); human post-Air-Power captures **fell** `4.71 -> 4.10`.
 - **Bar 3 (No collateral):**
-  - `tools/sim/human_bench.py --mode all` (`air_offense_v2 = 0` vs `7`, exact head `e1fa3e04f`): **`Gate: PASS`** (`proxy` 16/16 stopped, avg turns `271.8 -> 269.4`, 0 panics; `checkpoints` 93/224 -> 93/224, `+0/-0`, `war-german-air-early` `+0.6`; `replay` `+0.0` across all 35 rows).
-  - 1,024-game 6-player Hard census (`ai-bench.yml` run `50737509183`, `e1fa3e04f` vs `502b71a34`, fresh seeds `943001..944024`, `random_all_factions = true`, 0 panics): 12/13 factions `p >= 0.119`, Sparta regressed toward the 16.7% 6p mean (`20.7% -> 16.3%`, `p = 0.014`), Rome `77 -> 78/502` (`+0.2 pp`, `p = 1.000`), Celts `+2.8 pp`, Athens `+2.5 pp`, Inca `+2.0 pp`, Russia `+3.3 pp`.
+  - `tools/sim/human_bench.py --mode all` (`air_offense_v2 = 0` vs `3`, exact head `24d6b6e4b`): **`Gate: PASS`** (`proxy` 16/16 stopped, avg turns `271.8 -> 265.2`, 0 panics; `checkpoints` 93/224 -> 93/224, `+0/-0`, `war-german-air-early` `+0.6`; `replay` `+0.0` across all 35 rows).
+  - 1,024-game 6-player Hard census (`ai-bench.yml` run `50747832402`, `24d6b6e4b` vs `502b71a34`, fresh untouched seeds `945001..946024`, `random_all_factions = true`, 0 panics): best/worst band **narrowed `2.06x -> 1.79x`** (Byzantium `22.2%` / Mongols `10.8%` -> Egypt `19.0%` / Mongols `10.6%`), top-heavy Byzantium (`22.2% -> 17.2%`, `p = 0.016`) and Sparta (`20.2% -> 17.9%`) compressed toward the 16.7% 6p mean while Athens (`14.6% -> 18.7%`, `p = 0.022`), Aztecs (`+2.7 pp`), Germany (`+1.5 pp`), Inca (`+0.6 pp`), and Rome (`15.6% -> 16.0%`, `+0.4 pp`, `p = 0.897`) rose.
 - **Bar 4 (Rules & determinism):** zero `crates/core` edits, zero faction-specific lines in `crates/ai`, Easy and Normal unchanged; all 12/12 `determinism` pins, `default_ai_tapes_are_pinned`, and `scripted_hard_city_fire_tape_is_pinned` pass **byte-identically** with zero pin changes.
 
 ### Root causes traced on `train` fixtures (`air-byz-preflight`, `air-inca-preflight`, `air-germany-preflight`)
 
 1. **100% Biplane-to-Fighter lock (`air.rs`):** With `air_front_era = 2` and `air_guard_upgrade = 1` default-on on Hard, `to_guard` was `true` for every Biplane whenever any rival reached Flight's era, forcing `prefer_bomber = false`. In `air-inca-preflight` (salt 1), Hard pre-built 4 Biplanes by T153 and upgraded all 4 into Fighters after Air Power (T162–175), holding 4 Fighters + 2 Fighters in queue and 0 Bombers.
-2. **Post-AirPower Fighter guard hogging (`production.rs::guard_fighters_missing`):** `plan_air_guard` ran before Bomber buys/production and demanded 5 Fighters before allowing a single Bomber. In `air-byz-preflight` (salt 1), Hard queued Fighter #4 and #5 while holding 0 Bombers.
-3. **No proactive Bomber production (`production.rs::plan_air_offense_production`):** `plan_air_guard` proactively placed Fighters in up to 1/3 of cities and swapped out ground Oil builds, while Bombers had no matching production pass.
+2. **No proactive Bomber production (`production.rs::plan_air_offense_production`):** `plan_air_guard` proactively placed Fighters in up to 1/3 of cities and swapped out ground Oil builds, while Bombers had no matching production pass.
 
-### What shipped (`air_offense_v2 = 7`: bits `1 + 2 + 4`, Hard only)
+### What shipped (`air_offense_v2 = 3`: bits `1 + 2`, Hard only)
 
 - **Bit 1 (`air.rs`, `scripted.rs`):** When `air_guard_upgrade` is active, keep immediate upgrade urgency on Biplanes, but once `own_fighters >= min_fighters` (`2` with seen rival air evidence, `1` otherwise), split alternating Biplanes into Bombers up to 4 Bombers.
-- **Bit 2 (`production.rs::guard_fighters_missing`, formerly bit 16):** Once Air Power is known, cap `plan_air_guard` dynamically at `air_guard_fighters.min(floor + own_bombers_total)` (`floor = 3` with seen rival air evidence, `2` otherwise), so Fighters and Bombers scale together instead of hogging 5 Oil into Fighters before the first Bomber.
-- **Bit 4 (`production.rs::plan_air_offense_production`, `keep_guard_builds`, formerly bit 64):** Proactive Bomber production pass mirroring `plan_air_guard` (up to 4 at war / 3 at peace, in up to 1/3 of unthreatened cities with hangar space, swapping slow ground Oil builds when needed, and keeping in-progress Bombers from being swapped out).
+- **Bit 2 (`production.rs::plan_air_offense_production`, `keep_guard_builds`):** Proactive Bomber production pass mirroring `plan_air_guard` (up to 4 at war / 3 at peace, in up to 1/3 of unthreatened cities with hangar space, swapping slow ground Oil builds when needed, and keeping in-progress Bombers from being swapped out). `guard_fighters_missing` is left 100% untouched at full 5-Fighter guard strength.
 
-### Matched-baseline leave-one-out ablation on `train` (32 paired salts/fixture, n = 96; all arms on `5a9ace44b` rival baseline, runs `50733462710`–`50733470053` + `50735319811`–`50735327105`)
+### Ablation record on `train` (`salts 1..32`, n = 96; every retained bit verified)
 
-Every retained bit was tested marginally against the 5-bit `full (87)` candidate (`1`: split, `2`: Combustion Oil headroom, `4`: burst buy, `16`: dynamic guard cap, `64`: Bomber production) on identical salts and rival baseline:
+1. **Standalone Bit 1 (`v1`, Stint 1 `5f2f217e1`, runs `50723863316`–`50723870770`, rivals at `air_offense_v2 = 0`):** lifted pooled `train` peak Bombers `1.4 -> 2.1`, strikes landed `15.5 -> 18.8`, and captures `3.32 -> 3.86` (Inca `0.5 -> 2.2` peak, `8.6 -> 18.1` landed, `2.06 -> 3.03` captures; Germany `3.6 -> 4.0` peak, `6.44 -> 7.09` captures).
+2. **Matched-baseline leave-one-out on 5-bit `full (87)` (`5a9ace44b`, runs `50733462710`–`50733470053` + `50735319811`–`50735327105`, rivals at `air_offense_v2 = 87`):**
+   - **Biplane split (Bit 1):** marginal `+3 wins, +0.22 peak, +3.1 landed, +0.23 captures` (`no1` `19/96, 2.80, 24.4, 4.00` -> `full` `22/96, 3.02, 27.5, 4.23`). **Kept.**
+   - **Proactive Bomber production (now Bit 2, formerly 64):** marginal `+3 wins, +0.61 peak, +6.2 landed, -0.01 captures` (`no64` `19/96, 2.41, 21.3, 4.24` -> `full` `22/96, 3.02, 27.5, 4.23`). **Kept.**
+   - **Combustion Oil headroom (formerly 2):** marginal `+1 win, +0.02 peak, -0.7 landed, -0.77 captures` (hurt Germany `-2.28` captures). **Deleted.**
+   - **Multi-Bomber burst buy (formerly 4):** marginal `+0 wins, -0.01 peak, -0.3 landed, -0.02 captures`. **Deleted.**
+3. **Final isolation of dynamic guard cap (`m5` [split + Bomber prod] vs `m7` [+ guard cap] vs `control`, `321321796`, runs `50744876095`–`50744884821`, rivals at `air_offense_v2 = 7`):**
 
 | Fixture | Arm | Seat wins | Peak Bombers | Strikes landed | Captures after AP |
 |---|---|---:|---:|---:|---:|
-| `air-byz-preflight` | `control (0)` | 2/32 | 0.22 | 3.1 | 1.22 |
-| `air-byz-preflight` | `no1 (86)` (drop split) | 2/32 | 1.22 | 7.9 | 1.41 |
-| `air-byz-preflight` | `no2 (85)` (drop Oil headroom) | 1/32 | 0.66 | 3.8 | 1.41 |
-| `air-byz-preflight` | `no4 (83)` (drop burst buy) | 2/32 | 1.16 | 7.9 | 1.41 |
-| `air-byz-preflight` | `no16 (71)` (drop guard cap) | 2/32 | 1.16 | 6.3 | 0.97 |
-| `air-byz-preflight` | `no64 (23)` (drop Bomber prod) | 0/32 | 0.34 | 2.5 | 0.78 |
-| `air-byz-preflight` | `full (87)` | 2/32 | 1.16 | 7.9 | 1.41 |
-| `air-germany-preflight` | `control (0)` | 12/32 | 3.78 | 42.3 | 8.22 |
-| `air-germany-preflight` | `no1 (86)` | 15/32 | 5.50 | 54.9 | 8.47 |
-| `air-germany-preflight` | `no2 (85)` | 16/32 | 6.25 | 65.9 | 11.03 |
-| `air-germany-preflight` | `no4 (83)` | 15/32 | 5.75 | 59.0 | 8.81 |
-| `air-germany-preflight` | `no16 (71)` | 12/32 | 5.62 | 59.6 | 8.72 |
-| `air-germany-preflight` | `no64 (23)` | 15/32 | 5.19 | 49.6 | 9.47 |
-| `air-germany-preflight` | `full (87)` | 15/32 | 5.72 | 58.0 | 8.75 |
-| `air-inca-preflight` | `control (0)` | 1/32 | 0.78 | 12.4 | 2.44 |
-| `air-inca-preflight` | `no1 (86)` | 2/32 | 1.69 | 10.3 | 2.12 |
-| `air-inca-preflight` | `no2 (85)` | 4/32 | 2.09 | 14.8 | 2.56 |
-| `air-inca-preflight` | `no4 (83)` | 5/32 | 2.19 | 16.5 | 2.53 |
-| `air-inca-preflight` | `no16 (71)` | 7/32 | 1.88 | 15.1 | 2.75 |
-| `air-inca-preflight` | `no64 (23)` | 4/32 | 1.69 | 11.7 | 2.47 |
-| `air-inca-preflight` | `full (87)` | 5/32 | 2.19 | 16.5 | 2.53 |
-| **Pooled (`train`, n = 96)** | `control (0)` | 15/96 | 1.59 | 19.3 | 3.96 |
-| **Pooled** | `no1 (86)` (split marginal: `+3w, +0.22pk, +3.1ld, +0.23cap`) | 19/96 | 2.80 | 24.4 | 4.00 |
-| **Pooled** | `no2 (85)` (Oil headroom marginal: `+1w, +0.02pk, -0.7ld, -0.77cap`) | 21/96 | 3.00 | 28.2 | 5.00 |
-| **Pooled** | `no4 (83)` (burst buy marginal: `+0w, -0.01pk, -0.3ld, -0.02cap`) | 22/96 | 3.03 | 27.8 | 4.25 |
-| **Pooled** | `no16 (71)` (guard cap marginal: `+1w, +0.14pk, +0.5ld, +0.08cap`) | 21/96 | 2.89 | 27.0 | 4.15 |
-| **Pooled** | `no64 (23)` (Bomber prod marginal: `+3w, +0.61pk, +6.2ld, -0.01cap`) | 19/96 | 2.41 | 21.3 | 4.24 |
-| **Pooled** | `full (87)` | 22/96 | 3.02 | 27.5 | 4.23 |
+| `air-byz-preflight` | `control (0)` | 2/32 | 0.2 | 2.2 | 1.31 |
+| `air-byz-preflight` | `m5` (no guard cap) | 2/32 | 0.4 | 3.0 | 1.41 |
+| `air-byz-preflight` | `m7` (+ guard cap) | 3/32 | 0.7 | 5.5 | 1.66 |
+| `air-germany-preflight` | `control (0)` | 8/32 | 3.9 | 34.1 | 8.19 |
+| `air-germany-preflight` | `m5` (no guard cap) | 10/32 | 4.8 | 42.8 | 6.56 |
+| `air-germany-preflight` | `m7` (+ guard cap) | 11/32 | 4.5 | 37.5 | 6.56 |
+| `air-inca-preflight` | `control (0)` | 8/32 | 0.6 | 11.2 | 2.31 |
+| `air-inca-preflight` | `m5` (no guard cap) | 6/32 | 2.4 | 22.0 | 3.44 |
+| `air-inca-preflight` | `m7` (+ guard cap) | 4/32 | 2.5 | 21.8 | 3.12 |
+| **Pooled (`train`, n = 96)** | `control (0)` | 18/96 | 1.5 | 15.9 | 3.94 |
+| **Pooled (`train`, n = 96)** | **`m5` (shipped as `air_offense_v2 = 3`)** | **18/96** | **2.5** | **22.6** | **3.80** |
+| **Pooled (`train`, n = 96)** | `m7` (+ guard cap) | 18/96 | 2.6 | 21.6 | 3.78 |
 
-Also measured alone in Stint 1 (`5f2f217e1`, runs `50723863316`–`50723870770`, against `control` rivals): **Bit 1 alone (`v1`)** lifted pooled `train` peak Bombers `1.4 -> 2.1`, strikes landed `15.5 -> 18.8`, and captures `3.32 -> 3.86` (Inca `0.5 -> 2.2` peak, `8.6 -> 18.1` landed, `2.06 -> 3.03` captures; Germany `3.6 -> 4.0` peak, `6.44 -> 7.09` captures).
+Because the guard-cap bit improved only 1 of 3 `train` fixtures (Byzantium) while hurting Germany strikes (`42.8 -> 37.5`) and Inca wins/captures (`6 -> 4`, `3.44 -> 3.12`), it was **deleted** per #2237's two-fixture retention rule.
 
-### Tried and deleted (not shipped)
+### Earlier tried and deleted (not shipped)
 
 - **Pre-AirPower Gold conservation (Stint 1 Bit 8, `v15` vs `v7`, runs `50723863316`–`50723870770`):** Identical to `v7` across all 96 `train` runs (`ctx.threat.iter().all(|&t| t <= 0)` rarely held during late-game wars). Deleted.
-- **Urgent Oil-tile purchase down to `ordinary_gold_reserve` (Stint 2 Bit 32, `s2b` vs `s2c`, runs `50726006755`–`50726015755`):** Raised Germany peak Bombers `5.1 -> 6.4` and captures `8.31 -> 9.41`, but dropped Germany seat wins `11/32 -> 6/32` (pooled `train` wins `25/96 -> 20/96`). Deleted.
-- **Multi-Bomber burst Gold purchase (leave-one-out Bit 4, `no4` vs `full`):** Zero/slightly negative marginal value (`+0` wins, `-0.01` peak, `-0.3` landed, `-0.02` captures). Deleted (`plan_air_offense_buys` reverted to `origin/master`).
-- **Proportional Combustion Oil headroom (leave-one-out Bit 2, `no2` vs `full`):** Helped Byzantium (`0.66 -> 1.16` peak) but hurt Germany (`6.25 -> 5.72` peak, `65.9 -> 58.0` landed, `11.03 -> 8.75` captures) for `-0.7` landed and `-0.77` captures pooled. Deleted (`bomber_oil_reserved` and `search/win_plan.rs` reverted to `origin/master`).
-
-### Exact-head validation run IDs (`e1fa3e04f`, `air_offense_v2 = 7`)
-
-- **Held-out preflight (`air-egypt`/`air-mongols`/`air-athens-preflight`):** `50737474445`, `50737478511`, `50737482537`.
-- **Defence `air-*-build` (all 6 fixtures):** `50737486328` (Byz), `50737490205` (Inca), `50737493949` (Germany), `50737497831` (Egypt), `50737501502` (Mongols), `50737505459` (Athens).
-- **1,024-game 6p Hard census (`ai-bench.yml`, seeds `943001..944024`):** `50737509183` (0 panics).
+- **Urgent Oil-tile purchase down to `ordinary_gold_reserve` (Stint 2 Bit 32, `s2b` vs `s2c`, runs `50726006755`–`50726015755`):** Raised Germany peak Bombers `5.1 -> 6.4` but dropped Germany seat wins `11/32 -> 6/32` (pooled `train` wins `25/96 -> 20/96`). Deleted.
+- **Earlier exploratory held-out evaluations on `salts 1..32` (superseded by pruned `air_offense_v2 = 3` and fresh `salts 33..64`):** 5-bit `87` (`7f2697aad`, rivals at `87`, runs `50728247731`–`50728253975`): peak `>= 4` `29 -> 60/96`, wins `43 -> 50/96`, captures `6.58 -> 7.16`; repeat evaluation of 3-bit `7` (`e1fa3e04f`, rivals at `7`, runs `50737474445`–`50737482537`): peak `>= 4` `23 -> 49/96`, wins `33 -> 38/96`, captures `6.21 -> 6.96`.
