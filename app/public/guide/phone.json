@@ -28,7 +28,7 @@
     },
     {
      "k": "p",
-     "t": "Multiplayer, saving to a file and the observer are in Classic screens (game menu)."
+     "t": "Multiplayer, saving to a file and the observer are in the classic screens (Menu → Classic screens)."
     },
     {
      "k": "h",
@@ -1128,7 +1128,7 @@
     },
     {
      "k": "p",
-     "t": "When a rival leads the next team by 3 VP or more, or is close to winning, empires can join a coalition against it. Joining is in Classic screens (game menu)."
+     "t": "When a rival leads the next team by 3 VP or more, or is close to winning, empires can join a coalition against it. Joining is in the classic screens (Menu → Classic screens)."
     },
     {
      "k": "h",
@@ -1216,7 +1216,7 @@
     },
     {
      "k": "p",
-     "t": "**Pay.** Paying an Age card is in Classic screens (game menu). The payment happens when the turn ends. You can pay one Age card per turn."
+     "t": "**Pay.** Paying an Age card is in the classic screens (Menu → Classic screens). The payment happens when the turn ends. You can pay one Age card per turn."
     },
     {
      "k": "p",
@@ -1516,7 +1516,7 @@
     },
     {
      "k": "p",
-     "t": "**The Royal Tomb (Egypt):** goes to whoever holds its city. Build it in Classic screens (game menu). While the work is on, none of your cities builds or grows. Each city loses its Production and its Food beyond what its people eat; its breakdown shows it. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves."
+     "t": "**The Royal Tomb (Egypt):** goes to whoever holds its city. Build it in the classic screens (Menu → Classic screens). While the work is on, none of your cities builds or grows. Each city loses its Production and its Food beyond what its people eat; its breakdown shows it. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves."
     },
     {
      "k": "p",
@@ -1532,7 +1532,7 @@
     },
     {
      "k": "p",
-     "t": "Goal actions are in Classic screens (game menu): Athens can Share the Learning, the Celts can raise warbands, the Aztecs can kindle the New Fire, Egypt can build or pause the Royal Tomb, and Sparta can retire a veteran. Orders are confirmed first and happen when the turn ends. Share the Learning gives every rival outside Athens’ team 3 free technologies, chosen by the rival. A rival that captures an Athenian city also gains one free technology Athens knows that the captor lacks, once per city for each empire. Picks left after an era is finished carry into the next era. A free technology choice you receive stays on your list until you choose."
+     "t": "Goal actions are in the classic screens (Menu → Classic screens): Athens can Share the Learning, the Celts can raise warbands, the Aztecs can kindle the New Fire, Egypt can build or pause the Royal Tomb, and Sparta can retire a veteran. Orders are confirmed first and happen when the turn ends. Share the Learning gives every rival outside Athens’ team 3 free technologies, chosen by the rival. A rival that captures an Athenian city also gains one free technology Athens knows that the captor lacks, once per city for each empire. Picks left after an era is finished carry into the next era. A free technology choice you receive stays on your list until you choose."
     },
     {
      "k": "p",
@@ -2204,7 +2204,7 @@
     },
     {
      "k": "p",
-     "t": "Games autosave after every turn. Continue on the title carries on your last game, with the orders you gave this turn. Going back a turn and saving to a file are in Classic screens (game menu)."
+     "t": "Games autosave after every turn. Continue on the title carries on your last game, with the orders you gave this turn. Going back a turn and saving to a file are in the classic screens (Menu → Classic screens)."
     },
     {
      "k": "h",
@@ -2212,7 +2212,7 @@
     },
     {
      "k": "p",
-     "t": "Open How to Play from the title or the game menu. The advisor is on by default. It shows one step at a time in a line on the map and rings what to tap. It never gives orders for you: you make each move yourself. Its steps draw on a strong AI empire’s plan. Tap the line to read why; × puts it away. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Turn it off from the game menu."
+     "t": "Open How to Play from the title or Menu. The advisor is on by default. It shows one step at a time in a line on the map and rings what to tap. It never gives orders for you: you make each move yourself. Its steps draw on a strong AI empire’s plan. Tap the line to read why; × puts it away. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Turn it off from Menu."
     }
    ]
   },
