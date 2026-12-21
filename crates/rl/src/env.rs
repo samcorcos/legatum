@@ -14,9 +14,11 @@
 //!   beyond 16 or unit beyond 32 receives no decoded order from the action vector.
 
 use crate::action::{
-    ACTION_DIM, PlayerAction, compute_action_masks, decode_orders, sample_masked_action,
+    ACTION_DIM, MASK_LEN, PlayerAction, compute_action_masks, decode_orders, sample_masked_action,
 };
 use crate::encoder::{GLOBAL_LEN, MAX_HEIGHT, MAX_WIDTH, SPATIAL_LEN, encode_observation};
+use legatum_ai::search::{SearchBrain, SearchConfig};
+use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::data::{MAP_HEIGHT, MAP_WIDTH};
 use legatum_core::game;
 use legatum_core::orders::Order;
@@ -24,6 +26,7 @@ use legatum_core::rules;
 use legatum_core::scoring;
 use legatum_core::state::{AiDifficulty, GameSetup, GameState, PlayerSetup};
 use legatum_core::types::{Faction, PlayerId, TeamId};
+use legatum_core::view::player_view;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 
@@ -32,6 +35,13 @@ pub const NUM_PLAYERS: usize = 6;
 
 /// Upper bound on parallel environments per `VectorEnv` instance (guards FFI allocations).
 pub const MAX_ENVS: usize = 4096;
+
+/// Seat controlled by external neural action buffer (`actions_ptr`).
+pub const SEAT_MODE_NEURAL: u8 = 0;
+/// Seat controlled by fast scripted Hard AI (`ScriptedBrain`, no search lookahead).
+pub const SEAT_MODE_HARD_SCRIPTED: u8 = 1;
+/// Seat controlled by full shipped Hard AI (`SearchBrain` + `ScriptedBrain`).
+pub const SEAT_MODE_HARD_FULL: u8 = 2;
 
 /// Build a deterministic 6-player all-AI FFA `GameSetup` for RL rollouts.
 pub fn six_player_setup(seed: u64, width: i32, height: i32, turn_limit: Option<u32>) -> GameSetup {
@@ -112,6 +122,56 @@ fn snapshot_alive(state: &GameState) -> [bool; NUM_PLAYERS] {
     out
 }
 
+fn make_seat_brain(state: &GameState, pid: PlayerId, mode: u8) -> Option<Box<dyn Brain>> {
+    let faction = state.player(pid).faction;
+    let seed = state
+        .setup
+        .seed
+        .wrapping_add((pid.0 as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+    match mode {
+        SEAT_MODE_HARD_SCRIPTED => Some(Box::new(ScriptedBrain::with_difficulty(
+            faction,
+            seed,
+            pid,
+            AiDifficulty::Hard,
+        ))),
+        SEAT_MODE_HARD_FULL => Some(Box::new(SearchBrain::new(
+            ScriptedBrain::with_difficulty(faction, seed, pid, AiDifficulty::Hard),
+            SearchConfig::experimental_full(),
+        ))),
+        _ => None,
+    }
+}
+
+fn build_env_brains(state: &GameState, modes: &[u8]) -> Vec<Option<Box<dyn Brain>>> {
+    (0..NUM_PLAYERS)
+        .map(|p| make_seat_brain(state, PlayerId(p as u8), modes[p]))
+        .collect()
+}
+
+fn compute_ranks(state: &GameState, vp: &[u32; NUM_PLAYERS]) -> [u8; NUM_PLAYERS] {
+    let mut order: [usize; NUM_PLAYERS] = [0, 1, 2, 3, 4, 5];
+    order.sort_by(|&a, &b| {
+        let a_win = state.winner == Some(state.team_of(PlayerId(a as u8)));
+        let b_win = state.winner == Some(state.team_of(PlayerId(b as u8)));
+        b_win
+            .cmp(&a_win)
+            .then_with(|| vp[b].cmp(&vp[a]))
+            .then_with(|| {
+                state
+                    .player(PlayerId(b as u8))
+                    .alive
+                    .cmp(&state.player(PlayerId(a as u8)).alive)
+            })
+            .then_with(|| a.cmp(&b))
+    });
+    let mut ranks = [6u8; NUM_PLAYERS];
+    for (rank_idx, &seat) in order.iter().enumerate() {
+        ranks[seat] = (rank_idx + 1) as u8;
+    }
+    ranks
+}
+
 /// Parallel vectorized environment managing `N` independent 6-player `GameState`s.
 pub struct VectorEnv {
     num_envs: usize,
@@ -124,10 +184,17 @@ pub struct VectorEnv {
     rngs: Vec<u64>,
     prev_vp: Vec<[u32; NUM_PLAYERS]>,
     prev_alive: Vec<[bool; NUM_PLAYERS]>,
+    seat_modes: Vec<u8>,
+    brains: Vec<Vec<Option<Box<dyn Brain>>>>,
     spatial: Vec<f32>,
     global: Vec<f32>,
+    masks: Vec<u8>,
+    alive: Vec<u8>,
     rewards: Vec<f32>,
     dones: Vec<u8>,
+    last_winners: Vec<u8>,
+    last_ranks: Vec<u8>,
+    last_turns: Vec<u32>,
 }
 
 impl VectorEnv {
@@ -162,6 +229,11 @@ impl VectorEnv {
             .map(|i| derive_seed(seed ^ 0x517c_c1b7_2722_0a95, i, 0))
             .collect();
 
+        let seat_modes = vec![SEAT_MODE_NEURAL; num_envs * NUM_PLAYERS];
+        let brains: Vec<Vec<Option<Box<dyn Brain>>>> = (0..num_envs)
+            .map(|_| (0..NUM_PLAYERS).map(|_| None).collect())
+            .collect();
+
         let mut vec_env = Self {
             num_envs,
             width: w,
@@ -173,13 +245,37 @@ impl VectorEnv {
             rngs,
             prev_vp,
             prev_alive,
+            seat_modes,
+            brains,
             spatial: vec![0.0; num_envs * NUM_PLAYERS * SPATIAL_LEN],
             global: vec![0.0; num_envs * NUM_PLAYERS * GLOBAL_LEN],
+            masks: vec![0; num_envs * NUM_PLAYERS * MASK_LEN],
+            alive: vec![1; num_envs * NUM_PLAYERS],
             rewards: vec![0.0; num_envs * NUM_PLAYERS],
             dones: vec![0; num_envs],
+            last_winners: vec![0; num_envs * NUM_PLAYERS],
+            last_ranks: vec![0; num_envs * NUM_PLAYERS],
+            last_turns: vec![0; num_envs],
         };
         vec_env.encode_all_observations();
         vec_env
+    }
+
+    /// Configure per-seat controller modes (`[num_envs * 6]`):
+    /// `0` = neural (`actions_ptr`), `1` = scripted Hard AI, `2` = full SearchBrain Hard AI.
+    pub fn set_seat_modes(&mut self, modes: &[u8]) -> Result<(), &'static str> {
+        if modes.len() != self.num_envs * NUM_PLAYERS {
+            return Err("seat modes length must equal num_envs * NUM_PLAYERS");
+        }
+        if modes.iter().any(|&m| m > SEAT_MODE_HARD_FULL) {
+            return Err("invalid seat mode (expected 0=neural, 1=hard_scripted, 2=hard_full)");
+        }
+        self.seat_modes.copy_from_slice(modes);
+        for env_idx in 0..self.num_envs {
+            let m_slice = &self.seat_modes[env_idx * NUM_PLAYERS..(env_idx + 1) * NUM_PLAYERS];
+            self.brains[env_idx] = build_env_brains(&self.envs[env_idx], m_slice);
+        }
+        Ok(())
     }
 
     /// Reset all environments with a new base seed and re-encode initial observations.
@@ -196,17 +292,25 @@ impl VectorEnv {
             .zip(self.prev_vp.par_iter_mut())
             .zip(self.prev_alive.par_iter_mut())
             .zip(self.dones.par_iter_mut())
+            .zip(self.brains.par_iter_mut())
+            .zip(self.seat_modes.par_chunks(NUM_PLAYERS))
             .enumerate()
-            .for_each(|(i, (((((env, ep), rng), vp), alive), done))| {
-                *ep = 0;
-                *rng = derive_seed(seed ^ 0x517c_c1b7_2722_0a95, i, 0);
-                *env = spawn_env(derive_seed(seed, i, 0), w, h, turn_limit);
-                *vp = snapshot_vp(env);
-                *alive = snapshot_alive(env);
-                *done = 0;
-            });
+            .for_each(
+                |(i, (((((((env, ep), rng), vp), alive), done), env_brains), modes))| {
+                    *ep = 0;
+                    *rng = derive_seed(seed ^ 0x517c_c1b7_2722_0a95, i, 0);
+                    *env = spawn_env(derive_seed(seed, i, 0), w, h, turn_limit);
+                    *vp = snapshot_vp(env);
+                    *alive = snapshot_alive(env);
+                    *done = 0;
+                    *env_brains = build_env_brains(env, modes);
+                },
+            );
 
         self.rewards.fill(0.0);
+        self.last_winners.fill(0);
+        self.last_ranks.fill(0);
+        self.last_turns.fill(0);
         self.encode_all_observations();
     }
 
@@ -234,6 +338,7 @@ impl VectorEnv {
         let env_action_stride = NUM_PLAYERS * ACTION_DIM;
         let env_spatial_stride = NUM_PLAYERS * SPATIAL_LEN;
         let env_global_stride = NUM_PLAYERS * GLOBAL_LEN;
+        let env_mask_stride = NUM_PLAYERS * MASK_LEN;
         let base_seed = self.base_seed;
         let w = self.width;
         let h = self.height;
@@ -246,22 +351,72 @@ impl VectorEnv {
             .zip(self.prev_vp.par_iter_mut())
             .zip(self.prev_alive.par_iter_mut())
             .zip(self.dones.par_iter_mut())
+            .zip(self.brains.par_iter_mut())
+            .zip(self.seat_modes.par_chunks(NUM_PLAYERS))
             .zip(self.rewards.par_chunks_mut(NUM_PLAYERS))
             .zip(self.spatial.par_chunks_mut(env_spatial_stride))
             .zip(self.global.par_chunks_mut(env_global_stride))
+            .zip(self.masks.par_chunks_mut(env_mask_stride))
+            .zip(self.alive.par_chunks_mut(NUM_PLAYERS))
+            .zip(self.last_winners.par_chunks_mut(NUM_PLAYERS))
+            .zip(self.last_ranks.par_chunks_mut(NUM_PLAYERS))
+            .zip(self.last_turns.par_iter_mut())
             .enumerate()
             .for_each(
                 |(
                     env_idx,
                     (
-                        (((((((env, ep), rng), prev_vp), prev_alive), done), rew_chunk), sp_chunk),
-                        gl_chunk,
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            (
+                                                (
+                                                    (
+                                                        (
+                                                            (
+                                                                (
+                                                                    (((env, ep), rng), prev_vp),
+                                                                    prev_alive,
+                                                                ),
+                                                                done,
+                                                            ),
+                                                            env_brains,
+                                                        ),
+                                                        modes,
+                                                    ),
+                                                    rew_chunk,
+                                                ),
+                                                sp_chunk,
+                                            ),
+                                            gl_chunk,
+                                        ),
+                                        mask_chunk,
+                                    ),
+                                    alive_chunk,
+                                ),
+                                win_chunk,
+                            ),
+                            rank_chunk,
+                        ),
+                        last_turn,
                     ),
                 )| {
                     let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
                     for p in 0..NUM_PLAYERS {
                         let pid = PlayerId(p as u8);
                         if !env.player(pid).alive {
+                            continue;
+                        }
+                        if modes[p] != SEAT_MODE_NEURAL
+                            && let Some(brain) = env_brains[p].as_mut()
+                        {
+                            let view = player_view(env, pid);
+                            let ai_orders = brain.plan(&view);
+                            if !ai_orders.is_empty() {
+                                orders.insert(pid, ai_orders);
+                            }
                             continue;
                         }
                         let act = match actions {
@@ -299,11 +454,20 @@ impl VectorEnv {
 
                     if next_state.finished {
                         *done = 1;
+                        *last_turn = next_state.turn;
+                        let ranks = compute_ranks(&next_state, &new_vp);
+                        for p in 0..NUM_PLAYERS {
+                            let pid = PlayerId(p as u8);
+                            win_chunk[p] =
+                                u8::from(next_state.winner == Some(next_state.team_of(pid)));
+                            rank_chunk[p] = ranks[p];
+                        }
                         *ep = ep.wrapping_add(1);
                         let next_seed = derive_seed(base_seed, env_idx, *ep);
                         *env = spawn_env(next_seed, w, h, turn_limit);
                         *prev_vp = snapshot_vp(env);
                         *prev_alive = snapshot_alive(env);
+                        *env_brains = build_env_brains(env, modes);
                     } else {
                         *done = 0;
                         *prev_vp = new_vp;
@@ -312,14 +476,23 @@ impl VectorEnv {
                     }
 
                     for p in 0..NUM_PLAYERS {
+                        let pid = PlayerId(p as u8);
+                        alive_chunk[p] = u8::from(env.player(pid).alive);
+                        if modes[p] != SEAT_MODE_NEURAL {
+                            // Skip expensive spatial/mask encoding for Hard AI seats.
+                            continue;
+                        }
                         let sp_off = p * SPATIAL_LEN;
                         let gl_off = p * GLOBAL_LEN;
+                        let mk_off = p * MASK_LEN;
                         encode_observation(
                             env,
-                            PlayerId(p as u8),
+                            pid,
                             &mut sp_chunk[sp_off..sp_off + SPATIAL_LEN],
                             &mut gl_chunk[gl_off..gl_off + GLOBAL_LEN],
                         );
+                        compute_action_masks(env, pid)
+                            .write_flat(&mut mask_chunk[mk_off..mk_off + MASK_LEN]);
                     }
                 },
             );
@@ -329,21 +502,29 @@ impl VectorEnv {
     fn encode_all_observations(&mut self) {
         let env_spatial_stride = NUM_PLAYERS * SPATIAL_LEN;
         let env_global_stride = NUM_PLAYERS * GLOBAL_LEN;
+        let env_mask_stride = NUM_PLAYERS * MASK_LEN;
 
         self.envs
             .par_iter()
             .zip(self.spatial.par_chunks_mut(env_spatial_stride))
             .zip(self.global.par_chunks_mut(env_global_stride))
-            .for_each(|((env, sp_chunk), gl_chunk)| {
-                for p in 0..NUM_PLAYERS {
+            .zip(self.masks.par_chunks_mut(env_mask_stride))
+            .zip(self.alive.par_chunks_mut(NUM_PLAYERS))
+            .for_each(|((((env, sp_chunk), gl_chunk), mask_chunk), alive_chunk)| {
+                for (p, alive_slot) in alive_chunk.iter_mut().enumerate().take(NUM_PLAYERS) {
+                    let pid = PlayerId(p as u8);
+                    *alive_slot = u8::from(env.player(pid).alive);
                     let sp_off = p * SPATIAL_LEN;
                     let gl_off = p * GLOBAL_LEN;
+                    let mk_off = p * MASK_LEN;
                     encode_observation(
                         env,
-                        PlayerId(p as u8),
+                        pid,
                         &mut sp_chunk[sp_off..sp_off + SPATIAL_LEN],
                         &mut gl_chunk[gl_off..gl_off + GLOBAL_LEN],
                     );
+                    compute_action_masks(env, pid)
+                        .write_flat(&mut mask_chunk[mk_off..mk_off + MASK_LEN]);
                 }
             });
     }
@@ -378,6 +559,26 @@ impl VectorEnv {
 
     pub fn dones_slice(&self) -> &[u8] {
         &self.dones
+    }
+
+    pub fn masks_slice(&self) -> &[u8] {
+        &self.masks
+    }
+
+    pub fn alive_slice(&self) -> &[u8] {
+        &self.alive
+    }
+
+    pub fn last_winners_slice(&self) -> &[u8] {
+        &self.last_winners
+    }
+
+    pub fn last_ranks_slice(&self) -> &[u8] {
+        &self.last_ranks
+    }
+
+    pub fn last_turns_slice(&self) -> &[u32] {
+        &self.last_turns
     }
 
     pub fn env_state(&self, idx: usize) -> &GameState {
