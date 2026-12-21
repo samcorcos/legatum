@@ -521,11 +521,21 @@ pub fn compute_hybrid_action_masks(state: &GameState, player: PlayerId) -> Playe
         return masks;
     }
 
-    masks.research = research_mask(state, player);
+    // Only choose a new tech when not already mid-research (prevents stochastic thrashing).
+    if state.player(player).researching.is_none() {
+        masks.research = research_mask(state, player);
+    }
 
     let gold = state.player(player).gold;
     for (idx, city) in state.cities_of(player).take(MAX_CITIES).enumerate() {
-        masks.cities[idx] = city_mask(state, city, gold);
+        let mut cm = city_mask(state, city, gold);
+        // Protect in-progress builds from mid-build thrashing; still allow Keep (0) and Gold-Buy (7).
+        if city.producing.is_some() && city.progress > 0 {
+            for slot in &mut cm[1..7] {
+                *slot = 0;
+            }
+        }
+        masks.cities[idx] = cm;
         masks.num_cities = idx + 1;
     }
 

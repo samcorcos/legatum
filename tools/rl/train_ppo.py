@@ -217,7 +217,8 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
         if args.init_keep_bias != 0.0:
             with torch.no_grad():
                 b = float(args.init_keep_bias)
-                model.diplomacy_head.bias[0::config.diplo_actions] += b
+                # Extra bias on diplomacy Keep (0) so Step-0 exploration doesn't declare 5-front war
+                model.diplomacy_head.bias[0::config.diplo_actions] += b + 1.5
                 if config.entity_aligned:
                     model.city_entity_head[-1].bias[0] += b
                     model.unit_entity_head[-1].bias[0] += b
