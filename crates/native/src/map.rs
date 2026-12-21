@@ -1,7 +1,8 @@
 //! The map drawn natively (plans/native-client.md, phase 1b): the Rust renderer (`legatum-render`) drawing into a
 //! Metal layer the app gives it, from a game the native engine already holds. No web view, no JavaScript.
 //!
-//! Every call comes from the app's main thread, the same thread as `legatum_engine_call` (the games live there).
+//! Every call comes from the thread that holds the game it shows (the games are thread-local): the main thread for
+//! the web view's games, the native game screens' engine thread for theirs.
 
 use crate::GAMES;
 use crate::session::{self, CLIENT_OWNER};
@@ -492,7 +493,8 @@ fn surface_target(_layer: *mut std::ffi::c_void) -> Option<wgpu::SurfaceTargetUn
 /// Make a map drawing into `layer` (a `CAMetalLayer`), `width` x `height` pixels. Null if the GPU cannot start.
 ///
 /// # Safety
-/// `layer` must be a live `CAMetalLayer` that outlives the map. Main thread only.
+/// `layer` must be a live `CAMetalLayer` that outlives the map. Call every `legatum_map_*` on one thread, the one
+/// that holds the games it shows.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_map_new(
     layer: *mut std::ffi::c_void,
@@ -638,7 +640,7 @@ pub extern "C" fn legatum_map_showing(map: *mut NativeMap) -> i32 {
 /// Free a map from `legatum_map_new`.
 ///
 /// # Safety
-/// `map` must come from `legatum_map_new` and be freed once, on the main thread.
+/// `map` must come from `legatum_map_new` and be freed once, on the thread that made it.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn legatum_map_free(map: *mut NativeMap) {
     if !map.is_null() {

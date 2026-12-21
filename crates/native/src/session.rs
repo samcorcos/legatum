@@ -18,13 +18,16 @@ use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
 use legatum_client::pickers::{PickerRow, item_name, production_rows, research_rows, unit_name};
 use legatum_client::plan::{Decision, next_unit_needing_orders, unit_action};
-use legatum_client::route::RoutePreview;
+use legatum_client::route::{RoutePreview, RouteRisk};
 use legatum_client::{
     Plan, PointerIntent, found_city_blocker, pending_decisions, pointer_intent, preview_route,
     reach_tiles, units_needing_orders,
 };
 use legatum_core::view::{PlayerView, UnitView};
-use legatum_core::{CityId, Hex, Order, OrderError, PlayerId, ProductionItem, TechId, UnitId};
+use legatum_core::{
+    AiDifficulty, CityId, Event, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
+    ProductionItem, TeamId, TechId, UnitId,
+};
 use legatum_render::overlay::{Marks, PendingLine, Route, RouteStep};
 use legatum_wasm::{Game, PlannedTurn};
 use serde::{Deserialize, Serialize};
@@ -232,6 +235,10 @@ pub struct Preview {
     pub route: RoutePreview,
     /// The fight, when the move is an attack.
     pub forecast: Option<ForecastSummary>,
+    /// What may stop the route this turn, in the web's words (`path.ts::routeRiskText`).
+    pub risk_text: Option<String>,
+    /// The risk is only a note (following a friend through a tile), not a warning.
+    pub risk_calm: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -738,7 +745,9 @@ impl ClientSession {
         self.start_planner()?;
         let plan_start_ms = ms(step);
         let events = result["events_by_player"][self.me.to_string()].take();
+        let lines = turn_lines(&self.view, &events);
         self.last_turn = Some(json!({
+            "lines": lines,
             "turn": result["turn"],
             "hash": result["hash"],
             "finished": result["finished"],
@@ -926,11 +935,14 @@ impl ClientSession {
                 .attack
                 .then(|| self.forecast(tap.unit, tap.target))
                 .flatten();
+            let risk = route.risk.as_ref().map(|r| risk_text(view, r));
             Preview {
                 unit: tap.unit,
                 to: tap.target,
                 route,
                 forecast,
+                risk_calm: risk.as_ref().is_some_and(|(_, calm)| *calm),
+                risk_text: risk.map(|(text, _)| text),
             }
         });
         let decisions = pending_decisions(view, orders);
@@ -1026,7 +1038,191 @@ impl Drop for ClientSession {
     }
 }
 
-// ---- C entry points (`include/legatum_engine.h`). Main thread only, like the engine calls. ----
+/// The factions a native game's AI seats are drawn from: every faction but the beta ones, as the web's
+/// Random seats (`app/src/lobby.ts::resolveFactions`, `factionSheets.ts` `beta`).
+const AI_POOL_EXCLUDES: [Faction; 2] = [Faction::Russia, Faction::Inca];
+
+/// The web's quick start for one player (`app/src/lobby.ts::newLobby('solo')` then `buildSetup`): the Standard map,
+/// you and five Hard AI empires, each on its own team, barbarians and deals on. The AI factions are the others,
+/// chosen by the seed.
+pub fn solo_setup(seed: u64, faction: Faction) -> GameSetup {
+    let mut setup = GameSetup::standard(seed, [faction, Faction::Switzerland]);
+    let pool: Vec<Faction> = Faction::ALL
+        .into_iter()
+        .filter(|f| *f != faction && !AI_POOL_EXCLUDES.contains(f))
+        .collect();
+    let start = (seed % pool.len() as u64) as usize;
+    let you = PlayerSetup {
+        name: "Player 1".into(),
+        faction,
+        team: TeamId(0),
+        is_human: true,
+        difficulty: AiDifficulty::Normal,
+        search: false,
+        experimental: false,
+    };
+    setup.players = std::iter::once(you)
+        .chain((1..6u8).map(|i| PlayerSetup {
+            name: format!("AI {}", i + 1),
+            faction: pool[(start + i as usize - 1) % pool.len()],
+            team: TeamId(i),
+            is_human: false,
+            difficulty: AiDifficulty::Hard,
+            search: false,
+            experimental: false,
+        }))
+        .collect();
+    setup.deals = true;
+    setup.barbarians = true;
+    setup
+}
+
+/// "Your", "Sparta's", "the Mongols'": whose unit it is, as `path.ts::routeRiskText` says it.
+fn whose(view: &PlayerView, owner: PlayerId) -> String {
+    if owner == view.me {
+        return "your".into();
+    }
+    if !view.players.iter().any(|p| p.id == owner) {
+        return "an ally's".into();
+    }
+    let empire = legatum_core::data::faction_name(view.faction_of(owner));
+    if empire.ends_with('s') {
+        format!("{empire}'")
+    } else {
+        format!("{empire}'s")
+    }
+}
+
+fn capitalised(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map(|c| c.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
+/// What may stop a previewed route this turn, and whether it is only a note (TS `path.ts::routeRiskText`,
+/// `isCalmRouteNote`).
+fn risk_text(view: &PlayerView, risk: &RouteRisk) -> (String, bool) {
+    let friend = view.units.iter().find(|u| u.id == risk.unit);
+    let (name, whose_lower, military) = match friend {
+        Some(u) => (
+            unit_name(view, u.owner, u.kind),
+            whose(view, u.owner),
+            u.military,
+        ),
+        None => ("unit", "a friendly".into(), true),
+    };
+    let whose_upper = capitalised(&whose_lower);
+    let kind = if military {
+        "military units"
+    } else {
+        "civilians"
+    };
+    let text = if risk.destination {
+        format!(
+            "{whose_upper} {name} is already on that tile. Two {kind} can't share a tile, so this unit stops next to it."
+        )
+    } else if risk.reserved && risk.persistent && !risk.detour {
+        format!(
+            "{whose_upper} {name} is stopping on this tile this turn, so this unit waits behind it."
+        )
+    } else if risk.reserved && risk.detour {
+        format!(
+            "{whose_upper} {name} is using the direct path this turn, so this unit takes another route."
+        )
+    } else if risk.reserved {
+        return (
+            format!("Moves through this tile right behind {whose_lower} {name}."),
+            true,
+        );
+    } else if risk.detour {
+        format!(
+            "{whose_upper} {name} is in the way and stays there this turn, so this unit takes a longer route."
+        )
+    } else if risk.stays {
+        format!(
+            "{whose_upper} {name} is in the way and stays there this turn, so this unit waits behind it."
+        )
+    } else {
+        format!(
+            "{whose_upper} {name} is in the way. This unit gets through only if it moves away first."
+        )
+    };
+    (text, false)
+}
+
+/// The most this turn's summary says; the full report is the web's for now.
+const TURN_LINES: usize = 4;
+
+/// A few lines about what happened to the player this turn, in the web report's words (`format.ts`): cities
+/// founded, captured and lost, growth, builds, research and eras, and units lost. Other events are left to the
+/// web's full report.
+fn turn_lines(view: &PlayerView, events: &Value) -> Vec<String> {
+    use legatum_core::data::{era_name, faction_name, tech_name};
+    let me = view.me;
+    let faction = view.faction_of(me);
+    let city = |id: CityId| {
+        view.cities
+            .iter()
+            .find(|c| c.id == id)
+            .map_or_else(|| "a city".to_string(), |c| c.name.clone())
+    };
+    let empire = |p: PlayerId| faction_name(view.faction_of(p));
+    let events: Vec<Event> = events
+        .as_array()
+        .map(|all| {
+            all.iter()
+                .filter_map(|e| serde_json::from_value(e.clone()).ok())
+                .collect()
+        })
+        .unwrap_or_default();
+    events
+        .iter()
+        .filter_map(|e| match e {
+            Event::CityFounded { owner, name, .. } if *owner == me => {
+                Some(format!("You founded {name}"))
+            }
+            Event::CityCaptured {
+                city: c, from, to, ..
+            } if *to == me => Some(format!("You captured {} from {}", city(*c), empire(*from))),
+            Event::CityCaptured {
+                city: c, from, to, ..
+            } if *from == me => Some(format!("{} captured {} from you", empire(*to), city(*c))),
+            Event::UnitDestroyed {
+                owner, unit_kind, ..
+            } if *owner == me => Some(format!(
+                "Your {} was destroyed",
+                unit_name(view, me, *unit_kind)
+            )),
+            Event::ProductionCompleted {
+                city: c,
+                owner,
+                item,
+            } if *owner == me => Some(format!(
+                "{} completed {}",
+                city(*c),
+                item_name(item, Some(faction))
+            )),
+            Event::TechResearched { player, tech } if *player == me => {
+                Some(format!("You researched {}", tech_name(*tech)))
+            }
+            Event::EraEntered { player, era, .. } if *player == me => {
+                Some(format!("You entered the {} era", era_name(*era)))
+            }
+            Event::CityGrew {
+                city: c,
+                owner,
+                population,
+            } if *owner == me => Some(format!("{} grew to {population} population", city(*c))),
+            _ => None,
+        })
+        .take(TURN_LINES)
+        .collect()
+}
+
+// ---- C entry points (`include/legatum_engine.h`). One thread, like the engine calls: the native screens' engine
+// thread. ----
 
 /// Run `f`, turning a panic into an error.
 fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
@@ -1262,5 +1458,82 @@ mod tests {
         assert_eq!(changes(&s), game_changes, "no tap changed the game");
         drop(s);
         assert_eq!(marks_version(h), None, "a closed session's marks go");
+    }
+
+    /// End turn's summary names what happened to the player in the web report's words ("Bern grew to 2
+    /// population"), a few lines at most.
+    #[test]
+    fn the_turn_summary_says_what_happened() {
+        let setup = solo_setup(7, Faction::Switzerland);
+        let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        let capital = s
+            .view
+            .cities
+            .iter()
+            .find(|c| c.owner == s.view.me)
+            .unwrap()
+            .name
+            .clone();
+        let mut seen = Vec::new();
+        for _ in 0..15 {
+            let snap = s.call(r#"{"m":"end_turn"}"#).unwrap();
+            let lines = snap.last_turn.expect("a resolved turn")["lines"].clone();
+            let lines: Vec<String> = serde_json::from_value(lines).unwrap();
+            assert!(lines.len() <= TURN_LINES);
+            seen.extend(lines);
+        }
+        assert!(
+            seen.iter()
+                .any(|l| l == &format!("{capital} grew to 2 population")),
+            "{seen:?}"
+        );
+    }
+
+    /// A route's risk is told in the web's words (`path.ts::routeRiskText`), naming whose unit is in the way.
+    #[test]
+    fn route_risks_are_told_as_the_web_tells_them() {
+        let s = session();
+        let unit = s.view.units.iter().find(|u| u.owner == s.view.me).unwrap();
+        let name = unit_name(&s.view, unit.owner, unit.kind);
+        let kind = if unit.military {
+            "military units"
+        } else {
+            "civilians"
+        };
+        let mut risk = RouteRisk {
+            hex: unit.pos,
+            unit: unit.id,
+            stays: true,
+            detour: false,
+            reserved: false,
+            persistent: false,
+            destination: true,
+        };
+        assert_eq!(
+            risk_text(&s.view, &risk),
+            (
+                format!(
+                    "Your {name} is already on that tile. Two {kind} can't share a tile, so this unit stops next to it."
+                ),
+                false
+            )
+        );
+        risk.destination = false;
+        risk.reserved = true;
+        assert_eq!(
+            risk_text(&s.view, &risk),
+            (
+                format!("Moves through this tile right behind your {name}."),
+                true
+            )
+        );
+        risk.reserved = false;
+        assert_eq!(
+            risk_text(&s.view, &risk).0,
+            format!(
+                "Your {name} is in the way and stays there this turn, so this unit waits behind it."
+            )
+        );
     }
 }

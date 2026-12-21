@@ -9,10 +9,51 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
-        window?.rootViewController = AppViewController()
+        window?.rootViewController = firstScreens()
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+    }
+
+    /// The classic screens (the web build), or the native game screens when the Settings switch "Native game screens
+    /// (test)" is on (plans/native-client.md, Phase 2a). With it on, the web view is never created; if the native
+    /// side cannot start, the classic screens open with a short notice.
+    private func firstScreens() -> UIViewController {
+        guard NativeScreens.isOn else { return AppViewController() }
+        if let problem = NativeScreens.startProblem() {
+            DispatchQueue.main.async { [weak self] in self?.showClassic(because: problem) }
+            return AppViewController()
+        }
+        return NativeScreens.makeRoot { [weak self] reason in
+            self?.showClassic(because: reason)
+        }
+    }
+
+    /// Swap in the classic screens, saying why when the native screens failed.
+    private func showClassic(because reason: String?) {
+        guard let window else { return }
+        if !(window.rootViewController is AppViewController) {
+            window.rootViewController = AppViewController()
+        }
+        guard let reason else { return }
+        let note = UILabel()
+        note.text = "  The native screens could not start, so the classic screens are open. \(reason)  "
+        note.numberOfLines = 0
+        note.font = .systemFont(ofSize: 14, weight: .medium)
+        note.textColor = UIColor(red: 0xF2 / 255, green: 0xEA / 255, blue: 0xD8 / 255, alpha: 1)
+        note.backgroundColor = UIColor(red: 0x2B / 255, green: 0x24 / 255, blue: 0x19 / 255, alpha: 0.92)
+        note.layer.cornerRadius = 10
+        note.layer.masksToBounds = true
+        note.translatesAutoresizingMaskIntoConstraints = false
+        window.addSubview(note)
+        NSLayoutConstraint.activate([
+            note.leadingAnchor.constraint(equalTo: window.safeAreaLayoutGuide.leadingAnchor, constant: 12),
+            note.trailingAnchor.constraint(equalTo: window.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            note.topAnchor.constraint(equalTo: window.safeAreaLayoutGuide.topAnchor, constant: 8),
+        ])
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+            UIView.animate(withDuration: 0.25, animations: { note.alpha = 0 }, completion: { _ in note.removeFromSuperview() })
+        }
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

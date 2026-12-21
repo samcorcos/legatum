@@ -1,5 +1,8 @@
 // Legatum's engine as native code (crates/native). One call takes a JSON request and returns a JSON answer that the
-// caller must hand back to legatum_engine_free. Call from one thread only (the app calls it on the main thread).
+// caller must hand back to legatum_engine_free. Games live on the thread that made them (thread-local storage), so
+// every call that touches a game (legatum_engine_*, legatum_map_*, legatum_client_*) must come from that one thread:
+// the web view's bridge calls on the main thread, the native game screens on their own engine thread
+// (mobile/ios/App/LegatumEngine/Sources/LegatumEngine/EngineThread.swift).
 #ifndef LEGATUM_ENGINE_H
 #define LEGATUM_ENGINE_H
 
@@ -13,7 +16,7 @@ void legatum_engine_release(uint32_t owner);
 void legatum_engine_free(char *answer);
 
 // The map drawn natively by the Rust renderer (crates/render) into a CAMetalLayer, from a game the engine holds.
-// Same thread as the engine calls. Sizes and points are in pixels.
+// Same thread as the engine calls that made the game it shows. Sizes and points are in pixels.
 typedef struct LegatumMap LegatumMap;
 // NULL if the GPU cannot start. `metal_layer` must outlive the map.
 LegatumMap *legatum_map_new(void *metal_layer, uint32_t width, uint32_t height);

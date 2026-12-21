@@ -141,6 +141,32 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
         "standard_setup" => {
             return Game::standard_setup(a.s(0)?, a.s(1)?, a.s(2)?, a.s(3)?, a.s(4)?).and_then(s);
         }
+        // The native game screens' title (crates/native/src/session.rs): the factions to choose from, and the
+        // web's quick start for one player as GameSetup JSON for `legatum_client_new`.
+        "factions" => {
+            return Ok(Value::Array(
+                legatum_core::Faction::ALL
+                    .into_iter()
+                    .map(|f| {
+                        json!({ "id": format!("{f:?}"), "name": legatum_core::data::faction_name(f) })
+                    })
+                    .collect(),
+            ));
+        }
+        "solo_setup" => {
+            let seed: u64 = a
+                .s(0)?
+                .trim()
+                .parse()
+                .map_err(|_| "argument 0 must be a decimal seed".to_string())?;
+            let id = a.s(1)?;
+            let faction = legatum_core::Faction::ALL
+                .into_iter()
+                .find(|f| format!("{f:?}") == id)
+                .ok_or("argument 1 must be a faction id")?;
+            let setup = session::solo_setup(seed, faction);
+            return s(legatum_wasm::json::setup_to_value(&setup).to_string());
+        }
         "combat_projection" => return Game::combat_projection(a.s(0)?).and_then(s),
         "settlement_sites" => {
             return Game::settlement_sites(a.s(0)?, a.u32(1)?, a.s(2)?).and_then(s);
@@ -405,6 +431,62 @@ mod tests {
         legatum_engine_release(42);
         assert_eq!(turn(42, &other)["ok"], false);
         GAMES.with(|g| assert!(g.borrow().values().all(|(o, _)| *o != 41 && *o != 42)));
+    }
+
+    /// The native title's list and quick start: every faction, and a one-player game like the web's (you and five
+    /// Hard AI empires on their own teams, the Standard map) that the native session can play.
+    #[test]
+    fn the_native_title_lists_factions_and_starts_the_quick_game() {
+        let factions = ok(json!({ "m": "factions" }));
+        let ids: Vec<&str> = factions
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids.len(), legatum_core::Faction::ALL.len());
+        assert_eq!(
+            ids[0], "Switzerland",
+            "the web's default faction comes first"
+        );
+        assert_eq!(factions[0]["name"], "Switzerland");
+
+        let setup = ok(json!({ "m": "solo_setup", "a": ["18446744073709551615", "Mongols"] }));
+        let setup: Value = serde_json::from_str(setup.as_str().unwrap()).unwrap();
+        assert_eq!(
+            setup["seed"], "18446744073709551615",
+            "the seed stays exact"
+        );
+        let players = setup["players"].as_array().unwrap();
+        assert_eq!(players.len(), 6);
+        assert_eq!(players[0]["faction"], "Mongols");
+        assert_eq!(players[0]["is_human"], true);
+        let mut factions_used: Vec<&str> = players
+            .iter()
+            .map(|p| p["faction"].as_str().unwrap())
+            .collect();
+        factions_used.sort_unstable();
+        factions_used.dedup();
+        assert_eq!(factions_used.len(), 6, "no faction twice");
+        for (i, p) in players.iter().enumerate().skip(1) {
+            assert_eq!(p["is_human"], false);
+            assert_eq!(p["difficulty"], "Hard");
+            assert_eq!(p["team"], json!(i));
+            assert!(!["Russia", "Inca"].contains(&p["faction"].as_str().unwrap()));
+        }
+        assert_eq!(
+            (setup["width"].clone(), setup["height"].clone()),
+            (json!(48), json!(32))
+        );
+        assert_eq!(setup["deals"], true);
+
+        let mut session = session::ClientSession::new(&setup.to_string()).unwrap();
+        let snap = session.call(r#"{"m":"next_unit"}"#).unwrap();
+        assert!(snap.selected.is_some(), "the player has a unit to order");
+
+        let bad: Value =
+            serde_json::from_str(&call(r#"{"m":"solo_setup","a":["1","Atlantis"]}"#)).unwrap();
+        assert_eq!(bad["ok"], false);
     }
 
     #[test]
