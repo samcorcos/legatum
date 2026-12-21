@@ -33,6 +33,9 @@ class Reviews(unittest.TestCase):
         kinds = check.classify(".", "HEAD", "HEAD", files)
         self.assertEqual(kinds["artimpact"], ["app/src/unitArt.ts"])
         self.assertEqual(kinds["art"], ["app/public/terrain/grass.png"])
+        native = ["crates/render/src/pieces/art.rs", "crates/render/src/terrain/towns.rs",
+                  "crates/render/src/terrain/overlay/mod.rs", "tools/release/app-dist.sh"]
+        self.assertEqual(check.classify(".", "HEAD", "HEAD", native)["artimpact"], native)
 
     def test_position_only_branch_uses_fast_scenario_gate(self):
         files = ["scenarios/lab/probe.json", "docs/sim-results/scenarios/probe-baseline.md"]
