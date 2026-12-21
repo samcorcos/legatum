@@ -172,11 +172,11 @@ function AirStrikeStrip({ plane, city, view: planning, target }: { plane: Aircra
     try { return { f: w.forecast(plane.id, target, 'Ranged', promote ? [{ unit: plane.id, perk: promote.perk }] : undefined), view: w.view }; } catch { return { f: null, view: w.view }; }
   }, [client, planning, plane.id, target, orders, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const back = () => useGame.getState().set({ air: { ...useGame.getState().air, hover: null } });
-  // A target of a War declared this turn has no forecast until the war begins: the strike still goes in with it.
+  // A target of a War declared this turn has no forecast until the War starts: the strike still goes in with it.
   if (!f) return (
     <section className="m-fl m-tray m-air-aim" data-testid="air-strike-strip" aria-label="Strike">
       <div className="m-aim">
-        <p>Strike here<small>Strikes when the war begins · tap again</small></p>
+        <p>Strike here<small>Strikes when the War starts · tap again</small></p>
         <button type="button" className="m-btn pri" data-primary-action data-testid="strip-order" onClick={() => pickerClick(target, true)}>Strike</button>
         <button type="button" className="m-x" aria-label="Close forecast" onClick={back}><Icon name="ui-cross" size={16} /></button>
       </div>
@@ -217,7 +217,7 @@ function AirTargetSheet({ plane, city, view, reach, onClose }: { plane: Aircraft
             const [what, owner] = t.name.split(' · ');
             const relation = t.peace ? relationKindOf(view, t.spot.owner) ?? 'Peace' : 'War';
             const tag = t.forecast ? targetTag(t.forecast, (() => { try { return forecastModel(t.forecast!, true, warView, unit, t.at, orders); } catch { return null; } })()) : null;
-            const result = t.peace ? 'Declare War first' : !t.forecast ? 'When the War begins' : t.forecast.air_defence ? 'Air Defence stops it' : strikeOutcome(t.forecast, t.spot.city, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === t.spot.owner)?.faction));
+            const result = t.peace ? 'Declare War first' : !t.forecast ? 'When the War starts' : t.forecast.air_defence ? 'Air Defence stops it' : strikeOutcome(t.forecast, t.spot.city, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === t.spot.owner)?.faction));
             return <li key={`${t.at.q},${t.at.r}`}>
               <button type="button" className="m-row" data-testid="air-target-row" data-relation={relation} onClick={() => aimAt(t)}>
                 <span className="m-row-text">

@@ -652,7 +652,11 @@ fn answered(orders: &[Order], id: ProposalId) -> Option<bool> {
 }
 
 /// Lines under Declare War or Leave the Alliance: what it costs, the betrayal, the wars it starts.
-fn action_lines(view: &PlayerView, team: TeamId, action: &DiplomaticAction) -> Vec<String> {
+pub(crate) fn action_lines(
+    view: &PlayerView,
+    team: TeamId,
+    action: &DiplomaticAction,
+) -> Vec<String> {
     let mut lines = Vec::new();
     if action.cost > 0 {
         lines.push(format!(
