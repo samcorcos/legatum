@@ -183,9 +183,64 @@ pub fn tile_where(view: &PlayerView, from: Hex, at: Hex) -> String {
     )
 }
 
+/// TS `resources.ts::tileYields` for a tile nobody works yet: its terrain for `faction`, a river's Food, then
+/// the Nile (Egypt: more Food, no Production) or the Mit'a (Inca: more Production, no Gold). An improvement left on
+/// it is not counted.
+pub fn unworked_tile_yields(view: &PlayerView, faction: Faction, at: Hex) -> Yields {
+    let Some(tile) = view.tile(at) else {
+        return Yields::ZERO;
+    };
+    let Some(terrain) = tile.terrain.filter(|_| tile.landmark.is_none()) else {
+        return Yields::ZERO;
+    };
+    let mut y = legatum_core::data::terrain_yields(faction, terrain);
+    if tile.has_river() && terrain.is_land() && terrain.move_cost().is_some() {
+        y.food += legatum_core::rivers::RIVER_TILE_FOOD;
+    }
+    let rules = view.rule_experiments;
+    if faction == Faction::Egypt && rules.egypt_nile() {
+        y.food = y.food * rules.egypt_nile_food_percent() / 100;
+        y.production = 0;
+    } else if faction == Faction::Inca && rules.inca_mita() {
+        y.production += y.production * legatum_core::data::INCA_MITA_PRODUCTION_PERCENT / 100;
+        y.gold = 0;
+    }
+    y
+}
+
+/// A tile's yields in words, largest first: "2 Production · 1 Food" ("Nothing" for none).
+pub fn yields_words(y: Yields) -> String {
+    let mut parts = [
+        (y.food, "Food"),
+        (y.production, "Production"),
+        (y.gold, "Gold"),
+        (y.science, "Science"),
+    ];
+    parts.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+    let words: Vec<String> = parts
+        .iter()
+        .filter(|(n, _)| *n != 0)
+        .map(|(n, name)| format!("{n} {name}"))
+        .collect();
+    if words.is_empty() {
+        "Nothing".into()
+    } else {
+        words.join(" · ")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn yields_read_largest_first() {
+        assert_eq!(
+            yields_words(Yields::new(1, 2, 0, 0)),
+            "2 Production · 1 Food"
+        );
+        assert_eq!(yields_words(Yields::ZERO), "Nothing");
+    }
 
     #[test]
     fn bearings_follow_the_compass() {

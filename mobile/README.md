@@ -45,8 +45,9 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     the turn report;
   - the city page (`NativeCity.swift`, `crates/native/src/city.rs`): tapping your city opens it: population and
     growth, Food (left over after eating), Production, Gold and Science per turn with every source on a tap, what
-    it makes with its turns and the rest of its plan, buying a tile (a tap queues it, a second cancels), defence
-    and buildings; Change production in the bottom-right corner opens the production picker over the page;
+    it makes with its turns and the rest of its plan, buying a tile (each with its yields; a tap queues it, a
+    second cancels), defence and buildings; Change production in the bottom-right corner pushes the production
+    picker as a page of its own (back returns to the city). Every page shares one frame (`NativeKit.swift`);
   - the turn report (`NativeReport.swift`, `crates/native/src/report.rs`), from the game menu or the end-of-turn
     lines: last turn's events in three sections (War, Your empire, The world), most important first; a line with a
     place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns

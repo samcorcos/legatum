@@ -38,56 +38,51 @@ struct ReportPage: View {
     let snapshot: Snapshot
     let game: NativeGame
 
-    private func mark(_ tone: String) -> (String, Color) {
+    /// A good line is marked ▲, a bad one ▼ (and said so to VoiceOver); the rest a small dot.
+    private func mark(_ tone: String) -> (symbol: String, colour: Color, size: CGFloat, said: String) {
         switch tone {
-        case "good": return ("arrow.up.circle.fill", Atlas.good)
-        case "bad": return ("exclamationmark.circle.fill", Atlas.bad)
-        default: return ("circle.fill", Atlas.rule)
+        case "good": return ("arrowtriangle.up.fill", Atlas.good, 11, "Good: ")
+        case "bad": return ("arrowtriangle.down.fill", Atlas.bad, 11, "Bad: ")
+        default: return ("circle.fill", Atlas.rule, 7, "")
         }
     }
 
     var body: some View {
-        CityFrame(
-            title: "Turn \(report.turn) report",
-            kicker: nil,
-            close: { game.closePage() },
-            content: {
-                if report.sections.isEmpty {
-                    Text("Nothing happened to your empire last turn.")
-                        .font(Atlas.body(15))
-                        .foregroundColor(Atlas.muted)
-                }
-                ForEach(Array(report.sections.enumerated()), id: \.offset) { _, section in
-                    VStack(alignment: .leading, spacing: 0) {
-                        PageHeading(text: section.title)
-                            .padding(.bottom, 4)
-                        ForEach(Array(section.rows.enumerated()), id: \.offset) { _, row in
+        PageFrame(title: "Turn \(report.turn) report", dismiss: .close, onBack: { game.closePage() }) {
+            if report.sections.isEmpty {
+                Text("Nothing happened to your empire last turn.")
+                    .font(Atlas.body(15))
+                    .foregroundColor(Atlas.muted)
+            }
+            ForEach(Array(report.sections.enumerated()), id: \.offset) { _, section in
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionHeading(title: section.title)
+                    VStack(spacing: 0) {
+                        ForEach(Array(section.rows.enumerated()), id: \.offset) { index, row in
+                            if index > 0 { RowSeparator() }
                             line(row)
-                            Divider().opacity(0.4)
                         }
                     }
-                }
-            },
-            foot: {
-                HStack {
-                    Spacer(minLength: 0)
-                    Button {
-                        game.closePage()
-                    } label: {
-                        Text("Back to the map").frame(minWidth: 132)
-                    }
-                    .buttonStyle(AtlasButtonStyle(filled: true))
+                    .rowGroup()
                 }
             }
-        )
+        } dock: {
+            Button {
+                game.closePage()
+            } label: {
+                Text("Back to the map").frame(minWidth: 132)
+            }
+            .buttonStyle(AtlasButtonStyle(filled: true))
+        }
     }
 
     private func line(_ row: ReportRow) -> some View {
         let mark = self.mark(row.tone)
         let label = HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: mark.0)
-                .font(.system(size: 12))
-                .foregroundColor(mark.1)
+            Image(systemName: mark.symbol)
+                .font(.system(size: mark.size))
+                .foregroundColor(mark.colour)
+                .frame(width: 12)
             Text(row.text)
                 .font(Atlas.body(15))
                 .foregroundColor(Atlas.ink)
@@ -100,8 +95,11 @@ struct ReportPage: View {
             }
         }
         .padding(.vertical, 10)
+        .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(mark.said + row.text)
         return Group {
             if let at = row.at {
                 Button { game.showOnMap(at) } label: { label }

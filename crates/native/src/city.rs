@@ -4,7 +4,9 @@
 //! it in the snapshot while the page is open; Swift draws it (`NativeCity.swift`).
 
 use legatum_client::Plan;
-use legatum_client::city::{YieldLine, planned_yields, tile_where, yield_lines};
+use legatum_client::city::{
+    YieldLine, planned_yields, tile_where, unworked_tile_yields, yield_lines, yields_words,
+};
 use legatum_client::pickers::item_name;
 use legatum_core::view::{CityView, PlayerView};
 use legatum_core::{CityId, Hex, ProductionItem};
@@ -80,6 +82,8 @@ pub struct TileRow {
     pub tile: Hex,
     /// "Hills (Iron), 2 tiles NE".
     pub what: String,
+    /// What it yields once worked, "2 Production · 1 Food".
+    pub yields: String,
     pub price: i32,
     /// Bought at the end of this turn (a second tap cancels).
     pub queued: bool,
@@ -118,6 +122,7 @@ pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage>
             .map(|t| TileRow {
                 tile: t.tile,
                 what: tile_where(view, city.pos, t.tile),
+                yields: yields_words(unworked_tile_yields(view, faction, t.tile)),
                 price: t.price,
                 queued: queued == Some(t.tile),
                 short: (t.price > gold).then(|| format!("Need {} more Gold", t.price - gold)),

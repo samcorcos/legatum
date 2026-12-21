@@ -16,3 +16,6 @@
 - **Selecting your city opens its page in the session, not in Swift.** `ClientSession::select` sets the page, so a
   map tap, `select_city` and `open_city` all agree, and a map tap while a page is open only closes it (as a tap with
   a picker open only closes the picker): no order is ever given from under a page.
+- **A page over the map must hide the map from VoiceOver.** SwiftUI keeps every view under an opaque page in the
+  accessibility tree, so the map, the top bar and the turn button stayed reachable behind the city page (UI review
+  of #2347). `GameView` hides the map layer with `.accessibilityHidden(pageOpen)` and `PageFrame` carries `.isModal`.

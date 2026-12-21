@@ -43,6 +43,10 @@ enum Atlas {
     static let bad = Color(red: 0xA3 / 255, green: 0x39 / 255, blue: 0x2A / 255)
     static let gold = Color(red: 0x80 / 255, green: 0x62 / 255, blue: 0x0D / 255)
     static let science = Color(red: 0x23 / 255, green: 0x6B / 255, blue: 0x92 / 255)
+    /// Food (the web's `--y-food`).
+    static let food = Color(red: 0x4E / 255, green: 0x76 / 255, blue: 0x2E / 255)
+    /// A Walls bar (`map/siegeMark.ts` `WALLS_STONE`).
+    static let stone = Color(red: 0xA3 / 255, green: 0x9A / 255, blue: 0x8A / 255)
 
     static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .serif) }
     static func body(_ size: CGFloat = 15) -> Font { .system(size: size) }
