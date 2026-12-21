@@ -296,6 +296,23 @@ pub struct ClientSession {
     planner: Planner,
     /// The game's save at the start of this turn (nothing changes the game until End turn).
     turn_save: Option<String>,
+    /// The game's autosaves share this id (`crate::saves`): a new one for a new or loaded game, the save's own
+    /// on Continue.
+    campaign: String,
+}
+
+/// A new campaign id for the autosave store: `native-` and hex, unique on this phone.
+fn new_campaign() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
+    format!(
+        "native-{nanos:x}-{:x}",
+        COUNT.fetch_add(1, Ordering::Relaxed)
+    )
 }
 
 impl ClientSession {
@@ -350,6 +367,7 @@ impl ClientSession {
             last_turn: None,
             planner: Planner::Idle,
             turn_save: None,
+            campaign: new_campaign(),
         };
         if !orders.is_empty() {
             // Keep the saved orders that are still valid, in order.
@@ -418,6 +436,55 @@ impl ClientSession {
             },
         );
         Ok(envelope.to_text())
+    }
+
+    /// The game's autosave id (`crate::saves`).
+    pub fn campaign(&self) -> &str {
+        &self.campaign
+    }
+
+    /// Keep this moment (this turn's orders included) in the autosave store at `dir`, stamped `saved_at_ms`.
+    pub fn autosave(&mut self, dir: &std::path::Path, saved_at_ms: i64) -> Result<(), String> {
+        let text = self.save(saved_at_ms)?;
+        let humans: Vec<_> = self.view.players.iter().filter(|p| p.is_human).collect();
+        let faction = humans
+            .iter()
+            .filter_map(|p| {
+                serde_json::to_value(p.faction)
+                    .ok()?
+                    .as_str()
+                    .map(str::to_string)
+            })
+            .collect::<Vec<_>>()
+            .join(" & ");
+        let meta = crate::saves::SaveMeta {
+            campaign: self.campaign.clone(),
+            turn: self.view.turn.max(1),
+            saved_at: legatum_client::envelope::iso_timestamp(saved_at_ms),
+            label: humans
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>()
+                .join(" & "),
+            faction: (!faction.is_empty()).then_some(faction),
+        };
+        crate::saves::keep(dir, &meta, &text)
+    }
+
+    /// Continue the newest game in the autosave store at `dir`: its newest turn that loads, under its own
+    /// campaign id, so its next autosaves go on from it.
+    pub fn continue_newest(dir: &std::path::Path) -> Result<ClientSession, String> {
+        let mut why = "There is no saved game.".to_string();
+        for meta in crate::saves::newest_game(dir) {
+            match crate::saves::read(dir, &meta).and_then(|text| Self::load(&text)) {
+                Ok(mut session) => {
+                    session.campaign = meta.campaign;
+                    return Ok(session);
+                }
+                Err(e) => why = e,
+            }
+        }
+        Err(why)
     }
 
     /// Start planning this turn's AI orders on a background thread, if plan-ahead is on.
@@ -1459,6 +1526,106 @@ pub unsafe extern "C" fn legatum_client_save(
         .unwrap_or(std::ptr::null_mut())
 }
 
+/// A NUL-terminated UTF-8 path, or why not.
+///
+/// # Safety
+/// `dir` null or a valid NUL-terminated string.
+unsafe fn c_dir(dir: *const c_char) -> Result<std::path::PathBuf, String> {
+    if dir.is_null() {
+        return Err("no folder".into());
+    }
+    // SAFETY: the caller passes a valid NUL-terminated string.
+    let text = unsafe { CStr::from_ptr(dir) }
+        .to_str()
+        .map_err(|_| "the folder is not UTF-8".to_string())?;
+    Ok(std::path::PathBuf::from(text))
+}
+
+/// Keep this moment as an autosave in the store at `dir` (`crate::saves`), stamped `saved_at_ms`. 1 if
+/// kept, else 0.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed; `dir` a valid
+/// NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_autosave(
+    client: *mut ClientSession,
+    dir: *const c_char,
+    saved_at_ms: i64,
+) -> i32 {
+    if client.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a live session and a valid string.
+    let (session, dir) = (unsafe { &mut *client }, unsafe { c_dir(dir) });
+    i32::from(guarded(|| session.autosave(&dir?, saved_at_ms)).is_ok())
+}
+
+/// Continue the newest game in the autosave store at `dir`. Null on failure, with the reason in `*error`.
+///
+/// # Safety
+/// `dir` must be a valid NUL-terminated string; `error` null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_continue(
+    dir: *const c_char,
+    error: *mut *mut c_char,
+) -> *mut ClientSession {
+    // SAFETY: as the caller promised.
+    let dir = unsafe { c_dir(dir) };
+    let made = guarded(|| ClientSession::continue_newest(&dir?));
+    // SAFETY: as the caller promised.
+    unsafe { c_session(made, error) }
+}
+
+/// What the title shows about the newest save in the store at `dir` (`SaveMeta` as JSON), or null if there
+/// is none. Touches no game: any thread. Free it with `legatum_engine_free`.
+///
+/// # Safety
+/// `dir` must be a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_saves_latest(dir: *const c_char) -> *mut c_char {
+    // SAFETY: as the caller promised.
+    let dir = unsafe { c_dir(dir) };
+    guarded(|| {
+        let meta = crate::saves::latest(&dir?).ok_or("none")?;
+        serde_json::to_string(&meta).map_err(|e| e.to_string())
+    })
+    .map(c_text)
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Keep a save the classic screens made (their autosave record: `meta_json` is its fields less the text,
+/// `text` its `len` bytes) in the store at `dir`. 1 if kept, else 0. Touches no game: any thread.
+///
+/// # Safety
+/// `dir` and `meta_json` must be valid NUL-terminated strings; `text` must point to `len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_saves_keep(
+    dir: *const c_char,
+    meta_json: *const c_char,
+    text: *const u8,
+    len: usize,
+) -> i32 {
+    let kept = guarded(|| {
+        // SAFETY: as the caller promised.
+        let dir = unsafe { c_dir(dir) }?;
+        if meta_json.is_null() || text.is_null() {
+            return Err("no save".into());
+        }
+        // SAFETY: as the caller promised.
+        let meta = unsafe { CStr::from_ptr(meta_json) }
+            .to_str()
+            .map_err(|_| "not UTF-8".to_string())?;
+        let meta: crate::saves::SaveMeta =
+            serde_json::from_str(meta).map_err(|e| format!("not a save record: {e}"))?;
+        // SAFETY: the caller passes `len` readable bytes.
+        let bytes = unsafe { std::slice::from_raw_parts(text, len) };
+        let text = std::str::from_utf8(bytes).map_err(|_| "the save is not UTF-8".to_string())?;
+        crate::saves::keep(&dir, &meta, text)
+    });
+    i32::from(kept.is_ok())
+}
+
 /// End the session and close its game.
 ///
 /// # Safety
@@ -1666,6 +1833,51 @@ mod tests {
         let mut s = ClientSession::new(&setup.to_string()).unwrap();
         s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
         s
+    }
+
+    /// Continue picks up the newest autosave exactly: the same game, this turn's orders, and its own
+    /// campaign, so the next autosave goes on from it; a classic-screens save in the store continues too.
+    #[test]
+    fn continue_picks_up_the_newest_autosave_with_its_orders() {
+        let dir = std::env::temp_dir().join(format!("legatum-continue-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ClientSession::continue_newest(&dir).is_err());
+
+        let mut s = session();
+        s.call(r#"{"m":"end_turn"}"#).unwrap();
+        s.call(r#"{"m":"next_unit"}"#).unwrap();
+        s.call(r#"{"m":"skip"}"#).unwrap();
+        assert!(!s.plan.orders.is_empty());
+        s.autosave(&dir, 2_000).unwrap();
+        let game = s.game_save().unwrap();
+        let orders = s.plan.orders.clone();
+        let campaign = s.campaign().to_string();
+        let meta = crate::saves::latest(&dir).unwrap();
+        assert_eq!((meta.turn, meta.faction.as_deref()), (2, Some("Egypt")));
+        drop(s);
+
+        let mut c = ClientSession::continue_newest(&dir).unwrap();
+        assert_eq!(c.game_save().unwrap(), game);
+        assert_eq!(c.plan.orders, orders);
+        assert_eq!(c.campaign(), campaign);
+        c.call(r#"{"m":"end_turn"}"#).unwrap();
+        c.autosave(&dir, 3_000).unwrap();
+        assert_eq!(crate::saves::newest_game(&dir).len(), 2);
+
+        // A game the classic screens saved later (the web's record and text) is the one Continue opens.
+        let mut web = session();
+        let text = web.save(4_000).unwrap();
+        let record = crate::saves::SaveMeta {
+            campaign: "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d".into(),
+            turn: 1,
+            saved_at: legatum_client::envelope::iso_timestamp(4_000),
+            label: "Player".into(),
+            faction: Some("Egypt".into()),
+        };
+        crate::saves::keep(&dir, &record, &text).unwrap();
+        let w = ClientSession::continue_newest(&dir).unwrap();
+        assert_eq!((w.campaign(), w.view.turn), (record.campaign.as_str(), 1));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A map tap with a picker open only puts it away (no order behind a hidden forecast); the

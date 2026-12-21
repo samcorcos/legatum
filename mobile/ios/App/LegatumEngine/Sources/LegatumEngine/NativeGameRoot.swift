@@ -52,13 +52,25 @@ extension NativeGame {
     }
 }
 
-/// The title: choose your people and start a game like the web's quick start (you and five AI empires on the
-/// Standard map). Continue comes with native saves (PR 6).
+/// The title: Continue the newest saved game (the native screens' or the classic screens'), or choose your people and
+/// start a game like the web's quick start (you and five AI empires on the Standard map). As on the web's title,
+/// carrying on a game is the one primary when there is one, and Continue is left out when there is none.
 struct TitleView: View {
     @ObservedObject var game: NativeGame
 
     private var factionName: String {
-        game.factions.first { $0.id == game.faction }?.name ?? game.faction
+        name(of: game.faction)
+    }
+
+    private func name(of faction: String) -> String {
+        game.factions.first { $0.id == faction }?.name ?? faction
+    }
+
+    /// "Switzerland · Turn 12": the game by its people, as the web's title names it.
+    private func describe(_ save: SaveRecord) -> String {
+        let peoples = save.faction?.components(separatedBy: " & ").map(name(of:)).joined(separator: " & ")
+        let who = (peoples?.isEmpty == false ? peoples : nil) ?? save.label
+        return "\(who) · Turn \(save.turn)"
     }
 
     var body: some View {
@@ -117,11 +129,27 @@ struct TitleView: View {
                         .foregroundColor(Atlas.bad)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let save = game.saved {
+                    Button {
+                        game.continueGame()
+                    } label: {
+                        VStack(spacing: 1) {
+                            Text(game.continuing ? "Opening…" : "Continue")
+                            Text(describe(save))
+                                .font(.system(size: 12))
+                                .opacity(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                    }
+                    .buttonStyle(AtlasButtonStyle(filled: true))
+                    .disabled(game.busy)
+                }
                 Button {
                     game.newGame()
                 } label: {
                     VStack(spacing: 1) {
-                        Text(game.busy ? "Starting…" : "Start game")
+                        Text(game.busy && !game.continuing ? "Starting…" : "Start game")
                         Text("\(factionName) · 6 empires · Standard map")
                             .font(.system(size: 12))
                             .opacity(0.8)
@@ -129,21 +157,11 @@ struct TitleView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
                 }
-                .buttonStyle(AtlasButtonStyle(filled: true))
+                .buttonStyle(AtlasButtonStyle(filled: game.saved == nil))
                 .disabled(game.busy)
 
-                HStack(spacing: 10) {
-                    Button("Continue") {}
-                        .buttonStyle(AtlasButtonStyle())
-                        .disabled(true)
-                    Button("Classic screens") { game.useClassicScreens() }
-                        .buttonStyle(AtlasButtonStyle())
-                }
-                Text("Continue is not here yet. Your saved game is in the classic screens.")
-                    .font(.system(size: 12))
-                    .foregroundColor(Atlas.muted)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                Button("Classic screens") { game.useClassicScreens() }
+                    .buttonStyle(AtlasButtonStyle())
             }
             .padding(16)
             .background(Atlas.paper)

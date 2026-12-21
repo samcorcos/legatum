@@ -107,7 +107,17 @@ Pull requests, each shipped and tested on its own:
    while it is open only puts it away; the city tray opens it, the research line on the top bar opens research,
    and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
    Picker items go back to the session as the JSON it sent.
-6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror.
+6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
+   Rust (`crates/native/src/saves.rs`, tested on Linux), files in Application Support/Autosaves, each save the
+   web's envelope text plus a small record (the web's `AutosaveRecord` less its text), written to a temporary
+   name and renamed; it keeps the newest game's newest 3 turns, none after a turn written again, and the game
+   before it (so one side's game is never deleted by the other's). The native screens save after a game starts,
+   after each End turn (once the new turn is on screen), when the app goes to the background and on Back to the
+   title, this turn's orders included; the classic screens post each autosave to the app's `legatumAutosave`
+   handler (`app/src/platform/appSaves.ts`), kept on a queue of its own. Continue, the title's primary when
+   there is a save, opens the newest game's newest turn that loads, under its own campaign id. Native to classic
+   (the classic title seeing a game played natively) is left for when the classic screens are retired or a player
+   needs it.
 7. Turn transitions under 1 s on the maintainer's phone, measured and recorded; then 2a is done.
 
 Exit: on TestFlight with Lockdown on and the switch on, start a game, move, attack, found, build, research and end

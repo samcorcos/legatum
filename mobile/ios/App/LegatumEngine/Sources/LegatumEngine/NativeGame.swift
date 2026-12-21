@@ -23,6 +23,10 @@ final class NativeGame: ObservableObject {
     @Published private(set) var summary: [String] = []
     /// Why starting a game failed, on the title.
     @Published private(set) var problem: String?
+    /// The newest saved game, for Continue on the title (`NativeSaves`).
+    @Published private(set) var saved: SaveRecord?
+    /// Continue was pressed and the game is opening.
+    @Published private(set) var continuing = false
 
     /// The map view the engine draws into. It lives as long as the model, so its Metal layer outlives the map.
     let mapView: GameMapView
@@ -47,6 +51,7 @@ final class NativeGame: ObservableObject {
                 self?.factions = choices
             }
         }
+        refreshSaved()
         // No GPU work while the app is in the background.
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
@@ -54,6 +59,15 @@ final class NativeGame: ObservableObject {
         })
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             EngineThread.shared.async { engine.setPaused(false) }
+        })
+        // Keep this turn's orders when the app leaves the screen: it may not come back.
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard self?.screen == .game else { return }
+            let task = UIApplication.shared.beginBackgroundTask(withName: "Autosave")
+            EngineThread.shared.async {
+                engine.autosave()
+                DispatchQueue.main.async { UIApplication.shared.endBackgroundTask(task) }
+            }
         })
     }
 
@@ -73,17 +87,33 @@ final class NativeGame: ObservableObject {
     // MARK: Title
 
     func newGame() {
-        guard !busy else { return }
+        let faction = self.faction
+        launch { $0.startGame(faction: faction) }
+    }
+
+    /// Continue the newest saved game (the native screens' or the classic screens').
+    func continueGame() {
+        guard saved != nil else { return }
+        continuing = true
+        launch { $0.continueGame() }
+    }
+
+    private func launch(_ start: @escaping (EngineSide) -> Result<Snapshot, EngineError>) {
+        guard !busy else {
+            continuing = false
+            return
+        }
         busy = true
         problem = nil
         Feel.commit()
-        let faction = self.faction
         let engine = self.engine
         EngineThread.shared.async {
-            let result = engine.startGame(faction: faction)
+            let result = start(engine)
+            if case .success = result { engine.autosave() }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.busy = false
+                self.continuing = false
                 switch result {
                 case .success(let snapshot):
                     self.snapshot = snapshot
@@ -102,10 +132,22 @@ final class NativeGame: ObservableObject {
         guard !busy else { return }
         Feel.select()
         let engine = self.engine
-        EngineThread.shared.async { engine.endGame() }
+        EngineThread.shared.async {
+            // Keep this turn's orders, so Continue comes back to them.
+            engine.autosave()
+            engine.endGame()
+            DispatchQueue.main.async { [weak self] in self?.refreshSaved() }
+        }
         snapshot = nil
         summary = []
         screen = .title
+    }
+
+    private func refreshSaved() {
+        NativeSaves.queue.async {
+            let latest = NativeSaves.latest()
+            DispatchQueue.main.async { [weak self] in self?.saved = latest }
+        }
     }
 
     // MARK: Map
@@ -191,6 +233,8 @@ final class NativeGame: ObservableObject {
         EngineThread.shared.async {
             let result = engine.endTurn()
             DispatchQueue.main.async { [weak self] in
+                // The new turn is on screen first; then it is kept.
+                if case .success = result { EngineThread.shared.async { engine.autosave() } }
                 guard let self else { return }
                 self.busy = false
                 self.apply(result, haptic: false)
@@ -283,12 +327,38 @@ final class EngineSide: NSObject {
             }
             return .failure(EngineError(reason))
         }
+        return adopt(made)
+    }
+
+    /// Continue the newest saved game in `NativeSaves.folder`, at its newest turn that loads.
+    func continueGame() -> Result<Snapshot, EngineError> {
+        endGame()
+        var error: UnsafeMutablePointer<CChar>?
+        let made = NativeSaves.folder.path.withCString { legatum_client_continue($0, &error) }
+        guard let made else {
+            var reason = "The saved game could not be opened."
+            if let error {
+                reason = String(cString: error)
+                legatum_engine_free(error)
+            }
+            return .failure(EngineError(reason))
+        }
+        return adopt(made)
+    }
+
+    private func adopt(_ made: OpaquePointer) -> Result<Snapshot, EngineError> {
         client = made
         // The AI plans its turn on a background thread while the player plans (on by default; asked for anyway).
         _ = call(["m": "plan_ahead", "on": true])
         showGame()
         // Start with the first unit waiting for orders selected, and the map on it.
         return call(["m": "next_unit"])
+    }
+
+    /// Keep this moment, this turn's orders included, in the app's autosaves (crates/native/src/saves.rs).
+    func autosave() {
+        guard let client else { return }
+        _ = NativeSaves.folder.path.withCString { legatum_client_autosave(client, $0, NativeSaves.nowMs) }
     }
 
     func endGame() {
