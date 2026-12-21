@@ -25,3 +25,8 @@
   health meter uses the graded health colour (`Atlas.health`, the web's `theme.ts::healthColor`).
 - **Follow-up for the web report:** the native report names broken Walls after their owner ("You broke Bern's Alpine
   Redoubt"); `app/src/format.ts` still says "Walls" for every people.
+- **The growth countdown must follow the planned build too** (peer review of #2347). `turns_to_grow` and
+  `turns_to_starve` in the view are counted for the build the city had at the start of the turn; after a change in
+  the picker the page counts them again from the new build's yields (`legatum_client::city::growth_forecast`, the
+  view's own rule), so Egypt switched from Grow to a unit stops promising growth (the Nile turns the surplus into the
+  unit). A city the view holds from growing despite a surplus (a Food tribute) stays held.

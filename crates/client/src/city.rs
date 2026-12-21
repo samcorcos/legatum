@@ -57,6 +57,43 @@ pub fn planned_yields(
     })
 }
 
+/// Turns until the city grows, and until it starves, with this turn's production plan (core `view.rs`'s
+/// `turns_to_grow` and `turns_to_starve`). While the build is unchanged they are the view's own; after a change they
+/// are counted the same way from the new build's yields (`planned_yields`): the Food left after eating fills the
+/// store, and Egypt's Nile turns that surplus into the build unless the head is Grow or nothing
+/// (`economy::egypt_nile_builds`). A city the view holds from growing despite a surplus (a Food tribute) stays held.
+pub fn growth_forecast(
+    view: &PlayerView,
+    city: &CityView,
+    edited: bool,
+    head: Option<ProductionItem>,
+) -> Option<(Option<i32>, Option<i32>)> {
+    let d = city.detail.as_deref()?;
+    if !edited || head == d.producing {
+        return Some((d.turns_to_grow, d.turns_to_starve));
+    }
+    let eat = FOOD_PER_POP * city.population;
+    let held = d.yields.total.food - eat > 0 && d.turns_to_grow.is_none();
+    let surplus = planned_yields(city, edited, head)?.total.food - eat;
+    let rules = view.rule_experiments;
+    let nile = view.faction_of(city.owner) == Faction::Egypt
+        && rules.egypt_nile()
+        && legatum_core::economy::egypt_nile_builds(head);
+    let stopped = d.resistance > 0 || city.razing || held || nile;
+    let grow = if stopped {
+        None
+    } else if d.food_stored + surplus >= d.growth_threshold {
+        Some(1)
+    } else if surplus > 0 {
+        Some(((d.growth_threshold - d.food_stored + surplus - 1) / surplus).max(1))
+    } else {
+        None
+    };
+    let starve = (!city.razing && d.resistance == 0 && surplus < 0 && city.population > 1)
+        .then(|| d.food_stored / -surplus + 1);
+    Some((grow, starve))
+}
+
 fn amount(y: Yields, key: &str) -> i32 {
     match key {
         "food" => y.food,

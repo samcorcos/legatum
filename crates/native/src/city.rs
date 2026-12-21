@@ -5,7 +5,8 @@
 
 use legatum_client::Plan;
 use legatum_client::city::{
-    YieldLine, planned_yields, tile_where, unworked_tile_yields, yield_lines, yields_words,
+    YieldLine, growth_forecast, planned_yields, tile_where, unworked_tile_yields, yield_lines,
+    yields_words,
 };
 use legatum_client::pickers::item_name;
 use legatum_core::view::{CityView, PlayerView};
@@ -135,7 +136,10 @@ pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage>
         capital: city.is_capital,
         population: city.population,
         yields: yield_lines(view, city, yields, head),
-        growth: growth(city),
+        growth: growth(
+            city,
+            growth_forecast(view, city, plan.production_edited(id), head)?,
+        ),
         making,
         then: queue
             .iter()
@@ -194,16 +198,18 @@ fn making(city: &CityView, item: ProductionItem, faction: legatum_core::Faction)
 }
 
 /// TS `growthProgress` and its row on the city page.
-fn growth(city: &CityView) -> Growth {
+/// `forecast` is the turns to grow and to starve with this turn's plan (`growth_forecast`).
+fn growth(city: &CityView, forecast: (Option<i32>, Option<i32>)) -> Growth {
     let d = city.detail.as_deref().expect("an own city's detail");
+    let (turns_to_grow, turns_to_starve) = forecast;
     let next = city.population + 1;
     let (line, bad) = if d.resistance > 0 {
         ("Not growing while it resists".to_string(), true)
     } else if city.razing {
         ("Not growing while it is razed".to_string(), true)
-    } else if let Some(n) = d.turns_to_grow {
+    } else if let Some(n) = turns_to_grow {
         (format!("Grows to {next} in {}", turns(n)), false)
-    } else if let Some(n) = d.turns_to_starve {
+    } else if let Some(n) = turns_to_starve {
         (
             format!("Starving: loses 1 population in {}", turns(n)),
             true,
@@ -211,7 +217,7 @@ fn growth(city: &CityView) -> Growth {
     } else {
         ("Not growing".to_string(), false)
     };
-    let tip = if d.turns_to_grow.is_some() {
+    let tip = if turns_to_grow.is_some() {
         "Each growth claims one more tile.".to_string()
     } else {
         "A city grows when it has Food left after its people eat.".to_string()
@@ -310,6 +316,84 @@ mod tests {
 
         let snap = s.call(r#"{"m":"tap","hex":{"q":0,"r":0}}"#).unwrap();
         assert!(snap.city_page.is_none() && snap.selected.is_none());
+    }
+
+    /// The growth line follows the plan before the turn ends: Egypt on Grow grows; switched to a unit, the Nile turns
+    /// its surplus into the unit, so it no longer grows; switched back, the first countdown returns. Elsewhere a
+    /// switch keeps a countdown while the city has Food left over.
+    #[test]
+    fn growth_follows_the_planned_build() {
+        use legatum_core::{IndustryProject, ProductionItem};
+        let grow = ProductionItem::Project {
+            project: IndustryProject::Grow,
+        };
+        for faction in [Faction::Egypt, Faction::Switzerland] {
+            let mut s = session(faction);
+            for _ in 0..3 {
+                s.call(r#"{"m":"end_turn"}"#).unwrap();
+            }
+            let page = open_capital(&mut s).city_page.unwrap();
+            let snap = s
+                .call(&json!({ "m": "open_production", "city": page.id }).to_string())
+                .unwrap();
+            let Some(crate::session::PickerSnapshot::Production { rows, .. }) = snap.picker else {
+                panic!("the production picker is open");
+            };
+            let unit = rows
+                .iter()
+                .find(|r| matches!(r.item, ProductionItem::Unit { .. }) && r.blocked.is_none())
+                .expect("a unit to build")
+                .item;
+            let set = |s: &mut ClientSession, item: ProductionItem| {
+                let snap = s
+                    .call(
+                        &json!({ "m": "set_production_queue", "city": page.id, "queue": [item] })
+                            .to_string(),
+                    )
+                    .unwrap();
+                assert!(snap.notice.is_none(), "{:?}", snap.notice);
+                snap.city_page.unwrap()
+            };
+            // Grow is Egypt's; elsewhere the first building stands in for it.
+            let base = if faction == Faction::Egypt {
+                grow
+            } else {
+                rows.iter()
+                    .find(|r| {
+                        matches!(r.item, ProductionItem::Building { .. }) && r.blocked.is_none()
+                    })
+                    .expect("a building to build")
+                    .item
+            };
+            let on_grow = set(&mut s, base);
+            let food = on_grow.yields[0].value;
+            assert!(food > 0, "{faction:?}: the capital has Food left over");
+            assert!(
+                on_grow.growth.line.starts_with("Grows to "),
+                "{}",
+                on_grow.growth.line
+            );
+            let on_unit = set(&mut s, unit);
+            if faction == Faction::Egypt {
+                assert!(
+                    !on_unit.growth.line.starts_with("Grows to "),
+                    "{}",
+                    on_unit.growth.line
+                );
+            } else if on_unit.yields[0].value > 0 {
+                assert!(
+                    on_unit.growth.line.starts_with("Grows to "),
+                    "{}",
+                    on_unit.growth.line
+                );
+            }
+            assert_eq!(
+                on_unit.growth.stored, on_grow.growth.stored,
+                "the store is kept"
+            );
+            let back = set(&mut s, base);
+            assert_eq!(back.growth.line, on_grow.growth.line);
+        }
     }
 
     /// Buy a tile from the page: a tap queues it (or says why not), a second tap cancels it.
