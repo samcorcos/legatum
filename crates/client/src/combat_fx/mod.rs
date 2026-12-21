@@ -15,10 +15,9 @@ mod queue;
 
 pub use air::{
     AirPose, INTERCEPT_BURSTS, INTERCEPT_LABEL_MS, intercept_end, intercept_impacts,
-    intercept_poses, interception_hex,
+    intercept_poses,
 };
 pub use cues::{CUE_FADE_MS, CUE_HOLD_MS, Cue, Tone, battle_cues, cues_at};
-pub use plan::{shot_kind_for, siege_prop_for};
 pub use queue::{Beat, Queue};
 
 use std::collections::{BTreeMap, HashMap};
@@ -572,15 +571,6 @@ impl CombatPlan {
     pub fn queue_end(&self) -> f64 {
         self.queue.as_deref().map_or(0.0, |q| q.end)
     }
-}
-
-/// When the plan takes the city on `hex` (None: it takes none there).
-pub fn capture_time(plan: &CombatPlan, hex: Hex) -> Option<f64> {
-    let at = world(hex);
-    plan.captures
-        .iter()
-        .find(|x| (x.at.x - at.x).abs() < 1.0 && (x.at.y - at.y).abs() < 1.0)
-        .map(|c| c.t)
 }
 
 #[cfg(test)]

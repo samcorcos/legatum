@@ -106,7 +106,7 @@ describe.skipIf(!available)('the Rust combat timeline agrees with the web map', 
         for (const p of seats) {
           // A move with one end out of sight draws nothing in either; dropping it here too keeps the event numbers the
           // noise is seeded from the same.
-          const events = (result.events_by_player[p] ?? []).filter((e) => e.type !== 'UnitMoved' || (e.from && e.to));
+          const events = (result.events_by_player?.[p] ?? []).filter((e) => e.type !== 'UnitMoved' || (e.from && e.to));
           if (compare(`${name} +${turn}, player ${p}`, events, before.get(p)!, client.view(p))) fought++;
         }
       }

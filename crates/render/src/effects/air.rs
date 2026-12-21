@@ -25,7 +25,7 @@ fn span(craft: UnitKind) -> f64 {
 }
 
 /// How far through its pass a strike's aircraft is (0..1); None before it comes into view and once it has gone.
-pub fn pass_progress(s: &Shot, t: f64) -> Option<f64> {
+fn pass_progress(s: &Shot, t: f64) -> Option<f64> {
     if s.kind != ShotKind::Bombs {
         return None;
     }
@@ -58,7 +58,7 @@ fn tracers(b: &mut Brush, from: Pt, to: Pt, t: f64, t0: f64, seed: i64, hp: f64)
 }
 
 /// What came of an interception (`interceptCaption`).
-pub fn intercept_caption(x: &Intercept) -> String {
+fn intercept_caption(x: &Intercept) -> String {
     let whose = |mine: bool, kind: UnitKind| {
         let your = if mine { "Your " } else { "" };
         format!("{your}{} shot down", unit_name(kind))

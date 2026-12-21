@@ -41,7 +41,7 @@ pub(super) fn fought(e: &Event) -> bool {
 
 /// The siege gear a Siege unit shows on the map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SiegeProp {
+enum SiegeProp {
     Catapult,
     Trebuchet,
     Bombard,
@@ -50,7 +50,7 @@ pub enum SiegeProp {
 }
 
 /// `siegePropFor`: which gear `unit` has beside it, if any.
-pub fn siege_prop_for(view: &PlayerView, unit: &UnitView) -> Option<SiegeProp> {
+fn siege_prop_for(view: &PlayerView, unit: &UnitView) -> Option<SiegeProp> {
     if !unit.military || !unit.siege {
         return None;
     }
@@ -100,7 +100,7 @@ fn city_shot_kind(era: u8) -> ShotKind {
 }
 
 /// What a unit fires. A siege engine's crew throws stones or shot at a city.
-pub fn shot_kind_for(kind: UnitKind, era: u8, siege: Option<SiegeProp>, at_city: bool) -> ShotKind {
+fn shot_kind_for(kind: UnitKind, era: u8, siege: Option<SiegeProp>, at_city: bool) -> ShotKind {
     use UnitKind as K;
     if at_city && let Some(gear) = siege {
         return if gear == SiegeProp::Bombard {

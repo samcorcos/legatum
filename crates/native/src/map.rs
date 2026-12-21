@@ -188,12 +188,8 @@ impl NativeMap {
                         let mut pieces = Pieces::new(art.clone(), dpr, true);
                         pieces.update_shared(view.clone());
                         let effects = Effects::new(art.clone(), dpr);
-                        Some((
-                            Chunks::new(&view, art.clone(), dpr, true),
-                            pieces,
-                            effects,
-                            art,
-                        ))
+                        let chunks = Chunks::new(&view, art.clone(), dpr, true);
+                        Some(((chunks, pieces, effects), art))
                     }));
                 }
             }
@@ -238,8 +234,8 @@ impl NativeMap {
             let Land::Building(job) = std::mem::replace(&mut self.land, Land::None) else {
                 unreachable!()
             };
-            if let Ok(Some((chunks, pieces, effects, art))) = job.join() {
-                self.land = Land::Ready(Box::new((chunks, pieces, effects)));
+            if let Ok(Some((drawn, art))) = job.join() {
+                self.land = Land::Ready(Box::new(drawn));
                 // The roundels can be lettered now: the overlay starts again with the art's faces.
                 self.overlay = Overlay::new(Some(art), self.dpr_hint);
                 self.marks_seen = None;
@@ -334,9 +330,19 @@ impl NativeMap {
             Some(Look::Unit(p)) => (p, FOCUS_SECONDS),
             None => return,
         };
+        self.go([to.x as f32, to.y as f32], secs);
+    }
+
+    /// Glide the camera to `to` over `secs`; at once with Reduce Motion on.
+    fn go(&mut self, to: [f32; 2], secs: f32) {
+        if self.stage.still {
+            self.glide = None;
+            self.camera.center = to;
+            return;
+        }
         self.glide = Some(Glide {
             from: self.camera.center,
-            to: [to.x as f32, to.y as f32],
+            to,
             start: Instant::now(),
             secs,
         });
@@ -383,13 +389,10 @@ impl NativeMap {
             return;
         }
         let to = legatum_render::geom::hex_center(hex);
-        self.glide = animate.then(|| Glide {
-            from: self.camera.center,
-            to,
-            start: Instant::now(),
-            secs: FOCUS_SECONDS,
-        });
-        if !animate {
+        if animate {
+            self.go(to, FOCUS_SECONDS);
+        } else {
+            self.glide = None;
             self.camera.center = to;
         }
     }
@@ -425,9 +428,12 @@ impl Glide {
 /// drawing thread, or ready.
 enum Land {
     None,
-    Building(JoinHandle<Option<(Chunks, Pieces, Effects, Arc<TerrainArt>)>>),
-    Ready(Box<(Chunks, Pieces, Effects)>),
+    Building(JoinHandle<Option<(Drawn, Arc<TerrainArt>)>>),
+    Ready(Box<Drawn>),
 }
+
+/// The land, what stands on it, and the fights over them.
+type Drawn = (Chunks, Pieces, Effects);
 
 impl NativeMap {
     /// Paint the map with the web build's art in `dir` (its `terrain/` folder). False if it holds no terrain library.

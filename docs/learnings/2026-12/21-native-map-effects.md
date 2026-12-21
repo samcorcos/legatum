@@ -12,3 +12,9 @@
   two to fill one em first. Libre Franklin's line is 1.21 em, so our lettering sat 6% of its size too low.
 - **Per-frame health bars would repaint every unit every frame.** Pieces are painted sprites keyed by their look, so a
   draining bar moves in steps of 4 and ends on its true value.
+- **Chromium's canvas kerns by default, and `ab_glyph` does not.** Our faces keep kerning in GPOS, and `ab_glyph` reads
+  only the old `kern` table, so "Destroyed" at 18 px was 1.6 px wider than the web's (91.53 against 89.95; the browser
+  gives 91.53 too with `fontKerning = 'none'`). `pieces/ink.rs` now reads GPOS pairs with `ttf-parser`. Text the web sets
+  letter by letter (city names) stays unkerned.
+- **No CI runner has a GPU adapter, so the golden tests say so and pass there.** Run them by hand with
+  `mesa-vulkan-drivers` installed: `LEGATUM_REQUIRE_GPU=1 cargo test --release -p legatum-render --tests`.

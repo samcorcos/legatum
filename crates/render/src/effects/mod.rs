@@ -14,7 +14,6 @@ mod air;
 mod brush;
 mod combat;
 
-pub use air::{intercept_caption, pass_progress};
 pub use brush::FxFrame;
 
 use std::collections::HashMap;

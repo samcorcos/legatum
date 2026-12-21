@@ -12,6 +12,7 @@
 
 mod common;
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use legatum_client::combat_fx::{
@@ -21,6 +22,7 @@ use legatum_core::hex::Hex;
 use legatum_core::view::PlayerView;
 
 use legatum_render::pieces::{Piece, PieceFx, Placed, Seats, SpriteQuad};
+use legatum_render::terrain::TerrainArt;
 use legatum_render::{Camera, Effects, Headless, Mesh, Pieces, palette};
 use serde_json::{Value, json};
 
@@ -89,7 +91,7 @@ fn camera(case: &Value) -> (Camera, u32, u32, f64) {
     (camera, px("w"), px("h"), dpr)
 }
 
-fn native(gpu: &mut Headless, case: &Value) -> (Vec<u8>, usize, usize) {
+fn native(gpu: &mut Headless, art: &Arc<TerrainArt>, case: &Value) -> (Vec<u8>, usize, usize) {
     let (cam, w, h, dpr) = camera(case);
     let view = case_view(case);
     let plan = plan_of(case, &view);
@@ -97,7 +99,7 @@ fn native(gpu: &mut Headless, case: &Value) -> (Vec<u8>, usize, usize) {
     let cues = battle_cues(&seen_events(&case["events"]), &view);
     let delay = |hex: Hex| plan.cue_delay.get(&hex).copied().unwrap_or(0.0);
     let cues = cues_at(&cues, t, false, Some(&delay));
-    let mut effects = Effects::new(common::art(), dpr);
+    let mut effects = Effects::new(art.clone(), dpr);
     let frame = effects.frame(
         Some((&plan, t)),
         &cues,
@@ -127,7 +129,7 @@ fn effects_match_the_web_map() {
     for (n, pair) in lines.chunks(2).enumerate() {
         let case: Value = serde_json::from_str(pair[0]).unwrap();
         let name = case["name"].as_str().unwrap();
-        let (rgba, w, h) = native(&mut gpu, &case);
+        let (rgba, w, h) = native(&mut gpu, &common::art(), &case);
         if let Ok(dir) = std::env::var("EFFECTS_DUMP") {
             std::fs::write(format!("{dir}/native_{n}.rgba"), &rgba).unwrap();
         }
@@ -187,6 +189,22 @@ fn effects_match_the_web_map() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// An installed app's art folder draws the fights exactly as the checkout does (every aircraft is in the bundle):
+/// `APP_TERRAIN=<app>/terrain cargo test --release -p legatum-render --test effects -- --ignored app_bundle`, as in
+/// `overlays.rs`.
+#[test]
+#[ignore = "needs an app's art folder"]
+fn an_app_bundle_draws_as_the_checkout_does() {
+    let mut gpu = gpu().expect("a GPU adapter");
+    let dir = std::env::var("APP_TERRAIN").expect("APP_TERRAIN=<app>/terrain");
+    let app = Arc::new(TerrainArt::load(std::path::Path::new(&dir)).expect("app art"));
+    for case in cases() {
+        let ours = native(&mut gpu, &app, &case).0;
+        let checkout = native(&mut gpu, &common::art(), &case).0;
+        assert!(ours == checkout, "{} differs", case["name"]);
+    }
 }
 
 // ---- the cases ----
