@@ -51,7 +51,7 @@ export function SettingsPage({ onClose, onAccount, modal = false }: { onClose: (
 
       <h2 className="m-sec">Play</h2>
       <ul className="m-rows">
-        <li><SwitchRow label="Advisor" sub="One-line tips as you play" on={advisor.enabled} onChange={advisor.setEnabled} testid="settings-advisor" /></li>
+        <li><SwitchRow label="Show the advisor" sub="One-line tips as you play" on={advisor.enabled} onChange={advisor.setEnabled} testid="settings-advisor" /></li>
         {(practised || reset) && <li>
           {reset ? <div className="m-row"><span className="m-row-text"><span className="m-status" role="status">Every step will show again.</span></span></div>
             : <button type="button" className="m-row" onClick={() => { advisor.resetPractice(); setReset(true); }}>

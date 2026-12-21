@@ -18,6 +18,7 @@ pub mod plan;
 pub mod reach;
 pub mod rel;
 pub mod route;
+pub mod savefile;
 pub mod unit_orders;
 
 pub use founding::{FoundBlocker, found_city_blocker};

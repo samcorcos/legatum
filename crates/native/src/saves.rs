@@ -161,6 +161,17 @@ pub fn newest_game(dir: &Path) -> Vec<SaveMeta> {
     all.into_iter().filter(|m| m.campaign == campaign).collect()
 }
 
+/// One game's kept turns, newest first: what "Load an earlier turn" lists.
+pub fn game_turns(dir: &Path, campaign: &str) -> Vec<SaveMeta> {
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut turns: Vec<SaveMeta> = list(dir)
+        .into_iter()
+        .filter(|m| m.campaign == campaign)
+        .collect();
+    turns.sort_by_key(|m| std::cmp::Reverse(m.turn));
+    turns
+}
+
 /// One save's text.
 pub fn read(dir: &Path, meta: &SaveMeta) -> Result<String, String> {
     check_campaign(&meta.campaign)?;
@@ -251,6 +262,8 @@ mod tests {
             ]
         );
         assert_eq!(newest_game(&dir).len(), 2);
+        let turns: Vec<u32> = game_turns(&dir, "web-1").iter().map(|m| m.turn).collect();
+        assert_eq!(turns, vec![8, 7]);
         // The store counts the human seats from the save, whatever the record said.
         assert_eq!(latest(&dir).unwrap().humans, Some(1));
         // A third game drops the oldest one.
