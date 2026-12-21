@@ -18,12 +18,14 @@ struct CampaignCard: Decodable {
     /// The stage in a sentence; empty while it marches (the track says it).
     let stage: String
     let army: String
-    /// "Army: 3 Riflemen, 1 Cannon. The army gives this unit's orders; give it your own to take it out."
+    /// "Army: 3 Riflemen, 1 Cannon. The army moves this unit each turn."
     let armyLine: String
     let members: [UInt32]
     let cityHp: Int
     let cityMaxHp: Int
-    /// "Surat's health and Walls: 180 of 200".
+    /// Its Walls stand: a stone meter, else the health colour.
+    let walls: Bool
+    /// "Surat: 280 of 300, health and Walls".
     let defence: String
     let needsMelee: Bool
 }
@@ -119,13 +121,16 @@ struct CampaignCardView: View {
             Text(card.armyLine)
                 .font(Atlas.body(13))
                 .foregroundColor(Atlas.muted)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(2)
             HStack(spacing: 8) {
                 Text(card.defence)
                     .font(Atlas.number(13))
                     .foregroundColor(Atlas.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                Meter(value: card.cityHp, max: card.cityMaxHp, colour: Atlas.stone)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
+                Meter(value: card.cityHp, max: card.cityMaxHp,
+                      colour: card.walls ? Atlas.stone
+                          : Atlas.health(Double(card.cityHp) / Double(Swift.max(card.cityMaxHp, 1))))
             }
             .padding(.trailing, 10)
             if card.needsMelee {
@@ -188,18 +193,19 @@ struct CampaignOfferPlate: View {
                 CloseButton { game.declineCampaign() }
                     .accessibilityLabel("Not now")
             }
-            Text("\(offer.army) \(offer.units.count == 1 ? "is" : "are") headed there. The army plans its own orders each turn until the city falls.")
+            Text("\(offer.army) \(offer.units.count == 1 ? "is" : "are") headed there.")
                 .font(Atlas.body(14))
                 .foregroundColor(Atlas.ink)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(2)
             Text(offer.defence)
                 .font(Atlas.body(13))
                 .foregroundColor(Atlas.muted)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(1)
+                .minimumScaleFactor(0.9)
             Text(offer.gather)
                 .font(Atlas.body(13))
                 .foregroundColor(Atlas.muted)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(2)
             if offer.needsMelee {
                 Text("This army can't take \(offer.cityName). Send a melee or mounted unit to enter it.")
                     .font(Atlas.body(13))
@@ -211,7 +217,7 @@ struct CampaignOfferPlate: View {
                 Button {
                     game.launchCampaign()
                 } label: {
-                    Text(offer.joining ? "Add them to the campaign" : "Start campaign")
+                    Text(offer.joining ? "Join campaign" : "Start campaign")
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                         .frame(minWidth: 132)

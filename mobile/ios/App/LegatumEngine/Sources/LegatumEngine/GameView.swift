@@ -222,10 +222,10 @@ struct Foot: View {
                 PickerSheet(picker: picker, snapshot: snapshot, game: game)
             } else if let preview = snapshot.preview {
                 ForecastStrip(preview: preview, game: game)
-            } else if let offer = snapshot.campaignOffer {
-                CampaignOfferPlate(offer: offer, game: game)
             } else if let aim = snapshot.airAim {
                 AirAimBar(aim: aim, game: game)
+            } else if let offer = snapshot.campaignOffer {
+                CampaignOfferPlate(offer: offer, game: game)
             } else if let selected = snapshot.selected, selected.isUnit {
                 // Your city opens its page (NativeCity.swift), not a tray. A campaign's member shows its campaign.
                 if let card = snapshot.campaign, card.member {
@@ -364,7 +364,7 @@ struct UnitTray: View {
                 Spacer()
                 CloseButton { game.deselect() }
             }
-            Text(unit.order.map(orderLine) ?? stats)
+            Text(campaign.map { "Headed for \($0.cityName)" } ?? unit.order.map(orderLine) ?? stats)
                 .font(Atlas.body(14))
                 .foregroundColor(unit.order == nil ? Atlas.ink : Atlas.muted)
             HStack(spacing: 8) {
@@ -372,7 +372,7 @@ struct UnitTray: View {
                     Button("Cancel order") { game.cancelOrder() }
                         .buttonStyle(AtlasButtonStyle())
                     if let campaign, !campaign.member {
-                        Button(campaign.joining ? "Join" : "Start campaign") {
+                        Button(campaign.joining ? "Join campaign" : "Start campaign") {
                             game.setCampaign([unit.id], city: campaign.city)
                         }
                         .buttonStyle(AtlasButtonStyle())

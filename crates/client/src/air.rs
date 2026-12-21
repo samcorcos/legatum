@@ -330,7 +330,7 @@ pub fn air_headline(
     if fighter {
         return match state {
             AirState::Ready { targets } => {
-                format!("Ready: {} within {range} tiles", plural(*targets, "target"))
+                format!("{} within {range} tiles", plural(*targets, "target"))
             }
             _ => format!(
                 "On guard: covers {} tiles around {}",
@@ -341,14 +341,14 @@ pub fn air_headline(
     }
     match state {
         AirState::Ready { targets } if unlimited => {
-            format!("Ready: {} visible", plural(*targets, "target"))
+            format!("{} visible", plural(*targets, "target"))
         }
         AirState::Ready { targets } => {
-            format!("Ready: {} within {range} tiles", plural(*targets, "target"))
+            format!("{} within {range} tiles", plural(*targets, "target"))
         }
-        AirState::Idle { held: true, .. } => "Holding this turn".into(),
+        AirState::Idle { held: true, .. } => "Waiting this turn".into(),
         AirState::Idle { peaceful, .. } if !peaceful.is_empty() => {
-            format!("{} in range, but you are at Peace", is_are(peaceful))
+            format!("{} within reach, but at Peace", is_are(peaceful))
         }
         _ if unlimited => "No visible targets on the map".into(),
         _ => format!("No targets within {range} tiles"),

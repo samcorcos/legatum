@@ -38,9 +38,6 @@ pub struct Marks {
     pub route: Option<Route>,
     /// The other units' pending moves and attacks.
     pub pending: Vec<PendingLine>,
-    /// Your cities with aircraft in their hangars: a small wing mark on each.
-    #[serde(default)]
-    pub air_bases: Vec<Hex>,
     /// The open aircraft's base: its range rings and, while it aims, the tiles it can pick.
     #[serde(default)]
     pub air: Option<AirMarks>,
@@ -268,51 +265,19 @@ impl Overlay {
             }
         }
 
-        // Each running campaign's target: a ring in attack ink round the city, on a pale under-stroke.
+        // Each running campaign's target: two round rings in attack ink on a pale under-stroke, so it never reads as
+        // the hexagonal strike and attack marks (a native mark with no web counterpart; plans/native-client.md).
         for &c in &marks.campaigns {
             let centre = geom::hex_center(c);
-            let mut ring = hex_corners(centre, HEX_SIZE * 0.95).to_vec();
-            ring.push(ring[0]);
-            stroke(&mut m, &ring, 5.0 * k, rgba(inks::RING_UNDER), None, true);
-            stroke(&mut m, &ring, 2.6 * k, rgba(inks::ATTACK), None, true);
-        }
-
-        // A wing mark on each base: a vellum disc, ringed, with a swept-wing silhouette.
-        for &b in &marks.air_bases {
-            let c = geom::hex_center(b);
-            let at = [c[0] + HEX_SIZE * 0.52, c[1] - HEX_SIZE * 0.52];
-            let r = 7.0 * k;
-            disc(
-                &mut m,
-                at,
-                r + 1.4 * k,
-                rgba(inks::REACH_EDGE),
-                (r + 1.4 * k) * zoom,
-            );
-            disc(&mut m, at, r, rgba(inks::MARKER_FILL), r * zoom);
-            let p = |x: f32, y: f32| [at[0] + x * r, at[1] + y * r];
-            // Nose up: the fuselage, then each wing and tailplane, every piece convex.
-            let ink = rgba(inks::REACH_EDGE);
-            m.polygon(
-                &[
-                    p(0.0, -0.8),
-                    p(0.13, -0.45),
-                    p(0.13, 0.7),
-                    p(-0.13, 0.7),
-                    p(-0.13, -0.45),
-                ],
-                ink,
-            );
-            for s in [1.0, -1.0] {
-                let q = |x: f32, y: f32| p(s * x, y);
-                m.polygon(
-                    &[q(0.1, -0.25), q(0.78, 0.15), q(0.78, 0.32), q(0.1, 0.12)],
-                    ink,
-                );
-                m.polygon(
-                    &[q(0.08, 0.45), q(0.34, 0.66), q(0.34, 0.78), q(0.08, 0.7)],
-                    ink,
-                );
+            for r in [HEX_SIZE * 0.98, HEX_SIZE * 0.8] {
+                let ring: Vec<[f32; 2]> = (0..=48)
+                    .map(|i| {
+                        let a = i as f32 / 48.0 * std::f32::consts::TAU;
+                        [centre[0] + r * a.cos(), centre[1] + r * a.sin()]
+                    })
+                    .collect();
+                stroke(&mut m, &ring, 4.2 * k, rgba(inks::RING_UNDER), None, true);
+                stroke(&mut m, &ring, 1.8 * k, rgba(inks::ATTACK), None, true);
             }
         }
 
@@ -794,18 +759,12 @@ fn paint_selection(hex_px: f64, dpr: f64) -> Painted {
 mod tests {
     use super::*;
 
-    /// A base's wing mark, its rings and an aim's candidates all draw into the mesh, more for more of them.
+    /// A base's rings, an aim's candidates and a campaign's rings all draw into the mesh, more for more of them.
     #[test]
-    fn air_marks_draw_rings_candidates_and_base_marks() {
+    fn air_marks_draw_rings_candidates_and_campaign_rings() {
         let mut o = Overlay::new(None, 2.0);
-        let (empty, _) = o.build(2.0);
-        let base = Hex::from_offset(8, 8);
-        o.set(Marks {
-            air_bases: vec![base],
-            ..Marks::default()
-        });
         let (marked, _) = o.build(2.0);
-        assert!(marked.vertices.len() > empty.vertices.len());
+        let base = Hex::from_offset(8, 8);
         let ring = |radius, guard, dotted| AirRingMark {
             radius,
             guard,
@@ -820,7 +779,6 @@ mod tests {
             colour: [10, 20, 30, 255],
         };
         o.set(Marks {
-            air_bases: vec![base],
             air: Some(air.clone()),
             ..Marks::default()
         });
@@ -828,7 +786,6 @@ mod tests {
         assert!(ringed.vertices.len() > marked.vertices.len());
         // A running campaign rings its target city.
         o.set(Marks {
-            air_bases: vec![base],
             air: Some(air.clone()),
             campaigns: vec![Hex::from_offset(14, 8)],
             ..Marks::default()

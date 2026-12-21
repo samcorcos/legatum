@@ -1460,7 +1460,7 @@ impl ClientSession {
                 })
             })
             .collect();
-        let (air_bases, air) = self.air_marks();
+        let air = self.air_marks();
         let campaigns = self.campaign_targets();
         Marks {
             selected,
@@ -1468,7 +1468,6 @@ impl ClientSession {
             reach,
             route,
             pending,
-            air_bases,
             air,
             campaigns,
         }

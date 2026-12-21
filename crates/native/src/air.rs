@@ -53,7 +53,7 @@ pub struct AirPage {
     pub city_name: String,
     pub hp: i32,
     pub fighter: bool,
-    /// What it is doing, in a line ("Ready: 2 targets within 8 tiles").
+    /// What it is doing, in a line ("2 targets within 8 tiles").
     pub status: String,
     /// A Fighter's guard and reach in a line; None for other aircraft (the targets say their reach).
     pub reach: Option<String>,
@@ -145,13 +145,15 @@ pub struct CampaignCard {
     pub stage: String,
     /// "3 Riflemen, 1 Cannon".
     pub army: String,
-    /// "Army: 3 Riflemen, 1 Cannon. The army gives this unit's orders; give it your own to take it out."
+    /// "Army: 3 Riflemen, 1 Cannon. The army moves this unit each turn."
     pub army_line: String,
     pub members: Vec<UnitId>,
     /// The city's health and Walls together.
     pub city_hp: i32,
     pub city_max_hp: i32,
-    /// "Surat's health and Walls: 180 of 200".
+    /// Its Walls stand: the meter is stone, else the health colour.
+    pub walls: bool,
+    /// "Surat: 280 of 300, health and Walls".
     pub defence: String,
     /// No member can enter the city.
     pub needs_melee: bool,
@@ -167,7 +169,7 @@ pub struct CampaignOfferSnapshot {
     /// "Start a campaign against Surat?" / "Join the campaign against Surat?".
     pub title: String,
     pub army: String,
-    /// "Surat: health 180 of 200, Walls level 2."
+    /// "Surat: 280 of 300, health and Walls".
     pub defence: String,
     /// "If they all gather within 3 tiles first, they attack with +25% strength for 2 turns."
     pub gather: String,
@@ -194,6 +196,28 @@ pub struct AircraftLine {
     pub name: String,
     pub hp: i32,
     pub status: String,
+}
+
+/// A city's Walls stand (not built, or broken, and the meter is its health alone).
+fn walls_stand(c: &CityView) -> bool {
+    c.walls && !c.walls_breached && c.walls_max_hp > 0
+}
+
+/// The one defence line of a campaign's city: "Surat: 280 of 300, health and Walls", "Surat: 180 of 200, health ·
+/// Walls broken", "Surat: 180 of 200, health".
+fn defence_line(view: &PlayerView, c: &CityView) -> String {
+    let walls = legatum_core::data::building_name_for(
+        view.faction_of(c.owner),
+        legatum_core::BuildingKind::Walls,
+    );
+    let (hp, max) = (c.hp + c.walls_hp, c.max_hp + c.walls_max_hp);
+    if walls_stand(c) {
+        format!("{}: {hp} of {max}, health and {walls}", c.name)
+    } else if c.walls {
+        format!("{}: {hp} of {max}, health · {walls} broken", c.name)
+    } else {
+        format!("{}: {hp} of {max}, health", c.name)
+    }
 }
 
 fn plural(n: usize, word: &str) -> String {
@@ -307,12 +331,19 @@ impl ClientSession {
             self.notice = Some("That aircraft is not yours.".into());
             return Ok(());
         }
+        let from_aim = self.air.aim.is_some();
         self.edit_plan(|plan, view| set_air_order(view, &mut plan.orders, plane, Some(order)))?;
         if self.notice.is_none() {
-            self.air.aim = None;
-            self.air.target = None;
-            self.air.plane = Some(plane);
-            self.page = Some(Page::Air);
+            if from_aim {
+                // Ordered on the map: back to the map, where its line now shows.
+                self.close_air();
+                self.page = None;
+            } else {
+                self.air.aim = None;
+                self.air.target = None;
+                self.air.plane = Some(plane);
+                self.page = Some(Page::Air);
+            }
         }
         Ok(())
     }
@@ -501,7 +532,7 @@ impl ClientSession {
             }
             match (names.is_empty(), range) {
                 (false, _) => format!(
-                    "{} in range but at Peace with you: declare War to strike.",
+                    "{} within reach, but at Peace: declare War to strike.",
                     names.join(" and ")
                 ),
                 (true, None) => "No enemy unit or city is visible on the map.".into(),
@@ -520,17 +551,12 @@ impl ClientSession {
             .filter(|s| has_unlimited_air_range(plane.kind) || scoutable.contains(&s.at))
             .map(|s| self.target_row(city, s, String::new(), false, false))
             .collect();
-        let reach = fighter.then(|| match range {
-            None => format!(
-                "Guards {} tiles around {}; strikes and scouts anywhere",
+        let reach = fighter.then(|| {
+            format!(
+                "Guards {} tiles around {}",
                 fighter_guard_radius(plane.kind),
                 city.name
-            ),
-            Some(r) => format!(
-                "Guards {} tiles around {}; strikes and scouts {r} tiles away",
-                fighter_guard_radius(plane.kind),
-                city.name
-            ),
+            )
         });
         let hangar = view
             .aircraft
@@ -702,21 +728,11 @@ impl ClientSession {
         })
     }
 
-    /// The map's air marks: a mark on each base, and while an aircraft's page is open or it aims, its base's range
-    /// rings and the tiles it can pick (`airOverlayFor`).
-    pub(super) fn air_marks(&self) -> (Vec<Hex>, Option<AirMarks>) {
+    /// The map's air marks: while an aircraft's page is open or it aims, its base's range rings and the tiles it can
+    /// pick (`airOverlayFor`). The wing badge on each base's banner is a piece (`legatum_render::pieces`).
+    pub(super) fn air_marks(&self) -> Option<AirMarks> {
         let view = &self.view;
-        let mut bases: Vec<Hex> = view
-            .aircraft
-            .iter()
-            .filter(|a| a.owner == view.me)
-            .filter_map(|a| view.cities.iter().find(|c| c.id == a.city).map(|c| c.pos))
-            .collect();
-        bases.sort_by_key(|h| (h.r, h.q));
-        bases.dedup();
-        let Some((plane, city)) = self.air.plane.and_then(|p| self.own_aircraft(p)) else {
-            return (bases, None);
-        };
+        let (plane, city) = self.air.plane.and_then(|p| self.own_aircraft(p))?;
         let kinds: Vec<UnitKind> = view
             .aircraft
             .iter()
@@ -758,17 +774,14 @@ impl ClientSession {
             .get(view.me.0 as usize)
             .copied()
             .unwrap_or([154, 51, 34, 255]);
-        (
-            bases,
-            Some(AirMarks {
-                center: city.pos,
-                rings,
-                candidates,
-                hot: self.air.target,
-                attack: self.air.aim == Some(Aim::Strike),
-                colour,
-            }),
-        )
+        Some(AirMarks {
+            center: city.pos,
+            rings,
+            candidates,
+            hot: self.air.target,
+            attack: self.air.aim == Some(Aim::Strike),
+            colour,
+        })
     }
 
     /// The selected unit's campaign: its card for a member, else the offer to start or join one at the city it is
@@ -782,10 +795,6 @@ impl ClientSession {
             let c = campaigns.iter().find(|c| c.city == city)?;
             let target = c.target?;
             let army = army_words(view, &c.members);
-            let walls = legatum_core::data::building_name_for(
-                view.faction_of(target.owner),
-                legatum_core::BuildingKind::Walls,
-            );
             return Some(CampaignCard {
                 city,
                 city_name: target.name.clone(),
@@ -794,19 +803,13 @@ impl ClientSession {
                 phase: Some(format!("{:?}", c.phase().0)),
                 label: c.label(),
                 stage: c.stage(),
-                army_line: format!(
-                    "Army: {army}. The army gives this unit's orders; give it your own to take it out."
-                ),
+                army_line: format!("Army: {army}. The army moves this unit each turn."),
                 army,
                 members: c.members.iter().map(|u| u.id).collect(),
                 city_hp: target.hp + target.walls_hp,
                 city_max_hp: target.max_hp + target.walls_max_hp,
-                defence: format!(
-                    "{}'s health and {walls}: {} of {}",
-                    target.name,
-                    target.hp + target.walls_hp,
-                    target.max_hp + target.walls_max_hp
-                ),
+                walls: walls_stand(target),
+                defence: defence_line(view, target),
                 needs_melee: !c.can_take(),
             });
         }
@@ -820,7 +823,7 @@ impl ClientSession {
             joining: joining.is_some(),
             phase: None,
             label: if joining.is_some() {
-                format!("Join the campaign against {}", target.name)
+                "Join campaign".to_string()
             } else {
                 format!("Campaign against {}", target.name)
             },
@@ -834,32 +837,29 @@ impl ClientSession {
             members: joining.map_or_else(Vec::new, |c| c.members.iter().map(|u| u.id).collect()),
             city_hp: target.hp + target.walls_hp,
             city_max_hp: target.max_hp + target.walls_max_hp,
-            defence: format!(
-                "{}: health {} of {}",
-                target.name,
-                target.hp + target.walls_hp,
-                target.max_hp + target.walls_max_hp
-            ),
+            walls: walls_stand(target),
+            defence: defence_line(view, target),
             needs_melee: false,
         })
     }
 
     pub(super) fn campaign_offer(&self) -> Option<CampaignOfferSnapshot> {
         let view = &self.view;
+        // Aiming an aircraft is its own question: the offer waits until it is answered.
+        if self.air.aim.is_some() {
+            return None;
+        }
         let o = legatum_client::campaigns::offer(view, &self.plan.orders, &self.air.declined)?;
-        let walls_name = legatum_core::data::building_name_for(
-            view.faction_of(o.city.owner),
-            legatum_core::BuildingKind::Walls,
-        );
-        let walls = if o.city.walls && !o.city.walls_breached {
-            format!(", {walls_name} level {}", o.city.walls_level.max(1))
-        } else {
-            format!(", no {walls_name}")
-        };
-        let needs_melee = !o
-            .units
-            .iter()
-            .any(|u| legatum_core::data::attacks_in_melee(u.kind));
+        // Joining: the campaign already under way may hold the unit that enters the city.
+        let running = o.joining
+            && campaigns_of(view, &self.plan.orders)
+                .iter()
+                .any(|c| c.city == o.city.id && c.can_take());
+        let needs_melee = !running
+            && !o
+                .units
+                .iter()
+                .any(|u| legatum_core::data::attacks_in_melee(u.kind));
         Some(CampaignOfferSnapshot {
             city: o.city.id,
             city_name: o.city.name.clone(),
@@ -871,10 +871,7 @@ impl ClientSession {
                 format!("Start a campaign against {}?", o.city.name)
             },
             army: army_words(view, &o.units),
-            defence: format!(
-                "{}: health {} of {}{walls}.",
-                o.city.name, o.city.hp, o.city.max_hp
-            ),
+            defence: defence_line(view, o.city),
             gather: format!(
                 "If they all gather within {} tiles first, they attack with +{}% strength for {} turns.",
                 legatum_core::campaigns::GATHER_RADIUS,
@@ -1023,6 +1020,7 @@ mod tests {
         let target = city(&mut state, FOE, at(9, 5));
         let foe_unit = at(8, 8);
         spawn_unit(&mut state, FOE, UnitKind::Rifleman, foe_unit);
+        spawn_unit(&mut state, ME, UnitKind::FieldCannon, at(5, 5));
         let soldiers = (0..3)
             .map(|i| spawn_unit(&mut state, ME, UnitKind::Rifleman, at(7, 4 + i)))
             .collect();
@@ -1080,7 +1078,7 @@ mod tests {
         assert_eq!(page.city, w.home);
         assert_eq!(page.hangar.len(), 2);
         assert!(
-            page.status.starts_with("Ready: 2 targets within 8 tiles"),
+            page.status.starts_with("2 targets within 8 tiles"),
             "{}",
             page.status
         );
@@ -1097,7 +1095,6 @@ mod tests {
         assert_eq!(page.hold_label.as_deref(), Some("Wait"));
         // The map shows the base and its rings while the page is open.
         let marks = w.session.marks();
-        assert_eq!(marks.air_bases, vec![at(3, 5)]);
         let air = marks.air.expect("the base's rings");
         assert_eq!(air.rings[0].radius, 8);
         assert!(air.candidates.is_empty());
@@ -1136,7 +1133,13 @@ mod tests {
                 target: w.foe_unit
             }]
         );
-        let page = snap.air_page.expect("back on the page");
+        // Ordered from the aim: back to the map, where its line shows.
+        assert!(snap.air_page.is_none() && snap.air_aim.is_none());
+        let snap = call(
+            &mut w.session,
+            json!({"m": "open_air", "plane": w.bomber.0}),
+        );
+        let page = snap.air_page.expect("its page");
         assert!(page.ordered);
         assert_eq!(page.status, "Striking the Rifleman this turn");
         // The queued strike shows on the map, from the base, in attack ink.
@@ -1314,8 +1317,18 @@ mod tests {
         );
         // The campaign's ring on the target city selects its first unit.
         assert_eq!(w.session.marks().campaigns, vec![at(9, 5)]);
-        let first_unit = w.session.campaign_first_unit_at(at(9, 5));
-        assert!(first_unit.is_some_and(|u| w.soldiers.contains(&u)));
+        // A tap on the ring, with nothing in hand, selects one of its units (the map glides to it).
+        call(&mut w.session, json!({"m": "deselect"}));
+        let snap = call(&mut w.session, json!({"m": "tap", "hex": at(9, 5)}));
+        let picked = snap.selected.as_ref().map(|s| match s {
+            Selected::Unit { id, .. } => *id,
+            _ => UnitId(u32::MAX),
+        });
+        assert!(
+            picked.is_some_and(|u| w.soldiers.contains(&u)),
+            "{picked:?}"
+        );
+        call(&mut w.session, json!({"m": "select_unit", "unit": first.0}));
         // End turn plans the members' orders from this seat's view.
         let orders = w.session.orders_with_campaigns();
         let planned = orders
@@ -1377,6 +1390,16 @@ mod tests {
             );
             assert!(!offer.needs_melee);
             assert!(offer.gather.contains("within 3 tiles"), "{}", offer.gather);
+            // Aiming an aircraft is the one bottom surface: the offer waits for it.
+            let snap = call(
+                &mut w.session,
+                json!({"m": "aim_air", "plane": w.bomber.0, "aim": "strike"}),
+            );
+            assert!(snap.air_aim.is_some());
+            assert!(snap.campaign_offer.is_none(), "the offer hides the aim");
+            let snap = call(&mut w.session, json!({"m": "stop_aim"}));
+            assert!(snap.campaign_offer.is_some());
+            call(&mut w.session, json!({"m": "close_page"}));
             let snap = call(&mut w.session, json!({"m": "decline_campaign"}));
             assert!(snap.campaign_offer.is_none(), "Not now");
             // Launch from a fresh offer.
@@ -1390,5 +1413,37 @@ mod tests {
             assert_eq!(snap.campaigns.len(), 1);
             assert!(snap.campaign_offer.is_none());
         }
+    }
+
+    #[test]
+    fn a_gun_joining_a_campaign_that_can_take_the_city_is_not_warned() {
+        let mut w = world(120);
+        let ids: Vec<u32> = w.soldiers.iter().map(|u| u.0).collect();
+        call(
+            &mut w.session,
+            json!({"m": "set_campaign", "units": ids, "city": w.target.0}),
+        );
+        // A Field Cannon (it can't enter a city) sent at the same city is offered to join.
+        let gun = w
+            .session
+            .view
+            .units
+            .iter()
+            .find(|u| u.kind == UnitKind::FieldCannon)
+            .expect("the gun")
+            .id;
+        w.session.plan.orders.push(Order::MoveUnit {
+            unit: gun,
+            to: at(9, 5),
+        });
+        let offer = w.session.campaign_offer().expect("the join offer");
+        assert!(offer.joining);
+        assert_eq!(offer.units, vec![gun]);
+        assert!(!offer.needs_melee, "the Riflemen already in it can enter");
+        assert!(
+            offer.defence.starts_with(&format!("{}: ", offer.city_name)),
+            "{}",
+            offer.defence
+        );
     }
 }

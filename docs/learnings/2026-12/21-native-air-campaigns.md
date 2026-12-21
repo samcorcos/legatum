@@ -30,3 +30,7 @@
 - **An order the map does not draw is invisible.** `marks().pending` only knew unit moves and ranged attacks, so a
   queued strike, recon or rebase showed nowhere on the map; aircraft orders now draw from their base city, and each
   running campaign rings its target city (`Marks::campaigns`), which a tap selects.
+- **Banner furniture belongs to the pieces, not the overlay.** The first native wing mark was a hand-drawn plane in
+  the overlay mesh; the web draws it on the banner's edge from the engraved `unit-fighter` / `unit-bomber` icons, in
+  the banner pass. It now is a `Piece::Wing` placed after the banners (`pieces/layout.rs` `wings_into`), held to the
+  web by a crop of `p892-sea-rect-t141-air` (the same save with aircraft added) in `pieces-web-blocks.txt`.

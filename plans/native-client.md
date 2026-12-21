@@ -176,16 +176,22 @@ As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `camp
 doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
 another city (hangar room shown), Upgrade (the Biplane's Fighter or Bomber choice, Gold and supply checked), and the
 filled button bottom right gives the chosen order (the best target is pre-chosen: "Strike Surat" beside a quiet
-Wait), or once it has an order "Back to the map" beside a quiet Cancel order. Aim on the map rings the aiming
+Wait; a Fighter's is "Stay on guard", with nothing pre-chosen), or once it has an order "Back to the map" beside a
+quiet Cancel order. Choose on the map rings the aiming
 aircraft's strike range (`Marks::air`, drawn in `crates/render/src/overlay.rs` as the web's `airOverlay.ts`) and marks the
-candidates; a first tap on a target shows the strike's forecast and a second (or Strike) orders it. Every base has a
-small wing mark on the map, and every queued strike, recon or rebase draws a line from its base. An aircraft with a
+candidates; a first tap on a target shows the strike's forecast and a second (or Strike) orders it, back on the map.
+Every base's banner wears the web's wing badge (`crates/render/src/pieces/`, held to the web by
+`crates/render/tests/pieces.rs`), and every queued strike, recon or rebase draws a line from its base. An aircraft with a
 target in reach is a decision ("Aircraft ready"). Campaigns: a unit sent at an enemy city gets Start campaign (or
-Join) in its tray; each running campaign rings its target city, and a tap there selects its first unit; a member's card replaces the tray (stage track, army, the
+Join campaign) in its tray; each running campaign rings its target city with two round rings (a native-only mark:
+the web draws a campaign arrow and label instead), and a tap there selects its first unit; a member's card replaces the tray (stage track, army, the
 city's health, Call off, Leave campaign); three units sent at one city from turn 100 or the Medieval era are offered
 a campaign, as the one bottom surface (Start campaign, or × for Not now); at End turn the session adds the AI's orders for each campaign's members.
 Not yet: aircraft Sleep and Heal (so an aircraft is a decision only while a target is in reach), the ring labels and off-screen rebase pointer on the map, disbanding or renaming an
-aircraft, promotions, the campaign dispatches after a turn (city taken, stalled) and This Turn's campaign rows.
+aircraft, promotions, the campaign dispatches after a turn (city taken, stalled) and This Turn's campaign rows; the
+wing's turn-answer badge on the wing badge's other shoulder (web `render.ts`, `wingMarks`); the campaign arrow and
+label (web `drawCampaignArrow`); a golden case for the air rings and aim tiles (`tools/render-golden/web-marks.cjs`
+into `crates/render/tests/fixtures/marks-web.txt`).
 
 ## Phase 3. Web and desktop use the Rust map
 

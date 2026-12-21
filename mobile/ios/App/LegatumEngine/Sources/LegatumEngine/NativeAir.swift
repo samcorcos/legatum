@@ -173,7 +173,9 @@ struct AirWingPageView: View {
     /// The row the dock answers: the one tapped, else the best target in reach (until it is held).
     private var chosen: AirChoice? {
         if let choice { return choice }
-        guard !page.ordered, !page.held, let best = page.targets.first(where: { !$0.peace }) else { return nil }
+        // A Fighter's answer is to stay on guard: nothing is pre-chosen for it (lead's decision on #2362).
+        guard !page.fighter, !page.ordered, !page.held,
+              let best = page.targets.first(where: { !$0.peace }) else { return nil }
         return .target(best.at)
     }
 
@@ -185,6 +187,7 @@ struct AirWingPageView: View {
                 .disabled(over)
         } else if page.held, choice == nil, let hold = page.holdLabel {
             Button("Undo \(hold)") { game.holdAir(page.plane) }
+                .accessibilityLabel("Undo \(hold)")
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(over)
         } else if chosen != nil, !page.held, let hold = page.holdLabel {
@@ -282,14 +285,21 @@ struct AirWingPageView: View {
             VStack(spacing: 0) {
                 ForEach(Array(page.hangar.enumerated()), id: \.offset) { index, row in
                     if index > 0 { RowSeparator() }
-                    Button {
-                        if row.id != page.plane { game.openAir(row.id) }
-                    } label: {
-                        AirRowLabel(title: row.name, mark: row.id == page.plane ? " · this aircraft" : nil,
-                                    sub: row.status, trailing: "Health \(row.hp)", chosen: false, dim: false)
+                    if row.id == page.plane {
+                        // The aircraft this page is about: a plain row, not a button.
+                        AirRowLabel(title: row.name, mark: " · this aircraft", sub: row.status,
+                                    trailing: "Health \(row.hp)", chosen: false, dim: false)
+                            .accessibilityElement(children: .combine)
+                    } else {
+                        Button {
+                            game.openAir(row.id)
+                        } label: {
+                            AirRowLabel(title: row.name, sub: row.status, trailing: "Health \(row.hp)",
+                                        chosen: false, dim: false)
+                        }
+                        .buttonStyle(RowStyle())
+                        .accessibilityHint(row.free ? "No order yet this turn" : "Has its order this turn")
                     }
-                    .buttonStyle(RowStyle())
-                    .accessibilityHint(row.free ? "No order yet this turn" : "Has its order this turn")
                 }
             }
             .rowGroup()
@@ -313,18 +323,21 @@ struct AirWingPageView: View {
                             Feel.select()
                             choice = .target(row.at)
                         } label: {
-                            AirRowLabel(title: row.name, sub: "\(row.place) · \(row.result)",
-                                        trailing: row.peace ? "Peace" : nil,
+                            // A strike that destroys its target is marked ▲, read as "Good:".
+                            AirRowLabel(title: row.name,
+                                        sub: "\(row.place) · \(row.kill ? "▲ " : "")\(row.result)",
+                                        trailing: nil,
                                         chosen: chosen == .target(row.at), dim: row.peace,
                                         warn: row.kill)
                         }
                         .buttonStyle(RowStyle())
                         .disabled(row.peace || over)
+                        .accessibilityLabel("\(row.name), \(row.place), \(row.kill ? "Good: " : "")\(row.result)")
                         .accessibilityAddTraits(chosen == .target(row.at) ? .isSelected : [])
                     }
                 }
                 .rowGroup()
-                Button("Aim on the map") { game.aimAir(page.plane, "strike") }
+                Button("Choose on the map") { game.aimAir(page.plane, "strike") }
                     .buttonStyle(AtlasButtonStyle())
                     .disabled(over || page.targets.allSatisfy(\.peace))
             }
@@ -358,7 +371,7 @@ struct AirWingPageView: View {
                     }
                     .rowGroup()
                 }
-                Button("Choose a tile") { game.aimAir(page.plane, "recon") }
+                Button("Choose on the map") { game.aimAir(page.plane, "recon") }
                     .buttonStyle(AtlasButtonStyle())
                     .disabled(over)
             }
