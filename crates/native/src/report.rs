@@ -155,6 +155,7 @@ fn part(view: &PlayerView, l: &ReportLine, event: Option<&Event>) -> Option<Part
             {
                 return Some(Part::Empire);
             }
+            Event::CityFounded { owner, .. } if *owner != view.me => return Some(Part::World),
             e if our_war(view, e) => return Some(Part::War),
             _ => {}
         }
@@ -209,8 +210,8 @@ mod tests {
         let r = told(
             |_| {},
             json!([
-                { "type": "TechResearched", "player": 0, "tech": "Mining" },
-                { "type": "TechResearched", "player": 1, "tech": "Mining" },
+                { "type": "TechResearched", "player": 0, "tech": "Masonry" },
+                { "type": "TechResearched", "player": 1, "tech": "Masonry" },
                 { "type": "UnitMoved", "unit": 1, "owner": 0, "from": { "q": 1, "r": 1 }, "to": { "q": 2, "r": 1 } },
                 { "type": "SupplyShortage", "player": 0, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 },
                 { "type": "SupplyShortage", "player": 1, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 },
@@ -224,11 +225,11 @@ mod tests {
         let counts: Vec<(&str, usize)> = got.iter().map(|(t, rows)| (*t, rows.len())).collect();
         assert_eq!(
             counts,
-            [("War", 1), ("Your empire", 2), ("The world", 2)],
+            [("War", 1), ("Your empire", 2), ("The world", 1)],
             "{got:?}"
         );
         assert!(got[1].1[0].contains("Iron"), "the shortage leads: {got:?}");
-        assert!(got[1].1[1].starts_with("Researched Mining"), "{got:?}");
+        assert!(got[1].1[1].starts_with("You researched Masonry"), "{got:?}");
         assert!(got[2].1.iter().any(|l| l.contains("Turin")), "{got:?}");
     }
 
