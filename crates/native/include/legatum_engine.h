@@ -61,12 +61,22 @@ char *legatum_client_call(LegatumClient *client, const char *request);
 // NULL on failure. Free it with legatum_engine_free.
 char *legatum_client_save(LegatumClient *client, int64_t saved_at_ms);
 void legatum_client_free(LegatumClient *client);
+// Open a save file the player chose (len bytes, the web's Save to file format): a new game, or NULL with the
+// player's line saying why not in *error (not a save, damaged, older rules, other players).
+LegatumClient *legatum_client_open_file(const uint8_t *text, size_t len, char **error);
 
 // The app's autosaves (crates/native/src/saves.rs): files in folder `dir`, the newest game's newest turns and
 // the game before it. legatum_client_autosave keeps this moment (this turn's orders included), 1 if kept.
 int32_t legatum_client_autosave(LegatumClient *client, const char *dir, int64_t saved_at_ms);
 // Continue the newest saved game (its newest turn that loads). NULL on failure, with the reason in *error.
 LegatumClient *legatum_client_continue(const char *dir, char **error);
+// The "Load an earlier turn" page as JSON ({"current","turns":[{"turn","detail","forecast"}],"empty"}): this
+// game's kept turns before this one, newest first, timed against now_ms in a zone utc_offset_s east of UTC.
+char *legatum_client_earlier_turns(LegatumClient *client, const char *dir, int64_t now_ms, int32_t utc_offset_s);
+// Go back to the start of this game's kept turn `turn`: a new session (free the old one), or NULL with the
+// player's line in *error and the old session untouched.
+LegatumClient *legatum_client_load_earlier(LegatumClient *client, const char *dir, uint32_t turn, int64_t now_ms,
+                                           char **error);
 // Game uploads (crates/native/src/feedback.rs): when this moment is one of the web's checkpoints (the start, each of
 // the first five ended turns, every fifth after, the end), write the game's public record, gzipped, as
 // dir/<game id>.json.gz for the app to send. 1 if a record was queued, 0 if none is due, -1 if it could not be written.
