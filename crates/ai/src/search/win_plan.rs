@@ -835,23 +835,11 @@ fn refine_gold_spending(
         .iter()
         .find(|s| s.resource == Resource::Oil)
         .map_or(0, |s| s.supplied.total);
-    let pre_air_gold_reserve = if (air_offense_v2 & 8) != 0
-        && !view.research.known.contains(&TechId::AirPower)
-        && (view.research.known.contains(&TechId::Flight)
-            || view.research.current == Some(TechId::AirPower))
-        && supplied_oil >= 4
-        && ctx.threatened_cities == 0
-    {
-        1_200
-    } else {
-        0
-    };
-    let upgrade_reserve = (if net_gpt < 0 {
+    let upgrade_reserve = if net_gpt < 0 {
         140 + (-net_gpt) * 6
     } else {
         80
-    })
-    .max(pre_air_gold_reserve);
+    };
 
     // Track remaining spare strategic supply after orders already in `orders`.
     let mut spare_supply: BTreeMap<Resource, i32> =
@@ -912,7 +900,7 @@ fn refine_gold_spending(
                 .filter(|a| a.owner == me && data::is_bomber(a.kind))
                 .count() as i32;
             let cap = if (air_offense_v2 & 2) != 0 {
-                (supplied_oil / 2).clamp(3, 4)
+                (supplied_oil - 2).clamp(0, 4).max(3.min(supplied_oil))
             } else {
                 3
             };
@@ -1112,12 +1100,11 @@ fn refine_gold_spending(
 
     // Case 2: Large treasury surplus at peace -> invest in highest-ROI Science/Production building.
     let econ_buy_reserve =
-        (if faction == Faction::Byzantium && ctx.active_wars == 0 && ctx.threatened_cities == 0 {
+        if faction == Faction::Byzantium && ctx.active_wars == 0 && ctx.threatened_cities == 0 {
             220.max(byz_city_buy_reserve)
         } else {
             220
-        })
-        .max(pre_air_gold_reserve);
+        };
     let techs_done = view.research.current.is_none() && view.research.available.is_empty();
     let germ_goal_open =
         faction == Faction::Germany && view.faction_goal.as_ref().is_some_and(|g| !g.done);
