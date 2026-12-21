@@ -2,8 +2,8 @@ import ImageIO
 import SwiftUI
 
 // The peoples' paintings beside their names: the round portrait of a row (the web's `Portrait`,
-// app/src/mobile/kit/Page.tsx) and the wide strip over a people's own card or page. The files are the web build's,
-// under plain names (tools/release/native-portraits.sh). They are decoration beside a name, so VoiceOver skips them;
+// app/src/mobile/kit/Page.tsx) and the wide strip over a people's own card or page. The files are the web's
+// 512 px paintings, copied by tools/release/native-portraits.sh. They are decoration beside a name, so VoiceOver skips them;
 // with no painting in the app there is no picture and no gap.
 
 /// The paintings in the app, scaled down for their place on screen and kept in memory.
@@ -12,9 +12,9 @@ enum PeopleArt {
         .appendingPathComponent("people")
     private static let cache = NSCache<NSString, UIImage>()
 
-    /// "Switzerland" is `people/switzerland.webp`.
+    /// "Switzerland" is `people/switzerland.png`.
     private static func file(_ faction: String) -> URL? {
-        folder?.appendingPathComponent(faction.lowercased() + ".webp")
+        folder?.appendingPathComponent(faction.lowercased() + ".png")
     }
 
     private static func key(_ faction: String, _ pixels: Int) -> NSString { "\(faction) \(pixels)" as NSString }
@@ -103,8 +103,8 @@ struct PeoplePortrait: View {
     }
 }
 
-/// A people's painting as a full-width strip with the faces in view (the web's `center 18%`), over the card or page
-/// that names them; `fades` melts its foot into the page.
+/// A people's painting as a full-width strip over the card or page that names them; `fades` melts its foot into the
+/// page. It is cut 8% down, higher than the web's 18%, which takes the top off the taller head in most paintings.
 struct PeopleBanner: View {
     let faction: String?
     var fades = false
@@ -122,11 +122,11 @@ struct PeopleBanner: View {
                         image?.resizable()
                     }
                     .frame(width: side, height: side)
-                    .offset(y: (height - side) * 0.18)
+                    .offset(y: (height - side) * 0.08)
                 }
                 .frame(height: height)
                 .clipped()
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0.3),
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.65),
                                              .init(color: fades ? .clear : .black, location: 1)],
                                      startPoint: .top, endPoint: .bottom))
             }
