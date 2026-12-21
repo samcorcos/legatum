@@ -317,11 +317,11 @@ impl Planner<'_> {
             // when founding city 2 at peace, 2-3 soldiers at 2+ cities, and up to 4 when a city
             // is actively threatened during war).
             let min_army = if at_war_any {
-                planned_cities.clamp(2, 3)
-            } else if !any_city_threatened && planned_cities < 6 {
+                planned_cities.clamp(3, 5)
+            } else if !any_city_threatened && planned_cities < 3 {
                 1
             } else {
-                planned_cities.clamp(1, 2)
+                planned_cities.clamp(2, 4)
             };
             if military_left <= min_army {
                 break;

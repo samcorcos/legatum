@@ -1012,7 +1012,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Inca, "settler_open_cities", 6),
     (Faction::Inca, "settler_max_site_distance", 8),
     (Faction::Inca, "air_tech", 400),
-    (Faction::Rome, "walls_near_enemy_bonus", 200),
+    (Faction::Rome, "walls_near_enemy_bonus", 280),
     (Faction::Rome, "second_front_temperament", -50),
     (Faction::Rome, "unit_preservation", 125),
     (Faction::Rome, "veteran_value_percent", 50),
