@@ -7,6 +7,7 @@
 import { distance, hexAt, hexEq, neighbors } from '../hex';
 import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
+import { guardRange } from '../airText';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
@@ -203,7 +204,7 @@ const isAirDefenceItem = (item: ProductionItem | null | undefined) => item?.kind
 
 /**
  * Struck from the air with no Fighter or Air Defence guarding your cities: Fighters intercept one strike per turn
- * within 4 tiles, and Air Defence intercepts one strike per turn on its city (rules, air).
+ * as far as they strike, and Air Defence intercepts one strike per turn on its city (rules, air).
  */
 function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], events: readonly Event[]): Tip | null {
   const cities = ownCities(v).filter((c) => c.occupation_lock == null);
@@ -238,9 +239,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
       const label = itemName(pick, faction);
       const why = pick.kind === 'Building'
         ? `${threat} Air Defence guards its city from air strikes.`
-        : pick.kind === 'Unit' && pick.unit === 'Biplane'
-          ? `${threat} Biplanes intercept air strikes within 2 tiles.`
-          : `${threat} Fighters intercept air strikes within 4 tiles.`;
+        : `${threat} ${label}s intercept air strikes within ${guardRange((pick as Extract<ProductionItem, { kind: 'Unit' }>).unit)} tiles.`;
       return {
         key, kind: 'airDefense', title: 'Defend against air strikes',
         why,
@@ -258,7 +257,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   const open = v.research.available.some((t) => t.tech === tech);
   return {
     key, kind: 'airDefense', title: `Research ${TECH_NAME[tech]} for air defence`,
-    why: `${threat} ${TECH_NAME[tech]} unlocks ${tech === 'AirPower' ? 'Fighters to intercept strikes within 4 tiles' : 'Air Defence to guard your cities'}.`,
+    why: `${threat} ${TECH_NAME[tech]} unlocks ${tech === 'AirPower' ? `Fighters to intercept strikes within ${guardRange('Fighter')} tiles` : 'Air Defence to guard your cities'}.`,
     steps: open
       ? [{ instruction: `${click(touch)} Research at the top.`, target: { kind: 'control', name: 'research' } },
         { instruction: `${click(touch)} ${TECH_NAME[tech]}.`, target: { kind: 'control', name: 'tech', value: tech } }]

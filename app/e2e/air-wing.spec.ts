@@ -167,7 +167,7 @@ for (const size of SIZES) {
       await expect(fighter).toContainText('Needs orders · on guard over 5 tiles around Waypost Seven');
       await expect(fighter.getByRole('button', { name: /^(Recon|Wait for target|Stay on guard|Skip this turn|Rebase)/ })).toHaveText(['Recon…A', 'Stay on guardF', 'Skip this turnSpace', 'Rebase…R']);
       await expect(fighter.getByRole('button', { name: /Rebase/ })).toBeDisabled();
-      // The map rings what they cover: the Bomber's 8, the Fighter's strike 5 and guard 4, widest first, each labelled.
+      // The map rings what they cover: the Bomber's 8, the Fighter's 5 (it guards as far as it strikes), widest first, each labelled.
       await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatumMap.air?.rings)).toEqual([[8, 'Bomber strikes 8 tiles'], [5, 'Fighter guards and strikes 5 tiles']]);
       await fighter.getByRole('button', { name: 'Stay on guard' }).click();
       await expect(page.getByTestId('air-watch')).toContainText('Fighter on guard');

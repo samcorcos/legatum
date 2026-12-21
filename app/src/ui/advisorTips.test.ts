@@ -776,7 +776,13 @@ describe('coalition tip', () => {
     const buildTip = strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!;
     expect(buildTip.id).toBe(`tip:airDefense:${rival.id}`);
     expect(buildTip.title).toBe('Defend against air strikes');
+    expect(buildTip.why).toContain('Fighters intercept air strikes within 5 tiles.');
     expect(buildTip.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:Fighter' });
+    // The distance is the picked aircraft's own guard range.
+    const fighterDetail = city.detail!;
+    city.detail = { ...fighterDetail, options: [{ ...fighterOpt, item: { kind: 'Unit', unit: 'Biplane' } } as never, ...fighterDetail.options.slice(1)] };
+    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!.why).toContain('Biplanes intercept air strikes within 3 tiles.');
+    city.detail = fighterDetail;
 
     // 2. Suppressed when a Fighter is in slot 0, in a saved second queue slot, staged via
     //    SetProductionQueue, or owned; fires again if a pending order removes the Fighter.

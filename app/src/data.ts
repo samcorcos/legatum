@@ -221,11 +221,11 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   MainBattleTank: { summary: `Modern armour with ${TANK_MOVES} moves`, blurb: `Armour of the Modern era, stronger than the Tank. ${TANK_MOVES} moves. No class bonuses.` },
   AutonomousArmour: { summary: `Unmanned armour with ${AUTONOMOUS_ARMOUR_MOVES} moves`, blurb: `Unmanned armour of the Future era. ${AUTONOMOUS_ARMOUR_MOVES} moves. No class bonuses.` },
   Biplane: { summary: `Sees ${RULES.aircraftSight} tiles around its city, strikes ${RULES.biplaneStrikeRange} tiles away and guards as far`, blurb: `Its targets can't hit back. Against a city's health it does ${RULES.biplaneCityDamagePercent}% of the damage. Lives in a city's hangar, never on the map.` },
-  Fighter: { summary: `Guards ${RULES.fighterStrikeRange} tiles against air strikes, or strikes up to ${RULES.fighterStrikeRange} tiles away`, blurb: `Its targets can't hit back. Lives in a city's hangar, never on the map.` },
-  JetFighter: { summary: `Guards ${RULES.jetFighterStrikeRange} tiles against air strikes, or strikes up to ${RULES.jetFighterStrikeRange} tiles away`, blurb: `Its targets can't hit back. Lives in a city's hangar, never on the map.` },
+  Fighter: { summary: `Guards or strikes up to ${RULES.fighterStrikeRange} tiles from its city`, blurb: `Its targets can't hit back. Lives in a city's hangar, never on the map.` },
+  JetFighter: { summary: `Guards or strikes up to ${RULES.jetFighterStrikeRange} tiles from its city`, blurb: `Its targets can't hit back. Lives in a city's hangar, never on the map.` },
   Bomber: { summary: `Strikes units or cities within ${RULES.bomberRange} tiles, +${siegeBonusOf('Bomber')} vs city health`, blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('Bomber')} against city health. Lives in a city's hangar, never on the map.` },
   JetBomber: { summary: `Strikes units or cities within ${RULES.jetBomberRange} tiles, +${siegeBonusOf('JetBomber')} vs city health`, blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('JetBomber')} against city health. Lives in a city's hangar, never on the map.` },
-  StealthFighter: { summary: 'Strikes up to 7 tiles away; guards 5 tiles around its city', blurb: `The only aircraft that stops a Stealth Bomber. Lives in a city's hangar, never on the map.` },
+  StealthFighter: { summary: `Guards or strikes up to ${RULES.unitStats.StealthFighter.range} tiles from its city`, blurb: `The only aircraft that stops a Stealth Bomber. Lives in a city's hangar, never on the map.` },
   StealthBomber: { summary: 'Strikes and scouts anywhere on the map; only Stealth Fighters intercept', blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('StealthBomber')} against city health. Lives in a city's hangar, never on the map.` },
 };
 
