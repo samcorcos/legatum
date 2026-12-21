@@ -32,6 +32,11 @@ final class LiveFeedback: ObservableObject {
     static let refused = "Allow Microphone and Speech Recognition for Legatum in Settings."
     /// The one line the game shows when listening stops by itself.
     static let stoppedNotice = "Listening stopped. Open the menu to try again."
+
+    /// The game's notice for why listening is off: a refused permission never "stopped", it never started.
+    static func notice(for why: String) -> String {
+        why == refused ? refused : stoppedNotice
+    }
     private static let consentKey = "legatum.liveFeedbackConsented"
 
     /// On for this game (saved with it).
@@ -51,7 +56,9 @@ final class LiveFeedback: ObservableObject {
     var keep: ((String) -> Void)?
     var dropLast: (() -> Void)?
     /// Listening stopped by itself: the game says so once.
-    var onStopped: (() -> Void)?
+    var onStopped: ((String) -> Void)?
+    /// Listening started (again), so a notice about it stopping is out of date.
+    var onListening: (() -> Void)?
 
     private var listener: SpeechListener?
 
@@ -160,7 +167,8 @@ final class LiveFeedback: ObservableObject {
         listener.onStatus = { [weak self, weak listener] status in
             guard let self, let listener, self.listener === listener, self.status != status else { return }
             self.status = status
-            if case .problem = status { self.onStopped?() }
+            if case .problem(let why) = status { self.onStopped?(why) }
+            if status == .listening { self.onListening?() }
         }
         listener.onLine = { [weak self] line in self?.keep?(line) }
         self.listener = listener
@@ -192,7 +200,7 @@ struct FeedbackIndicator: View {
     private var look: (symbol: String, colour: Color, label: String) {
         switch feedback.status {
         case .listening: return ("mic.fill", Atlas.bad, "Listening for your feedback")
-        case .problem: return ("mic.slash", Atlas.muted, LiveFeedback.stoppedNotice)
+        case .problem(let why): return ("mic.slash", Atlas.muted, LiveFeedback.notice(for: why))
         case .paused: return ("mic", Atlas.muted, "Live game feedback is paused")
         default: return ("mic", Atlas.muted, "Live game feedback is starting")
         }
@@ -238,7 +246,7 @@ struct FeedbackMenuItems: View {
             Toggle("Live game feedback", isOn: Binding(get: { feedback.on }, set: { _ in feedback.toggle() }))
             if feedback.on, feedback.notes > 0 {
                 if let last = feedback.lastNote {
-                    Text(Self.clipped(last))
+                    Text("“\(Self.clipped(last))”")
                         .foregroundColor(Atlas.muted)
                 }
                 Button("Delete my last note", role: .destructive) { feedback.dropLast?() }

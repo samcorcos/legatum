@@ -195,10 +195,14 @@ final class NativeGame: ObservableObject {
             }
         }
         // Listening that stops by itself is said once, with a warning, in the game's notice line.
-        feedback.onStopped = { [weak self] in
+        feedback.onStopped = { [weak self] why in
             guard let self, self.screen == .game else { return }
             Feel.invalid()
-            self.problem = LiveFeedback.stoppedNotice
+            self.problem = LiveFeedback.notice(for: why)
+        }
+        feedback.onListening = { [weak self] in
+            guard let self, let shown = self.problem else { return }
+            if shown == LiveFeedback.stoppedNotice || shown == LiveFeedback.refused { self.problem = nil }
         }
     }
 

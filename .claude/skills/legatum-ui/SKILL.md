@@ -406,6 +406,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
   - A delete-last action shows what it will delete and uses the destructive role.
   - A privacy line names who does the processing, without brackets, and never says "not kept" for something a third party may keep ("Legatum never keeps…").
   - A reason line beside a Try again button never gives a different way to retry.
+  - A notice about why something is off matches the menu's way out for that reason (Open Settings for a refused permission, Try again otherwise), and never says "stopped" for something that never started.
 - **An open picker or sheet absorbs map taps** (UI review, PR 2333): a tap on the map while a picker covers the tray only puts it away. No order is ever given while its forecast is hidden.
 - **Every figure in a tray comes from the plan's current choice** (UI review, PR 2333), never from the turn's start: after "Change production" the turns are the new build's.
 - **A filled control always changes something** (UI review, PR 2333): a turn button that would re-select what is already selected goes on to the next one instead, and when it is the only one left it re-centres the map on it. Test the cycle with one item left: wrapping round to the same item is the case that breaks.
