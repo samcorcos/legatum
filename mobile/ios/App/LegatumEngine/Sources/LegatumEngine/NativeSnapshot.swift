@@ -188,7 +188,7 @@ struct Selected: Decodable {
 }
 
 /// The fight as the web's card counts it, a walled city's shot included (`ForecastSummary`).
-struct Forecast: Decodable {
+struct Forecast: Decodable, Equatable {
     let winChance: Int
     let lossChance: Int
     let expectedDamageToAttacker: Int

@@ -1,4 +1,4 @@
-# Native unit orders: what to reuse, and two traps (2026-12-21)
+# Native unit orders: what to reuse, and the traps (2026-12-21)
 
 Phase 2b, the unit orders the native iPhone screens were missing (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`): promotions, upgrades and Siege, Heal, Pillage, Disband,
@@ -22,3 +22,10 @@ auto-explore, auto-fire, ranged shots, routes with stops, raze, and the Declare 
 - **A child module keeps the session's fields private.** `unit_orders.rs` is declared inside `session.rs`
   (`#[path] pub mod unit_orders`), so it adds methods and one state field without widening `ClientSession`, and the
   parallel lanes only meet it in one `Request` variant, one snapshot field and the tap hook.
+- **Don't promise what the tap doesn't queue.** The first Declare War page said "Declare War and attack" even when
+  War started next turn and only the declaration was queued (a melee move into a team still at Peace is refused).
+  The page now promises the attack only when War starts now, says "Order your Spearman to attack then" otherwise,
+  and the native tests drive each branch (now, next turn melee, next turn ranged, ranged now).
+- **One path for DeclareWar.** A second, local `war_declaration` that pushed the order itself bypassed
+  `queue_diplomacy`'s one-order-per-empire slot, so the race and empire pages could not show it as "Declaring War"
+  or cancel it. Every native declaration now goes through `legatum_client::diplomacy`.

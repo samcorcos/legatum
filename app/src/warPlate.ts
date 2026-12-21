@@ -147,8 +147,8 @@ export function warPromptTerms(prompt: WarPrompt, outcome?: string | null): { at
   const now = 'action' in war && war.action.effective_turn === view.turn;
   const attackText = prompt.target && (unit || plane)
     ? now ? `War starts now. Your ${unitName} ${plane ? 'strikes' : prompt.ranged ? 'fires on' : 'attacks'} their ${targetName}${outcome ? `: ${outcome}.` : ' this turn.'}${pursuit}`
-      : prompt.ranged ? `War begins next turn. Order your ${unitName} to ${plane ? 'strike' : 'fire'} then.`
-        : `War begins next turn; your ${unitName} attacks then.${pursuit}`
+      : prompt.ranged ? `War starts next turn. Order your ${unitName} to ${plane ? 'strike' : 'fire'} then.`
+        : `War starts next turn; your ${unitName} attacks then.${pursuit}`
     : undefined;
   const plain = prompt.target && (unit || plane) && (!prompt.ranged || now)
     ? plane ? 'Declare War and strike' : 'Declare War and attack' : 'Declare War';

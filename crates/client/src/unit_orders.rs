@@ -308,11 +308,12 @@ pub fn set_promotion(orders: &mut Vec<Order>, unit: UnitId, perk: VeteranPerk) {
     orders.push(Order::PromoteUnit { unit, perk });
 }
 
-/// TS `promotionNote` for a land unit: it costs nothing, and what the perk then does.
+/// TS `promotionNote` for a land unit: it costs nothing and the unit still acts; the last tier names an unnamed
+/// unit, and the others are kept when it upgrades.
 pub fn promotion_note(unit: &UnitView) -> String {
     let tier = unit.promotions.len() + 1;
     if unit.name.is_none() && tier == legatum_core::rules::promotion::MAX_VETERAN_TIERS as usize {
-        "Free. The unit still acts this turn.".into()
+        "Free. The unit still acts this turn and earns a name.".into()
     } else {
         "Free. The unit still acts and keeps it when it upgrades.".into()
     }

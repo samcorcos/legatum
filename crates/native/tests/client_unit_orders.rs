@@ -3,7 +3,7 @@
 //! disband, heal, pillage, raze a captured city, a ranged shot and auto-fire from a city, auto-explore, a route with
 //! stops, and the Declare War prompt when a unit attacks an empire at Peace.
 
-use legatum_core::diplomacy::RelationState;
+use legatum_core::diplomacy::{RelationState, SecurityTreaty};
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::state::Map;
 use legatum_core::{
@@ -210,9 +210,12 @@ fn disband_is_in_more_and_asks_first() {
         snap["selected"]["status"],
         "Disbanded when you end the turn"
     );
-    // Once ordered it stays on the tray as Keep it, which takes the order back.
+    // Once ordered it stays on the tray, pressed, with no question and no saving under it; a tap takes it back.
     assert!(keys(&snap, "actions").contains(&"disband".to_string()));
-    assert_eq!(action(&snap, "disband")["label"], "Keep it");
+    let disband = action(&snap, "disband");
+    assert_eq!(disband["label"], "Disband");
+    assert_eq!(disband["on"], true);
+    assert!(disband["confirm"].is_null() && disband["sub"].is_null());
     let snap = order(&mut s, "disband");
     assert!(!has_order(&snap, "DisbandUnit"));
     order(&mut s, "disband");
@@ -292,7 +295,8 @@ fn a_captured_city_can_be_razed_from_its_page() {
     let raze = &snap["raze"];
     assert_eq!(raze["city"], taken.0);
     assert_eq!(raze["step"], "off");
-    assert_eq!(raze["allowed"], true);
+    assert_eq!(raze["captured_this_turn"], false);
+    assert!(raze["status"].is_null());
     assert_eq!(
         raze["rule"],
         "A razed city loses 1 population a turn and you gain 10 Gold for each. At 0 population it is gone."
@@ -337,6 +341,16 @@ fn an_archer_fires_on_a_tap_and_auto_fires_from_its_city() {
         foe = spawn_unit(state, FOE, UnitKind::Spearman, at(8, 6));
     });
     let target = at(8, 6);
+    // Ranged Attack is the tray's first orb, filled, and aims at the target in reach.
+    let snap = select(&mut s, archer);
+    let first = &snap["selected"]["actions"][0];
+    assert_eq!(first["key"], "aim", "{}", snap["selected"]);
+    assert_eq!(first["label"], "Ranged Attack");
+    assert_eq!(first["primary"], true);
+    let snap = order(&mut s, "aim");
+    assert_eq!(snap["preview"]["ranged"], true, "{}", snap["notice"]);
+    assert_eq!(snap["preview"]["to"], hex(target));
+    call(&mut s, json!({"m": "deselect"}));
     select(&mut s, archer);
     let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
     let preview = &snap["preview"];
@@ -450,25 +464,52 @@ fn a_route_takes_stops() {
     assert_eq!(snap["selected"]["adding_stops"], false);
 }
 
-#[test]
-fn attacking_an_empire_at_peace_asks_to_declare_war() {
-    let (mut unit, mut other) = (UnitId(0), UnitId(0));
-    let mut s = staged(false, |state| {
+/// A game where War is declared now (at Peace, no guarantee left), next turn (allied: leaving takes a turn), or not
+/// at all (`Guarded`: the Peace guarantee lasts another turn).
+#[derive(PartialEq)]
+enum Ties {
+    Peace,
+    Allied,
+    Guarded,
+}
+
+fn at_peace(ties: Ties, attacker: UnitKind, from: Hex) -> (ClientSession, UnitId, Hex) {
+    let mut unit = UnitId(0);
+    let s = staged(false, |state| {
         city(state, ME, at(4, 4));
-        unit = spawn_unit(state, ME, UnitKind::Spearman, at(10, 6));
-        other = spawn_unit(state, FOE, UnitKind::Spearman, at(11, 6));
-        let d = state.diplomacy.as_mut().unwrap();
-        for r in &mut d.relations {
-            r.guarantee_until = 0;
+        unit = spawn_unit(state, ME, attacker, from);
+        spawn_unit(state, FOE, UnitKind::Spearman, at(11, 6));
+        let until = if ties == Ties::Guarded {
+            state.turn + 1
+        } else {
+            0
+        };
+        let pair = [state.team_of(ME), state.team_of(FOE)];
+        for r in &mut state.diplomacy.as_mut().unwrap().relations {
+            r.guarantee_until = until;
+            if ties == Ties::Allied && pair.contains(&r.a) && pair.contains(&r.b) {
+                r.state = RelationState::Alliance;
+                r.security = Some(SecurityTreaty {
+                    id: 1,
+                    started_turn: 0,
+                    protected_until: 0,
+                    coalition_target: None,
+                });
+            }
         }
     });
-    let target = at(11, 6);
+    (s, unit, at(11, 6))
+}
+
+#[test]
+fn attacking_an_empire_at_peace_asks_to_declare_war() {
+    let (mut s, unit, target) = at_peace(Ties::Peace, UnitKind::Spearman, at(10, 6));
     select(&mut s, unit);
     let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
     let prompt = &snap["war_prompt"];
     assert!(prompt.is_object(), "{snap}");
     assert!(prompt["empire"].is_string());
-    // Keep the peace: nothing is queued.
+    // Keep the Peace: nothing is queued.
     let snap = order(&mut s, "keep_peace");
     assert!(snap["war_prompt"].is_null());
     assert!(orders_of(&snap).is_empty());
@@ -479,25 +520,125 @@ fn attacking_an_empire_at_peace_asks_to_declare_war() {
     if let Some(why) = prompt["blocked"].as_str() {
         panic!("War is blocked: {why}");
     }
+    // War starts now: the attack goes with the declaration, and the page shows the fight.
+    assert_eq!(prompt["confirm"], "Declare War");
+    assert_eq!(
+        prompt["attack"],
+        "War starts now. Your Spearman attacks their Spearman this turn."
+    );
+    assert!(prompt["forecast"].is_object(), "{prompt}");
+    assert!(prompt["lines"].is_array());
+    assert!(prompt["replaces"].is_null());
     let snap = order(&mut s, "declare_war");
     assert!(snap["war_prompt"].is_null());
     assert!(has_order(&snap, "DeclareWar"), "{}", snap["notice"]);
-    assert_eq!(prompt["confirm"], "Declare War and attack");
-    assert!(
-        prompt["attack"]
-            .as_str()
-            .unwrap()
-            .starts_with("War starts now"),
-        "{prompt}"
-    );
     assert!(
         orders_of(&snap).contains(&json!({"type": "MoveUnit", "unit": unit.0, "to": hex(target)})),
         "{}",
         snap["orders"]
     );
+    let snap = select(&mut s, unit);
+    let status = snap["selected"]["status"].as_str().unwrap();
+    assert!(
+        status.starts_with("Attacks ")
+            && status.ends_with("'s Spearman when you end the turn · Declaring War"),
+        "{status}"
+    );
+    // The race shows the declaration through the diplomacy path, with its cancel.
+    let race = call(&mut s, json!({"m": "open_rivals"}));
+    assert!(
+        race.to_string().contains("Declaring War"),
+        "{}",
+        race["rivals"]
+    );
+    call(&mut s, json!({"m": "close_rivals"}));
     // With War queued, a tap on them attacks with no second prompt.
     select(&mut s, unit);
     let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
     assert!(snap["war_prompt"].is_null());
-    let _ = other;
+}
+
+#[test]
+fn war_next_turn_queues_no_melee_attack_and_says_to_attack_then() {
+    let (mut s, unit, target) = at_peace(Ties::Allied, UnitKind::Spearman, at(10, 6));
+    select(&mut s, unit);
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
+    let prompt = snap["war_prompt"].clone();
+    assert!(prompt["blocked"].is_null(), "{prompt}");
+    assert_eq!(
+        prompt["attack"],
+        "War starts next turn. Order your Spearman to attack then."
+    );
+    assert_eq!(prompt["confirm"], "Declare War");
+    assert!(prompt["forecast"].is_null());
+    let snap = order(&mut s, "declare_war");
+    assert!(has_order(&snap, "DeclareWar"), "{}", snap["notice"]);
+    assert!(!has_order(&snap, "MoveUnit"), "{}", snap["orders"]);
+}
+
+#[test]
+fn war_next_turn_queues_no_shot_and_says_to_fire_then() {
+    let (mut s, unit, target) = at_peace(Ties::Allied, UnitKind::Archer, at(9, 6));
+    select(&mut s, unit);
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
+    let prompt = snap["war_prompt"].clone();
+    assert!(prompt["blocked"].is_null(), "{prompt}");
+    assert_eq!(
+        prompt["attack"],
+        "War starts next turn. Order your Archer to fire then."
+    );
+    assert_eq!(prompt["confirm"], "Declare War");
+    let snap = order(&mut s, "declare_war");
+    assert!(has_order(&snap, "DeclareWar"), "{}", snap["notice"]);
+    assert!(!has_order(&snap, "RangedAttack"), "{}", snap["orders"]);
+}
+
+#[test]
+fn a_ranged_war_now_fires_with_the_declaration() {
+    let (mut s, unit, target) = at_peace(Ties::Peace, UnitKind::Archer, at(9, 6));
+    select(&mut s, unit);
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
+    let prompt = snap["war_prompt"].clone();
+    assert_eq!(
+        prompt["attack"],
+        "War starts now. Your Archer fires on their Spearman this turn."
+    );
+    assert_eq!(prompt["confirm"], "Declare War");
+    let snap = order(&mut s, "declare_war");
+    assert!(
+        orders_of(&snap)
+            .contains(&json!({"type": "RangedAttack", "unit": unit.0, "target": hex(target)})),
+        "{}",
+        snap["orders"]
+    );
+}
+
+#[test]
+fn war_that_cannot_be_declared_says_why_and_queues_nothing() {
+    let (mut s, unit, target) = at_peace(Ties::Guarded, UnitKind::Spearman, at(10, 6));
+    select(&mut s, unit);
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
+    let prompt = snap["war_prompt"].clone();
+    let blocked = prompt["blocked"].as_str().expect("a reason");
+    assert!(
+        blocked.starts_with("Peace with ") && blocked.ends_with('.'),
+        "{blocked}"
+    );
+    assert!(prompt["attack"].is_null() && prompt["forecast"].is_null());
+    let snap = order(&mut s, "declare_war");
+    assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
+}
+
+#[test]
+fn a_founder_has_found_city_as_its_filled_orb() {
+    let mut settler = UnitId(0);
+    let mut s = staged(false, |state| {
+        settler = spawn_unit(state, ME, UnitKind::Settler, at(8, 8));
+    });
+    let snap = select(&mut s, settler);
+    let first = &snap["selected"]["actions"][0];
+    assert_eq!(first["key"], "found", "{}", snap["selected"]);
+    assert_eq!(first["label"], "Found city");
+    assert_eq!(first["primary"], true);
+    assert!(snap["selected"]["actions"].as_array().unwrap().len() <= 4);
 }

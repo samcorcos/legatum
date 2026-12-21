@@ -333,7 +333,7 @@ pub struct Preview {
 
 /// The fight as the web's forecast card counts it (`forecastModel.ts`, a lone attack): a walled
 /// city's shot is folded in when it falls on this unit (`city_fire_outcome`).
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ForecastSummary {
     pub win_chance: u32,
     pub loss_chance: u32,
@@ -1398,9 +1398,10 @@ impl ClientSession {
                     Order::RangedAttack { unit, target } => (*unit, *target, true),
                     _ => return None,
                 };
+                // The selected unit's route is drawn above; its queued shot is a line like the others'.
                 let u = self
                     .own_unit(id)
-                    .filter(|u| Some(u.id) != unit.map(|s| s.id))?;
+                    .filter(|u| ranged || Some(u.id) != unit.map(|s| s.id))?;
                 Some(PendingLine {
                     from: u.pos,
                     to,

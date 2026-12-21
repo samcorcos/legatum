@@ -172,15 +172,21 @@ name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requ
 iPhone app played (on either screens) were named `native-...` and never uploaded.
 
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
-`crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is a grid of at most five order buttons and
-More: Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a
-city, Add a stop on a route, Fortify or Sleep, Skip turn, and Cancel order; Disband (asked first) and orders that
-cannot be given now, with the reason, are in More. A waiting promotion takes the tray's place (two perk cards,
-Choose bottom right; × puts it off for the turn, Promote brings it back). A unit that fights only at range fires on
-a tap at a target in range (a second tap or Fire confirms). Attacking an empire at Peace opens a Declare War page
-(the declaration and the attack, or Keep the peace); it queues the core's `DeclareWar` until the diplomacy lane's
-order flow lands. A captured city's page has a Raze row, asked first. Every refusal is the core's (`validate`), and
-exploring units take their `explore_step` at End turn.
+`crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
+orders and More. Found city (for a founder) or Ranged Attack (with a target in reach) is the first orb, filled; then
+Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a city, Add a
+stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; once ordered it stays pressed
+in the tray) and orders that cannot be given now, with the reason, are in More. A waiting promotion takes the tray's
+place (two perk cards, Choose bottom right; × "Decide later" puts it off for the turn, Promote brings it back). A
+unit that fights only at range fires on a tap at a target in range, or from its Ranged Attack orb (the strip's
+Ranged Attack confirms). Attacking an empire at Peace opens a Declare War page: the attack, its fight when War starts
+now, what else the declaration brings (`rivals::action_lines`) and what it replaces, then Keep the Peace or Declare
+War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`), so the race shows "Declaring War";
+the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
+Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
+units take their `explore_step` at End turn. Follow-ups: the web's painted orb icons (`app/src/assets/icons/*.svg`)
+in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets), and the
+web's target tags with damage on the map for a ranged unit.
 
 ## Phase 3. Web and desktop use the Rust map
 

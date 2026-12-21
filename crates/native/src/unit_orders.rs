@@ -1,7 +1,9 @@
 //! The unit orders beyond moving, founding, skipping and sleeping (`plans/native-client.md`, Phase 2b): veteran
 //! promotions, upgrades and Siege, Heal (rest until healed), Pillage, Disband, auto-explore, auto-fire, ranged shots
-//! on a tap, routes with stops, a captured city's raze toggle, and the Declare War prompt when a unit attacks an
-//! empire you are at Peace with. Swift sends `{"m": "unit_order", "do": "upgrade"}`; the tray's buttons and their
+//! (on a tap, or aimed by the Ranged Attack orb), routes with stops, a captured city's raze toggle, and the Declare
+//! War prompt when a unit attacks an empire you are at Peace with. The prompt queues War through the diplomacy
+//! module's single path (`legatum_client::diplomacy::war_declaration`, `queue_diplomacy`), so the race and empire
+//! pages show it as "Declaring War" with its cancel. Swift sends `{"m": "unit_order", "do": "upgrade"}`; the tray's buttons and their
 //! refusals come back on the selected unit (`UnitOrders`), and the prompt on the snapshot (`war_prompt`).
 //!
 //! The legality is the core's: every button that may be refused asks `validate` with the order in the plan, and
@@ -21,8 +23,8 @@ use legatum_client::unit_orders::{
 use legatum_core::rules::promotion::{perk_name, perk_summary};
 use legatum_core::{Automation, StandingOrder, TeamId, VeteranPerk};
 
-/// The tray shows at most this many buttons; the rest go in its More pop-up (with More, two rows of three).
-const TRAY_BUTTONS: usize = 5;
+/// The tray is one row of orbs (`docs/design/phone-native/02-spec.md` §4): at most this many orders, then More.
+const TRAY_BUTTONS: usize = 4;
 
 /// One request about the selected unit, a captured city or the war prompt (`{"m": "unit_order", "do": ...}`).
 #[derive(Debug, Deserialize)]
@@ -50,9 +52,12 @@ pub enum UnitRequest {
     Explore,
     /// Taps add stops to the unit's route (`on`), or stop adding them.
     Stops { on: bool },
+    /// The Ranged Attack orb: aim at the nearest target in reach (the forecast strip fires), or take a queued shot
+    /// back.
+    Aim,
     /// The prompt's Declare War: queue the declaration, and the attack if the War starts this turn.
     DeclareWar,
-    /// The prompt's Keep the peace: nothing is queued.
+    /// The prompt's Keep the Peace: nothing is queued.
     KeepPeace,
     /// Raze one of your captured cities (`razing`), or stop razing it. Asking for what it already does takes this
     /// turn's order back.
@@ -83,7 +88,8 @@ struct WarAsk {
 /// One button of the unit tray (or a line of its More pop-up).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnitAction {
-    /// What the button sends: `{"m": "unit_order", "do": key}`, except `cancel`, `skip`, `sleep` (their own requests).
+    /// What the button sends: `{"m": "unit_order", "do": key}`, except `cancel`, `skip`, `sleep` and `found` (their
+    /// own requests).
     pub key: &'static str,
     pub label: String,
     /// What it costs or pays, quietly under the label ("40 Gold", "+30 Gold").
@@ -96,6 +102,8 @@ pub struct UnitAction {
     pub on: bool,
     /// Ask first, with this question (Disband).
     pub confirm: Option<String>,
+    /// The tray's one filled orb: the order this unit is most likely wanted for (Found city, Ranged Attack).
+    pub primary: bool,
 }
 
 impl UnitAction {
@@ -108,6 +116,7 @@ impl UnitAction {
             why_full: None,
             on: false,
             confirm: None,
+            primary: false,
         }
     }
 
@@ -166,23 +175,31 @@ pub struct UnitOrders {
 pub struct WarPrompt {
     /// The empire, as the race names it ("Rome").
     pub empire: String,
-    /// What happens to the attack ("War starts now. Your Archer fires on their Warrior this turn.").
+    /// What happens to the attack ("War starts now. Your Archer fires on their Warrior this turn."). Only an attack
+    /// that Declare War queues is promised.
     pub attack: Option<String>,
-    /// Why War cannot be declared now (then only Keep the peace is offered).
+    /// The fight, when War starts now and the attack is queued with it (the forecast strip's health rows).
+    pub forecast: Option<ForecastSummary>,
+    /// What the declaration brings beyond the attack: its cost, the betrayal, the wars it starts (`rivals`).
+    pub lines: Vec<String>,
+    /// The diplomatic order to this empire it replaces this turn ("Replaces your Peace offer."), said quietly.
+    pub replaces: Option<String>,
+    /// Why War cannot be declared now (then only Keep the Peace is offered).
     pub blocked: Option<String>,
-    /// The filled button's words ("Declare War and attack").
+    /// The filled button's words: always "Declare War".
     pub confirm: String,
 }
 
-/// The raze toggle on the open city page, for a city you captured.
+/// The raze toggle on the open city page, for a city you captured (never an original capital: it has none).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RazeControl {
     pub city: CityId,
     /// Where it stands after this turn's orders.
     pub step: RazeStep,
-    /// False for an original capital: it can never be razed (`why` says so).
-    pub allowed: bool,
-    pub why: Option<String>,
+    /// You captured it in the turn just resolved: the page puts Raze above Defence.
+    pub captured_this_turn: bool,
+    /// While it is razed: "Being razed: 3 turns left".
+    pub status: Option<String>,
     /// One line on what razing does, in the board game's words.
     pub rule: String,
 }
@@ -195,34 +212,12 @@ pub struct UnitOrderSnapshot {
     pub raze: Option<RazeControl>,
 }
 
-/// TS `warDeclaration`: the declaration to queue on `team`, or why there is none.
+/// The declaration an attack on `team` needs, or why there is none, in one sentence.
 fn war_declaration(
     view: &PlayerView,
     team: TeamId,
 ) -> Result<&legatum_core::diplomacy::DiplomaticAction, String> {
-    let all: Vec<_> = view
-        .diplomacy
-        .actions
-        .iter()
-        .filter(|a| matches!(a.order, Order::DeclareWar { against, .. } if against == team))
-        .collect();
-    let plain = all
-        .iter()
-        .find(|a| matches!(a.order, Order::DeclareWar { breach: false, .. }));
-    let breach = all
-        .iter()
-        .find(|a| matches!(a.order, Order::DeclareWar { breach: true, .. }));
-    if let Some(a) = plain.filter(|a| a.blocked_reason.is_none()) {
-        return Ok(a);
-    }
-    if let Some(a) = breach.filter(|a| a.blocked_reason.is_none()) {
-        return Ok(a);
-    }
-    let why = plain
-        .and_then(|a| a.blocked_reason.clone())
-        .or_else(|| breach.and_then(|a| a.blocked_reason.clone()))
-        .unwrap_or_else(|| "War cannot be declared on this empire now".into());
-    Err(one_sentence(&why))
+    legatum_client::diplomacy::war_declaration(view, team).map_err(|why| one_sentence(&why))
 }
 
 /// The team at Peace whose unit or city is on `h` (TS `peacefulAt`, military units first).
@@ -374,6 +369,7 @@ impl ClientSession {
                     self.notice = Some("Give it a route first: tap where it should go.".into());
                 }
             }
+            UnitRequest::Aim => self.aim(&unit, &pending)?,
             UnitRequest::DeclareWar | UnitRequest::KeepPeace | UnitRequest::Raze { .. } => {}
         }
         Ok(())
@@ -436,13 +432,8 @@ impl ClientSession {
         self.unit_orders.stops = None;
         if shoots_on_tap(&self.view, &unit, hex) {
             if !may_shoot(&self.view, &unit) {
-                let name = unit_name(&self.view, unit.owner, unit.kind);
                 self.tap = None;
-                self.notice = Some(if unit.moves_left <= 0 {
-                    format!("{name} has no moves left to shoot this turn.")
-                } else {
-                    format!("{name} can't shoot from here.")
-                });
+                self.notice = Some(self.no_shot(&unit));
                 return Ok(true);
             }
             let context = TapOrder {
@@ -472,20 +463,15 @@ impl ClientSession {
                 && (1..=unit.range).contains(&unit.pos.distance(hex));
             let now =
                 war_declaration(&self.view, team).is_ok_and(|a| a.effective_turn == self.view.turn);
+            let ask = WarAsk {
+                team,
+                unit: unit.id,
+                target: hex,
+                ranged,
+            };
             if war_queued(&self.plan.orders, team) {
                 if now {
-                    let order = if ranged {
-                        Order::RangedAttack {
-                            unit: unit.id,
-                            target: hex,
-                        }
-                    } else {
-                        Order::MoveUnit {
-                            unit: unit.id,
-                            to: hex,
-                        }
-                    };
-                    self.give(unit.id, order)?;
+                    self.give(unit.id, attack_order(&ask))?;
                 } else {
                     self.notice = Some(format!(
                         "War with {} starts next turn. You can attack then.",
@@ -494,12 +480,7 @@ impl ClientSession {
                 }
                 return Ok(true);
             }
-            self.unit_orders.war = Some(WarAsk {
-                team,
-                unit: unit.id,
-                target: hex,
-                ranged,
-            });
+            self.unit_orders.war = Some(ask);
             return Ok(true);
         }
         Ok(false)
@@ -551,8 +532,9 @@ impl ClientSession {
         )
     }
 
-    /// The prompt's Declare War: the declaration, the attack with it when the War starts this turn (a plain
-    /// `MoveUnit`: the core finds the way once War opens the border), or only the declaration.
+    /// The prompt's Declare War: the declaration, queued through the diplomacy path (one diplomatic order per empire
+    /// a turn), and the attack with it only when the War starts this turn (a plain `MoveUnit`: the core finds the way
+    /// once War opens the border). When it starts next turn, nothing else is queued: the prompt said to attack then.
     fn declare_war(&mut self) -> Result<(), String> {
         let Some(ask) = self.unit_orders.war.take() else {
             return Ok(());
@@ -564,31 +546,71 @@ impl ClientSession {
                 return Ok(());
             }
         };
-        let now = action.effective_turn == self.view.turn;
-        let attack = match (now, ask.ranged) {
-            (true, true) => Some(Order::RangedAttack {
-                unit: ask.unit,
-                target: ask.target,
-            }),
-            (true, false) | (false, false) => Some(Order::MoveUnit {
-                unit: ask.unit,
-                to: ask.target,
-            }),
-            (false, true) => None,
-        };
-        let team = ask.team;
-        self.edit_plan(|plan, _| {
-            plan.orders
-                .retain(|o| !matches!(o, Order::DeclareWar { against, .. } if *against == team));
-            plan.orders.push(action.order.clone());
-        })?;
-        if self.notice.is_some() {
+        self.diplomacy(action.order.clone())?;
+        if self.notice.is_some() || action.effective_turn != self.view.turn {
             return Ok(());
         }
-        match attack {
-            Some(order) if now => self.give(ask.unit, order),
-            _ => Ok(()),
+        self.give(ask.unit, attack_order(&ask))
+    }
+
+    /// The Ranged Attack orb: a queued shot is taken back; otherwise the shot at the nearest target in reach is
+    /// previewed, and the forecast strip's Ranged Attack fires it.
+    fn aim(&mut self, unit: &UnitView, pending: &Option<Order>) -> Result<(), String> {
+        if matches!(pending, Some(Order::RangedAttack { .. })) {
+            self.plan.clear_unit_order(unit.id);
+            self.tap = None;
+            return Ok(());
         }
+        let Some(target) = shot_targets(&self.view, unit).first().copied() else {
+            self.notice = Some("No enemy in range with a clear shot.".into());
+            return Ok(());
+        };
+        if !may_shoot(&self.view, unit) {
+            self.notice = Some(self.no_shot(unit));
+            return Ok(());
+        }
+        self.tap = Some(TapOrder {
+            unit: unit.id,
+            seat: self.me,
+            turn: self.view.turn,
+            mode: TapMode::Ranged,
+            target,
+        });
+        Ok(())
+    }
+
+    /// Why the unit cannot shoot this turn, in a sentence.
+    fn no_shot(&self, unit: &UnitView) -> String {
+        let name = unit_name(&self.view, unit.owner, unit.kind);
+        if unit.moves_left <= 0 {
+            format!("{name} has no moves left to shoot this turn.")
+        } else {
+            format!("{name} can't shoot from here.")
+        }
+    }
+
+    /// The fight the war prompt's attack would be, with the War on `ask.team` counted as declared.
+    fn war_forecast(&self, ask: &WarAsk) -> Option<ForecastSummary> {
+        let wars = serde_json::to_string(&[ask.team]).ok()?;
+        let mode = if ask.ranged { "Ranged" } else { "Melee" };
+        let answer = self
+            .with_game(|g| {
+                g.forecast_json_with_promotions(
+                    self.me,
+                    ask.unit.0,
+                    ask.target.q,
+                    ask.target.r,
+                    mode,
+                    None,
+                    Some(&wars),
+                )
+            })
+            .ok()?;
+        let f = serde_json::from_str::<Option<BattleForecast>>(&answer)
+            .ok()
+            .flatten()?;
+        let u = self.own_unit(ask.unit)?;
+        Some(forecast_summary(&self.view, u, ask.target, &f))
     }
 
     /// The exploring units' orders for the turn (TS `addAutomatedOrders`): each takes its next step toward the
@@ -641,6 +663,39 @@ impl ClientSession {
                 note: promotion_note(unit),
                 open: !self.unit_orders.put_off.contains(&id),
             });
+        // The one filled orb comes first: Found city for a founder, Ranged Attack for an archer with a target.
+        if is_founder_candidate(view, unit) {
+            let founding = matches!(pending, Some(Order::FoundCity { .. }));
+            let blocker = (!founding)
+                .then(|| legatum_client::founding::found_city_blocker(view, unit))
+                .flatten();
+            let mut found = UnitAction::new("found", "Found city").on(founding);
+            found.why = blocker.as_ref().map(|b| found_blocker_text(view, b, true));
+            found.why_full = blocker.as_ref().map(|b| found_blocker_text(view, b, false));
+            found.primary = blocker.is_none() && !founding;
+            all.push(found);
+        }
+        if unit.ranged > 0 && !legatum_core::data::attacks_in_melee(unit.kind) && !locked {
+            let shooting = matches!(pending, Some(Order::RangedAttack { .. }));
+            let targets = shot_targets(view, unit);
+            let mut shot = UnitAction::new("aim", "Ranged Attack").on(shooting);
+            if !shooting {
+                if targets.is_empty() {
+                    shot.why = Some("No target".into());
+                    shot.why_full = Some("No enemy in range with a clear shot.".into());
+                } else if !may_shoot(view, unit) {
+                    shot.why = Some("Can't shoot now".into());
+                    shot.why_full = Some(self.no_shot(unit));
+                } else {
+                    shot.primary = true;
+                }
+            }
+            if shot.why.is_some() {
+                more.push(shot);
+            } else {
+                all.push(shot);
+            }
+        }
         if promotion.as_ref().is_some_and(|p| !p.open) {
             all.push(UnitAction::new("show_promotion", "Promote"));
         }
@@ -799,15 +854,14 @@ impl ClientSession {
             );
         }
         if !locked {
+            // Once ordered it stays in the tray, pressed: a second tap takes it back.
             let disbanding = matches!(pending, Some(Order::DisbandUnit { .. }));
-            let mut disband =
-                UnitAction::new("disband", if disbanding { "Keep it" } else { "Disband" }).sub(
-                    unit.disband_saves
-                        .filter(|g| *g > 0)
-                        .map(|g| format!("Saves {g} Gold a turn")),
-                );
-            disband.on = disbanding;
+            let mut disband = UnitAction::new("disband", "Disband").on(disbanding);
             if !disbanding {
+                disband.sub = unit
+                    .disband_saves
+                    .filter(|g| *g > 0)
+                    .map(|g| format!("Saves {g} Gold a turn"));
                 disband.confirm = Some(format!("Disband this {name}? It is gone for good."));
             }
             if disbanding {
@@ -825,7 +879,7 @@ impl ClientSession {
             actions,
             more,
             promotion,
-            status: status_line(view, unit, pending),
+            status: status_line(view, unit, pending, orders),
             adding_stops: self.unit_orders.stops == Some(id),
         }
     }
@@ -860,22 +914,29 @@ impl ClientSession {
                     } else if ask.ranged {
                         format!("War starts next turn. Order your {unit} to fire then.")
                     } else {
-                        format!("War starts next turn; your {unit} attacks then.")
+                        format!("War starts next turn. Order your {unit} to attack then.")
                     };
                     WarPrompt {
                         empire,
                         attack: Some(attack),
+                        forecast: now.then(|| self.war_forecast(&ask)).flatten(),
+                        lines: crate::rivals::action_lines(view, ask.team, action),
+                        replaces: crate::rivals::replaces(
+                            view,
+                            &self.plan.orders,
+                            ask.team,
+                            &action.order,
+                        ),
                         blocked: None,
-                        confirm: if !ask.ranged || now {
-                            "Declare War and attack".into()
-                        } else {
-                            "Declare War".into()
-                        },
+                        confirm: "Declare War".into(),
                     }
                 }
                 Err(why) => WarPrompt {
                     empire,
                     attack: None,
+                    forecast: None,
+                    lines: Vec::new(),
+                    replaces: None,
                     blocked: Some(why),
                     confirm: "Declare War".into(),
                 },
@@ -886,20 +947,41 @@ impl ClientSession {
                 .cities
                 .iter()
                 .find(|c| c.id == id && c.owner == view.me)
-                .and_then(|c| {
-                    let offer = raze_offered(c);
-                    (offer != RazeOffer::No).then(|| RazeControl {
-                        city: c.id,
-                        step: raze_step(c, &self.plan.orders),
-                        allowed: offer == RazeOffer::Yes,
-                        why: (offer == RazeOffer::Capital)
-                            .then(|| "An original capital can't be razed.".into()),
-                        rule: raze_rule(view),
-                    })
+                .filter(|c| raze_offered(c) == RazeOffer::Yes)
+                .map(|c| RazeControl {
+                    city: c.id,
+                    step: raze_step(c, &self.plan.orders),
+                    captured_this_turn: self.captured_this_turn(c.id),
+                    status: c.razing.then(|| {
+                        let n = c.population.max(1);
+                        format!(
+                            "Being razed: {n} {} left",
+                            if n == 1 { "turn" } else { "turns" }
+                        )
+                    }),
+                    rule: raze_rule(view),
                 }),
             _ => None,
         };
         UnitOrderSnapshot { war_prompt, raze }
+    }
+
+    /// You took `city` in the turn just resolved (its `CityCaptured` event is in this turn's report).
+    fn captured_this_turn(&self, city: CityId) -> bool {
+        let (Ok(city), Ok(me)) = (
+            serde_json::to_value(city),
+            serde_json::to_value(self.view.me),
+        ) else {
+            return false;
+        };
+        self.last_turn
+            .as_ref()
+            .and_then(|t| t["events"].as_array())
+            .is_some_and(|events| {
+                events
+                    .iter()
+                    .any(|e| e["type"] == "CityCaptured" && e["city"] == city && e["to"] == me)
+            })
     }
 
     /// A new turn: the prompt, stops and put-off promotions are this turn's only.
@@ -920,12 +1002,14 @@ impl ClientSession {
     }
 }
 
-/// TS `splitOrbs` with room for `TRAY_BUTTONS`: Cancel, Disband (once ordered), Fortify or Sleep and Skip turn never
-/// leave the tray; the rest fill what room is left in order, and what does not fit goes to More.
+/// TS `splitOrbs` with room for `TRAY_BUTTONS`: Cancel, Disband (once ordered), Done while adding stops, Fortify or
+/// Sleep and Skip turn never leave the tray; the rest fill what room is left in order (the filled orb first), and
+/// what does not fit goes to More.
 fn split_actions(all: Vec<UnitAction>) -> (Vec<UnitAction>, Vec<UnitAction>) {
     let keep = |a: &UnitAction| match a.key {
         "cancel" => Some(0),
         "disband" => Some(1),
+        "stops" if a.on => Some(1),
         "sleep" => Some(2),
         "skip" => Some(3),
         _ => None,
@@ -941,6 +1025,38 @@ fn split_actions(all: Vec<UnitAction>) -> (Vec<UnitAction>, Vec<UnitAction>) {
         .collect();
     let keys: Vec<&str> = kept.iter().chain(&shown).map(|a| a.key).collect();
     all.into_iter().partition(|a| keys.contains(&a.key))
+}
+
+/// The order the war prompt's attack is: a shot, or a plain move into the target.
+fn attack_order(ask: &WarAsk) -> Order {
+    if ask.ranged {
+        Order::RangedAttack {
+            unit: ask.unit,
+            target: ask.target,
+        }
+    } else {
+        Order::MoveUnit {
+            unit: ask.unit,
+            to: ask.target,
+        }
+    }
+}
+
+/// The tiles the unit could shoot at now (`shoots_on_tap`), nearest first, then the weakest.
+fn shot_targets(view: &PlayerView, unit: &UnitView) -> Vec<Hex> {
+    let mut targets: Vec<(i32, i32, Hex)> = Vec::new();
+    let spots = view
+        .units
+        .iter()
+        .map(|u| (u.pos, u.hp))
+        .chain(view.cities.iter().map(|c| (c.pos, i32::MAX)));
+    for (h, hp) in spots {
+        if targets.iter().all(|t| t.2 != h) && shoots_on_tap(view, unit, h) {
+            targets.push((unit.pos.distance(h), hp, h));
+        }
+    }
+    targets.sort_by_key(|t| (t.0, t.1, t.2.q, t.2.r));
+    targets.into_iter().map(|t| t.2).collect()
 }
 
 /// The empire of `team` as the race names it (its first player's).
@@ -992,9 +1108,41 @@ fn sentence(text: &str) -> String {
 }
 
 /// What the unit was told this turn, or stands doing, in words (None: it waits for orders).
-fn status_line(view: &PlayerView, unit: &UnitView, pending: Option<&Order>) -> Option<String> {
+fn status_line(
+    view: &PlayerView,
+    unit: &UnitView,
+    pending: Option<&Order>,
+    orders: &[Order],
+) -> Option<String> {
     let to = |kind| unit_name(view, unit.owner, kind);
     let line = match pending {
+        Some(Order::MoveUnit { to: at, .. } | Order::MoveUnitPath { to: at, .. })
+            if let Some((team, owner)) = peaceful_team_at(view, *at)
+                && war_queued(orders, team) =>
+        {
+            let prey = view
+                .units
+                .iter()
+                .filter(|u| u.pos == *at && u.owner == owner)
+                .max_by_key(|u| u.military)
+                .map(|u| unit_name(view, u.owner, u.kind).to_string())
+                .or_else(|| {
+                    view.cities
+                        .iter()
+                        .find(|c| c.pos == *at)
+                        .map(|c| c.name.clone())
+                })
+                .unwrap_or_else(|| "army".into());
+            format!(
+                "Attacks {}'s {prey} when you end the turn · Declaring War",
+                legatum_client::founding::empire_of_player(view, owner)
+            )
+        }
+        Some(Order::MoveUnit { to: at, .. } | Order::MoveUnitPath { to: at, .. })
+            if legatum_client::intent::enemy_at(view, *at) =>
+        {
+            "Attacks when you end the turn".into()
+        }
         Some(Order::MoveUnitPath {
             stop_on_block: true,
             ..
@@ -1058,9 +1206,21 @@ mod tests {
         .to_vec();
         let (shown, rest) = split_actions(all);
         let keys: Vec<_> = shown.iter().map(|a| a.key).collect();
-        assert_eq!(keys, ["upgrade", "heal", "sleep", "skip", "cancel"]);
+        assert_eq!(keys, ["upgrade", "sleep", "skip", "cancel"]);
         let keys: Vec<_> = rest.iter().map(|a| a.key).collect();
-        assert_eq!(keys, ["pillage", "explore", "stops"]);
+        assert_eq!(keys, ["heal", "pillage", "explore", "stops"]);
+    }
+
+    #[test]
+    fn adding_stops_keeps_done_in_the_tray() {
+        let mut all = ["upgrade", "stops", "sleep", "skip", "cancel"]
+            .map(action)
+            .to_vec();
+        all[1].on = true;
+        let (shown, rest) = split_actions(all);
+        let keys: Vec<_> = shown.iter().map(|a| a.key).collect();
+        assert_eq!(keys, ["stops", "sleep", "skip", "cancel"]);
+        assert_eq!(rest[0].key, "upgrade");
     }
 
     #[test]

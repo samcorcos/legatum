@@ -1,12 +1,13 @@
 import SwiftUI
 
-// The unit orders beyond moving (crates/native/src/unit_orders.rs): the unit tray's buttons and its More pop-up, the
+// The unit orders beyond moving (crates/native/src/unit_orders.rs): the unit tray's row of orbs and its More pop-up, the
 // promotion chooser that takes the tray's place, the Declare War page when a unit attacks an empire at Peace, and a
 // captured city's raze toggle on its page. The session decides what is offered and why not; these views only draw it.
 
 /// One button of the unit tray, or a line of its More pop-up (`UnitAction`).
 struct UnitOrderAction: Decodable, Equatable {
-    /// What it sends: `{"m": "unit_order", "do": key}`, except `cancel`, `skip` and `sleep` (their own requests).
+    /// What it sends: `{"m": "unit_order", "do": key}`, except `cancel`, `skip`, `sleep` and `found` (their own
+    /// requests).
     let key: String
     let label: String
     /// What it costs or pays, under the label.
@@ -19,6 +20,8 @@ struct UnitOrderAction: Decodable, Equatable {
     let on: Bool
     /// Ask first, with this question.
     let confirm: String?
+    /// The tray's one filled orb (Found city, Ranged Attack).
+    let primary: Bool
 }
 
 /// A veteran perk on offer (`PerkChoice`).
@@ -39,7 +42,14 @@ struct UnitOrderPromotion: Decodable, Equatable {
 /// Declare War on an empire at Peace, asked when a unit attacks it (`WarPrompt`).
 struct UnitOrderWarPrompt: Decodable, Equatable {
     let empire: String
+    /// What happens to the attack; only an attack Declare War queues is promised.
     let attack: String?
+    /// The fight, when War starts now and the attack goes with the declaration.
+    let forecast: Forecast?
+    /// What the declaration brings beyond the attack: its cost, the betrayal, the wars it starts.
+    let lines: [String]
+    /// The diplomatic order to this empire it replaces this turn, said quietly above the buttons.
+    let replaces: String?
     let blocked: String?
     let confirm: String
 }
@@ -49,8 +59,10 @@ struct UnitOrderRaze: Decodable, Equatable {
     let city: UInt32
     /// "off", "starting", "on" or "stopping".
     let step: String
-    let allowed: Bool
-    let why: String?
+    /// Taken in the turn just resolved: the page asks about razing above its defence.
+    let capturedThisTurn: Bool
+    /// While it is razed: "Being razed: 3 turns left".
+    let status: String?
     let rule: String
 }
 
@@ -69,25 +81,25 @@ extension NativeGame {
         case "cancel": cancelOrder()
         case "skip": skip()
         case "sleep": sleep()
+        case "found": found()
         case "stops": unitOrder("stops", ["on": !action.on])
         default: unitOrder(action.key)
         }
     }
 }
 
-/// The tray's order buttons, two rows of three at most, the last of them More when anything is left for it.
+/// The tray's orders as one row of orbs (docs/design/phone-native/02-spec.md §4): up to four, then More when anything
+/// is left for it. The order the unit is most likely wanted for (Found city, Ranged Attack) is the one filled orb.
 struct UnitOrderButtons: View {
     let unit: Selected
     let game: NativeGame
     /// The order waiting for "Are you sure?" (Disband).
     @State private var asking: UnitOrderAction?
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: 3)
-
     var body: some View {
         let actions = unit.actions ?? []
         let more = unit.more ?? []
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+        HStack(alignment: .top, spacing: 0) {
             ForEach(actions, id: \.key) { action in
                 button(action)
             }
@@ -102,12 +114,13 @@ struct UnitOrderButtons: View {
                         .disabled(action.why != nil)
                     }
                 } label: {
-                    UnitOrderLabel(label: "More", sub: nil, why: nil, on: false)
+                    UnitOrderOrb(key: "more", label: "More", sub: nil, why: nil, on: false, primary: false)
                 }
+                .buttonStyle(UnitOrderOrbStyle())
                 .accessibilityLabel("More orders")
             }
+            Spacer(minLength: 0)
         }
-        .padding(.trailing, 10)
         .confirmationDialog(asking?.confirm ?? "", isPresented: Binding(
             get: { asking != nil },
             set: { if !$0 { asking = nil } }
@@ -119,8 +132,9 @@ struct UnitOrderButtons: View {
         }
     }
 
+    /// A More line: its label, and what it costs or the full reason it cannot be given.
     private func menuLabel(_ action: UnitOrderAction) -> String {
-        if let why = action.why { return "\(action.label): \(why)" }
+        if let why = action.whyFull ?? action.why { return "\(action.label): \(why)" }
         if let sub = action.sub { return "\(action.label) (\(sub))" }
         return action.label
     }
@@ -137,55 +151,109 @@ struct UnitOrderButtons: View {
         Button {
             tapped(action)
         } label: {
-            UnitOrderLabel(label: action.label, sub: action.sub, why: action.why, on: action.on)
+            UnitOrderOrb(key: action.key, label: action.label, sub: action.sub, why: action.why, on: action.on,
+                         primary: action.primary)
         }
-        .buttonStyle(RowStyle())
+        .buttonStyle(UnitOrderOrbStyle())
         .disabled(action.why != nil || game.busy)
-        .accessibilityLabel(action.label)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([action.label, action.sub].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(action.on ? "Ordered" : "")
-        .accessibilityHint(action.whyFull ?? action.sub ?? "")
+        .accessibilityHint(action.whyFull ?? "")
+        .accessibilityAddTraits(.isButton)
     }
 }
 
-/// A tray button: its label, and under it what it costs (quiet) or why it cannot be given (red). An order given this
-/// turn is drawn with an ink outline twice as heavy and a check.
-struct UnitOrderLabel: View {
+/// A press on a control that draws its own opaque fill (an orb, a perk card): a little darker, and a little smaller
+/// unless Reduce Motion is on.
+struct UnitOrderOrbStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        UnitOrderPressed(configuration: configuration)
+    }
+}
+
+private struct UnitOrderPressed: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let pressed = configuration.isPressed
+        return configuration.label
+            .brightness(pressed ? -0.08 : 0)
+            .scaleEffect(pressed && !reduceMotion ? 0.94 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: pressed)
+    }
+}
+
+/// One orb: a 48 pt round button with its glyph, in a 64 pt column (58 on a 320 pt screen), its 12 pt label under it,
+/// then what it costs (quiet) or why it cannot be given (red, never dimmed). The filled orb is ink; an order given this
+/// turn has an ink ring twice as heavy; one that cannot be given has a dashed ring and a dimmed label.
+struct UnitOrderOrb: View {
+    let key: String
     let label: String
     let sub: String?
     let why: String?
     let on: Bool
+    let primary: Bool
     @Environment(\.isEnabled) private var isEnabled
 
+    private var column: CGFloat { UIScreen.main.bounds.width <= 320 ? 58 : 64 }
+
+    /// A plain ink glyph for each order (the web's painted orb icons are not in the app yet).
+    private var glyph: String {
+        switch key {
+        case "found": return "flag.fill"
+        case "aim": return "scope"
+        case "upgrade": return "arrow.up"
+        case "siege": return "hammer"
+        case "heal": return "cross"
+        case "pillage": return "flame"
+        case "explore": return "binoculars"
+        case "auto_fire": return "target"
+        case "stops": return "mappin.and.ellipse"
+        case "sleep": return "shield"
+        case "skip": return "forward.end"
+        case "cancel": return "arrow.uturn.backward"
+        case "disband": return "xmark.bin"
+        case "show_promotion": return "star"
+        case "more": return "ellipsis"
+        default: return "circle"
+        }
+    }
+
     var body: some View {
-        VStack(spacing: 1) {
-            HStack(spacing: 4) {
-                if on {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 11, weight: .bold))
-                }
-                Text(label)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+        let dim = isEnabled ? 1.0 : 0.5
+        VStack(spacing: 3) {
+            ZStack {
+                Circle().fill(primary ? Atlas.ink : Atlas.vellum)
+                Circle()
+                    .strokeBorder(Atlas.ink, style: StrokeStyle(lineWidth: on ? 2 : 1, dash: isEnabled ? [] : [4, 3]))
+                    .opacity(dim)
+                Image(systemName: glyph)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundColor(primary ? Atlas.paper : Atlas.ink)
+                    .opacity(dim)
             }
-            .foregroundColor(Atlas.ink)
+            .frame(width: 48, height: 48)
+            Text(label)
+                .font(.system(size: 12, weight: on ? .bold : .semibold))
+                .foregroundColor(Atlas.ink)
+                .opacity(dim)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             if let line = why ?? sub {
                 Text(line)
-                    .font(Atlas.body(11))
+                    .font(Atlas.body(12))
                     .foregroundColor(why != nil ? Atlas.bad : Atlas.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity, minHeight: 44)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(on ? Atlas.ink : Atlas.rule, style: StrokeStyle(lineWidth: on ? 2 : 1, dash: isEnabled ? [] : [4, 3]))
-        )
-        .opacity(isEnabled ? 1 : 0.6)
-        .contentShape(RoundedRectangle(cornerRadius: 12))
+        .frame(width: column, alignment: .top)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
     }
 }
 
@@ -206,7 +274,7 @@ struct UnitOrderPromotionTray: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Spacer()
-                CloseButton { game.unitOrder("put_off_promotion") }
+                CloseButton(label: "Decide later") { game.unitOrder("put_off_promotion") }
             }
             HStack(alignment: .top, spacing: 8) {
                 ForEach(promotion.choices, id: \.perk) { choice in
@@ -242,7 +310,7 @@ struct UnitOrderPromotionTray: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Atlas.ink : Atlas.rule, lineWidth: on ? 2 : 1))
                         .contentShape(RoundedRectangle(cornerRadius: 12))
                     }
-                    .buttonStyle(RowStyle())
+                    .buttonStyle(UnitOrderOrbStyle())
                     .accessibilityLabel("\(choice.name): \(choice.summary)")
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
@@ -254,8 +322,10 @@ struct UnitOrderPromotionTray: View {
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button("Choose") {
+                Button {
                     if let perk = picked { game.unitOrder("promote", ["perk": perk]) }
+                } label: {
+                    Text("Choose").frame(minWidth: 132)
                 }
                 .buttonStyle(AtlasButtonStyle(filled: picked != nil))
                 .disabled(picked == nil || game.busy)
@@ -271,11 +341,20 @@ struct UnitOrderPromotionTray: View {
     }
 }
 
-/// Declare War, a simple page over the map: what happens to the attack, Keep the peace, and the declaration filled
-/// bottom right. When War cannot be declared now it says why and only Keep the peace is offered.
+/// Declare War, a simple page over the map: what happens to the attack and how the fight goes, what else the
+/// declaration brings, then Keep the Peace and the declaration filled bottom right. When War cannot be declared now it
+/// says why and only Keep the Peace is offered. Declare War queues through the diplomacy path, so the race and empire
+/// pages show "Declaring War" with its cancel; its haptic is `Feel.after`'s.
 struct UnitOrderWarPage: View {
     let prompt: UnitOrderWarPrompt
+    let snapshot: Snapshot
     let game: NativeGame
+
+    init(prompt: UnitOrderWarPrompt, snapshot: Snapshot, game: NativeGame) {
+        self.prompt = prompt
+        self.snapshot = snapshot
+        self.game = game
+    }
 
     var body: some View {
         PageFrame(
@@ -290,6 +369,15 @@ struct UnitOrderWarPage: View {
                     .foregroundColor(Atlas.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if let forecast = prompt.forecast {
+                ForecastRows(forecast: forecast)
+            }
+            ForEach(prompt.lines, id: \.self) { line in
+                Text(line)
+                    .font(Atlas.body(15))
+                    .foregroundColor(Atlas.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let blocked = prompt.blocked {
                 Text(blocked)
                     .font(Atlas.body(15))
@@ -297,23 +385,39 @@ struct UnitOrderWarPage: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         } dock: {
-            HStack(spacing: 8) {
-                Button("Keep the peace") { game.unitOrder("keep_peace") }
-                    .buttonStyle(AtlasButtonStyle(filled: prompt.blocked != nil))
-                if prompt.blocked == nil {
-                    Button(prompt.confirm) {
-                        Feel.commitAttack()
-                        game.unitOrder("declare_war")
+            VStack(alignment: .trailing, spacing: 8) {
+                if let replaces = prompt.replaces {
+                    Text(replaces)
+                        .font(Atlas.body(13))
+                        .foregroundColor(Atlas.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    Button {
+                        game.unitOrder("keep_peace")
+                    } label: {
+                        Text("Keep the Peace").frame(minWidth: prompt.blocked != nil ? 132 : nil)
                     }
-                    .buttonStyle(AtlasButtonStyle(filled: true))
-                    .disabled(game.busy)
+                    .buttonStyle(AtlasButtonStyle(filled: prompt.blocked != nil))
+                    if prompt.blocked == nil {
+                        Button {
+                            game.unitOrder("declare_war")
+                        } label: {
+                            Text(prompt.confirm).frame(minWidth: 132)
+                        }
+                        .buttonStyle(AtlasButtonStyle(filled: true))
+                        .disabled(game.busy)
+                    }
                 }
             }
         }
     }
 }
 
-/// A captured city's raze toggle on its page: one row; razing is asked first.
+/// A captured city's raze toggle on its page: one row, with no heading over it; razing is asked first. An original
+/// capital has none.
 struct UnitOrderRazeSection: View {
     let raze: UnitOrderRaze
     let game: NativeGame
@@ -324,40 +428,37 @@ struct UnitOrderRazeSection: View {
     private var status: String {
         switch raze.step {
         case "starting": return "Razing starts when you end the turn."
-        case "on": return "Razing: the city loses 1 population each turn."
+        case "on": return raze.status ?? "Being razed"
         case "stopping": return "Razing stops when you end the turn."
         default: return raze.rule
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            SectionHeading(title: "Raze")
-            Button {
-                if razing {
-                    game.unitOrder("raze", ["city": Int(raze.city), "razing": false])
-                } else {
-                    asking = true
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(razing ? "Stop razing" : "Raze this city")
-                        .font(Atlas.body(16))
-                        .foregroundColor(raze.allowed ? Atlas.ink : Atlas.muted)
-                    Text(raze.why ?? status)
-                        .font(Atlas.body(12))
-                        .foregroundColor(Atlas.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.vertical, 10)
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+        Button {
+            if razing {
+                game.unitOrder("raze", ["city": Int(raze.city), "razing": false])
+            } else {
+                asking = true
             }
-            .buttonStyle(RowStyle())
-            .disabled(!raze.allowed || game.busy)
-            .rowGroup()
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(razing ? "Stop razing" : "Raze this city")
+                    .font(Atlas.body(16))
+                    .foregroundColor(Atlas.ink)
+                Text(status)
+                    .font(Atlas.body(12))
+                    .foregroundColor(Atlas.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(RowStyle())
+        .disabled(game.busy)
+        .rowGroup()
         .confirmationDialog("Raze this city?", isPresented: $asking, titleVisibility: .visible) {
             Button("Raze it", role: .destructive) {
                 game.unitOrder("raze", ["city": Int(raze.city), "razing": true])
