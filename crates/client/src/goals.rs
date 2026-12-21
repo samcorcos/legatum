@@ -145,7 +145,7 @@ fn goal_words(faction: Faction, kind: Option<GoalKind>) -> GoalWords {
             action: Some("Enact Scorched Earth"),
         },
         _ => GoalWords {
-            name: "Your goal",
+            name: "Faction goal",
             action: None,
         },
     }
@@ -344,6 +344,9 @@ pub enum GoalRow {
         doing: String,
         vp: u32,
         scores: bool,
+        /// A standing switch, not a one-time action (pause or resume the Royal Tomb, reopen the country): it is
+        /// offered from the game menu, not over the turn button.
+        toggle: bool,
         /// Ordered this turn: a tap on its × cancels it.
         ordered: bool,
         /// Why it can't be ordered now (the row is then not tappable).
@@ -377,6 +380,8 @@ pub enum GoalRow {
 pub struct Retiring {
     pub unit: UnitId,
     pub name: String,
+    /// The city it retires in.
+    pub city: Option<String>,
 }
 
 /// TS `goalRow`.
@@ -397,14 +402,20 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
             .veterans
             .iter()
             .filter(|v| pending_retire(orders, v.unit))
-            .map(|v| Retiring {
-                unit: v.unit,
-                name: view
-                    .units
-                    .iter()
-                    .find(|u| u.id == v.unit)
-                    .map_or("Veteran", |u| unit_name(view, u.owner, u.kind))
-                    .into(),
+            .map(|v| {
+                let unit = view.units.iter().find(|u| u.id == v.unit);
+                Retiring {
+                    unit: v.unit,
+                    name: unit
+                        .map_or("Veteran", |u| unit_name(view, u.owner, u.kind))
+                        .into(),
+                    city: unit.and_then(|u| {
+                        view.cities
+                            .iter()
+                            .find(|c| c.pos == u.pos)
+                            .map(|c| c.name.clone())
+                    }),
+                }
             })
             .collect();
         let why = if !free.is_empty() {
@@ -533,6 +544,8 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
         doing,
         vp,
         scores: goal_dialog_scores(dialog),
+        toggle: matches!(dialog, GoalDialog::TombPause | GoalDialog::SakokuReopen)
+            || (dialog == GoalDialog::Tomb && tomb.is_some_and(|t| t.turns > 0)),
         ordered,
         why,
         progress,

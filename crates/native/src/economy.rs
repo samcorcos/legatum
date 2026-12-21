@@ -22,6 +22,7 @@ use legatum_client::purchase::{
 use legatum_core::orders::Action;
 use legatum_core::{CityId, Hex, Order, ProductionItem, ScienceConversion, TechId, UnitId};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 /// A page this module opens over the map.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,6 +38,8 @@ pub enum EconomyPage {
     ResearchGoal,
     /// Byzantium's offer for a rival city.
     CityBuy(CityId),
+    /// The orders queued for the turn's end, each with its cancel (`retiring`: only the veterans retiring).
+    Queued { retiring: bool },
 }
 
 /// The session's economy state: only the open page (the orders are the session's plan).
@@ -80,6 +83,13 @@ pub enum EconomyRequest {
     },
     /// Order the free technologies picked.
     ConfirmFreeTechs,
+    /// Drop the free technologies ordered this turn.
+    CancelFreeTechs,
+    /// Open the list of orders queued for the turn's end (`retiring`: only the veterans retiring).
+    OpenQueued {
+        #[serde(default)]
+        retiring: bool,
+    },
     /// What half the Science becomes once every technology is known.
     ScienceConversion {
         to: ScienceConversion,
@@ -121,6 +131,79 @@ pub struct EconomySnapshot {
     pub city: Option<CityEconomy>,
     /// Byzantium's open offer for a rival city.
     pub city_buy: Option<CityBuyOffer>,
+    /// The cities bought this turn.
+    pub city_buying: Vec<CityBuying>,
+    /// The free technologies ordered this turn, by name.
+    pub free_techs_ordered: Option<Vec<String>>,
+    /// The rows over the turn button: a one-time action to take and the orders queued for the turn's end, at
+    /// most two (more fold into one row that opens their list).
+    pub strip: Vec<StripRow>,
+    /// The open list of queued orders.
+    pub queued: Option<QueuedPage>,
+    /// A standing switch of the faction goal (pause the Royal Tomb, reopen the country), offered from the game
+    /// menu: its label.
+    pub goal_menu: Option<String>,
+}
+
+/// A city bought this turn.
+#[derive(Debug, Serialize)]
+pub struct CityBuying {
+    pub city: CityId,
+    pub name: String,
+    pub price: i32,
+}
+
+/// One row over the turn button, or of the queued list: what to take, or what happens at the turn's end.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct StripRow {
+    pub title: String,
+    /// A second, muted line (the goal's progress).
+    pub line: Option<String>,
+    /// What it scores, when it is an action to take.
+    pub vp: Option<u32>,
+    /// A queued order (its mark is the ordered seal).
+    pub queued: bool,
+    /// The request a tap on the row sends (opens its page), if any.
+    pub open: Option<Value>,
+    /// The request its × sends, and what VoiceOver calls it.
+    pub cancel: Option<Value>,
+    pub cancel_label: Option<String>,
+}
+
+/// The list of queued orders.
+#[derive(Debug, Serialize)]
+pub struct QueuedPage {
+    pub title: String,
+    pub rows: Vec<StripRow>,
+}
+
+/// "Kindling the New Fire" → "kindling the New Fire", for "Cancel kindling the New Fire".
+fn lower_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or(String::new(), |c| c.to_lowercase().chain(chars).collect())
+}
+
+/// "Writing", "Writing and Pottery", "Writing, Pottery and Sailing".
+fn and_list(names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+fn queued_row(title: String, open: Option<Value>, cancel: Value, cancel_label: String) -> StripRow {
+    StripRow {
+        title,
+        line: None,
+        vp: None,
+        queued: true,
+        open,
+        cancel: Some(cancel),
+        cancel_label: Some(cancel_label),
+    }
 }
 
 /// What the city page offers around its build.
@@ -246,6 +329,16 @@ impl ClientSession {
                     self.economy.page = None;
                 }
             }
+            EconomyRequest::CancelFreeTechs => {
+                clear_action(&mut self.plan.orders, "ChooseFreeTechs")
+            }
+            EconomyRequest::OpenQueued { retiring } => {
+                if self.queued_rows(retiring).is_empty() {
+                    self.notice = Some("Nothing is ordered for the turn's end.".into());
+                } else {
+                    self.open_economy(EconomyPage::Queued { retiring });
+                }
+            }
             EconomyRequest::ScienceConversion { to } => {
                 self.edit_plan(|plan, _| set_science_conversion(&mut plan.orders, to))?;
             }
@@ -276,6 +369,12 @@ impl ClientSession {
             }
             EconomyRequest::CloseEconomy => self.economy.page = None,
         }
+        // The queued list closes once its last order is cancelled.
+        if let Some(EconomyPage::Queued { retiring }) = self.economy.page
+            && self.queued_rows(retiring).is_empty()
+        {
+            self.economy.page = None;
+        }
         Ok(())
     }
 
@@ -288,7 +387,7 @@ impl ClientSession {
         self.tap = None;
         if matches!(
             page,
-            EconomyPage::Goal { .. } | EconomyPage::FreeTechs { .. }
+            EconomyPage::Goal { .. } | EconomyPage::FreeTechs { .. } | EconomyPage::Queued { .. }
         ) && matches!(self.selected, Some(Selection::City(_)))
         {
             self.select(None);
@@ -350,6 +449,185 @@ impl ClientSession {
             .collect()
     }
 
+    /// The cities bought this turn.
+    fn city_buying(&self) -> Vec<CityBuying> {
+        let view = &self.view;
+        self.plan
+            .orders
+            .iter()
+            .filter_map(|o| match o {
+                Order::BuyCity { city } => {
+                    let c = view.cities.iter().find(|c| c.id == *city)?;
+                    Some(CityBuying {
+                        city: *city,
+                        name: c.name.clone(),
+                        price: my_city_buy(view, *city).map_or(0, |b| b.price),
+                    })
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn free_techs_ordered(&self) -> Option<Vec<String>> {
+        ordered_free_techs(&self.plan.orders).map(|techs| {
+            techs
+                .iter()
+                .map(|t| legatum_core::data::tech_name(*t).to_string())
+                .collect()
+        })
+    }
+
+    /// The orders queued for the turn's end, each its own row with its cancel; `retiring`: only the veterans.
+    /// Several retiring veterans fold into one row unless `expand`.
+    fn queued_traces(&self, retiring_only: bool, expand: bool) -> Vec<StripRow> {
+        let mut rows = Vec::new();
+        let goal = goal_row(&self.view, &self.plan.orders);
+        if !retiring_only
+            && let Some(GoalRow::Action {
+                ordered: true,
+                doing,
+                ..
+            }) = &goal
+        {
+            rows.push(queued_row(
+                format!("{doing} at turn end"),
+                None,
+                json!({ "m": "cancel_goal" }),
+                format!("Cancel {}", lower_first(doing)),
+            ));
+        }
+        if let Some(GoalRow::Retire { retiring, .. }) = &goal {
+            if retiring.len() > 1 && !expand {
+                rows.push(StripRow {
+                    title: format!("Retiring {} veterans at turn end", retiring.len()),
+                    line: None,
+                    vp: None,
+                    queued: true,
+                    open: Some(json!({ "m": "open_queued", "retiring": true })),
+                    cancel: None,
+                    cancel_label: None,
+                });
+            } else {
+                for r in retiring {
+                    let place = r
+                        .city
+                        .as_ref()
+                        .map_or(String::new(), |c| format!(" in {c}"));
+                    rows.push(queued_row(
+                        format!("Retiring {}{place} at turn end", r.name),
+                        None,
+                        json!({ "m": "cancel_goal", "unit": r.unit }),
+                        format!("Cancel retiring {}", r.name),
+                    ));
+                }
+            }
+        }
+        if retiring_only {
+            return rows;
+        }
+        if let Some(names) = self.free_techs_ordered() {
+            let names = and_list(&names);
+            rows.push(queued_row(
+                format!("Taking {names} at turn end"),
+                Some(json!({ "m": "open_free_techs" })),
+                json!({ "m": "cancel_free_techs" }),
+                format!("Cancel taking {names}"),
+            ));
+        }
+        for b in self.city_buying() {
+            rows.push(queued_row(
+                format!("Buying {} for {} Gold at turn end", b.name, b.price),
+                Some(json!({ "m": "open_city_buy", "city": b.city })),
+                json!({ "m": "buy_city", "city": b.city }),
+                format!("Cancel buying {}", b.name),
+            ));
+        }
+        rows
+    }
+
+    /// The queued list's rows (every veteran on its own line).
+    fn queued_rows(&self, retiring_only: bool) -> Vec<StripRow> {
+        self.queued_traces(retiring_only, true)
+    }
+
+    /// The rows over the turn button: the faction goal's one-time action when it can be taken now, then the
+    /// queued orders; at most two, the rest folding into one row that opens their list.
+    fn strip(&self) -> Vec<StripRow> {
+        let view = &self.view;
+        let mut rows = Vec::new();
+        match goal_row(view, &self.plan.orders) {
+            Some(GoalRow::Action {
+                label,
+                vp,
+                scores: true,
+                toggle: false,
+                ordered: false,
+                why: None,
+                progress,
+                ..
+            }) => rows.push(StripRow {
+                title: label,
+                line: progress,
+                vp: Some(vp),
+                queued: false,
+                open: Some(json!({ "m": "open_goal" })),
+                cancel: None,
+                cancel_label: None,
+            }),
+            Some(GoalRow::Retire {
+                unit: Some(unit),
+                again,
+                retired,
+                target,
+                vp,
+                ..
+            }) => rows.push(StripRow {
+                title: if again {
+                    "Retire another veteran".into()
+                } else {
+                    "Retire a veteran".into()
+                },
+                line: Some(format!("{retired} of {target} veterans retired")),
+                vp: Some(vp),
+                queued: false,
+                open: Some(json!({ "m": "open_goal", "unit": unit })),
+                cancel: None,
+                cancel_label: None,
+            }),
+            _ => {}
+        }
+        rows.extend(self.queued_traces(false, false));
+        if rows.len() > 2 {
+            let more = rows.split_off(1);
+            rows.push(StripRow {
+                title: format!("{} more orders at turn end", more.len()),
+                line: None,
+                vp: None,
+                queued: true,
+                open: Some(json!({ "m": "open_queued" })),
+                cancel: None,
+                cancel_label: None,
+            });
+        }
+        rows
+    }
+
+    /// The faction goal's standing switch, offered from the game menu when it can be ordered now.
+    fn goal_menu(&self) -> Option<String> {
+        match goal_row(&self.view, &self.plan.orders) {
+            Some(GoalRow::Action {
+                label,
+                ordered: false,
+                why: None,
+                scores,
+                toggle,
+                ..
+            }) if toggle || !scores => Some(label),
+            _ => None,
+        }
+    }
+
     /// The economy's part of the snapshot.
     pub(super) fn economy_snapshot(&self) -> EconomySnapshot {
         let view = &self.view;
@@ -393,6 +671,24 @@ impl ClientSession {
                 Some(EconomyPage::CityBuy(c)) => city_buy_offer(view, orders, *c),
                 _ => None,
             },
+            city_buying: self.city_buying(),
+            free_techs_ordered: self.free_techs_ordered(),
+            strip: self.strip(),
+            queued: match page {
+                Some(EconomyPage::Queued { retiring }) => {
+                    let rows = self.queued_rows(*retiring);
+                    (!rows.is_empty()).then(|| QueuedPage {
+                        title: if *retiring {
+                            "Retiring veterans".into()
+                        } else {
+                            "At turn end".into()
+                        },
+                        rows,
+                    })
+                }
+                _ => None,
+            },
+            goal_menu: self.goal_menu(),
         }
     }
 }
@@ -590,6 +886,106 @@ mod tests {
         );
     }
 
+    /// The strip over the turn button holds at most two rows: more fold into one that opens their list, and
+    /// several retiring veterans fold into one row that opens theirs, each with its own cancel.
+    #[test]
+    fn the_strip_folds_past_two_rows() {
+        let mut s = session(Faction::Sparta);
+        let mut s = edited(&mut s, |st| {
+            let capital = st.cities.values_mut().find(|c| c.owner == me()).unwrap();
+            capital.buildings.insert(BuildingKind::Agoge);
+            let at = capital.pos;
+            let soldier = st
+                .units
+                .values()
+                .find(|u| {
+                    u.owner == me()
+                        && legatum_core::data::unit_stats(u.kind).military
+                        && u.kind != legatum_core::UnitKind::Scout
+                })
+                .unwrap()
+                .clone();
+            for _ in 0..2 {
+                let id = st.alloc_unit_id();
+                let mut veteran = soldier.clone();
+                veteran.id = id;
+                veteran.pos = at;
+                veteran.xp = 10_000;
+                st.units.insert(id, veteran);
+            }
+            st.players[0].free_techs_pending = 1;
+            st.players[0].free_techs_from = Some(PlayerId(1));
+        });
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        let Some(GoalRow::Retire {
+            unit: Some(first), ..
+        }) = snap.economy.goal
+        else {
+            panic!("{:?}", snap.economy.goal);
+        };
+        order_goal(&mut s, Some(first.0));
+        let snap = call(&mut s, json!({ "m": "open_free_techs" }));
+        let tech = snap.economy.free_techs.unwrap().rows[0].tech;
+        call(&mut s, json!({ "m": "pick_free_tech", "tech": tech }));
+        let snap = call(&mut s, json!({ "m": "confirm_free_techs" }));
+        // Another veteran to retire, one retiring, the free technology: three rows fold to two.
+        let titles: Vec<&str> = snap
+            .economy
+            .strip
+            .iter()
+            .map(|r| r.title.as_str())
+            .collect();
+        assert_eq!(
+            titles,
+            ["Retire another veteran", "2 more orders at turn end"],
+            "{:?}",
+            snap.economy.strip
+        );
+        let snap = call(&mut s, snap.economy.strip[1].open.clone().unwrap());
+        let queued = snap.economy.queued.expect("the queued list");
+        assert_eq!(queued.rows.len(), 2);
+        assert!(
+            queued.rows[0].title.starts_with("Retiring ") && queued.rows[0].title.contains(" in ")
+        );
+        call(&mut s, json!({ "m": "close_economy" }));
+
+        // Both veterans retiring: one row for them, which opens their list.
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        let Some(GoalRow::Retire {
+            unit: Some(second), ..
+        }) = snap.economy.goal
+        else {
+            panic!("{:?}", snap.economy.goal);
+        };
+        let snap = order_goal_kept(&mut s, second.0);
+        let titles: Vec<&str> = snap
+            .economy
+            .strip
+            .iter()
+            .map(|r| r.title.as_str())
+            .collect();
+        assert_eq!(titles.len(), 2, "{titles:?}");
+        assert_eq!(titles[0], "Retiring 2 veterans at turn end");
+        let snap = call(&mut s, snap.economy.strip[0].open.clone().unwrap());
+        let list = snap.economy.queued.expect("the veterans' list");
+        assert_eq!(list.title, "Retiring veterans");
+        assert_eq!(list.rows.len(), 2);
+        // Cancelling both from the list closes it.
+        let snap = call(&mut s, list.rows[0].cancel.clone().unwrap());
+        let row = snap.economy.queued.expect("one left").rows[0].clone();
+        let snap = call(&mut s, row.cancel.unwrap());
+        assert!(snap.economy.queued.is_none());
+        assert_eq!(actions(&snap).len(), 1, "only the free technology is left");
+    }
+
+    /// Order the open retire plate's veteran when other goal orders are already queued.
+    fn order_goal_kept(s: &mut ClientSession, unit: u32) -> Snapshot {
+        call(s, json!({ "m": "open_goal", "unit": unit }));
+        let snap = call(s, json!({ "m": "confirm_goal" }));
+        assert_eq!(snap.notice, None);
+        snap
+    }
+
     #[test]
     fn the_celts_raise_the_warbands_then_wait() {
         let mut s = session(Faction::Celts);
@@ -683,6 +1079,42 @@ mod tests {
                 techs: open[..2].to_vec()
             }]
         );
+        // The order leaves a trace over the turn button: its names, a tap reopens the choice pre-filled, its ×
+        // cancels it.
+        let names: Vec<String> = open[..2]
+            .iter()
+            .map(|t| legatum_core::data::tech_name(*t).to_string())
+            .collect();
+        assert_eq!(snap.economy.free_techs_ordered.as_deref(), Some(&names[..]));
+        let trace = snap
+            .economy
+            .strip
+            .iter()
+            .find(|r| r.title.starts_with("Taking "))
+            .expect("the free technologies' trace")
+            .clone();
+        assert_eq!(
+            trace.title,
+            format!("Taking {} and {} at turn end", names[0], names[1])
+        );
+        let snap = call(&mut s, trace.open.clone().unwrap());
+        assert_eq!(snap.economy.free_techs.unwrap().chosen, open[..2].to_vec());
+        call(&mut s, json!({ "m": "close_economy" }));
+        let snap = call(&mut s, trace.cancel.clone().unwrap());
+        assert!(actions(&snap).is_empty());
+        assert!(snap.economy.free_techs_ordered.is_none());
+        assert!(
+            snap.decisions
+                .iter()
+                .any(|d| matches!(d, legatum_client::Decision::FreeTechs { .. })),
+            "cancelled, the choice is a decision again"
+        );
+        call(&mut s, json!({ "m": "open_free_techs" }));
+        for tech in &open[..2] {
+            call(&mut s, json!({ "m": "pick_free_tech", "tech": tech }));
+        }
+        let snap = call(&mut s, json!({ "m": "confirm_free_techs" }));
+        assert_eq!(actions(&snap).len(), 1);
         assert!(
             !snap
                 .decisions
@@ -904,6 +1336,26 @@ mod tests {
         let snap = call(&mut s, json!({ "m": "buy_city", "city": town.id }));
         assert_eq!(snap.notice, None);
         assert!(snap.economy.city_buy.unwrap().queued);
+        // Off the page, the purchase stays on the map: a row over the turn button with its ×.
+        let snap = call(&mut s, json!({ "m": "close_economy" }));
+        assert_eq!(snap.economy.city_buying.len(), 1);
+        let trace = snap
+            .economy
+            .strip
+            .last()
+            .expect("the purchase's trace")
+            .clone();
+        assert_eq!(
+            trace.title,
+            format!("Buying Testopolis for {} Gold at turn end", buy.price)
+        );
+        assert_eq!(
+            trace.cancel_label.as_deref(),
+            Some("Cancel buying Testopolis")
+        );
+        let snap = call(&mut s, trace.cancel.clone().unwrap());
+        assert!(snap.economy.city_buying.is_empty() && snap.orders.is_empty());
+        call(&mut s, json!({ "m": "buy_city", "city": town.id }));
         let snap = call(&mut s, json!({ "m": "end_turn" }));
         assert!(
             snap.cities.iter().any(|c| c.name == "Testopolis"),

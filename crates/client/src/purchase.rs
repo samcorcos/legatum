@@ -156,7 +156,7 @@ pub fn buy_offer(
             {
                 "The Walls of Constantinople can't be bought.".into()
             } else {
-                "World wonders cannot be bought".into()
+                "World wonders can't be bought.".into()
             },
         )
     } else {

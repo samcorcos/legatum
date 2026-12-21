@@ -49,6 +49,8 @@ struct GameView: View {
                         EmptyView()
                     } else if let offer = economy.cityBuy {
                         EconomyCityBuyPage(offer: offer, snapshot: snapshot, game: game)
+                    } else if let queued = economy.queued {
+                        EconomyQueuedPageView(page: queued, game: game)
                     }
                 } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     CityPageView(page: page, snapshot: snapshot, game: game)
@@ -106,14 +108,24 @@ struct TopBar: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
                 Button { game.openResearch() } label: {
-                    HStack(spacing: 4) {
-                        Text(research)
-                            .lineLimit(1)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 10, weight: .semibold))
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 4) {
+                            Text(research)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .accessibilityHidden(true)
+                        }
+                        .foregroundColor(snapshot.research.queue.isEmpty ? Atlas.accent : Atlas.science)
+                        if let goal = snapshot.economy?.researchGoal {
+                            // The research goal's trace (NativeEconomy.swift).
+                            Text("Research goal: \(goal.name)")
+                                .font(Atlas.body(11))
+                                .foregroundColor(Atlas.muted)
+                                .lineLimit(1)
+                        }
                     }
                     .font(Atlas.body(12))
-                    .foregroundColor(snapshot.research.queue.isEmpty ? Atlas.accent : Atlas.science)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
@@ -127,6 +139,12 @@ struct TopBar: View {
             Menu {
                 if snapshot.lastTurn != nil {
                     Button("Turn report") { game.openReport() }
+                }
+                if let goal = snapshot.economy?.goalMenu {
+                    // The faction goal's standing switch (NativeEconomy.swift).
+                    Section("Faction goal") {
+                        Button(goal) { game.openGoal() }
+                    }
                 }
                 Button("Back to the title") { game.backToTitle() }
                 Button("Classic screens") { game.useClassicScreens() }
@@ -238,9 +256,9 @@ struct Foot: View {
             } else if let selected = snapshot.selected, selected.isUnit {
                 // Your city opens its page (NativeCity.swift), not a tray.
                 UnitTray(unit: selected, game: game)
-            } else if let goal = snapshot.economy?.goal, !snapshot.finished, GoalStrip.shows(goal) {
-                // The faction goal's action, over the turn button (NativeEconomy.swift).
-                GoalStrip(row: goal, game: game)
+            } else if let rows = snapshot.economy?.strip, !snapshot.finished, GoalStrip.shows(rows) {
+                // The faction goal's action and the queued orders, over the turn button (NativeEconomy.swift).
+                GoalStrip(rows: rows, game: game)
             }
             // The open picker is the decision: no turn row under it (its × puts it away).
             if snapshot.picker == nil {

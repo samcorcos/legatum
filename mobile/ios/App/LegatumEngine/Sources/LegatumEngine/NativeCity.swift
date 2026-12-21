@@ -354,7 +354,7 @@ struct CityPageView: View {
                         .font(Atlas.body(12))
                         .foregroundColor(Atlas.muted)
                     if row.queued {
-                        Text("Buying at turn end · tap to cancel")
+                        Text("Buying at turn end · Tap to cancel")
                             .font(Atlas.body(12))
                             .foregroundColor(Atlas.good)
                     } else if let why = row.short {

@@ -21,7 +21,7 @@ export interface CopyRule {
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
   { pattern: /Lose \+/, reason: 'a loss with a plus sign reads both ways (plain-language review of PR 2359, 2026-12-21)', instead: '"Others\' technologies stop getting cheaper: +40 Science to research 2 technologies"', source: true },
-  { pattern: /\bowned (?:tile )?improvements\b/i, reason: 'owned is filler: whose they are is "your" (plain-language review of PR 2359, 2026-12-21)', instead: '"all your tile improvements"' },
+  { pattern: /\bowned (?:tile )?improvements\b/i, reason: 'owned is filler: whose they are is "your" (plain-language review of PR 2359, 2026-12-21)', instead: '"all your tile improvements"', source: true },
   { pattern: /\bprotected turns\b/i, reason: 'jargon: say what leaving costs and for how long (plain-language review of PR 2349, 2026-12-21)', instead: '"Leaving costs 80 Gold in the Alliance\'s first 10 turns."', source: true },
   { pattern: /\bCall to arms from\b/, reason: 'a label, not a sentence: say who asks what (plain-language review of PR 2349, 2026-12-21)', instead: '"Sparta calls you to war"', source: true },
   { pattern: /\bnative (?:game )?screens\b|\bweb view\b/i, reason: 'how the app is built is not the player\'s business (plain-language review of PR 2328, 2026-12-21)', instead: '"New game screens", "classic screens"' },

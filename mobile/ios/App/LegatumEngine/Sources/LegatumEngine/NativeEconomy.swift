@@ -6,8 +6,6 @@ import SwiftUI
 // `economy` (crates/native/src/economy.rs); every price, refusal and rule comes from Rust.
 
 struct EconomySnapshot: Decodable {
-    /// The faction goal's row (the goal button over the turn button).
-    let goal: GoalRowInfo?
     /// The open goal plate.
     let goalPlate: GoalPlateInfo?
     /// The open free-technology page.
@@ -21,40 +19,31 @@ struct EconomySnapshot: Decodable {
     let city: EconomyCity?
     /// Byzantium's open offer for a rival city.
     let cityBuy: EconomyCityBuy?
+    /// The rows over the turn button (at most two): a one-time action to take, and the orders queued for the turn's end.
+    let strip: [EconomyStripRow]
+    /// The open list of queued orders.
+    let queued: EconomyQueuedPage?
+    /// The faction goal's standing switch (pause the Royal Tomb, reopen the country), from the game menu.
+    let goalMenu: String?
 
     /// One of this module's pages covers the map.
-    var pageOpen: Bool { goalPlate != nil || freeTechs != nil || goalTechs != nil || cityBuy != nil }
+    var pageOpen: Bool { goalPlate != nil || freeTechs != nil || goalTechs != nil || cityBuy != nil || queued != nil }
 }
 
-/// The faction goal's row (`GoalRow`, tagged by `type`: "action", "standing" or "retire").
-struct GoalRowInfo: Decodable {
-    let type: String
-    let goalName: String
-    let vp: Int
-    // An action.
-    let label: String?
-    /// The ordered action in the present tense ("Kindling the New Fire").
-    let doing: String?
-    let scores: Bool?
-    let ordered: Bool?
-    let why: String?
-    let progress: String?
-    // Standing.
-    let held: Bool?
+/// A row over the turn button, or of the queued list. `open` and `cancel` are the requests a tap and its × send.
+struct EconomyStripRow: Decodable {
+    let title: String
     let line: String?
-    let at: HexPos?
-    // Retire.
-    let unit: UInt32?
-    let again: Bool?
-    let retired: Int?
-    let target: Int?
-    /// The veterans ordered to retire this turn, each with its own cancel.
-    let retiring: [GoalRetiring]?
+    let vp: Int?
+    let queued: Bool
+    let open: JSONValue?
+    let cancel: JSONValue?
+    let cancelLabel: String?
 }
 
-struct GoalRetiring: Decodable {
-    let unit: UInt32
-    let name: String
+struct EconomyQueuedPage: Decodable {
+    let title: String
+    let rows: [EconomyStripRow]
 }
 
 struct GoalPlateInfo: Decodable {
@@ -80,7 +69,6 @@ struct GoalFreeTechs: Decodable {
     let from: String
     let target: Int
     let chosen: [String]
-    let ordered: Bool
     let rows: [GoalFreeTechRow]
     /// Technologies not open yet: one "Later technologies" line.
     let later: Int
@@ -179,6 +167,10 @@ extension NativeGame {
         send(request)
     }
     func confirmGoal() { send(["m": "confirm_goal"]) }
+    /// Send a request the session built (a strip row's open or cancel).
+    func economyRequest(_ request: JSONValue) {
+        if let request = request.any as? [String: Any] { send(request) }
+    }
     func cancelGoal(unit: UInt32? = nil) {
         var request: [String: Any] = ["m": "cancel_goal"]
         if let unit { request["unit"] = Int(unit) }
@@ -210,122 +202,120 @@ private struct EconomyNotice: View {
     }
 }
 
-// MARK: The goal on the foot
+// MARK: The strip over the turn button
 
-/// The faction goal's row over the turn button: its action and what it scores, or what is ordered (with its ×), and
-/// each veteran retiring this turn (with its own ×). A tap opens its plate; it is never ink-filled (the turn button
-/// keeps that). It shows only when it can be acted on or holds a queued order (`GoalStrip.shows`).
+/// The rows over the turn button (at most two, from Rust): the faction goal's one-time action when it can be taken, and
+/// the orders queued for the turn's end, each with its ×. Never ink-filled (the turn button keeps that).
 struct GoalStrip: View {
-    let row: GoalRowInfo
+    let rows: [EconomyStripRow]
     @ObservedObject var game: NativeGame
 
-    /// Over the turn button only when it can be acted on or holds a queued order: no status lines.
-    static func shows(_ row: GoalRowInfo) -> Bool {
-        switch row.type {
-        case "action": return row.ordered == true || row.why == nil
-        case "retire": return row.unit != nil || !(row.retiring ?? []).isEmpty
-        default: return false
-        }
-    }
-
-    private var ordered: Bool { row.type == "action" && row.ordered == true }
-
-    /// The main row: an action (ordered or ready), or a veteran ready to retire.
-    private var hasMain: Bool { row.type == "action" || row.unit != nil }
-
-    private var title: String {
-        if row.type == "retire" { return row.again == true ? "Retire another veteran" : "Retire a veteran" }
-        if ordered { return row.doing ?? row.label ?? row.goalName }
-        return row.label ?? row.goalName
-    }
-
-    private var line: String {
-        if row.type == "retire" { return "\(row.retired ?? 0) of \(row.target ?? 0) veterans retired" }
-        if ordered { return "Happens when the turn ends" }
-        return row.progress ?? "\(row.goalName): your faction goal"
-    }
-
-    private var scores: Bool { row.type != "action" || row.scores == true }
+    /// Over the turn button only for a one-time action to take or a queued order.
+    static func shows(_ rows: [EconomyStripRow]) -> Bool { !rows.isEmpty }
 
     var body: some View {
         VStack(spacing: 0) {
-            if hasMain {
-                HStack(spacing: 8) {
-                    Button {
-                        Feel.select()
-                        game.openGoal(unit: row.type == "retire" ? row.unit : nil)
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: ordered ? "checkmark.seal" : "rosette")
-                                .font(.system(size: 18))
-                                .foregroundColor(ordered ? Atlas.good : Atlas.ink)
-                                .frame(width: 24)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 4) {
-                                    Text(title)
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundColor(Atlas.ink)
-                                    if scores && !ordered {
-                                        Text("· +\(row.vp) VP")
-                                            .font(Atlas.number(13))
-                                            .foregroundColor(Atlas.gold)
-                                    }
-                                }
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                                Text(line)
-                                    .font(Atlas.body(12))
-                                    .foregroundColor(Atlas.muted)
-                                    .lineLimit(2)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer(minLength: 0)
-                            if !ordered {
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundColor(Atlas.muted)
-                                    .accessibilityHidden(true)
-                            }
-                        }
-                        .padding(.vertical, 8)
-                        .padding(.leading, 14)
-                        .padding(.trailing, ordered ? 0 : 14)
-                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(RowStyle())
-                    .disabled(ordered || game.busy)
-                    if ordered {
-                        CloseButton { game.cancelGoal() }
-                            .accessibilityLabel("Cancel the order")
-                            .disabled(game.busy)
-                    }
-                }
-            }
-            ForEach(Array((row.retiring ?? []).enumerated()), id: \.offset) { index, retiring in
-                if index > 0 || hasMain { RowSeparator() }
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark.seal")
-                        .font(.system(size: 18))
-                        .foregroundColor(Atlas.good)
-                        .frame(width: 24)
-                        .accessibilityHidden(true)
-                    Text("Retiring \(retiring.name) at turn end")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(Atlas.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 0)
-                    CloseButton { game.cancelGoal(unit: retiring.unit) }
-                        .accessibilityLabel("Cancel retiring \(retiring.name)")
-                        .disabled(game.busy)
-                }
-                .padding(.leading, 14)
-                .frame(minHeight: 52)
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                if index > 0 { RowSeparator() }
+                EconomyStripRowView(row: row, game: game)
             }
         }
         .plaque(corner: 14)
+    }
+}
+
+/// One strip or queued-list row: a tap opens its page; its × cancels the order.
+struct EconomyStripRowView: View {
+    let row: EconomyStripRow
+    @ObservedObject var game: NativeGame
+
+    private var rowContent: some View {
+        HStack(spacing: 10) {
+            Image(systemName: row.queued ? "checkmark.seal" : "rosette")
+                .font(.system(size: 18))
+                .foregroundColor(row.queued ? Atlas.good : Atlas.ink)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(row.title)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(Atlas.ink)
+                    if let vp = row.vp {
+                        Text("· +\(vp) VP")
+                            .font(Atlas.number(13))
+                            .foregroundColor(Atlas.gold)
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                if let line = row.line {
+                    Text(line)
+                        .font(Atlas.body(12))
+                        .foregroundColor(Atlas.muted)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            if row.open != nil {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Atlas.muted)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 8)
+        .padding(.leading, 14)
+        .padding(.trailing, row.cancel == nil ? 14 : 0)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let open = row.open {
+                Button {
+                    Feel.select()
+                    game.economyRequest(open)
+                } label: { rowContent }
+                .buttonStyle(RowStyle())
+                .disabled(game.busy)
+            } else {
+                rowContent.accessibilityElement(children: .combine)
+            }
+            if let cancel = row.cancel {
+                CloseButton { game.economyRequest(cancel) }
+                    .accessibilityLabel(row.cancelLabel ?? "Cancel")
+                    .disabled(game.busy)
+            }
+        }
+    }
+}
+
+/// The orders queued for the turn's end (or the veterans retiring), each with its ×.
+struct EconomyQueuedPageView: View {
+    let page: EconomyQueuedPage
+    @ObservedObject var game: NativeGame
+
+    var body: some View {
+        PageFrame(title: page.title, dismiss: .close, onBack: { game.closeEconomy() }) {
+            VStack(spacing: 0) {
+                ForEach(Array(page.rows.enumerated()), id: \.offset) { index, row in
+                    if index > 0 { RowSeparator() }
+                    EconomyStripRowView(row: row, game: game)
+                }
+            }
+            .rowGroup()
+        } dock: {
+            Button {
+                Feel.select()
+                game.closeEconomy()
+            } label: {
+                Text("Back to the map").frame(minWidth: 132)
+            }
+            .buttonStyle(AtlasButtonStyle(filled: true))
+        }
     }
 }
 
@@ -547,7 +537,7 @@ struct EconomyResearchGoalRow: View {
             game.openResearchGoal()
         } label: {
             HStack {
-                Text("Research goal · \(goal?.name ?? "None")")
+                Text("Research goal · \(goal?.name ?? "Not set")")
                     .font(Atlas.body(16))
                     .foregroundColor(Atlas.ink)
                     .lineLimit(1)
@@ -585,7 +575,7 @@ struct EconomyResearchGoalPage: View {
                     .foregroundColor(Atlas.ink)
                 Spacer(minLength: 8)
                 if tech.chosen {
-                    Label("Your goal", systemImage: "checkmark")
+                    Label("Chosen", systemImage: "checkmark")
                         .font(Atlas.body(13))
                         .foregroundColor(Atlas.good)
                 }
@@ -629,6 +619,7 @@ struct EconomyResearchGoalPage: View {
             VStack(alignment: .trailing, spacing: 8) {
                 if let notice = snapshot.notice { EconomyNotice(text: notice) }
                 Button {
+                    Feel.select()
                     game.closeEconomy()
                 } label: {
                     Text("Back to research").frame(minWidth: 132)
@@ -686,7 +677,7 @@ struct EconomyCityRows: View {
                     Text(buy.queued ? "Buying \(buy.name)" : "Buy \(buy.name) now")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(off ? Atlas.muted : Atlas.ink)
-                    Text(buy.queued ? "Done at turn end · Tap to cancel" : buy.reason ?? "Finishes it at turn end. You have \(buy.gold) Gold.")
+                    Text(buy.queued ? "Buying at turn end · Tap to cancel" : buy.reason ?? "Finishes it at turn end. You have \(buy.gold) Gold.")
                         .font(Atlas.body(12))
                         .foregroundColor(buy.queued ? Atlas.good : Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -759,6 +750,23 @@ struct EconomyCityBuyPage: View {
                         .frame(minHeight: 44)
                     }
                     .rowGroup()
+                    if offer.queued {
+                        HStack(spacing: 8) {
+                            Image(systemName: "checkmark.seal")
+                                .foregroundColor(Atlas.good)
+                                .accessibilityHidden(true)
+                            Text("Buying \(offer.name) at turn end")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundColor(Atlas.good)
+                            Spacer(minLength: 0)
+                            CloseButton { game.buyCity(offer.city) }
+                                .accessibilityLabel("Cancel buying \(offer.name)")
+                                .disabled(game.busy)
+                        }
+                        .padding(.leading, 12)
+                        .frame(minHeight: 52)
+                        .rowGroup()
+                    }
                     Text("The city is yours at turn end.")
                         .font(Atlas.body(13))
                         .foregroundColor(Atlas.muted)
@@ -770,20 +778,7 @@ struct EconomyCityBuyPage: View {
                 if offer.never {
                     backToMap
                 } else if offer.queued {
-                    Text("Buying \(offer.name) at turn end")
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.good)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(spacing: 8) {
-                        Button {
-                            game.buyCity(offer.city)
-                        } label: {
-                            Text("Cancel the purchase")
-                        }
-                        .buttonStyle(AtlasButtonStyle(filled: false))
-                        .disabled(game.busy)
-                        backToMap
-                    }
+                    backToMap
                 } else {
                     if let why = offer.reason ?? snapshot.notice {
                         EconomyNotice(text: why)
@@ -802,6 +797,7 @@ struct EconomyCityBuyPage: View {
 
     private var backToMap: some View {
         Button {
+            Feel.select()
             game.closeEconomy()
         } label: {
             Text("Back to the map").frame(minWidth: 132)
