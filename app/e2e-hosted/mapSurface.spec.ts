@@ -289,12 +289,14 @@ test.describe('optional Rust map surface', () => {
           const rect = document.querySelector('[data-game-map]')!.getBoundingClientRect();
           return { x: p.x + rect.left, y: p.y + rect.top };
         }, hex);
-        let at = await screen(pos);
-        await expect.poll(async () => {
-          const next = await screen(pos), still = next.x === at.x && next.y === at.y;
-          at = next;
-          return still;
-        }).toBe(true);
+        // Two reads can agree before the jump starts. This fixture's unit
+        // is far enough from every edge for the camera to center it exactly.
+        await expect.poll(async () => page.evaluate(h => {
+          const p = (window as unknown as Host).legatumMap.toScreen(h);
+          const rect = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+          return Math.hypot(p.x - rect.width / 2, p.y - rect.height / 2);
+        }, pos)).toBeLessThan(0.001);
+        const at = await screen(pos);
         await page.mouse.click(at.x, at.y);
         await expect.poll(async () => (await snapshot(page)).selection).toEqual({ kind: 'unit', id: open.first });
         const city = await screen(open.pos);
