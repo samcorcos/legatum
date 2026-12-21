@@ -1006,9 +1006,13 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
 
     if args.export_int8:
         best_path = out_dir / "best.pt"
-        if best_path.exists():
-            best_ckpt = torch.load(best_path, map_location=device, weights_only=False)
-            model.load_state_dict(best_ckpt["model_state_dict"])
+        if best_epoch == 0 or not best_path.exists():
+            raise RuntimeError(
+                "Cannot export INT8 weights: no finite validation loss produced a best.pt "
+                f"checkpoint in this run (best_epoch={best_epoch}, path={best_path})."
+            )
+        best_ckpt = torch.load(best_path, map_location=device, weights_only=True)
+        model.load_state_dict(best_ckpt["model_state_dict"])
         q_info = export_quantized_weights(model, out_dir / "policy_value_int8.lqw")
         summary["quantized_export"] = q_info
         print(

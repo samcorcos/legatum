@@ -412,6 +412,30 @@ class TestPyTorchPipeline(unittest.TestCase):
             self.assertTrue((Path(tmpdir) / "best.pt").exists())
             self.assertTrue((Path(tmpdir) / "policy_value_int8.lqw").exists())
 
+    def test_export_int8_rejects_stale_best_when_no_improvement_in_run(self) -> None:
+        if not train_bc.NUMPY_AVAILABLE:
+            self.skipTest("NumPy is not installed; skipping stale best.pt regression test.")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            stale_best = Path(tmpdir) / "best.pt"
+            stale_best.write_bytes(b"stale-checkpoint-from-previous-run")
+            args = train_bc.build_arg_parser().parse_args(
+                [
+                    "--smoke-test",
+                    "--smoke-samples",
+                    "32",
+                    "--epochs",
+                    "0",
+                    "--batch-size",
+                    "16",
+                    "--out-dir",
+                    tmpdir,
+                    "--export-int8",
+                ]
+            )
+            with self.assertRaises(RuntimeError):
+                train_bc.train(args)
+            self.assertFalse((Path(tmpdir) / "policy_value_int8.lqw").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
