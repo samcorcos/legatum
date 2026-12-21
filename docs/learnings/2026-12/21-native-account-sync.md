@@ -13,7 +13,14 @@ Signing in and cloud saves for the iPhone app's own screens (`crates/native/src/
 - **The iOS Keychain outlives the app.** Deleting the app leaves the session token, so a reinstall would come up signed
   in. The app keeps a mark in UserDefaults (which goes with the app) and clears the Keychain when it is missing. Neither
   can be read before the phone's first unlock, when iOS may already start the app: check `isProtectedDataAvailable`
-  first, or the missing mark deletes a good session.
+  first, or the missing mark deletes a good session. A delete that fails takes the mark away, so the next launch tries
+  again instead of reading a session the player signed out of.
+- **A simulator app linked by hand with `swiftc` carries no entitlements, and the Keychain is expected to refuse it**
+  (-34018). Then the server sees `verify-code` 200 followed at once by `sign-out`: the app got a session, could not keep
+  it and ended it. That is what the first simulator try showed. The number was not logged then, so the cause is inferred
+  from the code (nothing else sends that pair), not seen; `NativeAccount.swift` now logs it. Link such an app with
+  `application-identifier` and `keychain-access-groups` in its `__TEXT,__entitlements` section, as Xcode's own simulator
+  builds have, before blaming the code.
 - **Swift: `URLSession` follows redirects with the headers it was given.** A request carrying a bearer token refuses
   them in the delegate. A size limit on an answer belongs in `didReceive data`, which sees the bytes unpacked: the
   `Content-Length` of a gzip answer says nothing about what it unpacks to.

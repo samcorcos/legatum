@@ -9,7 +9,7 @@ import UIKit
 // this file sends it, and keeps the session token.
 //
 // The token is in the iOS Keychain and in this process's memory, nowhere else: never in UserDefaults, a file, a save,
-// a game upload, a log or an address. Nothing here logs a request or an answer.
+// a game upload, a log or an address. Nothing here logs a request or an answer: a Keychain failure logs its number.
 
 /// What the Account page, Settings' row and the title show (`Page` in cloud.rs).
 struct AccountState: Decodable, Equatable {
@@ -202,6 +202,8 @@ final class NativeAccount: ObservableObject {
             self.token = token
             guard AccountKeychain.keep(.init(server: server.absoluteString, token: token, id: id, email: address)) else {
                 endSession()
+                // The code is used up, so trying again starts from a new one.
+                DispatchQueue.main.async { self.changeEmail() }
                 throw EngineError("This phone could not keep your sign-in. Try again.")
             }
             DispatchQueue.main.async {
@@ -525,20 +527,19 @@ private enum AccountKeychain {
         kSecAttrAccount as String: "session",
         kSecAttrSynchronizable as String: false,
     ]
-    /// The Keychain outlives the app; UserDefaults do not. Without this mark the app was just installed, and what an
-    /// earlier install left is cleared.
-    private static let installedKey = "legatum.native.account.installed"
+    /// The Keychain outlives the app; UserDefaults do not. Without this mark the app was just installed, or the item
+    /// could not be deleted when it should have been: what is there is cleared, not read.
+    private static let ownKey = "legatum.native.account.own"
 
     static func read(for server: URL) -> Session? {
-        guard UserDefaults.standard.bool(forKey: installedKey) else {
+        guard UserDefaults.standard.bool(forKey: ownKey) else {
             clear()
-            UserDefaults.standard.set(true, forKey: installedKey)
             return nil
         }
         var query = item
         query[kSecReturnData as String] = true
         var found: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let data = found as? Data else {
+        guard done("read", SecItemCopyMatching(query as CFDictionary, &found)), let data = found as? Data else {
             return nil
         }
         guard let session = try? JSONDecoder().decode(Session.self, from: data),
@@ -555,10 +556,18 @@ private enum AccountKeychain {
         var add = item
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        return done("add", SecItemAdd(add as CFDictionary, nil))
     }
 
     static func clear() {
-        SecItemDelete(item as CFDictionary)
+        UserDefaults.standard.set(done("delete", SecItemDelete(item as CFDictionary)), forKey: ownKey)
+    }
+
+    /// Whether it worked (no item to read or delete is no failure). A failure goes in the phone's log as its number
+    /// only: -34018, for one, is an app signed without the Keychain entitlement.
+    private static func done(_ what: String, _ status: OSStatus) -> Bool {
+        if status == errSecSuccess || status == errSecItemNotFound { return true }
+        NSLog("Sign-in: Keychain %@ failed (%d)", what, status)
+        return false
     }
 }
