@@ -157,6 +157,19 @@ pub struct BalanceEmpire {
     /// when either has none).
     #[serde(default)]
     pub war_distance: Vec<i32>,
+    /// `units` split by where each stands, first match wins (#2134): on one of our cities...
+    #[serde(default)]
+    pub garrison: u32,
+    /// ...within `FRONT_REACH` tiles of one of our cities that has a threat as near...
+    #[serde(default)]
+    pub defending: u32,
+    /// ...within `FRONT_REACH` tiles of a city of any player in `wars`...
+    #[serde(default)]
+    pub fighting: u32,
+    /// ...and the rest, which no city holds back, at 60 health or more. The remainder of
+    /// `units` is free but too hurt to march.
+    #[serde(default)]
+    pub free: u32,
 }
 
 /// Every empire's public standing after one resolved turn (diplomacy system measure, #2071).
@@ -168,6 +181,45 @@ pub struct BalanceRow {
 
 /// A unit this close to an enemy city can attack it within two turns.
 const FRONT_REACH: i32 = 4;
+
+/// A unit below this health rests before it marches.
+const FIT_HP: i32 = 60;
+
+/// `BalanceEmpire`'s garrison, defending, fighting and free counts for `me`.
+fn army_split(state: &GameState, me: PlayerId, wars: &[u8]) -> [u32; 4] {
+    use legatum_core::rules::{is_military, is_threat};
+    let near = |a: legatum_core::Hex, b: legatum_core::Hex| a.distance(b) <= FRONT_REACH;
+    let threatened: Vec<_> = state
+        .cities_of(me)
+        .map(|c| c.pos)
+        .filter(|&c| {
+            state
+                .units
+                .values()
+                .any(|u| is_military(u.kind) && is_threat(state, me, u.owner) && near(c, u.pos))
+        })
+        .collect();
+    let targets: Vec<_> = wars
+        .iter()
+        .flat_map(|q| state.cities_of(PlayerId(*q)).map(|c| c.pos))
+        .collect();
+    let mut split = [0; 4];
+    for u in state.units_of(me).filter(|u| is_military(u.kind)) {
+        let slot = if state.cities_of(me).any(|c| c.pos == u.pos) {
+            0
+        } else if threatened.iter().any(|&c| near(c, u.pos)) {
+            1
+        } else if targets.iter().any(|&c| near(c, u.pos)) {
+            2
+        } else if u.hp >= FIT_HP {
+            3
+        } else {
+            continue;
+        };
+        split[slot] += 1;
+    }
+    split
+}
 
 fn balance_row(turn: u32, state: &GameState) -> BalanceRow {
     let last = |series: &[i32]| series.last().copied().unwrap_or(0);
@@ -206,6 +258,7 @@ fn balance_row(turn: u32, state: &GameState) -> BalanceRow {
                         .unwrap_or(99)
                 })
                 .collect();
+            let [garrison, defending, fighting, free] = army_split(state, p.id, &wars);
             BalanceEmpire {
                 player: p.id.0,
                 team: state.team_of(p.id).0,
@@ -225,6 +278,10 @@ fn balance_row(turn: u32, state: &GameState) -> BalanceRow {
                 units: army(p.id).count() as u32,
                 at_front,
                 war_distance,
+                garrison,
+                defending,
+                fighting,
+                free,
                 wars,
             }
         })
@@ -2238,6 +2295,35 @@ mod tests {
         assert_eq!(rows.iter().map(|r| r.turn).collect::<Vec<_>>(), [100, 150]);
         assert!(rows.iter().all(|r| r.player == 0 && r.gold == 1_250));
         assert!(rows.iter().all(|r| r.interest == 12));
+    }
+
+    #[test]
+    fn army_split_counts_each_unit_once_and_leaves_out_hurt_free_units() {
+        use legatum_core::{Hex, diplomacy::RelationState, game::spawn_unit};
+        let mut setup = GameSetup::all_ai(1);
+        setup.players.truncate(2);
+        let mut state = blank_game(&setup, Map::new(40, 16, Terrain::Plains));
+        for (seat, pos) in [(0, Hex::new(4, 5)), (1, Hex::new(20, 5))] {
+            let settler = spawn_unit(&mut state, PlayerId(seat), UnitKind::Settler, pos);
+            legatum_core::rules::cities::found_city(&mut state, settler, &mut Vec::new()).unwrap();
+        }
+        for r in &mut state.diplomacy.as_mut().unwrap().relations {
+            r.state = RelationState::War;
+        }
+        let me = PlayerId(0);
+        let at =
+            |state: &mut GameState, q| spawn_unit(state, me, UnitKind::Spearman, Hex::new(q, 5));
+        at(&mut state, 4); // on the city
+        at(&mut state, 6); // beside it
+        at(&mut state, 18); // at the enemy's city
+        let hurt = at(&mut state, 11);
+        at(&mut state, 12); // between the two
+        state.units.get_mut(&hurt).unwrap().hp = FIT_HP - 1;
+        assert_eq!(army_split(&state, me, &[1]), [1, 0, 1, 2]);
+        spawn_unit(&mut state, PlayerId(1), UnitKind::Spearman, Hex::new(7, 5));
+        assert_eq!(army_split(&state, me, &[1]), [1, 1, 1, 1]);
+        // With no war listed, a unit at that city is free.
+        assert_eq!(army_split(&state, me, &[]), [1, 1, 0, 2]);
     }
 
     #[test]
