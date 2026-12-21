@@ -146,7 +146,7 @@ cards, score checks, wonders, losses); How to Play, the advisor and Settings; Lo
 online games. Each ships to TestFlight on its own. As built: New game (`NativeSetup.swift`) with your
 people, Standard or Blitz, opponents (count, people, teams), AI level, map size and seed, on the web's lobby rules
 ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity: `app/src/lobby.wasm.test.ts`, 400 random runs
-of 30 changes); the title is Continue, New game and Classic screens. Exit: the new screens become the default, the app no longer
+of 30 changes); the title is Continue, New game, Play online and Classic screens. Exit: the new screens become the default, the app no longer
 loads the web view, and the test switch and the Turn times diagnostic go.
 
 As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
