@@ -70,6 +70,11 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     once when a line is kept, and turns grey and crossed out if listening stops by itself (the notice line says so
     once, with a warning haptic; a tap on it tries again). The menu shows the last note above Delete my last note,
     and Open Settings when the microphone was refused. Only text is kept;
+  - online games (`OnlineGame.swift`, `OnlineScreens.swift`; Rust in `crates/native/src/online.rs`): Play online on
+    the title lists the relay's games, joins one, or hosts one on the phone (the website's host engine runs in the
+    app). The relay and the build label the lobby compares come from `public/app-config.json` (`relayUrl`,
+    `buildLabel`, written by `tools/release/app-dist.sh` as `scripts/build-web.sh` works them out), so the app and
+    the website of one build play together. A hosted game stops when the app leaves the screen;
   - no Load an earlier turn, Save to file, diplomacy, Guide or advisor yet: use the classic screens.
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap

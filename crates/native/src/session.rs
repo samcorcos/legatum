@@ -196,6 +196,8 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// An online game's seats and Ready (`crate::online`); None in a game on this phone alone.
+    pub online: Option<crate::online::TurnStatus>,
 }
 
 #[derive(Debug, Serialize)]
@@ -332,6 +334,9 @@ pub struct ClientSession {
     feedback_on: bool,
     /// The turn whose record was last queued for upload, so one moment is queued once.
     uploaded_turn: Option<u32>,
+    /// An online game (`crate::online`): the view comes from the host, End turn is Ready. None for a game played
+    /// on this phone alone.
+    online: Option<crate::online::RemoteTurn>,
 }
 
 /// What a save carries besides the game and its orders: the spoken notes, and whether they were being taken.
@@ -423,6 +428,7 @@ impl ClientSession {
             notes: extras.notes,
             feedback_on: extras.feedback_on,
             uploaded_turn: None,
+            online: None,
         };
         if !orders.is_empty() {
             // Keep the saved orders that are still valid, in order.
@@ -439,6 +445,135 @@ impl ClientSession {
         Ok(session)
     }
 
+    /// A seat of an online game, from its first view and the orders the host holds for it (`crate::online`). Its
+    /// handle names the view the map draws (`crate::online::publish_view`), not a game in `GAMES`.
+    pub(crate) fn remote(
+        view: PlayerView,
+        orders: Vec<Order>,
+        mut remote: crate::online::RemoteTurn,
+    ) -> Result<ClientSession, String> {
+        remote.sent = Some(orders.clone());
+        let mut session = ClientSession {
+            handle: crate::next_handle(),
+            me: view.me.0,
+            view,
+            plan: Plan::new(orders),
+            selected: None,
+            tap: None,
+            picker: None,
+            notice: None,
+            last_turn: None,
+            report: None,
+            page: None,
+            planner: Planner::Off,
+            turn_save: None,
+            campaign: new_campaign(),
+            notes: Vec::new(),
+            feedback_on: false,
+            uploaded_turn: None,
+            online: Some(remote),
+        };
+        crate::online::publish_view(session.handle, &session.view);
+        let first = next_unit_needing_orders(&session.view, &session.plan.orders, None);
+        session.select(first.map(Selection::Unit));
+        session.publish_marks();
+        Ok(session)
+    }
+
+    /// An online game's next view from the host: a new turn (with the report of the one that ended), or the same turn
+    /// again after a reconnect (`resync`: the orders the host holds for this seat).
+    pub(crate) fn remote_view(
+        &mut self,
+        view: PlayerView,
+        game_id: &str,
+        turn: Option<Value>,
+        resync: Option<Vec<Order>>,
+    ) {
+        let Some(remote) = self.online.as_mut() else {
+            return;
+        };
+        let new_turn = remote.game_id != game_id || self.view.turn != view.turn;
+        remote.game_id = game_id.to_string();
+        if new_turn {
+            remote.new_turn();
+        }
+        match resync {
+            Some(orders) if new_turn => {
+                remote.sent = Some(orders.clone());
+                self.plan = Plan::new(orders);
+            }
+            // The same turn after a reconnect: this phone's plan stands, and goes to the host again. Joining clears Ready.
+            Some(_) => {
+                remote.sent = None;
+                remote.ready = false;
+            }
+            None if new_turn => self.plan = Plan::default(),
+            None => {}
+        }
+        self.view = view;
+        if new_turn {
+            self.tap = None;
+            self.picker = None;
+            self.page = None;
+            self.selected = None;
+            let first = next_unit_needing_orders(&self.view, &self.plan.orders, None);
+            self.select(first.map(Selection::Unit));
+        }
+        if let Some(result) = turn {
+            let events = result["events"].clone();
+            let report = turn_report(&self.view, &result, &events);
+            let lines = crate::report::summary(&report, TURN_LINES);
+            self.report = Some(report);
+            self.last_turn = Some(json!({
+                "lines": lines,
+                "turn": result["turn"],
+                "hash": result["hash"],
+                "finished": result["finished"],
+                "winner": result["winner"],
+                "events": events,
+            }));
+        }
+        crate::online::publish_view(self.handle, &self.view);
+        self.publish_marks();
+    }
+
+    /// The host's answer to the orders sent: a refusal of this turn's orders is said in the notice line.
+    pub(crate) fn remote_validation(&mut self, errors: Vec<OrderError>) {
+        let orders = self.plan.orders.clone();
+        if let Some(line) = self
+            .online
+            .as_mut()
+            .and_then(|r| r.validated(errors, &orders))
+        {
+            self.notice = Some(line);
+        }
+    }
+
+    pub(crate) fn remote_mut(&mut self) -> Option<&mut crate::online::RemoteTurn> {
+        self.online.as_mut()
+    }
+
+    /// The planning turn and its orders, as they go to the host.
+    pub(crate) fn remote_plan(&self) -> (u32, Vec<Order>) {
+        (self.view.turn, self.plan.orders.clone())
+    }
+
+    /// End turn in an online game: Ready, or back to planning.
+    fn online_ready(&mut self) {
+        if self.view.finished {
+            self.notice = Some("The game is over.".into());
+            return;
+        }
+        let Some(remote) = self.online.as_mut() else {
+            return;
+        };
+        if remote.conn == crate::online::seat::Conn::Open {
+            remote.toggle_ready();
+        } else {
+            self.notice = Some("You can be Ready once you are connected again.".into());
+        }
+    }
+
     /// The game's handle in `GAMES`, owner `CLIENT_OWNER`.
     pub fn handle(&self) -> u32 {
         self.handle
@@ -452,6 +587,10 @@ impl ClientSession {
     }
 
     fn validate(&self, orders: &[Order]) -> Result<Vec<OrderError>, String> {
+        if let Some(remote) = &self.online {
+            // Online, the host validates: what it said about exactly these orders, else nothing yet.
+            return Ok(remote.errors_for(orders));
+        }
         let text = serde_json::to_string(orders).map_err(|e| e.to_string())?;
         let answer = self.with_game(|g| g.validate_json(self.me, &text))?;
         serde_json::from_str(&answer).map_err(|e| e.to_string())
@@ -461,6 +600,9 @@ impl ClientSession {
     pub fn game_save(&mut self) -> Result<String, String> {
         if let Some(save) = &self.turn_save {
             return Ok(save.clone());
+        }
+        if self.online.is_some() {
+            return Err("The host keeps this game.".into());
         }
         let save = self.with_game(|g| Ok(g.save_json()))?;
         self.turn_save = Some(save.clone());
@@ -584,6 +726,9 @@ impl ClientSession {
     /// checkpoints: the game's start, each of its first five ended turns, every fifth after, and its end. Returns
     /// whether a record was queued. A game with no record (a save from another version of the game) has none.
     pub fn queue_upload(&mut self, dir: &std::path::Path) -> Result<bool, String> {
+        if self.online.is_some() {
+            return Ok(false);
+        }
         let turn = self.view.turn;
         let due = !self.view.continued_after_victory
             && (self.view.finished || crate::feedback::is_checkpoint(turn.saturating_sub(1)))
@@ -608,6 +753,10 @@ impl ClientSession {
 
     /// Keep this moment (this turn's orders included) in the autosave store at `dir`, stamped `saved_at_ms`.
     pub fn autosave(&mut self, dir: &std::path::Path, saved_at_ms: i64) -> Result<(), String> {
+        if self.online.is_some() {
+            // The host keeps an online game; a guest's phone has nothing to save.
+            return Ok(());
+        }
         let text = self.save(saved_at_ms)?;
         let humans: Vec<_> = self.view.players.iter().filter(|p| p.is_human).collect();
         let faction = humans
@@ -653,7 +802,7 @@ impl ClientSession {
 
     /// Start planning this turn's AI orders on a background thread, if plan-ahead is on.
     fn start_planner(&mut self) -> Result<(), String> {
-        if !matches!(self.planner, Planner::Idle) || self.view.finished {
+        if !matches!(self.planner, Planner::Idle) || self.view.finished || self.online.is_some() {
             return Ok(());
         }
         let source = self.with_game(|g| Ok(g.plan_source()))?;
@@ -769,6 +918,7 @@ impl ClientSession {
             Request::SetResearchQueue { techs } => {
                 self.edit_plan(|plan, view| plan.set_research_queue(techs, &view.research))?;
             }
+            Request::EndTurn if self.online.is_some() => self.online_ready(),
             Request::EndTurn => self.end_turn()?,
             Request::OpenCity { city } => {
                 if self.own_city(city) {
@@ -1209,6 +1359,11 @@ impl ClientSession {
     }
 
     fn forecast(&self, unit: UnitId, to: Hex) -> Option<ForecastSummary> {
+        if let Some(remote) = &self.online {
+            let f = remote.forecast(unit, to)?;
+            let u = self.own_unit(unit)?;
+            return Some(forecast_summary(&self.view, u, to, &f));
+        }
         let answer = self
             .with_game(|g| g.forecast_json(self.me, unit.0, to.q, to.r, "Melee"))
             .ok()?;
@@ -1411,6 +1566,7 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
+            online: self.online.as_ref().map(|r| r.status(view)),
         })
     }
 
@@ -1426,6 +1582,7 @@ impl Drop for ClientSession {
     fn drop(&mut self) {
         // A plan still running finishes on its own and is dropped.
         MARKS.with(|m| m.borrow_mut().remove(&self.handle));
+        crate::online::forget_view(self.handle);
         GAMES.with(|g| {
             if let Ok(mut games) = g.try_borrow_mut() {
                 games.remove(&self.handle);

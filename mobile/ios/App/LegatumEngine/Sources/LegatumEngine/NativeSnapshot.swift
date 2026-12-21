@@ -31,6 +31,8 @@ struct Snapshot: Decodable {
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?
+    /// An online game's seats and Ready (OnlineGame.swift); nil in a game on this phone alone.
+    let online: OnlineTurnStatus?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).

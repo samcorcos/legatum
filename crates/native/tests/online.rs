@@ -1,0 +1,593 @@
+//! Online games on the native screens, end to end: a host phone and guest phones (`legatum_native::online::Online`)
+//! talk through a relay played by this test, which keeps the real relay's rules (`infra/relay`): rooms announced
+//! with POST /rooms, a host tunnel of binary frames `[conn][kind][payload]`, guest sockets of text, the lobby list
+//! built from the host's summary frames. Everything above the relay is the shipped code: the website's own host
+//! engine (`NetHost`) runs inside the host phone.
+
+use legatum_native::online::wire::{
+    self, KIND_BYE, KIND_CLOSE, KIND_DATA, KIND_OPEN, KIND_STATUS, KIND_SUMMARY,
+};
+use legatum_native::online::{Config, HttpWant, Online, OnlineView};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+
+const ROOM: &str = "abcdefghijkmnpqr";
+const KEY: &str = "host-key";
+
+/// One phone: its online object and the socket it holds (generation, url, the relay's connection id for a guest).
+struct Phone {
+    online: Online,
+    socket: Option<(u32, String, u32)>,
+    /// Web requests the phone asked for (each view hands them over once).
+    http: Vec<HttpWant>,
+}
+
+impl Phone {
+    fn new(name: &str) -> Phone {
+        Phone::with_kept(name, Value::Null)
+    }
+
+    /// A phone that remembers a seat it held (`kept`, as the app keeps it between launches).
+    fn with_kept(name: &str, kept: Value) -> Phone {
+        let config: Config = serde_json::from_value(json!({
+            "relay": "https://relay.example",
+            "build": "test-build",
+            "rules_version": 1,
+            "protocol": 1,
+            "name": name,
+            "kept": kept,
+        }))
+        .unwrap();
+        Phone {
+            online: Online::new(config),
+            socket: None,
+            http: Vec::new(),
+        }
+    }
+
+    fn call(&mut self, request: &str, now: f64) -> OnlineView {
+        let mut view = self
+            .online
+            .call(request, now)
+            .unwrap_or_else(|e| panic!("{request}: {e}"));
+        self.http.append(&mut view.http);
+        view
+    }
+
+    fn view(&mut self) -> OnlineView {
+        let mut view = self.online.view();
+        self.http.append(&mut view.http);
+        view
+    }
+}
+
+struct World {
+    now: f64,
+    phones: Vec<Phone>,
+    /// The relay: is the host's tunnel up (phone 0 hosts), the last summary and status frames, the next guest id.
+    tunnel: bool,
+    summary: Option<Value>,
+    status: Option<Value>,
+    next_conn: u32,
+    room_announced: bool,
+    /// Guest connections the relay has open: conn → phone.
+    guests: HashMap<u32, usize>,
+    /// Pieces of split messages carried to guests.
+    chunks: usize,
+}
+
+impl World {
+    fn new(names: &[&str]) -> World {
+        World {
+            now: 1000.0,
+            phones: names.iter().map(|n| Phone::new(n)).collect(),
+            tunnel: false,
+            summary: None,
+            status: None,
+            next_conn: 1,
+            room_announced: false,
+            guests: HashMap::new(),
+            chunks: 0,
+        }
+    }
+
+    fn call(&mut self, phone: usize, request: Value) -> OnlineView {
+        self.phones[phone].call(&request.to_string(), self.now);
+        self.settle();
+        self.phones[phone].view()
+    }
+
+    fn view(&mut self, phone: usize) -> Value {
+        serde_json::to_value(self.phones[phone].view()).unwrap()
+    }
+
+    /// A session call on a phone's game screen, then the pump that sends what it queued.
+    fn play(&mut self, phone: usize, request: Value) -> Value {
+        let snap = {
+            let session = self.phones[phone]
+                .online
+                .session()
+                .expect("a game on screen");
+            serde_json::to_value(session.call(&request.to_string()).unwrap()).unwrap()
+        };
+        self.call(phone, json!({ "m": "pump" }));
+        snap
+    }
+
+    fn snapshot(&mut self, phone: usize) -> Value {
+        let session = self.phones[phone]
+            .online
+            .session()
+            .expect("a game on screen");
+        serde_json::to_value(session.snapshot().unwrap()).unwrap()
+    }
+
+    /// Let time pass in steps, ticking every phone.
+    fn wait(&mut self, ms: f64) {
+        let end = self.now + ms;
+        while self.now < end {
+            self.now += 250.0;
+            for i in 0..self.phones.len() {
+                let now = self.now;
+                self.phones[i].call(r#"{"m":"tick"}"#, now);
+            }
+            self.settle();
+        }
+    }
+
+    /// Run the relay until nothing moves: web requests, sockets opening and closing, messages both ways.
+    fn settle(&mut self) {
+        for _ in 0..500 {
+            let mut moved = false;
+            for i in 0..self.phones.len() {
+                moved |= self.serve_http(i);
+                moved |= self.serve_socket(i);
+                moved |= self.carry(i);
+            }
+            if !moved {
+                return;
+            }
+        }
+        panic!("the relay never settled");
+    }
+
+    fn serve_http(&mut self, i: usize) -> bool {
+        self.phones[i].view();
+        let wants = std::mem::take(&mut self.phones[i].http);
+        let moved = !wants.is_empty();
+        for want in wants {
+            let path = want.url.trim_start_matches("https://relay.example");
+            let (status, body) = match (want.method, path) {
+                ("POST", "/rooms") => {
+                    self.room_announced = true;
+                    (200, json!({ "room": ROOM, "host_key": KEY }))
+                }
+                ("GET", "/lobby") => {
+                    let rooms = match (&self.summary, self.room_announced && self.tunnel) {
+                        (Some(s), true) => {
+                            let mut r = s.clone();
+                            r["room"] = json!(ROOM);
+                            r["build"] = json!("test-build");
+                            r["rules_version"] = json!(1);
+                            r["protocol"] = json!(1);
+                            r["locked"] = json!(false);
+                            vec![r]
+                        }
+                        _ => Vec::new(),
+                    };
+                    (200, json!({ "rooms": rooms }))
+                }
+                ("GET", p) if p == format!("/rooms/{ROOM}/api/status") => match &self.status {
+                    Some(s) if self.tunnel => (200, s.clone()),
+                    _ => (404, json!({ "error": "no such room" })),
+                },
+                other => panic!("unexpected request {other:?}"),
+            };
+            let request = json!({ "m": "http_done", "id": want.id, "status": status, "body": body.to_string() });
+            self.phones[i].call(&request.to_string(), self.now);
+        }
+        moved
+    }
+
+    fn serve_socket(&mut self, i: usize) -> bool {
+        let want = self.phones[i].view().socket;
+        let have = self.phones[i].socket.as_ref().map(|s| s.0);
+        if want.as_ref().map(|w| w.r#gen) == have {
+            return false;
+        }
+        // What the phone queued for its old socket goes out before it closes.
+        self.carry(i);
+        if self.phones[i].socket.is_some() {
+            self.drop_socket(i);
+        }
+        if let Some(want) = want {
+            let conn = if want.url.contains("/host?key=") {
+                assert_eq!(i, 0, "only phone 0 hosts");
+                assert!(
+                    want.url.ends_with(&format!("/rooms/{ROOM}/host?key={KEY}")),
+                    "{}",
+                    want.url
+                );
+                assert!(want.binary);
+                self.tunnel = true;
+                0
+            } else {
+                assert!(
+                    want.url.ends_with(&format!("/rooms/{ROOM}/ws")),
+                    "{}",
+                    want.url
+                );
+                if !self.tunnel {
+                    // No host: the relay refuses the guest.
+                    self.phones[i].socket = Some((want.r#gen, want.url.clone(), 0));
+                    let closed = json!({ "m": "closed", "gen": want.r#gen, "code": 1011, "reason": "host offline" });
+                    self.phones[i].socket = None;
+                    self.phones[i].call(&closed.to_string(), self.now);
+                    return true;
+                }
+                let conn = self.next_conn;
+                self.next_conn += 1;
+                self.guests.insert(conn, i);
+                conn
+            };
+            self.phones[i].socket = Some((want.r#gen, want.url.clone(), conn));
+            let opened = json!({ "m": "opened", "gen": want.r#gen });
+            self.phones[i].call(&opened.to_string(), self.now);
+            if conn != 0 {
+                self.send_to_host(wire::encode_frame(conn, KIND_OPEN, &[]));
+            }
+        }
+        true
+    }
+
+    /// The relay closes phone `i`'s socket (the phone closed it, or the network dropped it).
+    fn drop_socket(&mut self, i: usize) {
+        let Some((_, _, conn)) = self.phones[i].socket.take() else {
+            return;
+        };
+        if conn == 0 && i == 0 {
+            self.tunnel = false;
+            // The host is gone: its guests' sockets close.
+            let guests: Vec<(u32, usize)> = self.guests.drain().collect();
+            for (_, g) in guests {
+                self.close_guest(g, 1001, "host offline");
+            }
+        } else if self.guests.remove(&conn).is_some() {
+            self.send_to_host(wire::encode_frame(conn, KIND_CLOSE, &[]));
+        }
+    }
+
+    /// A guest's network drops: the relay tells the host, and the phone sees its socket close.
+    fn lose_network(&mut self, g: usize) {
+        let (_, _, conn) = self.phones[g].socket.clone().expect("a socket");
+        self.send_to_host(wire::encode_frame(conn, KIND_CLOSE, &[]));
+        self.close_guest(g, 1006, "");
+        self.settle();
+    }
+
+    fn close_guest(&mut self, g: usize, code: u16, reason: &str) {
+        if let Some((generation, _, conn)) = self.phones[g].socket.take() {
+            self.guests.remove(&conn);
+            let closed =
+                json!({ "m": "closed", "gen": generation, "code": code, "reason": reason });
+            self.phones[g].call(&closed.to_string(), self.now);
+        }
+    }
+
+    fn send_to_host(&mut self, frame: Vec<u8>) {
+        if let Some((generation, _, _)) = self.phones[0].socket.clone()
+            && self.tunnel
+        {
+            self.phones[0].online.receive(generation, &frame, self.now);
+        }
+    }
+
+    /// Carry what phone `i` has to send.
+    fn carry(&mut self, i: usize) -> bool {
+        let mut moved = false;
+        while let Some(bytes) = self.phones[i].online.take_out() {
+            moved = true;
+            let Some((_, _, conn)) = self.phones[i].socket.clone() else {
+                panic!("phone {i} sent with no socket");
+            };
+            if conn == 0 && i == 0 {
+                let (to, kind, payload) = wire::decode_frame(&bytes).expect("a frame");
+                match kind {
+                    KIND_DATA => {
+                        if let Some(&g) = self.guests.get(&to) {
+                            assert!(
+                                payload.len() <= 300 * 1024,
+                                "the relay carries messages up to 1 MiB; the host splits big ones"
+                            );
+                            if payload.starts_with(br#"{"type":"chunk""#) {
+                                self.chunks += 1;
+                            }
+                            let generation = self.phones[g].socket.as_ref().unwrap().0;
+                            self.phones[g].online.receive(generation, payload, self.now);
+                        }
+                    }
+                    KIND_CLOSE => {
+                        if let Some(&g) = self.guests.get(&to) {
+                            self.close_guest(g, 1000, "");
+                        }
+                    }
+                    KIND_STATUS => self.status = Some(serde_json::from_slice(payload).unwrap()),
+                    KIND_SUMMARY => self.summary = Some(serde_json::from_slice(payload).unwrap()),
+                    KIND_BYE => {
+                        self.room_announced = false;
+                        let guests: Vec<usize> = self.guests.values().copied().collect();
+                        for g in guests {
+                            self.close_guest(g, 4000, "room closed");
+                        }
+                    }
+                    _ => {}
+                }
+            } else {
+                self.send_to_host(wire::encode_frame(conn, KIND_DATA, &bytes));
+            }
+        }
+        moved
+    }
+
+    /// Both seats on a phone's game screen: is it this turn yet.
+    fn turn(&mut self, phone: usize) -> u64 {
+        self.snapshot(phone)["turn"].as_u64().unwrap()
+    }
+}
+
+/// Host and one guest into a started game: the guest picks seat 1 from the list. `team` puts them on one team.
+fn started(team: bool) -> World {
+    started_on(team, None)
+}
+
+fn started_on(team: bool, map: Option<&str>) -> World {
+    let mut w = World::new(&["Ada", "Bo"]);
+    let v = w.call(0, json!({ "m": "host" }));
+    if let Some(size) = map {
+        w.call(
+            0,
+            json!({ "m": "room_change", "change": { "m": "set_map_size", "size": size } }),
+        );
+        assert_eq!(w.view(0)["room"]["map_size"], size);
+    }
+    assert_eq!(v.screen, "room");
+    let room = w.view(0)["room"].clone();
+    assert_eq!(room["title"], "Amber Bridge 67", "{room}");
+    assert_eq!(room["host"], true);
+    if team {
+        w.call(0, json!({ "m": "room_change", "change": { "m": "set_slot", "seat": 1, "patch": { "team": 0 } } }));
+        let seats = w.view(0)["room"]["seats"].clone();
+        assert_eq!(seats[0]["team"], seats[1]["team"], "{seats}");
+    }
+
+    // The guest sees the game in the list and joins it.
+    w.call(1, json!({ "m": "list", "on": true }));
+    let list = w.view(1)["games"].clone();
+    assert_eq!(list["state"], "ready", "{list}");
+    let row = &list["rows"][0];
+    assert_eq!(row["room"], ROOM, "{list}");
+    assert_eq!(row["can_join"], true, "{row}");
+    w.call(1, json!({ "m": "join", "room": ROOM }));
+    let v = w.view(1);
+    assert_eq!(v["screen"], "room", "{v}");
+    let seats = v["room"]["seats"].as_array().unwrap().clone();
+    assert!(seats[1]["can_take"] == true, "{seats:?}");
+    w.call(1, json!({ "m": "room_take", "seat": 1 }));
+    assert_eq!(w.view(1)["room"]["my_seat"], 1);
+    if team {
+        let seats = w.view(1)["room"]["seats"].clone();
+        assert_eq!(
+            seats[0]["team"], seats[1]["team"],
+            "the guest sees the team: {seats}"
+        );
+    }
+    // The host sees Bo in seat 1.
+    let host_room = w.view(0)["room"].clone();
+    assert!(
+        host_room["seats"][1]["who"]
+            .as_str()
+            .unwrap()
+            .contains("Bo"),
+        "{host_room}"
+    );
+
+    // Start waits for the guest's Ready.
+    w.call(0, json!({ "m": "room_ready", "ready": true }));
+    w.call(0, json!({ "m": "start" }));
+    assert!(w.phones[0].online.session().is_none());
+    assert!(w.view(0)["notice"].is_string() || w.view(0)["room"]["start_problem"].is_string());
+    w.call(1, json!({ "m": "room_ready", "ready": true }));
+    w.call(0, json!({ "m": "start" }));
+    assert_eq!(w.view(0)["screen"], "game", "{}", w.view(0));
+    assert_eq!(w.view(1)["screen"], "game", "{}", w.view(1));
+    w
+}
+
+#[test]
+fn two_humans_play_turns_through_the_relay() {
+    let mut w = started(false);
+    let host = w.snapshot(0);
+    let guest = w.snapshot(1);
+    assert_eq!(host["turn"], 1);
+    assert_eq!(guest["turn"], 1);
+    assert_ne!(host["me"], guest["me"]);
+    let seats = host["online"]["seats"].as_array().unwrap();
+    assert_eq!(seats.len(), 2, "{seats:?}");
+    assert_eq!(host["online"]["waiting_for"], json!(["Bo"]));
+
+    // The guest founds a city with its first settler; its orders reach the host as they change.
+    let snap = w.play(1, json!({ "m": "found" }));
+    assert!(snap["notice"].is_null(), "{snap}");
+
+    // Ready: the host's End turn alone does not end the turn.
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(0), 1);
+    let s = w.snapshot(1);
+    assert_eq!(
+        s["online"]["seats"][0]["status"], "Ready",
+        "{}",
+        s["online"]
+    );
+    assert_eq!(s["online"]["waiting_for"], json!([]));
+    // The guest's Ready ends it for both.
+    w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(0), 2);
+    assert_eq!(w.turn(1), 2);
+    let s = w.snapshot(1);
+    assert_eq!(
+        s["cities"].as_array().unwrap().len(),
+        1,
+        "the guest's city was founded: {}",
+        s["cities"]
+    );
+    assert!(s["last_turn"]["lines"].is_array(), "{}", s["last_turn"]);
+    assert_eq!(s["online"]["ready"], false);
+
+    // Ready can be taken back before everyone is Ready.
+    w.play(0, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 2);
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 3);
+}
+
+#[test]
+fn a_team_of_two_humans_shares_a_team() {
+    let mut w = started(true);
+    assert_eq!(w.snapshot(0)["turn"], 1);
+    w.play(0, json!({ "m": "end_turn" }));
+    w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(0), 2);
+    assert_eq!(w.turn(1), 2);
+}
+
+#[test]
+fn a_guest_who_drops_reconnects_to_its_seat() {
+    let mut w = started(false);
+    w.play(1, json!({ "m": "found" }));
+    // The guest's network drops.
+    w.lose_network(1);
+    let closed = w.snapshot(1);
+    assert_ne!(
+        closed["online"]["connection"], "open",
+        "{}",
+        closed["online"]
+    );
+    let host = w.snapshot(0);
+    assert_eq!(
+        host["online"]["seats"][1]["connected"], false,
+        "{}",
+        host["online"]
+    );
+    assert!(host["online"]["away"].is_string(), "{}", host["online"]);
+    // It comes back by itself with its seat's credential, and the plan it held stands.
+    w.wait(3000.0);
+    let back = w.snapshot(1);
+    assert_eq!(back["online"]["connection"], "open", "{}", back["online"]);
+    w.play(0, json!({ "m": "end_turn" }));
+    w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 2);
+    assert_eq!(w.snapshot(1)["cities"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn the_host_removes_a_player_and_leaving_ends_the_room() {
+    let mut w = started(false);
+    w.call(0, json!({ "m": "remove", "seat": 1 }));
+    let v = w.view(1);
+    assert!(v["ended"].is_string(), "{v}");
+    let host = w.snapshot(0);
+    assert_eq!(
+        host["online"]["seats"][1]["connected"], false,
+        "{}",
+        host["online"]
+    );
+    // The host leaves: the room closes.
+    w.call(0, json!({ "m": "leave" }));
+    assert!(w.phones[0].online.session().is_none());
+    assert_eq!(w.view(0)["screen"], "home");
+    assert!(!w.tunnel);
+}
+
+#[test]
+fn a_room_seat_is_left_and_a_late_guest_takes_an_open_game_seat() {
+    let mut w = World::new(&["Ada", "Bo", "Cy"]);
+    w.call(0, json!({ "m": "host" }));
+    w.call(1, json!({ "m": "list", "on": true }));
+    w.call(1, json!({ "m": "join", "room": ROOM }));
+    w.call(1, json!({ "m": "room_take", "seat": 1 }));
+    w.call(1, json!({ "m": "room_leave" }));
+    assert!(w.view(1)["room"]["my_seat"].is_null());
+    w.call(1, json!({ "m": "room_take", "seat": 1 }));
+    w.call(1, json!({ "m": "room_ready", "ready": true }));
+    w.call(0, json!({ "m": "start" }));
+    assert_eq!(w.view(0)["screen"], "game");
+    // Bo leaves the game; the host opens his seat; Cy takes it from the list.
+    w.call(1, json!({ "m": "leave" }));
+    assert!(
+        w.view(1)["kept"].is_object(),
+        "a guest keeps its seat's credential"
+    );
+    w.wait(500.0);
+    w.call(0, json!({ "m": "open_seat", "seat": 1 }));
+    w.call(2, json!({ "m": "list", "on": true }));
+    let rows = w.view(2)["games"]["rows"].clone();
+    assert_eq!(rows[0]["playing"], true, "{rows}");
+    w.call(2, json!({ "m": "join", "room": ROOM, "playing": true }));
+    let seats = w.view(2)["room"]["game_seats"].clone();
+    assert_eq!(seats[0]["seat"], 1, "{seats}");
+    w.call(2, json!({ "m": "game_take", "seat": 1 }));
+    assert_eq!(w.view(2)["screen"], "game", "{}", w.view(2));
+    assert_eq!(w.snapshot(2)["turn"], 1);
+}
+
+#[test]
+fn a_guest_sees_the_hosts_room_changes_at_once() {
+    let mut w = World::new(&["Ada", "Bo"]);
+    w.call(0, json!({ "m": "host" }));
+    w.call(1, json!({ "m": "list", "on": true }));
+    w.call(1, json!({ "m": "join", "room": ROOM }));
+    assert_eq!(w.view(1)["room"]["seats"][1]["team"], "Team 2");
+    w.call(0, json!({ "m": "room_change", "change": { "m": "set_slot", "seat": 1, "patch": { "team": 0 } } }));
+    assert_eq!(
+        w.view(1)["room"]["seats"][1]["team"],
+        "Team 1",
+        "{}",
+        w.view(1)["room"]
+    );
+    w.call(1, json!({ "m": "room_take", "seat": 1 }));
+    let mine = w.view(1)["room"]["seats"][1].clone();
+    assert_eq!(mine["who"], "You", "{mine}");
+    assert_eq!(w.view(0)["room"]["seats"][1]["who"], "Bo");
+}
+
+#[test]
+fn the_same_seat_on_another_phone_takes_it_over() {
+    let mut w = started(false);
+    let kept = w.view(1)["kept"].clone();
+    assert_eq!(kept["seat"], 1, "{kept}");
+    w.phones.push(Phone::with_kept("Bo", kept));
+    w.call(2, json!({ "m": "list", "on": true }));
+    w.call(2, json!({ "m": "join", "room": ROOM, "playing": true }));
+    assert_eq!(w.view(2)["screen"], "game", "{}", w.view(2));
+    assert_eq!(w.snapshot(2)["online"]["seats"][1]["me"], true);
+    // The first phone stops and says why, rather than fight for the seat.
+    let first = w.view(1);
+    assert_eq!(first["connection"], "taken", "{first}");
+    assert!(first["notice"].is_string(), "{first}");
+    w.wait(5000.0);
+    assert_eq!(w.view(2)["connection"], "open");
+}
+
+/// A Large map plays through the relay too; any message over 256 KiB would have come in pieces (the size check in
+/// `carry`), as `wire`'s tests split and join them.
+#[test]
+fn a_large_map_plays_through_the_relay() {
+    let mut w = started_on(false, Some("Large"));
+    eprintln!("pieces carried: {}", w.chunks);
+    assert_eq!(w.snapshot(1)["turn"], 1);
+    w.play(0, json!({ "m": "end_turn" }));
+    w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 2);
+}

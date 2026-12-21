@@ -17,6 +17,7 @@
 pub mod city;
 pub mod feedback;
 pub mod map;
+pub mod online;
 pub mod report;
 pub mod saves;
 pub mod session;
@@ -108,12 +109,17 @@ impl Args<'_> {
     }
 }
 
-pub(crate) fn adopt(owner: u32, game: Game) -> Value {
-    let handle = NEXT.with(|n| {
+/// A new game handle, from the one counter that `GAMES` and the online views share.
+pub(crate) fn next_handle() -> u32 {
+    NEXT.with(|n| {
         let h = n.get();
         n.set(h.wrapping_add(1).max(1));
         h
-    });
+    })
+}
+
+pub(crate) fn adopt(owner: u32, game: Game) -> Value {
+    let handle = next_handle();
     GAMES.with(|g| g.borrow_mut().insert(handle, (owner, game)));
     json!(handle)
 }

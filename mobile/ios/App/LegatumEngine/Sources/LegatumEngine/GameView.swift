@@ -20,6 +20,9 @@ struct GameView: View {
             if let snapshot = game.snapshot {
                 VStack(spacing: 8) {
                     TopBar(snapshot: snapshot, game: game)
+                    if let online = snapshot.online {
+                        OnlineSeatBar(status: online)
+                    }
                     if !game.summary.isEmpty {
                         TurnSummary(lines: game.summary) {
                             game.dismissSummary()
@@ -105,8 +108,12 @@ struct TopBar: View {
                 if snapshot.lastTurn != nil {
                     Button("Turn report") { game.openReport() }
                 }
-                Button("Back to the title") { game.backToTitle() }
-                Button("Classic screens") { game.useClassicScreens() }
+                if let online = snapshot.online {
+                    OnlineMenuItems(status: online, game: game)
+                } else {
+                    Button("Back to the title") { game.backToTitle() }
+                    Button("Classic screens") { game.useClassicScreens() }
+                }
                 FeedbackMenuItems(feedback: game.feedback)
                 if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {
                     // The test screens' turn timer (plans/native-client.md, PR 7).
@@ -182,7 +189,14 @@ struct Foot: View {
     /// The turn button's words: the first decision left, in the web's words, or End turn.
     private var turnLabel: (title: String, sub: String?) {
         if game.busy { return ("Ending turn…", nil) }
-        guard let first = snapshot.decisions.first else { return ("End turn", nil) }
+        if let online = snapshot.online, online.ready {
+            // Ready: the button takes it back. It says who the turn waits for.
+            let waiting = online.waitingFor.count
+            return ("Keep planning", waiting == 0 ? "Ending the turn…" : waiting == 1 ? "Waiting for \(online.waitingFor[0])" : "Waiting for \(waiting) players")
+        }
+        guard let first = snapshot.decisions.first else {
+            return snapshot.online == nil ? ("End turn", nil) : ("Ready", "End planning")
+        }
         switch first.kind {
         case "city":
             let name = snapshot.cities.first { $0.id == first.id }?.name
@@ -231,11 +245,11 @@ struct Foot: View {
 
     private var turnRow: some View {
         HStack(spacing: 8) {
-            if !snapshot.decisions.isEmpty, !game.busy, !snapshot.finished {
+            if !snapshot.decisions.isEmpty, !game.busy, !snapshot.finished, snapshot.online?.ready != true {
                 Button {
                     if armed {
                         armed = false
-                        game.endTurn()
+                        endTurn()
                     } else {
                         armed = true
                         arming += 1
@@ -245,7 +259,8 @@ struct Foot: View {
                         }
                     }
                 } label: {
-                    Text(armed ? "Tap again to end turn" : "End turn anyway")
+                    Text(armed ? (snapshot.online == nil ? "Tap again to end turn" : "Tap again to be Ready")
+                         : (snapshot.online == nil ? "End turn anyway" : "Ready anyway"))
                         .foregroundColor(armed ? Atlas.accent : Atlas.ink)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
@@ -254,7 +269,11 @@ struct Foot: View {
             }
             Spacer(minLength: 0)
             Button {
-                game.next()
+                if snapshot.online?.ready == true || snapshot.decisions.isEmpty {
+                    endTurn()
+                } else {
+                    game.next()
+                }
             } label: {
                 HStack(spacing: 8) {
                     if game.busy { ProgressView().tint(trayLeads ? Atlas.ink : Atlas.paper) }
@@ -269,9 +288,39 @@ struct Foot: View {
                 }
                 .frame(minWidth: 132)
             }
-            .buttonStyle(AtlasButtonStyle(filled: !trayLeads))
-            .disabled(game.busy || snapshot.finished)
+            .buttonStyle(AtlasButtonStyle(filled: !trayLeads && snapshot.online?.ready != true))
+            .disabled(game.busy || snapshot.finished || (snapshot.online.map { $0.connection != "open" } ?? false))
         }
+        .confirmationDialog(awayTitle, isPresented: $confirmingAway, titleVisibility: .visible) {
+            Button("End the turn") { game.endTurn() }
+            Button(awayWait, role: .cancel) {}
+        } message: {
+            Text(snapshot.online?.away ?? "")
+        }
+    }
+
+    /// Online, a Ready that would end the turn while players are away asks first (the web's End turn confirmation).
+    @State private var confirmingAway = false
+
+    private var awayNames: String {
+        let names = snapshot.online?.awayNames ?? []
+        guard let last = names.last else { return "" }
+        return names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
+    }
+
+    private var awayTitle: String { "End the turn without \(awayNames)?" }
+
+    private var awayWait: String {
+        (snapshot.online?.awayNames.count ?? 0) == 1 ? "Wait for \(awayNames)" : "Wait for them"
+    }
+
+    private func endTurn() {
+        if let online = snapshot.online, !online.ready, !online.awayNames.isEmpty,
+           online.waitingFor.allSatisfy({ online.awayNames.contains($0) }) {
+            confirmingAway = true
+            return
+        }
+        game.endTurn()
     }
 }
 
