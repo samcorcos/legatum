@@ -41,8 +41,10 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     posts each one to the app), so Continue opens whichever game was played last. The newest game keeps 3 turns
     and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
   - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
-    second tap), turn, Gold and Science on top (the research line opens research), the unit tray (Found city,
-    Skip, Sleep, Cancel order), the research picker, the forecast strip for a previewed move or attack, and one
+    second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
+    or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are in More; a waiting
+    promotion takes the tray's place; a ranged unit fires on a tap at a target; attacking an empire at Peace opens a
+    Declare War page; a captured city's page has Raze; `UnitOrders.swift`, `crates/native/src/unit_orders.rs`), the research picker, the forecast strip for a previewed move or attack, and one
     turn button that names the first decision left ("Choose production", "Choose research", "2 units need orders")
     and goes to it, with End turn anyway beside it, then End turn; a few lines about the turn that ended, which open
     the turn report;
@@ -92,7 +94,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     music from the bundled `public/audio` (`NativeSound.swift`; the music yields to the player's own audio and resumes after interruptions; war music and the era shelf are still to come);
   - saves to and from files (`NativeSaveFiles.swift`, `crates/client/src/savefile.rs`): Load an earlier turn (this
     game's kept turns, "Go back to turn N"), Save to file (the web's `legatum-turn-N.legatum.json`, to the share
-    sheet) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged, has older rules or has
+    sheet; neither in an online game) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged, has older rules or has
     other human players is refused in the web's words). Fields of a web save the phone does not use ride through
     its saves unchanged;
   - no Guide or advisor yet: use the classic screens.

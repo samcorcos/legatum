@@ -323,7 +323,7 @@ pub enum Refusal {
 /// Live rooms one internet address may hold (`MAX_ROOMS_PER_IP` on the relay; only the wording uses it).
 const MAX_ROOMS_PER_ADDRESS: u32 = 2;
 
-fn minutes(retry_after_s: Option<u32>) -> Option<u32> {
+pub(crate) fn minutes(retry_after_s: Option<u32>) -> Option<u32> {
     retry_after_s.map(|s| s.div_ceil(60).max(1))
 }
 

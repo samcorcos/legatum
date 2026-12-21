@@ -35,14 +35,14 @@ Each phase ships on its own and is tested before the next starts.
   bar; the seals and names zoomed out. Each is painted once on the CPU and drawn as a GPU sprite. Tested against the
   web map's canvas for the same save and camera (`crates/render/tests/pieces.rs`, `tools/render-golden/web-map.cjs`).
 - Resource medallions (the painted 32, 64 and 256 px art with the strategic rule, pillage stroke and dormant ring;
-  the far-zoom marks), drawn into the chunks between the wonder sites and the roads as `draw` orders them.
-  Improvements and medallions keep clear of the city banners as they stand at each level's zoom, built wonders choose
-  their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals and their names. The
-  overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test in
-  `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout).
-  One deliberate difference: when a medallion file is missing or will not decode, native draws the far-zoom mark in
-  its place, where the web skips it while it loads; the app-folder test keeps that case out of shipped apps. The
-  golden fixture has no level 0 or 1 chunk yet, so the far-zoom marks are checked by eye only (issue to follow).
+  the far-zoom marks), drawn into the chunks after the roads and before the names, as `draw` orders them: a road never
+  crosses a medallion. Improvements and medallions keep clear of the city banners as they stand at each level's zoom,
+  built wonders choose their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals
+  and their names. The overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test
+  in `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout). One
+  deliberate difference: when a medallion file is missing or will not decode, native draws the far-zoom mark in its
+  place, where the web skips it while it loads; the app-folder test keeps that case out of shipped apps. The fixture's
+  level 0 and 1 chunks (`0 0 0`, `1 1 0`) check the far-zoom marks.
 - Live refresh: a new view is taken into a copy of the painter on its own thread and swapped in as an `Arc`; paints
   in flight finish from the painter they started with, and chunks it changed stay on screen until repainted. The
   caller never waits (under 0.1 ms with every worker busy on a first paint; `crates/render/tests/chunks.rs`). A turn
@@ -190,6 +190,32 @@ taken over, removal and leaving, a late guest, a Large map. Not yet: the host's 
 link (the web's link needs the site's address and build id, which the app does not carry), map pings, deal quotes,
 the observer's perspective, hosting from a save, and the host's game history. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
 leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
+
+As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
+`crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
+orders and More. Found city (for a founder) or Ranged Attack (with a target in reach) is the first orb, filled; then
+Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a city, Add a
+stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; once ordered it stays pressed
+in the tray) and orders that cannot be given now, with the reason, are in More. A waiting promotion takes the tray's
+place (two perk cards, Choose bottom right; × "Decide later" puts it off for the turn, Promote brings it back). A
+unit that fights only at range fires on a tap at a target in range, or from its Ranged Attack orb (the strip's
+Ranged Attack confirms). Attacking an empire at Peace opens a Declare War page: the attack, its fight when War starts
+now, what else the declaration brings (`rivals::action_lines`) and what it replaces, then Keep the Peace or Declare
+War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`), so the race shows "Declaring War";
+the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
+Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
+units take their `explore_step` at End turn. Follow-ups: the web's painted orb icons (`app/src/assets/icons/*.svg`)
+in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets), and the
+web's target tags with damage on the map for a ranged unit.
+
+Not yet (unit orders, UI review of #2360):
+- Queued non-move orders (Upgrade, Siege, Disband, Pillage, Heal, Explore, Auto-fire) leave no trace on the map once
+  the unit is put down. They get rows in the economy lane's "At turn end" queued strip (#2359,
+  `crates/native/src/economy.rs`, now on master) after this branch merges, each with its own ×. A mark on the unit's
+  counter needs the pieces layer: the overlay (`crates/render/src/overlay.rs`) draws under the units, so a mark there
+  would be hidden.
+- Spec §4 parity: an occupation-locked unit's tray (the web's lock line and its one order), Promote as a filled orb
+  when a promotion waits, the doomed unit's Upgrade as its filled orb, and Disband offered first while bankrupt.
 
 As built (2026-12-21): the economy and empire orders (`crates/native/src/economy.rs`, `crates/client/src/goals.rs`
 and `purchase.rs`, `NativeEconomy.swift`). The city page has Buy beside the build (its price, or why not: the

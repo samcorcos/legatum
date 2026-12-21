@@ -105,6 +105,9 @@ pub struct RemoteTurn {
     pub want_ready: Option<bool>,
     /// The orders last sent for this turn, and the lists the host has not validated yet, in order.
     pub sent: Option<Vec<Order>>,
+    /// At Ready: the plan then, and what goes to the host while it stands (with the automated cities' builds and the
+    /// exploring units' steps, as the web's Ready adds them). The core never picks for an automated city.
+    pub submit: Option<(Vec<Order>, Vec<Order>)>,
     validating: VecDeque<Vec<Order>>,
     /// The host's errors for a list of orders.
     errors: Option<(Vec<Order>, Vec<OrderError>)>,
@@ -126,6 +129,7 @@ impl RemoteTurn {
             ready: false,
             want_ready: None,
             sent: None,
+            submit: None,
             validating: VecDeque::new(),
             errors: None,
             forecasts: HashMap::new(),
@@ -163,6 +167,7 @@ impl RemoteTurn {
         self.ready = false;
         self.want_ready = None;
         self.sent = Some(Vec::new());
+        self.submit = None;
         self.validating.clear();
         self.errors = None;
         self.forecasts.clear();
@@ -1226,8 +1231,9 @@ impl Online {
                         } else {
                             // The relay forgot a running room and will not list it again yet: keep trying.
                             self.note = Some(Refusal::relisting_line(secs));
-                            // The line says when the next try is, so the next try is then.
-                            let wait_ms = f64::from(secs.unwrap_or(30)) * 1000.0;
+                            // The line says when the next try is, in whole minutes, so the next try is then.
+                            let m = wire::minutes(Some(secs.unwrap_or(30))).unwrap_or(1);
+                            let wait_ms = f64::from(m) * 60_000.0;
                             self.tunnel_retry_at =
                                 Some(self.now + wait_ms.max(host::MAX_BACKOFF_MS));
                         }

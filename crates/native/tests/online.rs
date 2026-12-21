@@ -627,3 +627,32 @@ fn a_refused_host_a_game_works_again_after_the_wait() {
     assert!(v["notice"].is_null(), "{v}");
     assert_eq!(w.call(0, json!({ "m": "host" })).screen, "room");
 }
+
+#[test]
+fn an_automated_city_chooses_its_build_at_ready() {
+    let mut w = started(false);
+    w.play(1, json!({ "m": "found" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 2);
+    let s = w.snapshot(1);
+    let city = s["cities"][0]["id"].clone();
+    assert!(
+        s["cities"][0]["producing"].is_null(),
+        "the new city is idle: {}",
+        s["cities"][0]
+    );
+    w.play(1, json!({ "m": "open_city", "city": city }));
+    let s = w.play(1, json!({ "m": "automate", "city": city, "on": true }));
+    assert_eq!(s["economy"]["city"]["automated"], true, "{}", s["economy"]);
+    // Ready adds the automated city's build to what the host gets, as the web's Ready does.
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 3);
+    let s = w.snapshot(1);
+    assert!(
+        !s["cities"][0]["producing"].is_null(),
+        "it chose a build: {}",
+        s["cities"][0]
+    );
+}

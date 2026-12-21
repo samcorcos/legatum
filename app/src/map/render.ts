@@ -710,6 +710,35 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const folded = overlays.yields ? foldedBonuses(inp.yieldTiles ?? [], cam, w, h, view.width, yieldCovers, tokenCovers) : new Set<number>();
   const yieldTiles = (inp.yieldTiles ?? []).map((t) => t.bonus && !folded.has(t.index) ? { ...t, bonus: undefined } : t);
   if (yieldTiles.length) drawYieldIcons(ctx, yieldTiles, cam, w, h, view.width, dpr, look, inp.lens === 'settle', yieldCovers);
+  const hxCenter = (hx: Hex) => hexToPixel(hx, HEX_SIZE);
+  const S2 = (hx: Hex) => {
+    const p = hxCenter(hx);
+    return worldToScreen(cam, w, h, p.x, p.y);
+  };
+  // Roads: above terrain, below towns/walls, resource medallions, banners and units.
+  const paintRoads = (ctx: CanvasRenderingContext2D) => {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (reveal?.roads) drawRevealed(ctx, dpr, w, h, reveal.roads, view, (v) => drawRoads(ctx, v, S2, hexPx, w, h));
+    else drawRoads(ctx, view, S2, hexPx, w, h);
+    ctx.restore();
+  };
+  if (!isFar(hexPx) && view.cities.length && view.tiles.some((t) => t.road)) {
+    const roadTowns = new Set<number>();
+    for (const c of view.cities) {
+      const ct = tileIndex(c.pos, view.width, view.height);
+      if (ct >= 0 && (view.tiles[ct]?.road || neighbors(c.pos).some((n) => view.tiles[tileIndex(n, view.width, view.height)]?.road))) {
+        roadTowns.add(ct);
+      }
+    }
+    if (roadTowns.size) {
+      drawBehindTowns(ctx, w, h, dpr, (g, near) => terrain.stampTowns(g, cam, w, h, dpr, near), (tile) => roadTowns.has(tile), paintRoads);
+    } else {
+      paintRoads(ctx);
+    }
+  } else {
+    paintRoads(ctx);
+  }
   // Banner positions are known up front so the resource medallions below them can keep clear.
   const bannerMotion = moments?.hold.banner;
   // Known resources, on every lens (as in Civ): top of the hex, under units and banners.
@@ -727,11 +756,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const screenT = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const W = view.width;
   const H = view.height;
-  const hxCenter = (hx: Hex) => hexToPixel(hx, HEX_SIZE);
-  const S2 = (hx: Hex) => {
-    const p = hxCenter(hx);
-    return worldToScreen(cam, w, h, p.x, p.y);
-  };
   const px = 1 / z;
 
   worldT();
@@ -1003,30 +1027,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // ---- screen space ----
   screenT();
 
-  // Roads, then the Yam Relay Station's rhumb lines and compass-rose plaque: above terrain, below towns/walls, banners and units.
-  const paintRoads = (ctx: CanvasRenderingContext2D) => {
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (reveal?.roads) drawRevealed(ctx, dpr, w, h, reveal.roads, view, (v) => drawRoads(ctx, v, S2, hexPx, w, h));
-    else drawRoads(ctx, view, S2, hexPx, w, h);
-    ctx.restore();
-  };
-  if (!isFar(hexPx) && view.cities.length && view.tiles.some((t) => t.road)) {
-    const roadTowns = new Set<number>();
-    for (const c of view.cities) {
-      const ct = tileIndex(c.pos, view.width, view.height);
-      if (ct >= 0 && (view.tiles[ct]?.road || neighbors(c.pos).some((n) => view.tiles[tileIndex(n, view.width, view.height)]?.road))) {
-        roadTowns.add(ct);
-      }
-    }
-    if (roadTowns.size) {
-      drawBehindTowns(ctx, w, h, dpr, (g, near) => terrain.stampTowns(g, cam, w, h, dpr, near), (tile) => roadTowns.has(tile), paintRoads);
-    } else {
-      paintRoads(ctx);
-    }
-  } else {
-    paintRoads(ctx);
-  }
+  // The Yam Relay Station's rhumb lines and compass-rose plaque: above the roads, below banners and units.
   drawStationLand(ctx, view, S2, hexPx, w, h);
   // A closed country (Sakoku): its palisade border.
   drawClosedLand(ctx, view, S2, hexPx, w, h);
