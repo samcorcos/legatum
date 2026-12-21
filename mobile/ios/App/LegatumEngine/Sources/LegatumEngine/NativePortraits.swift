@@ -3,7 +3,7 @@ import SwiftUI
 
 // The peoples' paintings beside their names: the round portrait of a row (the web's `Portrait`,
 // app/src/mobile/kit/Page.tsx) and the wide strip over a people's own card or page. The files are the web's
-// 512 px paintings, copied by tools/release/native-portraits.sh. They are decoration beside a name, so VoiceOver skips them;
+// 512 px paintings as JPEGs, copied by tools/release/native-portraits.sh. They are decoration beside a name, so VoiceOver skips them;
 // with no painting in the app there is no picture and no gap.
 
 /// The paintings in the app, scaled down for their place on screen and kept in memory.
@@ -12,9 +12,9 @@ enum PeopleArt {
         .appendingPathComponent("people")
     private static let cache = NSCache<NSString, UIImage>()
 
-    /// "Switzerland" is `people/switzerland.png`.
+    /// "Switzerland" is `people/switzerland.jpg`.
     private static func file(_ faction: String) -> URL? {
-        folder?.appendingPathComponent(faction.lowercased() + ".png")
+        folder?.appendingPathComponent(faction.lowercased() + ".jpg")
     }
 
     private static func key(_ faction: String, _ pixels: Int) -> NSString { "\(faction) \(pixels)" as NSString }
@@ -126,7 +126,7 @@ struct PeopleBanner: View {
                 }
                 .frame(height: height)
                 .clipped()
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0.65),
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.8),
                                              .init(color: fades ? .clear : .black, location: 1)],
                                      startPoint: .top, endPoint: .bottom))
             }

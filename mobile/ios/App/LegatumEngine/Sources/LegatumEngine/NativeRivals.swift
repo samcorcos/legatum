@@ -220,7 +220,7 @@ struct RaceChip: View {
                         .truncationMode(.tail)
                 }
                 Image(systemName: "chevron.right")
-                    .font(Atlas.body(10))
+                    .font(Atlas.body(12))
             }
             .font(Atlas.body(12))
             .foregroundColor(Atlas.ink)
@@ -509,7 +509,7 @@ struct EmpirePageView: View {
     private func figure(_ value: String, _ label: String, colour: Color) -> some View {
         VStack(spacing: 2) {
             Text(value).font(Atlas.number(16)).foregroundColor(colour)
-            Text(label).font(Atlas.body(12)).foregroundColor(Atlas.muted).lineLimit(1).minimumScaleFactor(0.8)
+            Text(label).font(Atlas.body(12)).foregroundColor(Atlas.muted).fixedSize()
         }
         .frame(maxWidth: .infinity)
     }

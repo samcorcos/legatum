@@ -32,7 +32,7 @@ Paired, unnamed adult portraits, one for each of the eleven peoples: nine finish
 | Egypt | Egypt | see `people-egypt.prompt.txt` |
 | Rome | Rome | see `people-rome.prompt.txt` |
 
-For the paired portraits, `people-<faction>.png` (archived outside git, not in the tree) is 1024 × 1024, `people-<faction>-512.png` is 512 × 512, `people-<faction>-360.jpg` is 360 × 360 JPEG quality 88, and `people-<faction>-112.jpg` is 112 × 112 JPEG quality 88, resized from the 512 px file, for the round portraits (`PortraitRoundel` offers it beside the 360 px file and the browser picks by device pixels). The `.prompt.txt` file beside each original records its prompt and any final image edit. Japan is not a playable people: its portrait was removed on 2026-11-21 (git history has it), and the older review sheets in `docs/design/historical-factions/` and `docs/design/art-pass-2/` still show it.
+For the paired portraits, `people-<faction>.png` (archived outside git, not in the tree) is 1024 × 1024, `people-<faction>-512.png` is 512 × 512, `people-<faction>-512.jpg` is the same picture as a JPEG quality 88, for the iPhone app's own screens (`tools/release/native-portraits.sh`), `people-<faction>-360.jpg` is 360 × 360 JPEG quality 88, and `people-<faction>-112.jpg` is 112 × 112 JPEG quality 88, resized from the 512 px file, for the round portraits (`PortraitRoundel` offers it beside the 360 px file and the browser picks by device pixels). The `.prompt.txt` file beside each original records its prompt and any final image edit. Japan is not a playable people: its portrait was removed on 2026-11-21 (git history has it), and the older review sheets in `docs/design/historical-factions/` and `docs/design/art-pass-2/` still show it.
 
 ## Random choice painting (2026-11-22)
 
@@ -55,7 +55,7 @@ For the paired portraits, `people-<faction>.png` (archived outside git, not in t
 sips -s format jpeg -s formatOptions 88 -Z 1600 title-keyart-c-road-at-dawn.png --out title-keyart-c-road-at-dawn-1600.jpg
 ```
 
-The paired portraits use the same derivative commands (`sips -Z 1024`, `sips -Z 512`, then the 360 px JPEG above) under their `people-<faction>` names. The 112 px JPEG is made with Pillow: `Image.open('people-<faction>-512.png').convert('RGB').resize((112, 112), Image.LANCZOS).save('people-<faction>-112.jpg', 'JPEG', quality=88, optimize=True)`.
+The paired portraits use the same derivative commands (`sips -Z 1024`, `sips -Z 512`, then the 360 px JPEG above) under their `people-<faction>` names. The 112 px JPEG is made with Pillow: `Image.open('people-<faction>-512.png').convert('RGB').resize((112, 112), Image.LANCZOS).save('people-<faction>-112.jpg', 'JPEG', quality=88, optimize=True)`. The 512 px JPEG is the same command without the `resize`.
 
 ## Where the masters live
 

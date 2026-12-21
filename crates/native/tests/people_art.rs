@@ -1,4 +1,4 @@
-//! The paintings the native pages show beside a people's name (`NativePortraits.swift` loads `people/<id>.png`, the
+//! The paintings the native pages show beside a people's name (`NativePortraits.swift` loads `people/<id>.jpg`, the
 //! people's id in lower case): `tools/release/native-portraits.sh`, which `app-dist.sh` runs, puts one there for
 //! every people the New game page lists. The emblem of every people is in the app too, among the glyphs the native
 //! map's banners draw.
@@ -37,11 +37,8 @@ fn the_app_carries_every_peoples_portrait() {
         .unwrap();
     assert!(status.success());
     for id in peoples() {
-        let copied = std::fs::read(dist.join(format!("people/{id}.png"))).unwrap_or_default();
-        assert!(
-            copied.starts_with(b"\x89PNG\r\n\x1a\n"),
-            "no portrait for {id}"
-        );
+        let copied = std::fs::read(dist.join(format!("people/{id}.jpg"))).unwrap_or_default();
+        assert!(copied.starts_with(b"\xff\xd8\xff"), "no portrait for {id}");
     }
     std::fs::remove_dir_all(&dist).unwrap();
     assert!(app_dist().contains("\ntools/release/native-portraits.sh app/dist\n"));

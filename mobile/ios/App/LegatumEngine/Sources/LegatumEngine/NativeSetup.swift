@@ -214,6 +214,9 @@ struct SetupView: View {
                     RadioRow(title: level.id, line: level.line, on: page.lobby.difficulty == level.id) {
                         setup.change(["m": "set_difficulty", "level": level.id])
                     }
+                    if level.id != levelLines.last?.id {
+                        RowSeparator().padding(.leading, 16)
+                    }
                 }
             }
             .rowGroup()
@@ -327,9 +330,11 @@ private struct OpponentsView: View {
                 .rowGroup()
             }
         } dock: {
-            Button("Done") {
+            Button {
                 Feel.select()
                 onDone()
+            } label: {
+                Text("Done").frame(minWidth: 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
         }
@@ -370,7 +375,7 @@ private struct OpponentsView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text("Team \(page.seats[i].teamLabel)")
-                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                        Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold))
                     }
                     .font(Atlas.body(14).weight(.semibold))
                     .foregroundColor(Atlas.ink)
@@ -423,12 +428,21 @@ struct PeoplePicker: View {
                     }
                     .buttonStyle(RowStyle())
                     .accessibilityAddTraits(chosen == choice.id ? .isSelected : [])
-                    RowSeparator().padding(.leading, 16)
+                    if choice.id != choices.last?.id {
+                        RowSeparator().padding(.leading, 16)
+                    }
                 }
             }
             .rowGroup()
         } dock: {
-            EmptyView()
+            // A tap on a people chooses it and closes the page; Done keeps the one with the checkmark.
+            Button {
+                Feel.select()
+                onClose()
+            } label: {
+                Text("Done").frame(minWidth: 132)
+            }
+            .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }
 }
@@ -504,14 +518,17 @@ private struct RadioRow: View {
             onPick()
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: on ? "largecircle.fill.circle" : "circle")
-                    .foregroundColor(on ? Atlas.accent : Atlas.muted)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(Atlas.body(16).weight(.semibold)).foregroundColor(Atlas.ink)
                     Text(line).font(Atlas.body(13)).foregroundColor(Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
+                if on {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(Atlas.accent)
+                }
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 56)
@@ -557,6 +574,7 @@ private struct CountStepper: View {
             step("plus", up: true, enabled: canRaise, label: "One more opponent")
         }
         .background(Capsule().fill(Atlas.vellum))
+        .overlay(Capsule().stroke(Atlas.rule, lineWidth: 1))
     }
 
     private func step(_ symbol: String, up: Bool, enabled: Bool, label: String) -> some View {

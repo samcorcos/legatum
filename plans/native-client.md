@@ -203,8 +203,8 @@ As built: the peoples' paintings (`NativePortraits.swift`). `PeoplePortrait` is 
 a row, 56 pt in the people picker, a dashed "?" for an empire not met or a random people); `PeopleBanner` is the wide
 strip over the New game page's "You play" card and a rival's page (112 to 160 pt high, cut 8% down where the web cuts
 18%, so both heads are whole in every painting). The race rows show the portrait where the rank was, and the rank moves
-under the name ("2nd · War"). The pictures are the repository's 512 px paintings, copied by
-`tools/release/native-portraits.sh` (run by `app-dist.sh`; 6.5 MB) and scaled to their place off the main thread;
+under the name ("2nd · War"). The pictures are the repository's 512 px paintings as JPEGs, copied by
+`tools/release/native-portraits.sh` (run by `app-dist.sh`; 1.1 MB) and scaled to their place off the main thread;
 `crates/native/tests/people_art.rs` fails when a people has no painting or emblem in the app. The web's phone rows show
 paintings, never emblems, so these rows have none. Not yet: portraits on the online seats and the end podium (those lanes'
 views can use `PeoplePortrait`), the web's emblem on the race chip, and the web's portraits on the game menu, the faction

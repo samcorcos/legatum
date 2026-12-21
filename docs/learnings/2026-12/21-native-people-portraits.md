@@ -1,9 +1,10 @@
 # The peoples' paintings on the native pages (2026-12-21)
 
-- **Native art comes from the repository, not the web build's output.** The build's WebP copies of the same paintings are
-  5 MB smaller, but their names carry a hash and an app built without the web build (the simulator screenshots) has
-  none. The app's size is no constraint, so it carries the 512 px PNGs. SVG art still needs a raster copy: ImageIO
-  does not draw it.
+- **Native art comes from the repository, not the web build's output.** The build's WebP copies of the paintings
+  carry a hash in their names, and an app built without the web build (the simulator screenshots) has none.
+  Converting while building needs `sharp` on Linux and `sips` on a Mac, so the JPEGs are checked in like the 112 and
+  360 px ones: 1.1 MB for 13 at quality 88, against 6.5 MB of PNGs, with no difference seen in the strip at 3x. The
+  360 px JPEGs (0.7 MB) are visibly softer there. SVG art still needs a raster copy: ImageIO does not draw it.
 - **The phone's rows on the web show paintings, never emblems.** The faction glyph appears on the phone only in the race
   pill at the top; crests and seals are for desktop and celebration plates. Check the web row before adding an emblem.
 - **A portrait column costs the name its width at 320 pt.** The race row keeps a readable name only because the rank left
