@@ -74,6 +74,11 @@ on:
         required: false
         default: ""
         type: string
+      skip_baseline_cache:
+        description: "Force a cold baseline run instead of reusing cached baseline shard results"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -95,6 +100,7 @@ jobs:
       factions: ${{ steps.plan.outputs.factions }}
       rotate_factions: ${{ steps.plan.outputs.rotate_factions }}
       include_faction: ${{ steps.plan.outputs.include_faction }}
+      base_config_hash: ${{ steps.plan.outputs.base_config_hash }}
       baseline_sha: ${{ steps.build_base.outputs.sha }}
       candidate_sha: ${{ steps.build_cand.outputs.sha }}
     steps:
@@ -117,9 +123,10 @@ jobs:
           IN_FACTIONS: ${{ inputs.factions }}
           IN_ROTATE_FAC: ${{ inputs.rotate_factions }}
           IN_INCLUDE_FAC: ${{ inputs.include_faction }}
+          IN_BASE_SEARCH: ${{ inputs.baseline_search }}
         run: |
           python3 - <<'PY'
-          import json, os, re, sys
+          import hashlib, json, os, re, sys
 
           U64_MAX = (1 << 64) - 1
           shards = int(os.environ["IN_SHARDS"])
@@ -177,6 +184,20 @@ jobs:
               }
               for i in range(shards)
           ]
+          base_cfg = {
+              "players": players,
+              "difficulty": diff,
+              "all_factions": all_fac,
+              "random_all_factions": random_all_fac,
+              "factions": factions,
+              "rotate_factions": rotate_fac,
+              "include_faction": include_fac,
+              "baseline_search": os.environ["IN_BASE_SEARCH"],
+          }
+          base_cfg_hash = hashlib.sha256(
+              json.dumps(base_cfg, sort_keys=True, separators=(",", ":")).encode("utf-8")
+          ).hexdigest()[:24]
+
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"shards={json.dumps(plan)}\n")
               out.write(f"shard_count={shards}\n")
@@ -189,6 +210,7 @@ jobs:
               out.write(f"factions={factions}\n")
               out.write(f"rotate_factions={'true' if rotate_fac else 'false'}\n")
               out.write(f"include_faction={include_fac}\n")
+              out.write(f"base_config_hash={base_cfg_hash}\n")
           PY
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -262,6 +284,14 @@ jobs:
           name: ai-bench-bins
           path: /tmp/ai-bench-bins
 
+      - name: Restore cached baseline shard
+        id: base_cache
+        if: ${{ !inputs.skip_baseline_cache }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/shard-cache/base.json
+          key: ai-bench-base-v1-${{ needs.build.outputs.baseline_sha }}-${{ needs.build.outputs.base_config_hash }}-s${{ matrix.item.seed }}-g${{ needs.build.outputs.games_per_shard }}
+
       - name: Run paired games for shard ${{ matrix.item.shard }}
         env:
           SHARD: ${{ matrix.item.shard }}
@@ -277,6 +307,9 @@ jobs:
           RANDOM_ALL_FACTIONS: ${{ needs.build.outputs.random_all_factions }}
           BASE_SEARCH: ${{ inputs.baseline_search }}
           CAND_SEARCH: ${{ inputs.candidate_search }}
+          BASELINE_SHA: ${{ needs.build.outputs.baseline_sha }}
+          BASE_CACHE_HIT: ${{ steps.base_cache.outputs.cache-hit }}
+          SKIP_BASE_CACHE: ${{ inputs.skip_baseline_cache }}
         run: |
           set -euo pipefail
           chmod +x /tmp/ai-bench-bins/legatum-sim-base /tmp/ai-bench-bins/legatum-sim-cand
@@ -311,8 +344,17 @@ jobs:
           fi
 
           echo "=== Shard $SHARD_PAD: seeds $SEED..$SEED_END ==="
-          /tmp/ai-bench-bins/legatum-sim-base "${BASE_ARGS[@]}"
-          cp /tmp/shard-out/base/*-run.json "/tmp/shard-upload/base_${SHARD_PAD}.json"
+          if [ "$BASE_CACHE_HIT" = "true" ] && [ -s /tmp/shard-cache/base.json ]; then
+            echo "[cache hit] reusing cached baseline shard for ${BASELINE_SHA} (seeds ${SEED}..${SEED_END})"
+            cp /tmp/shard-cache/base.json "/tmp/shard-upload/base_${SHARD_PAD}.json"
+          else
+            /tmp/ai-bench-bins/legatum-sim-base "${BASE_ARGS[@]}"
+            cp /tmp/shard-out/base/*-run.json "/tmp/shard-upload/base_${SHARD_PAD}.json"
+            if [ "$SKIP_BASE_CACHE" != "true" ]; then
+              mkdir -p /tmp/shard-cache
+              cp "/tmp/shard-upload/base_${SHARD_PAD}.json" /tmp/shard-cache/base.json
+            fi
+          fi
 
           /tmp/ai-bench-bins/legatum-sim-cand "${CAND_ARGS[@]}"
           cp /tmp/shard-out/cand/*-run.json "/tmp/shard-upload/cand_${SHARD_PAD}.json"
