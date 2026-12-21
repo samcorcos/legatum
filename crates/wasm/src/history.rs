@@ -37,17 +37,30 @@ pub fn game_id() -> String {
             (js_sys::Math::random() * u64::MAX as f64) as u64
         )
     }
+    // The iPhone app runs this engine as native code, and its games are uploaded like the website's: the upload
+    // server takes only this form (infra/games `GAME_ID_RE`), so native games are named the same way.
     #[cfg(not(target_arch = "wasm32"))]
     {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let since = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        // Unique without a random source too: the time, this process and a counter, mixed.
+        let fallback = |salt: u64| {
+            use std::hash::{BuildHasher, Hasher};
+            let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+            h.write_u128(since.as_nanos());
+            h.write_u32(std::process::id());
+            h.write_u64(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+            h.write_u64(salt);
+            h.finish()
+        };
+        let random = |salt| getrandom::u64().unwrap_or_else(|_| fallback(salt));
         format!(
-            "native-{}-{}-{}",
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_nanos(),
-            std::process::id(),
-            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            "web-{}-{:016x}-{:016x}",
+            since.as_millis(),
+            random(1),
+            random(2)
         )
     }
 }

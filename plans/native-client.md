@@ -156,6 +156,13 @@ bottom-right slot (the picker is a pushed page), tile buying as a list with each
 built in Rust from the turn's events for the subset that concerns the player (`format.ts` has 113 cases; deals,
 campaigns and movement are not ported yet), and the end-of-turn lines are its first four.
 
+As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
+checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried
+until acknowledged), and the game menu has a Live game feedback switch whose spoken notes go into the save and the
+uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech framework). Native engines now
+name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
+iPhone app played (on either screens) were named `native-...` and never uploaded.
+
 As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
 `NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,
 `earlier_turns`, `load_earlier`). Settings (title and game menu) is the web phone page less Full screen, Install,
