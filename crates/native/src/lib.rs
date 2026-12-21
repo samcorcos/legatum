@@ -143,8 +143,8 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
         "standard_setup" => {
             return Game::standard_setup(a.s(0)?, a.s(1)?, a.s(2)?, a.s(3)?, a.s(4)?).and_then(s);
         }
-        // The native game screens' title (crates/native/src/session.rs): the factions to choose from, and the
-        // web's quick start for one player as GameSetup JSON for `legatum_client_new`.
+        // The native game screens' title and New game page: the factions to choose from (the setup rules are
+        // `lobby_call`, whose GameSetup JSON goes to `legatum_client_new`).
         "factions" => {
             return Ok(Value::Array(
                 legatum_core::Faction::ALL
@@ -154,20 +154,6 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
                     })
                     .collect(),
             ));
-        }
-        "solo_setup" => {
-            let seed: u64 = a
-                .s(0)?
-                .trim()
-                .parse()
-                .map_err(|_| "argument 0 must be a decimal seed".to_string())?;
-            let id = a.s(1)?;
-            let faction = legatum_core::Faction::ALL
-                .into_iter()
-                .find(|f| format!("{f:?}") == id)
-                .ok_or("argument 1 must be a faction id")?;
-            let setup = session::solo_setup(seed, faction);
-            return s(legatum_wasm::json::setup_to_value(&setup).to_string());
         }
         "combat_projection" => return Game::combat_projection(a.s(0)?).and_then(s),
         "settlement_sites" => {
@@ -187,6 +173,7 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
             return Game::units_can_reach(a.s(0)?, a.s(1)?, a.i32(2)?, a.i32(3)?).and_then(s);
         }
         "client_call" => return Game::client_call(a.s(0)?, a.s(1)?).and_then(s),
+        "lobby_call" => return legatum_client::lobby::lobby_call(a.s(0)?).and_then(s),
         "city_fire_on_unit" => return Game::city_fire_on_unit(a.s(0)?, a.u32(1)?).and_then(s),
         "raze_lost_aircraft" => {
             return Game::raze_lost_aircraft(a.s(0)?, a.u32(1)?, a.s(2)?).and_then(s);
@@ -435,10 +422,10 @@ mod tests {
         GAMES.with(|g| assert!(g.borrow().values().all(|(o, _)| *o != 41 && *o != 42)));
     }
 
-    /// The native title's list and quick start: every faction, and a one-player game like the web's (you and five
-    /// Hard AI empires on their own teams, the Standard map) that the native session can play.
+    /// The native New game page's calls: every faction, and a new lobby whose GameSetup (its seed exact as text) the
+    /// native session can play.
     #[test]
-    fn the_native_title_lists_factions_and_starts_the_quick_game() {
+    fn the_native_title_lists_factions_and_the_lobby_starts_a_game() {
         let factions = ok(json!({ "m": "factions" }));
         let ids: Vec<&str> = factions
             .as_array()
@@ -453,7 +440,14 @@ mod tests {
         );
         assert_eq!(factions[0]["name"], "Switzerland");
 
-        let setup = ok(json!({ "m": "solo_setup", "a": ["18446744073709551615", "Mongols"] }));
+        let page: Value = serde_json::from_str(
+            ok(json!({ "m": "lobby_call", "a": [r#"{"m":"new","mode":"solo","seed":"18446744073709551615","level":"Hard"}"#] }))
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap();
+        let request = json!({ "m": "setup", "lobby": page["lobby"] }).to_string();
+        let setup = ok(json!({ "m": "lobby_call", "a": [request] }));
         let setup: Value = serde_json::from_str(setup.as_str().unwrap()).unwrap();
         assert_eq!(
             setup["seed"], "18446744073709551615",
@@ -461,33 +455,18 @@ mod tests {
         );
         let players = setup["players"].as_array().unwrap();
         assert_eq!(players.len(), 6);
-        assert_eq!(players[0]["faction"], "Mongols");
         assert_eq!(players[0]["is_human"], true);
-        let mut factions_used: Vec<&str> = players
-            .iter()
-            .map(|p| p["faction"].as_str().unwrap())
-            .collect();
-        factions_used.sort_unstable();
-        factions_used.dedup();
-        assert_eq!(factions_used.len(), 6, "no faction twice");
-        for (i, p) in players.iter().enumerate().skip(1) {
+        for p in players.iter().skip(1) {
             assert_eq!(p["is_human"], false);
             assert_eq!(p["difficulty"], "Hard");
-            assert_eq!(p["team"], json!(i));
-            assert!(!["Russia", "Inca"].contains(&p["faction"].as_str().unwrap()));
         }
-        assert_eq!(
-            (setup["width"].clone(), setup["height"].clone()),
-            (json!(48), json!(32))
-        );
-        assert_eq!(setup["deals"], true);
 
         let mut session = session::ClientSession::new(&setup.to_string()).unwrap();
         let snap = session.call(r#"{"m":"next_unit"}"#).unwrap();
         assert!(snap.selected.is_some(), "the player has a unit to order");
 
         let bad: Value =
-            serde_json::from_str(&call(r#"{"m":"solo_setup","a":["1","Atlantis"]}"#)).unwrap();
+            serde_json::from_str(&call(r#"{"m":"lobby_call","a":["{\"m\":\"setup\"}"]}"#)).unwrap();
         assert_eq!(bad["ok"], false);
     }
 

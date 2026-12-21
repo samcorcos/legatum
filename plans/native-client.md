@@ -92,8 +92,9 @@ Pull requests, each shipped and tested on its own:
    turn. The iPhone workflow's path filters gain `crates/render/**`, `crates/client/**` and `crates/wasm/**` (a
    governance path: maintainer merge, in its own commit). As built: every engine and map call runs on one engine
    thread with its own run loop, which also drives the map's display link, not on the main thread (the games are
-   thread-local, so a serial dispatch queue would not do); the title's factions and quick-start setup come from
-   the engine (`factions`, `solo_setup`); the snapshot gained the route risk in words and a few lines about the
+   thread-local, so a serial dispatch queue would not do); the title's factions come from
+   the engine (`factions`; the one-player quick start `solo_setup` was replaced on 2026-12-21 by the New game page's
+   `lobby_call`, Phase 2b); the snapshot gained the route risk in words and a few lines about the
    turn that ended; the test screen keeps its own map view controller.
 5. City and research pickers and the decision flow ("Next" / "End turn anyway"), with inline refusals. As built:
    the turn button names the first decision left in the web's words ("Choose production" with the city, "Choose
@@ -116,7 +117,7 @@ Pull requests, each shipped and tested on its own:
    title, this turn's orders included; the classic screens post each autosave to the app's `legatumAutosave`
    handler (`app/src/platform/appSaves.ts`), kept on a queue of its own. Continue, the title's primary when
    there is a save, opens the newest game's newest turn that loads, under its own campaign id, and says so when
-   that is an older turn than it named; with a save, the people list waits behind New game; a game with other
+   that is an older turn than it named; New game opens the setup page; a game with other
    human players is not continued here ("This game has other players"); a failed Continue gives the primary to
    New game with one plain line; a turn that could not be saved says so once per game. Native to classic
    (the classic title seeing a game played natively) is left for when the classic screens are retired or a player
@@ -146,6 +147,9 @@ online games. Each ships to TestFlight on its own. Exit: the new screens become 
 loads the web view, and the test switch and the Turn times diagnostic go.
 
 As built:
+- New game (`NativeSetup.swift`) with your people, Standard or Blitz, opponents (count, people, teams), AI level,
+  map size and seed, on the web's lobby rules ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity:
+  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game and Classic screens.
 - Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
   `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
