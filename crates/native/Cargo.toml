@@ -12,9 +12,11 @@ repository.workspace = true
 crate-type = ["staticlib", "rlib"]
 
 [dependencies]
+legatum-ai.workspace = true
 legatum-client.workspace = true
 legatum-core.workspace = true
 legatum-render = { path = "../render" }
+flate2 = "1"
 legatum-wasm = { path = "../wasm" }
 pollster = "1.0.3"
 serde.workspace = true

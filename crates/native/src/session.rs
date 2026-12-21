@@ -13,7 +13,14 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
-use legatum_client::envelope::{EnvelopeInfo, build_envelope, parse_envelope};
+#[path = "unit_orders.rs"]
+pub mod unit_orders;
+
+/// Buying, automation, the faction goal's actions, research extras and Buy a city (`crates/native/src/economy.rs`): a
+/// child module, so it reads the session's state without widening it.
+#[path = "economy.rs"]
+pub mod economy;
+use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
 use legatum_client::pickers::{PickerRow, item_name, production_rows, research_rows, unit_name};
@@ -23,6 +30,7 @@ use legatum_client::{
     Plan, PointerIntent, found_city_blocker, pending_decisions, pointer_intent, preview_route,
     reach_tiles, units_needing_orders,
 };
+use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
 use legatum_core::forecast::{BattleForecast, city_fire_outcome};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{
@@ -34,7 +42,7 @@ use legatum_wasm::{Game, PlannedTurn};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::{CStr, CString, c_char};
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -118,6 +126,61 @@ pub enum Request {
     PlanAhead {
         on: bool,
     },
+    /// The victory race and diplomacy (`crate::rivals`): open the Rivals page, a met rival's page, or put
+    /// them away.
+    OpenRivals,
+    OpenEmpire {
+        team: TeamId,
+    },
+    CloseRivals,
+    /// Offer `kind` to `team` at the price its AI would accept now (free to a human empire).
+    Offer {
+        team: TeamId,
+        kind: TreatyKind,
+    },
+    /// Answer an offer or a call to arms.
+    Answer {
+        proposal: ProposalId,
+        accept: bool,
+    },
+    DeclareWar {
+        team: TeamId,
+    },
+    /// Leave an Alliance or close the borders.
+    EndTreaty {
+        team: TeamId,
+        agreement: Agreement,
+    },
+    GiveGold {
+        team: TeamId,
+        amount: i32,
+    },
+    /// Drop this turn's diplomatic order toward `team` (an offer, a War, an answer to their offer, an ending).
+    CancelDiplomacy {
+        team: TeamId,
+    },
+    /// Drop this turn's answer to a call to arms.
+    CancelAnswer {
+        proposal: ProposalId,
+    },
+    CancelGift {
+        team: TeamId,
+    },
+    /// Open your city's page (`city_page` in the snapshot); selecting the city opens it too.
+    OpenCity {
+        city: CityId,
+    },
+    /// Open the last turn's report (`report` in the snapshot).
+    OpenReport,
+    /// Put the open page away (a city page puts its city down).
+    ClosePage,
+    /// Buy `tile` for `city` at the end of this turn, or cancel it when it is the one queued.
+    BuyTile {
+        city: CityId,
+        tile: Hex,
+    },
+    /// The unit orders beyond moving (`unit_orders.rs`): `{"m": "unit_order", "do": "upgrade"}`.
+    UnitOrder(unit_orders::UnitRequest),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,6 +193,17 @@ enum Selection {
 enum Picker {
     Production(CityId),
     Research,
+}
+
+/// A page over the map: a city's, the turn report, the race or a rival's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    City(CityId),
+    Report,
+    /// The victory race (`crate::rivals`).
+    Rivals,
+    /// A met rival's page.
+    Empire(TeamId),
 }
 
 enum Planner {
@@ -172,6 +246,21 @@ pub struct Snapshot {
     pub last_turn: Option<Value>,
     /// "off", "idle", "running" or "ready": the AI's orders for this turn, planned in the background.
     pub plan_ahead: &'static str,
+    /// The victory race in one line (always shown).
+    pub race: crate::rivals::RaceStrip,
+    /// The Rivals page, when open.
+    pub rivals: Option<crate::rivals::RivalsPage>,
+    /// A met rival's page, when open.
+    pub empire: Option<crate::rivals::EmpirePage>,
+    /// The open city page.
+    pub city_page: Option<crate::city::CityPage>,
+    /// The open turn report.
+    pub report: Option<crate::report::Report>,
+    /// The Declare War prompt and a captured city's raze toggle (`unit_orders.rs`).
+    #[serde(flatten)]
+    pub unit_orders: unit_orders::UnitOrderSnapshot,
+    /// Buying, automation, the faction goal, research extras and Buy a city (`economy.rs`).
+    pub economy: economy::EconomySnapshot,
 }
 
 #[derive(Debug, Serialize)]
@@ -212,6 +301,9 @@ pub enum Selected {
         order: Option<Order>,
         /// Found city: None for a unit that never founds; else whether it can here, and why not.
         found: Option<FoundState>,
+        /// Its other orders, its promotion and what it was told (`unit_orders.rs`).
+        #[serde(flatten)]
+        orders: unit_orders::UnitOrders,
     },
     City {
         id: CityId,
@@ -242,11 +334,13 @@ pub struct Preview {
     pub risk_text: Option<String>,
     /// The risk is only a note (following a friend through a tile), not a warning.
     pub risk_calm: bool,
+    /// A ranged shot: the unit stays and fires.
+    pub ranged: bool,
 }
 
 /// The fight as the web's forecast card counts it (`forecastModel.ts`, a lone attack): a walled
 /// city's shot is folded in when it falls on this unit (`city_fire_outcome`).
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ForecastSummary {
     pub win_chance: u32,
     pub loss_chance: u32,
@@ -293,12 +387,95 @@ pub struct ClientSession {
     picker: Option<Picker>,
     notice: Option<String>,
     last_turn: Option<Value>,
+    /// The last resolved turn's report, for the report page.
+    report: Option<crate::report::Report>,
+    page: Option<Page>,
     planner: Planner,
     /// The game's save at the start of this turn (nothing changes the game until End turn).
     turn_save: Option<String>,
     /// The game's autosaves share this id (`crate::saves`): a new one for a new or loaded game, the save's own
     /// on Continue.
     campaign: String,
+    /// What the save this game came from carried that the session does not use (rewinds, unit intros,
+    /// newer fields), written back into every save so a game moving between the web and the phone keeps it.
+    carried: Carried,
+    /// The AI's prices for offers this turn, by the AI asked and the kind (the game does not change until End turn).
+    quotes: RefCell<BTreeMap<(PlayerId, TreatyKind), Option<crate::rivals::Quote>>>,
+    /// The player's spoken notes for this game (`crate::feedback`), kept in its saves and uploads.
+    notes: Vec<Value>,
+    /// Live game feedback is on for this game: Continue turns it back on.
+    feedback_on: bool,
+    /// The turn whose record was last queued for upload, so one moment is queued once.
+    uploaded_turn: Option<u32>,
+    /// The unit orders' state for this turn (`unit_orders.rs`).
+    unit_orders: unit_orders::UnitOrderState,
+    /// The economy's open page (`economy.rs`).
+    economy: economy::Economy,
+}
+
+/// The envelope fields a save carries through the native screens untouched (TS `SaveFile`'s extras).
+#[derive(Clone, Debug, Default)]
+struct Carried {
+    /// Every "Load an earlier turn" (TS `Rewind[]`), oldest first.
+    rewinds: Vec<Value>,
+    unit_intros: Option<Vec<String>>,
+    extra: serde_json::Map<String, Value>,
+}
+
+/// The most rewinds a game keeps (TS `MAX_REWINDS`): the oldest go first.
+const MAX_REWINDS: usize = 1000;
+
+impl Carried {
+    fn from_envelope(envelope: &SaveEnvelope) -> Carried {
+        let rewinds = envelope
+            .rewinds
+            .as_ref()
+            .and_then(Value::as_array)
+            .map(|list| {
+                // TS `saveRewinds`: only entries that read as rewinds.
+                list.iter()
+                    .filter(|r| {
+                        r.get("at").is_some_and(Value::is_string)
+                            && r.get("from_turn").is_some_and(Value::is_u64)
+                            && r.get("to_turn").is_some_and(Value::is_u64)
+                    })
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let skip = rewinds.len().saturating_sub(MAX_REWINDS);
+        Carried {
+            rewinds: rewinds.into_iter().skip(skip).collect(),
+            unit_intros: envelope.unit_intros.clone(),
+            extra: envelope.extra.clone(),
+        }
+    }
+}
+
+/// One turn "Load an earlier turn" can go back to, in the words the page shows.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct EarlierTurn {
+    pub turn: u32,
+    /// "3690 BC · 12 min ago".
+    pub detail: String,
+    /// "Turn 11 is played again. What you did in it is lost."
+    pub forecast: String,
+}
+
+/// The "Load an earlier turn" page: the turn being left and the kept turns before it, newest first.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct EarlierTurns {
+    pub current: u32,
+    pub turns: Vec<EarlierTurn>,
+    /// What the page says when the list is empty.
+    pub empty: String,
+}
+
+/// What a save carries besides the game and its orders: the spoken notes, and whether they were being taken.
+#[derive(Default)]
+struct Extras {
+    notes: Vec<Value>,
+    feedback_on: bool,
 }
 
 /// A new campaign id for the autosave store: `native-` and hex, unique on this phone.
@@ -319,34 +496,122 @@ impl ClientSession {
     /// Start a game from GameSetup JSON (`Game::new`'s, e.g. from the engine's `standard_setup` with the
     /// second seat made AI). The player is the first human seat.
     pub fn new(setup_json: &str) -> Result<ClientSession, String> {
-        Self::start(Game::from_setup_json(setup_json)?, Vec::new())
+        Self::start(
+            Game::from_setup_json(setup_json)?,
+            Vec::new(),
+            Extras::default(),
+        )
     }
 
     /// Continue a saved game: a `legatum-save` envelope (the web's file and autosave format) or a bare
     /// engine save. The envelope's pending orders for the player come back if they are still valid.
     pub fn load(save: &str) -> Result<ClientSession, String> {
-        let (game, orders) = match parse_envelope(save) {
-            Ok(envelope) => {
-                let game = Game::from_save_json(&envelope.game)?;
-                let seat = game.first_human().unwrap_or(0) as usize;
-                let orders = envelope
-                    .pending_orders()
-                    .and_then(|mut seats| (seat < seats.len()).then(|| seats.swap_remove(seat)))
-                    .unwrap_or_default();
-                (game, orders)
-            }
+        match parse_envelope(save) {
+            Ok(envelope) => Self::from_envelope(&envelope),
             Err(envelope_error) => match Game::from_save_json(save) {
-                Ok(game) => (game, Vec::new()),
-                Err(_) if save.trim_start().starts_with("{\"format\"") => {
-                    return Err(envelope_error);
-                }
-                Err(e) => return Err(e),
+                Ok(game) => Self::start(game, Vec::new(), Extras::default()),
+                Err(_) if save.trim_start().starts_with("{\"format\"") => Err(envelope_error),
+                Err(e) => Err(e),
             },
-        };
-        Self::start(game, orders)
+        }
     }
 
-    fn start(game: Game, orders: Vec<Order>) -> Result<ClientSession, String> {
+    fn from_envelope(envelope: &SaveEnvelope) -> Result<ClientSession, String> {
+        let game = Game::from_save_json(&envelope.game)?;
+        let seat = game.first_human().unwrap_or(0) as usize;
+        let orders = envelope
+            .pending_orders()
+            .and_then(|mut seats| (seat < seats.len()).then(|| seats.swap_remove(seat)))
+            .unwrap_or_default();
+        // The web's save keeps the notes under the same names (app/src/store.ts `saveFile`).
+        let extras = Extras {
+            notes: crate::feedback::sanitize(envelope.extra.get("liveFeedback")),
+            feedback_on: envelope.extra.get("liveFeedbackEnabled") == Some(&Value::Bool(true)),
+        };
+        let mut session = Self::start(game, orders, extras)?;
+        session.carried = Carried::from_envelope(envelope);
+        Ok(session)
+    }
+
+    /// Open a save file the player chose (the web's Save to file, from any device): a new game on this
+    /// phone, under a new campaign id. Refused with the player's line (the web's words, `savefile.rs`)
+    /// when it is not a save, is broken, was saved under other rules, or has other human players.
+    pub fn open_file(text: &str) -> Result<ClientSession, String> {
+        use legatum_client::savefile;
+        let envelope = savefile::parse_save_file(text)?;
+        if savefile::human_seats(&envelope.game) > 1 {
+            return Err(savefile::OTHER_PLAYERS_MESSAGE.into());
+        }
+        Self::from_envelope(&envelope)
+            .map_err(|e| savefile::load_error_message(&e, envelope.playtest.as_deref()))
+    }
+
+    /// The kept turns of this game before the one being played (`crate::saves`), newest first, in the
+    /// page's words (`saved_ago` at `now_ms`, in the phone's time zone `utc_offset_s` east of UTC).
+    pub fn earlier_turns(
+        &self,
+        dir: &std::path::Path,
+        now_ms: i64,
+        utc_offset_s: i32,
+    ) -> EarlierTurns {
+        use legatum_client::savefile::{NO_EARLIER_TURN, earlier_turn_forecast, saved_ago};
+        let current = self.view.turn;
+        let turns = crate::saves::game_turns(dir, &self.campaign)
+            .into_iter()
+            .filter(|m| m.turn < current)
+            .map(|m| {
+                let ago = saved_ago(&m.saved_at, now_ms, utc_offset_s);
+                let year = legatum_core::calendar::calendar_label(m.turn);
+                EarlierTurn {
+                    turn: m.turn,
+                    detail: if ago.is_empty() {
+                        year
+                    } else {
+                        format!("{year} · {ago}")
+                    },
+                    forecast: earlier_turn_forecast(m.turn, current),
+                }
+            })
+            .collect();
+        EarlierTurns {
+            current,
+            turns,
+            empty: NO_EARLIER_TURN.into(),
+        }
+    }
+
+    /// Go back to the start of an earlier kept turn of this game (TS `rewindTo`): a new session on the
+    /// same campaign, so its next autosave discards the turns after it, with this rewind recorded
+    /// (`rewinds`, sent with the game's record). This session is left as it was on failure.
+    pub fn load_earlier(
+        &self,
+        dir: &std::path::Path,
+        turn: u32,
+        now_ms: i64,
+    ) -> Result<ClientSession, String> {
+        let problem = || format!("Turn {turn} could not be opened. Choose another turn.");
+        let meta = crate::saves::game_turns(dir, &self.campaign)
+            .into_iter()
+            .find(|m| m.turn == turn && turn < self.view.turn)
+            .ok_or_else(problem)?;
+        let text = crate::saves::read(dir, &meta).map_err(|_| problem())?;
+        let mut session = Self::load(&text).map_err(|_| problem())?;
+        session.campaign = self.campaign.clone();
+        let mut rewinds = self.carried.rewinds.clone();
+        rewinds.push(json!({
+            "at": legatum_client::envelope::iso_timestamp(now_ms),
+            "from_turn": self.view.turn,
+            "to_turn": session.view.turn,
+        }));
+        let skip = rewinds.len().saturating_sub(MAX_REWINDS);
+        session.carried.rewinds = rewinds.into_iter().skip(skip).collect();
+        // The spoken notes are the game's, not the turn's: going back keeps them, as the web's rewind does.
+        session.notes = self.notes.clone();
+        session.feedback_on = self.feedback_on;
+        Ok(session)
+    }
+
+    fn start(game: Game, orders: Vec<Order>, extras: Extras) -> Result<ClientSession, String> {
         let me = game
             .first_human()
             .ok_or("this game has no human seat to play")?;
@@ -365,9 +630,18 @@ impl ClientSession {
             picker: None,
             notice: None,
             last_turn: None,
+            report: None,
+            page: None,
             planner: Planner::Idle,
             turn_save: None,
             campaign: new_campaign(),
+            carried: Carried::default(),
+            quotes: RefCell::new(BTreeMap::new()),
+            notes: extras.notes,
+            feedback_on: extras.feedback_on,
+            uploaded_turn: None,
+            unit_orders: Default::default(),
+            economy: economy::Economy::default(),
         };
         if !orders.is_empty() {
             // Keep the saved orders that are still valid, in order.
@@ -424,7 +698,7 @@ impl ClientSession {
             .collect();
         let mut pending = vec![Vec::new(); self.me as usize + 1];
         pending[self.me as usize] = self.plan.orders.clone();
-        let envelope = build_envelope(
+        let mut envelope = build_envelope(
             game,
             EnvelopeInfo {
                 turn: self.view.turn,
@@ -435,7 +709,131 @@ impl ClientSession {
                 pending_orders: Some(pending),
             },
         );
+        let carried = &self.carried;
+        envelope.rewinds =
+            (!carried.rewinds.is_empty()).then(|| Value::Array(carried.rewinds.clone()));
+        envelope.unit_intros = carried.unit_intros.clone();
+        // Fields this build writes itself are never taken from the old save.
+        envelope.extra = carried
+            .extra
+            .iter()
+            .filter(|(k, _)| {
+                !matches!(
+                    k.as_str(),
+                    "playtest" | "build" | "online" | "liveFeedback" | "liveFeedbackEnabled"
+                )
+            })
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        if self.feedback_on {
+            envelope
+                .extra
+                .insert("liveFeedbackEnabled".into(), Value::Bool(true));
+        }
+        if !self.notes.is_empty() {
+            envelope
+                .extra
+                .insert("liveFeedback".into(), Value::Array(self.notes.clone()));
+        }
         Ok(envelope.to_text())
+    }
+
+    /// Live game feedback is on for this game.
+    pub fn feedback_on(&self) -> bool {
+        self.feedback_on
+    }
+
+    pub fn set_feedback_on(&mut self, on: bool) {
+        self.feedback_on = on;
+    }
+
+    /// The player's spoken notes so far.
+    pub fn notes(&self) -> &[Value] {
+        &self.notes
+    }
+
+    /// Keep one spoken note, stamped with this turn, `now_ms` and what the player is looking at. False when
+    /// nothing is left of it once cleaned.
+    pub fn add_note(&mut self, text: &str, now_ms: i64) -> bool {
+        let Some(note) = crate::feedback::entry(self.view.turn, text, &self.focus(), now_ms) else {
+            return false;
+        };
+        self.notes.push(note);
+        let excess = self
+            .notes
+            .len()
+            .saturating_sub(crate::feedback::MAX_LIVE_FEEDBACK);
+        self.notes.drain(..excess);
+        true
+    }
+
+    /// Take back the last note (the player said something they did not mean to keep). False if there is none.
+    pub fn drop_last_note(&mut self) -> bool {
+        self.notes.pop().is_some()
+    }
+
+    /// What the player is looking at (`currentFocus` in app/src/useLiveFeedback.ts): the open picker, else the
+    /// selected unit or city and its tile.
+    fn focus(&self) -> crate::feedback::Focus {
+        use crate::feedback::Focus;
+        match (self.picker, self.selected) {
+            (Some(Picker::Research), _) => Focus {
+                panel: Some("tech".into()),
+                ..Focus::default()
+            },
+            (Some(Picker::Production(city)), _) => Focus {
+                hex: self
+                    .view
+                    .cities
+                    .iter()
+                    .find(|c| c.id == city)
+                    .map(|c| (c.pos.q, c.pos.r)),
+                selection: Some(format!("city:{}", city.0)),
+                panel: Some("production".into()),
+            },
+            (None, Some(Selection::Unit(id))) => Focus {
+                hex: self
+                    .view
+                    .units
+                    .iter()
+                    .find(|u| u.id == id)
+                    .map(|u| (u.pos.q, u.pos.r)),
+                selection: Some(format!("unit:{}", id.0)),
+                panel: Some("unit".into()),
+            },
+            (None, Some(Selection::City(id))) => Focus {
+                hex: self
+                    .view
+                    .cities
+                    .iter()
+                    .find(|c| c.id == id)
+                    .map(|c| (c.pos.q, c.pos.r)),
+                selection: Some(format!("city:{}", id.0)),
+                panel: Some("city".into()),
+            },
+            (None, None) => Focus::default(),
+        }
+    }
+
+    /// Queue this moment's record for upload in folder `dir` (`crate::feedback::queue`) when it is one of the web's
+    /// checkpoints: the game's start, each of its first five ended turns, every fifth after, and its end. Returns
+    /// whether a record was queued. A game with no record (a save from another version of the game) has none.
+    pub fn queue_upload(&mut self, dir: &std::path::Path) -> Result<bool, String> {
+        let turn = self.view.turn;
+        let due = !self.view.continued_after_victory
+            && (self.view.finished || crate::feedback::is_checkpoint(turn.saturating_sub(1)))
+            && self.uploaded_turn != Some(turn);
+        if !due {
+            return Ok(false);
+        }
+        let Ok(archive) = self.with_game(|g| g.public_archive()) else {
+            return Ok(false);
+        };
+        self.uploaded_turn = Some(turn);
+        match crate::feedback::upload_record(&archive, &self.notes, &self.carried.rewinds)? {
+            Some((id, record)) => crate::feedback::queue(dir, &id, &record).map(|_| true),
+            None => Ok(false),
+        }
     }
 
     /// The game's autosave id (`crate::saves`).
@@ -514,6 +912,12 @@ impl ClientSession {
     /// Answer one request with the snapshot after it. A refused action is not an error: the snapshot's
     /// `notice` says why. Errors are for requests that make no sense (a closed game, bad JSON).
     pub fn call(&mut self, request: &str) -> Result<Snapshot, String> {
+        let handled = self.economy_call(request);
+        if handled != Ok(false) {
+            self.publish_marks();
+            handled?;
+            return self.snapshot();
+        }
         let request: Request =
             serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
         let done = self.handle_request(request);
@@ -529,7 +933,11 @@ impl ClientSession {
             // A tap on the map while a picker covers the tray only puts the picker away: no order is
             // ever given with its forecast hidden.
             Request::Tap { hex } => {
-                if self.picker.take().is_none() {
+                // A page covers the map: a tap that reaches it only puts the page away.
+                if self.economy.page.take().is_some() {
+                } else if self.page.is_some() {
+                    self.close_page();
+                } else if self.picker.take().is_none() {
                     self.tap(hex)?;
                 }
             }
@@ -604,6 +1012,101 @@ impl ClientSession {
                 self.edit_plan(|plan, view| plan.set_research_queue(techs, &view.research))?;
             }
             Request::EndTurn => self.end_turn()?,
+            Request::OpenRivals => {
+                self.close_page();
+                self.page = Some(Page::Rivals);
+                self.picker = None;
+                self.tap = None;
+            }
+            Request::OpenEmpire { team } => {
+                if legatum_client::diplomacy::living_rival(&self.view, team)
+                    && !legatum_client::diplomacy::unmet_team(&self.view, team)
+                {
+                    self.close_page();
+                    self.page = Some(Page::Empire(team));
+                    self.picker = None;
+                    self.tap = None;
+                } else {
+                    self.notice = Some("You haven't met this empire yet.".into());
+                }
+            }
+            Request::CloseRivals => self.close_page(),
+            Request::Offer { team, kind } => self.offer(team, kind)?,
+            Request::Answer { proposal, accept } => {
+                self.diplomacy(Order::RespondToProposal {
+                    proposal,
+                    accept,
+                    explanation: None,
+                })?;
+            }
+            Request::DeclareWar { team } => {
+                match legatum_client::diplomacy::war_declaration(&self.view, team) {
+                    Ok(action) => self.diplomacy(action.order.clone())?,
+                    Err(why) => self.notice = Some(why),
+                }
+            }
+            Request::EndTreaty { team, agreement } => self.diplomacy(Order::BreakTreaty {
+                with: team,
+                agreement,
+            })?,
+            Request::GiveGold { team, amount } => {
+                match legatum_client::diplomacy::gift_recipient(&self.view, team)
+                    .filter(|_| legatum_client::diplomacy::can_gift_to(&self.view, team))
+                {
+                    Some(to) if amount > 0 => {
+                        self.edit_plan(|plan, _| plan.orders.push(Order::GiveGold { to, amount }))?;
+                    }
+                    Some(_) => self.notice = Some("Choose how much Gold to give.".into()),
+                    None => self.notice = Some(crate::rivals::gift_refusal(&self.view, team)),
+                }
+            }
+            Request::CancelDiplomacy { team } => {
+                let view = &self.view;
+                self.plan.orders.retain(|o| {
+                    legatum_client::diplomacy::diplomacy_slot(view, o)
+                        != Some(legatum_client::diplomacy::Slot::Team(team))
+                });
+            }
+            Request::CancelAnswer { proposal } => self.plan.orders.retain(
+                |o| !matches!(o, Order::RespondToProposal { proposal: p, .. } if *p == proposal),
+            ),
+            Request::CancelGift { team } => {
+                let to = legatum_client::diplomacy::gift_recipient(&self.view, team);
+                self.plan
+                    .orders
+                    .retain(|o| !matches!(o, Order::GiveGold { to: t, .. } if Some(*t) == to));
+            }
+            Request::OpenCity { city } => {
+                self.economy.page = None;
+                if self.own_city(city) {
+                    self.select(Some(Selection::City(city)));
+                } else {
+                    self.notice = Some("That city is not yours.".into());
+                }
+            }
+            Request::OpenReport => {
+                if self.report.is_some() {
+                    self.economy.page = None;
+                    // The report takes the city page's place: its city is put down.
+                    if matches!(self.selected, Some(Selection::City(_))) {
+                        self.select(None);
+                    }
+                    self.picker = None;
+                    self.tap = None;
+                    self.page = Some(Page::Report);
+                } else {
+                    self.notice = Some("No turn has ended yet.".into());
+                }
+            }
+            Request::ClosePage => self.close_page(),
+            Request::BuyTile { city, tile } => {
+                if self.own_city(city) {
+                    self.edit_plan(|plan, _| plan.toggle_buy_tile(city, tile))?;
+                } else {
+                    self.notice = Some("That city is not yours.".into());
+                }
+            }
+            Request::UnitOrder(request) => self.unit_order(request)?,
             Request::PlanAhead { on } => {
                 if !on {
                     // A plan still running is let go: End turn plans as usual, the same orders.
@@ -615,6 +1118,57 @@ impl ClientSession {
             }
         }
         Ok(())
+    }
+
+    /// Queue a diplomatic order in its slot (one per empire per turn: it replaces the one queued there), kept
+    /// only if the core accepts it.
+    fn diplomacy(&mut self, order: Order) -> Result<(), String> {
+        self.edit_plan(|plan, view| {
+            plan.orders = legatum_client::diplomacy::queue_diplomacy(view, &plan.orders, order);
+        })
+    }
+
+    /// Offer `kind` to `team` at the AI's price now; refused with its reason when it would not agree.
+    fn offer(&mut self, team: TeamId, kind: TreatyKind) -> Result<(), String> {
+        let row =
+            crate::rivals::offer_row(&self.view, &self.plan.orders, team, kind, &mut |ai, k| {
+                self.quote(ai, k)
+            });
+        match row {
+            Some((_, Some(order))) => self.diplomacy(order),
+            Some((row, None)) => {
+                self.notice = Some(row.note.unwrap_or_else(|| crate::rivals::REFUSED.into()));
+                Ok(())
+            }
+            None => {
+                self.notice = Some(
+                    legatum_client::diplomacy::relation_misfit(&self.view, team, kind).map_or_else(
+                        || {
+                            format!(
+                                "{} can't be offered to them now.",
+                                legatum_client::diplomacy::treaty_name(kind)
+                            )
+                        },
+                        str::to_string,
+                    ),
+                );
+                Ok(())
+            }
+        }
+    }
+
+    /// The AI `ai`'s price for our offer of `kind` (asked once a turn).
+    fn quote(&self, ai: PlayerId, kind: TreatyKind) -> Option<crate::rivals::Quote> {
+        if let Some(q) = self.quotes.borrow().get(&(ai, kind)) {
+            return q.clone();
+        }
+        let kind_json = serde_json::to_string(&kind).ok()?;
+        let q = self
+            .with_game(|g| g.suggest_deal_gold_json(self.me, ai.0, &kind_json, 0))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok());
+        self.quotes.borrow_mut().insert((ai, kind), q.clone());
+        q
     }
 
     fn own_unit(&self, id: UnitId) -> Option<&UnitView> {
@@ -631,11 +1185,35 @@ impl ClientSession {
         }
     }
 
+    fn own_city(&self, city: CityId) -> bool {
+        self.view
+            .cities
+            .iter()
+            .any(|c| c.id == city && c.owner == self.view.me)
+    }
+
+    /// Selecting your city opens its page; selecting anything else closes it.
     fn select(&mut self, selection: Option<Selection>) {
         if self.selected != selection {
             self.tap = None;
         }
         self.selected = selection;
+        match selection {
+            Some(Selection::City(c)) => self.page = Some(Page::City(c)),
+            _ if matches!(self.page, Some(Page::City(_))) => self.page = None,
+            _ => {}
+        }
+    }
+
+    /// Put the open page away; a city page puts its city (and its open picker) down too.
+    fn close_page(&mut self) {
+        if self.economy.page.take().is_some() {
+            return;
+        }
+        if let Some(Page::City(_)) = self.page.take() {
+            self.picker = None;
+            self.select(None);
+        }
     }
 
     /// Select what the player owns on `hex`: a unit (the next one there on a repeat tap, one waiting for
@@ -666,6 +1244,15 @@ impl ClientSession {
             .iter()
             .find(|c| c.owner == self.view.me && c.pos == hex)
             .map(|c| c.id);
+        // Byzantium: a rival city it may buy opens its offer.
+        if unit.is_none()
+            && city.is_none()
+            && let Some(rival) = self.buyable_city_at(hex)
+        {
+            self.select(None);
+            self.economy.page = Some(economy::EconomyPage::CityBuy(rival));
+            return;
+        }
         self.select(match (unit, city) {
             (Some(u), _) => Some(Selection::Unit(u)),
             (None, Some(c)) => Some(Selection::City(c)),
@@ -675,6 +1262,9 @@ impl ClientSession {
     }
 
     fn tap(&mut self, hex: Hex) -> Result<(), String> {
+        if self.unit_order_tap(hex)? {
+            return Ok(());
+        }
         let Some(unit) = self.selected_unit() else {
             self.select_at(hex);
             return Ok(());
@@ -734,6 +1324,15 @@ impl ClientSession {
             self.notice = Some("Tap where it should go first.".into());
             return Ok(());
         };
+        if tap.mode == TapMode::Ranged {
+            return self.give(
+                tap.unit,
+                Order::RangedAttack {
+                    unit: tap.unit,
+                    target: tap.target,
+                },
+            );
+        }
         let route = self.route(tap.unit, tap.target);
         let Some(path) = route.path else {
             self.tap = None;
@@ -806,6 +1405,12 @@ impl ClientSession {
             return;
         };
         match first {
+            // An offer or a call to answer opens the page of the empire it is from.
+            Decision::Diplomacy { team, .. } => {
+                self.close_page();
+                self.page = Some(Page::Empire(*team));
+                self.tap = None;
+            }
             Decision::City { id, .. } => {
                 self.picker = Some(Picker::Production(*id));
                 self.tap = None;
@@ -813,6 +1418,13 @@ impl ClientSession {
             Decision::Research { .. } => {
                 self.picker = Some(Picker::Research);
                 self.tap = None;
+            }
+            Decision::FreeTechs { .. } => {
+                let chosen = legatum_client::goals::ordered_free_techs(&self.plan.orders)
+                    .unwrap_or_default();
+                self.picker = None;
+                self.tap = None;
+                self.economy.page = Some(economy::EconomyPage::FreeTechs { chosen });
             }
             Decision::Unit { id, .. } => {
                 let waiting = |u: UnitId| {
@@ -858,7 +1470,10 @@ impl ClientSession {
         }
         let wait_ms = ms(start);
         let step = Instant::now();
-        let orders = json!({ self.me.to_string(): self.plan.orders }).to_string();
+        // Automated cities choose their builds now, as the web's Ready does; exploring units take their next step.
+        let orders =
+            json!({ self.me.to_string(): self.explore_orders(self.orders_with_automation()) })
+                .to_string();
         let result = self.with_game(|g| g.end_turn_json(&orders))?;
         let mut result: Value = serde_json::from_str(&result).map_err(|e| e.to_string())?;
         let resolve_ms = ms(step);
@@ -866,15 +1481,21 @@ impl ClientSession {
         self.view = self.with_game(|g| g.player_view(self.me))?;
         let view_ms = ms(step);
         self.plan = Plan::default();
+        self.reset_unit_orders();
         self.selected = None;
         self.tap = None;
         self.picker = None;
+        self.page = None;
+        self.economy.page = None;
+        self.quotes.borrow_mut().clear();
         self.turn_save = None;
         let step = Instant::now();
         self.start_planner()?;
         let plan_start_ms = ms(step);
         let events = result["events_by_player"][self.me.to_string()].take();
-        let lines = turn_lines(&self.view, &events);
+        let report = turn_report(&self.view, &result, &events);
+        let lines = crate::report::summary(&report, TURN_LINES);
+        self.report = Some(report);
         self.last_turn = Some(json!({
             "lines": lines,
             "turn": result["turn"],
@@ -917,8 +1538,30 @@ impl ClientSession {
             .unwrap_or_default();
         let route = unit.and_then(|u| {
             let (to, confirm) = match self.tap {
+                Some(tap) if tap.unit == u.id && tap.mode == TapMode::Ranged => return None,
                 Some(tap) if tap.unit == u.id => (tap.target, true),
                 _ => match self.plan.pending_unit_order(u.id) {
+                    Some(Order::MoveUnitPath {
+                        path,
+                        stop_on_block: true,
+                        ..
+                    }) => {
+                        let steps = legatum_client::unit_orders::route_steps(view, u, path);
+                        let end = *path.last()?;
+                        return (!steps.is_empty()).then(|| Route {
+                            from: u.pos,
+                            steps: steps
+                                .iter()
+                                .map(|s| RouteStep {
+                                    hex: s.hex,
+                                    turn: s.turn,
+                                    ends_turn: s.ends_turn,
+                                })
+                                .collect(),
+                            attack: legatum_client::intent::enemy_at(view, end),
+                            confirm: false,
+                        });
+                    }
                     Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) => {
                         (*to, false)
                     }
@@ -953,9 +1596,10 @@ impl ClientSession {
                     Order::RangedAttack { unit, target } => (*unit, *target, true),
                     _ => return None,
                 };
+                // The selected unit's route is drawn above; its queued shot is a line like the others'.
                 let u = self
                     .own_unit(id)
-                    .filter(|u| Some(u.id) != unit.map(|s| s.id))?;
+                    .filter(|u| ranged || Some(u.id) != unit.map(|s| s.id))?;
                 Some(PendingLine {
                     from: u.pos,
                     to,
@@ -1017,6 +1661,7 @@ impl ClientSession {
                 max_moves: u.max_moves,
                 military: u.military,
                 order: self.plan.pending_unit_order(u.id).cloned(),
+                orders: self.unit_orders_of(u),
                 found: is_founder_candidate(view, u).then(|| {
                     let blocker = found_city_blocker(view, u);
                     FoundState {
@@ -1065,6 +1710,25 @@ impl ClientSession {
             })
             .unwrap_or_default();
         let preview = self.tap.map(|tap| {
+            if tap.mode == TapMode::Ranged {
+                return Preview {
+                    unit: tap.unit,
+                    to: tap.target,
+                    route: RoutePreview {
+                        path: Some(Vec::new()),
+                        steps: Vec::new(),
+                        turns: 1,
+                        attack: true,
+                        attack_in_place: true,
+                        risk: None,
+                        crossed: Vec::new(),
+                    },
+                    forecast: self.shot_forecast(tap.unit, tap.target),
+                    risk_text: None,
+                    risk_calm: false,
+                    ranged: true,
+                };
+            }
             let route = self.route(tap.unit, tap.target);
             let forecast = route
                 .attack
@@ -1078,6 +1742,7 @@ impl ClientSession {
                 forecast,
                 risk_calm: risk.as_ref().is_some_and(|(_, calm)| *calm),
                 risk_text: risk.map(|(text, _)| text),
+                ranged: false,
             }
         });
         let decisions = pending_decisions(view, orders);
@@ -1185,6 +1850,25 @@ impl ClientSession {
             notice: self.notice.clone(),
             last_turn: self.last_turn.clone(),
             plan_ahead: self.plan_ahead_state(),
+            race: crate::rivals::strip(view),
+            rivals: (self.page == Some(Page::Rivals))
+                .then(|| crate::rivals::rivals_page(view, orders)),
+            empire: match self.page {
+                Some(Page::Empire(team)) => {
+                    crate::rivals::empire_page(view, orders, team, &mut |ai, k| self.quote(ai, k))
+                }
+                _ => None,
+            },
+            city_page: match self.page {
+                Some(Page::City(id)) => crate::city::city_page(view, &self.plan, id),
+                _ => None,
+            },
+            report: match self.page {
+                Some(Page::Report) => self.report.clone(),
+                _ => None,
+            },
+            unit_orders: self.unit_order_snapshot(),
+            economy: self.economy_snapshot(),
         })
     }
 
@@ -1322,23 +2006,11 @@ fn risk_text(view: &PlayerView, risk: &RouteRisk) -> (String, bool) {
     (text, false)
 }
 
-/// The most this turn's summary says; the full report is the web's for now.
+/// The most the end-of-turn summary says; the report page has the rest.
 const TURN_LINES: usize = 4;
 
-/// A few lines about what happened to the player this turn, in the web report's words (`format.ts`): cities
-/// founded, captured and lost, growth, builds, research and eras, and units lost. Other events are left to the
-/// web's full report.
-fn turn_lines(view: &PlayerView, events: &Value) -> Vec<String> {
-    use legatum_core::data::{era_name, faction_name, tech_name};
-    let me = view.me;
-    let faction = view.faction_of(me);
-    let city = |id: CityId| {
-        view.cities
-            .iter()
-            .find(|c| c.id == id)
-            .map_or_else(|| "a city".to_string(), |c| c.name.clone())
-    };
-    let empire = |p: PlayerId| faction_name(view.faction_of(p));
+/// The report of the turn `result` resolved, from the events the player saw.
+fn turn_report(view: &PlayerView, result: &Value, events: &Value) -> crate::report::Report {
     let events: Vec<Event> = events
         .as_array()
         .map(|all| {
@@ -1347,48 +2019,10 @@ fn turn_lines(view: &PlayerView, events: &Value) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default();
-    events
-        .iter()
-        .filter_map(|e| match e {
-            Event::CityFounded { owner, name, .. } if *owner == me => {
-                Some(format!("You founded {name}"))
-            }
-            Event::CityCaptured {
-                city: c, from, to, ..
-            } if *to == me => Some(format!("You captured {} from {}", city(*c), empire(*from))),
-            Event::CityCaptured {
-                city: c, from, to, ..
-            } if *from == me => Some(format!("{} captured {} from you", empire(*to), city(*c))),
-            Event::UnitDestroyed {
-                owner, unit_kind, ..
-            } if *owner == me => Some(format!(
-                "Your {} was destroyed",
-                unit_name(view, me, *unit_kind)
-            )),
-            Event::ProductionCompleted {
-                city: c,
-                owner,
-                item,
-            } if *owner == me => Some(format!(
-                "{} completed {}",
-                city(*c),
-                item_name(item, Some(faction))
-            )),
-            Event::TechResearched { player, tech } if *player == me => {
-                Some(format!("You researched {}", tech_name(*tech)))
-            }
-            Event::EraEntered { player, era, .. } if *player == me => {
-                Some(format!("You entered the {} era", era_name(*era)))
-            }
-            Event::CityGrew {
-                city: c,
-                owner,
-                population,
-            } if *owner == me => Some(format!("{} grew to {population} population", city(*c))),
-            _ => None,
-        })
-        .take(TURN_LINES)
-        .collect()
+    let turn = result["turn"]
+        .as_u64()
+        .map_or(view.turn.saturating_sub(1), |t| t as u32);
+    crate::report::report(view, turn, &events)
 }
 
 // ---- C entry points (`include/legatum_engine.h`). One thread, like the engine calls: the native screens' engine
@@ -1627,6 +2261,180 @@ pub unsafe extern "C" fn legatum_saves_keep(
     i32::from(kept.is_ok())
 }
 
+/// Open a save file the player chose (`len` bytes): a new game, or null with the player's line saying why
+/// not in `*error` (the web's words: not a save, damaged, older rules, other players).
+///
+/// # Safety
+/// `text` must point to `len` readable bytes; `error` null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_open_file(
+    text: *const u8,
+    len: usize,
+    error: *mut *mut c_char,
+) -> *mut ClientSession {
+    let made = guarded(|| {
+        if text.is_null() {
+            return Err(legatum_client::savefile::NOT_A_SAVE_MESSAGE.into());
+        }
+        // SAFETY: the caller passes `len` readable bytes.
+        let bytes = unsafe { std::slice::from_raw_parts(text, len) };
+        let text = std::str::from_utf8(bytes)
+            .map_err(|_| legatum_client::savefile::NOT_A_SAVE_MESSAGE.to_string())?;
+        ClientSession::open_file(text)
+    });
+    // SAFETY: as the caller promised.
+    unsafe { c_session(made, error) }
+}
+
+/// The "Load an earlier turn" page for this game (`EarlierTurns` as JSON): the kept turns before this
+/// one, newest first, timed against `now_ms` in a time zone `utc_offset_s` east of UTC. Null on
+/// failure. Free it with `legatum_engine_free`.
+///
+/// # Safety
+/// `client` must be a live session; `dir` a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_earlier_turns(
+    client: *mut ClientSession,
+    dir: *const c_char,
+    now_ms: i64,
+    utc_offset_s: i32,
+) -> *mut c_char {
+    if client.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: the caller passes a live session and a valid string.
+    let (session, dir) = (unsafe { &*client }, unsafe { c_dir(dir) });
+    guarded(|| {
+        let page = session.earlier_turns(&dir?, now_ms, utc_offset_s);
+        serde_json::to_string(&page).map_err(|e| e.to_string())
+    })
+    .map(c_text)
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Go back to the start of this game's kept turn `turn`: a new session (the caller frees the old one),
+/// or null with the player's line in `*error`, the old session untouched.
+///
+/// # Safety
+/// `client` must be a live session; `dir` a valid NUL-terminated string; `error` null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_load_earlier(
+    client: *mut ClientSession,
+    dir: *const c_char,
+    turn: u32,
+    now_ms: i64,
+    error: *mut *mut c_char,
+) -> *mut ClientSession {
+    let made = guarded(|| {
+        if client.is_null() {
+            return Err("There is no game open.".into());
+        }
+        // SAFETY: the caller passes a live session and a valid string.
+        let (session, dir) = (unsafe { &*client }, unsafe { c_dir(dir) });
+        session.load_earlier(&dir?, turn, now_ms)
+    });
+    // SAFETY: as the caller promised.
+    unsafe { c_session(made, error) }
+}
+
+/// Queue this moment's game record for upload in folder `dir` if it is a checkpoint
+/// (`ClientSession::queue_upload`). 1 if a record was queued, 0 if none is due, -1 if it could not be written.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed; `dir` a valid
+/// NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_queue_upload(
+    client: *mut ClientSession,
+    dir: *const c_char,
+) -> i32 {
+    if client.is_null() {
+        return -1;
+    }
+    // SAFETY: the caller passes a live session and a valid string.
+    let (session, dir) = (unsafe { &mut *client }, unsafe { c_dir(dir) });
+    match guarded(|| session.queue_upload(&dir?)) {
+        Ok(true) => 1,
+        Ok(false) => 0,
+        Err(_) => -1,
+    }
+}
+
+/// Live game feedback for this game: `set` 1 turns it on, 0 off, -1 only asks. Returns 1 if it is on, else 0.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_feedback(client: *mut ClientSession, set: i32) -> i32 {
+    if client.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a live session.
+    let session = unsafe { &mut *client };
+    if set >= 0 {
+        session.set_feedback_on(set != 0);
+    }
+    i32::from(session.feedback_on())
+}
+
+/// Keep one spoken note (`text`, UTF-8), stamped with this turn, `now_ms` (ms since 1970, UTC) and what the
+/// player is looking at. Returns how many notes the game has; the same count as before when nothing was kept.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed; `text` a valid
+/// NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_add_note(
+    client: *mut ClientSession,
+    text: *const c_char,
+    now_ms: i64,
+) -> i32 {
+    if client.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a live session.
+    let session = unsafe { &mut *client };
+    if !text.is_null() {
+        // SAFETY: the caller passes a valid NUL-terminated string.
+        if let Ok(text) = unsafe { CStr::from_ptr(text) }.to_str() {
+            let _ = guarded(|| Ok(session.add_note(text, now_ms)));
+        }
+    }
+    i32::try_from(session.notes().len()).unwrap_or(i32::MAX)
+}
+
+/// Take back the last spoken note. Returns how many notes are left.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_drop_last_note(client: *mut ClientSession) -> i32 {
+    if client.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a live session.
+    let session = unsafe { &mut *client };
+    session.drop_last_note();
+    i32::try_from(session.notes().len()).unwrap_or(i32::MAX)
+}
+
+/// The text of the game's last spoken note, or null if it has none. Free it with `legatum_engine_free`.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_last_note(client: *mut ClientSession) -> *mut c_char {
+    if client.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: the caller passes a live session.
+    let session = unsafe { &*client };
+    match session.notes().last().and_then(|n| n["text"].as_str()) {
+        Some(text) => c_text(text.to_string()),
+        None => std::ptr::null_mut(),
+    }
+}
+
 /// End the session and close its game.
 ///
 /// # Safety
@@ -1744,7 +2552,7 @@ fn forecast_summary(
 
 /// Turns to finish `head` in `city`: the city's own count while it is what the city was already
 /// making (stored progress counts), else the picker's figure for it; None when neither knows.
-fn head_turns(city: &legatum_core::view::CityView, head: ProductionItem) -> Option<i32> {
+pub(crate) fn head_turns(city: &legatum_core::view::CityView, head: ProductionItem) -> Option<i32> {
     let d = city.detail.as_ref()?;
     if d.producing == Some(head) {
         return d.turns_to_complete;
@@ -1879,6 +2687,241 @@ mod tests {
         crate::saves::keep(&dir, &record, &text).unwrap();
         let w = ClientSession::continue_newest(&dir).unwrap();
         assert_eq!((w.campaign(), w.view.turn), (record.campaign.as_str(), 1));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Load an earlier turn lists this game's kept turns before this one, goes back to one on the same
+    /// campaign (the next autosave drops the turns after it), and records the rewind in the save.
+    #[test]
+    fn an_earlier_turn_opens_on_the_same_game_and_is_recorded() {
+        let dir = std::env::temp_dir().join(format!("legatum-earlier-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut s = session();
+        let start = s.game_save().unwrap();
+        s.autosave(&dir, 1_000).unwrap();
+        let page = s.earlier_turns(&dir, 1_000, 0);
+        assert_eq!((page.current, page.turns.len()), (1, 0));
+        assert!(page.empty.starts_with("No earlier turn is saved yet."));
+        for (turn, ms) in [(2, 2_000), (3, 3_000)] {
+            s.call(r#"{"m":"end_turn"}"#).unwrap();
+            assert_eq!(s.view.turn, turn);
+            s.autosave(&dir, ms).unwrap();
+        }
+        let page = s.earlier_turns(&dir, 3_000 + 12 * 60_000, 0);
+        let turns: Vec<u32> = page.turns.iter().map(|t| t.turn).collect();
+        assert_eq!((page.current, turns), (3, vec![2, 1]));
+        assert_eq!(
+            page.turns[1].forecast,
+            "Turns 1 to 2 are played again. What you did in them is lost."
+        );
+        assert!(
+            page.turns[1].detail.ends_with("4000 BC · 12 min ago"),
+            "{}",
+            page.turns[1].detail
+        );
+        // Only a kept, earlier turn opens; the session it came from is untouched by a refusal.
+        assert_eq!(
+            s.load_earlier(&dir, 3, 4_000).err().as_deref(),
+            Some("Turn 3 could not be opened. Choose another turn.")
+        );
+        let mut back = s.load_earlier(&dir, 1, 5_000).unwrap();
+        assert_eq!(back.view.turn, 1);
+        assert_eq!(back.game_save().unwrap(), start);
+        assert_eq!(back.campaign(), s.campaign());
+        drop(s);
+        back.autosave(&dir, 6_000).unwrap();
+        let kept: Vec<u32> = crate::saves::game_turns(&dir, back.campaign())
+            .iter()
+            .map(|m| m.turn)
+            .collect();
+        assert_eq!(kept, vec![1]);
+        let saved = parse_envelope(&back.save(7_000).unwrap()).unwrap();
+        assert_eq!(
+            saved.rewinds,
+            Some(json!([{"at": "1970-01-01T00:00:05.000Z", "from_turn": 3, "to_turn": 1}]))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A game saved to file opens again from that file exactly (and the web's extra fields ride
+    /// along); a file that is not a save, a broken one or one with older rules is refused in words.
+    #[test]
+    fn a_saved_file_round_trips_and_a_bad_file_is_refused_plainly() {
+        use legatum_client::savefile::{
+            DAMAGED_SAVE_MESSAGE, NOT_A_SAVE_MESSAGE, OTHER_PLAYERS_MESSAGE,
+        };
+        let mut s = session();
+        s.call(r#"{"m":"end_turn"}"#).unwrap();
+        s.call(r#"{"m":"next_unit"}"#).unwrap();
+        s.call(r#"{"m":"skip"}"#).unwrap();
+        let text = s.save(9_000).unwrap();
+        let mut opened = ClientSession::open_file(&text).unwrap();
+        assert_eq!(opened.game_save().unwrap(), s.game_save().unwrap());
+        assert_eq!(opened.plan.orders, s.plan.orders);
+        assert_ne!(opened.campaign(), s.campaign());
+        assert_eq!(opened.save(9_000).unwrap(), text);
+
+        // A web save's fields the phone does not use come back in its saves.
+        let mut web: Value = serde_json::from_str(&text).unwrap();
+        web["liveFeedbackEnabled"] = json!(true);
+        web["unitIntros"] = json!(["Warrior"]);
+        web["rewinds"] =
+            json!([{"at": "2026-12-01T00:00:00.000Z", "from_turn": 5, "to_turn": 3}, {"bad": 1}]);
+        web["playtest"] = json!("Playtest 500");
+        let mut opened = ClientSession::open_file(&web.to_string()).unwrap();
+        let again: Value = serde_json::from_str(&opened.save(9_000).unwrap()).unwrap();
+        assert_eq!(again["liveFeedbackEnabled"], json!(true));
+        assert_eq!(again["unitIntros"], json!(["Warrior"]));
+        assert_eq!(again["rewinds"].as_array().unwrap().len(), 1);
+
+        assert_eq!(
+            ClientSession::open_file("hello").err().as_deref(),
+            Some(NOT_A_SAVE_MESSAGE)
+        );
+        let mut older = web.clone();
+        let mut game: Value = serde_json::from_str(older["game"].as_str().unwrap()).unwrap();
+        game["save_version"] = json!(1);
+        older["game"] = json!(game.to_string());
+        assert_eq!(
+            ClientSession::open_file(&older.to_string())
+                .err()
+                .as_deref(),
+            Some(
+                "This game was saved by Playtest 500 with older rules and can't continue. The file is not changed."
+            )
+        );
+        let mut broken = web.clone();
+        broken["game"] =
+            json!(r#"{"save_version":0}"#.replace('0', &legatum_core::RULES_VERSION.to_string()));
+        assert_eq!(
+            ClientSession::open_file(&broken.to_string())
+                .err()
+                .as_deref(),
+            Some(DAMAGED_SAVE_MESSAGE)
+        );
+        let mut two = web;
+        let mut game: Value = serde_json::from_str(two["game"].as_str().unwrap()).unwrap();
+        game["players"][1]["is_human"] = json!(true);
+        two["game"] = json!(game.to_string());
+        assert_eq!(
+            ClientSession::open_file(&two.to_string()).err().as_deref(),
+            Some(OTHER_PLAYERS_MESSAGE)
+        );
+    }
+
+    /// Uploads (`crate::feedback`) follow the web's checkpoints, carry the spoken notes, and are named as the
+    /// upload server requires; the notes and the feedback switch survive a save and Continue.
+    #[test]
+    fn uploads_follow_the_checkpoints_and_carry_spoken_notes() {
+        use std::io::Read;
+        let dir = std::env::temp_dir().join(format!("legatum-uploads-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let read = |dir: &std::path::Path| -> Vec<Value> {
+            let mut out = Vec::new();
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                assert!(path.to_str().unwrap().ends_with(".json.gz"), "{path:?}");
+                let mut text = String::new();
+                flate2::read::GzDecoder::new(std::fs::File::open(&path).unwrap())
+                    .read_to_string(&mut text)
+                    .unwrap();
+                out.push(serde_json::from_str(&text).unwrap());
+            }
+            out
+        };
+
+        // The app's own setup: every seat under its default name, as the upload needs.
+        let setup = serde_json::to_string(&solo_setup(11, Faction::Egypt)).unwrap();
+        let mut s = ClientSession::new(&setup).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        // The game's start is a checkpoint, queued once.
+        assert!(s.queue_upload(&dir).unwrap());
+        assert!(!s.queue_upload(&dir).unwrap());
+        let records = read(&dir);
+        assert_eq!(records.len(), 1);
+        let id = records[0]["metadata"]["game_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        // infra/games GAME_ID_RE: web-<13 digits>-<16 hex>-<16 hex>.
+        let parts: Vec<&str> = id.split('-').collect();
+        assert_eq!(parts.len(), 4, "{id}");
+        assert_eq!(
+            (parts[0], parts[1].len(), parts[2].len(), parts[3].len()),
+            ("web", 13, 16, 16)
+        );
+        assert!(parts[2..].iter().all(|p| {
+            p.bytes()
+                .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+        }));
+        // Every seat under its default name.
+        for seat in records[0]["metadata"]["seats"].as_array().unwrap() {
+            let name = seat["name"].as_str().unwrap();
+            assert!(
+                name.starts_with("Player ") || name.starts_with("AI "),
+                "{name}"
+            );
+        }
+        assert!(records[0].get("live_feedback").is_none());
+
+        // A note, stamped with the turn and the selected unit.
+        assert!(!s.feedback_on());
+        s.set_feedback_on(true);
+        s.call(r#"{"m":"next_unit"}"#).unwrap();
+        assert!(s.add_note("  the settler   should go north ", 1_795_000_000_000));
+        assert!(!s.add_note("   ", 1_795_000_000_000));
+        assert!(s.add_note("oops", 1_795_000_000_000));
+        assert!(s.drop_last_note());
+        assert_eq!(s.notes().len(), 1);
+        // SAFETY: a live session; the answer is a string the engine made, freed once.
+        unsafe {
+            let last = legatum_client_last_note(&mut s);
+            assert_eq!(
+                CStr::from_ptr(last).to_str().unwrap(),
+                "the settler should go north"
+            );
+            crate::legatum_engine_free(last);
+        }
+        let note = s.notes()[0].clone();
+        assert_eq!(
+            (note["turn"].as_u64(), note["text"].as_str()),
+            (Some(1), Some("the settler should go north"))
+        );
+        assert_eq!(note["focus"]["panel"], "unit");
+        assert!(
+            note["focus"]["selection"]
+                .as_str()
+                .unwrap()
+                .starts_with("unit:")
+        );
+        assert!(note["focus"]["hex"].is_array());
+
+        // Turns 1 to 5 each upload, 6 to 9 do not, 10 does; each replaces the game's file waiting to be sent.
+        let mut queued = Vec::new();
+        for _ in 0..10 {
+            s.call(r#"{"m":"end_turn"}"#).unwrap();
+            if s.queue_upload(&dir).unwrap() {
+                queued.push(s.view.turn - 1);
+            }
+        }
+        assert_eq!(queued, vec![1, 2, 3, 4, 5, 10]);
+        let records = read(&dir);
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0]["metadata"]["game_id"], id.as_str());
+        assert_eq!(records[0]["metadata"]["turn_count"], 10);
+        assert_eq!(records[0]["live_feedback"], json!([&note]));
+
+        // The save keeps the notes and the switch as the web's does, and Continue brings both back.
+        let text = s.save(5_000).unwrap();
+        let envelope: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(envelope["liveFeedbackEnabled"], true);
+        assert_eq!(envelope["liveFeedback"], json!([&note]));
+        let back = ClientSession::load(&text).unwrap();
+        assert!(back.feedback_on());
+        assert_eq!(back.notes(), s.notes());
+        s.set_feedback_on(false);
+        let off: Value = serde_json::from_str(&s.save(6_000).unwrap()).unwrap();
+        assert!(off.get("liveFeedbackEnabled").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -694,8 +694,8 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   },
   Russia: {
     name: 'Scorched Earth', live: goalLive('Russia'), held: goalHeld('Russia'), icon: 'goal-new-fire', action: 'Enact Scorched Earth',
-    rule: () => `Destroy all owned tile improvements (requires at least ${RULES.russiaScorchedEarthMinImprovements}) for ${goalVp('Russia')} permanent VP`,
-    ask: () => `Enact Scorched Earth with at least ${RULES.russiaScorchedEarthMinImprovements} owned tile improvements`,
+    rule: () => `Destroy all your tile improvements (requires at least ${RULES.russiaScorchedEarthMinImprovements}) for ${goalVp('Russia')} permanent VP`,
+    ask: () => `Enact Scorched Earth with at least ${RULES.russiaScorchedEarthMinImprovements} tile improvements`,
     detail: () => `Destroy every tile improvement your empire owns (requires at least ${RULES.russiaScorchedEarthMinImprovements} standing improvements) to score ${goalVp('Russia')} permanent VP`,
   },
   Inca: {

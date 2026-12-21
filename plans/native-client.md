@@ -35,14 +35,14 @@ Each phase ships on its own and is tested before the next starts.
   bar; the seals and names zoomed out. Each is painted once on the CPU and drawn as a GPU sprite. Tested against the
   web map's canvas for the same save and camera (`crates/render/tests/pieces.rs`, `tools/render-golden/web-map.cjs`).
 - Resource medallions (the painted 32, 64 and 256 px art with the strategic rule, pillage stroke and dormant ring;
-  the far-zoom marks), drawn into the chunks between the wonder sites and the roads as `draw` orders them.
-  Improvements and medallions keep clear of the city banners as they stand at each level's zoom, built wonders choose
-  their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals and their names. The
-  overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test in
-  `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout).
-  One deliberate difference: when a medallion file is missing or will not decode, native draws the far-zoom mark in
-  its place, where the web skips it while it loads; the app-folder test keeps that case out of shipped apps. The
-  golden fixture has no level 0 or 1 chunk yet, so the far-zoom marks are checked by eye only (issue to follow).
+  the far-zoom marks), drawn into the chunks after the roads and before the names, as `draw` orders them: a road never
+  crosses a medallion. Improvements and medallions keep clear of the city banners as they stand at each level's zoom,
+  built wonders choose their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals
+  and their names. The overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test
+  in `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout). One
+  deliberate difference: when a medallion file is missing or will not decode, native draws the far-zoom mark in its
+  place, where the web skips it while it loads; the app-folder test keeps that case out of shipped apps. The fixture's
+  level 0 and 1 chunks (`0 0 0`, `1 1 0`) check the far-zoom marks.
 - Live refresh: a new view is taken into a copy of the painter on its own thread and swapped in as an `Arc`; paints
   in flight finish from the painter they started with, and chunks it changed stay on screen until repainted. The
   caller never waits (under 0.1 ms with every worker busy on a first paint; `crates/render/tests/chunks.rs`). A turn
@@ -105,7 +105,7 @@ Pull requests, each shipped and tested on its own:
    on it); the picker takes the tray's place and the turn row's (the rows and their refusals come from
    `crates/client/src/pickers.rs`, less the rows it cannot build that already stand somewhere or that this people never builds, with the
    current choice marked and its turns beside "Building now"), a refused choice is said under its title and the picker stays open, and a map tap
-   while it is open only puts it away; the city tray opens it, the research line on the top bar opens research,
+   while it is open only puts it away; the city page's Change production opens it (phase 2b; step 5 had a city tray), the research line on the top bar opens research,
    and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
    Picker items go back to the session as the JSON it sent.
 6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
@@ -143,11 +143,87 @@ turns with no web view; Continue picks up a game last played in the classic scre
 Order (maintainer's priority is the phone): the rest of game setup (map size, AI level, empires, teams); the city
 screen with its breakdowns and tile buying, and the turn report; diplomacy and the victory race; game moments (Age
 cards, score checks, wonders, losses); How to Play, the advisor and Settings; Load an earlier turn and Save to file;
-online games. Each ships to TestFlight on its own. As built: New game (`NativeSetup.swift`) with your
-people, Standard or Blitz, opponents (count, people, teams), AI level, map size and seed, on the web's lobby rules
-ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity: `app/src/lobby.wasm.test.ts`, 400 random runs
-of 30 changes); the title is Continue, New game and Classic screens. Exit: the new screens become the default, the app no longer
+online games. Each ships to TestFlight on its own. Exit: the new screens become the default, the app no longer
 loads the web view, and the test switch and the Turn times diagnostic go.
+
+As built:
+- New game (`NativeSetup.swift`) with your people, Standard or Blitz, opponents (count, people, teams), AI level,
+  map size and seed, on the web's lobby rules ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity:
+  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game and Classic screens.
+- Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
+  `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
+  page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
+  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with Cancel;
+  headless in `crates/native/tests/client_diplomacy.rs`. Not yet: the deal table (Gold per turn, resources, What
+  would it take?), the coalition pact and the Score ledger.
+
+As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
+`NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
+(`crates/client/src/city.rs`, after `cityStats`), growth, the build and its plan with Change production in the
+bottom-right slot (the picker is a pushed page), tile buying as a list with each tile's yields, defence and buildings. The report is
+built in Rust from the turn's events for the subset that concerns the player (`format.ts` has 113 cases; deals,
+campaigns and movement are not ported yet), and the end-of-turn lines are its first four.
+
+As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
+checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried
+until acknowledged), and the game menu has a Live game feedback switch whose spoken notes go into the save and the
+uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech framework). Native engines now
+name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
+iPhone app played (on either screens) were named `native-...` and never uploaded.
+
+As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
+`crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
+orders and More. Found city (for a founder) or Ranged Attack (with a target in reach) is the first orb, filled; then
+Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a city, Add a
+stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; once ordered it stays pressed
+in the tray) and orders that cannot be given now, with the reason, are in More. A waiting promotion takes the tray's
+place (two perk cards, Choose bottom right; × "Decide later" puts it off for the turn, Promote brings it back). A
+unit that fights only at range fires on a tap at a target in range, or from its Ranged Attack orb (the strip's
+Ranged Attack confirms). Attacking an empire at Peace opens a Declare War page: the attack, its fight when War starts
+now, what else the declaration brings (`rivals::action_lines`) and what it replaces, then Keep the Peace or Declare
+War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`), so the race shows "Declaring War";
+the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
+Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
+units take their `explore_step` at End turn. Follow-ups: the web's painted orb icons (`app/src/assets/icons/*.svg`)
+in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets), and the
+web's target tags with damage on the map for a ranged unit.
+
+Not yet (unit orders, UI review of #2360):
+- Queued non-move orders (Upgrade, Siege, Disband, Pillage, Heal, Explore, Auto-fire) leave no trace on the map once
+  the unit is put down. They get rows in the economy lane's "At turn end" queued strip (#2359,
+  `crates/native/src/economy.rs`, now on master) after this branch merges, each with its own ×. A mark on the unit's
+  counter needs the pieces layer: the overlay (`crates/render/src/overlay.rs`) draws under the units, so a mark there
+  would be hidden.
+- Spec §4 parity: an occupation-locked unit's tray (the web's lock line and its one order), Promote as a filled orb
+  when a promotion waits, the doomed unit's Upgrade as its filled orb, and Disband offered first while bankrupt.
+
+As built (2026-12-21): the economy and empire orders (`crates/native/src/economy.rs`, `crates/client/src/goals.rs`
+and `purchase.rs`, `NativeEconomy.swift`). The city page has Buy beside the build (its price, or why not: the
+city's one purchase, the Gold after the turn's other spending, the core's own reason) and an Automate switch;
+automated cities choose their builds at End turn through the web's chooser (`city_automation_orders`). The faction
+goal's action is a row over the turn button (the Aztecs' New Fire, Egypt's Royal Tomb and its pause, Athens'
+Share the Learning, Sparta's retiring veterans, the Celts' warbands, Russia's Scorched Earth, Sakoku), opening a
+plate with what it gains and costs and the one filled button; ordered, the row says so with a ×. A broadcast's free
+technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
+research goal (a later era's technology, its own list) and, once every technology is known, the Science
+conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
+build (the web's catalogue Buy), the turn report's lines for purchases, and the Age card payment (the moments lane).
+
+As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
+`NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,
+`earlier_turns`, `load_earlier`). Settings (title and game menu) is the web phone page less Full screen, Install,
+campaigns and map animations: Sound, Effects and Music volumes, Vibration, Show the advisor and Show every step
+again, in the one `NativeSettingsStore` (UserDefaults; the advisor rows act on the advisor's own memory,
+`legatum.native.advisor.v1`, and tell an open game through `onAdvisor` / `onAdvisorReset`); the version line at the
+foot. The native screens now play the web's sounds and music from the bundled `public/audio` and its manifest
+(effects through `Feel`, the title's music and your people's peace music; war music and the era shelf are still to
+come). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
+dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
+rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
+share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
+refused in the web's words when it is not a save, is damaged, has older rules or other human players. Fields of a
+web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
+switch and Turn times stay until native is the default.
 
 ## Phase 3. Web and desktop use the Rust map
 

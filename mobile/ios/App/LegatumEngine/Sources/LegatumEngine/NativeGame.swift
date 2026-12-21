@@ -26,7 +26,7 @@ final class NativeGame: ObservableObject {
     /// The last resolved turn's lines, shown for a moment.
     @Published private(set) var summary: [String] = []
     /// Why starting a game failed, on the title.
-    @Published private(set) var problem: String?
+    @Published var problem: String?
     /// The newest saved game, for Continue on the title (`NativeSaves`).
     @Published private(set) var saved: SaveRecord?
     /// Continue was pressed and the game is opening.
@@ -35,6 +35,12 @@ final class NativeGame: ObservableObject {
     @Published private(set) var continueFailed = false
     /// The title is still reading the newest save (at launch, or after the game just left was saved): it waits.
     @Published private(set) var refreshing = true
+    /// Settings or Load an earlier turn, over the title or the map (`NativeSaveFiles.swift`).
+    @Published var sidePage: NativeSidePage?
+    /// Why the side page's action failed, said on that page.
+    @Published var sideProblem: String?
+    /// The earliest turn Load an earlier turn can go back to (0: none kept yet; nil: not known), for the menu.
+    @Published var earliestKeptTurn: Int?
     /// This game already said once that a turn could not be saved.
     private var toldSaveFailed = false
     /// How long each End turn of this game took, from the tap to the new turn on screen: the map's first frame drawn
@@ -46,7 +52,9 @@ final class NativeGame: ObservableObject {
 
     /// The map view the engine draws into. It lives as long as the model, so its Metal layer outlives the map.
     let mapView: GameMapView
-    private let engine = EngineSide()
+    /// Live game feedback: the player's spoken notes for this game (LiveFeedback.swift).
+    let feedback = LiveFeedback()
+    let engine = EngineSide()
     /// Asks the scene to go back to the classic (web) screens; the reason is shown there when the native side failed.
     let onClassic: (String?) -> Void
     private var summaryTurn: Int?
@@ -74,12 +82,19 @@ final class NativeGame: ObservableObject {
             }
         }
         refreshSaved()
+        wireFeedback()
+        // Games that could not be sent before (no connection) go now.
+        NativeUploads.flush()
         // No GPU work while the app is in the background.
         let center = NotificationCenter.default
+        let feedback = self.feedback
         observers.append(center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
+            feedback.setPaused(true)
             EngineThread.shared.async { engine.setPaused(true) }
         })
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            feedback.setPaused(false)
+            NativeUploads.flush()
             EngineThread.shared.async { engine.setPaused(false) }
         })
         // Keep this turn's orders when the app leaves the screen: it may not come back.
@@ -150,23 +165,36 @@ final class NativeGame: ObservableObject {
     }
 
     /// Open a game on the engine thread. `expecting` is the turn Continue named, to say so if an older one opened.
-    private func launch(expecting: Int? = nil, _ start: @escaping (EngineSide) -> Result<Snapshot, EngineError>) {
+    /// With `then`, a failure goes to it (nil on success) instead of the title's problem line.
+    func launch(expecting: Int? = nil, then done: ((EngineError?) -> Void)? = nil,
+                _ start: @escaping (EngineSide) -> Result<Snapshot, EngineError>) {
         guard !busy, !refreshing else { return }
         busy = true
         problem = nil
         toldSaveFailed = false
-        Feel.commit()
         let engine = self.engine
         EngineThread.shared.async {
             let result = start(engine)
-            if case .success = result { _ = engine.autosave() }
+            let noted: (on: Bool, notes: Int, last: String?)
+            var earliest: Int?
+            if case .success = result {
+                _ = engine.autosave()
+                engine.queueUpload()
+                noted = engine.feedbackState()
+                earliest = engine.earliestKeptTurn()
+            } else {
+                noted = (false, 0, nil)
+            }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.busy = false
+                if case .success = result { self.feedback.opened(on: noted.on, notes: noted.notes, last: noted.last) }
                 let continued = self.continuing
                 self.continuing = false
                 switch result {
                 case .success(let snapshot):
+                    Feel.commit()
+                    self.earliestKeptTurn = earliest
                     self.continueFailed = false
                     self.turnTimes = []
                     self.timing = nil
@@ -179,7 +207,13 @@ final class NativeGame: ObservableObject {
                     if let named = expecting, snapshot.turn < named {
                         self.problem = "Your latest save (turn \(named)) could not be opened. Continue opened turn \(snapshot.turn) instead."
                     }
+                    done?(nil)
                 case .failure(let error):
+                    if let done {
+                        done(error)
+                        Feel.invalid()
+                        return
+                    }
                     self.problem = error.message
                     if continued {
                         // The save that failed no longer leads: a new game is the way forward.
@@ -189,6 +223,38 @@ final class NativeGame: ObservableObject {
                     Feel.invalid()
                 }
             }
+        }
+    }
+
+    /// Live game feedback talks to the game on the engine thread; the counts come back here.
+    private func wireFeedback() {
+        let engine = self.engine
+        let feedback = self.feedback
+        feedback.persist = { on in EngineThread.shared.async { engine.setFeedback(on) } }
+        feedback.keep = { [weak feedback] line in
+            EngineThread.shared.async {
+                let notes = engine.addNote(line)
+                let last = engine.lastNote()
+                DispatchQueue.main.async { feedback?.counted(notes, last: last) }
+            }
+        }
+        feedback.dropLast = { [weak feedback] in
+            Feel.commit()
+            EngineThread.shared.async {
+                let notes = engine.dropLastNote()
+                let last = engine.lastNote()
+                DispatchQueue.main.async { feedback?.counted(notes, last: last) }
+            }
+        }
+        // Listening that stops by itself is said once, with a warning, in the game's notice line.
+        feedback.onStopped = { [weak self] why in
+            guard let self, self.screen == .game else { return }
+            Feel.invalid()
+            self.problem = LiveFeedback.notice(for: why)
+        }
+        feedback.onListening = { [weak self] in
+            guard let self, let shown = self.problem else { return }
+            if shown == LiveFeedback.stoppedNotice || shown == LiveFeedback.refused { self.problem = nil }
         }
     }
 
@@ -224,6 +290,7 @@ final class NativeGame: ObservableObject {
         continueFailed = false
         // The game's notices stay with the game.
         problem = nil
+        feedback.closed()
         let engine = self.engine
         EngineThread.shared.async {
             // Keep this turn's orders, so Continue comes back to them.
@@ -236,6 +303,8 @@ final class NativeGame: ObservableObject {
         }
         snapshot = nil
         summary = []
+        sidePage = nil
+        sideProblem = nil
         screen = .title
     }
 
@@ -347,16 +416,28 @@ final class NativeGame: ObservableObject {
                     self?.timing?.panelsShown = CACurrentMediaTime()
                     self?.recordTurn()
                 }
-                // The new turn is on screen first; then it is kept.
+                // The new turn is on screen first; then it is kept, and sent at the web's checkpoints.
                 EngineThread.shared.async {
-                    guard !engine.autosave() else { return }
-                    DispatchQueue.main.async { [weak self] in self?.saveFailed() }
+                    let kept = engine.autosave()
+                    engine.queueUpload()
+                    let earliest = engine.earliestKeptTurn()
+                    DispatchQueue.main.async { [weak self] in
+                        self?.earliestKeptTurn = earliest
+                        if !kept { self?.saveFailed() }
+                    }
                 }
             }
         }
     }
 
-    private func send(_ request: [String: Any]) {
+    /// Glide the map to a tile.
+    func focus(_ pos: HexPos) {
+        let engine = self.engine
+        EngineThread.shared.async { engine.focus(pos) }
+    }
+
+    /// One request to the session; the answer is drawn. (Also used by the race and diplomacy pages, NativeRivals.swift.)
+    func send(_ request: [String: Any]) {
         guard !busy, snapshot != nil else { return }
         let engine = self.engine
         EngineThread.shared.async {
@@ -472,6 +553,64 @@ final class EngineSide: NSObject {
         return adopt(made)
     }
 
+    /// This game's kept turns before this one ("Load an earlier turn"), or nil if they could not be read.
+    func earlierTurns() -> EarlierTurnsList? {
+        guard let client else { return nil }
+        let offset = Int32(TimeZone.current.secondsFromGMT())
+        guard let answer = NativeSaves.folder.path.withCString({
+            legatum_client_earlier_turns(client, $0, NativeSaves.nowMs, offset)
+        }) else { return nil }
+        defer { legatum_engine_free(answer) }
+        return try? JSONDecoder().decode(EarlierTurnsList.self, from: Data(String(cString: answer).utf8))
+    }
+
+    /// The earliest kept turn before this one (0 if there is none), or nil if the saves could not be read.
+    func earliestKeptTurn() -> Int? {
+        guard let list = earlierTurns() else { return nil }
+        return list.turns.map(\.turn).min() ?? 0
+    }
+
+    /// Go back to the start of this game's kept turn `turn`; this game stays open if that fails.
+    func loadEarlier(turn: Int) -> Result<Snapshot, EngineError> {
+        guard let client, turn > 0 else { return .failure(EngineError("There is no game open.")) }
+        var error: UnsafeMutablePointer<CChar>?
+        let made = NativeSaves.folder.path.withCString {
+            legatum_client_load_earlier(client, $0, UInt32(turn), NativeSaves.nowMs, &error)
+        }
+        return replace(with: made, error: error, fallback: "Turn \(turn) could not be opened. Choose another turn.")
+    }
+
+    /// Open a save file's bytes in place of any game open (kept first in the autosaves); it stays if that fails.
+    func openFile(_ data: Data) -> Result<Snapshot, EngineError> {
+        var error: UnsafeMutablePointer<CChar>?
+        let made = data.withUnsafeBytes { bytes in
+            legatum_client_open_file(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &error)
+        }
+        if made != nil { _ = autosave() }
+        return replace(with: made, error: error, fallback: "This file could not be opened.")
+    }
+
+    /// The game as save-file text (the web's `legatum-save` envelope, this turn's orders included).
+    func saveText() -> String? {
+        guard let client, let text = legatum_client_save(client, NativeSaves.nowMs) else { return nil }
+        defer { legatum_engine_free(text) }
+        return String(cString: text)
+    }
+
+    /// Put a newly made session in place of the open game, or say why there is none (the engine's words are the
+    /// player's here: `savefile.rs`).
+    private func replace(with made: OpaquePointer?, error: UnsafeMutablePointer<CChar>?,
+                         fallback: String) -> Result<Snapshot, EngineError> {
+        var reason = fallback
+        if let error {
+            reason = String(cString: error)
+            legatum_engine_free(error)
+        }
+        guard let made else { return .failure(EngineError(reason)) }
+        endGame()
+        return adopt(made)
+    }
+
     private func adopt(_ made: OpaquePointer) -> Result<Snapshot, EngineError> {
         client = made
         // The AI plans its turn on a background thread while the player plans (on by default; asked for anyway).
@@ -486,6 +625,43 @@ final class EngineSide: NSObject {
     func autosave() -> Bool {
         guard let client else { return true }
         return NativeSaves.folder.path.withCString { legatum_client_autosave(client, $0, NativeSaves.nowMs) } == 1
+    }
+
+    /// Queue this moment's record for upload when it is a checkpoint (`NativeUploads`), and start sending.
+    func queueUpload() {
+        guard let client, NativeUploads.enabled else { return }
+        let queued = NativeUploads.folder.path.withCString { legatum_client_queue_upload(client, $0) }
+        if queued == 1 { NativeUploads.flush() }
+    }
+
+    /// Whether live game feedback is on for this game, how many notes it has, and the last one's text.
+    func feedbackState() -> (on: Bool, notes: Int, last: String?) {
+        guard let client else { return (false, 0, nil) }
+        let on = legatum_client_feedback(client, -1) == 1
+        return (on, Int(legatum_client_add_note(client, nil, NativeSaves.nowMs)), lastNote())
+    }
+
+    /// The last note's text, if the game has one.
+    func lastNote() -> String? {
+        guard let client, let text = legatum_client_last_note(client) else { return nil }
+        defer { legatum_engine_free(text) }
+        return String(cString: text)
+    }
+
+    func setFeedback(_ on: Bool) {
+        guard let client else { return }
+        _ = legatum_client_feedback(client, on ? 1 : 0)
+    }
+
+    /// Keep one spoken note; returns how many the game has.
+    func addNote(_ text: String) -> Int {
+        guard let client else { return 0 }
+        return Int(text.withCString { legatum_client_add_note(client, $0, NativeSaves.nowMs) })
+    }
+
+    func dropLastNote() -> Int {
+        guard let client else { return 0 }
+        return Int(legatum_client_drop_last_note(client))
     }
 
     func endGame() {

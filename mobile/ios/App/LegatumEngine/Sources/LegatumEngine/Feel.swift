@@ -2,23 +2,37 @@ import SwiftUI
 import UIKit
 
 /// Haptics for the native screens, from the game-event map in docs/design/haptics.md (the same calls the web's
-/// `app/src/feel/haptics.ts` makes in the app): one per action, at most, and none on pans or pinches.
+/// `app/src/feel/haptics.ts` makes in the app): one per action, at most, and none on pans or pinches. Each also
+/// plays the event's sound (`NativeSound`), as the web's do; Settings turns either off.
 enum Feel {
-    static func select() { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-    static func preview() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
-    static func commit() { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
-    static func commitAttack() { UIImpactFeedbackGenerator(style: .rigid).impactOccurred() }
-    static func ready() { UIImpactFeedbackGenerator(style: .heavy).impactOccurred() }
-    static func turnResolved() { UIImpactFeedbackGenerator(style: .soft).impactOccurred() }
-    static func invalid() { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+    static func select() { impact(.light, "select") }
+    static func preview() { impact(.soft, "preview") }
+    static func commit() { impact(.medium, "commit") }
+    static func commitAttack() { impact(.rigid, "commitAttack") }
+    static func ready() { impact(.heavy, "ready") }
+    static func turnResolved() { impact(.soft, "turnResolved") }
+    static func invalid() {
+        NativeSound.shared.play("invalid")
+        guard NativeSettingsStore.shared.vibration else { return }
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+
+    private static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle, _ sound: String) {
+        NativeSound.shared.play(sound)
+        guard NativeSettingsStore.shared.vibration else { return }
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
 
     /// The one haptic for what a tap or button did, read from the snapshot before and after it.
     static func after(_ before: Snapshot?, _ after: Snapshot) {
         if after.notice != nil {
             invalid()
         } else if after.orders != before?.orders {
-            // An order was given, changed or cancelled; confirming a previewed attack is the firmer one.
-            if before?.preview?.attack == true && after.preview == nil {
+            // An order was given, changed or cancelled; confirming a previewed attack, or declaring War from the
+            // prompt, is the firmer one.
+            if before?.warPrompt?.attacks == true && after.warPrompt == nil {
+                commitAttack()
+            } else if before?.preview?.attack == true && after.preview == nil {
                 commitAttack()
             } else {
                 commit()
@@ -43,6 +57,17 @@ enum Atlas {
     static let bad = Color(red: 0xA3 / 255, green: 0x39 / 255, blue: 0x2A / 255)
     static let gold = Color(red: 0x80 / 255, green: 0x62 / 255, blue: 0x0D / 255)
     static let science = Color(red: 0x23 / 255, green: 0x6B / 255, blue: 0x92 / 255)
+    /// Food (the web's `--y-food`).
+    static let food = Color(red: 0x4E / 255, green: 0x76 / 255, blue: 0x2E / 255)
+    /// A health bar by how full it is (the web's `theme.ts::healthColor`): green above 60%, amber above 30%, red.
+    static func health(_ fraction: Double) -> Color {
+        let f = Swift.max(0, Swift.min(1, fraction))
+        if f > 0.6 { return Color(red: 0x3F / 255, green: 0x9B / 255, blue: 0x3A / 255) }
+        if f > 0.3 { return Color(red: 0xE0 / 255, green: 0xA5 / 255, blue: 0x26 / 255) }
+        return Color(red: 0xD6 / 255, green: 0x36 / 255, blue: 0x2B / 255)
+    }
+    /// A Walls bar (`map/siegeMark.ts` `WALLS_STONE`).
+    static let stone = Color(red: 0xA3 / 255, green: 0x9A / 255, blue: 0x8A / 255)
 
     static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .serif) }
     static func body(_ size: CGFloat = 15) -> Font { .system(size: size) }

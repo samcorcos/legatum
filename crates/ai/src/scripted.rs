@@ -802,6 +802,8 @@ impl ScriptedBrain {
         p.pass("guard_capital");
         p.guard_capital();
         p.enforce_purchase_generation();
+        p.pass("finish_for_score");
+        p.finish_for_score();
         p.release_retiring_units();
         p.pass("end");
         p

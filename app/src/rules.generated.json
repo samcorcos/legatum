@@ -6311,7 +6311,7 @@
     },
     "Russia": {
       "kind": "Permanent",
-      "label": "owned tile improvements",
+      "label": "tile improvements",
       "rule": "ScorchedEarth",
       "target": 20,
       "vp": 2

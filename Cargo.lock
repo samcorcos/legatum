@@ -812,6 +812,8 @@ dependencies = [
 name = "legatum-native"
 version = "0.1.0"
 dependencies = [
+ "flate2",
+ "legatum-ai",
  "legatum-client",
  "legatum-core",
  "legatum-render",
@@ -848,6 +850,7 @@ dependencies = [
 name = "legatum-rl"
 version = "0.1.0"
 dependencies = [
+ "legatum-ai",
  "legatum-core",
  "rayon",
 ]

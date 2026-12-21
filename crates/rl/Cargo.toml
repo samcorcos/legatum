@@ -10,5 +10,6 @@ repository.workspace = true
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
+legatum-ai = { workspace = true }
 legatum-core = { workspace = true }
 rayon = { workspace = true }

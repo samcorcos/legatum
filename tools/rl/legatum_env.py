@@ -76,6 +76,38 @@ def find_library(explicit_path: Optional[str] = None) -> Path:
     )
 
 
+SEAT_MODE_NEURAL = 0
+SEAT_MODE_HARD_SCRIPTED = 1
+SEAT_MODE_HARD_FULL = 2
+
+RESEARCH_ACTIONS = 50
+MAX_CITIES = 16
+CITY_ACTIONS = 8
+MAX_RIVALS = 7
+DIPLO_ACTIONS = 4
+MAX_UNITS = 32
+UNIT_ACTIONS = 10
+MASK_LEN = (
+    RESEARCH_ACTIONS
+    + MAX_CITIES * CITY_ACTIONS
+    + MAX_RIVALS * DIPLO_ACTIONS
+    + MAX_UNITS * UNIT_ACTIONS
+)
+
+
+def unpack_flat_masks(masks_u8: Any) -> tuple[Any, Any, Any, Any]:
+    """Slice flat `[..., 526]` uint8 masks into 4 boolean head masks matching `model.py`."""
+    o0 = RESEARCH_ACTIONS
+    o1 = o0 + MAX_CITIES * CITY_ACTIONS
+    o2 = o1 + MAX_RIVALS * DIPLO_ACTIONS
+    lead = masks_u8.shape[:-1]
+    m_res = masks_u8[..., :o0] != 0
+    m_eco = (masks_u8[..., o0:o1] != 0).reshape(*lead, MAX_CITIES, CITY_ACTIONS)
+    m_dip = (masks_u8[..., o1:o2] != 0).reshape(*lead, MAX_RIVALS, DIPLO_ACTIONS)
+    m_tac = (masks_u8[..., o2:] != 0).reshape(*lead, MAX_UNITS, UNIT_ACTIONS)
+    return m_res, m_eco, m_dip, m_tac
+
+
 def _bind_lib(lib: ctypes.CDLL) -> ctypes.CDLL:
     c_void_p = ctypes.c_void_p
     c_size_t = ctypes.c_size_t
@@ -122,6 +154,38 @@ def _bind_lib(lib: ctypes.CDLL) -> ctypes.CDLL:
 
     lib.legatum_vec_reward_ptr.argtypes = [c_void_p]
     lib.legatum_vec_reward_ptr.restype = ctypes.POINTER(ctypes.c_float)
+
+    if hasattr(lib, "legatum_vec_mask_len"):
+        lib.legatum_vec_mask_len.argtypes = []
+        lib.legatum_vec_mask_len.restype = c_size_t
+
+        lib.legatum_vec_masks_ptr.argtypes = [c_void_p]
+        lib.legatum_vec_masks_ptr.restype = ctypes.POINTER(ctypes.c_uint8)
+
+        if hasattr(lib, "legatum_vec_city_tiles_ptr"):
+            lib.legatum_vec_city_tiles_ptr.argtypes = [c_void_p]
+            lib.legatum_vec_city_tiles_ptr.restype = ctypes.POINTER(ctypes.c_int32)
+            lib.legatum_vec_unit_tiles_ptr.argtypes = [c_void_p]
+            lib.legatum_vec_unit_tiles_ptr.restype = ctypes.POINTER(ctypes.c_int32)
+
+        lib.legatum_vec_alive_ptr.argtypes = [c_void_p]
+        lib.legatum_vec_alive_ptr.restype = ctypes.POINTER(ctypes.c_uint8)
+
+        lib.legatum_vec_last_winners_ptr.argtypes = [c_void_p]
+        lib.legatum_vec_last_winners_ptr.restype = ctypes.POINTER(ctypes.c_uint8)
+
+        lib.legatum_vec_last_ranks_ptr.argtypes = [c_void_p]
+        lib.legatum_vec_last_ranks_ptr.restype = ctypes.POINTER(ctypes.c_uint8)
+
+        lib.legatum_vec_last_turns_ptr.argtypes = [c_void_p]
+        lib.legatum_vec_last_turns_ptr.restype = ctypes.POINTER(ctypes.c_uint32)
+
+        lib.legatum_vec_set_seat_modes.argtypes = [
+            c_void_p,
+            ctypes.POINTER(ctypes.c_uint8),
+            c_size_t,
+        ]
+        lib.legatum_vec_set_seat_modes.restype = ctypes.c_int32
 
     return lib
 
@@ -186,6 +250,11 @@ class LegatumVecEnv:
         self._reward_len = self.num_envs * self.num_players
         self._done_len = self.num_envs
         self._action_len = self.num_envs * self.num_players * self.action_dim
+        self._has_v2_ext = hasattr(self._lib, "legatum_vec_mask_len")
+        self.mask_len: int = (
+            int(self._lib.legatum_vec_mask_len()) if self._has_v2_ext else MASK_LEN
+        )
+        self._masks_len = self.num_envs * self.num_players * self.mask_len
 
         self._bind_zero_copy_views()
 
@@ -194,6 +263,30 @@ class LegatumVecEnv:
         self._gl_ptr = self._lib.legatum_vec_global_ptr(self._ptr)
         self._rw_ptr = self._lib.legatum_vec_reward_ptr(self._ptr)
         self._dn_ptr = self._lib.legatum_vec_done_ptr(self._ptr)
+        if self._has_v2_ext:
+            self._mk_ptr = self._lib.legatum_vec_masks_ptr(self._ptr)
+            self._ct_ptr = (
+                self._lib.legatum_vec_city_tiles_ptr(self._ptr)
+                if hasattr(self._lib, "legatum_vec_city_tiles_ptr")
+                else None
+            )
+            self._ut_ptr = (
+                self._lib.legatum_vec_unit_tiles_ptr(self._ptr)
+                if hasattr(self._lib, "legatum_vec_unit_tiles_ptr")
+                else None
+            )
+            self._al_ptr = self._lib.legatum_vec_alive_ptr(self._ptr)
+            self._lw_ptr = self._lib.legatum_vec_last_winners_ptr(self._ptr)
+            self._lr_ptr = self._lib.legatum_vec_last_ranks_ptr(self._ptr)
+            self._lt_ptr = self._lib.legatum_vec_last_turns_ptr(self._ptr)
+        else:
+            self._mk_ptr = None
+            self._ct_ptr = None
+            self._ut_ptr = None
+            self._al_ptr = None
+            self._lw_ptr = None
+            self._lr_ptr = None
+            self._lt_ptr = None
 
         self.spatial_addr: int = ctypes.addressof(self._sp_ptr.contents)
         self.global_addr: int = ctypes.addressof(self._gl_ptr.contents)
@@ -237,6 +330,27 @@ class LegatumVecEnv:
     def reset(self, seed: int = 42) -> None:
         self._ensure_open()
         self._lib.legatum_vec_reset(self._ptr, seed)
+
+    def set_seat_modes(self, modes: Any) -> None:
+        """Set per-seat controller modes (`[num_envs, 6]` uint8: 0=neural, 1=hard_scripted, 2=hard_full)."""
+        self._ensure_open()
+        if not self._has_v2_ext:
+            raise RuntimeError("Loaded liblegatum_rl does not support legatum_vec_set_seat_modes")
+        expected = self.num_envs * self.num_players
+        if _np is not None and isinstance(modes, _np.ndarray):
+            arr = _np.ascontiguousarray(modes, dtype=_np.uint8)
+            if arr.size != expected:
+                raise ValueError(f"Expected {expected} seat modes, got {arr.size}")
+            ptr = arr.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8))
+            rc = self._lib.legatum_vec_set_seat_modes(self._ptr, ptr, arr.size)
+        else:
+            flat = [int(x) for x in modes]
+            if len(flat) != expected:
+                raise ValueError(f"Expected {expected} seat modes, got {len(flat)}")
+            buf = (ctypes.c_uint8 * expected)(*flat)
+            rc = self._lib.legatum_vec_set_seat_modes(self._ptr, buf, expected)
+        if rc != 0:
+            raise ValueError(f"legatum_vec_set_seat_modes failed (rc={rc})")
 
     def step(self, actions: Any = None) -> None:
         """Step all environments by one turn.
@@ -355,6 +469,90 @@ class LegatumVecEnv:
         return _np.ctypeslib.as_array(self._dn_ptr, shape=(self._done_len,)).copy()
 
     @property
+    def masks_np(self) -> Any:
+        """Owned NumPy copy `[N, 6, 526]` uint8 exact legality masks."""
+        self._ensure_open()
+        if _np is None or self._mk_ptr is None:
+            return None
+        return (
+            _np.ctypeslib.as_array(self._mk_ptr, shape=(self._masks_len,))
+            .reshape(self.num_envs, self.num_players, self.mask_len)
+            .copy()
+        )
+
+    @property
+    def city_tiles_np(self) -> Any:
+        """Owned NumPy copy `[N, 6, 16]` int32 flat city tile indices (`-1` if empty)."""
+        self._ensure_open()
+        if _np is None or self._ct_ptr is None:
+            return None
+        return (
+            _np.ctypeslib.as_array(
+                self._ct_ptr, shape=(self.num_envs * self.num_players * MAX_CITIES,)
+            )
+            .reshape(self.num_envs, self.num_players, MAX_CITIES)
+            .copy()
+        )
+
+    @property
+    def unit_tiles_np(self) -> Any:
+        """Owned NumPy copy `[N, 6, 32]` int32 flat unit tile indices (`-1` if empty)."""
+        self._ensure_open()
+        if _np is None or self._ut_ptr is None:
+            return None
+        return (
+            _np.ctypeslib.as_array(
+                self._ut_ptr, shape=(self.num_envs * self.num_players * MAX_UNITS,)
+            )
+            .reshape(self.num_envs, self.num_players, MAX_UNITS)
+            .copy()
+        )
+
+    @property
+    def alive_np(self) -> Any:
+        """Owned NumPy copy `[N, 6]` uint8 alive flags."""
+        self._ensure_open()
+        if _np is None or self._al_ptr is None:
+            return None
+        return (
+            _np.ctypeslib.as_array(self._al_ptr, shape=(self._reward_len,))
+            .reshape(self.num_envs, self.num_players)
+            .copy()
+        )
+
+    @property
+    def last_winners_np(self) -> Any:
+        """Owned NumPy copy `[N, 6]` uint8 winner flags for most recent completed episode."""
+        self._ensure_open()
+        if _np is None or self._lw_ptr is None:
+            return None
+        return (
+            _np.ctypeslib.as_array(self._lw_ptr, shape=(self._reward_len,))
+            .reshape(self.num_envs, self.num_players)
+            .copy()
+        )
+
+    @property
+    def last_ranks_np(self) -> Any:
+        """Owned NumPy copy `[N, 6]` uint8 VP ranks (1..=6) for most recent completed episode."""
+        self._ensure_open()
+        if _np is None or self._lr_ptr is None:
+            return None
+        return (
+            _np.ctypeslib.as_array(self._lr_ptr, shape=(self._reward_len,))
+            .reshape(self.num_envs, self.num_players)
+            .copy()
+        )
+
+    @property
+    def last_turns_np(self) -> Any:
+        """Owned NumPy copy `[N]` uint32 turn count of most recent completed episode."""
+        self._ensure_open()
+        if _np is None or self._lt_ptr is None:
+            return None
+        return _np.ctypeslib.as_array(self._lt_ptr, shape=(self._done_len,)).copy()
+
+    @property
     def spatial_torch(self) -> Any:
         """Owned PyTorch tensor `[N, 6, 32, 48, 32]` (safe across `close()`)."""
         if _torch is None or _np is None:
@@ -404,6 +602,13 @@ class LegatumVecEnv:
                 "_gl_ptr",
                 "_rw_ptr",
                 "_dn_ptr",
+                "_mk_ptr",
+                "_ct_ptr",
+                "_ut_ptr",
+                "_al_ptr",
+                "_lw_ptr",
+                "_lr_ptr",
+                "_lt_ptr",
             ):
                 setattr(self, attr, None)
             self._lib.legatum_vec_free(self._ptr)

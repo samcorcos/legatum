@@ -20,6 +20,10 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /Lose \+/, reason: 'a loss with a plus sign reads both ways (plain-language review of PR 2359, 2026-12-21)', instead: '"Technologies others know stop getting cheaper: 2 technologies cost 40 more Science"', source: true },
+  { pattern: /\bowned (?:tile )?improvements\b/i, reason: 'owned is filler: whose they are is "your" (plain-language review of PR 2359, 2026-12-21)', instead: '"all your tile improvements"', source: true },
+  { pattern: /\bprotected turns\b/i, reason: 'jargon: say what leaving costs and for how long (plain-language review of PR 2349, 2026-12-21)', instead: '"Leaving costs 80 Gold in the Alliance\'s first 10 turns."', source: true },
+  { pattern: /\bCall to arms from\b/, reason: 'a label, not a sentence: say who asks what (plain-language review of PR 2349, 2026-12-21)', instead: '"Sparta calls you to war"', source: true },
   { pattern: /\bnative (?:game )?screens\b|\bweb view\b/i, reason: 'how the app is built is not the player\'s business (plain-language review of PR 2328, 2026-12-21)', instead: '"New game screens", "classic screens"' },
   { pattern: /\bunchoose\b/i, reason: 'not a word (plain-language review of PR 2151, 2026-12-17)', instead: '"Remove", "2 chosen. Remove one first"', source: true },
   { pattern: /\b(?:Switzerland|Germany|Egypt|Greece|Rome|India|Japan|China|Russia|England|France|Spain|Persia|Celts|Mongols|Sparta|Byzantium|Inca|Aztecs|Carthage|Mali) city\b/, reason: 'a country name is not an adjective (city review, 2026-12-17, issue 2138)', instead: '"a Swiss city"', source: true },
