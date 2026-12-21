@@ -56,6 +56,13 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns
     and movement are still only in the classic screens' report;
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
+  - the victory race and diplomacy (`NativeRivals.swift`, `crates/native/src/rivals.rs`): your VP of your target and
+    the leader's at the right of the top bar's research line (scores in a score game); a tap opens the race (living teams ranked, Peace, War
+    or Alliance in words, empires not met yet "Unknown" with only their VP, folded into one row at 0 VP); a met
+    rival's row opens its page: where you stand, its numbers, offers to answer (an offer is the turn button's first
+    decision, "Answer Sparta", and opens this page, Accept filled bottom right), Peace, Alliance and Open Borders at the price its AI
+    would accept now (or why not), Give Gold, leaving an Alliance or closing borders, and Declare War last, armed by
+    a first tap; an action that would replace the order queued toward them says so; every queued order has Cancel;
   - game uploads (`NativeUploads.swift`, `crates/native/src/feedback.rs`): at the web's checkpoints (the start,
     each of the first five ended turns, every fifth after, the end) the engine writes the game's public record
     (every seat under its default name), gzipped, to Application Support/Uploads, and the app sends it with
@@ -75,7 +82,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     `app/src/ui/guideExport.test.tsx` with its `native` wording; the advisor card sits under the top bar and rings
     the control or map tile to use next (the menu turns it off). Not ported: strategy tips, discovery lessons, the
     new-era card, ranged attacks, pillage, promotions and automation (`plans/native-client.md`);
-  - no Load an earlier turn, Save to file or diplomacy yet: use the classic screens.
+  - no Load an earlier turn or Save to file yet: use the classic screens.
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap
   with a JSON snapshot (`NativeSnapshot.swift` decodes the fields used). Every engine and map call runs on one

@@ -7,6 +7,7 @@
 
 pub mod advisor;
 pub mod city;
+pub mod diplomacy;
 pub mod doomed;
 pub mod envelope;
 pub mod founding;

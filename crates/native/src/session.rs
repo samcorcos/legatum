@@ -26,6 +26,7 @@ use legatum_client::{
     Plan, PointerIntent, found_city_blocker, pending_decisions, pointer_intent, preview_route,
     reach_tiles, units_needing_orders,
 };
+use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
 use legatum_core::forecast::{BattleForecast, city_fire_outcome};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{
@@ -37,7 +38,7 @@ use legatum_wasm::{Game, PlannedTurn};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ffi::{CStr, CString, c_char};
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -121,6 +122,46 @@ pub enum Request {
     PlanAhead {
         on: bool,
     },
+    /// The victory race and diplomacy (`crate::rivals`): open the Rivals page, a met rival's page, or put
+    /// them away.
+    OpenRivals,
+    OpenEmpire {
+        team: TeamId,
+    },
+    CloseRivals,
+    /// Offer `kind` to `team` at the price its AI would accept now (free to a human empire).
+    Offer {
+        team: TeamId,
+        kind: TreatyKind,
+    },
+    /// Answer an offer or a call to arms.
+    Answer {
+        proposal: ProposalId,
+        accept: bool,
+    },
+    DeclareWar {
+        team: TeamId,
+    },
+    /// Leave an Alliance or close the borders.
+    EndTreaty {
+        team: TeamId,
+        agreement: Agreement,
+    },
+    GiveGold {
+        team: TeamId,
+        amount: i32,
+    },
+    /// Drop this turn's diplomatic order toward `team` (an offer, a War, an answer to their offer, an ending).
+    CancelDiplomacy {
+        team: TeamId,
+    },
+    /// Drop this turn's answer to a call to arms.
+    CancelAnswer {
+        proposal: ProposalId,
+    },
+    CancelGift {
+        team: TeamId,
+    },
     /// Open your city's page (`city_page` in the snapshot); selecting the city opens it too.
     OpenCity {
         city: CityId,
@@ -166,11 +207,15 @@ enum Picker {
     Research,
 }
 
-/// A page over the map: a city's, or the turn report.
+/// A page over the map: a city's, the turn report, the race or a rival's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     City(CityId),
     Report,
+    /// The victory race (`crate::rivals`).
+    Rivals,
+    /// A met rival's page.
+    Empire(TeamId),
 }
 
 /// The Hard plan the advisor explains, for this seat and turn (the web's `advisor_orders`), worked out on a
@@ -221,6 +266,12 @@ pub struct Snapshot {
     pub last_turn: Option<Value>,
     /// "off", "idle", "running" or "ready": the AI's orders for this turn, planned in the background.
     pub plan_ahead: &'static str,
+    /// The victory race in one line (always shown).
+    pub race: crate::rivals::RaceStrip,
+    /// The Rivals page, when open.
+    pub rivals: Option<crate::rivals::RivalsPage>,
+    /// A met rival's page, when open.
+    pub empire: Option<crate::rivals::EmpirePage>,
     /// The open city page.
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
@@ -374,6 +425,8 @@ pub struct ClientSession {
     advisor_skipped: Vec<String>,
     advice: Advice,
     advisor_brain: Option<Box<dyn legatum_ai::Brain>>,
+    /// The AI's prices for offers this turn, by the AI asked and the kind (the game does not change until End turn).
+    quotes: RefCell<BTreeMap<(PlayerId, TreatyKind), Option<crate::rivals::Quote>>>,
     /// The player's spoken notes for this game (`crate::feedback`), kept in its saves and uploads.
     notes: Vec<Value>,
     /// Live game feedback is on for this game: Continue turns it back on.
@@ -472,6 +525,7 @@ impl ClientSession {
             advisor_skipped: Vec::new(),
             advice: Advice::Idle,
             advisor_brain: None,
+            quotes: RefCell::new(BTreeMap::new()),
             notes: extras.notes,
             feedback_on: extras.feedback_on,
             uploaded_turn: None,
@@ -824,6 +878,70 @@ impl ClientSession {
                 self.edit_plan(|plan, view| plan.set_research_queue(techs, &view.research))?;
             }
             Request::EndTurn => self.end_turn()?,
+            Request::OpenRivals => {
+                self.close_page();
+                self.page = Some(Page::Rivals);
+                self.picker = None;
+                self.tap = None;
+            }
+            Request::OpenEmpire { team } => {
+                if legatum_client::diplomacy::living_rival(&self.view, team)
+                    && !legatum_client::diplomacy::unmet_team(&self.view, team)
+                {
+                    self.close_page();
+                    self.page = Some(Page::Empire(team));
+                    self.picker = None;
+                    self.tap = None;
+                } else {
+                    self.notice = Some("You haven't met this empire yet.".into());
+                }
+            }
+            Request::CloseRivals => self.close_page(),
+            Request::Offer { team, kind } => self.offer(team, kind)?,
+            Request::Answer { proposal, accept } => {
+                self.diplomacy(Order::RespondToProposal {
+                    proposal,
+                    accept,
+                    explanation: None,
+                })?;
+            }
+            Request::DeclareWar { team } => {
+                match legatum_client::diplomacy::war_declaration(&self.view, team) {
+                    Ok(action) => self.diplomacy(action.order.clone())?,
+                    Err(why) => self.notice = Some(why),
+                }
+            }
+            Request::EndTreaty { team, agreement } => self.diplomacy(Order::BreakTreaty {
+                with: team,
+                agreement,
+            })?,
+            Request::GiveGold { team, amount } => {
+                match legatum_client::diplomacy::gift_recipient(&self.view, team)
+                    .filter(|_| legatum_client::diplomacy::can_gift_to(&self.view, team))
+                {
+                    Some(to) if amount > 0 => {
+                        self.edit_plan(|plan, _| plan.orders.push(Order::GiveGold { to, amount }))?;
+                    }
+                    Some(_) => self.notice = Some("Choose how much Gold to give.".into()),
+                    None => self.notice = Some(crate::rivals::gift_refusal(&self.view, team)),
+                }
+            }
+            Request::CancelDiplomacy { team } => {
+                let view = &self.view;
+                self.plan.orders.retain(|o| {
+                    legatum_client::diplomacy::diplomacy_slot(view, o)
+                        != Some(legatum_client::diplomacy::Slot::Team(team))
+                });
+            }
+            Request::CancelAnswer { proposal } => self.plan.orders.retain(
+                |o| !matches!(o, Order::RespondToProposal { proposal: p, .. } if *p == proposal),
+            ),
+            Request::CancelGift { team } => {
+                let to = legatum_client::diplomacy::gift_recipient(&self.view, team);
+                self.plan
+                    .orders
+                    .retain(|o| !matches!(o, Order::GiveGold { to: t, .. } if Some(*t) == to));
+            }
             Request::OpenCity { city } => {
                 if self.own_city(city) {
                     self.select(Some(Selection::City(city)));
@@ -879,6 +997,57 @@ impl ClientSession {
             }
         }
         Ok(())
+    }
+
+    /// Queue a diplomatic order in its slot (one per empire per turn: it replaces the one queued there), kept
+    /// only if the core accepts it.
+    fn diplomacy(&mut self, order: Order) -> Result<(), String> {
+        self.edit_plan(|plan, view| {
+            plan.orders = legatum_client::diplomacy::queue_diplomacy(view, &plan.orders, order);
+        })
+    }
+
+    /// Offer `kind` to `team` at the AI's price now; refused with its reason when it would not agree.
+    fn offer(&mut self, team: TeamId, kind: TreatyKind) -> Result<(), String> {
+        let row =
+            crate::rivals::offer_row(&self.view, &self.plan.orders, team, kind, &mut |ai, k| {
+                self.quote(ai, k)
+            });
+        match row {
+            Some((_, Some(order))) => self.diplomacy(order),
+            Some((row, None)) => {
+                self.notice = Some(row.note.unwrap_or_else(|| crate::rivals::REFUSED.into()));
+                Ok(())
+            }
+            None => {
+                self.notice = Some(
+                    legatum_client::diplomacy::relation_misfit(&self.view, team, kind).map_or_else(
+                        || {
+                            format!(
+                                "{} can't be offered to them now.",
+                                legatum_client::diplomacy::treaty_name(kind)
+                            )
+                        },
+                        str::to_string,
+                    ),
+                );
+                Ok(())
+            }
+        }
+    }
+
+    /// The AI `ai`'s price for our offer of `kind` (asked once a turn).
+    fn quote(&self, ai: PlayerId, kind: TreatyKind) -> Option<crate::rivals::Quote> {
+        if let Some(q) = self.quotes.borrow().get(&(ai, kind)) {
+            return q.clone();
+        }
+        let kind_json = serde_json::to_string(&kind).ok()?;
+        let q = self
+            .with_game(|g| g.suggest_deal_gold_json(self.me, ai.0, &kind_json, 0))
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok());
+        self.quotes.borrow_mut().insert((ai, kind), q.clone());
+        q
     }
 
     fn own_unit(&self, id: UnitId) -> Option<&UnitView> {
@@ -1093,6 +1262,12 @@ impl ClientSession {
             return;
         };
         match first {
+            // An offer or a call to answer opens the page of the empire it is from.
+            Decision::Diplomacy { team, .. } => {
+                self.close_page();
+                self.page = Some(Page::Empire(*team));
+                self.tap = None;
+            }
             Decision::City { id, .. } => {
                 self.picker = Some(Picker::Production(*id));
                 self.tap = None;
@@ -1165,6 +1340,7 @@ impl ClientSession {
         self.tap = None;
         self.picker = None;
         self.page = None;
+        self.quotes.borrow_mut().clear();
         self.turn_save = None;
         let step = Instant::now();
         self.start_planner()?;
@@ -1502,6 +1678,15 @@ impl ClientSession {
             notice: self.notice.clone(),
             last_turn: self.last_turn.clone(),
             plan_ahead: self.plan_ahead_state(),
+            race: crate::rivals::strip(view),
+            rivals: (self.page == Some(Page::Rivals))
+                .then(|| crate::rivals::rivals_page(view, orders)),
+            empire: match self.page {
+                Some(Page::Empire(team)) => {
+                    crate::rivals::empire_page(view, orders, team, &mut |ai, k| self.quote(ai, k))
+                }
+                _ => None,
+            },
             city_page: match self.page {
                 Some(Page::City(id)) => crate::city::city_page(view, &self.plan, id),
                 _ => None,
