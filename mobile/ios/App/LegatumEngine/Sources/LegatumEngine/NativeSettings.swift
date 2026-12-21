@@ -5,8 +5,9 @@ import SwiftUI
 // animations, which the native screens do not have yet). Sound, then Play, then the version line.
 
 /// The native screens' preferences, kept in UserDefaults. One store for every lane: a new preference is a new
-/// property here and a row on `SettingsPage`. None of them reaches the engine yet; one that does goes through the
-/// session as a request.
+/// property here and a row on `SettingsPage`. The advisor's switch and its "Show every step again" act on the
+/// advisor's own memory (`advisorKey`, the JSON the session keeps) and tell an open game through `onAdvisor` and
+/// `onAdvisorReset`; the rest never reach the engine.
 final class NativeSettingsStore: ObservableObject {
     static let shared = NativeSettingsStore()
 
@@ -15,8 +16,16 @@ final class NativeSettingsStore: ObservableObject {
         static let effects = "legatum.native.effects"
         static let music = "legatum.native.music"
         static let vibration = "legatum.native.vibration"
-        static let advisor = "legatum.native.advisor"
     }
+
+    /// The advisor's memory between games (`AdvisorStore.key` on the Guide lane, `NativeAdvisor.swift`): the
+    /// session's `AdvisorMemory` as JSON, `{"enabled", "seen", "practice"}`. Settings reads and writes `enabled`
+    /// and clears `practice`; the session reads it when a game opens.
+    static let advisorKey = "legatum.native.advisor.v1"
+    /// An open game's advisor hears a change here (set by the game screens): the switch (`advisor_on`), and Show
+    /// every step again (`advisor_reset`). Without them the change waits for the next game.
+    static var onAdvisor: ((Bool) -> Void)?
+    static var onAdvisorReset: (() -> Void)?
 
     // The web's defaults (app/src/feel/soundPreferences.ts): effects moderate, music on and quieter.
     static let effectsDefault = 0.7
@@ -33,10 +42,10 @@ final class NativeSettingsStore: ObservableObject {
     @Published var music: Double { didSet { defaults.set(music, forKey: SettingsKey.music) } }
     /// Haptics (the web's Vibration).
     @Published var vibration: Bool { didSet { defaults.set(vibration, forKey: SettingsKey.vibration) } }
-    /// One-line tips as you play. Shown on the page once the native screens have an advisor
-    /// (`advisorAvailable`, set by the Guide and advisor lane).
-    @Published var advisor: Bool { didSet { defaults.set(advisor, forKey: SettingsKey.advisor) } }
-    static var advisorAvailable = false
+    /// One-line tips as you play (the memory's `enabled`, on unless turned off).
+    @Published private(set) var advisor: Bool
+    /// The advisor has stopped showing steps the player knows (the memory's `practice` is not empty).
+    @Published private(set) var advisorPractised: Bool
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -51,7 +60,43 @@ final class NativeSettingsStore: ObservableObject {
         effects = unit(SettingsKey.effects, Self.effectsDefault)
         music = unit(SettingsKey.music, Self.musicDefault)
         vibration = flag(SettingsKey.vibration, true)
-        advisor = flag(SettingsKey.advisor, true)
+        let memory = Self.advisorMemory(defaults)
+        advisor = memory["enabled"] as? Bool ?? true
+        advisorPractised = !((memory["practice"] as? [String: Any]) ?? [:]).isEmpty
+    }
+
+    private static func advisorMemory(_ defaults: UserDefaults) -> [String: Any] {
+        guard let text = defaults.string(forKey: advisorKey),
+              let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return [:] }
+        return object
+    }
+
+    private func writeAdvisorMemory(_ change: (inout [String: Any]) -> Void) {
+        var memory = Self.advisorMemory(defaults)
+        change(&memory)
+        guard let data = try? JSONSerialization.data(withJSONObject: memory, options: [.sortedKeys]),
+              let text = String(data: data, encoding: .utf8) else { return }
+        defaults.set(text, forKey: Self.advisorKey)
+    }
+
+    /// Read the advisor's memory again: a game may have changed it (the advisor's own Turn off).
+    func refreshAdvisor() {
+        let memory = Self.advisorMemory(defaults)
+        advisor = memory["enabled"] as? Bool ?? true
+        advisorPractised = !((memory["practice"] as? [String: Any]) ?? [:]).isEmpty
+    }
+
+    func setAdvisor(_ on: Bool) {
+        advisor = on
+        writeAdvisorMemory { $0["enabled"] = on }
+        Self.onAdvisor?(on)
+    }
+
+    /// Show every step again: the steps the player knows show again (the web's `resetPractice`).
+    func showEveryStepAgain() {
+        advisorPractised = false
+        writeAdvisorMemory { $0["practice"] = [String: Any]() }
+        Self.onAdvisorReset?()
     }
 
     /// Slider position to loudness, as the web's `busGain`: squared, so half way sounds half as loud.
@@ -69,6 +114,39 @@ final class NativeSettingsStore: ObservableObject {
 struct SettingsPage: View {
     @ObservedObject var settings = NativeSettingsStore.shared
     let onClose: () -> Void
+    /// Show every step again was pressed: the row says so for a moment.
+    @State private var resetDone = false
+
+    /// Show every step again (shown once the advisor has stopped showing a step), then its confirmation.
+    private var resetRow: some View {
+        Group {
+            if resetDone {
+                Text("Every step will show again.")
+                    .font(Atlas.body(15))
+                    .foregroundColor(Atlas.good)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            } else {
+                Button {
+                    Feel.select()
+                    settings.showEveryStepAgain()
+                    resetDone = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { resetDone = false }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Show every step again").font(Atlas.body(17)).foregroundColor(Atlas.ink)
+                        Text("Steps you know stop showing after a few turns")
+                            .font(Atlas.body(13)).foregroundColor(Atlas.muted)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(RowStyle())
+            }
+        }
+    }
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -95,8 +173,11 @@ struct SettingsPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 SectionHeading(title: "Play")
                 VStack(spacing: 0) {
-                    if NativeSettingsStore.advisorAvailable {
-                        SettingsSwitchRow(label: "Advisor", sub: "One-line tips as you play", on: $settings.advisor)
+                    SettingsSwitchRow(label: "Show the advisor", sub: "One-line tips as you play",
+                                      on: Binding(get: { settings.advisor }, set: { settings.setAdvisor($0) }))
+                    RowSeparator()
+                    if settings.advisorPractised || resetDone {
+                        resetRow
                         RowSeparator()
                     }
                     SettingsSwitchRow(label: "Vibration", on: $settings.vibration)
@@ -110,6 +191,7 @@ struct SettingsPage: View {
         } dock: {
             EmptyView()
         }
+        .onAppear { settings.refreshAdvisor() }
     }
 }
 

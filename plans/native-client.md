@@ -166,8 +166,9 @@ iPhone app played (on either screens) were named `native-...` and never uploaded
 As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
 `NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,
 `earlier_turns`, `load_earlier`). Settings (title and game menu) is the web phone page less Full screen, Install,
-campaigns and map animations: Sound, Effects and Music volumes, Vibration, and an Advisor switch kept in the one
-`NativeSettingsStore` (UserDefaults) and shown once the native screens have an advisor; the version line at the
+campaigns and map animations: Sound, Effects and Music volumes, Vibration, Show the advisor and Show every step
+again, in the one `NativeSettingsStore` (UserDefaults; the advisor rows act on the advisor's own memory,
+`legatum.native.advisor.v1`, and tell an open game through `onAdvisor` / `onAdvisorReset`); the version line at the
 foot. The native screens now play the web's sounds and music from the bundled `public/audio` and its manifest
 (effects through `Feel`, the title's music and your people's peace music; war music and the era shelf are still to
 come). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
