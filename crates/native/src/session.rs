@@ -254,6 +254,8 @@ pub struct Snapshot {
     pub report: Option<crate::report::Report>,
     /// Buying, automation, the faction goal, research extras and Buy a city (`economy.rs`).
     pub economy: economy::EconomySnapshot,
+    /// What the music is for: War or Peace, your people, your era.
+    pub music: legatum_client::music::MusicChoice,
 }
 
 #[derive(Debug, Serialize)]
@@ -1793,6 +1795,7 @@ impl ClientSession {
                 _ => None,
             },
             economy: self.economy_snapshot(),
+            music: legatum_client::music::music_for_view(view),
         })
     }
 

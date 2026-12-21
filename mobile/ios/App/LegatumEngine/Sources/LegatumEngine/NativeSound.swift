@@ -9,12 +9,37 @@ import UIKit
 // calls playSound. Main thread only.
 
 /// One entry of the audio manifest: its file, the events it plays for, and for music when and for whom.
-private struct SoundManifestEntry: Decodable {
+private struct SoundManifestEntry: Codable {
     let file: String
     let events: [String]
     let mood: String?
     let peoples: [String]?
     let eras: [Int]?
+}
+
+/// What the music is for (`MusicChoice` in crates/client/src/music.rs): the title, or a people at Peace or at War in
+/// an era. The session's snapshot carries the game's.
+struct MusicChoice: Codable, Equatable {
+    let mood: String
+    let people: String?
+    let era: Int
+
+    static let title = MusicChoice(mood: "title", people: nil, era: 1)
+}
+
+/// What plays now (`Playing` in crates/client/src/music.rs).
+private struct MusicPlaying: Codable {
+    let choice: MusicChoice
+    let track: String?
+}
+
+/// One question to the engine's `music_call`: what plays when the screens ask for `choose`, or with none, now that the
+/// track has run out.
+private struct MusicCall: Encodable {
+    let tracks: [SoundManifestEntry]
+    let playing: MusicPlaying?
+    let choose: MusicChoice?
+    let random: Double
 }
 
 final class NativeSound {
@@ -26,13 +51,25 @@ final class NativeSound {
     private let music: [SoundManifestEntry]
     /// Players for each effect file; a busy one is never cut off, a second voice is made (at most four).
     private var voices: [String: [AVAudioPlayer]] = [:]
+    /// The music the screens ask for; `playing` follows it, once two tracks have finished crossing.
+    private var wanted: MusicChoice?
+    private var playing: MusicPlaying?
+    /// The player of `playing`'s track; nil in the silence after a track ran out.
     private var track: AVAudioPlayer?
-    private var trackFile: String?
-    private var pool: [String] = []
+    /// The track fading out under it (`crossed` ends the fade).
+    private var leaving: (file: String, player: AVAudioPlayer)?
+    private var crossing: DispatchWorkItem?
+    /// Where each track was left, so it goes on from there when it is chosen again, as the web's do.
+    private var places: [String: TimeInterval] = [:]
     private var gap: DispatchWorkItem?
+    private var musicGain = NativeSettingsStore.shared.musicGain
     private let delegate = SoundTrackEnd()
     private var settingsWatch: AnyCancellable?
     private var observers: [NSObjectProtocol] = []
+
+    /// The web's fade between tracks and silence after one, in seconds (`MUSIC_FADE_S`, `MUSIC_GAP_MS`).
+    private static let fade: TimeInterval = 3
+    private static let silence: TimeInterval = 4
 
     /// The player's own audio (a podcast, their music) is playing: the game's music yields to it.
     private var yields: Bool { AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint }
@@ -50,10 +87,14 @@ final class NativeSound {
             }
         }
         effectFiles = effects
-        music = entries.filter { $0.mood != nil }
+        // A track the app has no file for is never chosen.
+        music = entries.filter { entry in
+            guard entry.mood != nil, let root else { return false }
+            return FileManager.default.fileExists(atPath: root.appendingPathComponent(entry.file).path)
+        }
         // Play alongside other apps' audio, and stay silent with the ringer switch off, as a game should.
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
-        delegate.onEnd = { [weak self] in self?.trackEnded() }
+        delegate.onEnd = { [weak self] in self?.trackEnded($0) }
         settingsWatch = NativeSettingsStore.shared.objectWillChange.sink { [weak self] _ in
             // The store publishes before it changes: read it on the next pass.
             DispatchQueue.main.async { self?.volumeChanged() }
@@ -64,7 +105,7 @@ final class NativeSound {
                                             object: session, queue: .main) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionSilenceSecondaryAudioHintTypeKey] as? UInt
             switch raw.flatMap(AVAudioSession.SilenceSecondaryAudioHintType.init(rawValue:)) {
-            case .begin?: self?.track?.pause()
+            case .begin?: self?.pauseMusic()
             case .end?: self?.resumeMusic()
             default: break
             }
@@ -72,20 +113,20 @@ final class NativeSound {
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification,
                                             object: session, queue: .main) { [weak self] note in
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            if raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) == .ended { self?.resumeMusic() }
+            switch raw.flatMap(AVAudioSession.InterruptionType.init(rawValue:)) {
+            case .began?: self?.pauseMusic()
+            case .ended?: self?.resumeMusic()
+            default: break
+            }
+        })
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification,
+                                            object: nil, queue: .main) { [weak self] _ in
+            self?.pauseMusic()
         })
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification,
                                             object: nil, queue: .main) { [weak self] _ in
             self?.resumeMusic()
         })
-    }
-
-    /// Carry on with the music after an interruption, the app's return, or the player's own audio stopping: only
-    /// when music is wanted and nothing of the player's is playing.
-    private func resumeMusic() {
-        guard let track, !track.isPlaying, NativeSettingsStore.shared.musicGain > 0, !yields else { return }
-        track.volume = NativeSettingsStore.shared.musicGain
-        track.play()
     }
 
     // MARK: Effects
@@ -113,75 +154,147 @@ final class NativeSound {
 
     // MARK: Music
 
-    /// The tracks for the title, or for a people at peace (TS `musicPool`, the first era; war music is still to
-    /// come on these screens): the people's own first, then the pieces every people shares.
-    private func musicPool(people: String?) -> [String] {
-        guard let people else {
-            return music.first { $0.events.contains("music:atlas") }.map { [$0.file] } ?? []
-        }
-        let now = { (e: SoundManifestEntry) in e.eras.map { $0.count == 2 && 1 >= $0[0] && 1 <= $0[1] } ?? true }
-        let peace = music.filter { $0.mood == "peace" }
-        let own = peace
-            .filter { $0.peoples?.contains(people) == true }
-            .sorted { ($0.peoples?.firstIndex(of: people) ?? 0) < ($1.peoples?.firstIndex(of: people) ?? 0) }
-        let ownFiles = own.enumerated().filter { $0.offset == 0 || now($0.element) }.map { $0.element.file }
-        let shared = peace.filter { ($0.peoples ?? []).isEmpty && now($0) }.map { $0.file }
-        return ownFiles + shared
+    // Which track plays is the engine's choice (crates/client/src/music.rs); this only plays it.
+
+    /// Play the music for `choice` (nil: no game on screen yet, so nothing changes). The same mood and people carry on
+    /// with their track. While two tracks cross, a new choice waits: the last one asked for is taken when they have,
+    /// so quick turns of War and Peace never pile up tracks.
+    func playMusic(_ choice: MusicChoice?) {
+        guard let choice else { return }
+        wanted = choice
+        followWanted()
     }
 
-    /// Play the title's music (`people` nil) or a people's; carries on if that music is already playing.
-    func playMusic(people: String?) {
-        let next = musicPool(people: people)
-        guard next != pool || track == nil else { return }
-        pool = next
-        startTrack(after: nil)
-    }
-
+    /// Off the native screens: silence, and nothing left to resume.
     func stopMusic() {
         gap?.cancel()
+        gap = nil
+        crossing?.cancel()
+        crossing = nil
+        leaving?.player.stop()
+        leaving = nil
         track?.stop()
         track = nil
-        trackFile = nil
-        pool = []
+        places = [:]
+        wanted = nil
+        playing = nil
     }
 
-    private func startTrack(after last: String?) {
+    private func followWanted() {
+        guard crossing == nil, let wanted, wanted != playing?.choice, let next = ask(wanted) else { return }
+        let last = playing?.track
+        playing = next
+        if next.track != last { start(next.track, instead: last, fadingIn: true) }
+    }
+
+    /// What plays for `choice`, or with none after the track that ran out. Nil if the engine did not answer: what plays
+    /// now goes on.
+    private func ask(_ choice: MusicChoice?) -> MusicPlaying? {
+        let call = MusicCall(tracks: music, playing: playing, choose: choice, random: Double.random(in: 0..<1))
+        guard let text = try? JSONEncoder().encode(call),
+              let request = try? JSONSerialization.data(
+                withJSONObject: ["m": "music_call", "a": [String(decoding: text, as: UTF8.self)]]) else { return nil }
+        let answer = LegatumEngine.call(String(decoding: request, as: UTF8.self))
+        guard let object = try? JSONSerialization.jsonObject(with: Data(answer.utf8)) as? [String: Any],
+              let value = object["v"] as? String else { return nil }
+        return try? JSONDecoder().decode(MusicPlaying.self, from: Data(value.utf8))
+    }
+
+    /// Music may be heard: it is turned up, the app is on screen and the player's own audio is not playing.
+    private var audible: Bool {
+        musicGain > 0 && !yields && UIApplication.shared.applicationState != .background
+    }
+
+    /// Put `file` on, crossing over from the track `last` if one plays.
+    private func start(_ file: String?, instead last: String?, fadingIn: Bool) {
         gap?.cancel()
-        track?.stop()
+        gap = nil
+        let old = track
         track = nil
-        let rest = pool.count > 1 ? pool.filter { $0 != last } : pool
-        guard let file = rest.randomElement(), let url = root?.appendingPathComponent(file),
-              let player = try? AVAudioPlayer(contentsOf: url) else { return }
-        player.delegate = delegate
-        player.volume = NativeSettingsStore.shared.musicGain
-        trackFile = file
-        track = player
-        if player.volume > 0, !yields { player.play() }
+        if let file, let url = root?.appendingPathComponent(file), let player = try? AVAudioPlayer(contentsOf: url) {
+            player.delegate = delegate
+            player.currentTime = places[file] ?? 0
+            track = player
+        }
+        if let old, let last {
+            if old.isPlaying {
+                old.setVolume(0, fadeDuration: Self.fade)
+                leaving = (last, old)
+                let work = DispatchWorkItem { [weak self] in self?.crossed() }
+                crossing = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + Self.fade, execute: work)
+            } else {
+                places[last] = old.currentTime
+            }
+        }
+        if audible { sound(fadingIn: fadingIn) }
     }
 
-    /// A track ended: another from the pool after a short silence (`MUSIC_GAP_MS`).
-    private func trackEnded() {
-        let last = trackFile
+    /// The old track has faded out: stop it where it is, and take the choice that waited.
+    private func crossed() {
+        crossing?.cancel()
+        crossing = nil
+        if let leaving {
+            places[leaving.file] = leaving.player.currentTime
+            leaving.player.stop()
+        }
+        leaving = nil
+        followWanted()
+    }
+
+    private func sound(fadingIn: Bool) {
+        guard let track else { return }
+        track.volume = fadingIn ? 0 : musicGain
+        track.play()
+        if fadingIn { track.setVolume(musicGain, fadeDuration: Self.fade) }
+    }
+
+    /// Quiet at once, keeping the place: an interruption, the player's own audio, the app off screen, or music off.
+    private func pauseMusic() {
+        track?.pause()
+        crossed()
+    }
+
+    /// Carry on after an interruption, the app's return, or the player's own audio stopping: only when music is wanted
+    /// and nothing of the player's is playing.
+    private func resumeMusic() {
+        guard let track, !track.isPlaying, audible else { return }
+        sound(fadingIn: true)
+    }
+
+    /// The track ran out: the next one after a short silence.
+    private func trackEnded(_ player: AVAudioPlayer) {
+        guard player === track, let file = playing?.track else { return }
+        places[file] = nil
         track = nil
-        let work = DispatchWorkItem { [weak self] in self?.startTrack(after: last) }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, let next = self.ask(nil) else { return }
+            self.playing = next
+            self.start(next.track, instead: nil, fadingIn: false)
+        }
         gap = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.silence, execute: work)
     }
 
     private func volumeChanged() {
-        guard let track else { return }
         let gain = NativeSettingsStore.shared.musicGain
-        track.volume = gain
-        if gain > 0, !track.isPlaying, !yields { track.play() }
-        if gain == 0, track.isPlaying { track.pause() }
+        guard gain != musicGain else { return }
+        musicGain = gain
+        if gain == 0 {
+            pauseMusic()
+        } else if let track, track.isPlaying {
+            track.setVolume(gain, fadeDuration: 0)
+        } else if audible {
+            sound(fadingIn: false)
+        }
     }
 }
 
 /// Tells `NativeSound` a music track ended (AVAudioPlayer's delegate must be an NSObject).
 private final class SoundTrackEnd: NSObject, AVAudioPlayerDelegate {
-    var onEnd: (() -> Void)?
+    var onEnd: ((AVAudioPlayer) -> Void)?
 
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        DispatchQueue.main.async { self.onEnd?() }
+        DispatchQueue.main.async { self.onEnd?(player) }
     }
 }
