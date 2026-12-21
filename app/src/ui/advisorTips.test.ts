@@ -820,6 +820,7 @@ describe('coalition tip', () => {
     const resTip = strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!;
     expect(resTip.id).toBe(`tip:airDefense:${rival.id}`);
     expect(resTip.title).toContain('Air Power');
+    expect(resTip.why).toContain('within 5 tiles');
     v.research.current = 'AirPower' as never;
     expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
   });
