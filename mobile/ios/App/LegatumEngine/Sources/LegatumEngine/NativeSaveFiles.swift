@@ -246,6 +246,7 @@ struct EarlierTurnsPage: View {
             } else {
                 // Nothing to go back to: the way forward is back to the map.
                 Button {
+                    Feel.select()
                     game.closeSidePage()
                 } label: {
                     Text("Back to the map").frame(minWidth: 132)

@@ -123,17 +123,9 @@ struct TopBar: View {
                     }
                 }
                 Section {
-                    Button {
-                        game.openEarlierTurns()
-                    } label: {
-                        // The web's line under the row: how far back this game can go.
-                        if let earliest = game.earliestKeptTurn {
-                            Text("Load an earlier turn")
-                            Text(earliest == 0 ? "None saved yet" : "Back as far as turn \(earliest)")
-                        } else {
-                            Text("Load an earlier turn")
-                        }
-                    }
+                    // How far back the game can go is said on the page; with nothing kept the entry waits.
+                    Button("Load an earlier turn") { game.openEarlierTurns() }
+                        .disabled(game.earliestKeptTurn == 0)
                     Button("Save to file") { game.saveToFile() }
                 }
                 Section {
