@@ -80,9 +80,10 @@ function SiegeCard({ a }: { a: CityAlarm }) {
         <span className="siege-compact-who">{a.kind === 'attack' ? a.from : whoLine(a)}</span>
         <button className="btn siege-go" onClick={go} aria-label={`Go to ${a.name}`}><span className="siege-go-full">Go to city</span><span className="siege-go-short">Go</span></button>
       </div>
-      {a.kind === 'attack' && <p className="siege-compact-facts">
-        <b>{now}/{max} {unit}</b>{lost && <> · {lost}</>} · {compactForecast}
-      </p>}
+      {/* The short window's card: the deciding facts on one line, with who is attacking and the full forecast on hover. */}
+      {a.kind === 'attack' && <Tip content={<>{a.forecast.text}. {whoLine(a)}<br />{a.forecast.detail}</>} className="siege-compact-tip" placement="top">
+        <span className="siege-compact-facts"><b>{now}/{max} {unit}</b>{lost && <> · {lost}</>} · {compactForecast}</span>
+      </Tip>}
     </section>
   );
 }

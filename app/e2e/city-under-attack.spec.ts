@@ -181,6 +181,10 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     await expect(card.locator('.siege-head')).toContainText(/Waypost Seven is under attack · .+/);
     await expect(card.locator('.siege-compact-facts')).toHaveText('100/100 Walls · Hit last turn · Falls in 4 turns');
     expect(await card.locator('.siege-compact-facts').evaluate((el) => el.scrollWidth <= el.clientWidth), 'the deciding facts fit on the compact line').toBe(true);
+    // A short window shows the two-line card, a taller one the full card (#2320).
+    const short = size.height <= 640;
+    await expect(card.locator('.siege-compact-facts')).toBeVisible({ visible: short });
+    await expect(card.locator('.siege-who')).toBeVisible({ visible: !short });
     const pos = await cityHex(page, setup.own);
     await page.evaluate(({ hex }) => (window as unknown as GameWindow).legatum.getState().jumpTo(hex), { hex: pos });
     await page.waitForTimeout(700);
