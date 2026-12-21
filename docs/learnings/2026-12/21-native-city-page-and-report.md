@@ -19,3 +19,9 @@
 - **A page over the map must hide the map from VoiceOver.** SwiftUI keeps every view under an opaque page in the
   accessibility tree, so the map, the top bar and the turn button stayed reachable behind the city page (UI review
   of #2347). `GameView` hides the map layer with `.accessibilityHidden(pageOpen)` and `PageFrame` carries `.isModal`.
+- **Rules for the legatum-ui "Native page kit" bullet, to add when #2346 merges** (UI review of #2347, round 2):
+  every native meter shows its number beside it (the `Meter` is hidden from VoiceOver, so the text is its only
+  value); the shared `PageFrame` title wraps to two lines ("Choose what Constantinople builds" at 320 pt); a native
+  health meter uses the graded health colour (`Atlas.health`, the web's `theme.ts::healthColor`).
+- **Follow-up for the web report:** the native report names broken Walls after their owner ("You broke Bern's Alpine
+  Redoubt"); `app/src/format.ts` still says "Walls" for every people.

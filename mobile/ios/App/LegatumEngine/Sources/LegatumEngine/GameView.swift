@@ -496,6 +496,7 @@ struct PickerSheet: View {
             }
             ScrollView {
                 PickerList(picker: picker, game: game)
+                    .rowGroup()
             }
             // About five and a half rows: the cut row says the list scrolls, and the map stays in view.
             .frame(maxHeight: 250)

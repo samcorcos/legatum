@@ -121,12 +121,19 @@ struct CityPageView: View {
 
     private var notice: String? { snapshot.notice ?? game.problem }
 
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+
     var body: some View {
-        if let picker {
-            choose(picker)
-        } else {
-            city
+        ZStack {
+            if let picker {
+                choose(picker)
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+            } else {
+                city
+                    .transition(.opacity)
+            }
         }
+        .animation(.easeOut(duration: 0.22), value: picker != nil)
     }
 
     private var city: some View {
@@ -381,18 +388,28 @@ struct CityPageView: View {
         return VStack(alignment: .leading, spacing: 6) {
             SectionHeading(title: "Defence")
             if let walls = d.walls {
-                Text(walls)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(Atlas.ink)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(walls)
+                        .font(.system(size: 16, weight: .semibold))
+                    Spacer()
+                    Text("\(d.wallsHp) of \(d.wallsMaxHp)")
+                        .font(Atlas.number(15))
+                }
+                .foregroundColor(Atlas.ink)
                 Meter(value: d.wallsHp, max: d.wallsMaxHp, colour: Atlas.stone)
                 Text("Health \(d.hp) of \(d.maxHp) · Strength \(d.strength)")
                     .font(Atlas.body(13))
                     .foregroundColor(Atlas.muted)
             } else {
-                Text("Health")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(Atlas.ink)
-                Meter(value: d.hp, max: d.maxHp, colour: Atlas.good)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Health")
+                        .font(.system(size: 16, weight: .semibold))
+                    Spacer()
+                    Text("\(d.hp) of \(d.maxHp)")
+                        .font(Atlas.number(15))
+                }
+                .foregroundColor(Atlas.ink)
+                Meter(value: d.hp, max: d.maxHp, colour: Atlas.health(Double(d.hp) / Double(max(1, d.maxHp))))
                 Text("Strength \(d.strength)")
                     .font(Atlas.body(13))
                     .foregroundColor(Atlas.muted)

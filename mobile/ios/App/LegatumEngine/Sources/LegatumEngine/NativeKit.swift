@@ -11,6 +11,8 @@ enum PageDismiss {
 
 /// A page: the leave control top left and the title (a kicker under it), a scrolling body, and a dock whose call to
 /// action sits bottom right. Rules are 1 pt `Atlas.rule` hairlines. Over the map it is modal for VoiceOver.
+/// A page with no dock passes a literal `EmptyView()` as its dock: only that type hides the dock bar (an `if` that
+/// yields nothing still draws an empty bar).
 struct PageFrame<Content: View, Dock: View>: View {
     let title: String
     let kicker: String?
@@ -47,8 +49,9 @@ struct PageFrame<Content: View, Dock: View>: View {
                     Text(title)
                         .font(Atlas.title(22))
                         .foregroundColor(Atlas.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let kicker {
                         Text(kicker)
                             .font(Atlas.body(14))

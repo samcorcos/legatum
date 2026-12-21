@@ -251,7 +251,7 @@ fn line(c: &Ctx, e: &Event) -> Option<(Part, Row)> {
                 (*damage_to_attacker, *damage_to_defender)
             };
             let text = format!(
-                "{} attacked {target}: yours lost {yours} health, theirs lost {theirs} health",
+                "{} attacked {target}: yours lost {yours} health, theirs {theirs}",
                 cap(&by)
             );
             row(
@@ -344,10 +344,15 @@ fn line(c: &Ctx, e: &Event) -> Option<(Part, Row)> {
         }
         Event::WallsBreached { city, owner, by } => {
             let name = c.city(*city);
+            // The Walls under their owner's name ("Alpine Redoubt").
+            let walls = legatum_core::data::building_name_for(
+                view.faction_of(*owner),
+                legatum_core::BuildingKind::Walls,
+            );
             let text = if c.mine(*owner) {
-                format!("{name}'s Walls fell. Build Walls again when the attack is over.")
+                format!("{name}'s {walls} fell. Build it again when the attack is over.")
             } else if by.is_some_and(|b| c.mine(b)) {
-                format!("You broke {name}'s Walls. {name} can no longer fire.")
+                format!("You broke {name}'s {walls}. {name} can no longer fire.")
             } else {
                 return None;
             };
@@ -471,7 +476,7 @@ fn line(c: &Ctx, e: &Event) -> Option<(Part, Row)> {
         ),
         Event::ResearchQueueAdvanced { player, next: None } if c.mine(*player) => row(
             Part::Empire,
-            "Your research queue is empty. Choose what to research next.".into(),
+            "Your research queue is empty.".into(),
             "neutral",
             None,
             2,

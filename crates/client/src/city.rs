@@ -28,7 +28,7 @@ pub struct YieldLine {
     pub value: i32,
     /// The figure is a loss (a city that eats more than it makes).
     pub bad: bool,
-    /// The rule in a line, in the web's words ("Food 6, 4 eaten: 2 left over.").
+    /// The rule in a line, in the web's words ("Makes 6 Food; its people eat 4: 2 left over.").
     pub tip: String,
     pub parts: Vec<YieldPart>,
     /// What the last line of the breakdown calls `value` ("Left over", "Per turn").
@@ -101,9 +101,15 @@ pub fn yield_lines(
         value: surplus,
         bad: surplus < 0,
         tip: if surplus < 0 {
-            format!("Food {}, {eaten} eaten: {} short.", y.food, -surplus)
+            format!(
+                "Makes {} Food; its people eat {eaten}: {} short.",
+                y.food, -surplus
+            )
         } else {
-            format!("Food {}, {eaten} eaten: {surplus} left over.", y.food)
+            format!(
+                "Makes {} Food; its people eat {eaten}: {surplus} left over.",
+                y.food
+            )
         },
         parts: food,
         total_label: "Left over",
