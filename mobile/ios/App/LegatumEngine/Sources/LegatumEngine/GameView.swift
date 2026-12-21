@@ -9,7 +9,8 @@ struct GameView: View {
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
-        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.warPrompt != nil
+        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
+            || game.snapshot?.empire != nil || game.snapshot?.warPrompt != nil
     }
 
     var body: some View {
@@ -35,14 +36,18 @@ struct GameView: View {
                 .animation(.easeOut(duration: 0.18), value: game.summary)
                 .accessibilityHidden(pageOpen)
             }
-            // A page covers the map: your city's, or the turn report.
+            // A page covers the map: your city's, the turn report, the race or a rival's.
             Group {
-                if let prompt = game.snapshot?.warPrompt {
-                    UnitOrderWarPage(prompt: prompt, game: game)
-                } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
+                if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, let prompt = snapshot.warPrompt {
+                    // Declare War, asked when a unit attacks an empire at Peace (UnitOrders.swift).
+                    UnitOrderWarPage(prompt: prompt, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil {
+                    // The race and diplomacy pages (NativeRivals.swift).
+                    RivalsLayer(snapshot: snapshot, game: game)
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -100,6 +105,8 @@ struct TopBar: View {
                 }
                 .buttonStyle(RowStyle())
                 .accessibilityHint("Choose research")
+                // The victory race shares the research line, on the right (NativeRivals.swift).
+                .modifier(RaceBeside(race: snapshot.race, game: game))
             }
             Spacer(minLength: 0)
             FeedbackIndicator(feedback: game.feedback)
@@ -193,6 +200,8 @@ struct Foot: View {
             return ("Choose production", name)
         case "research":
             return ("Choose research", nil)
+        case "diplomacy":
+            return ("Answer \(first.empire ?? "the offer")", first.what)
         default:
             let units = snapshot.decisions.filter { $0.kind == "unit" }.count
             return (units == 1 ? "1 unit needs orders" : "\(units) units need orders", nil)
