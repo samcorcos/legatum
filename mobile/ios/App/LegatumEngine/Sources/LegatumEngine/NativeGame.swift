@@ -183,6 +183,22 @@ final class NativeGame: ObservableObject {
         }
     }
 
+    func endTurn() {
+        guard !busy, snapshot != nil else { return }
+        busy = true
+        Feel.ready()
+        let engine = self.engine
+        EngineThread.shared.async {
+            let result = engine.endTurn()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                self.apply(result, haptic: false)
+                if case .success = result { Feel.turnResolved() }
+            }
+        }
+    }
+
     private func send(_ request: [String: Any]) {
         guard !busy, snapshot != nil else { return }
         let engine = self.engine
