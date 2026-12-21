@@ -296,6 +296,7 @@ fn quad(p: &Painted, at: [f32; 2], zoom: f32) -> SpriteQuad {
         pixels: p.pixels.clone(),
         rect: [x0, y0, x0 + w / zoom, y0 + h / zoom],
         alpha: 1.0,
+        turn: None,
     }
 }
 

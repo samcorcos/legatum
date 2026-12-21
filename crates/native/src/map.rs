@@ -5,9 +5,13 @@
 //! the web view's games, the native game screens' engine thread for theirs.
 
 use crate::GAMES;
+use crate::playback::{Look, Moment, Stage};
 use crate::session::{self, CLIENT_OWNER};
+use legatum_client::combat_fx::Pt;
+use legatum_render::effects::FxFrame;
+use legatum_render::pieces::PieceFx;
 use legatum_render::terrain::TerrainArt;
-use legatum_render::{Camera, Chunks, MapRenderer, Overlay, Pieces, build_with};
+use legatum_render::{Camera, Chunks, Effects, MapRenderer, Overlay, Pieces, build_with};
 use std::ffi::{CString, c_char};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -32,8 +36,12 @@ pub struct NativeMap {
     land: Land,
     /// The turn's marks over the land, read from the native session that plays the shown game, if any.
     overlay: Overlay,
-    /// The version of the session's marks the overlay shows.
-    marks_seen: Option<u64>,
+    /// The version of the session's marks the overlay shows, and whether units were on their way.
+    marks_seen: Option<(u64, bool)>,
+    /// The last turn's fights, while they play.
+    stage: Stage,
+    /// What the stage's seconds count from.
+    clock: Instant,
     /// The shown map's size in tiles, for picking.
     dims: (i32, i32),
     /// An eased move of the camera to a tile (`legatum_map_focus`).
@@ -120,6 +128,8 @@ impl NativeMap {
             land: Land::None,
             overlay: Overlay::new(None, 1.0),
             marks_seen: None,
+            stage: Stage::default(),
+            clock: Instant::now(),
             dims: (0, 0),
             glide: None,
             presented: 0,
@@ -177,7 +187,13 @@ impl NativeMap {
                         let art = Arc::new(TerrainArt::load(&dir).ok()?);
                         let mut pieces = Pieces::new(art.clone(), dpr, true);
                         pieces.update_shared(view.clone());
-                        Some((Chunks::new(&view, art.clone(), dpr, true), pieces, art))
+                        let effects = Effects::new(art.clone(), dpr);
+                        Some((
+                            Chunks::new(&view, art.clone(), dpr, true),
+                            pieces,
+                            effects,
+                            art,
+                        ))
                     }));
                 }
             }
@@ -222,8 +238,8 @@ impl NativeMap {
             let Land::Building(job) = std::mem::replace(&mut self.land, Land::None) else {
                 unreachable!()
             };
-            if let Ok(Some((chunks, pieces, art))) = job.join() {
-                self.land = Land::Ready(Box::new((chunks, pieces)));
+            if let Ok(Some((chunks, pieces, effects, art))) = job.join() {
+                self.land = Land::Ready(Box::new((chunks, pieces, effects)));
                 // The roundels can be lettered now: the overlay starts again with the art's faces.
                 self.overlay = Overlay::new(Some(art), self.dpr_hint);
                 self.marks_seen = None;
@@ -236,6 +252,9 @@ impl NativeMap {
         if !self.refresh(false) {
             return 0;
         }
+        let now = self.clock.elapsed().as_secs_f64();
+        self.stage.sync(self.session(), now);
+        self.look(now);
         if let Some(glide) = &self.glide {
             let (center, done) = glide.at(glide.start.elapsed().as_secs_f32());
             self.camera.center = center;
@@ -243,7 +262,7 @@ impl NativeMap {
                 self.glide = None;
             }
         }
-        self.sync_marks();
+        self.sync_marks(now);
         if let Some((mesh, quads)) = self.overlay.frame(&self.camera) {
             self.renderer
                 .set_overlay(&self.device, &self.queue, &mesh, &quads);
@@ -253,6 +272,17 @@ impl NativeMap {
             Land::Ready(land) => {
                 let shown = land.0.visible(&self.camera, w, h);
                 self.renderer.set_chunks(&self.device, &self.queue, &shown);
+                let moment = self.stage.moment(now);
+                let plan = moment.as_ref().and_then(|m| m.plan);
+                land.1.set_fx(plan.map(|(plan, t)| PieceFx::at(plan, t)));
+                // The fights over the units and banners: nothing to draw, and nothing done, when none play.
+                let frame = match (&moment, land.1.seats()) {
+                    (Some(Moment { plan, cues }), Some(seats)) => {
+                        land.2.frame(*plan, cues, seats, &self.camera, w, h)
+                    }
+                    _ => FxFrame::default(),
+                };
+                self.renderer.set_effects(&self.device, &self.queue, frame);
                 // Units and city banners, each painted once on a background thread and drawn as a sprite.
                 let quads = land.1.visible(&self.camera, w, h);
                 self.renderer.set_sprites(&self.device, &self.queue, &quads);
@@ -260,6 +290,8 @@ impl NativeMap {
             _ => {
                 self.renderer.set_chunks(&self.device, &self.queue, &[]);
                 self.renderer.set_sprites(&self.device, &self.queue, &[]);
+                self.renderer
+                    .set_effects(&self.device, &self.queue, FxFrame::default());
             }
         }
         let frame = match self.surface.get_current_texture() {
@@ -282,23 +314,57 @@ impl NativeMap {
 }
 
 impl NativeMap {
+    /// The shown game, when a native session plays it (None for a web view's game).
+    fn session(&self) -> Option<u32> {
+        let (owner, handle, ..) = self.shown?;
+        (owner == CLIENT_OWNER).then_some(handle)
+    }
+
+    /// Glide to where the playback wants the camera, if anywhere (`QUEUE_SAFE_FRAME`: a fight in the middle 60% of the
+    /// screen is seen where it is).
+    fn look(&mut self, now: f64) {
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
+        let cam = self.camera;
+        let in_sight = |p: Pt| {
+            let (dx, dy) = (p.x as f32 - cam.center[0], p.y as f32 - cam.center[1]);
+            (dx * cam.zoom).abs() <= w * 0.3 && (dy * cam.zoom).abs() <= h * 0.3
+        };
+        let (to, secs) = match self.stage.look(now, in_sight) {
+            Some(Look::Fight(p)) => (p, FIGHT_SECONDS),
+            Some(Look::Unit(p)) => (p, FOCUS_SECONDS),
+            None => return,
+        };
+        self.glide = Some(Glide {
+            from: self.camera.center,
+            to: [to.x as f32, to.y as f32],
+            start: Instant::now(),
+            secs,
+        });
+    }
+
     /// Follow the marks of the session that plays the shown game (nothing for a web view's game). A frame with no
     /// new marks costs one lookup.
-    fn sync_marks(&mut self) {
-        let handle = match self.shown {
-            Some((owner, handle, _, _)) if owner == CLIENT_OWNER => Some(handle),
-            _ => None,
-        };
-        let version = handle.and_then(session::marks_version);
+    fn sync_marks(&mut self, now: f64) {
+        let handle = self.session();
+        let moving = self.stage.moving(now);
+        let version = handle.and_then(session::marks_version).map(|v| (v, moving));
         if version == self.marks_seen {
             return;
         }
         self.marks_seen = version;
-        let marks = handle
+        let mut marks = handle
             .and_then(session::marks)
             .map(|(_, m)| m)
             .unwrap_or_default();
+        if moving {
+            marks.reach.clear();
+        }
         self.overlay.set(marks);
+    }
+
+    fn touch(&mut self) {
+        self.stage.skip(self.clock.elapsed().as_secs_f64());
+        self.glide = None;
     }
 
     /// The tile under pixel (`x`, `y`), if it is on the shown map.
@@ -310,8 +376,12 @@ impl NativeMap {
         (c >= 0 && r >= 0 && c < self.dims.0 && r < self.dims.1).then_some(hex)
     }
 
-    /// Centre the camera on a tile, at once or eased over a moment.
+    /// Centre the camera on a tile, at once or eased over a moment; for a turn whose fights are about to play, after
+    /// them.
     fn focus(&mut self, hex: legatum_core::Hex, animate: bool) {
+        if !self.stage.go_now(hex) {
+            return;
+        }
         let to = legatum_render::geom::hex_center(hex);
         self.glide = animate.then(|| Glide {
             from: self.camera.center,
@@ -330,6 +400,8 @@ const CHUNK_UPLOADS_PER_FRAME: usize = 2;
 
 /// How long `legatum_map_focus` takes to glide to a tile.
 const FOCUS_SECONDS: f32 = 0.3;
+/// How long the glide to the next of the player's fights takes (`GLIDE_MS` in `queueCamera.ts`).
+const FIGHT_SECONDS: f32 = 0.38;
 
 /// An eased move of the camera's centre.
 pub struct Glide {
@@ -353,8 +425,8 @@ impl Glide {
 /// drawing thread, or ready.
 enum Land {
     None,
-    Building(JoinHandle<Option<(Chunks, Pieces, Arc<TerrainArt>)>>),
-    Ready(Box<(Chunks, Pieces)>),
+    Building(JoinHandle<Option<(Chunks, Pieces, Effects, Arc<TerrainArt>)>>),
+    Ready(Box<(Chunks, Pieces, Effects)>),
 }
 
 impl NativeMap {
@@ -533,13 +605,26 @@ pub extern "C" fn legatum_map_show(map: *mut NativeMap, owner: u32) -> i32 {
     with_map(map, |m| m.show(owner) as i32)
 }
 
-/// Move the map by a drag of (`dx`, `dy`) pixels.
+/// Move the map by a drag of (`dx`, `dy`) pixels. Like a tap, it ends the wait for the fights still to play.
 #[unsafe(no_mangle)]
 pub extern "C" fn legatum_map_pan(map: *mut NativeMap, dx: f32, dy: f32) {
     with_map(map, |m| {
-        m.glide = None;
+        m.touch();
         m.camera.pan_by(dx, dy);
     });
+}
+
+/// The player tapped the map: every fight still waiting its turn plays now, and the camera stays where it is. The tap
+/// itself does what it always does.
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_map_touch(map: *mut NativeMap) {
+    with_map(map, NativeMap::touch);
+}
+
+/// Reduce Motion (nonzero: on): the map shows how a turn's fights ended at once, with no motion.
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_map_set_still(map: *mut NativeMap, still: i32) {
+    with_map(map, |m| m.stage.still = still != 0);
 }
 
 /// Zoom by `factor` about the pixel (`x`, `y`) (a pinch).
@@ -547,6 +632,7 @@ pub extern "C" fn legatum_map_pan(map: *mut NativeMap, dx: f32, dy: f32) {
 pub extern "C" fn legatum_map_zoom(map: *mut NativeMap, factor: f32, x: f32, y: f32) {
     with_map(map, |m| {
         let (w, h) = (m.config.width as f32, m.config.height as f32);
+        m.stage.take();
         m.glide = None;
         m.camera.zoom_at(factor, x, y, w, h);
     });
@@ -704,6 +790,8 @@ mod tests {
         assert!(map.is_null());
         legatum_map_resize(map, 10, 10);
         legatum_map_pan(map, 1.0, 1.0);
+        legatum_map_touch(map);
+        legatum_map_set_still(map, 1);
         legatum_map_zoom(map, 2.0, 0.0, 0.0);
         assert_eq!(legatum_map_show(map, 1), 0);
         assert_eq!(legatum_map_render(map), 0);

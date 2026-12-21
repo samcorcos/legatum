@@ -3,6 +3,8 @@
 // transparent canvas, for each case in the fixture's JSON lines. No server: Playwright answers from the page's build.
 // usage: (cd app && npx vite build --config ../tools/render-golden/marks/vite.config.mjs --outDir <page>)
 //        node tools/render-golden/web-marks.cjs <page> crates/render/tests/fixtures/marks-web.txt <outdir>
+// With --effects before <page>, the same for a turn's fights (crates/render/tests/effects.rs, effects/main.ts,
+// fixtures/effects-web.txt).
 // CHROME=<path> picks the browser (e.g. /opt/pw-browsers/chromium-*/chrome-linux64/chrome).
 // Writes <outdir>/marks_<n>.rgba (device px, straight alpha); then
 // python3 tools/render-golden/blocks.py --marks <outdir> crates/render/tests/fixtures/marks-web.txt rewrites the
@@ -11,6 +13,8 @@ const repo = require('path').resolve(__dirname, '../..');
 const { chromium } = require(repo + '/app/node_modules/playwright');
 const fs = require('fs'), path = require('path');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff': 'font/woff', '.woff2': 'font/woff2' };
+const effects = process.argv[2] === '--effects';
+if (effects) process.argv.splice(2, 1);
 const ORIGIN = 'http://legatum.invalid';
 let b;
 (async () => {
@@ -42,17 +46,18 @@ let b;
   page.on('pageerror', (e) => console.error('page error:', e.message));
   await page.goto(`${ORIGIN}/index.html`);
   await page.waitForFunction(() => window.golden, null, { timeout: 60000 });
-  await page.evaluate(() => window.golden.ready());
+  await page.evaluate((cases) => window.golden.ready(cases), effects ? cases : null);
   for (const [n, c] of cases.entries()) {
-    const data = await page.evaluate((c) => {
+    const data = await page.evaluate(([c, effects]) => {
       const cv = document.createElement('canvas');
       cv.width = Math.round(c.w * c.dpr); cv.height = Math.round(c.h * c.dpr);
       const g = cv.getContext('2d');
-      window.golden.paint(g, c.marks, c.cam, c.w, c.h, c.dpr);
+      if (effects) window.golden.paint(g, c);
+      else window.golden.paint(g, c.marks, c.cam, c.w, c.h, c.dpr);
       const u8 = new Uint8Array(g.getImageData(0, 0, cv.width, cv.height).data.buffer);
       let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
       return btoa(s);
-    }, c);
+    }, [c, effects]);
     fs.writeFileSync(path.join(out, `marks_${n}.rgba`), Buffer.from(data, 'base64'));
     console.log(`case ${n}: ${c.name}`);
   }

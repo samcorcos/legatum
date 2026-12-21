@@ -399,7 +399,9 @@ final class NativeGame: ObservableObject {
         timing = TurnTiming(tapped: CACurrentMediaTime())
         Feel.ready()
         let engine = self.engine
+        let still = UIAccessibility.isReduceMotionEnabled
         EngineThread.shared.async {
+            engine.setStill(still)
             let result = engine.endTurn()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -706,6 +708,7 @@ final class EngineSide: NSObject {
     /// A tap at pixel (x, y): nil if it missed the map.
     func tap(x: Float, y: Float) -> Result<Snapshot, EngineError>? {
         guard let map, client != nil else { return nil }
+        legatum_map_touch(map)
         var q: Int32 = 0
         var r: Int32 = 0
         guard legatum_map_pick(map, x, y, &q, &r) != 0 else { return nil }
@@ -781,6 +784,12 @@ final class EngineSide: NSObject {
     func zoom(factor: Float, x: Float, y: Float) {
         guard let map else { return }
         legatum_map_zoom(map, factor, x, y)
+    }
+
+    /// Reduce Motion: the map shows how the turn's fights ended, with no motion.
+    func setStill(_ still: Bool) {
+        guard let map else { return }
+        legatum_map_set_still(map, still ? 1 : 0)
     }
 
     func setPaused(_ paused: Bool) {

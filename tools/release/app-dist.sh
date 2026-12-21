@@ -39,4 +39,7 @@ mkdir -p app/dist/terrain/units app/dist/terrain/heraldry
 cp app/src/assets/units/*-256.png app/src/assets/units/*-roundel.svg app/dist/terrain/units/
 cp app/src/assets/icons/*.svg app/dist/terrain/icons/
 cp app/src/assets/heraldry/glyph-*.svg app/dist/terrain/heraldry/
+# ...and the aircraft that fly over the fights (crates/render/src/effects).
+mkdir -p app/dist/terrain/units/air
+cp app/src/assets/units/air/*-plan.png app/dist/terrain/units/air/
 echo "App build ready: $(du -sh app/dist | cut -f1) in app/dist"

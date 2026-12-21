@@ -199,6 +199,26 @@ refused in the web's words when it is not a save, is damaged, has older rules or
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
 
+As built (2026-12-21): the turn's fights on the map. After End turn the map plays them as the web does: shots,
+clashes, damage, falling units, Walls breaking, cities taken, razed and looted, air strikes and interceptions, on
+the web's timings and in its order (moves and other teams' fights first, then yours one at a time, losses first).
+- What is where at each moment is a pure function of the turn's events in Rust (`crates/client/src/combat_fx/`, a
+  port of `map/combatFx.ts` and `cues.ts`; parity: `app/src/combatFx.wasm.test.ts`, hand-built and real turns).
+- `crates/render/src/effects/` draws it (one mesh and the lettering and aircraft as sprites) over the units and
+  banners, which move, lunge, lose health and topple with it (`pieces/fx.rs`). `crates/render/tests/effects.rs`
+  holds 14 moments against the web's own drawing (`tools/render-golden/effects/`).
+- `crates/native/src/playback.rs` plays it from the player's own report of the turn, so nothing out of sight is
+  drawn. The camera glides only to a fight outside the middle of the screen; a tap or drag plays the rest at once and
+  still does what it does; a pinch only takes the camera; the first unit's focus waits for the fights. Reduce Motion
+  shows the end at once, with the damage figures still. With nothing to play, a frame does no effect work.
+- Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
+  Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
+  of 4, since each is a painted sprite.
+- Not yet: moves on a turn with no fight in it (units stand where they ended, as before), the strip that names your
+  losses with "n of m" and Skip (`FightStrip.tsx`), replaying a fight from the turn report, battle sounds, the painted
+  attack and march sprite sheets, march dust, a siege's idle smoke, the moments between fights (founding, growth,
+  borders, victory points) and the Map animations setting.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.

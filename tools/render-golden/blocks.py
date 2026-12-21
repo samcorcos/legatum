@@ -9,7 +9,8 @@ python3 tools/render-golden/blocks.py --overlays DIR NAME OUT.txt
 python3 tools/render-golden/blocks.py --marks DIR FIXTURE
     crates/render/tests/fixtures/marks-web.txt, from web-marks.cjs dumps (marks_<n>.rgba in DIR, a transparent layer
     in device px): rewrites each case's `blocks` line with the bounding box of the drawn pixels, padded by 16 and
-    snapped to 8, and the mean colour of every 8x8 block in it, laid over the map's background (BG).
+    snapped to 8, and the mean colour of every 8x8 block in it, laid over the map's background (BG). The same for
+    crates/render/tests/fixtures/effects-web.txt, from web-marks.cjs --effects.
 python3 tools/render-golden/blocks.py --crops RGBA WIDTH OUT.txt
     crates/render/tests/fixtures/pieces-web-blocks.txt, from a web-map.cjs dump (OUT.rgba of the p892 save, camera on
     col 20 row 23 at zoom 1.2, 1200x800, dpr 1): the mean colour of every 8x8 block of each crop in CROPS below (city

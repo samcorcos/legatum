@@ -524,7 +524,8 @@ impl Pen {
             Baseline::Alphabetic => y,
             Baseline::Middle => {
                 let (a, d) = face.metrics(px);
-                y + (a - d) / 2.0
+                // As Chromium does: the middle of the em box, the ascent and descent scaled to fill one em.
+                y + px * (a - d) / (a + d) / 2.0
             }
         };
         let Some(path) = face.path(text, x, y, px, self.ts()) else {

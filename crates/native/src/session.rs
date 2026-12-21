@@ -13,6 +13,7 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
+use crate::playback::{self, Playback};
 
 /// Buying, automation, the faction goal's actions, research extras and Buy a city (`crates/native/src/economy.rs`): a
 /// child module, so it reads the session's state without widening it.
@@ -1448,7 +1449,8 @@ impl ClientSession {
         let mut result: Value = serde_json::from_str(&result).map_err(|e| e.to_string())?;
         let resolve_ms = ms(step);
         let step = Instant::now();
-        self.view = self.with_game(|g| g.player_view(self.me))?;
+        let next = self.with_game(|g| g.player_view(self.me))?;
+        let before = std::mem::replace(&mut self.view, next);
         let view_ms = ms(step);
         self.plan = Plan::default();
         self.selected = None;
@@ -1462,6 +1464,9 @@ impl ClientSession {
         self.start_planner()?;
         let plan_start_ms = ms(step);
         let events = result["events_by_player"][self.me.to_string()].take();
+        let step = Instant::now();
+        playback::publish(self.handle, Playback::of(&events, &before, &self.view));
+        let playback_ms = ms(step);
         let report = turn_report(&self.view, &result, &events);
         let lines = crate::report::summary(&report, TURN_LINES);
         self.report = Some(report);
@@ -1480,6 +1485,8 @@ impl ClientSession {
                 "view": view_ms,
                 // Handing the state to the background plan.
                 "plan_start": plan_start_ms,
+                // Working out what the map plays of the fights.
+                "playback": playback_ms,
             },
         }));
         Ok(())
@@ -1808,6 +1815,7 @@ impl Drop for ClientSession {
     fn drop(&mut self) {
         // A plan still running finishes on its own and is dropped.
         MARKS.with(|m| m.borrow_mut().remove(&self.handle));
+        playback::forget(self.handle);
         GAMES.with(|g| {
             if let Ok(mut games) = g.try_borrow_mut() {
                 games.remove(&self.handle);
@@ -2490,6 +2498,29 @@ pub(crate) fn head_turns(city: &legatum_core::view::CityView, head: ProductionIt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the map plays of a turn comes from the player's own report of it, never from the whole turn: fights in a
+    /// late game's fog are not in it, and every one that plays was in sight before or after the turn.
+    #[test]
+    fn the_map_plays_only_the_fights_the_player_saw() {
+        let save =
+            include_str!("../../wasm/tests/fixtures/saves/p892-blue-rects-t117.current.legatum");
+        let mut s = ClientSession::load(save).unwrap();
+        let mut played = 0;
+        for _ in 0..4 {
+            let before = s.view.clone();
+            s.end_turn().unwrap();
+            let seen = |h: Hex| {
+                let on = |v: &PlayerView| v.tiles.iter().any(|t| t.pos == h && t.visible);
+                on(&before) || on(&s.view)
+            };
+            for at in playback::fights(s.handle) {
+                assert!(seen(at), "a fight at {at:?} played out of sight");
+                played += 1;
+            }
+        }
+        assert!(played > 0, "the save has fights to play");
+    }
 
     /// A walled enemy city two columns from a Spearman: the card must count the city's shot
     /// when it falls on that Spearman, and leave it out when a weaker unit of yours draws it.
