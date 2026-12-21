@@ -126,8 +126,9 @@ fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
-/// One empire in one `BalanceRow`: the fields an uploaded game's telemetry carries, so
-/// `tools/sim/diplomacy_metrics.py` reads simulated and uploaded games the same way.
+/// One empire in one `BalanceRow`. `tools/sim/diplomacy_metrics.py` reads only the fields an
+/// uploaded game's telemetry also carries, so it reads simulated and uploaded games the same way;
+/// the army counts are sim-only.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BalanceEmpire {
     pub player: u8,
@@ -182,7 +183,8 @@ pub struct BalanceRow {
 /// A unit this close to an enemy city can attack it within two turns.
 const FRONT_REACH: i32 = 4;
 
-/// A unit below this health rests before it marches.
+/// Free units below this health are not counted: the AI's `MARCH_MIN_HP` (Sparta marches lower,
+/// so its free count can read low).
 const FIT_HP: i32 = 60;
 
 /// `BalanceEmpire`'s garrison, defending, fighting and free counts for `me`.

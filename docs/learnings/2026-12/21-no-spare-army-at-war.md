@@ -12,7 +12,7 @@ Samples at War with an empire whose cities are within 6 tiles, with no army (3 o
 | 2 | 1,082 | 9.7 | 3.1 | 5.0 | 1.1 | 15% | 59% |
 | 3 or more | 997 | 10.7 | 3.8 | 5.8 | 0.7 | 9% | 72% |
 
-- **Free units are rare, so looser march gates cannot help.** That is why `pile_on`, `march_past_quiet_war` and `shared_front` did nothing. Do not retry one.
+- **Free units are uncommon (3 or more on 9 to 28% of these samples), so a looser march gate has little to release.** That fits why `pile_on`, `march_past_quiet_war` and `shared_front` did nothing. Do not retry one.
 - **More wars bring a slightly bigger army, and home defence takes all of it.** From one war to three or more, units rise by 2.7 and units defending by 3.1.
 - **Next step:** compare the units defending a threatened city with the threat there. If defence is oversized, holding fewer back frees an army without building one; if it is not, only more production for the field army will.
-- **Limits:** samples from one game are not independent, so read the direction, not the decimals. One hostile unit, a barbarian included, makes a city threatened, and on a tight border an attacker near our own threatened city counts as defending. Both make "defending" an upper bound on real defence.
+- **Limits:** Sparta marches below 60 health, so its free count can read low (hurt units left out average 0.1 per sample over all factions). Samples from one game are not independent, so read the direction, not the decimals. One hostile unit, a barbarian included, makes a city threatened, and on a tight border an attacker near our own threatened city counts as defending. Both make "defending" an upper bound on real defence.
