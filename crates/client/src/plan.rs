@@ -368,6 +368,18 @@ pub fn next_unit_needing_orders(
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Decision {
+    /// An offer or a call to arms waiting for an answer (TS kind `diplomacy`): `id` is the proposal or call to
+    /// answer, `team` the empire it is from.
+    Diplomacy {
+        id: legatum_core::diplomacy::ProposalId,
+        team: legatum_core::TeamId,
+        call: bool,
+        /// The empire it is from, and what it asks in a few words ("Peace offered", "Calls you to war"): the
+        /// turn button reads "Answer Sparta" over it.
+        empire: String,
+        what: String,
+        label: String,
+    },
     Unit {
         id: UnitId,
         label: String,
@@ -402,9 +414,9 @@ fn automated(view: &PlayerView, city: CityId, orders: &[Order]) -> bool {
     }
 }
 
-/// The 2a subset of TS `pendingDecisions`: units needing orders, idle cities and an empty
-/// research queue, in the TS order (on turn 1 the capital's build comes before the units).
-/// Free technologies to choose come first. Not yet here: offers and calls, sieges, goals, promotions, the treasury,
+/// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to
+/// choose, units needing orders, idle cities and an empty research queue, in the TS order (offers first; on
+/// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, promotions, the treasury,
 /// aircraft, released garrisons, refused builds and blocked queue heads, the Royal Tomb and
 /// final-turn razes, and automation previews.
 pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
@@ -451,7 +463,38 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
                 u.id.0
             ),
         });
-    let mut out = Vec::new();
+    let mut out: Vec<Decision> = crate::diplomacy::waiting_answers(view, orders)
+        .into_iter()
+        .map(|w| {
+            let name = crate::diplomacy::empire_name(view, w.team);
+            let kind = view
+                .diplomacy
+                .proposals
+                .iter()
+                .find(|p| p.id == w.id)
+                .map_or(legatum_core::diplomacy::TreatyKind::Peace, |p| p.kind);
+            let treaty = crate::diplomacy::treaty_name(kind);
+            let (what, label) = if w.call {
+                (
+                    "Calls you to war".to_string(),
+                    format!("{name} calls you to war"),
+                )
+            } else {
+                (
+                    format!("{treaty} offered"),
+                    format!("{name} offers {treaty}"),
+                )
+            };
+            Decision::Diplomacy {
+                id: w.id,
+                team: w.team,
+                call: w.call,
+                empire: name,
+                what,
+                label,
+            }
+        })
+        .collect();
     // The free technologies persist until they are chosen (TS: after offers, sieges and goals, before units).
     if view.actions.free_techs.is_some() && crate::goals::ordered_free_techs(orders).is_none() {
         let n = crate::goals::free_tech_target(view);

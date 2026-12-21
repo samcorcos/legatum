@@ -9,7 +9,8 @@ struct GameView: View {
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
-        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.economy?.pageOpen == true
+        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
+            || game.snapshot?.empire != nil || game.snapshot?.economy?.pageOpen == true
     }
 
     var body: some View {
@@ -35,7 +36,7 @@ struct GameView: View {
                 .animation(.easeOut(duration: 0.18), value: game.summary)
                 .accessibilityHidden(pageOpen)
             }
-            // A page covers the map: your city's, or the turn report.
+            // A page covers the map: your city's, the turn report, the race or a rival's.
             Group {
                 if let snapshot = game.snapshot, let economy = snapshot.economy, economy.pageOpen {
                     // The goal plate, free technologies, the research goal or a city to buy (NativeEconomy.swift).
@@ -52,6 +53,9 @@ struct GameView: View {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil {
+                    // The race and diplomacy pages (NativeRivals.swift).
+                    RivalsLayer(snapshot: snapshot, game: game)
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -109,6 +113,8 @@ struct TopBar: View {
                 }
                 .buttonStyle(RowStyle())
                 .accessibilityHint("Choose research")
+                // The victory race shares the research line, on the right (NativeRivals.swift).
+                .modifier(RaceBeside(race: snapshot.race, game: game))
             }
             Spacer(minLength: 0)
             FeedbackIndicator(feedback: game.feedback)
@@ -202,6 +208,8 @@ struct Foot: View {
             return ("Choose research", nil)
         case "free_techs":
             return ("Choose free technologies", nil)
+        case "diplomacy":
+            return ("Answer \(first.empire ?? "the offer")", first.what)
         default:
             let units = snapshot.decisions.filter { $0.kind == "unit" }.count
             return (units == 1 ? "1 unit needs orders" : "\(units) units need orders", nil)
