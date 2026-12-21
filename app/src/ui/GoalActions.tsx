@@ -302,7 +302,7 @@ export function GoalActionDialog() {
           <tbody>
             <tr><th scope="row">War</th><td className="cost">You can&apos;t declare it. Wars on you are fought normally; you may make peace.</td></tr>
             <tr><th scope="row">Alliances</th><td className="cost">You can&apos;t join one, and nobody can ally with you.</td></tr>
-            <tr><th scope="row">Tech diffusion</th><td className="cost">{diffusion.techs ? <><b>+{diffusion.science} Science</b> on the {diffusion.techs} {diffusion.techs === 1 ? 'technology' : 'technologies'} others know that you could research now.</> : 'Technologies others know stop getting cheaper for you.'}</td></tr>
+            <tr><th scope="row">Tech diffusion</th><td className="cost">{diffusion.techs ? <>Technologies others know stop getting cheaper: {diffusion.techs} {diffusion.techs === 1 ? 'technology costs' : 'technologies cost'} <b>{diffusion.science} more Science</b>.</> : 'Technologies others know stop getting cheaper for you.'}</td></tr>
             <tr><th scope="row">Foreign units</th><td className="cost">None may enter your land at Peace, couriers included. At war, they can.</td></tr>
           </tbody>
         </table>}
@@ -366,8 +366,8 @@ export function GoalActionDialog() {
             <ForYouLine tone="cost">Rivals will see a thin empire.</ForYouLine>
           </>}
           {kind === 'ScorchedEarth' && se && <>
-            <ForYouLine tone="cost">All {se.improvements} owned tile improvements are destroyed at once (Farms, Mines, Quarries, Lumber Mills, Pastures, and Aquaculture).</ForYouLine>
-            {se.strategic_deposits > 0 && <ForYouLine tone="cost">{se.strategic_deposits} improved strategic resource {se.strategic_deposits === 1 ? 'deposit loses' : 'deposits lose'} its improvement supply bonus until rebuilt.</ForYouLine>}
+            <ForYouLine tone="cost">{se.improvements} tile {se.improvements === 1 ? 'improvement' : 'improvements'} destroyed (Farms, Mines, Quarries, Lumber Mills, Pastures, and Aquaculture).</ForYouLine>
+            {se.strategic_deposits > 0 && <ForYouLine tone="cost">{se.strategic_deposits} strategic {se.strategic_deposits === 1 ? 'deposit loses its' : 'deposits lose their'} supply bonus until rebuilt.</ForYouLine>}
           </>}
           {kind === 'Tomb' && <ForYouLine tone="cost">{tombCities.length === 1 ? 'Your city stops' : `All ${tombCities.length} of your cities stop`} building and growing for {tombLeft} {tombLeft === 1 ? 'turn' : 'turns'}.</ForYouLine>}
           {kind === 'Tomb' && <ForYouLine tone="note">You may pause at any time: the count is kept.</ForYouLine>}

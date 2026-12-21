@@ -616,16 +616,13 @@ impl ClientSession {
         Some(forecast_summary(&self.view, u, ask.target, &f))
     }
 
-    /// The exploring units' orders for the turn (TS `addAutomatedOrders`): each takes its next step toward the
-    /// unexplored, planned from this player's view, or stops exploring when nothing is left to reach.
-    pub(crate) fn explore_orders(&self) -> Vec<Order> {
+    /// `base` with the exploring units' orders for the turn (TS `addAutomatedOrders`): each takes its next step toward
+    /// the unexplored, planned from this player's view, or stops exploring when nothing is left to reach.
+    pub(crate) fn explore_orders(&self, base: Vec<Order>) -> Vec<Order> {
         let units = exploring_units(&self.view, &self.plan.orders);
-        let mut orders: Vec<Order> = self
-            .plan
-            .orders
-            .iter()
+        let mut orders: Vec<Order> = base
+            .into_iter()
             .filter(|o| !legatum_client::plan::unit_action(o).is_some_and(|u| units.contains(&u)))
-            .cloned()
             .collect();
         for unit in units {
             orders.push(legatum_ai::explore_step(&self.view, unit).unwrap_or(

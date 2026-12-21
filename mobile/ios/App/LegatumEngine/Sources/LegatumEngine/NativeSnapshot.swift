@@ -41,6 +41,8 @@ struct Snapshot: Decodable {
     let warPrompt: UnitOrderWarPrompt?
     /// The open city page's raze toggle, for a city you captured (UnitOrders.swift).
     let raze: UnitOrderRaze?
+    /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
+    let economy: EconomySnapshot?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).
