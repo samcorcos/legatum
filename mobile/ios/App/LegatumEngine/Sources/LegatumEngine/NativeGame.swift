@@ -372,10 +372,10 @@ final class NativeGame: ObservableObject {
     }
 
     /// Ask before taking a player out of the game or the room.
-    /// `people` is set in a game under way: the dialog says that empire gets no orders.
-    func askRemove(seat: Int, name: String, people: String?) {
+    /// `empire` ("Mongol") is set in a game under way: the dialog says that empire gets no orders.
+    func askRemove(seat: Int, name: String, empire: String?) {
         Feel.select()
-        onlineAsk = .remove(seat: seat, name: name, people: people)
+        onlineAsk = .remove(seat: seat, name: name, empire: empire)
     }
 
     /// The players page: every seat, Ready or away, and the host's Remove and Open seat.

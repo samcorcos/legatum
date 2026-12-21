@@ -99,6 +99,8 @@ struct OnlineGameSeat: Decodable, Identifiable {
     let seat: Int
     let name: String
     let people: String
+    /// "Mongol", "Swiss": the singular word for the seat ("Take the Mongol seat").
+    let peopleAdjective: String
     var id: Int { seat }
 }
 
@@ -139,6 +141,8 @@ struct OnlineSeatLine: Decodable, Identifiable {
     let seat: Int
     let name: String
     let people: String
+    /// "Mongol", "Swiss": names the empire ("The Mongol empire gets no orders").
+    let peopleAdjective: String
     let me: Bool
     let ready: Bool
     let connected: Bool

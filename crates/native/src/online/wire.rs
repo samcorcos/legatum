@@ -402,7 +402,6 @@ impl Refusal {
         }
     }
 
-    /// Pressing Host a game again at once cannot work, so it is not the page's next action.
     /// A running game the relay will not list again yet: the app keeps trying by itself, so the line asks nothing.
     pub fn relisting_line(retry_after_s: Option<u32>) -> String {
         let m = minutes(Some(retry_after_s.unwrap_or(30))).unwrap_or(1);
@@ -412,6 +411,7 @@ impl Refusal {
         )
     }
 
+    /// Pressing Host a game again at once cannot work, so it is not the page's next action.
     pub fn retry_would_fail(self) -> bool {
         matches!(
             self,

@@ -200,7 +200,14 @@ impl RemoteTurn {
                 .iter()
                 .find(|p| p.id.0 == s.player)
                 .map(|p| legatum_core::data::faction_name(p.faction).to_string())
-                .unwrap_or_else(|| s.faction.clone())
+                .unwrap_or_else(|| people_name(&s.faction))
+        };
+        let adjective = |s: &SeatStatus| {
+            view.players
+                .iter()
+                .find(|p| p.id.0 == s.player)
+                .map(|p| legatum_core::data::faction_adjective(p.faction).to_string())
+                .unwrap_or_else(|| people_adjective(&s.faction))
         };
         let others = || {
             self.seats
@@ -236,6 +243,7 @@ impl RemoteTurn {
                     seat: s.seat,
                     name: shown_name(s),
                     people: people(s),
+                    people_adjective: adjective(s),
                     me,
                     ready,
                     connected,
@@ -332,6 +340,8 @@ pub struct SeatLine {
     pub seat: usize,
     pub name: String,
     pub people: String,
+    /// "Mongol", "Swiss": names the empire ("the Mongol empire"); `people` is plural.
+    pub people_adjective: String,
     pub me: bool,
     pub ready: bool,
     pub connected: bool,
@@ -633,6 +643,8 @@ pub struct GameSeat {
     pub seat: usize,
     pub name: String,
     pub people: String,
+    /// "Mongol", "Swiss": for "Take the Mongol seat".
+    pub people_adjective: String,
 }
 
 fn people_name(faction: &str) -> String {
@@ -641,6 +653,16 @@ fn people_name(faction: &str) -> String {
     }
     serde_json::from_value::<Faction>(Value::String(faction.into()))
         .map(|f| legatum_core::data::faction_name(f).to_string())
+        .unwrap_or_else(|_| faction.to_string())
+}
+
+/// The singular word for a people's empire or seat ("Mongol", "Swiss"): a faction name is plural.
+fn people_adjective(faction: &str) -> String {
+    if faction == "Random" {
+        return "random".into();
+    }
+    serde_json::from_value::<Faction>(Value::String(faction.into()))
+        .map(|f| legatum_core::data::faction_adjective(f).to_string())
         .unwrap_or_else(|_| faction.to_string())
 }
 
@@ -1204,7 +1226,10 @@ impl Online {
                         } else {
                             // The relay forgot a running room and will not list it again yet: keep trying.
                             self.note = Some(Refusal::relisting_line(secs));
-                            self.tunnel_retry_at = Some(self.now + host::MAX_BACKOFF_MS);
+                            // The line says when the next try is, so the next try is then.
+                            let wait_ms = f64::from(secs.unwrap_or(30)) * 1000.0;
+                            self.tunnel_retry_at =
+                                Some(self.now + wait_ms.max(host::MAX_BACKOFF_MS));
                         }
                     }
                 }
@@ -1589,6 +1614,7 @@ impl Online {
                     seat: s.seat,
                     name: s.name.clone(),
                     people: people_name(&s.faction),
+                    people_adjective: people_adjective(&s.faction),
                 })
                 .collect();
             return Some(RoomView {
@@ -2016,6 +2042,13 @@ pub unsafe extern "C" fn legatum_online_free(online: *mut Online) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empire_is_named_in_the_singular() {
+        assert_eq!(people_adjective("Mongols"), "Mongol");
+        assert_eq!(people_adjective("Switzerland"), "Swiss");
+        assert_eq!(people_name("Mongols"), "Mongols");
+    }
 
     #[test]
     fn a_player_without_a_name_is_a_player() {

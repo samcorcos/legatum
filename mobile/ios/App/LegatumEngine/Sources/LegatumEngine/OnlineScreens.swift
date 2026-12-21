@@ -82,8 +82,8 @@ struct OnlineField: View {
 /// A host action that affects other players, asked first (`NativeGame.onlineAsk`).
 enum OnlineAsk {
     case endGame
-    /// `people` is set in a game under way: the empire that gets no orders.
-    case remove(seat: Int, name: String, people: String?)
+    /// `empire` is set in a game under way: the adjective ("Mongol") of the empire that gets no orders.
+    case remove(seat: Int, name: String, empire: String?)
 
     var title: String {
         switch self {
@@ -95,8 +95,8 @@ enum OnlineAsk {
     var message: String {
         switch self {
         case .endGame: return "Every player leaves and the game stops."
-        case .remove(_, _, let people):
-            if let people { return "\(people) gets no orders until you open the seat." }
+        case .remove(_, _, let empire):
+            if let empire { return "The \(empire) empire gets no orders until you open the seat." }
             return "Their seat stays closed until you open it."
         }
     }
@@ -433,7 +433,7 @@ struct OnlineRoomPage: View {
                     Button { takeGameSeat(seat) } label: { Text("Take seat").frame(minWidth: 132) }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                         .disabled(room.needCode && code.isEmpty)
-                        .accessibilityLabel("Take the \(seat.people) seat")
+                        .accessibilityLabel("Take the \(seat.peopleAdjective) seat")
                 } else {
                     cancel
                 }
@@ -563,7 +563,7 @@ struct OnlineRoomPage: View {
         let newTeam = (room.seats.map(\.teamId).max() ?? 0) + 1
         return Menu {
             if seat.canRemove {
-                Button("Remove \(name)", role: .destructive) { game.askRemove(seat: seat.index, name: name, people: nil) }
+                Button("Remove \(name)", role: .destructive) { game.askRemove(seat: seat.index, name: name, empire: nil) }
             }
             if seat.canOpen {
                 Button("Open \(name)’s seat") { game.onlineSeat(seat.index, remove: false) }
@@ -781,7 +781,7 @@ struct OnlineSeatsPage: View {
                         .accessibilityElement(children: .combine)
                         Spacer(minLength: 8)
                         if seat.canRemove {
-                            Button("Remove") { game.askRemove(seat: seat.seat, name: seat.name, people: seat.people) }
+                            Button("Remove") { game.askRemove(seat: seat.seat, name: seat.name, empire: seat.peopleAdjective) }
                                 .buttonStyle(AtlasButtonStyle())
                                 .accessibilityLabel("Remove \(seat.name)")
                         } else if seat.canOpen {
