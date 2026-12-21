@@ -23,8 +23,9 @@ Phase 2b, diplomacy and the victory race on the native screens (`crates/native/s
 
 ## UI rules from the review of PR 2349 (to fold into `legatum-ui` once the "Native page kit" bullet is on master)
 
-- A page dock holds at most one quiet button beside its filled one, and never a quiet "Back to the map" when the
-  page's leave control already goes there. A dock with no call to action is not shown.
+- Every page always has a dock, its filled button bottom right (the user: "the button in the bottom right, always
+  there consistently"). When an answer waits it is "Answer Sparta" (or Decline plus a filled Accept); otherwise a
+  filled "Back to the map". Never a quiet second button beside the filled one.
 - Queued diplomatic orders read in the present tense until the turn ends: "Declaring War", "Offering Peace",
   "Accepting their offer", "Declining their offer", "Leaving the Alliance", "Closing borders". "War declared" is the
   resolved event, not the queued order.
@@ -33,6 +34,9 @@ Phase 2b, diplomacy and the victory race on the native screens (`crates/native/s
 - A chip's accessibilityLabel carries its numbers ("Victory race: you 12 of 40 VP; Sparta leads with 14"), not
   just its name.
 - The race chip lives on the top bar's research line, right-aligned: at 320 pt the turn, Gold and Science line has
-  no room left for it.
+  no room left for it. The research button keeps the layout priority, and the chip stays short ("12/40 VP ·
+  Byzantium 14"); the full words are in its spoken label.
+- A line does not repeat what the control below it says: the Peace line is just "No attacks." because the War row
+  already says when war would start.
 - "War declared" was not added to the copy lint: the web legitimately shows it for a War declared this turn
   (`AirWing.tsx`, `ForeignCityActions.tsx` badges).

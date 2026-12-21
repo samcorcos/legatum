@@ -174,20 +174,21 @@ private func standing(vp: Int, target: Int, score: Int?, scoreGame: Bool) -> Str
 
 // MARK: Race strip
 
-/// The race on the top bar's research line, one short line: your VP of your target and the leader's (or "You lead").
+/// The race on the top bar's research line, one short line: your VP of your target and the leader's ("12/40 VP ·
+/// Byzantium 14", or "You lead"). The spoken label carries the full words.
 /// A tap opens the Rivals page.
 struct RaceChip: View {
     let race: RaceStrip
     @ObservedObject var game: NativeGame
 
     private func figure(_ f: RaceFigure) -> String {
-        race.scoreGame ? thousands(f.score ?? 0) : "\(f.vp)/\(f.target)"
+        race.scoreGame ? thousands(f.score ?? 0) : "\(f.vp)"
     }
 
     private var text: String {
         let you = standing(vp: race.you.vp, target: race.you.target, score: race.you.score, scoreGame: race.scoreGame)
         guard let rival = race.rival else { return you }
-        return race.leading ? "\(you) · You lead" : "\(you) · Leader: \(rival.name) \(figure(rival))"
+        return race.leading ? "\(you) · You lead" : "\(you) · \(rival.name) \(figure(rival))"
     }
 
     /// What VoiceOver reads: the numbers, not just the chip's name.
@@ -228,10 +229,10 @@ struct RaceBeside: ViewModifier {
     func body(content: Content) -> some View {
         HStack(spacing: 8) {
             content
+                .layoutPriority(1)
             Spacer(minLength: 4)
             if let race {
                 RaceChip(race: race, game: game)
-                    .layoutPriority(1)
             }
         }
     }
@@ -246,13 +247,12 @@ private enum RivalsDismiss {
     case close
 }
 
-/// A race page: one leave control top left and the title, a scrolling body, and a dock (only when it has a call to
-/// action) whose button sits bottom right. Modal for VoiceOver. The same shape as the shared kit's `PageFrame`.
+/// A race page: one leave control top left and the title, a scrolling body, and a dock that is always there, its
+/// filled button bottom right. Modal for VoiceOver. The same shape as the shared kit's `PageFrame`.
 private struct RivalsFrame<Content: View, Dock: View>: View {
     let title: String
     let dismiss: RivalsDismiss
     let onBack: () -> Void
-    let hasDock: Bool
     @ViewBuilder let content: () -> Content
     @ViewBuilder let dock: () -> Dock
 
@@ -287,15 +287,13 @@ private struct RivalsFrame<Content: View, Dock: View>: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if hasDock {
-                HStack(spacing: 8) {
-                    Spacer(minLength: 0)
-                    dock()
-                }
-                .padding(16)
-                .background(Atlas.paper)
-                .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                dock()
             }
+            .padding(16)
+            .background(Atlas.paper)
+            .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
         }
         .background(Atlas.paper.ignoresSafeArea())
         .accessibilityElement(children: .contain)
@@ -385,7 +383,7 @@ struct RivalsPageView: View {
     private var waiting: RivalRow? { page.rows.first { $0.waiting == true && $0.opens == true } }
 
     var body: some View {
-        RivalsFrame(title: "Victory race", dismiss: .close, onBack: { game.closeRivals() }, hasDock: waiting != nil) {
+        RivalsFrame(title: "Victory race", dismiss: .close, onBack: { game.closeRivals() }) {
             RivalsNotice(text: snapshot.notice ?? game.problem)
             VStack(spacing: 0) {
                 ForEach(Array(page.rows.enumerated()), id: \.offset) { index, row in
@@ -397,6 +395,9 @@ struct RivalsPageView: View {
         } dock: {
             if let row = waiting, let team = row.team {
                 Button("Answer \(row.name ?? "the offer")") { game.openEmpire(team) }
+                    .buttonStyle(AtlasButtonStyle(filled: true))
+            } else {
+                Button("Back to the map") { game.closeRivals() }
                     .buttonStyle(AtlasButtonStyle(filled: true))
             }
         }
@@ -495,7 +496,7 @@ struct EmpirePageView: View {
     @State private var amount = 50
 
     var body: some View {
-        RivalsFrame(title: page.name, dismiss: .back, onBack: { game.openRivals() }, hasDock: page.waiting != nil) {
+        RivalsFrame(title: page.name, dismiss: .back, onBack: { game.openRivals() }) {
             RivalsNotice(text: snapshot.notice ?? game.problem)
             standingView
             figures
@@ -517,6 +518,9 @@ struct EmpirePageView: View {
                 Button("Decline") { game.answer(card.id, accept: false) }
                     .buttonStyle(AtlasButtonStyle())
                 Button(card.accept) { game.answer(card.id, accept: true) }
+                    .buttonStyle(AtlasButtonStyle(filled: true))
+            } else {
+                Button("Back to the map") { game.closeRivals() }
                     .buttonStyle(AtlasButtonStyle(filled: true))
             }
         }

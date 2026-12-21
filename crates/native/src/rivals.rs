@@ -582,7 +582,7 @@ fn relation_lines(view: &PlayerView, team: TeamId) -> Vec<String> {
             lines.push(if r.guarantee_until > view.turn {
                 format!("No attacks. War can start from turn {}.", r.guarantee_until)
             } else {
-                "No attacks. Declaring War starts it at once.".into()
+                "No attacks.".into()
             });
         }
         RelationState::Alliance => {
