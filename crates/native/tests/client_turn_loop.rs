@@ -275,7 +275,8 @@ fn play_until(c: &Client, plan_ahead: bool, save_at: Option<u32>, last: u32) -> 
         if plan_ahead {
             let waited = Instant::now();
             c.wait_for_plan();
-            rec.plan_wait_ms.push(waited.elapsed().as_secs_f64() * 1000.0);
+            rec.plan_wait_ms
+                .push(waited.elapsed().as_secs_f64() * 1000.0);
             assert_eq!(c.call(json!({ "m": "snapshot" }))["plan_ahead"], "ready");
         }
         let start = Instant::now();
@@ -436,7 +437,10 @@ fn a_late_game_plays_the_same_with_the_ai_planned_ahead() {
     );
     println!(
         "Turn {first}+: the AI's plan was still running for {:?} ms after the player's orders",
-        ra.plan_wait_ms.iter().map(|m| m.round()).collect::<Vec<_>>()
+        ra.plan_wait_ms
+            .iter()
+            .map(|m| m.round())
+            .collect::<Vec<_>>()
     );
     println!(
         "Turn {first}+: {}",
