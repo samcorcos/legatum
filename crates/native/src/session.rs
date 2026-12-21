@@ -667,6 +667,8 @@ impl ClientSession {
             notes: Vec::new(),
             feedback_on: false,
             uploaded_turn: None,
+            // Nothing is saved on this phone for an online game: the host keeps it.
+            carried: Carried::default(),
             online: Some(remote),
         };
         crate::online::publish_view(session.handle, &session.view);
