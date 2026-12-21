@@ -61,7 +61,7 @@ pub fn planned_yields(
 /// `turns_to_grow` and `turns_to_starve`). While the build is unchanged they are the view's own; after a change they
 /// are counted the same way from the new build's yields (`planned_yields`): the Food left after eating fills the
 /// store, and Egypt's Nile turns that surplus into the build unless the head is Grow or nothing
-/// (`economy::egypt_nile_builds`). A city the view holds from growing despite a surplus (a Food tribute) stays held.
+/// (`economy::egypt_nile_builds`). An empire paying an Inca Tribute in Food grows nothing (public on its summary).
 pub fn growth_forecast(
     view: &PlayerView,
     city: &CityView,
@@ -73,7 +73,10 @@ pub fn growth_forecast(
         return Some((d.turns_to_grow, d.turns_to_starve));
     }
     let eat = FOOD_PER_POP * city.population;
-    let held = d.yields.total.food - eat > 0 && d.turns_to_grow.is_none();
+    let held = view
+        .players
+        .iter()
+        .any(|p| p.id == city.owner && p.food_tribute.is_some());
     let surplus = planned_yields(city, edited, head)?.total.food - eat;
     let rules = view.rule_experiments;
     let nile = view.faction_of(city.owner) == Faction::Egypt

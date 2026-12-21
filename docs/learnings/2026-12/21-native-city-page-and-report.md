@@ -29,4 +29,5 @@
   `turns_to_starve` in the view are counted for the build the city had at the start of the turn; after a change in
   the picker the page counts them again from the new build's yields (`legatum_client::city::growth_forecast`, the
   view's own rule), so Egypt switched from Grow to a unit stops promising growth (the Nile turns the surplus into the
-  unit). A city the view holds from growing despite a surplus (a Food tribute) stays held.
+  unit). An empire paying an Inca Tribute in Food grows nothing: that is public on its summary (`food_tribute`), so
+  the forecast reads it rather than guessing from a missing countdown.

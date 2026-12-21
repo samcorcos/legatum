@@ -393,6 +393,29 @@ mod tests {
             );
             let back = set(&mut s, base);
             assert_eq!(back.growth.line, on_grow.growth.line);
+            if faction == Faction::Egypt {
+                // A city that starts the turn on a unit grows again once it is switched to Grow.
+                set(&mut s, unit);
+                s.call(r#"{"m":"end_turn"}"#).unwrap();
+                let page = open_capital(&mut s).city_page.unwrap();
+                assert!(
+                    !page.growth.line.starts_with("Grows to "),
+                    "{}",
+                    page.growth.line
+                );
+                let snap = s
+                    .call(
+                        &json!({ "m": "set_production_queue", "city": page.id, "queue": [grow] })
+                            .to_string(),
+                    )
+                    .unwrap();
+                let regrown = snap.city_page.unwrap();
+                assert!(
+                    regrown.yields[0].value <= 0 || regrown.growth.line.starts_with("Grows to "),
+                    "{}",
+                    regrown.growth.line
+                );
+            }
         }
     }
 
