@@ -1076,12 +1076,13 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
     const avoid = isFar(hexPx) ? bannerCovers : [];
     for (const l of sortedLabels) {
       const p = worldToScreen(cam, w, h, l.x, l.y);
-      const color = l.kind === 'sea' ? S.ink.sea : S.ink.land;
-      const rect = drawLabel(ctx, look, l.kind, l.text, color, p.x, p.y, l.angle, lscale, dpr, false);
+      const outline = underlay && l.kind === 'sea';
+      const color = outline ? '#143842' : l.kind === 'sea' ? S.ink.sea : S.ink.land;
+      const rect = drawLabel(ctx, look, l.kind, l.text, color, p.x, p.y, l.angle, lscale, dpr, false, outline);
       if (!clear(rect, kept) || !clear(rect, avoid)) continue;
       kept.push(rect);
       if (p.x < -300 || p.x > w + 300 || p.y < -60 || p.y > h + 60) continue;
-      labelRects.push(drawLabel(ctx, look, l.kind, l.text, color, p.x, p.y, l.angle, lscale, dpr));
+      labelRects.push(drawLabel(ctx, look, l.kind, l.text, color, p.x, p.y, l.angle, lscale, dpr, true, outline));
     }
   }
 

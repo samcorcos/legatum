@@ -378,10 +378,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       dirty.current = true;
     };
     canvas.addEventListener('legatum-map-recording', recordingChanged);
-    const flights = flightRef.current;
     return () => {
       canvas.removeEventListener('legatum-map-recording', recordingChanged);
       retire('off');
+    };
+  }, [requested3d, client, seat, viewer, perspective, retry]);
+
+  // Renderer switches preserve hit targets. Only a change of authority
+  // invalidates them before the next draw.
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current, flights = flightRef.current;
+    return () => {
       labels.current = [];
       banners.current = [];
       bannerHits.current = [];
@@ -398,7 +405,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       }
       dirty.current = true;
     };
-  }, [requested3d, client, seat, viewer, perspective, retry]);
+  }, [client, seat, viewer, perspective]);
 
   // Noted as the view arrives (not in an effect), so the draw loop never shows a new name open for a frame first.
   if (view && (ribbonLast.current?.units !== view.units || ribbonLast.current.seat !== seat)) {

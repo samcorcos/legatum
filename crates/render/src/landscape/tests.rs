@@ -70,7 +70,13 @@ fn changing_seat_clears_the_lit_surface() {
     };
     surface.set_view(d, &view);
     let first = draw(&mut surface);
-    assert!(first.chunks_exact(4).any(|p| p != palette::UNEXPLORED));
+    assert!(
+        first
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|p| *p != palette::UNEXPLORED)
+    );
     assert_eq!(first, draw(&mut surface));
     for tile in &mut view.tiles {
         tile.explored = false;
@@ -79,7 +85,9 @@ fn changing_seat_clears_the_lit_surface() {
     surface.set_view(d, &view);
     assert!(
         draw(&mut surface)
-            .chunks_exact(4)
-            .all(|p| p == palette::UNEXPLORED)
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| *p == palette::UNEXPLORED)
     );
 }

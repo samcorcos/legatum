@@ -1,6 +1,6 @@
 # Desktop map surface test
 
-Refs #2353. This test keeps 2D as the only public setting. The opt-in local build tests the same shared Rust renderer used by native clients. The Three.js study stays out of the game.
+Refs #2353. This test keeps 2D as the only public setting. The opt-in build tests Landscape in the Rust renderer crate. Native clients still use its painted map. The companion policy change is in #2357. The Three.js study stays out of the game.
 
 ## Checks for the first integration
 
@@ -16,4 +16,4 @@ Build the engine and install the web dependencies as usual. With the wasm32 targ
 
 For the hosted test, run `scripts/build-web.sh --skip-wasm` after both WASM packages exist, then `cd app && LEGATUM_MAP_GPU=1 npm run e2e:hosted -- mapSurface`. This requires a working Chromium GPU adapter. Without the optional package the two 2D network tests still run. The ordinary autosave smoke test also checks requests through a reload.
 
-The first pass replaces terrain only. Cities, pieces, marks and inputs stay on the existing map canvas. There is no saved preference yet. A filtered PlayerView is serialized when its object identity changes. Profile that transfer and mesh rebuild on dense turns before extending this test.
+The first pass replaces terrain only. Cities, pieces, marks and inputs stay on the existing map canvas. There is no saved preference yet. A filtered PlayerView is serialized on first draw and when its tile array, viewer or map dimensions change. Profile that transfer and mesh rebuild on dense turns before extending this test.
