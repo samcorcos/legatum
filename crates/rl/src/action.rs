@@ -530,7 +530,7 @@ pub fn compute_hybrid_action_masks(state: &GameState, player: PlayerId) -> Playe
     for (idx, city) in state.cities_of(player).take(MAX_CITIES).enumerate() {
         let mut cm = city_mask(state, city, gold);
         // Protect in-progress builds from mid-build thrashing; still allow Keep (0) and Gold-Buy (7).
-        if city.producing.is_some() && city.progress > 0 {
+        if city.producing.is_some() && city.production_stored > 0 {
             for slot in &mut cm[1..7] {
                 *slot = 0;
             }
