@@ -832,6 +832,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "legatum-rl"
+version = "0.1.0"
+dependencies = [
+ "legatum-core",
+ "rayon",
+]
+
+[[package]]
 name = "legatum-sim"
 version = "0.1.0"
 dependencies = [

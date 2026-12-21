@@ -624,9 +624,15 @@ pub fn resolve_turn(
     crate::resources::announce(&resource_sources, &s, &mut events);
     crate::objectives::lift_levies(&mut s, &mut events);
     crate::resources::update_supply(&mut s, &mut events);
-    visibility::update_explored(&mut s);
+    let need_seen_mid = units::has_sleeping_units(&s);
+    let seen_mid = visibility::update_explored_and_seen(&mut s, need_seen_mid, true);
     crate::wonders::discover(&mut s, &mut events);
-    units::wake_threatened_sleepers(&mut s, &mut sleeping_threats, &mut events);
+    units::wake_threatened_sleepers_with_sight(
+        &mut s,
+        &mut sleeping_threats,
+        seen_mid.as_ref(),
+        &mut events,
+    );
     // 10.5. Byzantine city purchases and gradual razing settle before scoring:
     // - `boundary_war_pairs` evaluates the authoritative diplomacy boundary result so any
     //   same-turn War declaration or accepted Call to Arms vetoes reserved purchases while
@@ -676,11 +682,17 @@ pub fn resolve_turn(
     visibility::expire_attack_reveals(&mut s);
     // Newly allied sight must enter observation memory before its sources can disappear.
     // update_explored records borrowed tiles without awarding native exploration credit.
-    visibility::update_explored(&mut s);
+    let need_seen_end = units::has_sleeping_units(&s);
+    let seen_end = visibility::update_explored_and_seen(&mut s, need_seen_end, true);
     crate::wonders::discover(&mut s, &mut events);
     // A declaration makes an already-visible peaceful army a new threat. Reuse the
     // movement baseline so re-slept units still accept enemies they already knew.
-    units::wake_threatened_sleepers(&mut s, &mut sleeping_threats, &mut events);
+    units::wake_threatened_sleepers_with_sight(
+        &mut s,
+        &mut sleeping_threats,
+        seen_end.as_ref(),
+        &mut events,
+    );
     barbarians::end_of_turn(state, &mut s, &mut events);
     // Peace and expanding borders can strand units; no displacement, but old fortification
     // cannot remain active in territory where fortifying is forbidden, and a heal order
@@ -1501,5 +1513,44 @@ mod tests {
         assert_eq!(h1, h2);
         assert!(!end.cities.is_empty());
         assert!(b1 > 0, "40 turns of wandering should produce some combat");
+    }
+
+    #[test]
+    #[ignore]
+    fn bench_resolve_turn_120_turns() {
+        let setup = crate::state::GameSetup::all_ai(11);
+        let mut s = crate::game::new_game(&setup);
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            r.state = crate::diplomacy::RelationState::War;
+        }
+        // Pre-compute scripted orders per turn? No, orders depend on state, so just time resolve_turn.
+        let mut total_ns: u128 = 0;
+        let mut late_ns: u128 = 0;
+        let mut total_events: usize = 0;
+        let mut combined_hash: u64 = 0xcbf29ce484222325;
+        let turns = 120usize;
+        for t in 0..turns {
+            let os = scripted_orders(&s);
+            let t0 = std::time::Instant::now();
+            let (next, events) = resolve_turn(&s, &os);
+            let dt = t0.elapsed().as_nanos();
+            total_ns += dt;
+            if t >= 40 {
+                late_ns += dt;
+            }
+            total_events += events.len();
+            combined_hash ^= next.hash();
+            combined_hash = combined_hash.wrapping_mul(0x100000001b3);
+            s = next;
+        }
+        let avg_ms = (total_ns as f64) / 1e6 / (turns as f64);
+        let late_ms = (late_ns as f64) / 1e6 / ((turns - 40) as f64);
+        eprintln!(
+            "BENCH 6p Standard ({turns} turns): avg={avg_ms:.3} ms/turn, late(40..120)={late_ms:.3} ms/turn, units={}, cities={}, events={total_events}, final_hash={:#018x}, combined_hash={:#018x}",
+            s.units.len(),
+            s.cities.len(),
+            s.hash(),
+            combined_hash,
+        );
     }
 }

@@ -79,13 +79,13 @@ pub fn find_path_by_index(
     }
 
     let hscale = STEP_SCALE - i32::from(map.has_roads());
-    let scaled = |ai: usize, bi: usize, _: Hex, _: Hex| {
+    let scaled = |ai: usize, bi: usize| {
         cost(ai, bi).map(|c| {
             c * STEP_SCALE - i32::from(map.tiles[bi].is_road())
                 + i32::from(map.tiles[bi].terrain == crate::types::Terrain::Coast)
         })
     };
-    run_search(map, from, to, start, goal, &scaled, hscale)
+    run_search_indexed(map, from, to, start, goal, &scaled, hscale)
 }
 
 /// Cost scale for tie-breaking (road preference and land-over-Coast preference): more than any
@@ -113,6 +113,47 @@ fn run_search(
         path,
         search_generic(map, from, to, start, goal, cost, hscale),
         "packed A* from {from:?} to {to:?}"
+    );
+    path
+}
+
+fn run_search_indexed(
+    map: &Map,
+    from: Hex,
+    to: Hex,
+    start: usize,
+    goal: usize,
+    cost: &impl Fn(usize, usize) -> Option<i32>,
+    hscale: i32,
+) -> Option<Vec<Hex>> {
+    let fast = SEARCH.with(|scratch| {
+        let mut scratch = scratch.try_borrow_mut().ok()?;
+        scratch.search_indexed(map, (from, to), (start, goal), cost, hscale)
+    });
+    let path = match fast {
+        Some(path) => path,
+        None => search_generic(
+            map,
+            from,
+            to,
+            start,
+            goal,
+            &|ai, bi, _, _| cost(ai, bi),
+            hscale,
+        ),
+    };
+    debug_assert_eq!(
+        path,
+        search_generic(
+            map,
+            from,
+            to,
+            start,
+            goal,
+            &|ai, bi, _, _| cost(ai, bi),
+            hscale
+        ),
+        "packed indexed A* from {from:?} to {to:?}"
     );
     path
 }
@@ -174,6 +215,19 @@ thread_local! {
 const KEY_BITS: u32 = 20;
 const RANK_BITS: u32 = 24;
 
+#[derive(Clone, Copy, Default)]
+struct SearchNode {
+    stamp: u32,
+    g: i32,
+    prev: u32,
+}
+
+#[derive(Clone, Copy)]
+struct TileMeta {
+    rank: u32,
+    hex: Hex,
+}
+
 /// A* buffers for one map size: per-tile costs and parents stamped by search (so a search
 /// touches only the tiles it reaches), a neighbour table, and an open list of packed keys.
 #[derive(Default)]
@@ -182,13 +236,12 @@ struct Scratch {
     height: i32,
     /// Neighbour tile index per tile and direction (`Hex::neighbors` order); u32::MAX off map.
     neighbors: Vec<[u32; 6]>,
-    hexes: Vec<Hex>,
-    /// Each tile's position in `Hex` order (q, then r), and the tile at each rank.
-    rank: Vec<u32>,
+    /// Per-tile static metadata: `Hex` order rank and coordinate, packed for one cache line.
+    meta: Vec<TileMeta>,
+    /// Tile index at each `Hex`-order rank.
     tile_at_rank: Vec<u32>,
-    g: Vec<i32>,
-    prev: Vec<u32>,
-    stamp: Vec<u32>,
+    /// Per-tile mutable search state `(stamp, g, prev)`, packed for one cache line.
+    nodes: Vec<SearchNode>,
     epoch: u32,
     open: BinaryHeap<Reverse<u64>>,
 }
@@ -199,12 +252,11 @@ impl Scratch {
         if n != (map.width.max(0) as usize) * (map.height.max(0) as usize) || n >= 1 << RANK_BITS {
             return false;
         }
-        if self.width != map.width || self.height != map.height || self.hexes.len() != n {
+        if self.width != map.width || self.height != map.height || self.meta.len() != n {
             self.width = map.width;
             self.height = map.height;
-            self.hexes = (0..n).map(|i| map.hex_at(i)).collect();
-            self.neighbors = self
-                .hexes
+            let hexes: Vec<Hex> = (0..n).map(|i| map.hex_at(i)).collect();
+            self.neighbors = hexes
                 .iter()
                 .map(|h| {
                     let nb = h.neighbors();
@@ -212,20 +264,23 @@ impl Scratch {
                 })
                 .collect();
             let mut order: Vec<u32> = (0..n as u32).collect();
-            order.sort_by_key(|&i| self.hexes[i as usize]);
-            self.rank = vec![0; n];
+            order.sort_by_key(|&i| hexes[i as usize]);
+            self.meta = hexes
+                .into_iter()
+                .map(|hex| TileMeta { rank: 0, hex })
+                .collect();
             for (r, &i) in order.iter().enumerate() {
-                self.rank[i as usize] = r as u32;
+                self.meta[i as usize].rank = r as u32;
             }
             self.tile_at_rank = order;
-            self.g = vec![0; n];
-            self.prev = vec![0; n];
-            self.stamp = vec![0; n];
+            self.nodes = vec![SearchNode::default(); n];
             self.epoch = 0;
         }
         self.epoch = self.epoch.wrapping_add(1);
         if self.epoch == 0 {
-            self.stamp.iter_mut().for_each(|s| *s = 0);
+            for node in &mut self.nodes {
+                node.stamp = 0;
+            }
             self.epoch = 1;
         }
         self.open.clear();
@@ -255,47 +310,116 @@ impl Scratch {
         if h0 >= LIMIT {
             return None;
         }
-        self.stamp[start] = epoch;
-        self.g[start] = 0;
-        self.open.push(Reverse(pack(h0, 0, self.rank[start])));
+        self.nodes[start].stamp = epoch;
+        self.nodes[start].g = 0;
+        self.open.push(Reverse(pack(h0, 0, self.meta[start].rank)));
         while let Some(Reverse(key)) = self.open.pop() {
             let ci = self.tile_at_rank[(key & ((1 << RANK_BITS) - 1)) as usize] as usize;
             let cur_g = ((key >> RANK_BITS) & ((1 << KEY_BITS) - 1)) as i32;
             if ci == goal {
                 let mut path = vec![to];
                 let mut i = goal;
-                while self.prev[i] as usize != start {
-                    i = self.prev[i] as usize;
-                    path.push(self.hexes[i]);
+                while self.nodes[i].prev as usize != start {
+                    i = self.nodes[i].prev as usize;
+                    path.push(self.meta[i].hex);
                 }
                 path.reverse();
                 return Some(Some(path));
             }
             // Stamped this search: an entry is only pushed after its tile's g is set.
-            if cur_g > self.g[ci] {
+            if cur_g > self.nodes[ci].g {
                 continue;
             }
-            let cur = self.hexes[ci];
+            let cur = self.meta[ci].hex;
             for d in 0..6 {
                 let ni = self.neighbors[ci][d];
                 if ni == u32::MAX {
                     continue;
                 }
                 let ni = ni as usize;
-                let nb = self.hexes[ni];
-                let Some(step) = cost(ci, ni, cur, nb) else {
+                let nb_meta = self.meta[ni];
+                let Some(step) = cost(ci, ni, cur, nb_meta.hex) else {
                     continue;
                 };
                 let ng = cur_g + step;
-                if self.stamp[ni] != epoch || ng < self.g[ni] {
-                    let f = ng.saturating_add(nb.distance(to).saturating_mul(hscale));
+                let node = &mut self.nodes[ni];
+                if node.stamp != epoch || ng < node.g {
+                    let f = ng.saturating_add(nb_meta.hex.distance(to).saturating_mul(hscale));
                     if !(0..LIMIT).contains(&ng) || !(0..LIMIT).contains(&f) {
                         return None;
                     }
-                    self.stamp[ni] = epoch;
-                    self.g[ni] = ng;
-                    self.prev[ni] = ci as u32;
-                    self.open.push(Reverse(pack(f, ng, self.rank[ni])));
+                    node.stamp = epoch;
+                    node.g = ng;
+                    node.prev = ci as u32;
+                    self.open.push(Reverse(pack(f, ng, nb_meta.rank)));
+                }
+            }
+        }
+        Some(None)
+    }
+
+    /// Indexed counterpart of [`Self::search`]: avoids loading `meta[ni]` on rejected edges
+    /// or edges that do not improve `g`.
+    fn search_indexed(
+        &mut self,
+        map: &Map,
+        (from, to): (Hex, Hex),
+        (start, goal): (usize, usize),
+        cost: &impl Fn(usize, usize) -> Option<i32>,
+        hscale: i32,
+    ) -> Option<Option<Vec<Hex>>> {
+        if !self.prepare(map) {
+            return None;
+        }
+        const LIMIT: i32 = 1 << KEY_BITS;
+        let pack = |f: i32, g: i32, rank: u32| -> u64 {
+            ((f as u64) << (KEY_BITS + RANK_BITS)) | ((g as u64) << RANK_BITS) | u64::from(rank)
+        };
+        let epoch = self.epoch;
+        let h0 = from.distance(to).saturating_mul(hscale);
+        if h0 >= LIMIT {
+            return None;
+        }
+        self.nodes[start].stamp = epoch;
+        self.nodes[start].g = 0;
+        self.open.push(Reverse(pack(h0, 0, self.meta[start].rank)));
+        while let Some(Reverse(key)) = self.open.pop() {
+            let ci = self.tile_at_rank[(key & ((1 << RANK_BITS) - 1)) as usize] as usize;
+            let cur_g = ((key >> RANK_BITS) & ((1 << KEY_BITS) - 1)) as i32;
+            if ci == goal {
+                let mut path = vec![to];
+                let mut i = goal;
+                while self.nodes[i].prev as usize != start {
+                    i = self.nodes[i].prev as usize;
+                    path.push(self.meta[i].hex);
+                }
+                path.reverse();
+                return Some(Some(path));
+            }
+            if cur_g > self.nodes[ci].g {
+                continue;
+            }
+            let nbs = self.neighbors[ci];
+            for ni in nbs {
+                if ni == u32::MAX {
+                    continue;
+                }
+                let ni = ni as usize;
+                let Some(step) = cost(ci, ni) else {
+                    continue;
+                };
+                let ng = cur_g + step;
+                let node = &mut self.nodes[ni];
+                if node.stamp != epoch || ng < node.g {
+                    let nb_meta = self.meta[ni];
+                    let f = ng.saturating_add(nb_meta.hex.distance(to).saturating_mul(hscale));
+                    if !(0..LIMIT).contains(&ng) || !(0..LIMIT).contains(&f) {
+                        return None;
+                    }
+                    node.stamp = epoch;
+                    node.g = ng;
+                    node.prev = ci as u32;
+                    self.open.push(Reverse(pack(f, ng, nb_meta.rank)));
                 }
             }
         }
@@ -336,19 +460,19 @@ pub fn exit_distances_with_passable(
         let h = map.hex_at(i);
         if passable(h) && open(h) {
             *distance = 0;
-            queue.push_back(h);
+            queue.push_back((i, h));
         }
     }
-    while let Some(h) = queue.pop_front() {
-        let next = distances[map.index(h).expect("on map")] + 1;
+    while let Some((ci, h)) = queue.pop_front() {
+        let next = distances[ci] + 1;
         for nb in h.neighbors() {
             if let Some(i) = map.index(nb)
+                && next < distances[i]
                 && passable(nb)
                 && !city(nb)
-                && next < distances[i]
             {
                 distances[i] = next;
-                queue.push_back(nb);
+                queue.push_back((i, nb));
             }
         }
     }
@@ -545,7 +669,8 @@ pub fn route_around_friends_indexed(
     let around = |cross: bool,
                   avoid_risky: bool,
                   avoid_reserved: bool,
-                  avoid_coast: bool|
+                  avoid_coast: bool,
+                  used_walls: &mut bool|
      -> Option<(Vec<Hex>, bool)> {
         let mut walls: Vec<usize> = Vec::new();
         // Every retry walls a new tile, so this ends; the cap keeps a crowded route cheap.
@@ -584,7 +709,10 @@ pub fn route_around_friends_indexed(
             );
             match faults.iter().find(|f| !waiting(idx(**f))) {
                 None => return Some((path, !faults.is_empty())),
-                Some(&first) => walls.push(idx(first)),
+                Some(&first) => {
+                    *used_walls = true;
+                    walls.push(idx(first));
+                }
             }
         }
         None
@@ -609,9 +737,13 @@ pub fn route_around_friends_indexed(
         )
     };
     let mut cross = true;
-    let mut found = around(true, false, false, false);
-    if found.is_none() {
-        found = around(false, false, false, false);
+    let mut used_walls = false;
+    let mut found = around(true, false, false, false, &mut used_walls);
+    // Only retry without friend crossings if `around(true, ...)` actually hit crossing-fault
+    // walls (so `around(false, ...)` can route around all friends in one shot). If the initial
+    // search with zero extra walls found no path, adding more walls cannot find one either.
+    if found.is_none() && used_walls {
+        found = around(false, false, false, false, &mut false);
         cross = false;
     }
     // Passing through friends that stay usually wins; walking round them only when that
@@ -620,7 +752,7 @@ pub fn route_around_friends_indexed(
     if cross
         && let Some((through, waits)) = &found
         && interior(through).iter().any(|h| passable(idx(*h)))
-        && let Some((round, _)) = around(false, false, false, false)
+        && let Some((round, _)) = around(false, false, false, false, &mut false)
     {
         let (round_turns, through_turns) = (walk(&round, false), walk(through, *waits));
         if if *waits {
@@ -642,7 +774,7 @@ pub fn route_around_friends_indexed(
     // budget and the next round can follow the friend through the pass. The comparison is
     // in turns; a one-round pause only matters if it makes arrival a later turn.
     if interior(&path).iter().any(|h| reserved(idx(*h)))
-        && let Some((free, free_waits)) = around(cross, false, true, false)
+        && let Some((free, free_waits)) = around(cross, false, true, false, &mut false)
         && walk(&free, free_waits) < walk(&path, waits)
     {
         path = free;
@@ -650,7 +782,7 @@ pub fn route_around_friends_indexed(
     }
     let mut avoided_risky = false;
     if interior(&path).iter().any(|h| risky(idx(*h)))
-        && let Some((free, free_waits)) = around(cross, true, false, false)
+        && let Some((free, free_waits)) = around(cross, true, false, false, &mut false)
         && walk(&free, free_waits) <= walk(&path, waits)
     {
         path = free;
@@ -662,7 +794,7 @@ pub fn route_around_friends_indexed(
         && interior(&path)
             .iter()
             .any(|h| map.tiles[idx(*h)].terrain == crate::types::Terrain::Coast)
-        && let Some((land, land_waits)) = around(cross, avoided_risky, false, true)
+        && let Some((land, land_waits)) = around(cross, avoided_risky, false, true, &mut false)
         && walk(&land, land_waits) <= walk(&path, waits)
     {
         return Some(land);

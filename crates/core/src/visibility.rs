@@ -76,9 +76,11 @@ pub(crate) fn threat_observations(
         }
     }
     let mut observations: Vec<_> = observations.into_values().collect();
-    observations.sort_by_key(|o| (Reverse(o.seen_turn), o.unit));
-    observations.truncate(MAX_THREAT_OBSERVATIONS);
-    observations.sort_by_key(|o| o.unit);
+    if observations.len() > MAX_THREAT_OBSERVATIONS {
+        observations.sort_by_key(|o| (Reverse(o.seen_turn), o.unit));
+        observations.truncate(MAX_THREAT_OBSERVATIONS);
+        observations.sort_by_key(|o| o.unit);
+    }
     observations
 }
 
@@ -93,7 +95,7 @@ pub(crate) fn remember_threats(state: &mut GameState) {
             .players
             .iter()
             .filter(|p| p.team == team)
-            .map(|p| (p.id, threat_observations(state, p.id, &seen)))
+            .map(|p| (p.id, threat_observations(state, p.id, seen.as_ref())))
             .collect();
         for (id, observations) in observations {
             state.player_mut(id).observed_threats = observations;
@@ -171,6 +173,41 @@ pub fn visible_tiles(state: &GameState, team: TeamId) -> BitSet {
     })
 }
 
+/// `visible_tiles(state, team)` for several teams in one batched native-sight pass.
+pub(crate) fn visible_tiles_by_team(
+    state: &GameState,
+    teams: &[TeamId],
+) -> BTreeMap<TeamId, BitSet> {
+    if teams.is_empty() {
+        return BTreeMap::new();
+    }
+    let mut needed: Vec<TeamId> = teams.to_vec();
+    if let Some(d) = &state.diplomacy {
+        for r in d
+            .relations
+            .iter()
+            .filter(|r| crate::diplomacy::shares_sight(r))
+        {
+            if teams.contains(&r.a) && !needed.contains(&r.b) {
+                needed.push(r.b);
+            }
+            if teams.contains(&r.b) && !needed.contains(&r.a) {
+                needed.push(r.a);
+            }
+        }
+    }
+    let natives = native_sight_by_team(state, &needed);
+    teams
+        .iter()
+        .map(|&team| {
+            (
+                team,
+                visible_from_natives(state, team, &natives).into_owned(),
+            )
+        })
+        .collect()
+}
+
 /// `visible_tiles(state, team)` when the team's own `native_visible_tiles` is at hand.
 pub(crate) fn visible_tiles_from_native(state: &GameState, team: TeamId, native: BitSet) -> BitSet {
     visible_with(state, team, native, |ally| {
@@ -178,41 +215,185 @@ pub(crate) fn visible_tiles_from_native(state: &GameState, team: TeamId, native:
     })
 }
 
-/// `native_visible_tiles` of each team.
+/// `native_visible_tiles` of each team, computed in single passes over units, cities, and tiles.
 fn native_sight_by_team(state: &GameState, teams: &[TeamId]) -> BTreeMap<TeamId, BitSet> {
-    let sights = state.map.sight.natives(
-        &state.map,
-        teams
-            .iter()
-            .map(|&t| (t, sight_sources(state, t)))
-            .collect(),
-    );
-    teams
+    if teams.is_empty() {
+        return BTreeMap::new();
+    }
+    let player_to_slot: Vec<Option<usize>> = state
+        .players
         .iter()
-        .copied()
-        .zip(sights)
-        .map(|(team, mut sight)| {
-            add_territory_sight(state, team, &mut sight);
-            add_air_sight(state, team, &mut sight);
-            add_recon_sight(state, team, &mut sight);
-            (team, sight)
-        })
-        .collect()
+        .map(|p| teams.iter().position(|&t| t == p.team))
+        .collect();
+    let slot_of = |owner: PlayerId| -> Option<usize> {
+        let idx = owner.0 as usize;
+        if idx < player_to_slot.len() {
+            player_to_slot[idx]
+        } else {
+            let t = state.team_of(owner);
+            teams.iter().position(|&x| x == t)
+        }
+    };
+    let city_sight_by_player: Vec<i32> = state
+        .players
+        .iter()
+        .map(|p| city_sight(state, p.id))
+        .collect();
+    let mut sources: Vec<(TeamId, Vec<(Hex, i32)>)> =
+        teams.iter().map(|&t| (t, Vec::new())).collect();
+    for u in state.units.values() {
+        if let Some(slot) = slot_of(u.owner) {
+            let hills = state
+                .map
+                .get(u.pos)
+                .is_some_and(|t| t.terrain == crate::Terrain::Hills);
+            sources[slot]
+                .1
+                .push((u.pos, crate::data::UNIT_SIGHT + i32::from(hills)));
+        }
+    }
+    for c in state.cities.values() {
+        if let Some(slot) = slot_of(c.owner) {
+            let hills = state
+                .map
+                .get(c.pos)
+                .is_some_and(|t| t.terrain == crate::Terrain::Hills);
+            let base = if (c.owner.0 as usize) < city_sight_by_player.len() {
+                city_sight_by_player[c.owner.0 as usize]
+            } else {
+                city_sight(state, c.owner)
+            };
+            sources[slot].1.push((c.pos, base + i32::from(hills)));
+        }
+    }
+    let mut sights = state.map.sight.natives(&state.map, sources);
+    add_territory_sight_all(state, &slot_of, &mut sights);
+    if !state.aircraft.is_empty() {
+        for plane in state
+            .aircraft
+            .iter()
+            .filter(|a| crate::data::is_aircraft(a.kind))
+        {
+            let Some(city) = state.cities.get(&plane.city) else {
+                continue;
+            };
+            let Some(slot) = slot_of(city.owner) else {
+                continue;
+            };
+            for hex in city.pos.within_iter(crate::data::AIRCRAFT_SIGHT) {
+                if let Some(index) = state.map.index(hex) {
+                    sights[slot].set(index);
+                }
+            }
+        }
+    }
+    if !state.air_recons.is_empty() {
+        for recon in state
+            .air_recons
+            .iter()
+            .filter(|r| r.turn.checked_add(1) == Some(state.turn))
+        {
+            let Some(slot) = slot_of(recon.owner) else {
+                continue;
+            };
+            for hex in recon.target.within_iter(crate::data::RECON_RADIUS) {
+                if let Some(index) = state.map.index(hex) {
+                    sights[slot].set(index);
+                }
+            }
+        }
+    }
+    teams.iter().copied().zip(sights).collect()
+}
+
+/// Odd-r offset neighbor deltas `(dc, dr)` matching `Hex::from_offset(c, r).neighbors()`.
+const EVEN_ROW_OFFSETS: [(i32, i32); 6] = [(1, 0), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1)];
+const ODD_ROW_OFFSETS: [(i32, i32); 6] = [(1, 0), (1, -1), (0, -1), (-1, 0), (0, 1), (1, 1)];
+
+/// Single-pass territory sight across all requested teams.
+fn add_territory_sight_all(
+    state: &GameState,
+    slot_of: &impl Fn(PlayerId) -> Option<usize>,
+    sights: &mut [BitSet],
+) {
+    let width = state.map.width;
+    let height = state.map.height;
+    if width > 0 && height > 0 && state.map.tiles.len() == (width as usize) * (height as usize) {
+        let mut i = 0usize;
+        for row in 0..height {
+            let offsets = if (row & 1) == 0 {
+                &EVEN_ROW_OFFSETS
+            } else {
+                &ODD_ROW_OFFSETS
+            };
+            for col in 0..width {
+                if let Some(owner) = state.map.tiles[i].owner
+                    && let Some(slot) = slot_of(owner)
+                {
+                    let sight = &mut sights[slot];
+                    sight.set(i);
+                    for &(dc, dr) in offsets {
+                        let nc = col + dc;
+                        let nr = row + dr;
+                        if nc >= 0 && nc < width && nr >= 0 && nr < height {
+                            sight.set((nr * width + nc) as usize);
+                        }
+                    }
+                }
+                i += 1;
+            }
+        }
+    } else {
+        for (i, tile) in state.map.tiles.iter().enumerate() {
+            if let Some(owner) = tile.owner
+                && let Some(slot) = slot_of(owner)
+            {
+                let sight = &mut sights[slot];
+                sight.set(i);
+                for neighbor in state.map.hex_at(i).neighbors() {
+                    if let Some(index) = state.map.index(neighbor) {
+                        sight.set(index);
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// `visible_tiles(state, team)` from precomputed native sight (`native_sight_by_team`).
-fn visible_from_natives(
+/// Borrows `natives[&team]` directly when the team has no sight-sharing allies.
+fn visible_from_natives<'a>(
     state: &GameState,
     team: TeamId,
-    natives: &BTreeMap<TeamId, BitSet>,
-) -> BitSet {
-    let native_of = |t: TeamId| {
-        natives
-            .get(&t)
-            .cloned()
-            .unwrap_or_else(|| native_visible_tiles(state, t))
-    };
-    visible_with(state, team, native_of(team), native_of)
+    natives: &'a BTreeMap<TeamId, BitSet>,
+) -> std::borrow::Cow<'a, BitSet> {
+    let has_ally = state.diplomacy.as_ref().is_some_and(|d| {
+        d.relations
+            .iter()
+            .any(|r| (r.a == team || r.b == team) && crate::diplomacy::shares_sight(r))
+    });
+    if !has_ally && let Some(native) = natives.get(&team) {
+        return std::borrow::Cow::Borrowed(native);
+    }
+    let mut seen = natives
+        .get(&team)
+        .cloned()
+        .unwrap_or_else(|| native_visible_tiles(state, team));
+    if let Some(d) = &state.diplomacy {
+        for r in d
+            .relations
+            .iter()
+            .filter(|r| (r.a == team || r.b == team) && crate::diplomacy::shares_sight(r))
+        {
+            let ally = if r.a == team { r.b } else { r.a };
+            if let Some(ally_sight) = natives.get(&ally) {
+                seen.union_with(ally_sight);
+            } else {
+                seen.union_with(&native_visible_tiles(state, ally));
+            }
+        }
+    }
+    std::borrow::Cow::Owned(seen)
 }
 
 /// `visible_tiles` from this team's native sight and a source of its allies' native sight.
@@ -230,9 +411,7 @@ fn visible_with(
             .filter(|r| (r.a == team || r.b == team) && crate::diplomacy::shares_sight(r))
         {
             let ally = if r.a == team { r.b } else { r.a };
-            for i in native_of(ally).iter_ones() {
-                seen.set(i);
-            }
+            seen.union_with(&native_of(ally));
         }
     }
     seen
@@ -508,96 +687,181 @@ fn team_contacts(
 
 /// Record only currently visible tiles in each player's exploration and memory (shared vision).
 pub fn update_explored(state: &mut GameState) {
-    let mut cities = vec![None; state.map.len()];
+    let _ = update_explored_and_seen(state, false, true);
+}
+
+/// [`update_explored`], optionally returning each team's computed `visible_tiles` so an
+/// immediately following sleeper check does not recompute sight for the same state.
+/// When `public_map_dirty` is false (e.g. a movement round that neither captured/burned a city
+/// nor explored a ruin), public ownership and city identity on unseen fogged tiles cannot have
+/// changed since the previous pass, so the full-map fog scan is skipped.
+pub(crate) fn update_explored_and_seen(
+    state: &mut GameState,
+    return_seen: bool,
+    public_map_dirty: bool,
+) -> Option<BTreeMap<TeamId, BitSet>> {
+    let map_len = state.map.len();
+    let mut city_idx = vec![u32::MAX; map_len];
+    let mut city_memories: Vec<CityMemory> = Vec::with_capacity(state.cities.len());
     for city in state.cities.values() {
         if let Some(i) = state.map.index(city.pos) {
-            cities[i] = Some(CityMemory::from(city));
+            city_idx[i] = city_memories.len() as u32;
+            city_memories.push(CityMemory::from(city));
         }
     }
+    let teams = state.teams();
+    let need_contacts = state
+        .diplomacy
+        .as_ref()
+        .and_then(|d| d.contacts.as_ref())
+        .is_some_and(|known| {
+            teams.iter().enumerate().any(|(idx, &a)| {
+                teams[idx + 1..]
+                    .iter()
+                    .any(|&b| !known.contains(&(a.min(b), a.max(b))))
+            })
+        });
     let mut contacts = std::collections::BTreeSet::new();
     // Native sight depends on units, cities, terrain and techs, which this pass doesn't
     // change: compute it once per team, for the team itself and for its allies' shared sight.
-    let teams = state.teams();
     let natives = native_sight_by_team(state, &teams);
+    let mut seen_out = return_seen.then(BTreeMap::new);
     for team in teams {
-        let native = natives[&team].clone();
+        let native = &natives[&team];
         let seen = visible_from_natives(state, team, &natives);
-        let visible_aircraft: Vec<_> = state
-            .aircraft
-            .iter()
-            .filter_map(|a| {
-                let city = state.cities.get(&a.city)?;
-                (state.team_of(city.owner) != team
-                    && state.map.index(city.pos).is_some_and(|i| seen.get(i)))
-                .then_some((city.owner, a.kind, a.city))
-            })
-            .collect();
-        if let Some(observer) = state.players.iter().find(|p| p.team == team).map(|p| p.id) {
-            let turn = state.turn;
-            for (owner, kind, city) in visible_aircraft {
-                crate::rules::remember_air_contact(
-                    state,
-                    observer,
-                    owner,
-                    Some(kind),
-                    turn,
-                    Some(city),
-                );
+        if !state.aircraft.is_empty() {
+            let visible_aircraft: Vec<_> = state
+                .aircraft
+                .iter()
+                .filter_map(|a| {
+                    let city = state.cities.get(&a.city)?;
+                    (state.team_of(city.owner) != team
+                        && state.map.index(city.pos).is_some_and(|i| seen.get(i)))
+                    .then_some((city.owner, a.kind, a.city))
+                })
+                .collect();
+            if !visible_aircraft.is_empty()
+                && let Some(observer) = state.players.iter().find(|p| p.team == team).map(|p| p.id)
+            {
+                let turn = state.turn;
+                for (owner, kind, city) in visible_aircraft {
+                    crate::rules::remember_air_contact(
+                        state,
+                        observer,
+                        owner,
+                        Some(kind),
+                        turn,
+                        Some(city),
+                    );
+                }
             }
         }
-        team_contacts(state, team, &native, &mut contacts);
-        let observations: BTreeMap<_, _> = state
+        if need_contacts {
+            team_contacts(state, team, native, &mut contacts);
+        }
+        let mut observations: Vec<_> = state
             .players
             .iter()
             .filter(|p| p.team == team)
-            .map(|p| (p.id, threat_observations(state, p.id, &seen)))
+            .map(|p| (p.id, threat_observations(state, p.id, seen.as_ref())))
             .collect();
-        for player in state.players.iter_mut().filter(|p| p.team == team) {
-            player.observed_threats = observations[&player.id].clone();
+        for (obs_idx, player) in state
+            .players
+            .iter_mut()
+            .filter(|p| p.team == team)
+            .enumerate()
+        {
+            debug_assert_eq!(observations[obs_idx].0, player.id);
+            player.observed_threats = std::mem::take(&mut observations[obs_idx].1);
             // Never fill unseen fog from live state.
-            player.tile_memory.resize(state.map.len(), None);
+            if player.tile_memory.len() != map_len {
+                player.tile_memory.resize(map_len, None);
+            }
+            player.explored.union_with(native);
             // Ascending map indices, just like the full scan. Public ownership and city
             // identity change on explored land; private observations change only in sight.
             for i in seen.iter_ones() {
                 let tile = &state.map.tiles[i];
-                if native.get(i) {
-                    player.explored.set(i);
+                let ci = city_idx[i];
+                if let Some(mem) = &mut player.tile_memory[i] {
+                    mem.owner = tile.owner;
+                    mem.ruin = tile.ruin;
+                    mem.improved = tile.improved;
+                    mem.terrain_improvement = tile.terrain_improvement;
+                    mem.pillaged = tile.pillaged;
+                    if ci == u32::MAX {
+                        if mem.city.is_some() {
+                            mem.city = None;
+                        }
+                    } else {
+                        let cur = &city_memories[ci as usize];
+                        if mem.city.as_ref() != Some(cur) {
+                            mem.city = Some(cur.clone());
+                        }
+                    }
+                } else {
+                    player.tile_memory[i] = Some(TileMemory {
+                        owner: tile.owner,
+                        ruin: tile.ruin,
+                        improved: tile.improved,
+                        terrain_improvement: tile.terrain_improvement,
+                        pillaged: tile.pillaged,
+                        city: (ci != u32::MAX).then(|| city_memories[ci as usize].clone()),
+                    });
                 }
-                player.tile_memory[i] = Some(TileMemory {
-                    owner: tile.owner,
-                    ruin: tile.ruin,
-                    improved: tile.improved,
-                    terrain_improvement: tile.terrain_improvement,
-                    pillaged: tile.pillaged,
-                    city: cities[i].clone(),
-                });
             }
-            for (i, tile) in state.map.tiles.iter().enumerate() {
-                if seen.get(i) || !(player.explored.get(i) || player.tile_memory[i].is_some()) {
-                    continue;
+            if public_map_dirty {
+                for (i, tile) in state.map.tiles.iter().enumerate() {
+                    if seen.get(i) {
+                        continue;
+                    }
+                    if let Some(memory) = &mut player.tile_memory[i] {
+                        memory.owner = tile.owner;
+                        let ci = city_idx[i];
+                        if ci == u32::MAX {
+                            if memory.city.is_some() {
+                                memory.city = None;
+                            }
+                        } else {
+                            let current = &city_memories[ci as usize];
+                            match &mut memory.city {
+                                Some(existing) => existing.update_public_identity(current),
+                                None => {
+                                    memory.city =
+                                        Some(CityMemory::with_public_identity(current, None));
+                                }
+                            }
+                        }
+                    } else if player.explored.get(i) {
+                        let ci = city_idx[i];
+                        player.tile_memory[i] = Some(TileMemory {
+                            owner: tile.owner,
+                            ruin: false,
+                            improved: false,
+                            terrain_improvement: None,
+                            pillaged: false,
+                            city: (ci != u32::MAX).then(|| {
+                                CityMemory::with_public_identity(&city_memories[ci as usize], None)
+                            }),
+                        });
+                    }
                 }
-                let memory = player.tile_memory[i].get_or_insert(TileMemory {
-                    owner: None,
-                    ruin: false,
-                    improved: false,
-                    terrain_improvement: None,
-                    pillaged: false,
-                    city: None,
-                });
-                memory.owner = tile.owner;
-                memory.city = cities[i]
-                    .as_ref()
-                    .map(|current| CityMemory::with_public_identity(current, memory.city.as_ref()));
             }
         }
         if let Some(barbarians) = state.barbarians.as_mut() {
-            barbarians.remember(team, &seen, &state.map);
+            barbarians.remember(team, seen.as_ref(), &state.map);
+        }
+        if let Some(out) = seen_out.as_mut() {
+            out.insert(team, seen.into_owned());
         }
     }
     // First contact is permanent: an Alliance needs it (`diplomacy::check_order`).
-    if let Some(known) = state.diplomacy.as_mut().and_then(|d| d.contacts.as_mut()) {
+    if !contacts.is_empty()
+        && let Some(known) = state.diplomacy.as_mut().and_then(|d| d.contacts.as_mut())
+    {
         known.extend(contacts);
     }
+    seen_out
 }
 
 #[cfg(test)]
@@ -759,5 +1023,35 @@ mod tests {
                 .iter()
                 .any(|unit| unit.id == attacker)
         );
+    }
+
+    #[test]
+    fn offset_neighbor_tables_match_hex_neighbors() {
+        let map = Map::new(12, 12, Terrain::Grassland);
+        for row in 0..map.height {
+            let offsets = if (row & 1) == 0 {
+                &EVEN_ROW_OFFSETS
+            } else {
+                &ODD_ROW_OFFSETS
+            };
+            for col in 0..map.width {
+                let h = Hex::from_offset(col, row);
+                let expected: Vec<usize> = h
+                    .neighbors()
+                    .into_iter()
+                    .filter_map(|nb| map.index(nb))
+                    .collect();
+                let actual: Vec<usize> = offsets
+                    .iter()
+                    .filter_map(|&(dc, dr)| {
+                        let nc = col + dc;
+                        let nr = row + dr;
+                        (nc >= 0 && nc < map.width && nr >= 0 && nr < map.height)
+                            .then_some((nr * map.width + nc) as usize)
+                    })
+                    .collect();
+                assert_eq!(actual, expected, "mismatch at ({col}, {row})");
+            }
+        }
     }
 }
