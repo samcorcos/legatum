@@ -111,6 +111,7 @@ def evaluate_policy_heads(
     masks_flat: torch.Tensor,
     actions_flat: Optional[torch.Tensor] = None,
     ref_outputs: Optional[Dict[str, torch.Tensor]] = None,
+    kl_entity_heads: bool = True,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Sample or evaluate all 4 masked policy heads.
 
@@ -143,16 +144,26 @@ def evaluate_policy_heads(
     active_slots = (n_res + n_eco + n_dip + n_tac).clamp(min=1.0)
 
     if ref_outputs is not None:
-        total_kl = (
-            _head_kl(outputs["research"], ref_outputs["research"], m_res)
-            + _head_kl(outputs["economy"], ref_outputs["economy"], m_eco)
-            + _head_kl(outputs["diplomacy"], ref_outputs["diplomacy"], m_dip)
-            + _head_kl(outputs["tactics"], ref_outputs["tactics"], m_tac)
+        total_kl = _head_kl(outputs["research"], ref_outputs["research"], m_res) + _head_kl(
+            outputs["diplomacy"], ref_outputs["diplomacy"], m_dip
         )
+        if kl_entity_heads:
+            total_kl = (
+                total_kl
+                + _head_kl(outputs["economy"], ref_outputs["economy"], m_eco)
+                + _head_kl(outputs["tactics"], ref_outputs["tactics"], m_tac)
+            )
     else:
         total_kl = torch.zeros_like(total_lp)
 
     return flat_out, total_lp, total_ent, total_kl, active_slots
+
+
+def _freeze_batchnorm_eval(module: torch.nn.Module) -> None:
+    """Keep BatchNorm2d layers in eval mode during PPO updates so rollout/update stats match."""
+    for m in module.modules():
+        if isinstance(m, torch.nn.BatchNorm2d):
+            m.eval()
 
 
 def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
@@ -166,8 +177,9 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
     )
     use_bf16 = device.type == "cuda" and args.amp != "off"
 
+    kl_entity_heads = True
     if args.init_checkpoint:
-        ckpt = torch.load(args.init_checkpoint, map_location=device, weights_only=False)
+        ckpt = torch.load(args.init_checkpoint, map_location=device, weights_only=True)
         cfg_dict = dict(ckpt["model_config"])
         if args.entity_aligned:
             cfg_dict["entity_aligned"] = True
@@ -175,7 +187,9 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
         model = LegatumPolicyValueNet(config).to(device)
         src_sd = ckpt["model_state_dict"]
         if args.entity_aligned and not ckpt["model_config"].get("entity_aligned", False):
-            # Transfer all matching trunk + global + fusion + research + diplomacy + value weights
+            # Transfer all matching trunk + global + fusion + research + diplomacy + value weights.
+            # Do not KL-anchor the freshly initialized city/unit entity heads to random weights.
+            kl_entity_heads = False
             dst_sd = model.state_dict()
             loaded_keys = [
                 k for k, v in src_sd.items() if k in dst_sd and dst_sd[k].shape == v.shape
@@ -332,7 +346,6 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
                         done_mask = dones_slot != 0
                         won_mask = done_mask & (lw != 0)
                         # Strip raw +10 win bonus from shaped and apply dense rank-based terminal reward
-                        # so turn_limit episodes still provide strong value & policy gradient signal.
                         shaped[won_mask] -= 10.0 * args.vp_reward_scale
                         rank_rewards = np.array(
                             [0.0, args.win_reward, args.rank2_reward, 0.20, 0.05, 0.0, 0.0],
@@ -388,8 +401,9 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
             adv_mean = float(adv_active.mean())
             adv_std = float(adv_active.std()) + 1e-8
 
-            # 3. PPO minibatch updates
+            # 3. PPO minibatch updates (keep BatchNorm2d in eval mode so rollout/update stats match)
             model.train()
+            _freeze_batchnorm_eval(model)
             pg_loss_sum = 0.0
             vf_loss_sum = 0.0
             ent_sum = 0.0
@@ -425,10 +439,8 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
                                 ref_out = ref_model(sp_t, gl_t, city_tiles=ct_t, unit_tiles=ut_t)
 
                     _, new_lp, ent, bc_kl, active_slots = evaluate_policy_heads(
-                        out, mk_t, act_t, ref_out
+                        out, mk_t, act_t, ref_out, kl_entity_heads=kl_entity_heads
                     )
-                    # Normalize log-ratio by active choice slots (AlphaStar/OpenAI Five multi-head PPO)
-                    # so summing up to 56 discrete heads does not explode clipfrac.
                     log_ratio = ((new_lp - old_lp_t) / active_slots).clamp(-10.0, 10.0)
                     ratio = log_ratio.exp()
 
@@ -535,7 +547,7 @@ def train_ppo(args: argparse.Namespace) -> Dict[str, Any]:
     if args.export_int8:
         best_path = out_dir / "ppo_best.pt"
         if best_path.exists():
-            best_ckpt = torch.load(best_path, map_location=device, weights_only=False)
+            best_ckpt = torch.load(best_path, map_location=device, weights_only=True)
             model.load_state_dict(best_ckpt["model_state_dict"])
         q_info = export_quantized_weights(model, out_dir / "ppo_policy_value_int8.lqw")
         summary["quantized_export"] = q_info

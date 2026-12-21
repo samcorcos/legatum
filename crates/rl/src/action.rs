@@ -307,6 +307,10 @@ pub fn city_mask(state: &GameState, city: &City, remaining_gold: i32) -> [u8; CI
     if best_buy_item(state, city, remaining_gold).is_some() {
         mask[7] = 1;
     }
+    // Never allow an idle city (`producing == None`) to choose `0 = keep` when a build is legal.
+    if city.producing.is_none() && mask[1..=6].iter().any(|&v| v != 0) {
+        mask[0] = 0;
+    }
     mask
 }
 

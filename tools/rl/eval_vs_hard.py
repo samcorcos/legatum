@@ -238,7 +238,7 @@ def main() -> int:
     )
     model: Optional[LegatumPolicyValueNet] = None
     if args.checkpoint:
-        ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
+        ckpt = torch.load(args.checkpoint, map_location=device, weights_only=True)
         cfg = ModelConfig.from_dict(ckpt["model_config"])
         model = LegatumPolicyValueNet(cfg).to(device)
         model.load_state_dict(ckpt["model_state_dict"])
