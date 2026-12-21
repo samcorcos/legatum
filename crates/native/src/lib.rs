@@ -157,6 +157,7 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
         "units_can_reach" => {
             return Game::units_can_reach(a.s(0)?, a.s(1)?, a.i32(2)?, a.i32(3)?).and_then(s);
         }
+        "client_call" => return Game::client_call(a.s(0)?, a.s(1)?).and_then(s),
         "city_fire_on_unit" => return Game::city_fire_on_unit(a.s(0)?, a.u32(1)?).and_then(s),
         "raze_lost_aircraft" => {
             return Game::raze_lost_aircraft(a.s(0)?, a.u32(1)?, a.s(2)?).and_then(s);

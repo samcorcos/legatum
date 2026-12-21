@@ -69,9 +69,9 @@ export const GAME_METHODS = [
 ] as const;
 // Functions of the Game class that need no game.
 export const STATIC_METHODS = [
-  'city_fire_on_unit', 'combat_projection', 'known_threats', 'production_cost', 'raze_lost_aircraft', 'replay_tape',
-  'settlement_site', 'settlement_sites', 'settlement_sites_full', 'site_blocker', 'site_blockers', 'standard_setup',
-  'units_can_reach',
+  'city_fire_on_unit', 'client_call', 'combat_projection', 'known_threats', 'production_cost', 'raze_lost_aircraft',
+  'replay_tape', 'settlement_site', 'settlement_sites', 'settlement_sites_full', 'site_blocker', 'site_blockers',
+  'standard_setup', 'units_can_reach',
 ] as const;
 export const FREE_FUNCTIONS = ['advisor_orders', 'campaign_orders', 'city_automation_orders', 'explore_step', 'visible_events_json'] as const;
 
