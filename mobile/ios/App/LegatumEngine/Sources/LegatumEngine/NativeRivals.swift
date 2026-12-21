@@ -34,6 +34,8 @@ struct RivalRow: Decodable {
     let kind: String
     let team: Int?
     let name: String?
+    /// Whose painting the row shows (none for an empire not met yet).
+    let faction: String?
     let you: Bool?
     let unmet: Bool?
     let vp: Int?
@@ -55,6 +57,7 @@ struct RivalRow: Decodable {
 struct EmpirePage: Decodable {
     let team: Int
     let name: String
+    let faction: String?
     let vp: Int
     let target: Int
     let rank: String?
@@ -348,11 +351,8 @@ struct RivalsPageView: View {
     @ViewBuilder
     private func rowView(_ row: RivalRow) -> some View {
         if row.isFold {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("?")
-                    .font(Atlas.title(17))
-                    .foregroundColor(Atlas.muted)
-                    .frame(width: 34, alignment: .leading)
+            HStack(alignment: .center, spacing: 10) {
+                PeoplePortrait(faction: nil)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(row.count ?? 0) empires")
                         .font(Atlas.body(17))
@@ -377,24 +377,28 @@ struct RivalsPageView: View {
         }
     }
 
+    /// Under the name: the place in the race and where you stand ("2nd · War"), whichever there are.
+    @ViewBuilder
+    private func standingLine(_ row: RivalRow) -> some View {
+        let rank = Text(row.rank ?? "").font(Atlas.number(13)).foregroundColor(Atlas.muted)
+        if let relation = row.relation {
+            let word = Text(relation).font(Atlas.title(13)).foregroundColor(relationColour(relation))
+            row.rank == nil ? word : rank + Text(" · ").font(Atlas.body(13)).foregroundColor(Atlas.muted) + word
+        } else if row.rank != nil {
+            rank
+        }
+    }
+
     private func teamLine(_ row: RivalRow, chevron: Bool) -> some View {
         HStack(alignment: .center, spacing: 10) {
-            Text(row.rank ?? "")
-                .font(Atlas.number(14))
-                .foregroundColor(Atlas.muted)
-                .frame(width: 34, alignment: .leading)
+            PeoplePortrait(faction: row.faction)
             VStack(alignment: .leading, spacing: 2) {
-                // A single empire not met yet is named only "Not met yet", with no second line.
                 Text(row.unmet == true ? "Not met yet" : (row.name ?? "Not met yet"))
                     .font(row.you == true ? Atlas.title(17) : Atlas.body(17))
                     .foregroundColor(row.unmet == true ? Atlas.muted : Atlas.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                if row.unmet != true, let relation = row.relation {
-                    Text(relation)
-                        .font(Atlas.title(13))
-                        .foregroundColor(relationColour(relation))
-                }
+                standingLine(row)
                 ForEach([row.hold, row.queued].compactMap { $0 }, id: \.self) { line in
                     Text(line)
                         .font(Atlas.body(13))
@@ -436,6 +440,8 @@ struct EmpirePageView: View {
 
     var body: some View {
         PageFrame(title: page.name, kicker: kicker, dismiss: .back, onBack: { game.openRivals() }) {
+            PeopleBanner(faction: page.faction, fades: true)
+                .padding([.horizontal, .top], -16)
             standingView
             figures
             if !page.answers.isEmpty { answers }

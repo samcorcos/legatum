@@ -115,6 +115,8 @@ pub struct RaceTeam {
     /// Turns held at the target, and the turns it must be held to win.
     pub hold: Option<(u32, u32)>,
     pub factions: Vec<Faction>,
+    /// Whose painting stands for the team: its first living member's people (TS `VpRow.members[0]`), none when unmet.
+    pub face: Option<Faction>,
 }
 
 /// A score game: the view carries every empire's score parts (TS `isScoreGame`).
@@ -151,17 +153,21 @@ pub fn race(view: &PlayerView) -> Vec<RaceTeam> {
         .filter(|s| s.team == view.team || members(s).iter().any(|p| p.alive))
         .map(|s| {
             let (points, citizens) = score_of(s);
+            let unmet = unmet_team(view, s.team);
+            let players = members(s);
+            let first = players.iter().find(|p| p.alive).or(players.first());
             (
                 RaceTeam {
                     team: s.team,
                     you: s.team == view.team,
-                    unmet: unmet_team(view, s.team),
+                    unmet,
                     vp: s.vp,
                     target: s.target,
                     rank: 0,
                     score: score_game.then_some(points),
                     hold: s.victory_hold.map(|h| (h.turns_held, h.turns_needed)),
-                    factions: members(s).iter().map(|p| p.faction).collect(),
+                    face: first.filter(|_| !unmet).map(|p| p.faction),
+                    factions: players.iter().map(|p| p.faction).collect(),
                 },
                 citizens,
             )

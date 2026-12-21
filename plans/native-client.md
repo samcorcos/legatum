@@ -199,6 +199,16 @@ refused in the web's words when it is not a save, is damaged, has older rules or
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
 
+As built: the peoples' paintings (`NativePortraits.swift`). `PeoplePortrait` is the web phone's round portrait (40 pt in
+a row, 56 pt in the people picker, a dashed "?" for an empire not met or a random people); `PeopleBanner` is the wide
+strip with the faces in view, over the New game page's "You play" card and a rival's page. The race rows show the
+portrait where the rank was, and the rank moves under the name ("2nd · War"). The pictures are the web build's own 512 px
+WebP files, copied under plain names (`tools/release/native-portraits.sh`, run by `app-dist.sh`; 1.2 MB), scaled to their
+place off the main thread; `crates/native/tests/people_art.rs` fails when a people has no painting or emblem there. The
+web's phone rows show paintings, never emblems, so these rows have none. Not yet: portraits on the online seats and the end
+podium (those lanes' views can use `PeoplePortrait`), the web's emblem on the race chip, and the web's portraits on the
+game menu, the faction goal's plate and the free technologies page.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.

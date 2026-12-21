@@ -14,7 +14,7 @@ use legatum_core::diplomacy::{
     Agreement, BETRAYAL_TURNS, DiplomaticAction, ProposalId, RelationState, TreatyKind,
 };
 use legatum_core::view::PlayerView;
-use legatum_core::{Order, PlayerId, TeamId};
+use legatum_core::{Faction, Order, PlayerId, TeamId};
 use serde::{Deserialize, Serialize};
 
 /// An AI that would not take an offer, at any price, says so in these words.
@@ -96,6 +96,8 @@ pub enum RivalRow {
         team: TeamId,
         /// "You", the empire's name, or "Unknown".
         name: String,
+        /// Whose painting the row shows; none for an empire not met yet.
+        faction: Option<Faction>,
         you: bool,
         unmet: bool,
         vp: u32,
@@ -223,6 +225,7 @@ pub fn rivals_page(view: &PlayerView, orders: &[Order]) -> RivalsPage {
         out.push(RivalRow::Team {
             team: r.team,
             name,
+            faction: r.face,
             you: r.you,
             unmet: r.unmet,
             vp: r.vp,
@@ -253,6 +256,8 @@ pub fn rivals_page(view: &PlayerView, orders: &[Order]) -> RivalsPage {
 pub struct EmpirePage {
     pub team: TeamId,
     pub name: String,
+    /// Whose painting the page shows.
+    pub faction: Option<Faction>,
     pub vp: u32,
     pub target: u32,
     pub rank: Option<String>,
@@ -887,6 +892,7 @@ pub fn empire_page(
     Some(EmpirePage {
         team,
         name,
+        faction: row.face,
         vp: row.vp,
         target: row.target,
         rank: (score_game || !(row.vp == 0 && zero_ties)).then(|| rank_word(row.rank)),

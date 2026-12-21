@@ -166,15 +166,18 @@ struct SetupView: View {
             Feel.select()
             picking = 0
         } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("You play").font(Atlas.body(13)).foregroundColor(Atlas.muted)
-                    Text(game.name(of: you.faction)).font(Atlas.title(22)).foregroundColor(Atlas.ink)
+            VStack(spacing: 0) {
+                PeopleBanner(faction: you.faction)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("You play").font(Atlas.body(13)).foregroundColor(Atlas.muted)
+                        Text(game.name(of: you.faction)).font(Atlas.title(22)).foregroundColor(Atlas.ink)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundColor(Atlas.muted)
                 }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundColor(Atlas.muted)
+                .padding(16)
             }
-            .padding(16)
             .rowGroup()
             .contentShape(Rectangle())
         }
@@ -343,7 +346,8 @@ private struct OpponentsView: View {
                 Feel.select()
                 picking = i
             } label: {
-                HStack {
+                HStack(spacing: 10) {
+                    PeoplePortrait(faction: slot.faction == "Random" ? nil : slot.faction)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(slot.faction == "Random" ? "Random people" : game.name(of: slot.faction))
                             .font(Atlas.body(17).weight(.semibold)).foregroundColor(Atlas.ink)
@@ -402,7 +406,9 @@ struct PeoplePicker: View {
                         Feel.select()
                         onPick(choice.id)
                     } label: {
-                        HStack {
+                        HStack(spacing: 12) {
+                            PeoplePortrait(faction: choice.id == "Random" ? nil : choice.id, size: 56)
+                                .padding(.vertical, 6)
                             Text(choice.name).font(Atlas.body(17)).foregroundColor(Atlas.ink)
                             Spacer()
                             if chosen == choice.id {

@@ -15,6 +15,7 @@ import { pendingDecisions } from './turnFlow';
 import { incomingOffers } from './diplomacy';
 import { unmetTeam } from './empires';
 import { buildTracks } from './vp';
+import { buildVpModel } from './vpModel';
 import { distance, hexAt, tileIndex } from './hex';
 import type { Hex, Order, PlayerView, UnitView } from './types';
 
@@ -158,12 +159,15 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
           expect(diplomacyIds(call(view, { m: 'pending_decisions', orders: war })), `offer ${p.id} with War on its sender`)
             .toEqual(diplomacyIds(pendingDecisions(view, war) as { kind: string; id?: number }[]));
         }
-        // The race: the same teams in the same order and ranks, and the same empires hidden as not met.
+        // The race: the same teams in the same order and ranks, the same empires hidden as not met, and the same
+        // people's painting on each row (RacePage.tsx: the row's first member, none for an unmet empire).
         if (!view.players.some((p) => p.score?.length)) {
-          const race = call<{ team: number; rank: number; unmet: boolean }[]>(view, { m: 'race' });
+          const race = call<{ team: number; rank: number; unmet: boolean; face: string | null }[]>(view, { m: 'race' });
           const tracks = buildTracks(view, { aliveOnly: true });
           expect(race.map((r) => [r.team, r.rank]), 'race order').toEqual(tracks.map((t) => [t.team, t.rank]));
           expect(race.map((r) => r.unmet), 'unmet empires').toEqual(tracks.map((t) => unmetTeam(view, t.team)));
+          const faces = new Map(buildVpModel(view).rows.map((r) => [r.team, r.unmet ? null : r.members[0]!.faction]));
+          expect(race.map((r) => r.face), 'faces').toEqual(tracks.map((t) => faces.get(t.team)));
         }
         units += own.length;
       }
