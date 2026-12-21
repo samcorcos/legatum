@@ -229,18 +229,10 @@ struct LensSheet: View {
                     .foregroundColor(Atlas.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button {
+                CloseButton(label: "Close map options") {
                     Feel.select()
                     close()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundColor(Atlas.ink)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(RowStyle())
-                .accessibilityLabel("Close map options")
             }
             VStack(spacing: 0) {
                 row("default", "Default")
@@ -337,18 +329,10 @@ struct WorldMapLayer: View {
                             .font(Atlas.body(13))
                             .foregroundColor(Atlas.muted)
                         Spacer(minLength: 0)
-                        Button {
+                        CloseButton {
                             Feel.select()
                             close()
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundColor(Atlas.ink)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(RowStyle())
-                        .accessibilityLabel("Close")
                     }
                     .padding(.leading, 14)
                     .padding(.trailing, 4)
