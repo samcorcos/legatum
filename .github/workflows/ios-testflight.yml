@@ -8,16 +8,19 @@ name: iPhone test build
 #   web            builds app/dist as the website's deploy does, with the films packed in (app-dist.yml, no secrets)
 #   native-engine  plays that build in Chromium with WebAssembly removed, on the engine compiled as native code,
 #                  as the phone runs it (crates/native, issue 2280; no secrets)
-#   archive        builds the native engine for iPhones, wraps the web build in the shell and builds an unsigned
-#                  archive on a Mac runner (no secrets)
+#   ios-engine     builds the native engine for iPhones on its own Mac runner, at the same time as `web`, with a
+#                  Rust cache saved from master (no secrets)
+#   archive        wraps the web build and that engine in the shell and builds an unsigned archive on a Mac
+#                  runner (no secrets); it no longer waits for `native-engine`, which still gates the upload
 #   upload         signs that archive and sends it to TestFlight (the only job that reads the key)
 #
-# All three run, from master only, when:
-#   - a merge changes the phone interface (app/src/mobile/) or the shell (mobile/);
+# All of them run, from master only, when:
+#   - a merge changes the phone interface (app/src/mobile/), the shell (mobile/) or the Rust the app links
+#     (crates/native/, and the renderer, client and engine crates it builds on);
 #   - the nightly run finds the game changed in the last day (`changed` below), so phone work that lives
 #     elsewhere in app/ still reaches testers within a day;
 #   - someone runs the workflow by hand.
-# A pull request that touches the shell runs `web` and `archive` only, so a broken shell is caught before merge
+# A pull request that touches the shell runs every job but `upload`, so a broken shell is caught before merge
 # and code from a fork never runs next to the key. A repository without the key (a fork, or this one before it
 # is added) skips the upload with a notice instead of failing.
 
@@ -34,6 +37,9 @@ on:
       - 'mobile/**'
       - 'app/src/mobile/**'
       - 'crates/native/**'
+      - 'crates/render/**'
+      - 'crates/client/**'
+      - 'crates/wasm/**'
       - 'app/src/platform/nativeEngine.ts'
       - 'tools/release/ios-engine.sh'
   schedule:
@@ -46,6 +52,9 @@ on:
       - 'tools/release/app-dist.sh'
       - '.github/workflows/app-dist.yml'
       - 'crates/native/**'
+      - 'crates/render/**'
+      - 'crates/client/**'
+      - 'crates/wasm/**'
       - 'app/src/platform/nativeEngine.ts'
       - 'app/src/engineGame.ts'
       - 'app/src/wasmClient.ts'
@@ -138,9 +147,39 @@ jobs:
           LEGATUM_NATIVE_ENGINE: ${{ github.workspace }}/target/release/legatum-engine-stdio
         run: npm run e2e:hosted -- native-engine
 
+  ios-engine:
+    name: Build the native engine for iPhones
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
+    # Its own Mac, started with the web build rather than after it: the Rust build was most of the wait.
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ios
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+
+      - name: Build the native engine for iPhones
+        run: tools/release/ios-engine.sh
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ios-engine
+          path: mobile/ios/App/LegatumEngine/LegatumEngineC.xcframework
+          retention-days: 1
+          if-no-files-found: error
+
   archive:
     name: Build the app (unsigned)
-    needs: [web, native-engine]
+    needs: [web, ios-engine]
     runs-on: macos-26
     timeout-minutes: 45
     env:
@@ -167,11 +206,10 @@ jobs:
           name: app-dist
           path: app/dist
 
-      - name: Install pinned Rust toolchain
-        run: rustup show
-
-      - name: Build the native engine for iPhones
-        run: tools/release/ios-engine.sh
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-engine
+          path: mobile/ios/App/LegatumEngine/LegatumEngineC.xcframework
 
       - name: Install the shell's dependencies
         run: npm ci --ignore-scripts
@@ -237,7 +275,7 @@ jobs:
     # This job checks out nothing and installs nothing: it runs Apple's export tool on the archive from the
     # job above, and nothing else sees the key.
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-    needs: archive
+    needs: [archive, native-engine]
     runs-on: macos-26
     timeout-minutes: 45
     env:
