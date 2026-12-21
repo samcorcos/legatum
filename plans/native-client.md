@@ -92,8 +92,9 @@ Pull requests, each shipped and tested on its own:
    turn. The iPhone workflow's path filters gain `crates/render/**`, `crates/client/**` and `crates/wasm/**` (a
    governance path: maintainer merge, in its own commit). As built: every engine and map call runs on one engine
    thread with its own run loop, which also drives the map's display link, not on the main thread (the games are
-   thread-local, so a serial dispatch queue would not do); the title's factions and quick-start setup come from
-   the engine (`factions`, `solo_setup`); the snapshot gained the route risk in words and a few lines about the
+   thread-local, so a serial dispatch queue would not do); the title's factions come from
+   the engine (`factions`; the one-player quick start `solo_setup` was replaced on 2026-12-21 by the New game page's
+   `lobby_call`, Phase 2b); the snapshot gained the route risk in words and a few lines about the
    turn that ended; the test screen keeps its own map view controller.
 5. City and research pickers and the decision flow ("Next" / "End turn anyway"), with inline refusals. As built:
    the turn button names the first decision left in the web's words ("Choose production" with the city, "Choose
