@@ -1470,7 +1470,6 @@ impl ScriptedBrain {
             Some(_) => {
                 let before = trace.before(&orders);
                 self.win_plan.byz_city_buy_reserve = byz_city_buy_reserve;
-                self.win_plan.air_offense_v2 = self.decisions.air_offense_v2;
                 let orders = crate::search::win_plan::refine_turn(&mut self.win_plan, view, orders);
                 trace.stage(
                     "win-plan-macro",

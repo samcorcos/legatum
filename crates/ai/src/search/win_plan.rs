@@ -54,7 +54,6 @@ pub struct WinPlanMemory {
     prev_posture: WinPosture,
     prev_committed_turn: u32,
     pub(crate) byz_city_buy_reserve: i32,
-    pub(crate) air_offense_v2: i32,
 }
 
 impl WinPlanMemory {
@@ -266,7 +265,15 @@ pub fn refine_turn(
     refine_diplomacy(view, &base, &ctx, faction, posture, &mut orders);
 
     // 3. Value-guided strategic gold spending (unit upgrades + surplus high-ROI buys).
-    refine_gold_spending(view, &base, &ctx, faction, posture, memory, &mut orders);
+    refine_gold_spending(
+        view,
+        &base,
+        &ctx,
+        faction,
+        posture,
+        memory.byz_city_buy_reserve,
+        &mut orders,
+    );
 
     orders
 }
@@ -743,11 +750,9 @@ fn refine_gold_spending(
     ctx: &StrategicContext,
     faction: Faction,
     posture: WinPosture,
-    memory: &WinPlanMemory,
+    byz_city_buy_reserve: i32,
     orders: &mut Vec<Order>,
 ) {
-    let byz_city_buy_reserve = memory.byz_city_buy_reserve;
-    let air_offense_v2 = memory.air_offense_v2;
     if view.turn < 15 {
         return;
     }
@@ -822,11 +827,6 @@ fn refine_gold_spending(
             + swiss_interest_at(after_spend);
         after_spend >= hoard && after_spend + post_gpt >= hoard
     };
-    let supplied_oil = view
-        .supply
-        .iter()
-        .find(|s| s.resource == Resource::Oil)
-        .map_or(0, |s| s.supplied.total);
     let upgrade_reserve = if net_gpt < 0 {
         140 + (-net_gpt) * 6
     } else {
@@ -858,45 +858,15 @@ fn refine_gold_spending(
             }
         }
 
-        let air_ready = view.research.known.contains(&TechId::AirPower)
-            || view.research.current == Some(TechId::AirPower);
-        let air_oil_reserve = if (air_offense_v2 & 2) != 0
-            && view.research.known.contains(&TechId::Combustion)
-            && !air_ready
+        let air_oil_reserve = if view.research.known.contains(&TechId::AirPower)
+            || view.research.current == Some(TechId::AirPower)
         {
-            let own_air_oil = view
-                .aircraft
-                .iter()
-                .filter(|a| {
-                    a.owner == me
-                        && legatum_core::resources::unit_need(a.kind) == Some(Resource::Oil)
-                })
-                .count() as i32
-                + view
-                    .cities
-                    .iter()
-                    .filter(|c| c.owner == me)
-                    .filter(|c| {
-                        c.detail.as_ref().is_some_and(|d| {
-                            matches!(d.producing, Some(ProductionItem::Unit { unit })
-                                if data::is_aircraft(unit)
-                                    && legatum_core::resources::unit_need(unit) == Some(Resource::Oil))
-                        })
-                    })
-                    .count() as i32;
-            ((supplied_oil / 2).clamp(0, 4) - own_air_oil).max(0)
-        } else if air_ready {
             let own_bombers = view
                 .aircraft
                 .iter()
                 .filter(|a| a.owner == me && data::is_bomber(a.kind))
                 .count() as i32;
-            let cap = if (air_offense_v2 & 2) != 0 {
-                (supplied_oil - 2).clamp(0, 4).max(3.min(supplied_oil))
-            } else {
-                3
-            };
-            (cap - own_bombers).max(0)
+            (3 - own_bombers).max(0)
         } else {
             0
         };
