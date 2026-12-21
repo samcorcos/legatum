@@ -2672,8 +2672,6 @@ export const useGame = create<State>((set, get) => {
       const spec = seatSpectator(get().spectator, s, views.length);
       const observer = isSeatEliminated(seatView, spec);
       if (observer && !canResolveToEnd(seatView, get().client?.kind === 'remote' ? get().net : null, spec)) return;
-      // An alarm waiting for your fights (a city lost, a war declared) is seen before the turn can end: End turn skips to it.
-      if (s === seat && !ready[s] && pendingAlarms(get()).length && fightsLive(get().anim)) { get().skipFights(); return; }
       const client = get().client;
       let submitted = orders;
       const seatOrders = orders[s] ?? [];
@@ -3130,12 +3128,6 @@ export function toggleLastTurnReport(): void {
   if (s.reportOpen) s.set({ reportOpen: false, reportArrow: null });
   else s.set({ reportOpen: true, reportTurn: null, reportFocus: undefined });
 }
-
-/** Whether the turn's own fights are still playing one at a time (`useStoryWaits`, read outside React). */
-const fightsLive = (a: State['anim']): boolean => {
-  const q = a?.plan?.queue;
-  return !!a && !!q && !q.skipped && !q.replay && !isMapMotionDisabled() && observerAnimElapsedMs(a, performance.now()) < q.end;
-};
 
 const NO_ALARMS: Alarm[] = [];
 const ALARM_TAILS = new WeakMap<Alarm[], Map<number, Alarm[]>>();

@@ -502,8 +502,8 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
 // The engagement queue (#2097 Part 2; design review 2026-12-16, legatum-ui "Engagement queue"). Moves with no fight
 // and the fights of other teams play together as before; each engagement of the viewer's team (fights within
 // ENGAGEMENT_RADIUS of one another, or sharing a unit or city) then plays on its own beat, losses first, then in the
-// order they resolved. No fight is dropped: with many beats each one shortens, down to BEAT_FLOOR_MS, to fit
-// QUEUE_BUDGET_MS. A unit that falls in a later beat stands where it was, at its health then, until its beat.
+// order they resolved. No fight is dropped: with many beats each fight shortens, down to BEAT_FLOOR_MS after
+// its BEAT_LEAD_MS lead, to fit QUEUE_BUDGET_MS. A unit that falls in a later beat stands where it was, at its health then, until its beat.
 
 /** Fights this many hexes apart or closer are one engagement. */
 export const ENGAGEMENT_RADIUS = 2;

@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import { ageView } from './ageCardFixture';
 import { AlarmScreen } from './AlarmScreen';
+import { confirmEndTurn, requestReady } from '../turnReady';
 import { buildCombatPlan } from '../map/combatFx';
 import { useCombatFx } from '../feel';
 import type { Alarm } from './alarms';
@@ -56,9 +57,23 @@ it('waits for your fights, and End turn skips to it instead of ending the turn',
     act(() => root.render(<AlarmScreen />));
     expect(plan.queue!.beats).toHaveLength(1);
     expect(host.querySelector('.alarm-screen')).toBeNull();
-    await act(async () => { await useGame.getState().toggleReady(); });
+    act(() => requestReady(0));
+    // Straight to the plate, with no pending-decisions question first.
     expect(useGame.getState().ready).toEqual([false]);
+    expect(useGame.getState().endTurnConfirmation).toBeNull();
     expect(host.querySelector('.alarm-screen')?.textContent).toContain('Lugano');
+    // The Esc that skipped the fights, pressed again, does not close a plate that only just came up.
+    const esc = () => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })); });
+    esc();
+    expect(host.querySelector('.alarm-screen')).not.toBeNull();
+    // A question already open when the fights end holds the plate back: answering it brings the plate, not the next turn.
+    act(() => { useGame.setState({ anim: null, endTurnConfirmation: { seat: 0, view, orders: useGame.getState().orders[0] } }); });
+    act(() => confirmEndTurn());
+    expect(useGame.getState().ready).toEqual([false]);
+    expect(host.querySelector('.alarm-screen')).not.toBeNull();
+    await act(async () => { await new Promise((r) => setTimeout(r, 650)); });
+    esc();
+    expect(host.querySelector('.alarm-screen')).toBeNull();
     // With map animations off there is no queue to wait for.
     act(() => { useCombatFx.setState({ enabled: false }); show(); });
     expect(host.querySelector('.alarm-screen')).not.toBeNull();

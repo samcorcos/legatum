@@ -50,9 +50,9 @@ it('glides to an off-screen loss when its beat starts, despite a jump the game m
 });
 
 it('reaches an off-screen fight before its first blow lands (#2241)', () => {
-  // A musket shot flies for under 0.2 s, less than the glide: it must not land while the camera is on its way.
+  // A melee clash lands about 0.14 s into its fight, less than the glide: not while the camera is on its way.
   const armed = { ...view, units: view.units.map((u) => (u.id === 9 ? { ...u, kind: 'Musketman' } : u)) } as PlayerView;
-  const hit = [{ ...events[0], damage_to_defender: 20, defender_hp_after: 80 }] as Event[];
+  const hit = [{ ...events[0], damage_to_defender: 20, defender_hp_after: 80, attacker_at: { q: 41, r: 30 }, ranged: false }] as Event[];
   const plan = buildCombatPlan(hit, armed, armed, { queue: true })!;
   const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
   useGame.setState({ views: [armed], anim });
