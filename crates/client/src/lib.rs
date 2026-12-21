@@ -17,6 +17,7 @@ pub mod plan;
 pub mod reach;
 pub mod rel;
 pub mod route;
+pub mod unit_orders;
 
 pub use founding::{FoundBlocker, found_city_blocker};
 pub use intent::{PointerIntent, TapMode, pointer_intent};

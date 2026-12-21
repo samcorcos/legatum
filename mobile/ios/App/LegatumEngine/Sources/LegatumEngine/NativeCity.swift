@@ -149,6 +149,7 @@ struct CityPageView: View {
             if let tiles = page.tiles { buy(tiles) }
             defence
             built
+            if let raze = snapshot.raze, raze.city == page.id { UnitOrderRazeSection(raze: raze, game: game) }
         } dock: {
             VStack(alignment: .trailing, spacing: 8) {
                 if let notice {

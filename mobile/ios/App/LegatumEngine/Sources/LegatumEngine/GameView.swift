@@ -9,7 +9,7 @@ struct GameView: View {
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
-        game.snapshot?.cityPage != nil || game.snapshot?.report != nil
+        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.warPrompt != nil
     }
 
     var body: some View {
@@ -37,7 +37,9 @@ struct GameView: View {
             }
             // A page covers the map: your city's, or the turn report.
             Group {
-                if let snapshot = game.snapshot, let page = snapshot.cityPage {
+                if let prompt = game.snapshot?.warPrompt {
+                    UnitOrderWarPage(prompt: prompt, game: game)
+                } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
@@ -176,6 +178,8 @@ struct Foot: View {
         if let selected = snapshot.selected, selected.isUnit, selected.order == nil, selected.found?.ok == true {
             return true
         }
+        // The promotion chooser's Choose is the tray's call to action.
+        if let selected = snapshot.selected, selected.isUnit, selected.promotion?.open == true { return true }
         return false
     }
 
@@ -209,8 +213,12 @@ struct Foot: View {
             } else if let preview = snapshot.preview {
                 ForecastStrip(preview: preview, game: game)
             } else if let selected = snapshot.selected, selected.isUnit {
-                // Your city opens its page (NativeCity.swift), not a tray.
-                UnitTray(unit: selected, game: game)
+                // Your city opens its page (NativeCity.swift), not a tray. A waiting promotion is the tray.
+                if let promotion = selected.promotion, promotion.open {
+                    UnitOrderPromotionTray(unit: selected, promotion: promotion, game: game)
+                } else {
+                    UnitTray(unit: selected, game: game)
+                }
             }
             // The open picker is the decision: no turn row under it (its × puts it away).
             if snapshot.picker == nil {
@@ -340,25 +348,21 @@ struct UnitTray: View {
                 Spacer()
                 CloseButton { game.deselect() }
             }
-            Text(unit.order.map(orderLine) ?? stats)
+            Text(unit.status ?? unit.order.map(orderLine) ?? stats)
                 .font(Atlas.body(14))
-                .foregroundColor(unit.order == nil ? Atlas.ink : Atlas.muted)
-            HStack(spacing: 8) {
-                if unit.order != nil {
-                    Button("Cancel order") { game.cancelOrder() }
-                        .buttonStyle(AtlasButtonStyle())
-                } else {
-                    if let found = unit.found {
-                        Button("Found city") { game.found() }
-                            .buttonStyle(AtlasButtonStyle(filled: found.ok))
-                            .disabled(!found.ok)
-                    }
-                    Button("Skip") { game.skip() }
-                        .buttonStyle(AtlasButtonStyle())
-                    Button("Sleep") { game.sleep() }
-                        .buttonStyle(AtlasButtonStyle())
-                }
+                .foregroundColor(unit.status == nil && unit.order == nil ? Atlas.ink : Atlas.muted)
+            if unit.addingStops == true {
+                Text("Tap where the route goes next. Tap its end to finish.")
+                    .font(Atlas.body(13))
+                    .foregroundColor(Atlas.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            if unit.order == nil, let found = unit.found {
+                Button("Found city") { game.found() }
+                    .buttonStyle(AtlasButtonStyle(filled: found.ok))
+                    .disabled(!found.ok)
+            }
+            UnitOrderButtons(unit: unit, game: game)
             if unit.order == nil, let found = unit.found, !found.ok, let blocker = found.blocker {
                 Text(blocker)
                     .font(Atlas.body(13))
@@ -418,7 +422,7 @@ struct ForecastStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(preview.attack ? "Attack" : "Move here")
+                Text(preview.ranged == true ? "Ranged attack" : preview.attack ? "Attack" : "Move here")
                     .font(Atlas.title(22))
                     .foregroundColor(Atlas.ink)
                 Spacer()
@@ -452,7 +456,7 @@ struct ForecastStrip: View {
             Button {
                 game.confirm()
             } label: {
-                Text(preview.attack ? "Attack" : "Move").frame(maxWidth: .infinity)
+                Text(preview.ranged == true ? "Fire" : preview.attack ? "Attack" : "Move").frame(maxWidth: .infinity)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
             .padding(.trailing, 10)

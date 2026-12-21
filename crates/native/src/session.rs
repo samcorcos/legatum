@@ -13,6 +13,8 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
+#[path = "unit_orders.rs"]
+pub mod unit_orders;
 use legatum_client::envelope::{EnvelopeInfo, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
@@ -131,6 +133,8 @@ pub enum Request {
         city: CityId,
         tile: Hex,
     },
+    /// The unit orders beyond moving (`unit_orders.rs`): `{"m": "unit_order", "do": "upgrade"}`.
+    UnitOrder(unit_orders::UnitRequest),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -196,6 +200,9 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// The Declare War prompt and a captured city's raze toggle (`unit_orders.rs`).
+    #[serde(flatten)]
+    pub unit_orders: unit_orders::UnitOrderSnapshot,
 }
 
 #[derive(Debug, Serialize)]
@@ -236,6 +243,9 @@ pub enum Selected {
         order: Option<Order>,
         /// Found city: None for a unit that never founds; else whether it can here, and why not.
         found: Option<FoundState>,
+        /// Its other orders, its promotion and what it was told (`unit_orders.rs`).
+        #[serde(flatten)]
+        orders: unit_orders::UnitOrders,
     },
     City {
         id: CityId,
@@ -266,6 +276,8 @@ pub struct Preview {
     pub risk_text: Option<String>,
     /// The risk is only a note (following a friend through a tile), not a warning.
     pub risk_calm: bool,
+    /// A ranged shot: the unit stays and fires.
+    pub ranged: bool,
 }
 
 /// The fight as the web's forecast card counts it (`forecastModel.ts`, a lone attack): a walled
@@ -332,6 +344,8 @@ pub struct ClientSession {
     feedback_on: bool,
     /// The turn whose record was last queued for upload, so one moment is queued once.
     uploaded_turn: Option<u32>,
+    /// The unit orders' state for this turn (`unit_orders.rs`).
+    unit_orders: unit_orders::UnitOrderState,
 }
 
 /// What a save carries besides the game and its orders: the spoken notes, and whether they were being taken.
@@ -423,6 +437,7 @@ impl ClientSession {
             notes: extras.notes,
             feedback_on: extras.feedback_on,
             uploaded_turn: None,
+            unit_orders: Default::default(),
         };
         if !orders.is_empty() {
             // Keep the saved orders that are still valid, in order.
@@ -798,6 +813,7 @@ impl ClientSession {
                     self.notice = Some("That city is not yours.".into());
                 }
             }
+            Request::UnitOrder(request) => self.unit_order(request)?,
             Request::PlanAhead { on } => {
                 if !on {
                     // A plan still running is let go: End turn plans as usual, the same orders.
@@ -890,6 +906,9 @@ impl ClientSession {
     }
 
     fn tap(&mut self, hex: Hex) -> Result<(), String> {
+        if self.unit_order_tap(hex)? {
+            return Ok(());
+        }
         let Some(unit) = self.selected_unit() else {
             self.select_at(hex);
             return Ok(());
@@ -949,6 +968,15 @@ impl ClientSession {
             self.notice = Some("Tap where it should go first.".into());
             return Ok(());
         };
+        if tap.mode == TapMode::Ranged {
+            return self.give(
+                tap.unit,
+                Order::RangedAttack {
+                    unit: tap.unit,
+                    target: tap.target,
+                },
+            );
+        }
         let route = self.route(tap.unit, tap.target);
         let Some(path) = route.path else {
             self.tap = None;
@@ -1073,7 +1101,7 @@ impl ClientSession {
         }
         let wait_ms = ms(start);
         let step = Instant::now();
-        let orders = json!({ self.me.to_string(): self.plan.orders }).to_string();
+        let orders = json!({ self.me.to_string(): self.explore_orders() }).to_string();
         let result = self.with_game(|g| g.end_turn_json(&orders))?;
         let mut result: Value = serde_json::from_str(&result).map_err(|e| e.to_string())?;
         let resolve_ms = ms(step);
@@ -1081,6 +1109,7 @@ impl ClientSession {
         self.view = self.with_game(|g| g.player_view(self.me))?;
         let view_ms = ms(step);
         self.plan = Plan::default();
+        self.reset_unit_orders();
         self.selected = None;
         self.tap = None;
         self.picker = None;
@@ -1135,8 +1164,30 @@ impl ClientSession {
             .unwrap_or_default();
         let route = unit.and_then(|u| {
             let (to, confirm) = match self.tap {
+                Some(tap) if tap.unit == u.id && tap.mode == TapMode::Ranged => return None,
                 Some(tap) if tap.unit == u.id => (tap.target, true),
                 _ => match self.plan.pending_unit_order(u.id) {
+                    Some(Order::MoveUnitPath {
+                        path,
+                        stop_on_block: true,
+                        ..
+                    }) => {
+                        let steps = legatum_client::unit_orders::route_steps(view, u, path);
+                        let end = *path.last()?;
+                        return (!steps.is_empty()).then(|| Route {
+                            from: u.pos,
+                            steps: steps
+                                .iter()
+                                .map(|s| RouteStep {
+                                    hex: s.hex,
+                                    turn: s.turn,
+                                    ends_turn: s.ends_turn,
+                                })
+                                .collect(),
+                            attack: legatum_client::intent::enemy_at(view, end),
+                            confirm: false,
+                        });
+                    }
                     Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) => {
                         (*to, false)
                     }
@@ -1235,6 +1286,7 @@ impl ClientSession {
                 max_moves: u.max_moves,
                 military: u.military,
                 order: self.plan.pending_unit_order(u.id).cloned(),
+                orders: self.unit_orders_of(u),
                 found: is_founder_candidate(view, u).then(|| {
                     let blocker = found_city_blocker(view, u);
                     FoundState {
@@ -1283,6 +1335,25 @@ impl ClientSession {
             })
             .unwrap_or_default();
         let preview = self.tap.map(|tap| {
+            if tap.mode == TapMode::Ranged {
+                return Preview {
+                    unit: tap.unit,
+                    to: tap.target,
+                    route: RoutePreview {
+                        path: Some(Vec::new()),
+                        steps: Vec::new(),
+                        turns: 1,
+                        attack: true,
+                        attack_in_place: true,
+                        risk: None,
+                        crossed: Vec::new(),
+                    },
+                    forecast: self.shot_forecast(tap.unit, tap.target),
+                    risk_text: None,
+                    risk_calm: false,
+                    ranged: true,
+                };
+            }
             let route = self.route(tap.unit, tap.target);
             let forecast = route
                 .attack
@@ -1296,6 +1367,7 @@ impl ClientSession {
                 forecast,
                 risk_calm: risk.as_ref().is_some_and(|(_, calm)| *calm),
                 risk_text: risk.map(|(text, _)| text),
+                ranged: false,
             }
         });
         let decisions = pending_decisions(view, orders);
@@ -1411,6 +1483,7 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
+            unit_orders: self.unit_order_snapshot(),
         })
     }
 

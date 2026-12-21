@@ -163,6 +163,17 @@ uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech
 name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
 iPhone app played (on either screens) were named `native-...` and never uploaded.
 
+As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
+`crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is a grid of at most five order buttons and
+More: Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a
+city, Add a stop on a route, Fortify or Sleep, Skip turn, and Cancel order; Disband (asked first) and orders that
+cannot be given now, with the reason, are in More. A waiting promotion takes the tray's place (two perk cards,
+Choose bottom right; × puts it off for the turn, Promote brings it back). A unit that fights only at range fires on
+a tap at a target in range (a second tap or Fire confirms). Attacking an empire at Peace opens a Declare War page
+(the declaration and the attack, or Keep the peace); it queues the core's `DeclareWar` until the diplomacy lane's
+order flow lands. A captured city's page has a Raze row, asked first. Every refusal is the core's (`validate`), and
+exploring units take their `explore_step` at End turn.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.

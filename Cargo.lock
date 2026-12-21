@@ -813,6 +813,7 @@ name = "legatum-native"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "legatum-ai",
  "legatum-client",
  "legatum-core",
  "legatum-render",
