@@ -302,7 +302,7 @@ export function GoalActionDialog() {
           <tbody>
             <tr><th scope="row">War</th><td className="cost">You can&apos;t declare it. Wars on you are fought normally; you may make peace.</td></tr>
             <tr><th scope="row">Alliances</th><td className="cost">You can&apos;t join one, and nobody can ally with you.</td></tr>
-            <tr><th scope="row">Tech diffusion</th><td className="cost">{diffusion.techs ? <><b>+{diffusion.science} Science</b> on the {diffusion.techs} {diffusion.techs === 1 ? 'technology' : 'technologies'} others know that you could research now.</> : 'Technologies others know stop getting cheaper for you.'}</td></tr>
+            <tr><th scope="row">Tech diffusion</th><td className="cost">{diffusion.techs ? <>Technologies others know stop getting cheaper: {diffusion.techs} {diffusion.techs === 1 ? 'technology costs' : 'technologies cost'} <b>{diffusion.science} more Science</b>.</> : 'Technologies others know stop getting cheaper for you.'}</td></tr>
             <tr><th scope="row">Foreign units</th><td className="cost">None may enter your land at Peace, couriers included. At war, they can.</td></tr>
           </tbody>
         </table>}

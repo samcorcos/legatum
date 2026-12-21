@@ -30,7 +30,7 @@ pub fn scorched_earth_blocker(state: &GameState, p: PlayerId) -> Option<String> 
     let (standing, _, _) = goals::scorched_earth_counts(state, p);
     if standing < goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS {
         return Some(format!(
-            "Scorched Earth requires {} tile improvements (currently {standing})",
+            "Scorched Earth needs {} tile improvements. You have {standing}.",
             goals::RUSSIA_SCORCHED_EARTH_MIN_IMPROVEMENTS
         ));
     }

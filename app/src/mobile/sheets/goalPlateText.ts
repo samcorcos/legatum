@@ -44,7 +44,7 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
       const d = sakokuDiffusion(view);
       return {
         gains: [`+${vp} VP after ${a?.sakoku?.target ?? 0} turns closed`],
-        costs: ["You can't declare war or join an Alliance", d.techs ? `Others' technologies stop getting cheaper: +${d.science} Science to research ${plural(d.techs, 'technology', 'technologies')}` : 'Technologies others know stop getting cheaper for you',
+        costs: ["You can't declare war or join an Alliance", d.techs ? `Technologies others know stop getting cheaper: ${plural(d.techs, 'technology costs', 'technologies cost')} ${d.science} more Science` : 'Technologies others know stop getting cheaper for you',
           'No foreign unit may enter your land at Peace'],
         rows: [], when,
       };

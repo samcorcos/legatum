@@ -285,8 +285,7 @@ struct EconomyStripRowView: View {
                 rowContent.accessibilityElement(children: .combine)
             }
             if let cancel = row.cancel {
-                CloseButton { game.economyRequest(cancel) }
-                    .accessibilityLabel(row.cancelLabel ?? "Cancel")
+                CloseButton(label: row.cancelLabel ?? "Cancel") { game.economyRequest(cancel) }
                     .disabled(game.busy)
             }
         }
@@ -421,9 +420,11 @@ struct GoalFreeTechPage: View {
                     .foregroundColor(Atlas.ink)
                 Spacer(minLength: 8)
                 if chosen {
+                    // The selected trait says it to VoiceOver.
                     Label("Chosen", systemImage: "checkmark")
                         .font(Atlas.body(13))
                         .foregroundColor(Atlas.good)
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.vertical, 10)
@@ -575,9 +576,16 @@ struct EconomyResearchGoalPage: View {
                     .foregroundColor(Atlas.ink)
                 Spacer(minLength: 8)
                 if tech.chosen {
-                    Label("Chosen", systemImage: "checkmark")
-                        .font(Atlas.body(13))
-                        .foregroundColor(Atlas.good)
+                    // A single choice: the accent check marks it (the selected trait says it to VoiceOver).
+                    HStack(spacing: 6) {
+                        Text("Chosen · Tap to clear")
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.muted)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(Atlas.accent)
+                    }
+                    .accessibilityHidden(true)
                 }
             }
             .padding(.vertical, 10)
@@ -674,10 +682,10 @@ struct EconomyCityRows: View {
         } label: {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(buy.queued ? "Buying \(buy.name)" : "Buy \(buy.name) now")
+                    Text(buy.queued ? "Buying \(buy.name)" : "Buy \(buy.name)")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(off ? Atlas.muted : Atlas.ink)
-                    Text(buy.queued ? "Buying at turn end · Tap to cancel" : buy.reason ?? "Finishes it at turn end. You have \(buy.gold) Gold.")
+                    Text(buy.queued ? "At turn end · Tap to cancel" : buy.reason ?? "Finishes at turn end. You have \(buy.gold) Gold.")
                         .font(Atlas.body(12))
                         .foregroundColor(buy.queued ? Atlas.good : Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
@@ -686,10 +694,11 @@ struct EconomyCityRows: View {
                 if buy.queued {
                     Image(systemName: "checkmark").foregroundColor(Atlas.good).accessibilityHidden(true)
                 }
-                if let price = buy.price {
+                if let price = buy.price, !off {
+                    // A refusal says the price itself ("Costs 120 Gold. You have 80.").
                     Text("\(price) Gold")
                         .font(Atlas.number(14))
-                        .foregroundColor(off ? Atlas.muted : Atlas.gold)
+                        .foregroundColor(Atlas.gold)
                 }
             }
             .padding(.vertical, 8)
@@ -751,6 +760,7 @@ struct EconomyCityBuyPage: View {
                     }
                     .rowGroup()
                     if offer.queued {
+                        // The purchase's trace, with its cancel.
                         HStack(spacing: 8) {
                             Image(systemName: "checkmark.seal")
                                 .foregroundColor(Atlas.good)
@@ -759,18 +769,18 @@ struct EconomyCityBuyPage: View {
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(Atlas.good)
                             Spacer(minLength: 0)
-                            CloseButton { game.buyCity(offer.city) }
-                                .accessibilityLabel("Cancel buying \(offer.name)")
+                            CloseButton(label: "Cancel buying \(offer.name)") { game.buyCity(offer.city) }
                                 .disabled(game.busy)
                         }
                         .padding(.leading, 12)
                         .frame(minHeight: 52)
                         .rowGroup()
+                    } else {
+                        Text("The city is yours at turn end.")
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    Text("The city is yours at turn end.")
-                        .font(Atlas.body(13))
-                        .foregroundColor(Atlas.muted)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         } dock: {

@@ -15,7 +15,7 @@ use legatum_core::{
 use serde::Serialize;
 
 /// The refusal every other purchase in a city shares once it has one pending (TS `ONE_PURCHASE`).
-pub const ONE_PURCHASE: &str = "One purchase per city per turn; cancel the current purchase first";
+pub const ONE_PURCHASE: &str = "One purchase per city per turn; cancel the current purchase first.";
 
 fn is_purchase(order: &Order, city: CityId) -> bool {
     matches!(order, Order::BuyItem { city: c, .. } | Order::BuyTile { city: c, .. } if *c == city)
@@ -319,7 +319,7 @@ pub fn city_buy_offer(view: &PlayerView, orders: &[Order], city: CityId) -> Opti
             reason = Some(format!("Already buying {name}: one purchase per turn"));
         } else if free < buy.price {
             reason = Some(format!(
-                "Needs {} Gold: you have {} after this turn's other orders",
+                "Costs {} Gold. You have {}.",
                 buy.price,
                 free.max(0)
             ));

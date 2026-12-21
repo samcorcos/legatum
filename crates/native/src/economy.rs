@@ -168,6 +168,9 @@ pub struct StripRow {
     /// The request its × sends, and what VoiceOver calls it.
     pub cancel: Option<Value>,
     pub cancel_label: Option<String>,
+    /// The orders it stands for (a folded row counts each), for the fold's count.
+    #[serde(skip)]
+    pub orders: usize,
 }
 
 /// The list of queued orders.
@@ -203,6 +206,7 @@ fn queued_row(title: String, open: Option<Value>, cancel: Value, cancel_label: S
         open,
         cancel: Some(cancel),
         cancel_label: Some(cancel_label),
+        orders: 1,
     }
 }
 
@@ -507,6 +511,7 @@ impl ClientSession {
                     open: Some(json!({ "m": "open_queued", "retiring": true })),
                     cancel: None,
                     cancel_label: None,
+                    orders: retiring.len(),
                 });
             } else {
                 for r in retiring {
@@ -534,6 +539,37 @@ impl ClientSession {
                 json!({ "m": "cancel_free_techs" }),
                 format!("Cancel taking {names}"),
             ));
+        }
+        let faction = Some(self.view.faction_of(self.view.me));
+        let city_name = |id: CityId| {
+            self.view
+                .cities
+                .iter()
+                .find(|c| c.id == id)
+                .map_or_else(|| "your city".to_string(), |c| c.name.clone())
+        };
+        for o in &self.plan.orders {
+            match o {
+                Order::BuyItem { city, item } => {
+                    let name = legatum_client::pickers::item_name(item, faction);
+                    rows.push(queued_row(
+                        format!("Buying {name} in {} at turn end", city_name(*city)),
+                        Some(json!({ "m": "open_city", "city": city })),
+                        json!({ "m": "buy_item", "city": city, "item": item }),
+                        format!("Cancel buying {name}"),
+                    ));
+                }
+                Order::BuyTile { city, tile } => {
+                    let place = city_name(*city);
+                    rows.push(queued_row(
+                        format!("Buying a tile in {place} at turn end"),
+                        Some(json!({ "m": "open_city", "city": city })),
+                        json!({ "m": "buy_tile", "city": city, "tile": tile }),
+                        format!("Cancel buying a tile in {place}"),
+                    ));
+                }
+                _ => {}
+            }
         }
         for b in self.city_buying() {
             rows.push(queued_row(
@@ -574,6 +610,7 @@ impl ClientSession {
                 open: Some(json!({ "m": "open_goal" })),
                 cancel: None,
                 cancel_label: None,
+                orders: 0,
             }),
             Some(GoalRow::Retire {
                 unit: Some(unit),
@@ -594,20 +631,22 @@ impl ClientSession {
                 open: Some(json!({ "m": "open_goal", "unit": unit })),
                 cancel: None,
                 cancel_label: None,
+                orders: 0,
             }),
             _ => {}
         }
         rows.extend(self.queued_traces(false, false));
         if rows.len() > 2 {
-            let more = rows.split_off(1);
+            let more: usize = rows.split_off(1).iter().map(|r| r.orders).sum();
             rows.push(StripRow {
-                title: format!("{} more orders at turn end", more.len()),
+                title: format!("{more} more orders at turn end"),
                 line: None,
                 vp: None,
                 queued: true,
                 open: Some(json!({ "m": "open_queued" })),
                 cancel: None,
                 cancel_label: None,
+                orders: more,
             });
         }
         rows
@@ -905,7 +944,7 @@ mod tests {
                 })
                 .unwrap()
                 .clone();
-            for _ in 0..2 {
+            for _ in 0..3 {
                 let id = st.alloc_unit_id();
                 let mut veteran = soldier.clone();
                 veteran.id = id;
@@ -949,7 +988,7 @@ mod tests {
         );
         call(&mut s, json!({ "m": "close_economy" }));
 
-        // Both veterans retiring: one row for them, which opens their list.
+        // Two veterans retiring: they fold into one row of two orders, and their own list has a × each.
         let snap = call(&mut s, json!({ "m": "snapshot" }));
         let Some(GoalRow::Retire {
             unit: Some(second), ..
@@ -964,9 +1003,16 @@ mod tests {
             .iter()
             .map(|r| r.title.as_str())
             .collect();
-        assert_eq!(titles.len(), 2, "{titles:?}");
-        assert_eq!(titles[0], "Retiring 2 veterans at turn end");
-        let snap = call(&mut s, snap.economy.strip[0].open.clone().unwrap());
+        // The fold counts orders, not rows: the two veterans and the free technology.
+        assert_eq!(
+            titles,
+            ["Retire another veteran", "3 more orders at turn end"],
+            "{titles:?}"
+        );
+        let snap = call(&mut s, snap.economy.strip[1].open.clone().unwrap());
+        assert_eq!(snap.economy.queued.expect("the queued list").rows.len(), 3);
+        call(&mut s, json!({ "m": "close_economy" }));
+        let snap = call(&mut s, json!({ "m": "open_queued", "retiring": true }));
         let list = snap.economy.queued.expect("the veterans' list");
         assert_eq!(list.title, "Retiring veterans");
         assert_eq!(list.rows.len(), 2);
@@ -976,6 +1022,92 @@ mod tests {
         let snap = call(&mut s, row.cancel.unwrap());
         assert!(snap.economy.queued.is_none());
         assert_eq!(actions(&snap).len(), 1, "only the free technology is left");
+    }
+
+    /// A build or a tile bought with Gold keeps a trace on the map once the city page closes: a tap opens the
+    /// city, its × cancels the purchase.
+    #[test]
+    fn a_gold_purchase_leaves_a_trace_on_the_map() {
+        let mut s = session(Faction::Switzerland);
+        let mut s = edited(&mut s, |st| st.players[0].gold = 5_000);
+        let (city, item) = build_a_unit(&mut s);
+        let city_name = s
+            .view
+            .cities
+            .iter()
+            .find(|c| c.id == city)
+            .unwrap()
+            .name
+            .clone();
+        let name = legatum_client::pickers::item_name(&item, Some(Faction::Switzerland));
+        call(
+            &mut s,
+            json!({ "m": "buy_item", "city": city, "item": item }),
+        );
+        let snap = call(&mut s, json!({ "m": "close_page" }));
+        assert!(snap.city_page.is_none());
+        let trace = snap
+            .economy
+            .strip
+            .iter()
+            .find(|r| r.title.starts_with("Buying "))
+            .expect("the purchase's trace")
+            .clone();
+        assert_eq!(
+            trace.title,
+            format!("Buying {name} in {city_name} at turn end")
+        );
+        assert_eq!(trace.cancel_label, Some(format!("Cancel buying {name}")));
+        let snap = call(&mut s, trace.open.clone().unwrap());
+        assert!(snap.city_page.is_some(), "a tap opens the city");
+        call(&mut s, json!({ "m": "close_page" }));
+        let snap = call(&mut s, trace.cancel.clone().unwrap());
+        assert!(
+            !snap
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyItem { .. }))
+        );
+        assert!(
+            snap.economy
+                .strip
+                .iter()
+                .all(|r| !r.title.starts_with("Buying "))
+        );
+
+        // A tile bought: the same.
+        let tile = s
+            .view
+            .cities
+            .iter()
+            .find(|c| c.id == city)
+            .and_then(|c| c.detail.as_ref())
+            .and_then(|d| d.buyable_tiles.first())
+            .expect("a tile to buy")
+            .tile;
+        let snap = call(
+            &mut s,
+            json!({ "m": "buy_tile", "city": city, "tile": tile }),
+        );
+        assert_eq!(snap.notice, None);
+        let trace = snap
+            .economy
+            .strip
+            .iter()
+            .find(|r| r.title.starts_with("Buying "))
+            .expect("the tile's trace")
+            .clone();
+        assert_eq!(
+            trace.title,
+            format!("Buying a tile in {city_name} at turn end")
+        );
+        let snap = call(&mut s, trace.cancel.clone().unwrap());
+        assert!(
+            !snap
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyTile { .. }))
+        );
     }
 
     /// Order the open retire plate's veteran when other goal orders are already queued.

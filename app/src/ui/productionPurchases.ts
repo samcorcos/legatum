@@ -9,7 +9,7 @@ import type { CityView, Order, OrderError, PlayerView, ProductionItem, Productio
 import { unitNeed } from '../resources';
 
 /** The refusal every other row shares once this city has a purchase pending. */
-export const ONE_PURCHASE = 'One purchase per city per turn; cancel the current purchase first';
+export const ONE_PURCHASE = 'One purchase per city per turn; cancel the current purchase first.';
 const SPAWN_BLOCKER = 'No room for the new unit: move a unit away from the city';
 
 function validDisbands(view: PlayerView, orders: Order[], errors: OrderError[]): Set<number> {
@@ -161,10 +161,10 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
     }
     const gold = spend.available(buy, before).gold;
     const reason = purchase && !selected ? ONE_PURCHASE
-      : cost !== null && cost > gold ? `Not enough Gold: costs ${cost} Gold; you have ${gold}`
+      : cost !== null && cost > gold ? `Costs ${cost} Gold. You have ${gold}.`
       : local ? local.validate(view.me, candidate).find((e) => e.index === index)?.message ?? null
       : (selected ? pendingErrors.find((e) => e.index === index)?.message : null) ?? viewBlocker
-        ?? (cost === null ? (o.item.kind === 'Building' && o.item.building === 'WallsOfConstantinople' ? "The Walls of Constantinople can't be bought." : "World wonders can't be bought.") : cost > gold ? `Not enough Gold: costs ${cost} Gold; you have ${gold}` : null);
+        ?? (cost === null ? (o.item.kind === 'Building' && o.item.building === 'WallsOfConstantinople' ? "The Walls of Constantinople can't be bought." : "World wonders can't be bought.") : cost > gold ? `Costs ${cost} Gold. You have ${gold}.` : null);
     const quote = o.buy_quote;
     const extra = quote ? quote.additional_settler_production * earlierSettlers(orders, pendingErrors, before) : 0;
     const rate = quote?.discount_percent ? `${quote.gold_percent}% × ${100 - quote.discount_percent}%` : `${quote?.gold_percent}%`;

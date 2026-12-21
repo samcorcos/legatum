@@ -695,8 +695,8 @@ pub fn goal_plate(
                         "You can't declare war or join an Alliance".into(),
                         if techs > 0 {
                             format!(
-                                "Others' technologies stop getting cheaper: +{science} Science to research {}",
-                                plural(techs, "technology", "technologies")
+                                "Technologies others know stop getting cheaper: {} {science} more Science",
+                                plural(techs, "technology costs", "technologies cost")
                             )
                         } else {
                             "Technologies others know stop getting cheaper for you".into()

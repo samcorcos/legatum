@@ -120,7 +120,7 @@ struct TopBar: View {
                         if let goal = snapshot.economy?.researchGoal {
                             // The research goal's trace (NativeEconomy.swift).
                             Text("Research goal: \(goal.name)")
-                                .font(Atlas.body(11))
+                                .font(Atlas.body(12))
                                 .foregroundColor(Atlas.muted)
                                 .lineLimit(1)
                         }
@@ -341,6 +341,8 @@ struct NoticeLine: View {
 
 /// The × at a tray's top right: puts the selection down.
 struct CloseButton: View {
+    /// What VoiceOver says it does.
+    var label = "Close"
     let action: () -> Void
 
     var body: some View {
@@ -352,7 +354,7 @@ struct CloseButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(RowStyle())
-        .accessibilityLabel("Close")
+        .accessibilityLabel(label)
     }
 }
 
