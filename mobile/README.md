@@ -51,6 +51,14 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     it makes with its turns and the rest of its plan, buying a tile (each with its yields; a tap queues it, a
     second cancels), defence and buildings; Change production in the bottom-right corner pushes the production
     picker as a page of its own (back returns to the city). Every page shares one frame (`NativeKit.swift`);
+  - aircraft (`NativeAir.swift`, `crates/client/src/air.rs`, `crates/native/src/air.rs`): the city page lists its
+    aircraft; one opens its air wing page with the targets in reach and each strike's result, Scout, Move to another
+    city, Upgrade (the Biplane's Fighter or Bomber choice) and Stay on guard / Wait; Aim on the map rings the base's
+    ranges. Not yet: Sleep and Heal, disbanding, renaming, promotions;
+  - campaigns (`NativeCampaign.swift`, `crates/client/src/campaigns.rs`): a unit sent at an enemy city shows
+    "Campaign on X"; a member's card has the stage track, Leave campaign and Call off; three units sent at one city
+    from turn 100 or the Medieval era are offered a campaign. At End turn the session adds the AI's orders for each
+    campaign's members;
   - the turn report (`NativeReport.swift`, `crates/native/src/report.rs`), from the game menu or the end-of-turn
     lines: last turn's events in three sections (War, Your empire, The world), most important first; a line with a
     place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns
