@@ -1281,11 +1281,10 @@ impl<'a> Planner<'a> {
         }
         let r = &self.view().research;
         let tech = if self.faction == legatum_core::Faction::Mongols {
-            let candidates = [
-                data::unit_stats(legatum_core::UnitKind::Spearman).requires,
-                data::unit_stats(legatum_core::UnitKind::CompositeArcher).requires,
-            ];
-            let Some(t) = candidates.into_iter().flatten().find(|t| !r.known.contains(t)) else {
+            let Some(t) = data::unit_stats(legatum_core::UnitKind::Spearman)
+                .requires
+                .filter(|t| !r.known.contains(t))
+            else {
                 return false;
             };
             t
