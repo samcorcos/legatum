@@ -195,7 +195,7 @@ candidates; a first tap on a target shows the strike's forecast and a second (or
 Every base's banner wears the web's wing badge (`crates/render/src/pieces/`, held to the web by
 `crates/render/tests/pieces.rs`), and every queued strike, recon or rebase draws a line from its base. An aircraft with a
 target in reach is a decision ("Aircraft ready"). Campaigns: a unit sent at an enemy city gets Start campaign (or
-Join campaign) in its tray; each running campaign rings its target city with two round rings (a native-only mark:
+Join campaign) in its tray; each running campaign rings its target city with two round rings, or zoomed out one ring hugging its seal (a native-only mark:
 the web draws a campaign arrow and label instead), and a tap there selects its first unit; a member's card replaces the tray (stage track, army, the
 city's health, Call off, Leave campaign); three units sent at one city from turn 100 or the Medieval era are offered
 a campaign, as the one bottom surface (Start campaign, or × for Not now); at End turn the session adds the AI's orders for each campaign's members.
@@ -203,7 +203,8 @@ Not yet: aircraft Sleep and Heal (so an aircraft is a decision only while a targ
 aircraft, promotions, the campaign dispatches after a turn (city taken, stalled) and This Turn's campaign rows; the
 wing's turn-answer badge on the wing badge's other shoulder (web `render.ts`, `wingMarks`); the campaign arrow and
 label (web `drawCampaignArrow`); a golden case for the air rings and aim tiles (`tools/render-golden/web-marks.cjs`
-into `crates/render/tests/fixtures/marks-web.txt`).
+into `crates/render/tests/fixtures/marks-web.txt`); `tools/render-golden/web-map.cjs` waiting for the web land to finish
+painting before its dump, then every banner crop in `pieces-web-blocks.txt` regenerated (art re-check of #2362).
 
 As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
 `NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,

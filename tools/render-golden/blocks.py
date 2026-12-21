@@ -78,7 +78,7 @@ if sys.argv[1] == '--marks':
     sys.exit(0)
 CROPS = [("thun", 528, 290, 672, 338), ("bern", 344, 508, 488, 556), ("zurich", 84, 452, 220, 500),
          ("sakai", 1000, 86, 1096, 102), ("swiss_unit", 528, 44, 584, 108), ("unit_column", 152, 100, 256, 244)]
-AIR_CROPS = [("air_thun", 648, 264, 696, 304), ("air_bern", 456, 480, 504, 520)]
+AIR_CROPS = [("air_thun", 624, 264, 672, 304), ("air_bern", 456, 480, 504, 520)]
 if sys.argv[1] == '--crops':
     plain, w, dst = open(sys.argv[2], 'rb').read(), int(sys.argv[3]), sys.argv[4]
     air = open(sys.argv[5], 'rb').read() if len(sys.argv) > 5 else None

@@ -6,8 +6,9 @@
 //! web's, so the bound is on the mean and the worst block of each crop. Needs a GPU adapter (lavapipe will do):
 //! without one it says so and passes, unless LEGATUM_REQUIRE_GPU is set. The banners are lettered with the faces in
 //! `app/public/terrain/fonts`.
-//! Lines named `air_*` are crops of `p892-sea-rect-t141-air` (the same save with aircraft in Thun and Bern), held to
-//! the web's wing badge on the banner edge.
+//! Lines named `air_*` are crops of `p892-sea-rect-t141-air` (the same save with aircraft in Thun and Bern, Thun
+//! marked an original capital so its badge sits beside the capital seal), held to the web's wing badge on the banner
+//! edge.
 //! `PIECES_DUMP=<file.rgba>` writes the native frame (`<file>.air.rgba` the air save's).
 
 mod common;

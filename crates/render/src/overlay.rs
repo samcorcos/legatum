@@ -265,19 +265,29 @@ impl Overlay {
             }
         }
 
-        // Each running campaign's target: two round rings in attack ink on a pale under-stroke, so it never reads as
-        // the hexagonal strike and attack marks (a native mark with no web counterpart; plans/native-client.md).
+        // Each running campaign's target: round rings in attack ink on a pale under-stroke, so it never reads as the
+        // hexagonal strike and attack marks (a native mark with no web counterpart; plans/native-client.md). Zoomed
+        // in, two rings around the city; zoomed out, where the city is a seal with its name beside it, one ring
+        // hugging the seal, so it stays clear of the name (the pieces draw over the overlay). Heavy enough to read on
+        // a red seat's territory.
+        let far = hex_px < crate::pieces::layout::FAR_HEX_PX;
         for &c in &marks.campaigns {
-            let centre = geom::hex_center(c);
-            for r in [HEX_SIZE * 0.98, HEX_SIZE * 0.8] {
+            let [x, y] = geom::hex_center(c);
+            let (centre, radii) = if far {
+                let r = crate::pieces::layout::seal_radius(hex_px) as f32 + 2.5;
+                ([x, y - HEX_SIZE * 0.1], vec![r * k])
+            } else {
+                ([x, y], vec![HEX_SIZE * 0.98, HEX_SIZE * 0.8])
+            };
+            for r in radii {
                 let ring: Vec<[f32; 2]> = (0..=48)
                     .map(|i| {
                         let a = i as f32 / 48.0 * std::f32::consts::TAU;
                         [centre[0] + r * a.cos(), centre[1] + r * a.sin()]
                     })
                     .collect();
-                stroke(&mut m, &ring, 4.2 * k, rgba(inks::RING_UNDER), None, true);
-                stroke(&mut m, &ring, 1.8 * k, rgba(inks::ATTACK), None, true);
+                stroke(&mut m, &ring, 5.0 * k, rgba(inks::RING_UNDER), None, true);
+                stroke(&mut m, &ring, 2.6 * k, rgba(inks::ATTACK), None, true);
             }
         }
 
@@ -795,6 +805,37 @@ mod tests {
         // The rings are the edge of every tile within their radius: one closed loop each.
         assert_eq!(boundary(&hexes_within(base, 4)).len(), 1);
         assert_eq!(hexes_within(base, 4).len(), 61);
+    }
+
+    /// Zoomed out, a campaign's ring hugs the city's seal (the name prints right beside the seal), so it reaches no
+    /// further from the seal's centre than the seal and its ring; zoomed in, its two rings circle the hex.
+    #[test]
+    fn a_campaign_ring_hugs_the_seal_when_zoomed_out() {
+        let target = Hex::from_offset(14, 8);
+        let [x, y] = geom::hex_center(target);
+        let reach = |o: &mut Overlay, zoom: f32, cy: f32| {
+            o.set(Marks {
+                campaigns: vec![target],
+                ..Marks::default()
+            });
+            let (mesh, _) = o.build(zoom);
+            mesh.vertices
+                .iter()
+                .map(|v| ((v.pos[0] - x).powi(2) + (v.pos[1] - cy).powi(2)).sqrt())
+                .fold(0.0f32, f32::max)
+        };
+        // dpr 2, zoom 0.6: a hex is 8.1 CSS px, far under the far zoom's 22.
+        let mut o = Overlay::new(None, 2.0);
+        let far = reach(&mut o, 0.6, y - HEX_SIZE * 0.1);
+        let k = (2.0 / 0.6) as f32;
+        let seal = crate::pieces::layout::seal_radius(HEX_SIZE as f64 * 0.6 / 2.0) as f32;
+        assert!(far <= (seal + 2.5 + 2.6) * k, "far ring reaches {far}");
+        assert!(far > seal * k);
+        let near = reach(&mut Overlay::new(None, 2.0), 2.0, y);
+        assert!(
+            near > HEX_SIZE * 0.98 && near < HEX_SIZE * 1.1,
+            "near ring reaches {near}"
+        );
     }
 
     #[test]

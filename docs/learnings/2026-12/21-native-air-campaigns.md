@@ -17,8 +17,11 @@
 - **A bare `GameState` JSON loads as a save.** `ClientSession::load` takes it (no envelope), so a test can build a
   modern-era position with `blank_game`, push `state::Aircraft` into `state.aircraft` (ids from `alloc_unit_id`),
   and drive the session through its JSON requests (`crates/native/src/air.rs` tests).
-- **`Mesh::polygon` fans from the first vertex: only convex shapes fill correctly.** The base's wing mark is drawn as
-  a convex fuselage plus convex wings and tailplanes.
+- **`Mesh::polygon` fans from the first vertex: only convex shapes fill correctly.** Split a concave shape into convex
+  parts before filling it.
+- **A breach destroys the Walls.** A breached city has `walls` false and `walls_breached` true, so a label that checks
+  `walls` first never says "Walls broken". Check `walls_breached` first, and never read "broken" from an unobserved
+  wall bar (`walls_max_hp` 0).
 - **Child module for a session feature.** `air.rs` is declared inside `session.rs` (`#[path = "air.rs"] mod air;`),
   so it reads the session's private state without making fields `pub(crate)`, and the parallel lanes' edits to
   `session.rs` stay a few lines each.
