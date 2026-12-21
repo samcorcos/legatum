@@ -98,9 +98,10 @@ Pull requests, each shipped and tested on its own:
 5. City and research pickers and the decision flow ("Next" / "End turn anyway"), with inline refusals. As built:
    the turn button names the first decision left in the web's words ("Choose production" with the city, "Choose
    research", "2 units need orders") and goes to it, with End turn anyway beside it (armed by a first tap, as the
-   spec says); the picker takes the tray's place and the turn row's (the rows and their refusals come from
-   `crates/client/src/pickers.rs`, less what is already built or never buildable by this people, with the
-   current choice marked), a refused choice is said under its title and the picker stays open, and a map tap
+   spec says, disarming after 4 s unless a later tap re-armed it; when the unit it names is the only one left and
+   already in hand, the button re-centres the map on it); the picker takes the tray's place and the turn row's (the rows and their refusals come from
+   `crates/client/src/pickers.rs`, less the rows it cannot build that already stand somewhere or that this people never builds, with the
+   current choice marked and its turns beside "Building now"), a refused choice is said under its title and the picker stays open, and a map tap
    while it is open only puts it away; the city tray opens it, the research line on the top bar opens research,
    and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
    Picker items go back to the session as the JSON it sent.
