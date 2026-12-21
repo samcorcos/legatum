@@ -19,9 +19,104 @@ struct Snapshot: Decodable {
     let selected: Selected?
     let preview: Preview?
     let unitsNeedingOrders: [UInt32]
+    /// What still needs a decision this turn, in the web's order: the turn button leads to the first.
+    let decisions: [Decision]
+    let canEndTurn: Bool
+    /// The production or research picker, when one is open.
+    let picker: PickerSnapshot?
+    let cities: [CitySummary]
     let orders: [OrderTag]
     let notice: String?
     let lastTurn: LastTurn?
+}
+
+/// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).
+struct Decision: Decodable {
+    let kind: String
+    let id: UInt32?
+    let label: String
+}
+
+struct CitySummary: Decodable {
+    let id: UInt32
+    let name: String
+}
+
+/// A row of a picker (`PickerRow`): `item` goes back to the session unchanged when chosen.
+struct PickerRow: Decodable, Identifiable {
+    let item: JSONValue
+    let name: String
+    let turns: Int?
+    let cost: Int
+    let blocked: String?
+
+    var id: String { name }
+}
+
+/// The open picker (`PickerSnapshot`, tagged by `kind`): a city's production, or research.
+struct PickerSnapshot: Decodable {
+    let kind: String
+    let city: UInt32?
+    let rows: [PickerRow]
+
+    var isResearch: Bool { kind == "research" }
+}
+
+/// Any JSON value, kept to send back as it came (a production item or a technology). Its keys are single words,
+/// so the snake_case conversion leaves them as they are.
+enum JSONValue: Decodable {
+    case string(String)
+    case number(Double)
+    case bool(Bool)
+    case null
+    case array([JSONValue])
+    case object([String: JSONValue])
+
+    private struct Key: CodingKey {
+        var stringValue: String
+        var intValue: Int? { nil }
+        init?(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    init(from decoder: Decoder) throws {
+        if let object = try? decoder.container(keyedBy: Key.self) {
+            var out: [String: JSONValue] = [:]
+            for key in object.allKeys {
+                out[key.stringValue] = try object.decode(JSONValue.self, forKey: key)
+            }
+            self = .object(out)
+            return
+        }
+        if var array = try? decoder.unkeyedContainer() {
+            var out: [JSONValue] = []
+            while !array.isAtEnd { out.append(try array.decode(JSONValue.self)) }
+            self = .array(out)
+            return
+        }
+        let single = try decoder.singleValueContainer()
+        if single.decodeNil() {
+            self = .null
+        } else if let b = try? single.decode(Bool.self) {
+            self = .bool(b)
+        } else if let n = try? single.decode(Double.self) {
+            self = .number(n)
+        } else {
+            self = .string(try single.decode(String.self))
+        }
+    }
+
+    /// The value for `JSONSerialization` (whole numbers stay integers: hex coordinates are read as integers).
+    var any: Any {
+        switch self {
+        case .string(let s): return s
+        case .number(let n): return n.rounded() == n ? Int(n) as Any : n as Any
+        case .bool(let b): return b
+        case .null: return NSNull()
+        case .array(let a): return a.map(\.any)
+        case .object(let o): return o.mapValues(\.any)
+        }
+    }
 }
 
 struct Named: Decodable {

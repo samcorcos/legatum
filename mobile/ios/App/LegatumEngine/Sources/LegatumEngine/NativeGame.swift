@@ -146,6 +146,32 @@ final class NativeGame: ObservableObject {
     func nextUnit() { send(["m": "next_unit"]) }
     func confirm() { send(["m": "confirm"]) }
     func deselect() { send(["m": "deselect"]) }
+    func selectUnit(_ id: UInt32) { send(["m": "select_unit", "unit": Int(id)]) }
+    func openProduction(_ city: UInt32) { send(["m": "open_production", "city": Int(city)]) }
+    func openResearch() { send(["m": "open_research"]) }
+    func closePicker() { send(["m": "close_picker"]) }
+
+    /// Choose a picker row: build it first in the picker's city, or research it next.
+    func choose(_ row: PickerRow, in picker: PickerSnapshot) {
+        if picker.isResearch {
+            send(["m": "research", "tech": row.item.any])
+        } else if let city = picker.city {
+            send(["m": "build", "city": Int(city), "item": row.item.any])
+        }
+    }
+
+    /// The turn button: the first decision left (as the web's Next), or End turn.
+    func next() {
+        guard let first = snapshot?.decisions.first else {
+            endTurn()
+            return
+        }
+        switch first.kind {
+        case "city": if let id = first.id { openProduction(id) }
+        case "research": openResearch()
+        default: if let id = first.id { selectUnit(id) } else { nextUnit() }
+        }
+    }
 
     func endTurn() {
         guard !busy, snapshot != nil else { return }

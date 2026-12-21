@@ -33,10 +33,12 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - the title (`NativeGameRoot.swift`): choose your people and start a game like the web's quick start (you and
     five Hard AI empires on the Standard map). Continue is not there yet;
   - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
-    second tap), turn, Gold and Science on top, the unit tray (Found city, Skip turn, Sleep, Cancel order), a
-    short city tray, the forecast strip for a previewed move or attack, and one turn button that reads Next unit
-    while units wait for orders and End turn after, with a few lines about the turn that ended;
-  - no production or research pickers, saves, diplomacy, reports, Guide or advisor yet: use the classic screens.
+    second tap), turn, Gold and Science on top (the research line opens research), the unit tray (Found city,
+    Skip, Sleep, Cancel order), the city tray with its production picker, the research picker, the forecast strip
+    for a previewed move or attack, and one turn button that names the first decision left ("Choose production",
+    "Choose research", "2 units need orders") and goes to it, with End turn anyway beside it, then End turn; a few
+    lines about the turn that ended;
+  - no saves, diplomacy, reports, Guide or advisor yet: use the classic screens.
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap
   with a JSON snapshot (`NativeSnapshot.swift` decodes the fields used). Every engine and map call runs on one
