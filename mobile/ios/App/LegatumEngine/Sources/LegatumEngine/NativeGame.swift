@@ -151,6 +151,14 @@ final class NativeGame: ObservableObject {
     func openResearch() { send(["m": "open_research"]) }
     func closePicker() { send(["m": "close_picker"]) }
 
+    /// Glide the map back to the selected unit.
+    func recentre() {
+        guard let pos = snapshot?.selected?.pos else { return }
+        Feel.select()
+        let engine = self.engine
+        EngineThread.shared.async { engine.focus(pos) }
+    }
+
     /// Choose a picker row: build it first in the picker's city, or research it next.
     func choose(_ row: PickerRow, in picker: PickerSnapshot) {
         if picker.isResearch {
@@ -170,11 +178,15 @@ final class NativeGame: ObservableObject {
         case "city": if let id = first.id { openProduction(id) }
         case "research": openResearch()
         default:
-            // The first unit waiting is already in hand: go on to the next one, never re-select it.
-            if let id = first.id, snapshot?.selected?.id != id || snapshot?.selected?.isUnit != true {
+            let inHand = snapshot?.selected?.isUnit == true && snapshot?.selected?.id == first.id
+            if let id = first.id, !inHand {
                 selectUnit(id)
-            } else {
+            } else if (snapshot?.decisions.filter { $0.kind == "unit" }.count ?? 0) > 1 {
+                // The first unit waiting is already in hand: go on to the next one, never re-select it.
                 nextUnit()
+            } else {
+                // It is the only one left: show it again, as Civ's "Unit needs orders" does.
+                recentre()
             }
         }
     }
@@ -349,7 +361,7 @@ final class EngineSide: NSObject {
         focus(unit.pos)
     }
 
-    private func focus(_ hex: HexPos) {
+    func focus(_ hex: HexPos) {
         if let map {
             legatum_map_focus(map, hex.q, hex.r, 1)
         } else {

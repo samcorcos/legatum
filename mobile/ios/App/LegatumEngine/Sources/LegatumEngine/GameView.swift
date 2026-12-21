@@ -180,6 +180,8 @@ struct Foot: View {
     /// End turn anyway, armed by a first tap ("Tap again to end turn") and ended by a second within 4 s
     /// (docs/design/phone-native/02-spec.md §5), beside the turn button.
     @State private var armed = false
+    /// Which arming the pending disarm belongs to: a later arming is not cut short by an earlier timer.
+    @State private var arming = 0
 
     private var turnRow: some View {
         HStack(spacing: 8) {
@@ -190,7 +192,11 @@ struct Foot: View {
                         game.endTurn()
                     } else {
                         armed = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { armed = false }
+                        arming += 1
+                        let mine = arming
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                            if arming == mine { armed = false }
+                        }
                     }
                 } label: {
                     Text(armed ? "Tap again to end turn" : "End turn anyway")
@@ -521,7 +527,9 @@ struct PickerSheet: View {
                                 }
                                 Spacer(minLength: 8)
                                 if current {
-                                    Label(picker.isResearch ? "Researching now" : "Building now", systemImage: "checkmark")
+                                    let now = picker.isResearch ? "Researching now" : "Building now"
+                                    let left = turns(row)
+                                    Label(left.isEmpty ? now : "\(now) · \(left)", systemImage: "checkmark")
                                         .font(Atlas.body(13))
                                         .foregroundColor(Atlas.good)
                                 } else if row.blocked == nil {

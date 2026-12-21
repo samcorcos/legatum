@@ -981,15 +981,17 @@ impl ClientSession {
         let picker = self.picker.map(|p| match p {
             Picker::Production(city) => {
                 let head = self.plan.production_queue(view, city).first().copied();
-                // As the web phone's cards: nothing already built, nothing this people can never build.
+                // As the web phone's cards (`cityCards.ts`): of the rows it cannot build, none that
+                // already stands somewhere ("The Yam Relay Station already stands in …") and none this
+                // people can never build. A row it can build is always listed.
                 let rows: Vec<_> = production_rows(view, city)
                     .into_iter()
-                    .filter(|r| {
-                        legatum_core::data::available_to_faction(faction, r.item)
-                            && !r
-                                .blocked
-                                .as_deref()
-                                .is_some_and(|b| b.starts_with("Already built"))
+                    .filter(|r| match r.blocked.as_deref() {
+                        None => true,
+                        Some(reason) => {
+                            !reason.contains(" already stands in ")
+                                && legatum_core::data::available_to_faction(faction, r.item)
+                        }
                     })
                     .collect();
                 let current = rows.iter().position(|r| Some(r.item) == head);
