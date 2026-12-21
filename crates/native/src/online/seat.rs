@@ -467,8 +467,9 @@ impl SeatLink {
         match code {
             Some("seat_taken") => {
                 self.taken = true;
-                self.notice =
-                    Some("Your seat was opened on another device. Rejoin to take it back.".into());
+                self.notice = Some(
+                    "Your seat is open on another device. Leave and rejoin to play here.".into(),
+                );
             }
             Some("wrong_join_code") => {
                 self.code_refused = Some(self.code.clone());

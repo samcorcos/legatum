@@ -441,6 +441,10 @@ pub struct Online {
     ended: Option<String>,
     problem: Option<String>,
     joining: Option<String>,
+    /// A status line, not a refusal (the relay will not list the host's game again yet; trying again).
+    note: Option<String>,
+    /// The seats of a game under way could not be read: its host is away.
+    seats_host_away: bool,
 }
 
 /// One request (`{"m": "host", "name": "Ada", "code": ""}`).
@@ -539,6 +543,10 @@ pub struct OnlineView {
     pub games: GamesView,
     pub host_line: String,
     pub host_busy: bool,
+    /// Hosting again would be refused the same way (the relay's limit): Host a game waits.
+    pub host_blocked: bool,
+    /// A muted status line for the dock (not a refusal).
+    pub note: Option<String>,
     /// Host a game is the page's call to action (no game to join leads it).
     pub host_leads: bool,
     pub room: Option<RoomView>,
@@ -684,6 +692,8 @@ impl Online {
             ended: None,
             problem: None,
             joining: None,
+            note: None,
+            seats_host_away: false,
         }
     }
 
@@ -1061,6 +1071,8 @@ impl Online {
         self.socket_open = false;
         self.hosting = Hosting::Idle;
         self.game_seats = None;
+        self.seats_host_away = false;
+        self.note = None;
         self.joining = None;
         self.ended = None;
     }
@@ -1162,6 +1174,7 @@ impl Online {
                             host.key = Some(key);
                         }
                         self.hosting = Hosting::Idle;
+                        self.note = None;
                         self.open_tunnel();
                     }
                     None => {
@@ -1178,7 +1191,7 @@ impl Online {
                             self.problem = Some(refusal.message(secs));
                         } else {
                             // The relay forgot a running room and will not list it again yet: keep trying.
-                            self.problem = Some(refusal.message(secs));
+                            self.note = Some(refusal.retry_line(secs));
                             self.tunnel_retry_at = Some(self.now + host::MAX_BACKOFF_MS);
                         }
                     }
@@ -1197,9 +1210,13 @@ impl Online {
                     .flatten()
                     .and_then(|v| serde_json::from_value(v["seats"].clone()).ok());
                 match seats {
-                    Some(seats) => self.game_seats = Some(seats),
+                    Some(seats) => {
+                        self.seats_host_away = false;
+                        self.game_seats = Some(seats);
+                    }
                     None => {
-                        self.problem = Some(HOST_AWAY.into());
+                        // Not a refusal: a status line with a spinner in the room.
+                        self.seats_host_away = true;
                         self.game_seats = Some(Vec::new());
                     }
                 }
@@ -1473,6 +1490,8 @@ impl Online {
                 _ => "Friends join you".into(),
             },
             host_busy: matches!(self.hosting, Hosting::Starting),
+            host_blocked: host_problem.as_ref().is_some_and(|(_, fails)| *fails),
+            note: self.note.clone(),
             host_leads,
             room: (screen == "room" || screen == "joining")
                 .then(|| self.room_view())
@@ -1564,10 +1583,7 @@ impl Online {
                 title,
                 host: false,
                 invite_code: None,
-                waiting: open.is_empty().then(|| {
-                    "Every seat in this game is taken. Ask the host to open one for you."
-                        .to_string()
-                }),
+                waiting: self.seats_host_away.then(|| HOST_AWAY.to_string()),
                 game_seats: Some(open),
                 seats: Vec::new(),
                 settings_line: String::new(),

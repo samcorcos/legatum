@@ -92,19 +92,20 @@ struct OnlineField: View {
 /// A host action that affects other players, asked first (`NativeGame.onlineAsk`).
 enum OnlineAsk {
     case endGame
-    case remove(seat: Int, name: String)
+    case remove(seat: Int, name: String, inGame: Bool)
 
     var title: String {
         switch self {
         case .endGame: return "End the game for everyone?"
-        case .remove(_, let name): return "Remove \(name)?"
+        case .remove(_, let name, _): return "Remove \(name)?"
         }
     }
 
     var message: String {
         switch self {
         case .endGame: return "Every player leaves and the game stops."
-        case .remove: return "Their seat stays closed until you open it."
+        case .remove(_, _, let inGame):
+            return inGame ? "Their empire gets no orders until you open the seat." : "Their seat stays closed until you open it."
         }
     }
 }
@@ -122,9 +123,12 @@ struct OnlineAskDialog: ViewModifier {
         ) { ask in
             switch ask {
             case .endGame:
-                Button("End the game", role: .destructive) { game.leaveOnlineGame() }
+                Button("End the game", role: .destructive) {
+                    Feel.select()
+                    game.leaveOnlineGame()
+                }
                 Button("Keep playing", role: .cancel) {}
-            case .remove(let seat, let name):
+            case .remove(let seat, let name, _):
                 Button("Remove", role: .destructive) { game.onlineSeat(seat, remove: true) }
                 Button("Keep \(name)", role: .cancel) {}
             }
@@ -145,10 +149,7 @@ struct OnlineWaiting: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Opening")
         } dock: {
-            Button {
-                Feel.select()
-                onCancel()
-            } label: { OnlineDockLabel(text: "Cancel") }
+            Button { onCancel() } label: { OnlineDockLabel(text: "Cancel") }
             .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }
@@ -166,7 +167,10 @@ struct OnlineEnded: View {
                 .foregroundColor(Atlas.ink)
                 .fixedSize(horizontal: false, vertical: true)
         } dock: {
-            Button { onBack() } label: { OnlineDockLabel(text: "Back to the games") }
+            Button {
+                Feel.select()
+                onBack()
+            } label: { OnlineDockLabel(text: "Back to the games") }
                 .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }
@@ -208,11 +212,11 @@ struct OnlineHome: View {
                     .foregroundColor(Atlas.muted)
             }
             VStack(alignment: .leading, spacing: 8) {
-                SectionHeading(title: "Games to join")
+                SectionHeading(title: "Games you can join")
                 gameList
             }
             VStack(alignment: .leading, spacing: 8) {
-                SectionHeading(title: "Host a game")
+                SectionHeading(title: "Your game")
                 Text("Keep the app open while you play: if it closes, the game stops for everyone.")
                     .font(Atlas.body(14))
                     .foregroundColor(Atlas.muted)
@@ -224,10 +228,10 @@ struct OnlineHome: View {
                     .foregroundColor(view.codeProblem == nil ? Atlas.muted : Atlas.bad)
             }
         } dock: {
-            OnlineDock(notice: view.notice) {
-                if let row = lead {
+            OnlineDock(notice: view.notice, note: view.hostBlocked ? view.hostLine : nil) {
+                if let row = lead, !view.hostLeads {
                     hostButton(filled: false)
-                    Button { join(row) } label: { OnlineDockLabel(text: "Join \(row.name)", wide: false) }
+                    Button { join(row) } label: { OnlineDockLabel(text: "Join \(row.name)") }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                 } else {
                     hostButton(filled: true)
@@ -245,7 +249,7 @@ struct OnlineHome: View {
             OnlineDockLabel(text: view.hostBusy ? "Opening…" : "Host a game", wide: filled)
         }
         .buttonStyle(AtlasButtonStyle(filled: filled))
-        .disabled(view.hostBusy || view.codeProblem != nil)
+        .disabled(view.hostBusy || view.hostBlocked || view.codeProblem != nil)
     }
 
     private func join(_ row: OnlineGameRow) {
@@ -274,7 +278,7 @@ struct OnlineHome: View {
                 VStack(spacing: 0) {
                     ForEach(Array(view.games.rows.enumerated()), id: \.element.id) { index, row in
                         if index > 0 { RowSeparator() }
-                        OnlineGameRowView(row: row, answered: row.room == lead?.room) { join(row) }
+                        OnlineGameRowView(row: row, answered: !view.hostLeads && row.room == lead?.room) { join(row) }
                     }
                 }
                 .rowGroup()
@@ -422,14 +426,14 @@ struct OnlineRoomPage: View {
         if let open = room.gameSeats {
             OnlineDock(notice: view.notice) {
                 if let seat = open.first {
-                    Button { takeGameSeat(seat) } label: { OnlineDockLabel(text: "Take \(seat.people)’s seat", wide: false) }
+                    Button { takeGameSeat(seat) } label: { OnlineDockLabel(text: "Take \(seat.people)’s seat") }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                 } else {
                     cancel
                 }
             }
         } else if room.host {
-            OnlineDock(notice: view.notice, note: room.startProblem) {
+            OnlineDock(notice: view.notice, note: view.note ?? room.startProblem) {
                 Button {
                     Feel.commit()
                     online.send(["m": "start"])
@@ -444,12 +448,14 @@ struct OnlineRoomPage: View {
                         Feel.select()
                         online.send(["m": "room_leave"])
                     }
+                    // The pair fits 288 pt: the quiet one shrinks first.
+                    .minimumScaleFactor(0.8)
                     .buttonStyle(AtlasButtonStyle())
                 }
                 Button {
                     if room.myReady { Feel.select() } else { Feel.ready() }
                     online.send(["m": "room_ready", "ready": !room.myReady])
-                } label: { OnlineDockLabel(text: room.myReady ? "Ready ✓" : "Ready", wide: room.myReady) }
+                } label: { OnlineDockLabel(text: room.myReady ? "Ready ✓" : "Ready") }
                 .buttonStyle(AtlasButtonStyle(filled: true))
             }
         } else if let seat = firstOpen {
@@ -459,6 +465,7 @@ struct OnlineRoomPage: View {
                     online.send(["m": "room_take", "seat": seat.index])
                 } label: { OnlineDockLabel(text: "Take seat") }
                 .buttonStyle(AtlasButtonStyle(filled: true))
+                .disabled(room.needCode && code.isEmpty)
             }
         } else {
             OnlineDock(notice: view.notice) { cancel }
@@ -510,6 +517,8 @@ struct OnlineRoomPage: View {
                         online.send(["m": "room_take", "seat": seat.index])
                     }
                     .buttonStyle(AtlasButtonStyle())
+                    .overlay(Capsule().stroke(seat.index == firstOpen?.index && room.mySeat == nil ? Atlas.accent : Color.clear, lineWidth: 2))
+                    .disabled(room.needCode && code.isEmpty)
                 }
                 if room.host, !seat.mine {
                     seatMenu(seat)
@@ -545,29 +554,29 @@ struct OnlineRoomPage: View {
         let newTeam = (room.seats.map(\.teamId).max() ?? 0) + 1
         return Menu {
             if seat.canRemove {
-                Button("Remove \(name)", role: .destructive) { game.askRemove(seat: seat.index, name: name) }
+                Button("Remove \(name)", role: .destructive) { game.askRemove(seat: seat.index, name: name, inGame: false) }
             }
             if seat.canOpen {
                 Button("Open \(name)’s seat") { game.onlineSeat(seat.index, remove: false) }
             }
             if seat.occupant == nil || seat.kind == "ai" {
-                Section("Seat") {
-                    Button("Online player") { setSlot(seat.index, ["kind": "human"]) }
-                    Button("AI") { setSlot(seat.index, ["kind": "ai"]) }
-                    Button("Closed") { setSlot(seat.index, ["kind": "closed"]) }
+                Section("Who plays it") {
+                    choice("Online player", on: seat.kind == "human") { setSlot(seat.index, ["kind": "human"]) }
+                    choice("AI", on: seat.kind == "ai") { setSlot(seat.index, ["kind": "ai"]) }
+                    choice("Closed", on: seat.kind == "closed") { setSlot(seat.index, ["kind": "closed"]) }
                 }
             }
             if seat.kind != "closed" {
                 Section("Team") {
                     ForEach(teams.indices, id: \.self) { i in
-                        Button(teams[i].1) { setSlot(seat.index, ["team": teams[i].0]) }
+                        choice(teams[i].1, on: teams[i].0 == seat.teamId) { setSlot(seat.index, ["team": teams[i].0]) }
                     }
                     Button("New") { setSlot(seat.index, ["team": newTeam]) }
                 }
             }
         } label: {
-            Image(systemName: "ellipsis.circle")
-                .font(.system(size: 20))
+            Image(systemName: "ellipsis")
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(Atlas.ink)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -575,19 +584,28 @@ struct OnlineRoomPage: View {
         .accessibilityLabel("Change \(seat.title)")
     }
 
+    /// A menu choice, with a checkmark on the current one.
+    @ViewBuilder private func choice(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        if on {
+            Button(action: action) { Label(title, systemImage: "checkmark") }
+        } else {
+            Button(title, action: action)
+        }
+    }
+
     private var settings: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionHeading(title: "Game")
+            SectionHeading(title: "Game settings")
             VStack(spacing: 0) {
                 settingRow("Map", value: room.mapSize ?? "Standard") {
                     ForEach(Self.mapSizes, id: \.self) { size in
-                        Button(size) { change(["m": "set_map_size", "size": size]) }
+                        choice(size, on: size == room.mapSize) { change(["m": "set_map_size", "size": size]) }
                     }
                 }
                 RowSeparator()
                 settingRow("AI level", value: room.level ?? "Hard") {
                     ForEach(Self.levels, id: \.self) { level in
-                        Button(level) { change(["m": "set_difficulty", "level": level]) }
+                        choice(level, on: level == room.level) { change(["m": "set_difficulty", "level": level]) }
                     }
                 }
             }
@@ -615,10 +633,13 @@ struct OnlineRoomPage: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Seats you can take")
             if open.isEmpty {
-                Text("Every seat in this game is taken. Ask the host to open one for you.")
-                    .font(Atlas.body(15))
-                    .foregroundColor(Atlas.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                // While the host is away, the waiting line above says so instead.
+                if room.waiting == nil {
+                    Text("Every seat in this game is taken. Ask the host to open one for you.")
+                        .font(Atlas.body(15))
+                        .foregroundColor(Atlas.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(open.enumerated()), id: \.element.id) { index, seat in
@@ -630,10 +651,10 @@ struct OnlineRoomPage: View {
                             }
                             .accessibilityElement(children: .combine)
                             Spacer()
-                            if index > 0 {
-                                Button("Take seat") { takeGameSeat(seat) }
-                                    .buttonStyle(AtlasButtonStyle())
-                            }
+                            Button("Take seat") { takeGameSeat(seat) }
+                                .buttonStyle(AtlasButtonStyle())
+                                .overlay(Capsule().stroke(index == 0 ? Atlas.accent : Color.clear, lineWidth: 2))
+                                .disabled(room.needCode && code.isEmpty)
                         }
                         .padding(.horizontal, 12)
                         .frame(minHeight: 56)
@@ -669,14 +690,14 @@ struct OnlineSeatBar: View {
     private var connectionLine: String? {
         switch status.connection {
         case "open": return nil
-        case "taken": return "You opened this seat on another device. To play here, leave the game and rejoin."
+        case "taken": return "Your seat is open on another device. Leave and rejoin to play here."
         case "closed": return status.host ? "Other players cannot reach your game right now." : "Disconnected from the game."
         default: return status.host ? "Other players cannot reach your game right now. Reconnecting…" : "Reconnecting…"
         }
     }
 
     var shown: Bool {
-        planning > 0 || !status.awayNames.isEmpty || status.secondsLeft != nil || connectionLine != nil
+        (status.ready && planning > 0) || !status.awayNames.isEmpty || status.secondsLeft != nil || connectionLine != nil
     }
 
     private var awayText: String? {
@@ -720,7 +741,6 @@ struct OnlineSeatBar: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibility)
         .accessibilityHint("Shows the players")
-        .accessibilityAddTraits(.isButton)
     }
 
     private var accessibility: String {
@@ -740,9 +760,6 @@ struct OnlineSeatsPage: View {
 
     var body: some View {
         PageFrame(title: "Players", dismiss: .close, onBack: { game.closeOnlineSeats() }) {
-            if let away = status.away {
-                Text(away).font(Atlas.body(14)).foregroundColor(Atlas.muted).fixedSize(horizontal: false, vertical: true)
-            }
             VStack(spacing: 0) {
                 ForEach(Array(status.seats.enumerated()), id: \.element.id) { index, seat in
                     if index > 0 { RowSeparator() }
@@ -755,11 +772,13 @@ struct OnlineSeatsPage: View {
                         .accessibilityElement(children: .combine)
                         Spacer(minLength: 8)
                         if seat.canRemove {
-                            Button("Remove") { game.askRemove(seat: seat.seat, name: seat.name) }
+                            Button("Remove") { game.askRemove(seat: seat.seat, name: seat.name, inGame: true) }
                                 .buttonStyle(AtlasButtonStyle())
+                                .accessibilityLabel("Remove \(seat.name)")
                         } else if seat.canOpen {
-                            Button("Open \(seat.name)’s seat") { game.onlineSeat(seat.seat, remove: false) }
+                            Button("Open seat") { game.onlineSeat(seat.seat, remove: false) }
                                 .buttonStyle(AtlasButtonStyle())
+                                .accessibilityLabel("Open \(seat.name)’s seat")
                         }
                     }
                     .padding(.horizontal, 12)
@@ -782,9 +801,15 @@ struct OnlineMenuItems: View {
     var body: some View {
         Button("Players") { game.openOnlineSeats() }
         if status.host {
-            Button("End the game for everyone", role: .destructive) { game.askEndOnlineGame() }
+            Button("End the game for everyone", role: .destructive) {
+                Feel.select()
+                game.askEndOnlineGame()
+            }
         } else {
-            Button("Leave the game") { game.leaveOnlineGame() }
+            Button("Leave the game") {
+                Feel.select()
+                game.leaveOnlineGame()
+            }
         }
     }
 }

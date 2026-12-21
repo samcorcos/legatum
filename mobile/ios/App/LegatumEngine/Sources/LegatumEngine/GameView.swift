@@ -64,7 +64,9 @@ struct GameView: View {
         }
         .onChange(of: game.snapshot?.online?.awayNames ?? []) { [before = game.snapshot?.online?.awayNames ?? []] now in
             let dropped = now.filter { !before.contains($0) }
-            if !dropped.isEmpty { OnlineWords.announce("\(OnlineWords.names(dropped)) lost the connection.") }
+            if !dropped.isEmpty {
+                OnlineWords.announce("\(OnlineWords.names(dropped)) \(dropped.count == 1 ? "is" : "are") not connected.")
+            }
         }
     }
 }

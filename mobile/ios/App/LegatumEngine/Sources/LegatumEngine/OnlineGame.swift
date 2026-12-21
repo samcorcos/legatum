@@ -18,6 +18,10 @@ struct OnlineView: Decodable {
     let games: OnlineGames
     let hostLine: String
     let hostBusy: Bool
+    /// Hosting again would be refused the same way: Host a game waits.
+    let hostBlocked: Bool
+    /// A muted status line for the dock (never a refusal).
+    let note: String?
     let hostLeads: Bool
     let room: OnlineRoom?
     let connection: String?

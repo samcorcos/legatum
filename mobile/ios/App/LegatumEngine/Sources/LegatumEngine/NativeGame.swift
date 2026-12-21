@@ -331,8 +331,8 @@ final class NativeGame: ObservableObject {
     }
 
     /// Back from the online games to the title: any game room is left.
+    /// Its callers fire the haptic (the page's leave control does).
     func closeOnline() {
-        Feel.select()
         let engine = self.engine
         let side = online.side
         online.stop()
@@ -347,8 +347,8 @@ final class NativeGame: ObservableObject {
 
     /// Leave the online game for the list of games: a guest keeps its seat to come back to; the host's leaving
     /// ends the game for everyone.
+    /// Its callers fire the haptic (the page's leave control does).
     func leaveOnlineGame() {
-        Feel.select()
         problem = nil
         onlineSeatsOpen = false
         onlineAsk = nil
@@ -368,14 +368,13 @@ final class NativeGame: ObservableObject {
 
     /// Ask before ending the game for every player.
     func askEndOnlineGame() {
-        Feel.select()
         onlineAsk = .endGame
     }
 
     /// Ask before taking a player out of the game or the room.
-    func askRemove(seat: Int, name: String) {
+    func askRemove(seat: Int, name: String, inGame: Bool) {
         Feel.select()
-        onlineAsk = .remove(seat: seat, name: name)
+        onlineAsk = .remove(seat: seat, name: name, inGame: inGame)
     }
 
     /// The players page: every seat, Ready or away, and the host's Remove and Open seat.
