@@ -251,6 +251,7 @@ Genes named in this table that are in the `@retired` list of `decision_params!` 
 
 | Idea | Why it failed | Where |
 |---|---|---|
+| Hard buys buildings with spare Gold in the last 3 turns of a Blitz game (2026-12-21, #2233) | deleted: 309 wins of 600 against the same AI without it | [learning](../learnings/2026-12/21-blitz-hard-builds-for-score.md) |
 | `border_army_watch` (a peaceful army at least twice ours parked within 3 hexes of a city starts Walls or defenders and one Gold buy, 2026-11-21) | dropped: held Geneva on the rules-47 Mongol tape (M51 0 -> 70.8 lower column) but not on rules 48 (0 -> 6.2, the same two extra defenders, the siege a turn sooner); no other cell moved; 200 fresh all-Hard games: watched cities lost within 20 turns 15.9% against 16.9% | learnings 2026-11-21 |
 | `campaign_home_exposure` (a Campaign's failure branch charged with the home cities its force leaves exposed, 2026-11-21) | dropped: kept armies home without saving home cities (fresh games: protected cities lost 18.0% against 18.8%); M72 cost; the S131 failure was an over-optimistic capture forecast | learnings 2026-11-21 |
 | `siege_matchup` (a besieged city builds and buys the unit with the best engine-forecast gain per cost, 2026-11-21, survive-him matchup-buys) | removed: captures 0.774 to 0.771 per run on his three games (336 runs per arm); the shooter it builds spawns outside a garrisoned city. Its six-turn approximation did not share the live hold forecast; the siege survival clock replaced it | learnings 11-21, `game-rules.md` section 10 |
