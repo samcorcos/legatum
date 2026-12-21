@@ -66,6 +66,34 @@ Each phase ships on its own and is tested before the next starts.
 - Logic the web UI computes in TypeScript (forecasts, breakdowns) moves into Rust, shared with the web.
 - Exit: a whole Standard game played on iPhone in Lockdown, no web view loaded, turn transitions under 1 s.
 
+### Phase 2a. The turn loop on the native map
+
+Decision: `docs/design/decisions/2026-12/21-native-2a-turn-loop.md`. Behind the iOS Settings switch "Native game
+screens (test)", default off. Rust owns the UI state (`crates/client`, then a native session); SwiftUI renders JSON
+snapshots; native autosaves are files in the web's `legatum-save` envelope, mirrored from the web UI.
+
+Pull requests, each shipped and tested on its own:
+
+0. The decision and this plan.
+1. `crates/client` (`legatum-client`): reach, route preview, tap intent and confirm, the order plan with units
+   needing orders and the 2a decisions, founding blockers, picker rows, the save envelope; ported from `app/src`
+   with each module naming the TypeScript it mirrors. Rust unit tests, and `app/src/client.wasm.test.ts` comparing
+   Rust and TypeScript on fixture saves through `Game.client_call`. No player-visible change.
+2. The native session and the `legatum_client_*` C ABI in `crates/native`: one JSON call per tap answering a
+   snapshot, idle AI planning ahead; a headless 40-turn game played only through that ABI, with determinism and a
+   save round trip.
+3. The renderer's overlay layer (selection, reach, route with turn pips, targets, pending orders), map picking and
+   focus, and the chunk swap moved off the main thread.
+4. The SwiftUI shell behind the switch: the switch and fallback, title, game screen, unit tray, forecast strip, End
+   turn. The iPhone workflow's path filters gain `crates/render/**` and `crates/client/**` (a governance path:
+   maintainer merge).
+5. City and research pickers and the decision flow ("Next" / "End turn anyway"), with inline refusals.
+6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror.
+7. Turn transitions under 1 s on the maintainer's phone, measured and recorded; then 2a is done.
+
+Exit: on TestFlight with Lockdown on and the switch on, start a game, move, attack, found, build, research and end
+turns with no web view; Continue picks up a game last played in the classic screens.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.
