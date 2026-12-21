@@ -99,8 +99,12 @@ extension NativeGame {
         if card.acknowledge { advisorSeen(card.id) } else { advisorSkip(card.id) }
     }
 
-    /// The tip sits under the top bar, not above the foot: its target is in the lower third of the screen.
+    /// The tip sits under the top bar, not above the foot: its target is in the lower third of the screen, or a tray
+    /// (a unit, a picker, a forecast) fills the foot and a tip above it would stack two surfaces over the map.
     func adviceUp(_ card: AdvisorCard) -> Bool {
+        if let snapshot, snapshot.picker != nil || snapshot.preview != nil || snapshot.selected?.isUnit == true {
+            return true
+        }
         if let name = card.ringed { return AdvisorCard.lowControls.contains(name) }
         return card.step?.target?.kind == "tile" && advisorTileLow
     }
