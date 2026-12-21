@@ -37,3 +37,7 @@
   the overlay mesh; the web draws it on the banner's edge from the engraved `unit-fighter` / `unit-bomber` icons, in
   the banner pass. It now is a `Piece::Wing` placed after the banners (`pieces/layout.rs` `wings_into`), held to the
   web by a crop of `p892-sea-rect-t141-air` (the same save with aircraft added) in `pieces-web-blocks.txt`.
+- **A badge crop keeps clear of bare land until the web dump waits for the land.** With Thun an original capital the
+  badge moved 24 px left, and a 48 px crop picked up a corner of land the web had not finished painting (worst block
+  13 against a bound of 12) while the badge itself matched within 5. The crop is now 32 px wide, on the badge's right
+  half, chip and the seal's edge; widen it again once `web-map.cjs` waits for the land.
