@@ -13,7 +13,7 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
-use legatum_client::envelope::{EnvelopeInfo, build_envelope, parse_envelope};
+use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
 use legatum_client::pickers::{PickerRow, item_name, production_rows, research_rows, unit_name};
@@ -326,6 +326,67 @@ pub struct ClientSession {
     /// The game's autosaves share this id (`crate::saves`): a new one for a new or loaded game, the save's own
     /// on Continue.
     campaign: String,
+    /// What the save this game came from carried that the session does not use (rewinds, live feedback,
+    /// newer fields), written back into every save so a game moving between the web and the phone keeps it.
+    carried: Carried,
+}
+
+/// The envelope fields a save carries through the native screens untouched (TS `SaveFile`'s extras).
+#[derive(Clone, Debug, Default)]
+struct Carried {
+    /// Every "Load an earlier turn" (TS `Rewind[]`), oldest first.
+    rewinds: Vec<Value>,
+    unit_intros: Option<Vec<String>>,
+    extra: serde_json::Map<String, Value>,
+}
+
+/// The most rewinds a game keeps (TS `MAX_REWINDS`): the oldest go first.
+const MAX_REWINDS: usize = 1000;
+
+impl Carried {
+    fn from_envelope(envelope: &SaveEnvelope) -> Carried {
+        let rewinds = envelope
+            .rewinds
+            .as_ref()
+            .and_then(Value::as_array)
+            .map(|list| {
+                // TS `saveRewinds`: only entries that read as rewinds.
+                list.iter()
+                    .filter(|r| {
+                        r.get("at").is_some_and(Value::is_string)
+                            && r.get("from_turn").is_some_and(Value::is_u64)
+                            && r.get("to_turn").is_some_and(Value::is_u64)
+                    })
+                    .cloned()
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let skip = rewinds.len().saturating_sub(MAX_REWINDS);
+        Carried {
+            rewinds: rewinds.into_iter().skip(skip).collect(),
+            unit_intros: envelope.unit_intros.clone(),
+            extra: envelope.extra.clone(),
+        }
+    }
+}
+
+/// One turn "Load an earlier turn" can go back to, in the words the page shows.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct EarlierTurn {
+    pub turn: u32,
+    /// "3690 BC · 12 min ago".
+    pub detail: String,
+    /// "Turn 11 is played again. What you did in it is lost."
+    pub forecast: String,
+}
+
+/// The "Load an earlier turn" page: the turn being left and the kept turns before it, newest first.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct EarlierTurns {
+    pub current: u32,
+    pub turns: Vec<EarlierTurn>,
+    /// What the page says when the list is empty.
+    pub empty: String,
 }
 
 /// A new campaign id for the autosave store: `native-` and hex, unique on this phone.
@@ -352,25 +413,101 @@ impl ClientSession {
     /// Continue a saved game: a `legatum-save` envelope (the web's file and autosave format) or a bare
     /// engine save. The envelope's pending orders for the player come back if they are still valid.
     pub fn load(save: &str) -> Result<ClientSession, String> {
-        let (game, orders) = match parse_envelope(save) {
-            Ok(envelope) => {
-                let game = Game::from_save_json(&envelope.game)?;
-                let seat = game.first_human().unwrap_or(0) as usize;
-                let orders = envelope
-                    .pending_orders()
-                    .and_then(|mut seats| (seat < seats.len()).then(|| seats.swap_remove(seat)))
-                    .unwrap_or_default();
-                (game, orders)
-            }
+        match parse_envelope(save) {
+            Ok(envelope) => Self::from_envelope(&envelope),
             Err(envelope_error) => match Game::from_save_json(save) {
-                Ok(game) => (game, Vec::new()),
-                Err(_) if save.trim_start().starts_with("{\"format\"") => {
-                    return Err(envelope_error);
-                }
-                Err(e) => return Err(e),
+                Ok(game) => Self::start(game, Vec::new()),
+                Err(_) if save.trim_start().starts_with("{\"format\"") => Err(envelope_error),
+                Err(e) => Err(e),
             },
-        };
-        Self::start(game, orders)
+        }
+    }
+
+    fn from_envelope(envelope: &SaveEnvelope) -> Result<ClientSession, String> {
+        let game = Game::from_save_json(&envelope.game)?;
+        let seat = game.first_human().unwrap_or(0) as usize;
+        let orders = envelope
+            .pending_orders()
+            .and_then(|mut seats| (seat < seats.len()).then(|| seats.swap_remove(seat)))
+            .unwrap_or_default();
+        let mut session = Self::start(game, orders)?;
+        session.carried = Carried::from_envelope(envelope);
+        Ok(session)
+    }
+
+    /// Open a save file the player chose (the web's Save to file, from any device): a new game on this
+    /// phone, under a new campaign id. Refused with the player's line (the web's words, `savefile.rs`)
+    /// when it is not a save, is broken, was saved under other rules, or has other human players.
+    pub fn open_file(text: &str) -> Result<ClientSession, String> {
+        use legatum_client::savefile;
+        let envelope = savefile::parse_save_file(text)?;
+        if savefile::human_seats(&envelope.game) > 1 {
+            return Err(savefile::OTHER_PLAYERS_MESSAGE.into());
+        }
+        Self::from_envelope(&envelope)
+            .map_err(|e| savefile::load_error_message(&e, envelope.playtest.as_deref()))
+    }
+
+    /// The kept turns of this game before the one being played (`crate::saves`), newest first, in the
+    /// page's words (`saved_ago` at `now_ms`, in the phone's time zone `utc_offset_s` east of UTC).
+    pub fn earlier_turns(
+        &self,
+        dir: &std::path::Path,
+        now_ms: i64,
+        utc_offset_s: i32,
+    ) -> EarlierTurns {
+        use legatum_client::savefile::{NO_EARLIER_TURN, earlier_turn_forecast, saved_ago};
+        let current = self.view.turn;
+        let turns = crate::saves::game_turns(dir, &self.campaign)
+            .into_iter()
+            .filter(|m| m.turn < current)
+            .map(|m| {
+                let ago = saved_ago(&m.saved_at, now_ms, utc_offset_s);
+                let year = legatum_core::calendar::calendar_label(m.turn);
+                EarlierTurn {
+                    turn: m.turn,
+                    detail: if ago.is_empty() {
+                        year
+                    } else {
+                        format!("{year} · {ago}")
+                    },
+                    forecast: earlier_turn_forecast(m.turn, current),
+                }
+            })
+            .collect();
+        EarlierTurns {
+            current,
+            turns,
+            empty: NO_EARLIER_TURN.into(),
+        }
+    }
+
+    /// Go back to the start of an earlier kept turn of this game (TS `rewindTo`): a new session on the
+    /// same campaign, so its next autosave discards the turns after it, with this rewind recorded
+    /// (`rewinds`, sent with the game's record). This session is left as it was on failure.
+    pub fn load_earlier(
+        &self,
+        dir: &std::path::Path,
+        turn: u32,
+        now_ms: i64,
+    ) -> Result<ClientSession, String> {
+        let problem = || format!("Turn {turn} could not be opened. Choose another turn.");
+        let meta = crate::saves::game_turns(dir, &self.campaign)
+            .into_iter()
+            .find(|m| m.turn == turn && turn < self.view.turn)
+            .ok_or_else(problem)?;
+        let text = crate::saves::read(dir, &meta).map_err(|_| problem())?;
+        let mut session = Self::load(&text).map_err(|_| problem())?;
+        session.campaign = self.campaign.clone();
+        let mut rewinds = self.carried.rewinds.clone();
+        rewinds.push(json!({
+            "at": legatum_client::envelope::iso_timestamp(now_ms),
+            "from_turn": self.view.turn,
+            "to_turn": session.view.turn,
+        }));
+        let skip = rewinds.len().saturating_sub(MAX_REWINDS);
+        session.carried.rewinds = rewinds.into_iter().skip(skip).collect();
+        Ok(session)
     }
 
     fn start(game: Game, orders: Vec<Order>) -> Result<ClientSession, String> {
@@ -397,6 +534,7 @@ impl ClientSession {
             planner: Planner::Idle,
             turn_save: None,
             campaign: new_campaign(),
+            carried: Carried::default(),
         };
         if !orders.is_empty() {
             // Keep the saved orders that are still valid, in order.
@@ -453,7 +591,7 @@ impl ClientSession {
             .collect();
         let mut pending = vec![Vec::new(); self.me as usize + 1];
         pending[self.me as usize] = self.plan.orders.clone();
-        let envelope = build_envelope(
+        let mut envelope = build_envelope(
             game,
             EnvelopeInfo {
                 turn: self.view.turn,
@@ -464,6 +602,17 @@ impl ClientSession {
                 pending_orders: Some(pending),
             },
         );
+        let carried = &self.carried;
+        envelope.rewinds =
+            (!carried.rewinds.is_empty()).then(|| Value::Array(carried.rewinds.clone()));
+        envelope.unit_intros = carried.unit_intros.clone();
+        // Fields this build writes itself are never taken from the old save.
+        envelope.extra = carried
+            .extra
+            .iter()
+            .filter(|(k, _)| !matches!(k.as_str(), "playtest" | "build" | "online"))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
         Ok(envelope.to_text())
     }
 
@@ -1669,6 +1818,82 @@ pub unsafe extern "C" fn legatum_saves_keep(
     i32::from(kept.is_ok())
 }
 
+/// Open a save file the player chose (`len` bytes): a new game, or null with the player's line saying why
+/// not in `*error` (the web's words: not a save, damaged, older rules, other players).
+///
+/// # Safety
+/// `text` must point to `len` readable bytes; `error` null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_open_file(
+    text: *const u8,
+    len: usize,
+    error: *mut *mut c_char,
+) -> *mut ClientSession {
+    let made = guarded(|| {
+        if text.is_null() {
+            return Err(legatum_client::savefile::NOT_A_SAVE_MESSAGE.into());
+        }
+        // SAFETY: the caller passes `len` readable bytes.
+        let bytes = unsafe { std::slice::from_raw_parts(text, len) };
+        let text = std::str::from_utf8(bytes)
+            .map_err(|_| legatum_client::savefile::NOT_A_SAVE_MESSAGE.to_string())?;
+        ClientSession::open_file(text)
+    });
+    // SAFETY: as the caller promised.
+    unsafe { c_session(made, error) }
+}
+
+/// The "Load an earlier turn" page for this game (`EarlierTurns` as JSON): the kept turns before this
+/// one, newest first, timed against `now_ms` in a time zone `utc_offset_s` east of UTC. Null on
+/// failure. Free it with `legatum_engine_free`.
+///
+/// # Safety
+/// `client` must be a live session; `dir` a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_earlier_turns(
+    client: *mut ClientSession,
+    dir: *const c_char,
+    now_ms: i64,
+    utc_offset_s: i32,
+) -> *mut c_char {
+    if client.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: the caller passes a live session and a valid string.
+    let (session, dir) = (unsafe { &*client }, unsafe { c_dir(dir) });
+    guarded(|| {
+        let page = session.earlier_turns(&dir?, now_ms, utc_offset_s);
+        serde_json::to_string(&page).map_err(|e| e.to_string())
+    })
+    .map(c_text)
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Go back to the start of this game's kept turn `turn`: a new session (the caller frees the old one),
+/// or null with the player's line in `*error`, the old session untouched.
+///
+/// # Safety
+/// `client` must be a live session; `dir` a valid NUL-terminated string; `error` null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_load_earlier(
+    client: *mut ClientSession,
+    dir: *const c_char,
+    turn: u32,
+    now_ms: i64,
+    error: *mut *mut c_char,
+) -> *mut ClientSession {
+    let made = guarded(|| {
+        if client.is_null() {
+            return Err("There is no game open.".into());
+        }
+        // SAFETY: the caller passes a live session and a valid string.
+        let (session, dir) = (unsafe { &*client }, unsafe { c_dir(dir) });
+        session.load_earlier(&dir?, turn, now_ms)
+    });
+    // SAFETY: as the caller promised.
+    unsafe { c_session(made, error) }
+}
+
 /// End the session and close its game.
 ///
 /// # Safety
@@ -1922,6 +2147,125 @@ mod tests {
         let w = ClientSession::continue_newest(&dir).unwrap();
         assert_eq!((w.campaign(), w.view.turn), (record.campaign.as_str(), 1));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Load an earlier turn lists this game's kept turns before this one, goes back to one on the same
+    /// campaign (the next autosave drops the turns after it), and records the rewind in the save.
+    #[test]
+    fn an_earlier_turn_opens_on_the_same_game_and_is_recorded() {
+        let dir = std::env::temp_dir().join(format!("legatum-earlier-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut s = session();
+        let start = s.game_save().unwrap();
+        s.autosave(&dir, 1_000).unwrap();
+        let page = s.earlier_turns(&dir, 1_000, 0);
+        assert_eq!((page.current, page.turns.len()), (1, 0));
+        assert!(page.empty.starts_with("No earlier turn is saved yet."));
+        for (turn, ms) in [(2, 2_000), (3, 3_000)] {
+            s.call(r#"{"m":"end_turn"}"#).unwrap();
+            assert_eq!(s.view.turn, turn);
+            s.autosave(&dir, ms).unwrap();
+        }
+        let page = s.earlier_turns(&dir, 3_000 + 12 * 60_000, 0);
+        let turns: Vec<u32> = page.turns.iter().map(|t| t.turn).collect();
+        assert_eq!((page.current, turns), (3, vec![2, 1]));
+        assert_eq!(
+            page.turns[1].forecast,
+            "Turns 1 to 2 are played again. What you did in them is lost."
+        );
+        assert!(
+            page.turns[1].detail.ends_with("4000 BC · 12 min ago"),
+            "{}",
+            page.turns[1].detail
+        );
+        // Only a kept, earlier turn opens; the session it came from is untouched by a refusal.
+        assert_eq!(
+            s.load_earlier(&dir, 3, 4_000).err().as_deref(),
+            Some("Turn 3 could not be opened. Choose another turn.")
+        );
+        let mut back = s.load_earlier(&dir, 1, 5_000).unwrap();
+        assert_eq!(back.view.turn, 1);
+        assert_eq!(back.game_save().unwrap(), start);
+        assert_eq!(back.campaign(), s.campaign());
+        drop(s);
+        back.autosave(&dir, 6_000).unwrap();
+        let kept: Vec<u32> = crate::saves::game_turns(&dir, back.campaign())
+            .iter()
+            .map(|m| m.turn)
+            .collect();
+        assert_eq!(kept, vec![1]);
+        let saved = parse_envelope(&back.save(7_000).unwrap()).unwrap();
+        assert_eq!(
+            saved.rewinds,
+            Some(json!([{"at": "1970-01-01T00:00:05.000Z", "from_turn": 3, "to_turn": 1}]))
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A game saved to file opens again from that file exactly (and the web's extra fields ride
+    /// along); a file that is not a save, a broken one or one with older rules is refused in words.
+    #[test]
+    fn a_saved_file_round_trips_and_a_bad_file_is_refused_plainly() {
+        use legatum_client::savefile::{
+            DAMAGED_SAVE_MESSAGE, NOT_A_SAVE_MESSAGE, OTHER_PLAYERS_MESSAGE,
+        };
+        let mut s = session();
+        s.call(r#"{"m":"end_turn"}"#).unwrap();
+        s.call(r#"{"m":"next_unit"}"#).unwrap();
+        s.call(r#"{"m":"skip"}"#).unwrap();
+        let text = s.save(9_000).unwrap();
+        let mut opened = ClientSession::open_file(&text).unwrap();
+        assert_eq!(opened.game_save().unwrap(), s.game_save().unwrap());
+        assert_eq!(opened.plan.orders, s.plan.orders);
+        assert_ne!(opened.campaign(), s.campaign());
+        assert_eq!(opened.save(9_000).unwrap(), text);
+
+        // A web save's fields the phone does not use come back in its saves.
+        let mut web: Value = serde_json::from_str(&text).unwrap();
+        web["liveFeedbackEnabled"] = json!(true);
+        web["unitIntros"] = json!(["Warrior"]);
+        web["rewinds"] =
+            json!([{"at": "2026-12-01T00:00:00.000Z", "from_turn": 5, "to_turn": 3}, {"bad": 1}]);
+        web["playtest"] = json!("Playtest 500");
+        let mut opened = ClientSession::open_file(&web.to_string()).unwrap();
+        let again: Value = serde_json::from_str(&opened.save(9_000).unwrap()).unwrap();
+        assert_eq!(again["liveFeedbackEnabled"], json!(true));
+        assert_eq!(again["unitIntros"], json!(["Warrior"]));
+        assert_eq!(again["rewinds"].as_array().unwrap().len(), 1);
+
+        assert_eq!(
+            ClientSession::open_file("hello").err().as_deref(),
+            Some(NOT_A_SAVE_MESSAGE)
+        );
+        let mut older = web.clone();
+        let mut game: Value = serde_json::from_str(older["game"].as_str().unwrap()).unwrap();
+        game["save_version"] = json!(1);
+        older["game"] = json!(game.to_string());
+        assert_eq!(
+            ClientSession::open_file(&older.to_string())
+                .err()
+                .as_deref(),
+            Some(
+                "This game was saved by Playtest 500 with older rules and can't continue. The file is not changed."
+            )
+        );
+        let mut broken = web.clone();
+        broken["game"] =
+            json!(r#"{"save_version":0}"#.replace('0', &legatum_core::RULES_VERSION.to_string()));
+        assert_eq!(
+            ClientSession::open_file(&broken.to_string())
+                .err()
+                .as_deref(),
+            Some(DAMAGED_SAVE_MESSAGE)
+        );
+        let mut two = web;
+        let mut game: Value = serde_json::from_str(two["game"].as_str().unwrap()).unwrap();
+        game["players"][1]["is_human"] = json!(true);
+        two["game"] = json!(game.to_string());
+        assert_eq!(
+            ClientSession::open_file(&two.to_string()).err().as_deref(),
+            Some(OTHER_PLAYERS_MESSAGE)
+        );
     }
 
     /// A map tap with a picker open only puts it away (no order behind a hidden forecast); the

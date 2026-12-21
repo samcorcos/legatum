@@ -9,7 +9,7 @@ struct GameView: View {
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
-        game.snapshot?.cityPage != nil || game.snapshot?.report != nil
+        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.sidePage != nil
     }
 
     var body: some View {
@@ -37,7 +37,14 @@ struct GameView: View {
             }
             // A page covers the map: your city's, or the turn report.
             Group {
-                if let snapshot = game.snapshot, let page = snapshot.cityPage {
+                if let side = game.sidePage {
+                    switch side {
+                    case .settings:
+                        SettingsPage { game.closeSidePage() }
+                    case .earlierTurns(let list):
+                        EarlierTurnsPage(list: list, game: game)
+                    }
+                } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
@@ -46,6 +53,8 @@ struct GameView: View {
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
+        .onAppear { NativeSound.shared.playMusic(people: game.snapshot?.faction) }
+        .onChange(of: game.snapshot?.faction) { NativeSound.shared.playMusic(people: $0) }
     }
 }
 
@@ -103,6 +112,10 @@ struct TopBar: View {
                 if snapshot.lastTurn != nil {
                     Button("Turn report") { game.openReport() }
                 }
+                Button("Load an earlier turn") { game.openEarlierTurns() }
+                Button("Save to file") { game.saveToFile() }
+                Button("Open a saved file") { game.openSavedFile() }
+                Button("Settings") { game.openSettings() }
                 Button("Back to the title") { game.backToTitle() }
                 Button("Classic screens") { game.useClassicScreens() }
                 if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {

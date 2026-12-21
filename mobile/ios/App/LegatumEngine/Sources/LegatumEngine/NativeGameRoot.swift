@@ -122,6 +122,21 @@ struct TitleView: View {
                 .buttonStyle(AtlasButtonStyle(filled: !continueLeads))
                 .disabled(waiting)
 
+                Button {
+                    game.openSavedFile()
+                } label: {
+                    Text("Open a saved file").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AtlasButtonStyle())
+                .disabled(waiting)
+
+                Button {
+                    game.openSettings()
+                } label: {
+                    Text("Settings").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AtlasButtonStyle())
+
                 Button("Classic screens") { game.useClassicScreens() }
                     .buttonStyle(AtlasButtonStyle())
             }
@@ -130,6 +145,12 @@ struct TitleView: View {
             .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
         }
         .background(Atlas.paper.ignoresSafeArea())
+        .overlay(Group {
+            if game.sidePage == .settings {
+                SettingsPage { game.closeSidePage() }
+            }
+        })
+        .onAppear { NativeSound.shared.playMusic(people: nil) }
     }
 }
 
