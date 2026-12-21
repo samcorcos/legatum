@@ -14,5 +14,7 @@
 - `scripts/build-web.sh` copies `app/public/audio` whole, so a file missing from the app means a file missing from the
   repository: the Rust test checks every file the choice can name. On the phone, manifest entries without a file are
   dropped before the choice, so a missing track is skipped, never silence.
-- Nobody has listened to it. Checked: the sequence of tracks over recorded games, and each player's state in the
-  simulator with silent stand-in files.
+- `swiftc -typecheck` passes code that does not compile (a closure in `init` that captured `self` too early); `swiftc
+  -emit-sil -wmo -o /dev/null` with the same arguments catches it.
+- Nobody has listened to it. Checked: the sequence of tracks over recorded games. Playback (fades, places, interruptions)
+  has not been checked in a simulator or on a phone.
