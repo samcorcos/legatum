@@ -19,8 +19,9 @@ Phase 2a PR 4 (`plans/native-client.md`): the SwiftUI shell behind the Settings 
 - **No double-tap zoom on the game screen.** A single-tap recognizer that waits for a double tap to fail delays
   every tap by about 300 ms; the game screen has single taps only (the hidden test screen keeps double-tap zoom).
 - **The title needs two small engine calls, not a JSON edit in Swift.** `factions` lists the factions and
-  `solo_setup` builds the web's one-player quick start (you and five Hard AI empires, each on its own team, the
-  Standard map, deals and barbarians on). `standard_setup` is the two-human co-op setup (both humans on team 0), so
+  `solo_setup` built the web's one-player quick start (you and five Hard AI empires, each on its own team, the
+  Standard map, deals and barbarians on; removed from the dispatcher 2026-12-21: the New game page builds the setup
+  through `lobby_call`, `21-lobby-rules-in-rust.md`). `standard_setup` is the two-human co-op setup (both humans on team 0), so
   flipping its second seat to AI would have given the player an AI teammate. Swift passes the setup text from
   the engine to `legatum_client_new` untouched.
 - **Words for the snapshot come from Rust.** Turn events and route risks are typed (`Event`, `RouteRisk`); the

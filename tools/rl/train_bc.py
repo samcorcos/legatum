@@ -343,14 +343,77 @@ def read_npz_shard(path: str | Path) -> Tuple[ShardHeader, Dict[str, Any]]:
     }
 
 
-def load_shard_files(paths: Sequence[Path]) -> Tuple[ShardHeader, Dict[str, Any]]:
-    """Load and concatenate one or more `.lbc` or `.npz` shards (requires NumPy)."""
+def read_lbc_header(path: str | Path) -> ShardHeader:
+    """Read only the JSON metadata header from a `.lbc` v2 shard."""
+    with Path(path).open("rb") as f:
+        magic = f.read(4)
+        if len(magic) < 4 or magic != LBC_MAGIC:
+            raise ValueError(f"Invalid .lbc v2 shard magic in {path} (expected {LBC_MAGIC!r})")
+        len_bytes = f.read(4)
+        if len(len_bytes) < 4:
+            raise ValueError(f"Truncated .lbc header length in {path}")
+        header_len = struct.unpack("<I", len_bytes)[0]
+        raw_hdr = f.read(header_len)
+        if len(raw_hdr) < header_len:
+            raise ValueError(f"Truncated .lbc header in {path}")
+        return ShardHeader.from_dict(json.loads(raw_hdr.decode("utf-8")))
+
+
+def load_shard_files(
+    paths: Sequence[Path],
+    spatial_fp16: bool = False,
+) -> Tuple[ShardHeader, Dict[str, Any]]:
+    """Load and merge one or more `.lbc` or `.npz` shards (requires NumPy).
+
+    When all inputs are `.lbc` shards, pre-allocates the output arrays from shard
+    headers and streams each shard directly into its slice, avoiding the 2x peak
+    RAM spike of `np.concatenate`. Setting `spatial_fp16=True` stores the spatial
+    tensor in `float16` in RAM (halving memory usage for 1,000+ game runs).
+    """
     if not NUMPY_AVAILABLE:
         raise ImportError("NumPy is required to concatenate training shards.")
     if not paths:
         raise ValueError("No shard files provided.")
 
-    headers: List[ShardHeader] = []
+    spatial_dtype = np.float16 if spatial_fp16 else np.float32
+
+    if all(p.suffix == ".lbc" for p in paths):
+        headers = [read_lbc_header(p) for p in paths]
+        ref = headers[0]
+        total_n = sum(h.num_samples for h in headers)
+        merged: Dict[str, Any] = {
+            "spatial": np.empty(
+                (total_n, ref.map_height, ref.map_width, ref.spatial_c),
+                dtype=spatial_dtype,
+            ),
+            "global_obs": np.empty((total_n, ref.global_dim), dtype=np.float32),
+            "mask_research": np.empty((total_n, ref.research_actions), dtype=np.bool_),
+            "mask_economy": np.empty((total_n, ref.max_cities, ref.city_actions), dtype=np.bool_),
+            "mask_diplomacy": np.empty((total_n, ref.max_rivals, ref.diplo_actions), dtype=np.bool_),
+            "mask_tactics": np.empty((total_n, ref.max_units, ref.unit_actions), dtype=np.bool_),
+            "target_research": np.empty((total_n,), dtype=np.int64),
+            "target_economy": np.empty((total_n, ref.max_cities), dtype=np.int64),
+            "target_diplomacy": np.empty((total_n, ref.max_rivals), dtype=np.int64),
+            "target_tactics": np.empty((total_n, ref.max_units), dtype=np.int64),
+            "win_label": np.empty((total_n,), dtype=np.float32),
+            "game_id": np.empty((total_n,), dtype=np.uint64),
+        }
+        cursor = 0
+        for p in paths:
+            h, d = read_lbc_shard(p, as_numpy=True)
+            end = cursor + h.num_samples
+            for k, arr in d.items():
+                if k == "spatial" and spatial_fp16:
+                    merged[k][cursor:end] = arr.astype(np.float16, copy=False)
+                else:
+                    merged[k][cursor:end] = arr
+            del d
+            cursor = end
+        total_header = ShardHeader(**{**ref.to_dict(), "num_samples": total_n})
+        total_header.validate()
+        return total_header, merged
+
+    headers = []
     shards: List[Dict[str, Any]] = []
     for p in paths:
         if p.suffix == ".npz":
@@ -359,6 +422,8 @@ def load_shard_files(paths: Sequence[Path]) -> Tuple[ShardHeader, Dict[str, Any]
             h, d = read_lbc_shard(p, as_numpy=True)
         else:
             raise ValueError(f"Unsupported shard extension: {p}")
+        if spatial_fp16:
+            d["spatial"] = d["spatial"].astype(np.float16, copy=False)
         headers.append(h)
         shards.append(d)
 
@@ -412,11 +477,15 @@ def compute_brier_score(probs: Sequence[float], labels: Sequence[float]) -> floa
 
 
 def compute_roc_auc(scores: Sequence[float], labels: Sequence[float]) -> Optional[float]:
-    """Compute binary ROC-AUC using average-rank Mann-Whitney U (no sklearn needed)."""
+    """Compute binary ROC-AUC on decisive labels (excluding 0.5 draws) via Mann-Whitney U."""
     if len(scores) != len(labels) or not scores:
         return None
     pairs = sorted(
-        ((float(s), 1 if float(y) >= 0.5 else 0) for s, y in zip(scores, labels)),
+        (
+            (float(s), 1 if float(y) > 0.5 else 0)
+            for s, y in zip(scores, labels)
+            if abs(float(y) - 0.5) > 1e-6
+        ),
         key=lambda x: x[0],
     )
     n_pos = sum(y for _, y in pairs)
@@ -637,8 +706,12 @@ if TORCH_AVAILABLE:
 
         def __getitem__(self, item: int) -> Dict[str, torch.Tensor]:
             i = self.indices[item]
+            sp = self.data["spatial"][i]
+            sp_t = torch.from_numpy(sp)
+            if sp_t.dtype != torch.float32:
+                sp_t = sp_t.float()
             return {
-                "spatial": torch.from_numpy(self.data["spatial"][i]),
+                "spatial": sp_t,
                 "global_obs": torch.from_numpy(self.data["global_obs"][i]),
                 "mask_research": torch.from_numpy(self.data["mask_research"][i]),
                 "mask_economy": torch.from_numpy(self.data["mask_economy"][i]),
@@ -790,7 +863,7 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
             shard_paths.extend(sorted(d.glob("*.npz")))
         if not shard_paths:
             raise ValueError("Provide --data-dir, --shards, or --smoke-test.")
-        _, data = load_shard_files(shard_paths)
+        _, data = load_shard_files(shard_paths, spatial_fp16=args.spatial_fp16)
 
     train_idx, val_idx = split_indices_by_game_id(
         data["game_id"].tolist(),
@@ -846,6 +919,8 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
     )
 
     best_val_loss = float("inf")
+    best_epoch = 0
+    epochs_no_improve = 0
     history: List[Dict[str, Any]] = []
     t0 = time.perf_counter()
 
@@ -888,7 +963,8 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
             f"train={row['train_loss']:.4f} val={row['val_loss']:.4f} | "
             f"acc(res={row['acc_research']}, eco={row['acc_economy']}, "
             f"dip={row['acc_diplomacy']}, tac={row['acc_tactics']}) | "
-            f"brier={row['val_brier']:.4f} auc={row['val_auc']}"
+            f"brier={row['val_brier']:.4f} auc={row['val_auc']}",
+            flush=True,
         )
 
         ckpt = {
@@ -901,7 +977,18 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
         torch.save(ckpt, out_dir / "last.pt")
         if row["val_loss"] < best_val_loss:
             best_val_loss = row["val_loss"]
+            best_epoch = epoch
+            epochs_no_improve = 0
             torch.save(ckpt, out_dir / "best.pt")
+        else:
+            epochs_no_improve += 1
+            if args.patience > 0 and epochs_no_improve >= args.patience:
+                print(
+                    f"[train_bc] early stopping at epoch {epoch} "
+                    f"(best_epoch={best_epoch}, best_val_loss={best_val_loss:.5f})",
+                    flush=True,
+                )
+                break
 
     elapsed = round(time.perf_counter() - t0, 2)
     summary: Dict[str, Any] = {
@@ -912,16 +999,26 @@ def train(args: argparse.Namespace) -> Dict[str, Any]:
         "amp": str(amp_dtype),
         "train_games": train_games,
         "val_games": val_games,
+        "best_epoch": best_epoch,
         "best_val_loss": best_val_loss,
         "history": history,
     }
 
     if args.export_int8:
+        best_path = out_dir / "best.pt"
+        if best_epoch == 0 or not best_path.exists():
+            raise RuntimeError(
+                "Cannot export INT8 weights: no finite validation loss produced a best.pt "
+                f"checkpoint in this run (best_epoch={best_epoch}, path={best_path})."
+            )
+        best_ckpt = torch.load(best_path, map_location=device, weights_only=True)
+        model.load_state_dict(best_ckpt["model_state_dict"])
         q_info = export_quantized_weights(model, out_dir / "policy_value_int8.lqw")
         summary["quantized_export"] = q_info
         print(
-            f"[train_bc] exported INT8 weights -> {q_info['output_path']} "
-            f"({q_info['quantized_bytes'] / 1e6:.2f} MB, {q_info['compression_ratio']}x)"
+            f"[train_bc] exported INT8 weights (epoch {best_epoch}) -> {q_info['output_path']} "
+            f"({q_info['quantized_bytes'] / 1e6:.2f} MB, {q_info['compression_ratio']}x)",
+            flush=True,
         )
 
     (out_dir / "metrics.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -941,8 +1038,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument("--epochs", type=int, default=6, help="Number of training epochs.")
     p.add_argument("--warmup-epochs", type=int, default=1, help="Linear LR warmup epochs.")
     p.add_argument("--batch-size", type=int, default=32, help="Mini-batch size.")
-    p.add_argument("--lr", type=float, default=3e-3, help="Peak learning rate.")
-    p.add_argument("--weight-decay", type=float, default=1e-4, help="AdamW weight decay.")
+    p.add_argument("--lr", type=float, default=1e-3, help="Peak learning rate.")
+    p.add_argument("--weight-decay", type=float, default=1e-3, help="AdamW weight decay.")
+    p.add_argument("--patience", type=int, default=0, help="Early stopping patience in epochs (0 = disabled).")
+    p.add_argument(
+        "--spatial-fp16",
+        action="store_true",
+        help="Store spatial tensors as float16 in host RAM (halves memory for 1,000+ game runs).",
+    )
     p.add_argument("--grad-clip", type=float, default=1.0, help="Max gradient L2 norm.")
     p.add_argument("--val-split", type=float, default=0.15, help="Fraction of distinct games reserved for validation.")
     p.add_argument("--num-workers", type=int, default=0, help="PyTorch DataLoader workers.")

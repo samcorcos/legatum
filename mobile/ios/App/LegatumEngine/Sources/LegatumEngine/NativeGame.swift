@@ -10,12 +10,16 @@ import UIKit
 final class NativeGame: ObservableObject {
     enum Screen {
         case title
+        /// New game: your people, the game, opponents, AI level and map (`NativeSetup.swift`).
+        case setup
         case game
     }
 
     @Published private(set) var screen: Screen = .title
     @Published private(set) var factions: [FactionChoice] = []
     @Published var faction: String = "Switzerland"
+    /// The New game page's lobby.
+    let setup = NativeSetup()
     @Published private(set) var snapshot: Snapshot?
     /// A turn is resolving, or a game is starting: buttons wait.
     @Published private(set) var busy = false
@@ -113,9 +117,38 @@ final class NativeGame: ObservableObject {
 
     // MARK: Title
 
+    /// Open the New game page with a new map, as your people.
+    func openSetup() {
+        guard !busy else { return }
+        Feel.select()
+        problem = nil
+        setup.open(faction: faction)
+        screen = .setup
+    }
+
+    func closeSetup() {
+        guard !busy else { return }
+        problem = nil
+        screen = .title
+    }
+
+    /// Start the game the New game page describes.
     func newGame() {
-        let faction = self.faction
-        launch { $0.startGame(faction: faction) }
+        guard !busy else { return }
+        switch setup.setupJSON() {
+        case .success(let json):
+            launch { $0.startGame(setup: json) }
+        case .failure(let error):
+            // The page already says what blocks Start game; anything else is the rules' own reason.
+            NSLog("New game: %@", error.message)
+            problem = "The game could not be set up."
+            Feel.invalid()
+        }
+    }
+
+    /// A people's name, as the engine gives it.
+    func name(of faction: String) -> String {
+        factions.first { $0.id == faction }?.name ?? faction
     }
 
     /// Continue the newest saved game (the native screens' or the classic screens').
@@ -158,6 +191,8 @@ final class NativeGame: ObservableObject {
                     self.summary = []
                     self.summaryTurn = snapshot.lastTurn?.turn
                     self.screen = .game
+                    // The next New game starts from a new map.
+                    self.setup.stale = true
                     if let named = expecting, snapshot.turn < named {
                         self.problem = "Your latest save (turn \(named)) could not be opened. Continue opened turn \(snapshot.turn) instead."
                     }
@@ -457,17 +492,8 @@ final class EngineSide: NSObject {
         return (try? SnapshotDecoder.decode([FactionChoice].self, from: answer).get()) ?? []
     }
 
-    /// Start a game like the web's quick start for one player, as `faction`, with a new seed.
-    func startGame(faction: String) -> Result<Snapshot, EngineError> {
-        let seed = String(UInt64.random(in: 1...UInt64.max))
-        guard let request = Self.json(["m": "solo_setup", "a": [seed, faction]]) else {
-            return .failure(EngineError("The game could not be set up."))
-        }
-        let setup: String
-        switch SnapshotDecoder.decode(String.self, from: LegatumEngine.call(request)) {
-        case .success(let text): setup = text
-        case .failure(let reason): return .failure(reason)
-        }
+    /// Start the game `setup` (GameSetup JSON from the New game page's lobby) describes.
+    func startGame(setup: String) -> Result<Snapshot, EngineError> {
         endGame()
         var error: UnsafeMutablePointer<CChar>?
         let created = setup.withCString { legatum_client_new($0, &error) }

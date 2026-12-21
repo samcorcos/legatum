@@ -9,6 +9,7 @@ pub mod doomed;
 pub mod envelope;
 pub mod founding;
 pub mod intent;
+pub mod lobby;
 pub mod path;
 pub mod pickers;
 pub mod plan;

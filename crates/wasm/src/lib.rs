@@ -1516,6 +1516,11 @@ impl Game {
         js(guard(|| client::client_call(view_json, request_json)))
     }
 
+    /// The game setup's rules (`legatum_client::lobby`, a port of `app/src/lobby.ts`): `{"m":"new"|"apply"|"setup"}`.
+    pub fn lobby_call(request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| legatum_client::lobby::lobby_call(request_json)))
+    }
+
     /// Walled enemy cities that shoot `unit` this turn before it moves, as `[{city, damage}]` JSON.
     pub fn city_fire_on_unit(view_json: &str, unit: u32) -> Result<String, BindErr> {
         js(guard(|| {
