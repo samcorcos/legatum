@@ -28,6 +28,8 @@
   foot with Cancel (`cancel_age_payment`), since paying happens only when the turn ends. Its words follow the
   engine (rules 136 and `objectives::pay`): Gold is taken when the turn resolves, a Treatise takes all Science until
   paid (no research meanwhile), and the Inca's Food Tribute takes each city's surplus Food (no growth meanwhile).
+  At 320 pt the foot's text column holds about 28 characters, so the line leads with the consequence ("Age card:
+  research paused", `moments::FOOT_LINE_CHARS`, tested) and VoiceOver reads the whole sentence.
 - **The winner is not always first by VP.** A capital or last-standing win can go to a team with fewer VP, so the end
   re-ranks with the winner 1st and the rest shifted down behind it, in the podium and in "You finished Nth".
 - **A haptic in a moment's `onAppear` alone fires twice or never.** SwiftUI keeps the view when the next moment

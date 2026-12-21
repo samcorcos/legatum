@@ -120,9 +120,6 @@ struct TopBar: View {
                 if snapshot.lastTurn != nil {
                     Button("Turn report") { game.openReport() }
                 }
-                if snapshot.finished {
-                    Button("Final standings") { game.momentShowEnd() }
-                }
                 Button("Back to title") { game.backToTitle() }
                 Button("Classic screens") { game.useClassicScreens() }
                 FeedbackMenuItems(feedback: game.feedback)
@@ -232,7 +229,7 @@ struct Foot: View {
                         .foregroundColor(Atlas.ink)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .accessibilityLabel(payment.text)
+                        .accessibilityLabel(payment.label)
                     Spacer(minLength: 4)
                     Button("Cancel") { game.send(["m": "cancel_age_payment"]) }
                         .buttonStyle(AtlasButtonStyle())

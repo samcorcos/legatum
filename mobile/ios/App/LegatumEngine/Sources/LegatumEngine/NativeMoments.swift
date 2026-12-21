@@ -49,6 +49,8 @@ struct MomentVpInfo: Decodable, Equatable {
     let target: Int
     /// The new Age card's VP, ringed until paid.
     let fresh: Int
+    /// "You" or "Your team", as the plate says it.
+    let who: String
 }
 
 struct MomentCardInfo: Decodable, Equatable {
@@ -72,7 +74,10 @@ struct MomentStandingInfo: Decodable, Equatable {
 /// This turn's queued Age card payment, shown in the foot with Cancel (`AgePayment` in crates/native/src/session.rs).
 struct MomentPaymentInfo: Decodable, Equatable {
     let era: Int
+    /// One line, its consequence first ("Age card: research paused").
     let text: String
+    /// The whole sentence, for VoiceOver.
+    let label: String
 }
 
 extension NativeGame {
@@ -486,7 +491,7 @@ struct MomentBoxes: View {
                 .foregroundColor(Atlas.vp)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("You hold \(vp.have) of \(vp.target) VP")
+        .accessibilityLabel("\(vp.who) \(vp.who == "You" ? "hold" : "holds") \(vp.have) of \(vp.target) VP")
     }
 }
 

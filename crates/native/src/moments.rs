@@ -66,6 +66,8 @@ pub struct MomentVp {
     pub target: u32,
     /// The new Age card's VP, outlined after the filled boxes until it is paid.
     pub fresh: u32,
+    /// Who holds them, as the plate says it: "You" or "Your team".
+    pub who: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -304,7 +306,7 @@ fn teams_named(view: &PlayerView, teams: &[TeamId]) -> String {
     and(&names)
 }
 
-/// The score check's filled button, with the price on it: "Pay 600 Gold", "Give up your Iron".
+/// The score check's filled button, with the price on it: "Pay 600 Gold", "Give up Iron".
 pub fn pay_label(price: &legatum_core::objectives::Price) -> String {
     use legatum_core::objectives::Price;
     match price {
@@ -318,7 +320,7 @@ pub fn pay_label(price: &legatum_core::objectives::Price) -> String {
             )
         }
         Price::Supply { resources, .. } => match resources.as_slice() {
-            [one] => format!("Give up {one:?}"),
+            [one] => format!("Give up {}", legatum_core::resources::name(*one)),
             _ => "Give up resources".into(),
         },
         Price::People { cities: 1 } => "Halve 1 city".into(),
@@ -327,27 +329,60 @@ pub fn pay_label(price: &legatum_core::objectives::Price) -> String {
     }
 }
 
-/// What an Age card queued for payment does when the turn ends, for the line under the map that can cancel it.
-pub fn pay_trace(view: &PlayerView, era: u8) -> String {
-    use legatum_core::objectives::Price;
+/// The most a one-line foot status holds at 320 pt (legatum-ui, native page kit).
+pub const FOOT_LINE_CHARS: usize = 28;
+
+/// What an Age card queued for payment does when the turn ends: the foot's one line, its consequence first and at
+/// most `FOOT_LINE_CHARS` long ("Age card: research paused", or the card's name when it fits), and the full sentence
+/// VoiceOver reads.
+pub fn pay_trace(view: &PlayerView, era: u8) -> (String, String) {
     let card = view
         .eras
         .iter()
         .find(|e| e.era == era)
         .and_then(|e| e.objectives.first());
-    let name = card.map_or_else(|| "The Age card".to_string(), |c| c.name.clone());
-    match card.and_then(|c| c.price.as_ref()) {
-        // The engine: Gold is taken when the order resolves; a Treatise takes all Science until paid
-        // (research waits); the Inca's Food Tribute takes each city's surplus Food, so cities don't grow (rules 136).
-        Some(Price::Gold { amount }) => format!("Paying {name}: {amount} Gold when the turn ends."),
-        Some(Price::Science { .. }) => {
-            format!("Paying {name}: your Science goes to it; no research until it's paid.")
-        }
-        Some(Price::Food { .. }) => format!(
-            "Paying {name} in Food: your surplus Food goes to it; cities don't grow until it's paid."
+    pay_trace_for(
+        card.map(|c| c.name.as_str()),
+        card.and_then(|c| c.price.as_ref()),
+    )
+}
+
+/// `pay_trace` for a card's name and price (none when the card is not known).
+fn pay_trace_for(
+    card: Option<&str>,
+    price: Option<&legatum_core::objectives::Price>,
+) -> (String, String) {
+    use legatum_core::objectives::Price;
+    let name = card.unwrap_or("the Age card");
+    // The engine: Gold is taken when the order resolves; a Treatise takes all Science until paid
+    // (research waits); the Inca's Food Tribute takes each city's surplus Food, so cities don't grow (rules 136).
+    let (what, sentence) = match price {
+        Some(Price::Gold { amount }) => (
+            format!("\u{2212}{amount} Gold"),
+            format!("Paying {name}: {amount} Gold when the turn ends."),
         ),
-        _ => format!("Paying {name} when the turn ends."),
-    }
+        Some(Price::Science { .. }) => (
+            "research paused".to_string(),
+            format!("Paying {name}: your Science goes to it; no research until it's paid."),
+        ),
+        Some(Price::Food { .. }) => (
+            "cities don't grow".to_string(),
+            format!(
+                "Paying {name} in Food: your surplus Food goes to it; cities don't grow until it's paid."
+            ),
+        ),
+        _ => (
+            "paid at turn end".to_string(),
+            format!("Paying {name} when the turn ends."),
+        ),
+    };
+    let named = format!("{name}: {what}");
+    let line = if card.is_some() && named.chars().count() <= FOOT_LINE_CHARS {
+        named
+    } else {
+        format!("Age card: {what}")
+    };
+    (line, sentence)
 }
 
 /// An empire by name, or "an unknown empire" when this seat has not met it; "Barbarians" for barbarians.
@@ -897,10 +932,15 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
         };
         m.lines.push(if hold.team == view.team {
             format!(
-                "{you} {} {} VP and {} in {turns} if you keep it.",
+                "{you} {} {} VP and {} in {turns} if {}.",
                 if you == "You" { "hold" } else { "holds" },
                 hold.vp,
-                if you == "You" { "win" } else { "wins" }
+                if you == "You" { "win" } else { "wins" },
+                if you == "You" {
+                    "you keep it"
+                } else {
+                    "it holds"
+                }
             )
         } else {
             let many = view.players.iter().filter(|p| p.team == hold.team).count() > 1;
@@ -987,12 +1027,14 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             have,
             target,
             fresh: if paid { 0 } else { card.vp },
+            who: you,
         });
     } else {
         m.vp = Some(MomentVp {
             have,
             target,
             fresh: 0,
+            who: you,
         });
     }
     m.art = Some(era_art(usize::from(era.saturating_sub(1))));
@@ -1078,6 +1120,7 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
             .map_or(10, |s| s.target);
         let reason = reason_text.unwrap_or_default();
         let last_standing = rows.iter().all(|r| r.0 == team || !r.3);
+        let by_capital = !last_standing && reason.contains("holds the last capital");
         m.lines.push(if last_standing {
             format!(
                 "{name} {} the last empire standing.",
@@ -1101,7 +1144,8 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
                 let tied = rows
                     .iter()
                     .any(|r| r.0 != view.team && Some(r.0) != winner && r.1 == vp);
-                let short = if winner_vp > vp {
+                // The gap only means something when the count decided it (VP held, VP or score at the limit).
+                let short = if winner_vp > vp && !last_standing && !by_capital {
                     let gap = winner_vp - vp;
                     if score_game {
                         format!(", {gap} short of their score")
@@ -1402,5 +1446,36 @@ mod tests {
             end.lines.iter().any(|l| l == "You finished 2nd."),
             "{end:?}"
         );
+    }
+
+    /// The foot's payment line fits 320 pt whatever the card and price; VoiceOver gets the whole sentence.
+    #[test]
+    fn every_pay_trace_fits_one_foot_line() {
+        use legatum_core::objectives::Price;
+        let prices = [
+            Price::Gold { amount: 600 },
+            Price::Gold { amount: 12_000 },
+            Price::Science { amount: 900 },
+            Price::Food { amount: 600 },
+            Price::People { cities: 3 },
+            Price::Veterans { units: 2, level: 3 },
+        ];
+        for name in ["Tribute", "Treatise", "A very long Age card name indeed"] {
+            for price in &prices {
+                let (line, sentence) = pay_trace_for(Some(name), Some(price));
+                assert!(line.chars().count() <= FOOT_LINE_CHARS, "{line}");
+                assert!(
+                    sentence.starts_with("Paying ") && sentence.contains(name),
+                    "{sentence}"
+                );
+            }
+        }
+        assert_eq!(
+            pay_trace_for(Some("Treatise"), Some(&Price::Science { amount: 900 })).0,
+            "Treatise: research paused"
+        );
+        // No card known: still one line.
+        let (view, _, _) = views();
+        assert_eq!(pay_trace(&view, 99).0, "Age card: paid at turn end");
     }
 }

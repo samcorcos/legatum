@@ -180,7 +180,7 @@ lost (the refund, Choose production when the city is left idle), a wonder or cit
 fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
 plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
 the quiet one beside it; the end and your fall offer View the map, with Back to title as the quiet button, and
-Final standings (the game menu, or the filled turn button once the game is over) shows the end again, without its
+Final standings (the filled turn button once the game is over) shows the end again, without its
 film or haptic. Films play once a session,
 letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
 unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and

@@ -268,7 +268,10 @@ pub struct Snapshot {
 #[derive(Debug, Serialize)]
 pub struct AgePayment {
     pub era: u8,
+    /// One foot line, its consequence first (`moments::FOOT_LINE_CHARS` at most).
     pub text: String,
+    /// The whole sentence, for VoiceOver.
+    pub label: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -1719,13 +1722,10 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
-            age_payment: orders
-                .iter()
-                .find_map(Self::age_payment_era)
-                .map(|era| AgePayment {
-                    era,
-                    text: crate::moments::pay_trace(view, era),
-                }),
+            age_payment: orders.iter().find_map(Self::age_payment_era).map(|era| {
+                let (text, label) = crate::moments::pay_trace(view, era);
+                AgePayment { era, text, label }
+            }),
             moment: self.moments.front().cloned(),
             moments_waiting: self.moments.len().saturating_sub(1),
         })

@@ -64,7 +64,8 @@ fn play_until(
                         // A trace that says what it does, and takes it back.
                         let trace = next.age_payment.as_ref().expect("the payment is shown");
                         assert!(
-                            trace.text.contains(&m.card.as_ref().unwrap().name),
+                            trace.label.contains(&m.card.as_ref().unwrap().name)
+                                && trace.text.chars().count() <= 28,
                             "{trace:?}"
                         );
                         let cancelled = call(s, json!({ "m": "cancel_age_payment" }));
