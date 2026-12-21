@@ -55,6 +55,10 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     lines: last turn's events in three sections (War, Your empire, The world), most important first; a line with a
     place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns
     and movement are still only in the classic screens' report;
+  - game moments (`NativeMoments.swift`, found in Rust by `crates/native/src/moments.rs`): your new era, a new Age's
+    score check with Pay the price, a world wonder built, a wonder race lost, a wonder or city taken or razed, your
+    empire's fall and the end of the game, one plate at a time over the game, with the era's film where the web
+    plays one. Smaller moments (first contact, a technology, a city founded) stay in the turn report;
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
   - game uploads (`NativeUploads.swift`, `crates/native/src/feedback.rs`): at the web's checkpoints (the start,
     each of the first five ended turns, every fifth after, the end) the engine writes the game's public record
