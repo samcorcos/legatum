@@ -32,6 +32,9 @@ struct Snapshot: Decodable {
     let race: RaceStrip?
     let rivals: RivalsPage?
     let empire: EmpirePage?
+    /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
+    let cityPage: CityPage?
+    let report: TurnReport?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).

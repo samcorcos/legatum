@@ -105,7 +105,7 @@ Pull requests, each shipped and tested on its own:
    on it); the picker takes the tray's place and the turn row's (the rows and their refusals come from
    `crates/client/src/pickers.rs`, less the rows it cannot build that already stand somewhere or that this people never builds, with the
    current choice marked and its turns beside "Building now"), a refused choice is said under its title and the picker stays open, and a map tap
-   while it is open only puts it away; the city tray opens it, the research line on the top bar opens research,
+   while it is open only puts it away; the city page's Change production opens it (phase 2b; step 5 had a city tray), the research line on the top bar opens research,
    and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
    Picker items go back to the session as the JSON it sent.
 6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
@@ -156,6 +156,20 @@ As built:
   Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with Cancel;
   headless in `crates/native/tests/client_diplomacy.rs`. Not yet: the deal table (Gold per turn, resources, What
   would it take?), the coalition pact and the Score ledger.
+
+As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
+`NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
+(`crates/client/src/city.rs`, after `cityStats`), growth, the build and its plan with Change production in the
+bottom-right slot (the picker is a pushed page), tile buying as a list with each tile's yields, defence and buildings. The report is
+built in Rust from the turn's events for the subset that concerns the player (`format.ts` has 113 cases; deals,
+campaigns and movement are not ported yet), and the end-of-turn lines are its first four.
+
+As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
+checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried
+until acknowledged), and the game menu has a Live game feedback switch whose spoken notes go into the save and the
+uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech framework). Native engines now
+name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
+iPhone app played (on either screens) were named `native-...` and never uploaded.
 
 ## Phase 3. Web and desktop use the Rust map
 

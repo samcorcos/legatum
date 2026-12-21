@@ -131,7 +131,7 @@ Current rules only, one line each with the date and who. Detail, the user's full
 
 - Rules freeze (2026-11-07): lifted 2026-11-11 (user).
 - Supervisors that only report to the lead: rejected; long-running work moved to a Claude project with GitHub as the source of truth (user, 2026-11-21).
-- Coach questions ("why did you do that?" during play, 2026-11-15) was replaced by opt-in desktop Live game feedback (#1888, 2026-12-15): continuous Web Speech narration uploaded as `live_feedback` text notes. The Training AI level remains hidden from players (2026-11-21).
+- Coach questions ("why did you do that?" during play, 2026-11-15) was replaced by opt-in desktop Live game feedback (#1888, 2026-12-15): continuous Web Speech narration uploaded as `live_feedback` text notes. The iPhone app's native game screens have it too (2026-12-21, `LiveFeedback.swift`, Apple's Speech framework, same `live_feedback` notes). The Training AI level remains hidden from players (2026-11-21).
 - `gpt-6.1-sol` is rejected on this account.
 - Never disturb a live game: renice background work while he plays, and publish a playtest to a new preview label rather than over the one he is playing.
 

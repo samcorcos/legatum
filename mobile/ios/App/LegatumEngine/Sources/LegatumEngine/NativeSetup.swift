@@ -175,8 +175,7 @@ struct SetupView: View {
                 Image(systemName: "chevron.right").foregroundColor(Atlas.muted)
             }
             .padding(16)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
+            .rowGroup()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -214,8 +213,7 @@ struct SetupView: View {
                     }
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
+            .rowGroup()
         }
 
         SetupSection(title: "Map") {
@@ -313,19 +311,17 @@ private struct OpponentsView: View {
                     .tint(Atlas.accent)
                     .padding(16)
                 }
-                .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
+                .rowGroup()
 
                 VStack(spacing: 0) {
                     ForEach(seats(page), id: \.self) { i in
                         row(page, i)
                         if i != seats(page).last {
-                            Rectangle().fill(Atlas.rule.opacity(0.6)).frame(height: 1).padding(.leading, 16)
+                            RowSeparator().padding(.leading, 16)
                         }
                     }
                 }
-                .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
+                .rowGroup()
             }
         } dock: {
             Button("Done") {
@@ -421,62 +417,13 @@ struct PeoplePicker: View {
                     }
                     .buttonStyle(RowStyle())
                     .accessibilityAddTraits(chosen == choice.id ? .isSelected : [])
-                    Rectangle().fill(Atlas.rule.opacity(0.6)).frame(height: 1).padding(.leading, 16)
+                    RowSeparator().padding(.leading, 16)
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
+            .rowGroup()
         } dock: {
             EmptyView()
         }
-    }
-}
-
-// MARK: The page kit
-
-/// A page: a back button and title, a scrolling body, and a dock whose call to action sits bottom right.
-struct PageFrame<Content: View, Dock: View>: View {
-    let title: String
-    let onBack: () -> Void
-    @ViewBuilder let content: () -> Content
-    @ViewBuilder let dock: () -> Dock
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Button {
-                    Feel.select()
-                    onBack()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 18, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                }
-                .foregroundColor(Atlas.ink)
-                .accessibilityLabel("Back")
-                Text(title).font(Atlas.title(22)).foregroundColor(Atlas.ink)
-                Spacer()
-            }
-            .padding(.horizontal, 8)
-            Rectangle().fill(Atlas.rule).frame(height: 1)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    content()
-                }
-                .padding(16)
-            }
-            let docked = dock()
-            if !(docked is EmptyView) {
-                HStack {
-                    Spacer(minLength: 0)
-                    docked
-                }
-                .padding(16)
-                .background(Atlas.paper)
-                .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
-            }
-        }
-        .background(Atlas.paper.ignoresSafeArea())
     }
 }
 
@@ -494,7 +441,7 @@ private struct SetupSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(title).font(Atlas.title(19)).foregroundColor(Atlas.ink)
+                SectionHeading(title: title)
                 Spacer()
                 if let trailing { trailing }
             }
@@ -583,8 +530,7 @@ private struct Row: View {
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 52)
-            .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
+            .rowGroup()
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -1,20 +1,32 @@
 import SwiftUI
 
 /// The game: the map full bleed, the turn's numbers on top, and at the foot one tray (the forecast strip, the
-/// selected unit or city) above the turn button. Everything shown comes from the session's snapshot.
+/// selected unit) above the turn button; your city or the turn report is a page over it. Everything shown comes
+/// from the session's snapshot.
 struct GameView: View {
     @ObservedObject var game: NativeGame
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
+
+    /// A page covers the map: everything under it leaves VoiceOver's reach.
+    private var pageOpen: Bool {
+        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
+            || game.snapshot?.empire != nil
+    }
 
     var body: some View {
         ZStack {
             MapView(game: game)
                 .ignoresSafeArea()
+                .accessibilityHidden(pageOpen)
             if let snapshot = game.snapshot {
                 VStack(spacing: 8) {
                     TopBar(snapshot: snapshot, game: game)
                     if !game.summary.isEmpty {
-                        TurnSummary(lines: game.summary) { game.dismissSummary() }
-                            .transition(.opacity)
+                        TurnSummary(lines: game.summary) {
+                            game.dismissSummary()
+                            game.openReport()
+                        }
+                        .transition(.opacity)
                     }
                     Spacer(minLength: 0)
                     Foot(snapshot: snapshot, game: game)
@@ -22,12 +34,23 @@ struct GameView: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
-                // The race and diplomacy pages cover the map (NativeRivals.swift).
-                if snapshot.rivals != nil || snapshot.empire != nil {
+                .accessibilityHidden(pageOpen)
+            }
+            // A page covers the map: your city's, the turn report, the race or a rival's.
+            Group {
+                if let snapshot = game.snapshot, let page = snapshot.cityPage {
+                    CityPageView(page: page, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, let report = snapshot.report {
+                    ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil {
+                    // The race and diplomacy pages (NativeRivals.swift).
                     RivalsLayer(snapshot: snapshot, game: game)
                 }
             }
+            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
+        .animation(.easeOut(duration: 0.22), value: pageOpen)
+        .modifier(FeedbackConsent(feedback: game.feedback))
     }
 }
 
@@ -83,9 +106,14 @@ struct TopBar: View {
                 .modifier(RaceBeside(race: snapshot.race, game: game))
             }
             Spacer(minLength: 0)
+            FeedbackIndicator(feedback: game.feedback)
             Menu {
+                if snapshot.lastTurn != nil {
+                    Button("Turn report") { game.openReport() }
+                }
                 Button("Back to the title") { game.backToTitle() }
                 Button("Classic screens") { game.useClassicScreens() }
+                FeedbackMenuItems(feedback: game.feedback)
                 if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {
                     // The test screens' turn timer (plans/native-client.md, PR 7).
                     Section("Turn times") {
@@ -109,26 +137,34 @@ struct TopBar: View {
     }
 }
 
-/// What the turn that just ended did to you, for a few seconds (tap to put it away).
+/// What the turn that just ended did to you, for a few seconds (a tap opens the turn report).
 struct TurnSummary: View {
     let lines: [String]
-    let dismiss: () -> Void
+    let open: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                Text(line)
-                    .font(Atlas.body(14))
-                    .foregroundColor(Atlas.ink)
-                    .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(Atlas.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .plaque(corner: 14)
-        .onTapGesture(perform: dismiss)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
         .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens the turn report")
     }
 }
 
@@ -146,8 +182,6 @@ struct Foot: View {
         if let selected = snapshot.selected, selected.isUnit, selected.order == nil, selected.found?.ok == true {
             return true
         }
-        // A city waiting for a build leads with Choose production.
-        if let selected = snapshot.selected, !selected.isUnit, cityDecides(snapshot, selected.id) { return true }
         return false
     }
 
@@ -182,12 +216,9 @@ struct Foot: View {
                 PickerSheet(picker: picker, snapshot: snapshot, game: game)
             } else if let preview = snapshot.preview {
                 ForecastStrip(preview: preview, game: game)
-            } else if let selected = snapshot.selected {
-                if selected.isUnit {
-                    UnitTray(unit: selected, game: game)
-                } else {
-                    CityTray(city: selected, game: game, decides: cityDecides(snapshot, selected.id))
-                }
+            } else if let selected = snapshot.selected, selected.isUnit {
+                // Your city opens its page (NativeCity.swift), not a tray.
+                UnitTray(unit: selected, game: game)
             }
             // The open picker is the decision: no turn row under it (its × puts it away).
             if snapshot.picker == nil {
@@ -250,11 +281,6 @@ struct Foot: View {
             .disabled(game.busy || snapshot.finished)
         }
     }
-}
-
-/// The city still waits for a build this turn (one of the turn's decisions).
-private func cityDecides(_ snapshot: Snapshot, _ city: UInt32) -> Bool {
-    snapshot.decisions.contains { $0.kind == "city" && $0.id == city }
 }
 
 /// One line saying why the last tap or button did nothing.
@@ -347,49 +373,6 @@ struct UnitTray: View {
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 4)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .plaque()
-    }
-}
-
-// MARK: City tray
-
-/// Your city: what it makes and when, and the way to the production picker.
-struct CityTray: View {
-    let city: Selected
-    let game: NativeGame
-    /// The city is one of the turn's decisions: Choose production leads.
-    var decides = false
-
-    private var making: String {
-        guard let first = city.queue?.first else { return "Building nothing" }
-        guard let turns = city.turnsToComplete else { return "Making \(first.name)" }
-        return "Making \(first.name) · \(turns) \(turns == 1 ? "turn" : "turns")"
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(city.name)
-                    .font(Atlas.title(22))
-                    .foregroundColor(Atlas.ink)
-                Spacer()
-                CloseButton { game.deselect() }
-            }
-            Text("Population \(city.population ?? 0)")
-                .font(Atlas.body(14))
-                .foregroundColor(Atlas.ink)
-            Text(making)
-                .font(Atlas.body(14))
-                .foregroundColor(Atlas.muted)
-            Button(city.queue?.isEmpty == false ? "Change production" : "Choose production") {
-                game.openProduction(city.id)
-            }
-            .buttonStyle(AtlasButtonStyle(filled: decides))
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
@@ -505,13 +488,6 @@ struct PickerSheet: View {
         return name.map { "Choose what \($0) builds" } ?? "Choose production"
     }
 
-    /// The row's right-hand figure: its turns, nothing for a project (it runs until changed), "—" when unknown.
-    private func turns(_ row: PickerRow) -> String {
-        if row.isProject { return "" }
-        guard let n = row.turns else { return "—" }
-        return n == 1 ? "1 turn" : "\(n) turns"
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
@@ -530,47 +506,8 @@ struct PickerSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(picker.rows.enumerated()), id: \.offset) { index, row in
-                        let current = index == picker.current
-                        Button {
-                            game.choose(row, in: picker)
-                        } label: {
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(row.name)
-                                        .font(Atlas.body(16))
-                                        .foregroundColor(row.blocked == nil ? Atlas.ink : Atlas.muted)
-                                    if let reason = row.blocked {
-                                        Text(reason)
-                                            .font(Atlas.body(12))
-                                            .foregroundColor(Atlas.muted)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                    }
-                                }
-                                Spacer(minLength: 8)
-                                if current {
-                                    let now = picker.isResearch ? "Researching now" : "Building now"
-                                    let left = turns(row)
-                                    Label(left.isEmpty ? now : "\(now) · \(left)", systemImage: "checkmark")
-                                        .font(Atlas.body(13))
-                                        .foregroundColor(Atlas.good)
-                                } else if row.blocked == nil {
-                                    Text(turns(row))
-                                        .font(Atlas.number(14))
-                                        .foregroundColor(Atlas.muted)
-                                }
-                            }
-                            .padding(.vertical, 10)
-                            .padding(.trailing, 10)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(RowStyle())
-                        .disabled(row.blocked != nil)
-                        Divider().opacity(0.4)
-                    }
-                }
+                PickerList(picker: picker, game: game)
+                    .rowGroup()
             }
             // About five and a half rows: the cut row says the list scrolls, and the map stays in view.
             .frame(maxHeight: 250)

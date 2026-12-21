@@ -96,7 +96,9 @@ MEDIA_REF = re.compile(
 # Code that can make existing art stale or missing: names and kinds of things that have pictures, and the art wiring.
 ART_IMPACT = re.compile(r"^crates/core/src/(data|eras|units|buildings|factions?)\.rs$"
                         r"|^app/src/(unitArt|unlockArt|resourceIcons|landmarks|portraits|siegeProps|icons|wonders)\.ts$"
-                        r"|^app/src/map/(cityArt|landmarks|improvementArt)\.ts$")
+                        r"|^app/src/map/(cityArt|landmarks|improvementArt)\.ts$"
+                        r"|^crates/render/src/(pieces/art|terrain/towns|terrain/overlay/mod)\.rs$"
+                        r"|^tools/release/app-dist\.sh$")
 
 
 def load(name):

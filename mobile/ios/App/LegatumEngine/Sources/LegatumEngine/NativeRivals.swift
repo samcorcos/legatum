@@ -248,97 +248,7 @@ struct RaceBeside: ViewModifier {
     }
 }
 
-// MARK: Page frame
-
-/// How a race page is left (the kit's `PageDismiss`, until the shared kit lands): back to the race, or closed to
-/// the map.
-private enum RivalsDismiss {
-    case back
-    case close
-}
-
-/// A race page: one leave control top left and the title, a scrolling body, and a dock that is always there, its
-/// filled button bottom right. Modal for VoiceOver. The same shape as the shared kit's `PageFrame`.
-private struct RivalsFrame<Content: View, Dock: View>: View {
-    let title: String
-    let dismiss: RivalsDismiss
-    let onBack: () -> Void
-    @ViewBuilder let content: () -> Content
-    @ViewBuilder let dock: () -> Dock
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Button {
-                    Feel.select()
-                    onBack()
-                } label: {
-                    Image(systemName: dismiss == .back ? "chevron.left" : "xmark")
-                        .font(Atlas.title(18))
-                        .foregroundColor(Atlas.ink)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(RowStyle())
-                .accessibilityLabel(dismiss == .back ? "Back" : "Close")
-                Text(title)
-                    .font(Atlas.title(22))
-                    .foregroundColor(Atlas.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 8)
-            Rectangle().fill(Atlas.rule).frame(height: 1)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    content()
-                }
-                .padding(16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                dock()
-            }
-            .padding(16)
-            .background(Atlas.paper)
-            .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
-        }
-        .background(Atlas.paper.ignoresSafeArea())
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
-    }
-}
-
-/// A section's heading (the kit's `SectionHeading`).
-private struct RivalsHeading: View {
-    let title: String
-
-    var body: some View {
-        Text(title)
-            .font(Atlas.title(19))
-            .foregroundColor(Atlas.ink)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// The separator between rows of an outlined group (the kit's `RowSeparator`).
-private struct RivalsSeparator: View {
-    var body: some View {
-        Rectangle().fill(Atlas.rule.opacity(0.6)).frame(height: 1)
-    }
-}
-
-private extension View {
-    /// Tappable rows sit in one rounded group on vellum, outlined in 1 pt `Atlas.rule` (the kit's `rowGroup()`).
-    func rivalsRowGroup() -> some View {
-        self
-            .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Atlas.rule, lineWidth: 1))
-    }
-}
+// MARK: Page parts (the frame, headings and row groups are the shared kit, NativeKit.swift)
 
 /// A notice (why the last tap did nothing), at the top of a page's body.
 private struct RivalsNotice: View {
@@ -389,19 +299,19 @@ struct RivalsPageView: View {
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
 
-    /// The first rival with an offer or call to answer: the dock's one button goes to it.
+    /// The first rival with an offer or call to answer: the dock's filled button goes to it (else back to the map).
     private var waiting: RivalRow? { page.rows.first { $0.waiting == true && $0.opens == true } }
 
     var body: some View {
-        RivalsFrame(title: "Victory race", dismiss: .close, onBack: { game.closeRivals() }) {
+        PageFrame(title: "Victory race", dismiss: .close, onBack: { game.closeRivals() }) {
             RivalsNotice(text: snapshot.notice ?? game.problem)
             VStack(spacing: 0) {
                 ForEach(Array(page.rows.enumerated()), id: \.offset) { index, row in
-                    if index > 0 { RivalsSeparator() }
+                    if index > 0 { RowSeparator() }
                     rowView(row)
                 }
             }
-            .rivalsRowGroup()
+            .rowGroup()
         } dock: {
             if let row = waiting, let team = row.team {
                 Button("Answer \(row.name ?? "the offer")") { game.openEmpire(team) }
@@ -496,7 +406,8 @@ struct RivalsPageView: View {
 }
 
 /// A met rival's page: where you stand, offers to answer, what you can offer, Give Gold, endings, and Declare War
-/// last. Its one leave control goes back to the race; the dock appears only when an offer waits (Accept filled).
+/// last. Its one leave control goes back to the race; the dock holds Decline and a filled Accept when an offer
+/// waits, else a filled "Back to the map".
 struct EmpirePageView: View {
     let page: EmpirePage
     let snapshot: Snapshot
@@ -506,7 +417,7 @@ struct EmpirePageView: View {
     @State private var amount = 50
 
     var body: some View {
-        RivalsFrame(title: page.name, dismiss: .back, onBack: { game.openRivals() }) {
+        PageFrame(title: page.name, dismiss: .back, onBack: { game.openRivals() }) {
             RivalsNotice(text: snapshot.notice ?? game.problem)
             standingView
             figures
@@ -550,6 +461,10 @@ struct EmpirePageView: View {
                 Text(page.openBorders && page.relation != "Alliance" ? "\(page.relation) · Open Borders" : page.relation)
                     .font(Atlas.title(15))
                     .foregroundColor(relationColour(page.relation))
+            }
+            if page.score == nil {
+                // How close they are to winning; the number is the line above.
+                Meter(value: page.vp, max: page.target, colour: Atlas.accent)
             }
             ForEach(page.relationLines, id: \.self) { line in
                 Text(line)
@@ -610,14 +525,14 @@ struct EmpirePageView: View {
 
     private var offers: some View {
         VStack(alignment: .leading, spacing: 8) {
-            RivalsHeading(title: "Offer \(page.name)")
+            SectionHeading(title: "Offer \(page.name)")
             VStack(spacing: 0) {
                 ForEach(Array(page.offers.enumerated()), id: \.offset) { index, row in
-                    if index > 0 { RivalsSeparator() }
+                    if index > 0 { RowSeparator() }
                     offerRow(row)
                 }
             }
-            .rivalsRowGroup()
+            .rowGroup()
         }
     }
 
@@ -654,7 +569,7 @@ struct EmpirePageView: View {
 
     private func giveGold(_ gift: GiftState) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            RivalsHeading(title: "Give Gold")
+            SectionHeading(title: "Give Gold")
             if gift.queued > 0 {
                 QueuedLine(text: "\(thousands(gift.queued)) Gold to \(page.name) when you end the turn") {
                     game.cancelGift(team: page.team)

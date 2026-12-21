@@ -213,6 +213,29 @@ impl Plan {
         )
     }
 
+    /// Whether this turn's plan changes the city's production (TS `isProductionOrder` over the orders).
+    pub fn production_edited(&self, city: CityId) -> bool {
+        self.orders.iter().any(|o| is_production_order(o, city))
+    }
+
+    /// The tile the city buys this turn, if one is queued (TS `pendingTile`).
+    pub fn buy_tile(&self, city: CityId) -> Option<Hex> {
+        self.orders.iter().find_map(|o| match o {
+            Order::BuyTile { city: c, tile } if *c == city => Some(*tile),
+            _ => None,
+        })
+    }
+
+    /// TS `toggleBuyTile`: buy `tile` this turn, or cancel it when it is the one queued. The city's
+    /// one purchase a turn: any other purchase there is dropped.
+    pub fn toggle_buy_tile(&mut self, city: CityId, tile: Hex) {
+        let same = self.buy_tile(city) == Some(tile);
+        self.orders.retain(|o| !is_purchase(o, city));
+        if !same {
+            self.orders.push(Order::BuyTile { city, tile });
+        }
+    }
+
     /// TS `setResearchQueue`: drops the edit when it restores the current plan.
     pub fn set_research_queue(&mut self, techs: Vec<TechId>, research: &ResearchView) {
         self.orders.retain(|o| !is_research_order(o));

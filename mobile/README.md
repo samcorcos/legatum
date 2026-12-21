@@ -42,10 +42,19 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
   - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (Found city,
-    Skip, Sleep, Cancel order), the city tray with its production picker, the research picker, the forecast strip
-    for a previewed move or attack, and one turn button that names the first decision left ("Choose production",
-    "Choose research", "2 units need orders") and goes to it, with End turn anyway beside it, then End turn; a few
-    lines about the turn that ended;
+    Skip, Sleep, Cancel order), the research picker, the forecast strip for a previewed move or attack, and one
+    turn button that names the first decision left ("Choose production", "Choose research", "2 units need orders")
+    and goes to it, with End turn anyway beside it, then End turn; a few lines about the turn that ended, which open
+    the turn report;
+  - the city page (`NativeCity.swift`, `crates/native/src/city.rs`): tapping your city opens it: population and
+    growth, Food (left over after eating), Production, Gold and Science per turn with every source on a tap, what
+    it makes with its turns and the rest of its plan, buying a tile (each with its yields; a tap queues it, a
+    second cancels), defence and buildings; Change production in the bottom-right corner pushes the production
+    picker as a page of its own (back returns to the city). Every page shares one frame (`NativeKit.swift`);
+  - the turn report (`NativeReport.swift`, `crates/native/src/report.rs`), from the game menu or the end-of-turn
+    lines: last turn's events in three sections (War, Your empire, The world), most important first; a line with a
+    place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns
+    and movement are still only in the classic screens' report;
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
   - the victory race and diplomacy (`NativeRivals.swift`, `crates/native/src/rivals.rs`): your VP of your target and
     the leader's at the right of the top bar's research line (scores in a score game); a tap opens the race (living teams ranked, Peace, War
@@ -54,7 +63,21 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     decision, "Answer Sparta", and opens this page, Accept filled bottom right), Peace, Alliance and Open Borders at the price its AI
     would accept now (or why not), Give Gold, leaving an Alliance or closing borders, and Declare War last, armed by
     a first tap; an action that would replace the order queued toward them says so; every queued order has Cancel;
-  - no Load an earlier turn, Save to file, deal table, reports, Guide or advisor yet: use the classic screens.
+  - game uploads (`NativeUploads.swift`, `crates/native/src/feedback.rs`): at the web's checkpoints (the start,
+    each of the first five ended turns, every fifth after, the end) the engine writes the game's public record
+    (every seat under its default name), gzipped, to Application Support/Uploads, and the app sends it with
+    URLSession to the same games server the web build uses, with the same body and headers; a file stays until
+    the server has it, so games played offline go later. The server's address comes from the web build the app
+    carries (`public/app-config.json`, written by `tools/release/app-dist.sh` from `LEGATUM_GAMES_URL`); empty
+    means no uploads;
+  - live game feedback (`LiveFeedback.swift`): a switch in the game menu, per game, asking once for consent. While
+    on, the phone's speech recognizer (on the phone where it can) turns what the player says into text; each line
+    is kept with the turn and what was selected, saved with the game (`liveFeedback` in the save, as the web's)
+    and sent with its record as `live_feedback`. A microphone in the top bar is red only while it hears, pulses
+    once when a line is kept, and turns grey and crossed out if listening stops by itself (the notice line says so
+    once, with a warning haptic; a tap on it tries again). The menu shows the last note above Delete my last note,
+    and Open Settings when the microphone was refused. Only text is kept;
+  - no Load an earlier turn, Save to file, Guide or advisor yet: use the classic screens.
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap
   with a JSON snapshot (`NativeSnapshot.swift` decodes the fields used). Every engine and map call runs on one
