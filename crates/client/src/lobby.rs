@@ -1,0 +1,1013 @@
+//! The game setup ("lobby") as plain data: seats and game settings, and the GameSetup they produce. A port of
+//! `app/src/lobby.ts` and `app/src/lobbySeats.ts` (and the phone's `opponentsSummary`), kept in step by
+//! `app/src/lobby.wasm.test.ts`. The native phone screens build their New game page from it; the web still uses the
+//! TypeScript.
+//!
+//! Every faction is owned (the web's paywall is off in every build), and Training is never offered (a development
+//! switch on the web only).
+use legatum_core::state::{GameSetup, PlayerSetup};
+use legatum_core::{AiDifficulty, Faction, TeamId};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+/// Seats in a game at most (`gameSetup.ts::MAX_PLAYERS`).
+pub const MAX_PLAYERS: usize = 8;
+/// Seats in a game at least.
+pub const MIN_SEATS: usize = 2;
+/// VP a team of one plays to (`gameSetup.ts::SOLO_VP_TARGET`).
+const SOLO_VP_TARGET: u32 = 10;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LobbyMode {
+    Solo,
+    Host,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SlotKind {
+    You,
+    Human,
+    Ai,
+    Closed,
+}
+
+impl SlotKind {
+    fn human(self) -> bool {
+        matches!(self, SlotKind::You | SlotKind::Human)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MapSizeId {
+    Small,
+    Standard,
+    Large,
+}
+
+impl MapSizeId {
+    pub const ALL: [MapSizeId; 3] = [MapSizeId::Small, MapSizeId::Standard, MapSizeId::Large];
+
+    /// Width, height, the fewest and most empires it suits, and the count a new lobby starts with.
+    pub fn spec(self) -> (i32, i32, usize, usize, usize) {
+        match self {
+            MapSizeId::Small => (40, 26, 2, 4, 4),
+            MapSizeId::Standard => (48, 32, 5, 8, 6),
+            MapSizeId::Large => (60, 40, 8, 8, 8),
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            MapSizeId::Small => "Small",
+            MapSizeId::Standard => "Standard",
+            MapSizeId::Large => "Large",
+        }
+    }
+}
+
+/// A preset size, or dimensions an online room was made with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MapSize {
+    Id(MapSizeId),
+    Custom { width: i32, height: i32 },
+}
+
+impl MapSize {
+    fn id(self) -> Option<MapSizeId> {
+        match self {
+            MapSize::Id(id) => Some(id),
+            MapSize::Custom { .. } => None,
+        }
+    }
+
+    fn dimensions(self) -> (i32, i32) {
+        match self {
+            MapSize::Id(id) => (id.spec().0, id.spec().1),
+            MapSize::Custom { width, height } => (width, height),
+        }
+    }
+
+    /// "Standard", or "Custom 30×20".
+    pub fn label(self) -> String {
+        match self {
+            MapSize::Id(id) => id.name().into(),
+            MapSize::Custom { width, height } => format!("Custom {width}×{height}"),
+        }
+    }
+}
+
+/// A seat's faction: chosen, or drawn from the seed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FactionChoice {
+    Random,
+    Is(Faction),
+}
+
+impl Serialize for FactionChoice {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self {
+            FactionChoice::Random => s.serialize_str("Random"),
+            FactionChoice::Is(f) => f.serialize(s),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for FactionChoice {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(d)?;
+        if text == "Random" {
+            return Ok(FactionChoice::Random);
+        }
+        Faction::deserialize(Value::String(text))
+            .map(FactionChoice::Is)
+            .map_err(serde::de::Error::custom)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Slot {
+    pub kind: SlotKind,
+    pub name: String,
+    pub faction: FactionChoice,
+    /// 0-based; same team = permanent alliance, shared vision and victory.
+    pub team: u32,
+    pub difficulty: AiDifficulty,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub search: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BlitzApplied {
+    #[serde(rename = "mapSize")]
+    pub map_size: MapSizeId,
+    pub empires: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Lobby {
+    pub mode: LobbyMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_timer_seconds: Option<u32>,
+    pub slots: Vec<Slot>,
+    pub map_size: MapSize,
+    pub seed: String,
+    /// Default for new AI seats; setting it applies to every AI seat.
+    pub difficulty: AiDifficulty,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub search: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub live_feedback: bool,
+    /// Every seat is an AI: the player watches (solo only).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub observer: bool,
+    /// Blitz: a short game decided by score (solo only).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blitz: bool,
+    /// What picking Blitz set, so picking Standard again undoes it only if unchanged since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blitz_applied: Option<BlitzApplied>,
+}
+
+fn default_name(kind: SlotKind, index: usize) -> String {
+    match kind {
+        SlotKind::Ai => format!("AI {}", index + 1),
+        SlotKind::Closed => String::new(),
+        _ => format!("Player {}", index + 1),
+    }
+}
+
+fn is_default_name(name: &str) -> bool {
+    if name.is_empty() {
+        return true;
+    }
+    let digits = name
+        .strip_prefix("AI ")
+        .or_else(|| name.strip_prefix("Player "));
+    digits.is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn active(s: &Slot) -> bool {
+    s.kind != SlotKind::Closed
+}
+
+fn ai(i: usize, team: u32, difficulty: AiDifficulty) -> Slot {
+    Slot {
+        kind: SlotKind::Ai,
+        name: default_name(SlotKind::Ai, i),
+        faction: FactionChoice::Random,
+        team,
+        difficulty,
+        search: false,
+    }
+}
+
+/// A new lobby: a free-for-all at the Standard map's default count, every seat on its own team, the AIs at `level`.
+/// Solo seats you (Switzerland, the first faction); Host seats you and one other person.
+pub fn new_lobby(mode: LobbyMode, seed: String, level: AiDifficulty) -> Lobby {
+    let mut lobby = Lobby {
+        mode,
+        turn_timer_seconds: None,
+        slots: Vec::new(),
+        map_size: MapSize::Id(MapSizeId::Standard),
+        seed,
+        difficulty: level,
+        search: false,
+        live_feedback: false,
+        observer: false,
+        blitz: false,
+        blitz_applied: None,
+    };
+    let humans = if mode == LobbyMode::Host { 2 } else { 1 };
+    let seats = MapSizeId::Standard.spec().4.max(humans);
+    for i in 0..seats {
+        let kind = if i == 0 {
+            SlotKind::You
+        } else {
+            SlotKind::Human
+        };
+        lobby.slots.push(if i < humans {
+            Slot {
+                kind,
+                name: default_name(kind, i),
+                faction: FactionChoice::Is(Faction::ALL[i]),
+                team: i as u32,
+                difficulty: level,
+                search: false,
+            }
+        } else {
+            ai(i, i as u32, level)
+        });
+    }
+    lobby
+}
+
+/// A change to one seat (`setSlot`'s patch).
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct SlotPatch {
+    pub kind: Option<SlotKind>,
+    pub name: Option<String>,
+    pub faction: Option<FactionChoice>,
+    pub team: Option<u32>,
+}
+
+/// Edit one seat. In a solo lobby, making every active seat AI enters observer mode.
+pub fn set_slot(l: &Lobby, i: usize, patch: &SlotPatch) -> Lobby {
+    let mut next = l.clone();
+    if let Some(s) = next.slots.get_mut(i) {
+        let old_kind = s.kind;
+        if patch.kind == Some(SlotKind::Ai) && s.kind != SlotKind::Ai {
+            s.difficulty = l.difficulty;
+            s.search = false;
+        }
+        if let Some(kind) = patch.kind {
+            s.kind = kind;
+        }
+        if let Some(name) = &patch.name {
+            s.name = name.clone();
+        }
+        if let Some(faction) = patch.faction {
+            s.faction = faction;
+        }
+        if let Some(team) = patch.team {
+            s.team = team;
+        }
+        if let Some(kind) = patch.kind
+            && kind != old_kind
+            && is_default_name(&l.slots[i].name)
+        {
+            s.name = default_name(kind, i);
+        }
+    }
+    if next.mode == LobbyMode::Solo {
+        next.observer = !next.slots.iter().any(|s| s.kind.human());
+        if next.observer {
+            next.live_feedback = false;
+        }
+    }
+    next
+}
+
+/// Add an AI seat on its own new team.
+pub fn add_slot(l: &Lobby) -> Lobby {
+    if l.slots.len() >= MAX_PLAYERS {
+        return l.clone();
+    }
+    let mut team = 0u32;
+    while l.slots.iter().any(|s| s.team == team) && (team as usize) < MAX_PLAYERS - 1 {
+        team += 1;
+    }
+    let mut next = l.clone();
+    next.slots.push(ai(l.slots.len(), team, l.difficulty));
+    next
+}
+
+pub fn remove_slot(l: &Lobby, i: usize) -> Lobby {
+    if i == 0 || l.slots.len() <= MIN_SEATS {
+        return l.clone();
+    }
+    remove_seat(l, i)
+}
+
+/// Take seat `i` out: closed in an online room (no seat id shifts), removed otherwise.
+fn remove_seat(l: &Lobby, i: usize) -> Lobby {
+    if l.mode == LobbyMode::Host {
+        return set_slot(
+            l,
+            i,
+            &SlotPatch {
+                kind: Some(SlotKind::Closed),
+                ..SlotPatch::default()
+            },
+        );
+    }
+    let mut next = l.clone();
+    next.slots.remove(i);
+    next
+}
+
+/// Set the default level and apply it to every AI seat.
+pub fn set_difficulty(l: &Lobby, level: AiDifficulty) -> Lobby {
+    let mut next = l.clone();
+    next.difficulty = level;
+    next.search = false;
+    for s in &mut next.slots {
+        if s.kind == SlotKind::Ai {
+            s.difficulty = level;
+            s.search = false;
+        }
+    }
+    next
+}
+
+pub fn active_count(l: &Lobby) -> usize {
+    l.slots.iter().filter(|s| active(s)).count()
+}
+
+fn recommended_size(players: usize) -> MapSizeId {
+    if players <= MapSizeId::Small.spec().3 {
+        MapSizeId::Small
+    } else {
+        MapSizeId::Standard
+    }
+}
+
+/// An AI seat the player changed from its defaults: a chosen faction or a name of their own.
+fn is_customised(s: &Slot) -> bool {
+    s.faction != FactionChoice::Random || !is_default_name(&s.name)
+}
+
+/// Choose a map size and snap the number of empires into its range (`lobby.ts::setMapSize`, which says how).
+pub fn set_map_size(l: &Lobby, size: MapSizeId) -> Lobby {
+    let mut next = l.clone();
+    next.map_size = MapSize::Id(size);
+    let (_, _, min, max, target) = size.spec();
+    let ai_seats: Vec<&Slot> = l.slots.iter().filter(|s| s.kind == SlotKind::Ai).collect();
+    let untouched = !ai_seats.is_empty() && ai_seats.iter().all(|s| !is_customised(s));
+    let ceiling = if untouched { target } else { max };
+    while active_count(&next) > ceiling {
+        let mut cut = None;
+        for i in (1..next.slots.len()).rev() {
+            let s = &next.slots[i];
+            if s.kind != SlotKind::Ai || is_customised(s) {
+                continue;
+            }
+            if teams(&remove_seat(&next, i)).len() < 2 {
+                continue;
+            }
+            cut = Some(i);
+            break;
+        }
+        let Some(i) = cut else { break };
+        next = remove_seat(&next, i);
+    }
+    if active_count(&next) >= if untouched { target } else { min } {
+        return next;
+    }
+    while active_count(&next) < target {
+        if next.slots.len() < MAX_PLAYERS {
+            next = add_slot(&next);
+        } else {
+            let Some(closed) = next.slots.iter().position(|s| s.kind == SlotKind::Closed) else {
+                break;
+            };
+            let level = next.difficulty;
+            next = set_slot(
+                &next,
+                closed,
+                &SlotPatch {
+                    kind: Some(SlotKind::Ai),
+                    name: Some(default_name(SlotKind::Ai, closed)),
+                    faction: Some(FactionChoice::Random),
+                    team: None,
+                },
+            );
+            next.slots[closed].difficulty = level;
+            next.slots[closed].search = false;
+        }
+    }
+    next
+}
+
+/// Choose Standard or Blitz. Blitz sets the Small map and at most four empires; Standard puts the Standard map and
+/// its count back only if the player has not changed them since.
+pub fn set_blitz(l: &Lobby, on: bool) -> Lobby {
+    if on == l.blitz {
+        return l.clone();
+    }
+    if on {
+        let mut blitz = l.clone();
+        blitz.blitz = true;
+        let mut next = set_map_size(&blitz, MapSizeId::Small);
+        next.blitz_applied = Some(BlitzApplied {
+            map_size: MapSizeId::Small,
+            empires: active_count(&next),
+        });
+        return next;
+    }
+    let unchanged = l
+        .blitz_applied
+        .is_some_and(|b| l.map_size == MapSize::Id(b.map_size) && active_count(l) == b.empires);
+    let mut off = l.clone();
+    off.blitz_applied = None;
+    off.blitz = false;
+    if unchanged {
+        set_map_size(&off, MapSizeId::Standard)
+    } else {
+        off
+    }
+}
+
+fn size_fits(size: MapSizeId, players: usize) -> bool {
+    let (_, _, min, max, _) = size.spec();
+    players >= min && players <= max
+}
+
+/// Seat indices in player-id order: the humans first, then the AIs, each in seat order; closed seats left out.
+fn player_order(l: &Lobby) -> Vec<usize> {
+    let idx: Vec<usize> = (0..l.slots.len())
+        .filter(|&i| active(&l.slots[i]))
+        .collect();
+    let humans = idx.iter().copied().filter(|&i| l.slots[i].kind.human());
+    let ais = idx.iter().copied().filter(|&i| !l.slots[i].kind.human());
+    humans.chain(ais).collect()
+}
+
+fn seed_value(seed: &str) -> Option<u64> {
+    if seed.is_empty() || seed.len() > 20 || !seed.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    seed.parse().ok()
+}
+
+/// `gameSetup.ts::factionChoiceIndex`: an unbiased draw in `0..size` for seat `i` from the seed.
+pub fn faction_choice_index(seed: u64, i: usize, size: usize) -> usize {
+    let size = size as u128;
+    let range = 1u128 << 64;
+    let limit = range - range % size;
+    let mut attempt: u64 = 0;
+    loop {
+        let mut x = seed
+            ^ ((i as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15))
+            ^ attempt.wrapping_mul(0xd1b5_4a32_d192_ed03);
+        x ^= x >> 30;
+        x = x.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        x ^= x >> 27;
+        x = x.wrapping_mul(0x94d0_49bb_1331_11eb);
+        x ^= x >> 31;
+        if (x as u128) < limit {
+            return (x as u128 % size) as usize;
+        }
+        attempt += 1;
+    }
+}
+
+/// Beta factions: playable when chosen, never drawn at random (`factionSheets.ts` `beta`).
+pub const BETA: [Faction; 2] = [Faction::Russia, Faction::Inca];
+
+/// Each active seat's faction, with Random drawn from the seed (`lobby.ts::resolveFactions`, everything owned).
+fn resolve_factions(l: &Lobby, seed: u64) -> Vec<Option<Faction>> {
+    let order = player_order(l);
+    let mut resolved: Vec<Option<Faction>> = l
+        .slots
+        .iter()
+        .enumerate()
+        .map(|(i, s)| match s.faction {
+            FactionChoice::Is(f) if order.contains(&i) => Some(f),
+            _ => None,
+        })
+        .collect();
+    let random_pool: Vec<Faction> = Faction::ALL
+        .into_iter()
+        .filter(|f| !BETA.contains(f))
+        .collect();
+    let mut pool: Vec<Faction> = random_pool
+        .iter()
+        .copied()
+        .filter(|f| !resolved.contains(&Some(*f)))
+        .collect();
+    for &slot in &order {
+        if resolved[slot].is_some() {
+            continue;
+        }
+        let counts: Vec<usize> = random_pool
+            .iter()
+            .map(|f| resolved.iter().filter(|x| **x == Some(*f)).count())
+            .collect();
+        let least = counts.iter().copied().min().unwrap_or(0);
+        let available: Vec<Faction> = if pool.is_empty() {
+            random_pool
+                .iter()
+                .zip(&counts)
+                .filter(|(_, c)| **c == least)
+                .map(|(f, _)| *f)
+                .collect()
+        } else {
+            pool.clone()
+        };
+        let f = available[faction_choice_index(seed, slot, available.len())];
+        resolved[slot] = Some(f);
+        if let Some(at) = pool.iter().position(|x| *x == f) {
+            pool.remove(at);
+        }
+    }
+    resolved
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamSummary {
+    /// The team id in the game (compacted, in player order).
+    pub team: u32,
+    /// The lobby's team number.
+    pub lobby_team: u32,
+    pub slots: Vec<usize>,
+    /// The team's VP target (`scoring::team_target`).
+    pub target: u32,
+}
+
+/// Teams in play with their members and VP target.
+pub fn teams(l: &Lobby) -> Vec<TeamSummary> {
+    let mut out: Vec<TeamSummary> = Vec::new();
+    for slot in player_order(l) {
+        let lobby_team = l.slots[slot].team;
+        match out.iter_mut().find(|t| t.lobby_team == lobby_team) {
+            Some(t) => t.slots.push(slot),
+            None => out.push(TeamSummary {
+                team: out.len() as u32,
+                lobby_team,
+                slots: vec![slot],
+                target: 0,
+            }),
+        }
+    }
+    for t in &mut out {
+        t.target = SOLO_VP_TARGET * t.slots.len().max(1) as u32;
+    }
+    out
+}
+
+/// The line under the Game choice: what each game is played to.
+pub fn game_line(l: &Lobby) -> String {
+    if l.blitz {
+        return format!(
+            "{} turns. The highest score wins.",
+            legatum_core::blitz::TURN_LIMIT
+        );
+    }
+    let ts = teams(l);
+    match ts.first() {
+        Some(first) if ts.iter().all(|t| t.target == first.target) => {
+            format!("Play to {} VP.", first.target)
+        }
+        _ => "Play to your team's VP target.".into(),
+    }
+}
+
+/// Problems that block starting the game.
+pub fn problems(l: &Lobby) -> Vec<String> {
+    let mut p = Vec::new();
+    let actives: Vec<&Slot> = l.slots.iter().filter(|s| active(s)).collect();
+    if actives.len() < MIN_SEATS {
+        p.push("A game needs at least two empires.".into());
+    }
+    if actives.len() > MAX_PLAYERS {
+        p.push(format!(
+            "Choose up to {MAX_PLAYERS} empires to start this game."
+        ));
+    }
+    if teams(l).len() < 2 {
+        p.push("Everyone is on one team: put at least one empire on another team.".into());
+    }
+    if actives
+        .iter()
+        .any(|s| s.kind.human() && s.name.trim().is_empty())
+    {
+        p.push("Every human seat needs a name.".into());
+    }
+    if seed_value(&l.seed).is_none() {
+        p.push("The map seed must be a whole number.".into());
+    }
+    p
+}
+
+/// Advice that does not block starting.
+pub fn notes(l: &Lobby) -> Vec<String> {
+    let Some(size) = l.map_size.id() else {
+        return Vec::new();
+    };
+    let n = active_count(l);
+    if size_fits(size, n) {
+        return Vec::new();
+    }
+    let (_, _, min, max, _) = size.spec();
+    let rec = if min == max {
+        min.to_string()
+    } else {
+        format!("{min}-{max}")
+    };
+    vec![format!(
+        "{} maps suit {rec} empires; you have {n}. {} is recommended.",
+        size.name(),
+        recommended_size(n).name()
+    )]
+}
+
+/// The game the lobby describes. Errs when `problems` is not empty.
+pub fn build_setup(l: &Lobby) -> Result<GameSetup, String> {
+    if let Some(problem) = problems(l).into_iter().next() {
+        return Err(problem);
+    }
+    let seed = seed_value(&l.seed).ok_or("The map seed must be a whole number.")?;
+    let ts = teams(l);
+    let factions = resolve_factions(l, seed);
+    let players = player_order(l)
+        .into_iter()
+        .map(|slot| {
+            let s = &l.slots[slot];
+            let team = ts
+                .iter()
+                .find(|t| t.slots.contains(&slot))
+                .map_or(0, |t| t.team);
+            let name = s.name.trim();
+            let is_ai = s.kind == SlotKind::Ai;
+            PlayerSetup {
+                name: if name.is_empty() {
+                    default_name(s.kind, slot)
+                } else {
+                    name.into()
+                },
+                faction: factions[slot].unwrap_or(Faction::ALL[0]),
+                team: TeamId(team as u8),
+                is_human: s.kind.human(),
+                difficulty: if is_ai {
+                    s.difficulty
+                } else {
+                    AiDifficulty::Normal
+                },
+                search: false,
+                experimental: false,
+            }
+        })
+        .collect();
+    let (width, height) = l.map_size.dimensions();
+    let mut setup = GameSetup::standard(seed, [Faction::ALL[0], Faction::ALL[1]]);
+    setup.width = width;
+    setup.height = height;
+    setup.players = players;
+    setup.turn_limit = None;
+    setup.barbarians = true;
+    setup.deals = true;
+    setup.blitz = l.blitz;
+    Ok(setup)
+}
+
+// The phone's seat helpers (`lobbySeats.ts`, `OpponentsPage.tsx::opponentsSummary`).
+
+/// Teams are on when any two empires share one.
+pub fn shared_teams(l: &Lobby) -> bool {
+    team_order(l).len() < l.slots.len()
+}
+
+/// Team ids in order of first appearance.
+fn team_order(l: &Lobby) -> Vec<u32> {
+    let mut order = Vec::new();
+    for s in &l.slots {
+        if !order.contains(&s.team) {
+            order.push(s.team);
+        }
+    }
+    order
+}
+
+/// The number a team is shown with: 1, 2, 3 in order of first appearance.
+pub fn team_label(l: &Lobby, team: u32) -> usize {
+    let order = team_order(l);
+    order
+        .iter()
+        .position(|t| *t == team)
+        .map_or(order.len() + 1, |i| i + 1)
+}
+
+/// Every seat is an AI: the player watches.
+pub fn watching_all(l: &Lobby) -> bool {
+    l.slots.first().is_some_and(|s| s.kind != SlotKind::You)
+}
+
+/// The teams seat `seat` can join, in display order, then one unused id as a new team (`sheetTeams`).
+pub fn sheet_teams(l: &Lobby, seat: usize) -> Vec<(u32, bool)> {
+    let mut order = team_order(l);
+    let mut fresh = 0u32;
+    while order.contains(&fresh) {
+        fresh += 1;
+    }
+    if (fresh as usize) < MAX_PLAYERS {
+        order.push(fresh);
+    }
+    let used = |team: u32| l.slots.iter().any(|s| s.team == team);
+    let own = l.slots.get(seat).map(|s| s.team);
+    order
+        .into_iter()
+        .filter(|&t| {
+            used(t)
+                || l.slots
+                    .iter()
+                    .enumerate()
+                    .any(|(i, s)| i != seat && Some(s.team) == own)
+        })
+        .map(|t| (t, !used(t)))
+        .collect()
+}
+
+fn faction_name(f: Faction) -> &'static str {
+    legatum_core::data::faction_name(f)
+}
+
+/// "5 random peoples", "Sparta, Rome and 3 random", with " · 3 teams" when teams are shared.
+pub fn opponents_summary(l: &Lobby) -> String {
+    let mut named = Vec::new();
+    let mut random = 0;
+    for s in l.slots.iter().skip(1) {
+        match s.faction {
+            FactionChoice::Random => random += 1,
+            FactionChoice::Is(f) => named.push(faction_name(f)),
+        }
+    }
+    let base = if named.is_empty() {
+        format!(
+            "{random} random {}",
+            if random == 1 { "people" } else { "peoples" }
+        )
+    } else if random == 0 {
+        match named.split_last() {
+            Some((last, [])) => (*last).to_string(),
+            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+            None => String::new(),
+        }
+    } else {
+        format!("{} and {random} random", named.join(", "))
+    };
+    if shared_teams(l) {
+        let n = team_order(l).len();
+        return format!("{base} · {n} {}", if n == 1 { "team" } else { "teams" });
+    }
+    base
+}
+
+/// The Blitz rule in two lines (`score.ts::blitzCardLines`).
+pub fn blitz_lines() -> Vec<String> {
+    use legatum_core::blitz::{START_SETTLERS, TECH_COST_PERCENT};
+    use legatum_core::scoring::{
+        SCORE_PER_BUILDING, SCORE_PER_CITIZEN, SCORE_PER_CITY, SCORE_PER_TECH, SCORE_PER_VP,
+    };
+    let research = if TECH_COST_PERCENT == 50 {
+        "half".to_string()
+    } else {
+        format!("{TECH_COST_PERCENT}% of the price")
+    };
+    vec![
+        format!(
+            "Score: {} per city, {} per building, {} per technology, {} per population and {} per VP.",
+            SCORE_PER_CITY, SCORE_PER_BUILDING, SCORE_PER_TECH, SCORE_PER_CITIZEN, SCORE_PER_VP
+        ),
+        format!(
+            "Every empire starts with {START_SETTLERS} extra Settlers, and research costs {research}."
+        ),
+    ]
+}
+
+/// What a page needs to draw the lobby: the lobby and every line worked out from it.
+pub fn page(l: &Lobby) -> Value {
+    let mut standard = l.clone();
+    standard.blitz = false;
+    let mut blitz = l.clone();
+    blitz.blitz = true;
+    let seats: Vec<Value> = l
+        .slots
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            json!({
+                "teamLabel": team_label(l, s.team),
+                "teams": sheet_teams(l, i)
+                    .into_iter()
+                    .map(|(team, fresh)| json!({ "team": team, "label": team_label(l, team), "isNew": fresh }))
+                    .collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    json!({
+        "lobby": l,
+        "standardLine": game_line(&standard),
+        "blitzLine": game_line(&blitz),
+        "blitzLines": blitz_lines(),
+        "notes": notes(l),
+        "problems": problems(l),
+        "empires": active_count(l),
+        "mapLabel": l.map_size.label(),
+        "opponents": opponents_summary(l),
+        "sharedTeams": shared_teams(l),
+        "teamCount": team_order(l).len(),
+        "watching": watching_all(l),
+        "seats": seats,
+        "maxPlayers": MAX_PLAYERS,
+        "minSeats": MIN_SEATS,
+    })
+}
+
+/// One change to a lobby, as the page sends it.
+#[derive(Debug, Deserialize)]
+#[serde(tag = "m", rename_all = "snake_case")]
+pub enum Change {
+    SetSlot {
+        seat: usize,
+        patch: SlotPatchJson,
+    },
+    AddSlot,
+    RemoveSlot {
+        seat: usize,
+    },
+    SetDifficulty {
+        level: AiDifficulty,
+    },
+    SetMapSize {
+        size: MapSizeId,
+    },
+    SetBlitz {
+        on: bool,
+    },
+    SetSeed {
+        seed: String,
+    },
+    /// Teams off: every empire back on its own team.
+    TeamsOff,
+}
+
+/// `SlotPatch` as JSON.
+#[derive(Debug, Default, Deserialize)]
+pub struct SlotPatchJson {
+    #[serde(default)]
+    pub kind: Option<SlotKind>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub faction: Option<FactionChoice>,
+    #[serde(default)]
+    pub team: Option<u32>,
+}
+
+pub fn apply(l: &Lobby, change: Change) -> Lobby {
+    match change {
+        Change::SetSlot { seat, patch } => set_slot(
+            l,
+            seat,
+            &SlotPatch {
+                kind: patch.kind,
+                name: patch.name,
+                faction: patch.faction,
+                team: patch.team,
+            },
+        ),
+        Change::AddSlot => add_slot(l),
+        Change::RemoveSlot { seat } => remove_slot(l, seat),
+        Change::SetDifficulty { level } => set_difficulty(l, level),
+        Change::SetMapSize { size } => set_map_size(l, size),
+        Change::SetBlitz { on } => set_blitz(l, on),
+        Change::SetSeed { seed } => {
+            let mut next = l.clone();
+            next.seed = seed.trim().to_string();
+            next
+        }
+        Change::TeamsOff => {
+            let mut next = l.clone();
+            for (i, s) in next.slots.iter_mut().enumerate() {
+                s.team = i as u32;
+            }
+            next
+        }
+    }
+}
+
+/// The lobby's JSON calls, for the native screens and the parity test:
+/// - `{"m":"new","mode":"solo","seed":"…","level":"Hard"}` → page
+/// - `{"m":"apply","lobby":{…},"change":{"m":"set_map_size","size":"Small"}}` → page
+/// - `{"m":"setup","lobby":{…}}` → GameSetup, its seed as text
+pub fn lobby_call(request: &str) -> Result<String, String> {
+    let req: Value = serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
+    let field = |name: &str| {
+        req.get(name)
+            .cloned()
+            .ok_or(format!("bad request: no {name}"))
+    };
+    let lobby = || -> Result<Lobby, String> {
+        serde_json::from_value(field("lobby")?).map_err(|e| format!("bad lobby: {e}"))
+    };
+    let answer = match req.get("m").and_then(Value::as_str) {
+        Some("new") => {
+            let mode: LobbyMode =
+                serde_json::from_value(field("mode")?).map_err(|e| format!("bad mode: {e}"))?;
+            let seed = field("seed")?.as_str().unwrap_or_default().to_string();
+            let level: AiDifficulty =
+                serde_json::from_value(field("level")?).map_err(|e| format!("bad level: {e}"))?;
+            page(&new_lobby(mode, seed, level))
+        }
+        Some("apply") => {
+            let change: Change =
+                serde_json::from_value(field("change")?).map_err(|e| format!("bad change: {e}"))?;
+            page(&apply(&lobby()?, change))
+        }
+        Some("setup") => {
+            let mut setup =
+                serde_json::to_value(build_setup(&lobby()?)?).map_err(|e| e.to_string())?;
+            // As the web's setups carry it: a 64-bit seed is exact only as text.
+            setup["seed"] = Value::String(setup["seed"].to_string());
+            setup
+        }
+        _ => return Err("bad request: unknown method".into()),
+    };
+    Ok(answer.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn solo() -> Lobby {
+        new_lobby(LobbyMode::Solo, "12345".into(), AiDifficulty::Hard)
+    }
+
+    #[test]
+    fn a_new_solo_lobby_is_you_and_five_hard_ais_on_standard() {
+        let l = solo();
+        assert_eq!(l.slots.len(), 6);
+        assert_eq!(l.slots[0].kind, SlotKind::You);
+        assert!(
+            l.slots[1..]
+                .iter()
+                .all(|s| s.kind == SlotKind::Ai && s.difficulty == AiDifficulty::Hard)
+        );
+        assert_eq!(game_line(&l), "Play to 10 VP.");
+        assert!(problems(&l).is_empty());
+        let setup = build_setup(&l).unwrap();
+        assert_eq!((setup.width, setup.height), (48, 32));
+        assert_eq!(setup.players.len(), 6);
+    }
+
+    #[test]
+    fn blitz_takes_the_small_map_and_standard_puts_it_back() {
+        let blitz = set_blitz(&solo(), true);
+        assert_eq!(blitz.map_size, MapSize::Id(MapSizeId::Small));
+        assert_eq!(active_count(&blitz), 4);
+        assert_eq!(game_line(&blitz), "40 turns. The highest score wins.");
+        let back = set_blitz(&blitz, false);
+        assert_eq!(back.map_size, MapSize::Id(MapSizeId::Standard));
+        assert_eq!(active_count(&back), 6);
+    }
+
+    #[test]
+    fn random_seats_draw_distinct_factions_and_never_a_beta_one() {
+        let l = set_map_size(&solo(), MapSizeId::Large);
+        let setup = build_setup(&l).unwrap();
+        let mut seen: Vec<Faction> = setup.players.iter().map(|p| p.faction).collect();
+        assert!(seen[1..].iter().all(|f| !BETA.contains(f)));
+        seen.sort_by_key(|f| *f as u8);
+        seen.dedup();
+        assert_eq!(seen.len(), setup.players.len());
+    }
+
+    #[test]
+    fn calls_round_trip_through_json() {
+        let first: Value = serde_json::from_str(
+            &lobby_call(r#"{"m":"new","mode":"solo","seed":"7","level":"Normal"}"#).unwrap(),
+        )
+        .unwrap();
+        let request = json!({ "m": "apply", "lobby": first["lobby"], "change": { "m": "set_map_size", "size": "Small" } });
+        let next: Value = serde_json::from_str(&lobby_call(&request.to_string()).unwrap()).unwrap();
+        assert_eq!(next["empires"], 4);
+        let setup = json!({ "m": "setup", "lobby": next["lobby"] });
+        assert!(lobby_call(&setup.to_string()).is_ok());
+    }
+}

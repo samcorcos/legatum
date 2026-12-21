@@ -116,6 +116,8 @@ pub(crate) struct FrontPolicy {
     pub hold: u8,
     /// `air_guard_upgrade`: a Biplane becomes a Fighter at once while that threat exists.
     pub upgrade: bool,
+    /// `air_offense_v2` bit 1 (#2237): split Biplane upgrades into Bombers once minimum Fighters exist.
+    pub bomber_split: bool,
 }
 
 /// What a Fighter on guard is worth while an enemy Bomber could strike near its city, in the same
@@ -410,14 +412,19 @@ pub(crate) fn air_orders_with_offense(
         let threatened_by_air = rival_air_evidence
             || base_city.is_some_and(|c| bombers_likely(view, c, UnitKind::Fighter));
         let to_guard = policy.upgrade && front.is_some() && plane.kind == UnitKind::Biplane;
-        let prefer_bomber = forward_rebase
-            && !to_guard
-            && plane.kind == UnitKind::Biplane
-            && if threatened_by_air {
-                no_gold && own_bombers < own_fighters
-            } else {
-                own_bombers <= own_fighters
-            };
+        let split_bomber = policy.bomber_split && plane.kind == UnitKind::Biplane && {
+            let min_fighters = if rival_air_evidence { 2 } else { 1 };
+            own_fighters >= min_fighters && own_bombers < 4 && own_bombers <= own_fighters
+        };
+        let prefer_bomber = split_bomber
+            || (forward_rebase
+                && !to_guard
+                && plane.kind == UnitKind::Biplane
+                && if threatened_by_air {
+                    no_gold && own_bombers < own_fighters
+                } else {
+                    own_bombers <= own_fighters
+                });
         if let Some((order, cost, to_kind)) = hold_or_upgrade(
             view,
             plane,
@@ -2222,6 +2229,66 @@ mod tests {
             ),
             0,
             "Athens peace Biplane pre-build caps at 3"
+        );
+    }
+
+    #[test]
+    fn bomber_split_upgrades_second_biplane_to_bomber_even_with_guard_upgrade_active() {
+        let mut view = ViewBuilder::new(24, 16)
+            .known_techs(&[
+                legatum_core::TechId::Combustion,
+                legatum_core::TechId::Flight,
+                legatum_core::TechId::AirPower,
+            ])
+            .city(1, ME, off(5, 8), 6)
+            .city(2, RIVAL, off(12, 8), 5)
+            .era_of(RIVAL.0, data::era_index(legatum_core::TechId::AirPower))
+            .aircraft(10, UnitKind::Biplane, 1)
+            .aircraft(11, UnitKind::Biplane, 1)
+            .build();
+        view.economy.gold = 2_000;
+        view.economy.gold_per_turn.total = 50;
+        for plane in &mut view.aircraft {
+            plane.upgrade_options = vec![
+                legatum_core::view::AircraftUpgradeOption {
+                    via: UnitKind::Fighter,
+                    to: UnitKind::Fighter,
+                    cost: 200,
+                },
+                legatum_core::view::AircraftUpgradeOption {
+                    via: UnitKind::Bomber,
+                    to: UnitKind::Bomber,
+                    cost: 220,
+                },
+            ];
+        }
+        let policy = FrontPolicy {
+            by_era: 2,
+            upgrade: true,
+            bomber_split: true,
+            ..Default::default()
+        };
+        let orders =
+            air_orders_with_offense(&view, true, false, &[], 100, true, true, true, policy);
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::UpgradeAircraft {
+                    plane: UnitId(10),
+                    to: None
+                }
+            )),
+            "first Biplane becomes a Fighter for minimum guard: {orders:?}"
+        );
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::UpgradeAircraft {
+                    plane: UnitId(11),
+                    to: Some(UnitKind::Bomber)
+                }
+            )),
+            "second Biplane splits into a Bomber when bomber_split is active: {orders:?}"
         );
     }
 }

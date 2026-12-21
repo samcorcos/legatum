@@ -1287,6 +1287,7 @@ impl ScriptedBrain {
                 0
             },
             upgrade: hard && self.decisions.air_guard_upgrade != 0,
+            bomber_split: hard && (self.decisions.air_offense_v2 & 1) != 0,
         }
     }
 }

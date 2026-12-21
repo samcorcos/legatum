@@ -30,8 +30,11 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   (`plans/native-client.md`, Phase 2a). If the native side cannot start (no GPU, or the engine does not answer), the
   classic screens open with a short notice; the title and the game's menu have a "Classic screens" row that turns
   the switch off. What the native screens cover so far, in `ios/App/LegatumEngine/Sources/LegatumEngine/`:
-  - the title (`NativeGameRoot.swift`): Continue the newest saved game, or choose your people and start a game like
-    the web's quick start (you and five Hard AI empires on the Standard map);
+  - the title (`NativeGameRoot.swift`): Continue the newest saved game, or New game;
+  - New game (`NativeSetup.swift`): your people, Standard or Blitz, the opponents (count, people, teams), the AI
+    level, the map size and the map seed, with Start game bottom right. The rules are the web's, ported to Rust
+    (`crates/client/src/lobby.rs`, called through the engine's `lobby_call`) and kept in step with
+    `app/src/lobby.ts` by `app/src/lobby.wasm.test.ts`; watching an all-AI game is not offered yet;
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
     after a game starts, after each turn, when the app goes to the background and on Back to the title (this
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
