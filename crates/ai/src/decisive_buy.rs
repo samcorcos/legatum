@@ -26,6 +26,27 @@ const BOUGHT_UNIT: UnitId = UnitId(u32::MAX - 1);
 /// The id the forecasts give the plane we would buy.
 const BOUGHT_PLANE: UnitId = UnitId(u32::MAX - 2);
 
+fn bought_plane(owner: legatum_core::PlayerId, city: CityId, kind: UnitKind) -> AircraftView {
+    AircraftView {
+        id: BOUGHT_PLANE,
+        owner,
+        kind,
+        city,
+        hp: data::UNIT_HP,
+        level: 0,
+        xp: 0,
+        xp_next: None,
+        promotions: Vec::new(),
+        promotion_choices: None,
+        name: None,
+        record: Default::default(),
+        upgrade_cost: None,
+        upgrade_options: Vec::new(),
+        unsupplied: None,
+        resting_heal: Default::default(),
+    }
+}
+
 /// One priced candidate (diagnostics and the test read it).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Decisive {
@@ -365,27 +386,7 @@ impl Planner<'_> {
                             continue;
                         }
                         let mut with = planes.clone();
-                        with.push((
-                            AircraftView {
-                                id: BOUGHT_PLANE,
-                                owner: v.me,
-                                kind,
-                                city: home.id,
-                                hp: data::UNIT_HP,
-                                level: 0,
-                                xp: 0,
-                                xp_next: None,
-                                promotions: Vec::new(),
-                                promotion_choices: None,
-                                name: None,
-                                record: Default::default(),
-                                upgrade_cost: None,
-                                upgrade_options: Vec::new(),
-                                unsupplied: None,
-                                resting_heal: Default::default(),
-                            },
-                            1,
-                        ));
+                        with.push((bought_plane(v.me, home.id, kind), 1));
                         self.decisive_odds(v, city, &force, &with)
                     } else if gene >= 2 && !data::is_aircraft(kind) {
                         let mut unit = crate::purchase_defense::purchased_defender(v, home, kind);
@@ -458,24 +459,7 @@ impl Planner<'_> {
     fn strike_reach(&self, home: &CityView, kind: UnitKind) -> i32 {
         let v = self.view();
         let mut sim = v.clone();
-        sim.aircraft.push(AircraftView {
-            id: BOUGHT_PLANE,
-            owner: v.me,
-            kind,
-            city: home.id,
-            hp: data::UNIT_HP,
-            level: 0,
-            xp: 0,
-            xp_next: None,
-            promotions: Vec::new(),
-            promotion_choices: None,
-            name: None,
-            record: Default::default(),
-            upgrade_cost: None,
-            upgrade_options: Vec::new(),
-            unsupplied: None,
-            resting_heal: Default::default(),
-        });
+        sim.aircraft.push(bought_plane(v.me, home.id, kind));
         let range = data::unit_stats(kind).range;
         let units = v
             .units

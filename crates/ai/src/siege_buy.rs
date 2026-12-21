@@ -391,11 +391,9 @@ impl<'a> Planner<'a> {
             {
                 continue;
             }
-            self.gold_left -= cost;
+            self.equip_siege(u, cost);
             iron -= 1;
             have += 1;
-            self.mil_dest.insert(u.pos);
-            self.unit_order(u.id, Order::UpgradeSiege { unit: u.id });
         }
         // Set aside what is still to pay, so other purchases leave it (never more than a few turns of
         // income away: `siege_budget` is what a forecast counts on).
@@ -430,28 +428,20 @@ impl<'a> Planner<'a> {
         }
         let keep = self.ordinary_gold_reserve();
         let mut buyers: Vec<&UnitView> = self
-            .ctx
-            .own_units
-            .iter()
-            .copied()
+            .siege_buyable()
+            .into_iter()
             .filter(|u| {
-                u.military
-                    && u.kind != UnitKind::Scout
-                    && !data::has_siege(u.kind, u.siege)
+                u.kind != UnitKind::Scout
                     && !self.has_acted(u.id)
                     && !self.rome_founders_now.contains(&u.id)
                     && u.occupation_lock.is_none()
                     && u.siege_offer.as_ref().is_some_and(|o| o.blocker.is_none())
-            })
-            .filter(|u| {
-                !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
-                    || self
-                        .ctx
-                        .own_units
-                        .iter()
-                        .filter(|o| o.military && o.pos == u.pos && o.id != u.id)
-                        .count()
-                        > 0
+                    && (!self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
+                        || self
+                            .ctx
+                            .own_units
+                            .iter()
+                            .any(|o| o.military && o.pos == u.pos && o.id != u.id))
             })
             .collect();
         buyers.sort_by_key(|u| {
@@ -464,11 +454,7 @@ impl<'a> Planner<'a> {
             )
         });
         for u in buyers {
-            let reserve_iron = if self.view().turn < 45 && have >= 1 {
-                1
-            } else {
-                0
-            };
+            let reserve_iron = i32::from(self.view().turn < 45 && have >= 1);
             if have >= 3 || iron <= reserve_iron {
                 break;
             }
@@ -476,12 +462,16 @@ impl<'a> Planner<'a> {
             if cost > 0 && (self.gold_left - cost < keep || !self.affordable_beyond_runway(cost)) {
                 continue;
             }
-            self.gold_left -= cost;
+            self.equip_siege(u, cost);
             iron -= 1;
             have += 1;
-            self.mil_dest.insert(u.pos);
-            self.unit_order(u.id, Order::UpgradeSiege { unit: u.id });
         }
+    }
+
+    fn equip_siege(&mut self, u: &UnitView, cost: i32) {
+        self.gold_left -= cost;
+        self.mil_dest.insert(u.pos);
+        self.unit_order(u.id, Order::UpgradeSiege { unit: u.id });
     }
 }
 

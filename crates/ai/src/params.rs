@@ -522,6 +522,7 @@ decision_params! {
     india_prewar_guard: 1, 0, 1, "Hard India: treat a city exposed to a rush-capable neighbour as a funding front before War, so its anticipatory defender is not vetoed by the ten-turn Gold runway (0: only active War and visible armies count)";
     india_early_office: 1, 0, 1, "Hard India: start a Revenue Office in a safe provincial city before the opening queue resumes (0: opening queue keeps precedence)";
     india_early_office_min_gold: 3, 1, 6, "Minimum estimated Gold per turn (half the city's Gold with the Office's +3) for an early provincial Revenue Office";
+    india_office_savings: 0, 0, 1, "Hard India: add visible city upkeep savings when scoring Revenue Offices and picking low-gold fallbacks (0: legacy +3 Gold only)";
     siege_timeline: 1, 0, 1, "Only count Siege equipment affordable from current Gold and allow one action turn to upgrade before moving (0: six-turn future income is spent immediately)";
     siege_for_walls: 1, 0, 1, "Hard: forecast a walled city with Siege support";
     war_siege: 100, 0, 300, "Hard: every war our plan fights (Contain or Campaign) has an active objective: when the force near one of the enemy's cities is at least this percent of its local defence (two thirds of it while another coalition member's army stands at the enemy's cities), shooters take firing positions in range of the city, accepting its strike, and melee screens them; with no city in reach, the army goes for the enemy's field units near it on the same test. A failed campaign's army stays to siege instead of walking home. Per-faction siege_exempt 1 restores a faction's old exclusion (0: off; user 2026-10-18, EU4-style wars: \"they pretty much always attack with whatever they have\")";
@@ -1055,6 +1056,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "india_diwan_commit", 1),
     (Faction::India, "india_diwan_defer_turn", 120),
     (Faction::India, "india_last_office_value", 1600),
+    (Faction::India, "india_office_savings", 1),
     (Faction::India, "industry_tech_bonus", 140),
     (Faction::India, "law_tech_bonus", 0),
     (Faction::India, "open_followup", 1),
@@ -2867,6 +2869,7 @@ mod tests {
             assert_eq!(d.currency_bias, 0);
             assert_eq!(d.india_diwan_commit, 0);
             assert_eq!(d.india_last_office_value, 0);
+            assert_eq!(d.india_office_savings, 0);
             assert_eq!(d.walls_near_enemy_bonus, 0);
             assert_eq!(d.settler_max_site_distance, 10);
             assert_eq!(d.campaign_contain_only, 1);
@@ -2880,6 +2883,11 @@ mod tests {
         assert_eq!(hd.currency_bias, 100);
         assert_eq!(hd.india_diwan_commit, 1);
         assert_eq!(hd.india_last_office_value, 1600);
+        assert_eq!(hd.india_office_savings, 1);
+        assert_eq!(hd.army_hard_extra, 2);
+        assert_eq!(hd.army_war_extra, 2);
+        assert_eq!(hd.scribe_bias, 120);
+        assert_eq!(hd.war_siege, 220);
         assert_eq!(hd.walls_near_enemy_bonus, 220);
         assert_eq!(hd.settler_max_site_distance, 7);
         assert_eq!(hd.settler_min_site_score, 40);

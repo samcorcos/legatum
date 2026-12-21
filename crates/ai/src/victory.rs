@@ -147,25 +147,28 @@ impl Planner<'_> {
         if self.view().same_team(self.view().me, city.owner) {
             return 0;
         }
-        let mut value = 0;
-        for t in &self.view().tiles {
-            if t.owner != Some(city.owner) {
-                continue;
-            }
-            let Some(s) = t.landmark else {
-                continue;
-            };
-            if s.city != city.id || !legatum_core::data::is_great_work(s.building) {
-                continue;
-            }
-            if s.of == city.owner {
-                value += 50;
-            }
-            if s.of == self.ctx.me && !self.sacks_city(city) {
-                value += 100;
-            }
-        }
-        value
+        let (owner_gw, own_gw) = self.city_great_work_counts(city);
+        owner_gw * 50 + own_gw * 100
+    }
+
+    fn city_great_work_counts(&self, city: &CityView) -> (i32, i32) {
+        let keep = !self.sacks_city(city);
+        self.view()
+            .tiles
+            .iter()
+            .fold((0, 0), |(owner_gw, own_gw), t| {
+                match t.landmark.filter(|s| {
+                    t.owner == Some(city.owner)
+                        && s.city == city.id
+                        && legatum_core::data::is_great_work(s.building)
+                }) {
+                    Some(s) => (
+                        owner_gw + i32::from(s.of == city.owner),
+                        own_gw + i32::from(s.of == self.ctx.me && keep),
+                    ),
+                    None => (owner_gw, own_gw),
+                }
+            })
     }
 
     pub(crate) fn wonder_guard_city(&self, city: &legatum_core::view::CityView) -> bool {
@@ -244,24 +247,8 @@ impl Planner<'_> {
             denied += goal_vp(Faction::Byzantium);
         }
         let gw_vp = legatum_core::scoring::GREAT_WORK_VP as i32;
-        for t in &v.tiles {
-            if t.owner != Some(city.owner) {
-                continue;
-            }
-            let Some(s) = t.landmark else {
-                continue;
-            };
-            if s.city != city.id || !legatum_core::data::is_great_work(s.building) {
-                continue;
-            }
-            if s.of == city.owner {
-                denied += gw_vp;
-            }
-            if s.of == self.ctx.me && !self.sacks_city(city) {
-                own += gw_vp;
-            }
-        }
-        (own, denied)
+        let (owner_gw, own_gw) = self.city_great_work_counts(city);
+        (own + own_gw * gw_vp, denied + owner_gw * gw_vp)
     }
 
     /// A rival's next public VP can depend on this city even before it scores: Great Work
