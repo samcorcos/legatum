@@ -11,7 +11,7 @@ import { disbandUnitLabel } from './ui/forecastWarnings';
 import { freeTechTarget } from './goalActions';
 import { citiesUnderAttack } from './siege';
 import { aircraftNeedingOrders, type Hold } from './airWing';
-import { strikeRange } from './airText';
+import { hasUnlimitedAirRange, isFighter, strikeRange } from './airText';
 import { goalDecisionText, readyGoalAction } from './goalDecision';
 import { AUTOMATION_NO_CHOICE, cityAutomationPreview } from './automation';
 import { tombOnAfterOrders } from './goalCities';
@@ -189,7 +189,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
       const name = itemName({ kind: 'Unit', unit: plane.kind }, view.players.find((p) => p.id === view.me)?.faction);
       return { kind: 'air', id: plane.id, city: city.id,
         label: targets
-          ? `${name} in ${city.name}: ${targets} target${targets === 1 ? '' : 's'} within ${strikeRange(plane.kind)} tiles, strike or ${plane.kind === 'Fighter' ? 'stay on guard' : 'hold'}`
+          ? `${name} in ${city.name}: ${targets} target${targets === 1 ? '' : 's'} ${hasUnlimitedAirRange(plane.kind) ? 'visible' : `within ${strikeRange(plane.kind)} tiles`}, strike or ${isFighter(plane.kind) ? 'stay on guard' : 'hold'}`
           : `${name} in ${city.name}: needs orders` };
     }),
     ...(view.turn === 1 ? [] : idleCityDecisions),

@@ -106,6 +106,18 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     }
   });
 
+  it('Return opens a Stealth Bomber on its strike list, however far away its only target is', () => {
+    const { city } = render((view) => {
+      const enemy = view.units.find((u) => u.owner !== 0)!;
+      quiet(view);
+      const home = view.cities.find((c) => c.id === view.aircraft![0].city)!;
+      view.aircraft![0].kind = 'StealthBomber';
+      view.units.push({ ...enemy, pos: { q: home.pos.q + 25, r: home.pos.r } });
+    });
+    act(() => useGame.getState().openDecision({ kind: 'air', id: 900, city: city.id, label: '' }));
+    expect(useGame.getState().air).toMatchObject({ plane: 900, what: 'strike' });
+  });
+
   it('strikes: the Bomber lists what is in range with its forecast, and picking one queues one order', () => {
     const { view } = render();
     act(() => button(/^Strike/, card(900)).click());

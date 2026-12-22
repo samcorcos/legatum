@@ -170,6 +170,10 @@ describe('the Return queue', () => {
     expect(list.filter((d) => d.kind === 'air').map((d) => d.id)).toEqual([50, 51]);
     expect(list.find((d) => d.kind === 'air')).toMatchObject({ kind: 'air', city: v.cities[0].id, label: 'Fighter in Bern: 1 target within 5 tiles, strike or stay on guard' });
     expect(list.filter((d) => d.kind === 'air')[1].label).toBe('Bomber in Bern: 1 target within 8 tiles, strike or hold');
+    // A Stealth Bomber reaches the whole map; every kind of fighter can stay on guard.
+    v.aircraft![0].kind = 'StealthFighter'; v.aircraft![1].kind = 'StealthBomber';
+    expect(pendingDecisions(v, [], []).filter((d) => d.kind === 'air').map((d) => d.label)).toEqual([
+      'Stealth Fighter in Bern: 1 target within 7 tiles, strike or stay on guard', 'Stealth Bomber in Bern: 1 target visible, strike or hold']);
     // Nothing in reach: it is still in the queue, so the player knows it exists.
     const idle = pendingDecisions(wing().v, [], []).filter((d) => d.kind === 'air');
     expect(idle.map((d) => d.id)).toEqual([50, 51]);

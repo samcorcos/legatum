@@ -37,7 +37,7 @@ import { peacefulRangedAt } from './diplomacy';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { pendingRetire } from './goalActions';
 import { coloniaFounder, seenGoalsAfterTurn } from './goalDecision';
-import { aircraftNeedingOrders, settleHealing, spotsIn, strikeRange, type Hold } from './airWing';
+import { aircraftNeedingOrders, effectiveRange, settleHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { contextFromViews, formatEvents, movementPaths, objectiveCloseLines, releasedGarrisonLines, settlerSiteLines, type HoldCard, type ReportLine, type EventCategory } from './format';
 import { buildCombatPlan, captureTime, planAttackers, replayPlan, skipQueue, type CombatPlan, type FxBeat } from './map/combatFx';
@@ -790,7 +790,7 @@ export const useGame = create<State>((set, get) => {
     const plane = view?.aircraft?.find((a) => a.id === id);
     const city = plane && view?.cities.find((c) => c.id === plane.city);
     // The picker opens only with something to pick; otherwise the card alone.
-    const targets = view && plane && city ? spotsIn(view, city, strikeRange(plane.kind), s.orders[s.seat] ?? []).hostile.length : 0;
+    const targets = view && plane && city ? spotsIn(view, city, effectiveRange(plane.kind), s.orders[s.seat] ?? []).hostile.length : 0;
     set({ air: { plane: id, what: targets ? 'strike' : null, hover: null } });
   };
   const orderFeedback = (name: OrderFeedback, errors: OrderError[], changed: number[]) => {

@@ -236,7 +236,7 @@ describe('a Settler\'s city upkeep', () => {
     const city = cityWith({ options: [opt({ kind: 'Unit', unit: 'StealthBomber' }, 636, 60)] });
     const view = viewWith(city), cards = buildCards({ view, city, orders: [] }, null);
     const tile = detailFacts(cards.find((c) => c.key === 'u:StealthBomber')!, view, city).tiles.find((t) => t.key === 'ranged')!;
-    expect(tile).toMatchObject({ word: 'map range', tip: 'Ranged strength 95, anywhere on the map.' });
+    expect(tile).toMatchObject({ word: 'map range', tip: 'Ranged strength 95. Strikes anywhere on the map.' });
   });
 
   it('adds the next city\'s upkeep as a tile, and none when cities cost nothing or the empire has no Gold', async () => {
