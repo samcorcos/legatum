@@ -133,18 +133,20 @@ export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }:
   const list = entries ?? idle.map((label) => ({ label, hex: null }));
   const users = used?.users ?? s.used.parts.map(([label, count]) => ({ label, count, targets: [] }));
   const held = used?.held ?? (s.held ?? []).map((label) => ({ label, count: 1, targets: [] }));
-  const idleRule = `An idle building yields nothing and an idle unit fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.`;
+  const idleRule = `Idle buildings yield nothing, and idle units fight ${UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.`;
+  const noDeposit = s.supplied.parts.length === 0;
   return <div className="bd supply-tip">
     {missing
       ? <>
         <div className="bd-title supply-missing-title"><Icon name="ui-alert" size={12} className="ui-mark" /> Missing {name}{idle.length > 0 && `, ${idle.length} idle`}</div>
-        <div className="bd-note supply-short-note supply-missing-note">{missing.users} <span className="supply-holders">{missing.holders}</span>
+        <div className="bd-note supply-short-note">{missing.users}</div>
+        <div className="bd-note supply-missing-note">{missing.holders}
           {missing.target && <> <button type="button" className="link supply-show-map" onClick={() => useGame.getState().jumpTo(missing.target!, true)}>Show on map</button></>}
         </div>
       </>
       : <div className="bd-title"><Amounts text={`${supplyAtWork(s)} of ${s.supplied.total} ${name}`} /> at work{idle.length > 0 && `, ${idle.length} idle`}</div>}
     {idle.length > 0 && !missing && <div className="bd-note supply-short-note">
-      <Icon name="ui-alert" size={12} className="ui-mark" /> Short of {name}: {idleCountText(idle.length)}. {idleRule} The newest go idle first.
+      <Icon name="ui-alert" size={12} className="ui-mark" /> {idleRule}
     </div>}
     {!missing && <div className="bd supply-used">
       <div className="bd-title">Where your {name} goes</div>
@@ -163,11 +165,12 @@ export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }:
       ? <div className="bd-row neg supply-totals"><span>Needs {s.used.total}, supplies {s.supplied.total}</span><b>Short by {idle.length}</b></div>
       : <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, s.spare)}</span></div>}
     {missing && idle.length > 0 && <div className="bd-note">{idleRule}</div>}
-    {!missing && idle.length === 0 && <div className="bd-note supply-users supply-spare-note"><Amounts text={spareText(s, era, faction, levy)} /></div>}
-    {s.supplied.parts.length > 0
+    {/* With no deposit and nothing using it, the no-deposit line below already says the fix. */}
+    {!missing && idle.length === 0 && !noDeposit && <div className="bd-note supply-users supply-spare-note"><Amounts text={spareText(s, era, faction, levy)} /></div>}
+    {!noDeposit
       ? <BreakdownTable b={depositRows(s, view, faction)} title={`${name} supplied`} unit="supplied" plain signedLabels={signedRows(s)} />
       : <div className="bd-note">No {name} deposit inside your borders yet. <Amounts text={fixClause(s.resource, false, faction)} /></div>}
-    <div className="bd-note"><Amounts text={`${supplyRuleText(s.resource, faction)} Each building or unit that needs ${name} uses 1 while it exists.`} /> Supply is counted at the end of every turn.</div>
+    <div className="bd-note"><Amounts text={supplyRuleText(s.resource, faction)} /></div>
   </div>;
 }
 

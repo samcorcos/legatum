@@ -5,9 +5,7 @@
 //! the session, like `economy.rs`. Nothing here is an order: online it reads the seat's own view the same way.
 
 use super::ClientSession;
-use legatum_client::supply::{
-    SupplyTarget, UsedEntry, chip_supplies, supply_chip, supply_rule_text, supply_tip,
-};
+use legatum_client::supply::{SupplyTarget, UsedEntry, chip_supplies, supply_chip, supply_tip};
 use legatum_core::Hex;
 use legatum_core::resources::{self, Resource, UNSUPPLIED_STRENGTH_PERCENT};
 use serde::{Deserialize, Serialize};
@@ -145,11 +143,6 @@ impl ClientSession {
 
     pub(super) fn supply_snapshot(&self) -> SupplySnapshot {
         let view = &self.view;
-        let faction = view
-            .players
-            .iter()
-            .find(|p| p.id == view.me)
-            .map(|p| p.faction);
         let chips = chip_supplies(view);
         let coins = chips
             .iter()
@@ -239,8 +232,7 @@ impl ClientSession {
                         .collect(),
                     supplied_total: tip.deposits.total,
                     no_deposit: tip.no_deposit.clone(),
-                    // The rule's first sentence: the web tip's other two are in the Guide.
-                    rule: supply_rule_text(s.resource, faction),
+                    rule: tip.rule.clone(),
                     name,
                 }
             });

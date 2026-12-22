@@ -1157,7 +1157,7 @@ dialog.settings-modal {
 .m-phone .supply-tip .bd-total > span:last-child { line-height: 22px; }
 /* A small phone's slip shows about four users, so the spare comes before them: it never waits behind a scroll. */
 .m-phone .supply-tip { display: flex; flex-direction: column; }
-.m-phone .supply-tip > :is(.bd-title, .supply-short-note) { order: -3; }
+.m-phone .supply-tip > :is(.bd-title, .supply-short-note, .supply-missing-note) { order: -3; }
 .m-phone .supply-tip > :is(.supply-totals, .bd-total) { order: -2; }
 .m-phone .supply-tip > .bd-total { border-top: 0; }
 .m-phone .supply-tip > .supply-spare-note { order: -1; }
