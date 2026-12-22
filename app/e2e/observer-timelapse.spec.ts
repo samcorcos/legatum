@@ -68,10 +68,22 @@ for (const touch of [false, true]) test(`${touch ? 'touch' : 'mouse'}: a long re
         report: { turn: 1, hash: '', events: s.views!.map(() => []), lines: s.views!.map(() => Array.from({ length: 30 }, (_, i) => line(i))) } });
       s.select({ kind, id: (kind === 'unit' ? v.units : v.cities).find((o) => o.owner === v.me)!.id });
     }, { spectating, kind });
-    for (const [width, height] of touch ? [[768, 1024], [1024, 768]] : [[720, 600], [980, 600], [1000, 600], [1181, 700], [1240, 800], [1280, 800], [1399, 800], [1400, 800], [1440, 900]]) {
+    for (const [width, height] of touch ? [[768, 1024], [1024, 768]] : [[720, 600], [980, 600], [1000, 600], [1181, 700], [1240, 800], [1280, 800], [1400, 1000], [1411, 800], [1412, 1000], [1440, 900]]) {
       await page.setViewportSize({ width: width!, height: height! });
       await expect.poll(clash, { message: `${width}x${height}, ${kind} open${spectating ? ', spectating' : ''}` }).toEqual([]);
       if (width === 1000 || touch) await page.screenshot({ path: info.outputPath(`${width}-${kind}${spectating ? '-spectating' : ''}.png`) });
+    }
+    // The Settle legend moves the minimap beside a unit panel on every screen, touch ones too.
+    if (kind === 'unit') {
+      if (!touch) await page.setViewportSize({ width: 1000, height: 600 });
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ reportOpen: false }));
+      await page.getByRole('radio', { name: 'Settle', exact: true }).click();
+      await expect(page.locator('.lens-legend')).toBeVisible();
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ reportOpen: true }));
+      await expect(page.locator('.report')).toBeVisible();
+      await expect.poll(clash, { message: 'unit open with the Settle legend' }).toEqual([]);
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ reportOpen: false }));
+      await page.getByRole('radio', { name: 'Default', exact: true }).click();
     }
     // With the report closed the minimap is back, clear of the bar.
     await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ reportOpen: false }));
@@ -116,6 +128,14 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
     await page.locator('[data-game-map]').focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByTestId('turn-number')).toHaveText('1');
+
+    // An observer owns nothing: a unit's panel names its empire.
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.select({ kind: 'unit', id: s.views![s.seat]!.units[0]!.id });
+    });
+    await expect(page.locator('.unit-panel .up-owner')).toBeVisible();
+    await expect(page.locator('.unit-panel')).not.toContainText(/\bYou\b|teammate|Commanded by/);
 
     // 1. Select a visible city in ordinary Observer mode: minimap shifts right and lifts above the toolbar.
     const selectedCityId = await page.evaluate(() => {

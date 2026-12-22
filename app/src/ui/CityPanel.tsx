@@ -237,9 +237,10 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   // The star marks the original capital for the whole game (the scoring rule), not the current capital. In the common case, your own
   // founding city, the line is a tooltip so it costs the build list no room; any other original capital prints it under the head.
   const observerActive = useGame(isReadOnlyObserver);
-  const capMark = capitalMark(observerActive ? unseated(view) : view, city);
+  const reader = observerActive ? unseated(view) : view;
+  const capMark = capitalMark(reader, city);
   const capKicker = (placement: 'right' | 'bottom') => capMark
-    ? <Tip content={capitalLine(view, capMark)} placement={placement}><CapitalStarGlyph mark={capMark} size={11} /></Tip> : <KickerDot />;
+    ? <Tip content={capitalLine(reader, capMark)} placement={placement}><CapitalStarGlyph mark={capMark} size={11} /></Tip> : <KickerDot />;
   // A replacement capital says what it is on hover: it is the current capital, but capturing it scores nothing.
   const replacedLine = replacementKickerLine(view, city);
   const kickerLabel = !observerActive && city.owner === view.me ? <>Your {city.visible && city.is_capital ? 'capital' : 'city'} <PlayerBadge id={city.owner} /></>
@@ -308,7 +309,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
       {showingRazing && <div className="cp-status cp-exposed" data-testid="city-razing-status">
         <span>Razing — loses 1 population/turn ({razeTurns} {razeTurns === 1 ? 'turn' : 'turns'} left){city.owner === view.me && !noGold ? ' · +10 Gold/turn' : ''}</span>
       </div>}
-      {capMark && !(capMark.founder === view.me && city.owner === view.me) && <div className="cp-capital"><CapitalNote view={view} mark={capMark} testId="city-capital" /></div>}
+      {capMark && !(capMark.founder === view.me && city.owner === view.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
       {/* Rome's Colonia and Egypt's tomb: public goal cities, named with whose goal it is and who scores now. */}
       {goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(view, g)}</span>

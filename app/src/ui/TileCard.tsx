@@ -223,7 +223,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       {city && (() => {
         const mark = capitalMark(reader, city);
         const replaced = replacementTileLine(reader, city);
-        return mark ? <div className="tilecard-row"><CapitalNote view={view} mark={mark} testId="tile-capital" /></div>
+        return mark ? <div className="tilecard-row"><CapitalNote view={reader} mark={mark} testId="tile-capital" /></div>
           : replaced && <div className="tilecard-row"><ReplacementNote text={replaced} testId="tile-replacement" /></div>;
       })()}
       {city && cityBuyTileLines(view, city).map((l) => <div key={l.key} className={`tilecard-row${l.tone ? ` ${l.tone}` : ''}`} data-testid={`tile-${l.key}`}>

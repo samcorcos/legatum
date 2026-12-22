@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { capitalLine, capitalMark, capitalStar, isReplacementCapital, replacementKickerLine, replacementTileLine } from './capitalMark';
+import { capitalLine, capitalMark, capitalStar, isReplacementCapital, replacementKickerLine, replacementTileLine, unseated } from './capitalMark';
 import { bannerSpec } from './map/render';
 import { capitalSealRadius } from './map/sprites';
 import { playerInk, setSeatFactions } from './theme';
@@ -50,6 +50,12 @@ describe('capital mark', () => {
     expect(capitalStar(view({ 0: [11] }), captured)!.scored).toBe(true);
     // A teammate's capture leaves your star filled: you can still score it yourself.
     expect(capitalStar(view({ 2: [11] }), captured)!.scored).toBe(false);
+  });
+
+  it('speaks of empires, never of "you", to someone who only watches', () => {
+    const mine = city(1, 0, { is_capital: true, original_capital: true, original_capital_of: 0 });
+    const watching = unseated(view() as PlayerView);
+    expect(capitalLine(watching, capitalMark(watching, mine)!)).toBe("India's original capital. A rival scores 1 VP while it holds it.");
   });
 
   it('marks your own founding city as yours', () => {
