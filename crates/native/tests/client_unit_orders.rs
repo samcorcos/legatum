@@ -264,6 +264,29 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
 }
 
 #[test]
+fn explore_from_the_unit_page_moves_on_and_keeps_its_row() {
+    let mut first = UnitId(0);
+    let mut next = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        first = spawn_unit(state, ME, UnitKind::Spearman, at(6, 4));
+        next = spawn_unit(state, ME, UnitKind::Spearman, at(8, 8));
+    });
+    select(&mut s, first);
+    assert!(order(&mut s, "page")["unit_page"].is_object());
+    let snap = order(&mut s, "explore");
+    assert!(has_order(&snap, "SetAutomation"), "{}", snap["notice"]);
+    assert!(snap["unit_page"].is_null());
+    assert_eq!(snap["selected"]["id"], next.0);
+    let strip = snap["economy"]["strip"].as_array().unwrap();
+    let row = strip
+        .iter()
+        .find(|r| r["line"] == "Explores on its own")
+        .unwrap_or_else(|| panic!("no row in {strip:?}"));
+    assert_eq!(row["cancel"], json!({"m": "cancel_order", "unit": first.0}));
+}
+
+#[test]
 fn the_unit_page_names_what_the_upgrade_still_needs() {
     let mut unit = UnitId(0);
     let mut s = staged(false, |state| {

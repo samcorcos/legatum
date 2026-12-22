@@ -203,14 +203,18 @@ road's extra moves); the level and what the next one needs, the battle record, t
 offer; the next form with what it gains, its price step by step, the supply it uses, and why it can't upgrade now; the
 class rule and what holds where the unit stands; its city; and the orders that did not fit the tray. The dock's button
 is Promote (it brings back the tray's chooser), else Upgrade, else Back to the map. An order given from the page is the
-tray's own (`unit_order`) and puts the page away: the tray shows it pressed, and once the unit is put down it keeps its
-row over the turn button. The words are the web's, checked against
-its TypeScript for every unit in sight but barbarians on the fixture saves (`app/src/client.wasm.test.ts`); one figure differs on
-purpose: the moves count a road's or the Coast's extra moves, which the web's tile leaves out.
+tray's own (`unit_order`) and puts the page away: Upgrade, Siege, Pillage and Disband show pressed in the tray; Heal,
+Explore and Auto-fire move on to the next unit waiting; each keeps its row over the turn button. The figures' rules, the
+class, the level, the record and the notes are the web's words, checked against its TypeScript for every unit in sight
+but barbarians on the fixture saves (`app/src/client.wasm.test.ts`); one figure differs on purpose: the moves count a
+road's or the Coast's extra moves, which the web's tile leaves out. The upgrade says the health a Roman unit's Castrum
+restores (`unit_facts::upgrade_after`).
 
 Not yet (unit page): naming a veteran (Rename), the unit's painting, its one-line description, the tally marks beside
-the record, a campaign member's section (#2362), Sparta's Retire reason, the occupation-lock line, the page for another
-empire's unit.
+the record, "No battles yet", a campaign member's section (#2362), Sparta's Retire reason, the occupation-lock line, the
+open-road (Yam Relay Station) and Colonia Victrix lines, the resting-heal forecast, the sentence that a unit short of
+supply fights weaker (the strength figure's tip and parts say what it loses), the Iron that a bought Siege frees on an
+upgrade to a unit with Siege built in, and the page for another empire's unit.
 
 As built (2026-12-21): the economy and empire orders (`crates/native/src/economy.rs`, `crates/client/src/goals.rs`
 and `purchase.rs`, `NativeEconomy.swift`). The city page has Buy beside the build (its price, or why not: the

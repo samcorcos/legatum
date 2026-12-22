@@ -120,7 +120,7 @@ struct UnitOrderButtons: View {
             }
             .buttonStyle(UnitOrderOrbStyle())
             .disabled(game.busy)
-            .accessibilityLabel("More: \(unit.name)'s page")
+            .accessibilityLabel("More: \(unit.name) details and orders")
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -3,8 +3,9 @@
 //! (on a tap, or aimed by the Ranged Attack orb), routes with stops, a captured city's raze toggle, and the Declare
 //! War prompt when a unit attacks an empire you are at Peace with. The prompt queues War through the diplomacy
 //! module's single path (`legatum_client::diplomacy::war_declaration`, `queue_diplomacy`), so the race and empire
-//! pages show it as "Declaring War" with its cancel. Swift sends `{"m": "unit_order", "do": "upgrade"}`; the tray's buttons and their
-//! refusals come back on the selected unit (`UnitOrders`), and the prompt on the snapshot (`war_prompt`).
+//! pages show it as "Declaring War" with its cancel. Swift sends `{"m": "unit_order", "do": "upgrade"}`; the tray's
+//! buttons and their refusals come back on the selected unit (`UnitOrders`), and its page (`unit_page.rs`, opened by
+//! More) and the prompt (`war_prompt`) on the snapshot.
 //!
 //! The legality is the core's: every button that may be refused asks `validate` with the order in the plan, and
 //! says the core's reason, cut to a few words (`short_blocker`). The choices are the core's view fields
@@ -388,7 +389,8 @@ impl ClientSession {
             UnitRequest::Aim => self.aim(&unit, &pending)?,
             UnitRequest::DeclareWar | UnitRequest::KeepPeace | UnitRequest::Raze { .. } => {}
         }
-        // Given from the unit page: back to the tray, which shows the order (or its chooser). A refusal stays on the page.
+        // Given from the unit page: put it away, back to the tray (its pressed order or the promotion chooser; Heal,
+        // Explore and Auto-fire have already selected the next unit waiting). A refusal stays on the page.
         if self.notice.is_none() && matches!(self.page, Some(Page::Unit(_))) {
             self.page = None;
         }

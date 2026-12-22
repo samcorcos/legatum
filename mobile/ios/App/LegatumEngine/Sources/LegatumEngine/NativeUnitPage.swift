@@ -3,7 +3,8 @@ import SwiftUI
 // The unit page (docs/design/phone-native/02-spec.md §7): what the unit tray's More opens. The unit's figures, each with
 // its rule and what makes it up on a tap (pillar 5), its level and promotions, its upgrade with its price, its rules, and
 // the orders that did not fit the tray. The session sends it as the snapshot's `unit_page` while it is open
-// (crates/native/src/unit_page.rs); an order given here puts it away, and the tray shows that order.
+// (crates/native/src/unit_page.rs). An order given here puts it away: Upgrade, Siege, Pillage and Disband show pressed in
+// the tray; Heal, Explore and Auto-fire move on to the next unit waiting; each keeps its row over the turn button.
 
 struct UnitPageSnapshot: Decodable {
     let name: String
@@ -52,6 +53,8 @@ struct UnitPageUpgrade: Decodable {
     let uses: String?
     let steps: [YieldPart]
     let queued: Bool
+    /// What it keeps, and when it acts again.
+    let after: String
     let why: String?
     let heldBack: String?
 }
@@ -225,8 +228,8 @@ struct UnitPageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(UnitOrderOrbStyle())
-        .accessibilityLabel("\(tile.word) \(tile.value)")
-        .accessibilityHint("Shows what it means and what makes it up")
+        .accessibilityLabel(tile.key == "ranged" ? "Ranged strength \(tile.value), \(tile.word)" : "\(tile.value) \(tile.word)")
+        .accessibilityHint(tile.parts.isEmpty ? "Shows what it means" : "Shows what it means and what adds up to it")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -283,7 +286,7 @@ struct UnitPageView: View {
                 if let why = upgrade.why {
                     note(why, Atlas.bad)
                 } else if !upgrade.queued {
-                    note("Keeps its promotions. It can act again next turn.")
+                    note(upgrade.after)
                 }
                 if let held = upgrade.heldBack { note(held) }
             }

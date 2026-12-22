@@ -1,14 +1,18 @@
 //! The unit page: what the unit tray's More opens (`docs/design/phone-native/02-spec.md` §7, the web's
 //! `app/src/mobile/pages/UnitPage.tsx`): the unit's figures with what makes them up, its level and promotions, its
 //! upgrade with the price of each step, its rules text, and the orders that did not fit the tray. `{"m": "unit_order",
-//! "do": "page"}` opens it; an order given from it puts it away, so the tray shows that order. The words are
-//! `legatum_client::unit_facts`; the orders and their refusals are the tray's own (`unit_orders_of`).
+//! "do": "page"}` opens it. An order given from it puts it away and does what the tray's button does: Upgrade, Siege,
+//! Pillage and Disband show pressed in the tray; Heal, Explore and Auto-fire select the next unit waiting. Each keeps its
+//! row over the turn button (`economy.rs::unit_trace`). The words are `legatum_client::unit_facts`; the orders and their
+//! refusals are the tray's own (`unit_orders_of`).
 //!
 //! A child of `unit_orders`, so it reads the session's state without widening it.
 
 use super::*;
 use legatum_client::city::YieldPart;
-use legatum_client::unit_facts::{UnitFacts, unit_facts, upgrade_gain, upgrade_steps};
+use legatum_client::unit_facts::{
+    UnitFacts, unit_facts, upgrade_after, upgrade_gain, upgrade_steps,
+};
 
 /// A veteran promotion the unit holds, or takes this turn.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -34,9 +38,11 @@ pub struct UpgradeLine {
     pub steps: Vec<YieldPart>,
     /// Upgrading is this turn's order.
     pub queued: bool,
+    /// What it keeps, and when it acts again.
+    pub after: String,
     /// Why it can't upgrade now, in the core's words.
     pub why: Option<String>,
-    /// The newer form its supply holds back ("Musketman needs Niter. No Niter to spare.").
+    /// The newer form its supply holds back ("Musketman needs Niter, and you have none to spare.").
     pub held_back: Option<String>,
 }
 
@@ -160,16 +166,16 @@ impl ClientSession {
                 .map(|r| format!("Uses 1 {}", legatum_core::resources::name(r))),
             steps: upgrade_steps(view, unit),
             queued: action.is_some_and(|a| a.on),
+            after: upgrade_after(view, unit),
             why: match action {
                 Some(a) => a.why.as_ref().and(a.why_full.clone()),
                 None => self.refusal(Order::UpgradeUnit { unit: unit.id }),
             },
             held_back: unit.upgrade_held_back.as_ref().map(|h| {
                 format!(
-                    "{} needs {}. {}",
+                    "{} needs {}, and you have none to spare.",
                     name(h.to),
-                    legatum_core::resources::name(h.need),
-                    h.reason
+                    legatum_core::resources::name(h.need)
                 )
             }),
         })
