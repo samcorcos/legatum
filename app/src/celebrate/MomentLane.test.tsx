@@ -520,6 +520,18 @@ describe('the Losses card (#2097)', () => {
     expect(host.querySelector('.moment-card:not(.losses-card)')).toBeNull();
   });
 
+  it('Return on the fight strip\'s Skip only skips: the story card comes back', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    render();
+    act(() => vi.advanceTimersByTime(useGame.getState().anim!.plan!.total + 100));
+    click('.losses-strip .btn');
+    act(() => vi.advanceTimersByTime(50));
+    const skip = host.querySelector<HTMLButtonElement>('.fight-strip-skip')!;
+    act(() => { skip.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); skip.click(); });
+    expect(card()?.textContent).toContain('The buried hoard');
+  });
+
   it('Esc pressed twice to skip a replay leaves the story card that came back; a later Esc closes it', async () => {
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     await lossesCelebrationFixture({ story: true });
@@ -535,7 +547,7 @@ describe('the Losses card (#2097)', () => {
     esc();
     expect(card()?.textContent).toContain('The buried hoard');
     // Nor is a key still held down.
-    act(() => vi.advanceTimersByTime(500));
+    act(() => vi.advanceTimersByTime(600));
     esc({ repeat: true });
     expect(card()?.textContent).toContain('The buried hoard');
     esc();

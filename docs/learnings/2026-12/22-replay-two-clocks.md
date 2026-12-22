@@ -10,4 +10,5 @@ Two key rules for a card that is out of sight for a replay (`MomentLane.tsx`):
 - A key it leaves to the game still tells it something. Return opens production or ends the turn, so the story ends
   there, as it does on a map press. The handler must not cancel the key.
 - The key that ends the replay arrives again a moment later (a double Esc, or a held key). The card that came back
-  ignores Esc for 0.4 s and ignores a repeating key, or the skip also closes the story.
+  ignores Esc for 0.6 s (the arming time other replacing surfaces use) and ignores a repeating key, or the skip also
+  closes the story.
