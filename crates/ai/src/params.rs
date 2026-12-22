@@ -327,7 +327,7 @@ decision_params! {
     scout_priority_bonus: 0, 0, 400, "Added production value of the first Scout in a city with unexplored land; former hard-coded bonus (climb program stage 1): Byzantium, Mongols and Athens 150";
     toll_market_bonus: 0, 0, 200, "Added production value of a Market; former hard-coded bonus (climb program stage 1): Switzerland 60";
     army_war_extra: 1, 0, 10, "Armed units wanted beyond one per city while a conquest or containment war is on; former hard-coded constant (climb program stage 1). Shared default 1 since 2026-11-06 (was 5; strategy-gap quota ablation, docs/sim-results/strategy-gap-1105/: 4,096 eight-empire Hard games, own effect Byzantium +3.2 pp, Celts +2.5, Mongols +1.6, Sparta and India null, less upkeep; with walls_garrison the human-seat gate's rivals arm -4.15 pp [-6.35, -1.90]). Athens keeps its built-in 0";
-    war_field_army: 2, 0, 6, "Hard: armed units wanted on top of the quota for each enemy team at War with a known city within 6 tiles of ours (0: off; issue 2134)";
+    war_field_army: 4, 0, 6, "Hard: armed units wanted on top of the quota for each enemy team at War with a known city within 6 tiles of ours (0: off; issue 2134)";
     army_rush_extra: 4, 0, 10, "Armed units wanted beyond one per city for a Rush strategy (one more after turn 120); former hard-coded constant (climb program stage 1)";
     army_hard_extra: 2, 0, 8, "Hard at peace with no threat: armed units wanted beyond one per city; former hard-coded constant (climb program stage 1): Sparta 4";
     army_military_bonus: 1, 0, 3, "Hard at peace with no threat: units added to that quota when the military knob is 70 or more; former hard-coded constant (climb program stage 1): Sparta 0";
