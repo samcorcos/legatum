@@ -1280,12 +1280,12 @@ describe('platform/accounts', () => {
     const turnOf = (campaign: string, turn: number, minute: number) => ({
       campaign, turn, savedAt: at(minute), label: 'A', faction: 'Rome', text: JSON.stringify({ version: 1, turn, savedAt: at(minute), game: '{}' }),
     });
-    let net: { online: boolean; saves: Map<string, { campaignId: string; revision: number; turn: number; savedAt: string }>; puts: string[]; bodies: string[] };
+    let net: { online: boolean; listDown: boolean; saves: Map<string, { campaignId: string; revision: number; turn: number; savedAt: string }>; puts: string[]; bodies: string[] };
 
     beforeEach(() => {
       vi.stubGlobal('indexedDB', new IDBFactory());
       resetAutosaveStoreForTests();
-      net = { online: true, saves: new Map(), puts: [], bodies: [] };
+      net = { online: true, listDown: false, saves: new Map(), puts: [], bodies: [] };
       let who = '';
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
@@ -1297,9 +1297,12 @@ describe('platform/accounts', () => {
         }
         const campaignId = decodeURIComponent(url.split('/').at(-1)!);
         if (init?.method === 'DELETE') { net.saves.delete(campaignId); return Response.json({ ok: true }); }
+        if (init?.method !== 'PUT' && net.listDown) return new Response(null, { status: 503 });
         if (init?.method !== 'PUT') return Response.json({ saves: who === 'a@example.com' ? [...net.saves.values()] : [] });
         const text = await new Response(new Blob([init.body as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
         const { turn, savedAt } = JSON.parse(text) as { turn: number; savedAt: string };
+        const old = net.saves.get(campaignId), base = (init.headers as Record<string, string>)['X-Save-Base-Revision'];
+        if (old && base && Number(base) !== old.revision) return Response.json({ reason: 'conflict', save: old }, { status: 409 });
         const save = { campaignId, revision: (net.saves.get(campaignId)?.revision ?? 0) + 1, turn, savedAt };
         net.puts.push(`${who[0]}:${campaignId}:${turn}`);
         net.bodies.push(text);
@@ -1349,7 +1352,6 @@ describe('platform/accounts', () => {
       expect(net.bodies).toContain(turnOf('game-x', 8, 8).text);
       expect(getAccountSnapshot().syncState).toBe('synced');
 
-      await play('game-y', 2, 21);
       expect(await keptOfX()).toEqual([]);
     });
 
@@ -1383,6 +1385,50 @@ describe('platform/accounts', () => {
       net.puts.length = 0;
       await signIn();
       await vi.waitFor(() => expect(net.puts).toEqual(['a:game-x:6']));
+    });
+
+    it('keeps them when the first sync after sign-in fails, and sends them at the next refresh', async () => {
+      await signIn();
+      setCampaignOwner('game-x', 'acc-A');
+      setCampaignOwner('game-y', 'acc-A');
+      await play('game-x', 5, 5);
+      await signOut();
+      await play('game-x', 6, 6);
+      net.listDown = true;
+      net.puts.length = 0;
+      await signIn();
+      await play('game-y', 1, 20);
+      expect(await keptOfX()).toEqual([6]);
+      net.listDown = false;
+      await refreshCloudSaves();
+      expect(net.puts).toEqual(['a:game-y:1', 'a:game-x:6']);
+    });
+
+    it('lets go of them once another device has taken the game further', async () => {
+      await playXOffline();
+      await play('game-y', 1, 20);
+      net.online = true;
+      net.saves.set('game-x', { campaignId: 'game-x', revision: 4, turn: 12, savedAt: at(30) });
+      resetAccountStateForTest();
+      await refreshCloudSaves();
+      expect(getAccountSnapshot()).toMatchObject({ syncState: 'synced', pendingCount: 0 });
+      expect(await keptOfX()).toEqual([]);
+      expect(net.saves.get('game-x')!.turn).toBe(12);
+    });
+
+    it('does not bring back a sent game that another device deleted', async () => {
+      await playXOffline();
+      await play('game-y', 1, 20);
+      net.online = true;
+      resetAccountStateForTest();
+      await refreshCloudSaves();
+      net.saves.delete('game-x');
+      net.puts.length = 0;
+      await signOut();
+      await signIn();
+      await refreshCloudSaves();
+      expect(net.puts).toEqual([]);
+      expect(net.saves.has('game-x')).toBe(false);
     });
 
     it('drops a synced game as before, and one whose account or cloud copy is deleted', async () => {

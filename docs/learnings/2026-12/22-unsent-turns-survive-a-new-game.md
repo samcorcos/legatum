@@ -11,10 +11,11 @@ the newest turn where it is while its account has not had it.
   refuse. Raising the database's version for a new store would also break the older builds the site still serves.
 - **It is gzipped in place.** Records without `text` are invisible to `listAutosaves`, the crash screen and older
   builds, so Continue still offers the new game only. `listNewestTurns` is the one list that shows them.
-- **It goes with the first save after the server has the turn**, or after the cloud copy or the account is deleted.
-- An older build of the site still deletes it: its `prune` knows nothing of this.
-- A turn played while signed out has no marker. It counts as waiting while its owner is not signed in and the server
-  never acknowledged that exact save.
-- So once the owner is signed in, such a turn counts as sent even if `syncAfterSignIn` did not send it (the saves list
-  failed, or the tab closed first; only signing in runs it): starting another game then still drops it.
-- A browser without `CompressionStream` keeps the waiting turn as text, so it is not hidden there.
+- **It goes at the next `refreshCloudSaves`** once the server has that turn or a later one (`settleKeptGames`). A later
+  one can come from another device; nothing here could open the kept turn, so it would leave the status on "Offline".
+  After the cloud copy or the account is deleted, it goes with the next save.
+- A turn played while signed out has no marker. "Unsent" therefore means a marker, or a save the server never
+  acknowledged, whoever is signed in: judging by the session lost it when the first sync after sign-in failed.
+- An older build of the site still deletes it, and a browser without `CompressionStream` keeps none.
+- A kept turn can upload late, and the server lists games by upload time, so Continue picks by when a turn was played.
+- A game deleted on another device while its turn waited here is uploaded again (issue 2441).

@@ -147,7 +147,8 @@ export type KeepUnsent = (newest: AutosaveTurn) => boolean;
  */
 async function prune(kept: AutosaveRecord, unsent: KeepUnsent) {
   const all = await readAllTurns();
-  const waiting = newestPerGame(all).filter((r) => r.campaign !== kept.campaign && unsent(r));
+  // Unzipped it would show in Continue, so a browser that cannot compress keeps none.
+  const waiting = typeof CompressionStream === 'undefined' ? [] : newestPerGame(all).filter((r) => r.campaign !== kept.campaign && unsent(r));
   const mine = all.filter((r) => r.campaign === kept.campaign && r.turn <= kept.turn).sort((a, b) => b.turn - a.turn || newestFirst(a, b));
   const doomed = [
     ...all.filter((r) => (r.campaign !== kept.campaign || r.turn > kept.turn) && !waiting.includes(r)),
@@ -299,6 +300,17 @@ async function write(draft: AutosaveDraft, unsent: KeepUnsent): Promise<SaveBack
 export function writeAutosave(draft: AutosaveDraft, unsent: KeepUnsent = () => false): Promise<SaveBackend> {
   const run = tail.then(() => write(draft, unsent));
   tail = run.catch(() => undefined);
+  return run;
+}
+
+/** Drops a game's kept turn once the account has it. A game being played has it as text, and keeps it. */
+export function dropKeptTurn(id: string): Promise<void> {
+  const run = tail.then(() => transact('readwrite', (saves) => {
+    const request = saves.get(id);
+    request.onsuccess = () => { if (isCompact(request.result)) saves.delete(id); };
+    return () => undefined;
+  })).catch(() => undefined);
+  tail = run;
   return run;
 }
 
