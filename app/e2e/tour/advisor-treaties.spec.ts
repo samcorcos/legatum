@@ -107,10 +107,10 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     } else {
       await expect(card).toContainText(`Make a deal and pick ${treaty}.`);
       await followRing(page, phone, page.locator(`.game .panel.vp [data-rival-team="${to}"]:visible`).first());
-      await picture(page, `${kind}-2-diplomacy`);
       // The card is hidden over Diplomacy, so the button it named must be on screen without scrolling.
       const deal = page.getByTestId('make-deal');
       await expect(deal).toBeInViewport({ ratio: 1 });
+      await picture(page, `${kind}-2-diplomacy`);
       const b = (await deal.boundingBox())!;
       expect(await deal.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), { x: b.x + b.width / 2, y: b.y + b.height / 2 }), 'nothing covers Make a deal').toBe(true);
       await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
