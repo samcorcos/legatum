@@ -322,8 +322,8 @@ export function wallsLine(f: BattleForecast, cityName: string, _unitLabel: strin
   const bar = (w.max_hp ?? 0) > 0 && (w.break_chance ?? 0) >= 100 ? ` This hit breaks ${plural ? 'them' : 'it'}.` : '';
   const siege = `${w.built_in ? 'built-in ' : ''}Siege`;
   if (w.covered > 0) return { text: w.percent >= 100
-    ? `${walls} ${level}: ${siege} does full damage to ${cityName}'s ${walls}.${bar}`
-    : `${walls} ${level}: ${siege} does full damage only up to level ${wallLevelLabel(w.covered)}, so ${damage} to ${cityName}'s ${walls}.${bar}${next}`, tone: w.percent >= 100 ? 'good' : 'plain' };
+    ? `Level ${level} ${walls}: ${siege} does full damage to ${cityName}'s ${walls}.${bar}`
+    : `Level ${level} ${walls}: ${siege} does full damage only up to level ${wallLevelLabel(w.covered)}, so ${damage} to ${cityName}'s ${walls}.${bar}${next}`, tone: w.percent >= 100 ? 'good' : 'plain' };
   // Aircraft carry no Siege, yet Walls never halve a strike (core `combat::wall_damage_percent`). A Biplane's own half damage is separate.
   if (w.percent >= 100) return { text: `${cityName}'s ${walls} ${plural ? "don't" : "doesn't"} halve air strikes.${bar}`, tone: 'plain' };
   const withSiege = w.percent > 0 && w.percent < 100 && dealt > 0 ? Math.round((dealt * 100) / w.percent) : 0;

@@ -11416,7 +11416,7 @@
   "meleeVsMountedLabel": "Melee line against mounted (+40%)",
   "mongolWallsReason": "The Mongols never build Walls",
   "mongolsHorseCostPercent": 67,
-  "mountedCityLabel": "Mounted against a city (-33%)",
+  "mountedCityLabel": "Mounted against a city (−33%)",
   "mountedCityPenaltyPercent": 33,
   "mountedMoves": 4,
   "mountedStrengthPercent": 130,

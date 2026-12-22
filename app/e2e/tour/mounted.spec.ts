@@ -1,5 +1,5 @@
 // Screen tour, the mounted rebalance (2026-10-31): the forecast lines "Melee line against mounted (+40%)", "Mounted against ranged (+40%)" and
-// "Mounted against a city (-33%)", the mounted unit cards, the production picker, How to Play's unit-class section and the Chivalry unlock.
+// "Mounted against a city (−33%)", the mounted unit cards, the production picker, How to Play's unit-class section and the Chivalry unlock.
 // Run alone with `npx playwright test e2e/tour/mounted`. Shots land in test-results/screen-tour/<size>/mounted/; each forecast also saves its text.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
