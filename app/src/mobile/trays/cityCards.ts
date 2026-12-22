@@ -412,7 +412,8 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
     classLine = cls ? CLASS_NAME[cls] : stats.military ? 'Military unit' : 'Civilian';
     if (stats.military && stats.strength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(stats.strength), word: 'strength', tip: `Strength ${stats.strength} in attack and defence.` });
     if (stats.ranged > 0) tiles.push({ key: 'ranged', icon: 'unit-archer', value: String(stats.ranged), word: `range ${stats.range}`, tip: `Ranged strength ${stats.ranged}, up to ${stats.range} tile${stats.range === 1 ? '' : 's'} away.` });
-    tiles.push({ key: 'moves', icon: 'mark-move', value: String(stats.moves), word: 'moves', tip: `${stats.moves} moves a turn.` });
+    // An aircraft flies from its hangar and never moves on the map: its reach is its range.
+    if (cls !== 'Air') tiles.push({ key: 'moves', icon: 'mark-move', value: String(stats.moves), word: 'moves', tip: `${stats.moves} moves a turn.` });
   } else if (item.kind === 'Improvement') {
     classLine = `Tile improvement · ${improvementWhere(item, city.pos).replace(/ /g, ' ')}`;
     const gain = o?.improvement?.gain;

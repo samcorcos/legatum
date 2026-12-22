@@ -40,6 +40,8 @@ struct MomentInfo: Decodable, Equatable {
     let replay: Bool?
 
     var isLoss: Bool { tone == "bad" }
+    /// A loss drains its painting. A rival at its target is only a warning, so that one keeps its color.
+    var losesColor: Bool { isLoss && kind != "hold" }
     /// Some quiet button shows beside the filled one.
     var hasQuiet: Bool { later != nil || at != nil }
 }
@@ -133,27 +135,26 @@ extension NativeGame {
     /// The moment's haptic as it comes on screen (docs/design/haptics.md: greatWork, cityLost, vpLost, eliminated,
     /// victory, defeat); a good moment that is not the end is a firm tap.
     static func momentFeel(_ moment: MomentInfo) {
-        let note = UINotificationFeedbackGenerator()
         switch moment.kind {
         case "victory":
-            note.notificationOccurred(.success)
+            Feel.notify(.success)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { Feel.commitAttack() }
         case "wonder":
-            note.notificationOccurred(.success)
+            Feel.notify(.success)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
         case "defeat":
             Feel.ready()
         case "fallen":
-            note.notificationOccurred(.error)
+            Feel.notify(.error)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
         case "city_lost":
-            note.notificationOccurred(.error)
+            Feel.notify(.error)
         case "wonder_lost":
-            note.notificationOccurred(.warning)
+            Feel.notify(.warning)
         case "hold":
             // Your own target reached is a triumph (greatWork); anyone else's is the alarm of a war on you (warDeclared).
-            note.notificationOccurred(moment.tone == "good" ? .success : .error)
+            Feel.notify(moment.tone == "good" ? .success : .error)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
         default:
             Feel.commit()
@@ -391,7 +392,7 @@ struct MomentPlate: View {
                 .aspectRatio(contentMode: .fill)
                 .frame(width: width, height: height)
                 .clipped()
-                .grayscale(moment.isLoss ? 1 : 0)
+                .grayscale(moment.losesColor ? 1 : 0)
                 .overlay(
                     LinearGradient(colors: [Atlas.paper.opacity(0), Atlas.paper], startPoint: .center, endPoint: .bottom)
                 )

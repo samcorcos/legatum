@@ -186,12 +186,11 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
       s.diplomacy!.proposals = [{ id: 1, from: 0, to: 1, proposer: 0, kind: 'OpenBorders', created_turn: TURN - 1, respond_by: TURN + 1, relation_version: 0 }];
     }), TURN);
     // Last turn the Swiss turned down our Alliance offer (the session's turn reports keep it).
-    const rejected: PeaceProposal = { id: 0, from: 0, to: 1, proposer: 0, kind: 'Alliance', created_turn: TURN - 3, respond_by: TURN - 2, relation_version: 0 };
-    const history = [{ turn: TURN - 1, hash: '', lines: [[]], events: [[{ type: 'ProposalRejected', proposal: rejected, effective_turn: TURN - 1 } as Event]] }];
+    const history = [{ turn: TURN - 1, hash: '', lines: [[]], events: [[{ type: 'ProposalRejected', proposal: DECLINED, effective_turn: TURN - 1 } as Event]] }];
     await page.evaluate((reportHistory) => (window as unknown as GameWindow).legatum.getState().set({ reportHistory }), history);
     const panel = await openDiplomacy(page);
     const row = panel.locator('.empire-row.open');
-    await expect(row.getByTestId('offer-outcome')).toHaveText(`Declined your Alliance offer · turn ${TURN - 1}`);
+    await expect(row.getByTestId('offer-outcome')).toHaveText(`Declined your Alliance offer · turn ${TURN - 1}They want to stay free to attack you.`);
     await expect(panel.locator('.empire-detail .diplomacy-unavailable')).toHaveText(`Not now: Alliance, Open Borders. Waiting for Switzerland’s answer to your Open Borders offer, due turn ${TURN + 1}.`);
     await row.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(4, size.height / 2);
@@ -205,6 +204,8 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     const panel = await openDiplomacy(page);
     const replies = panel.locator('.diplomatic-replies');
     await replies.locator(':scope > summary').click();
+    // Opening it brings the newest reply into view, above the fold.
+    await expect(replies.locator('article').first()).toBeInViewport({ ratio: 1 });
     for (const why of await replies.getByText('How they decided').all()) await why.click();
     await expect(replies.locator('article').first()).toContainText('declined your Alliance offer');
     await expect(replies.locator('.bd-total').first()).toHaveText('Total−45');
@@ -265,5 +266,10 @@ test.describe('deals 320x568', () => {
     await expect(line).toContainText('They want to stay free to attack you.');
     await line.scrollIntoViewIfNeeded();
     await shot(page, size, 'd10-phone-declined-reason');
+    const score = page.getByTestId('offer-score');
+    await score.getByText('How they decided').click();
+    await expect(score.getByText('They accept at 0 or more.')).toBeVisible();
+    await score.scrollIntoViewIfNeeded();
+    await shot(page, size, 'd11-phone-declined-score');
   });
 });
