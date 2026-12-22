@@ -28,7 +28,7 @@
     },
     {
      "k": "p",
-     "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know, and keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat. In the game the turn button reads Ready, and the turn ends when every human seat is Ready. Watching as an observer is in the classic screens (Menu → Classic screens)."
+     "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know. Keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat. In the game the turn button reads Ready, and the turn ends when every human seat is Ready. Watching as an observer is in the classic screens (Menu → Classic screens)."
     },
     {
      "k": "h",
@@ -44,7 +44,7 @@
     },
     {
      "k": "p",
-     "t": "A standard game ends at turn 500, when the team with the most VP wins. A Blitz game ends sooner, on score: see Victory. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. Hard AI looks two turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "A standard game ends at turn 500, when the team with the most VP wins. A Blitz game ends sooner, on score: see Victory. New games always have barbarians. Hard AI looks two turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
     },
     {
      "k": "p",
@@ -94,7 +94,7 @@
     },
     {
      "k": "p",
-     "t": "The button at the bottom right takes you to each decision that needs orders. When none are left, it reads End turn. To end the turn earlier, tap End turn anyway beside it, then tap again to confirm. In an online game they read Ready and Ready anyway."
+     "t": "The button at the bottom right takes you to each decision that needs orders. When none are left, it reads End turn. To end the turn earlier, tap End turn anyway beside it, then tap again to confirm. In an online game, these buttons read Ready and Ready anyway."
     },
     {
      "k": "p",
@@ -106,7 +106,7 @@
     },
     {
      "k": "p",
-     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, losses, discoveries and failed orders, then plan again. A new era, a new Age, a wonder won or lost, a city lost and the end of the game each open a page over the map; the turn report keeps every battle and loss."
+     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, losses and discoveries, then plan again. A new era, a new Age, a wonder won or lost, a city lost and the end of the game each open a page over the map; the turn report keeps every battle and loss."
     },
     {
      "k": "p",
@@ -268,15 +268,15 @@
     },
     {
      "k": "p",
-     "t": "Population is territory. A city works every tile it owns within 3 tiles, so you never assign workers. Each population above 1 claims one more tile. What the city is building steers which tile it claims next. Military units (the spear, archer and horse lines) and world wonders favour Production tiles. A Settler in a city below population 2 favours Food. Everything else favours a balance, including idle cities, Scouts and their faction replacements. The yield breakdown shows the emphasis and the reason for it. Each point of population eats 2 Food a turn, and any surplus grows the city. Starvation cannot reduce a city below 1 population."
+     "t": "Population is territory. A city works every tile it owns within 3 tiles, so you never assign workers. Each population above 1 claims one more tile. What the city is building steers which tile it claims next. Military units (the spear, archer and horse lines) and world wonders favour Production tiles. A Settler in a city below population 2 favours Food. Everything else favours a balance, including idle cities, Scouts and their faction replacements. Each point of population eats 2 Food a turn, and any surplus grows the city. Starvation cannot reduce a city below 1 population."
     },
     {
      "k": "p",
-     "t": "Progress bars show everything that builds up over time. In the city page, Food, Production, Gold and Science per turn are always shown under the city’s population and strength; tap a yield for its source breakdown. The Growth bar shows stored Food against the Food needed. It also shows the turns to the next population and what that unlocks (a Settler needs population 2). It turns red when the city is starving, with the turns until it loses a population. The same bar is the territory bar. Its label names the tile the next growth claims; “Next tile” under the bar gives that tile’s yield, separate from the city’s per-turn totals. It says “blocks rivals” when that tile lies beyond 3 tiles, because you can’t work it."
+     "t": "In a city’s page, its Food, Production, Gold and Science per turn are at the top; tap one to see where it comes from. The Growth bar shows stored Food against the Food needed and the turns until the city grows. When the city is starving, the line turns red and says when it loses a population. Each growth claims one more tile."
     },
     {
      "k": "p",
-     "t": "Now producing shows stored Production, Production per turn and turns until completion. Production and world wonders show stored Production against the Production needed. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and return later to finish its banked Production. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. Striped own tiles are beyond every own city's work radius: they block rivals but give no yield. When a city grows, the turn report says what the new population unlocks. Each tile a city claims or gives back shows on the map with its terrain and yields."
+     "t": "Production shows stored Production against the cost, and the turns left. Production and world wonders show stored Production against the Production needed. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and return later to finish its banked Production. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. When a city grows, the turn report says so."
     },
     {
      "k": "p",
@@ -288,35 +288,11 @@
     },
     {
      "k": "dt",
-     "t": "Blue stripes"
-    },
-    {
-     "k": "dd",
-     "t": "Yours, beyond a city’s 3-tile working range: it blocks rivals but yields nothing."
-    },
-    {
-     "k": "dt",
-     "t": "Dashed borders"
-    },
-    {
-     "k": "dd",
-     "t": "Territory line patterns identify empires. A dashed outline marks the selected city’s territory."
-    },
-    {
-     "k": "dt",
-     "t": "Red border"
-    },
-    {
-     "k": "dd",
-     "t": "An empire you are at War with."
-    },
-    {
-     "k": "dt",
      "t": "Red ring"
     },
     {
      "k": "dd",
-     "t": "This city is under attack."
+     "t": "On the World map, a city of yours under attack."
     },
     {
      "k": "dt",
@@ -376,7 +352,7 @@
     },
     {
      "k": "p",
-     "t": "You can also buy a tile with Gold. Open a city and tap a tile in its list of tiles to buy; each shows its Gold price. It is bought when the turn ends, and a second tap cancels it. A city can buy any explored, unowned tile next to its border within 3 tiles, in any order, so you can reach a deposit or get around a neighbour. Farther tiles only come from growth."
+     "t": "You can also buy a tile with Gold. Open a city; under Buy a tile, tap a tile to buy it. Each shows its Gold price. It is bought when the turn ends, and a second tap cancels it. A city can buy any explored, unowned tile next to its border within 3 tiles, in any order, so you can reach a deposit or get around a neighbour. Farther tiles only come from growth."
     },
     {
      "k": "p",
@@ -492,7 +468,7 @@
     },
     {
      "k": "p",
-     "t": "Known deposits have resource icons on the map. Borders grow toward known strategic deposits, and the classic screens’ Settle lens counts known resources (+12 per strategic deposit within two tiles)."
+     "t": "Known deposits have resource icons on the map. Borders grow toward known strategic deposits, and the Settle lens (Lens, on the right edge above the turn button) shades each site by how good it is, rings the top three and counts known resources (+12 per strategic deposit within two tiles). Selecting a Settler turns it on."
     },
     {
      "k": "h",
@@ -596,7 +572,7 @@
     },
     {
      "k": "p",
-     "t": "The first empire whose own unit or city sees a natural wonder earns a one-time reward. Aircraft and maps can reveal the wonder without earning the reward. Natural wonders award no VP."
+     "t": "The first empire whose own unit or city sees a natural wonder earns a one-time reward. Aircraft and maps can reveal the wonder without earning the reward. Natural wonders award no VP. The Settle lens counts an unclaimed wonder near a site."
     },
     {
      "k": "dt",
@@ -882,11 +858,11 @@
     },
     {
      "k": "p",
-     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft trades damage with a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. The strike forecast says when a city has one."
+     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft trades damage with a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. The strike forecast says when a city has one (in the classic screens)."
     },
     {
      "k": "p",
-     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Both use Silicon instead of Oil. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn. The turn report says when a Fighter met a strike."
+     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Both use Silicon instead of Oil. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn."
     },
     {
      "k": "h",
@@ -1006,7 +982,7 @@
     },
     {
      "k": "p",
-     "t": "A unit with Siege shows its siege gear beside it on the map: an engine for archers, ladders or a tower for the melee line. Industrial and later units wear none. Rivals see it too. Equip it before the army leaves your land: the army marches as one, so the units you want covered need it first."
+     "t": "Equip it before the army leaves your land: the army marches as one, so the units you want covered need it first."
     },
     {
      "k": "p",
@@ -1038,7 +1014,7 @@
     },
     {
      "k": "p",
-     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population. The hit on its last population destroys the city. Nothing is captured or looted, and the hit earns no experience. Its banner shows the population left as small marks in the empty health bar. A unit inside takes the hits first, so move one in to protect the people. An air strike that kills that unit with damage left over also kills 1 population, and so does every air strike after it that turn. Fighters and an Air Defence stop strikes. A shot waits until units have moved, so a unit that moves in first takes it, and your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
+     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population. The hit on its last population destroys the city. Nothing is captured or looted, and the hit earns no experience. A unit inside takes the hits first, so move one in to protect the people. An air strike that kills that unit with damage left over also kills 1 population, and so does every air strike after it that turn. Fighters and an Air Defence stop strikes. A shot waits until units have moved, so a unit that moves in first takes it, and your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
     },
     {
      "k": "p",
@@ -1050,7 +1026,7 @@
     },
     {
      "k": "p",
-     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as the garrison holding it down: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
+     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as the garrison holding it down: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated."
     },
     {
      "k": "h",
@@ -1062,11 +1038,11 @@
     },
     {
      "k": "p",
-     "t": "Units that neither move nor fight heal 10 health a turn, or 20 health in their own territory. Replaceable Parts adds 5 outside your territory, and Mass Mobilisation adds 10 inside it. Destroying enemy military units restores up to 100 health, and taking cities restores more. Stationary military units build +3 fortification each turn, up to +6. Moving or attacking clears it. This resting defence does not take units out of the order cycle."
+     "t": "Units that neither move nor fight heal 10 health a turn, or 20 health in their own territory. Replaceable Parts adds 5 outside your territory, and Mass Mobilisation adds 10 inside it. Stationary military units build +3 fortification each turn, up to +6. Moving or attacking clears it. This resting defence does not take units out of the order cycle."
     },
     {
      "k": "p",
-     "t": "Skip turn lasts one turn: the unit does nothing and asks for orders again next turn. Military units on land can Fortify. Scouts and units at sea can Sleep. Heal is for a damaged unit. It rests and heals at the usual rate; the Heal button shows the turns to full. The turn the unit is at full health the order ends, a notice says so and the unit asks for orders. It wakes early for a new enemy like Fortify and Sleep. It heals nothing in closed foreign land, where the button is off. If Peace or expanding borders close the land under a healing unit, the order ends with a notice and it asks for orders again. An enemy military unit wakes either order once, with a notice, when it comes into sight within the unit’s full movement range. It counts whether the enemy arrives or walks closer. Sight shared by your team counts, but explored fog does not. Enemies already that close when you choose the order do not wake it again unless they leave that range and return. A different enemy arriving also wakes it. A waiting ranged unit does not fire, and any new order replaces Fortify, Sleep or Heal. Units left without orders stay put and return next turn."
+     "t": "Skip turn lasts one turn: the unit does nothing and asks for orders again next turn. Military units on land can Fortify. Scouts, units at sea and civilians other than Settlers can Sleep. Heal is for a damaged unit. It rests and heals at the usual rate; the Heal button shows the turns to full. The turn the unit is at full health the order ends, a notice says so and the unit asks for orders. It wakes early for a new enemy like Fortify and Sleep. It heals nothing in closed foreign land, where the button is off. If Peace or expanding borders close the land under a healing unit, the order ends with a notice and it asks for orders again. An enemy military unit wakes either order once, with a notice, when it comes into sight within the unit’s full movement range. It counts whether the enemy arrives or walks closer. Sight shared by your team counts, but explored fog does not. Enemies already that close when you choose the order do not wake it again unless they leave that range and return. A different enemy arriving also wakes it. A waiting ranged unit does not fire, and any new order replaces Fortify, Sleep or Heal. Units left without orders stay put and return next turn."
     },
     {
      "k": "p",
@@ -1168,7 +1144,7 @@
     },
     {
      "k": "p",
-     "t": "The moment any team reaches its target, a page over the map tells every player, and the Victory race shows how many turns it has held it. If that team ends a turn below its target, its count goes back to zero and the turn report says so. The game also ends when only one team survives, or at turn 500."
+     "t": "The moment any team reaches its target, a page over the map tells every player, and the Victory race shows how many turns it has held it. If that team ends a turn below its target, its count goes back to zero. The game also ends when only one team survives, or at turn 500."
     },
     {
      "k": "h",
@@ -1268,7 +1244,7 @@
     },
     {
      "k": "p",
-     "t": "If two cities finish the same wonder on the same turn, the one with more Production left over gets it; an exact tie is a random draw. When another empire finishes first, your city stops building it and asks what to build next. Half its banked Production comes back as Gold, and the turn report names the winner and the refund. Capturing a rival’s completed wonder denies their 1 VP without awarding VP to the captor. Recapturing your own wonder restores your 1 VP; a Celtic sack or a Raze destroys it. Completion permanently uses the builder’s one, even after capture or destruction. Switching builds banks Production until the race ends."
+     "t": "If two cities finish the same wonder on the same turn, the one with more Production left over gets it; an exact tie is a random draw. When another empire finishes first, your city stops building it and asks what to build next. Half its banked Production comes back as Gold. Capturing a rival’s completed wonder denies their 1 VP without awarding VP to the captor. Recapturing your own wonder restores your 1 VP; a Celtic sack or a Raze destroys it. Completion permanently uses the builder’s one, even after capture or destruction. Switching builds banks Production until the race ends."
     },
     {
      "k": "h4",
@@ -1484,7 +1460,7 @@
     },
     {
      "k": "p",
-     "t": "Select a level 3 melee veteran; on a Colonia site its Found city button shows +2 VP. If no site you know counts yet, explore within 2 tiles of a rival’s land."
+     "t": "Select a level 3 melee veteran; the Settle lens rings each site that founds it in gold, and on such a site its Found city button shows +2 VP. If no site you know counts yet, explore within 2 tiles of a rival’s land."
     },
     {
      "k": "p",
@@ -1496,15 +1472,11 @@
     },
     {
      "k": "p",
-     "t": "After 15 turns of work the tomb stands at your capital, or at your largest city if you have no capital, and your cities build and grow again. You may pause at any time: the count is kept, and resuming carries on from it. Every empire sees the work, its count and the city where the tomb will stand, and the turn report says when it starts, pauses and finishes."
+     "t": "After 15 turns of work the tomb stands at your capital, or at your largest city if you have no capital, and your cities build and grow again. You may pause at any time: the count is kept, and resuming carries on from it. Every empire sees the work, its count and the city where the tomb will stand."
     },
     {
      "k": "p",
      "t": "Whoever holds the tomb’s city scores 2 VP; capturing it takes the points, and retaking it brings them back. If the city is razed or sacked, the tomb is gone and Egypt may build another from the start."
-    },
-    {
-     "k": "p",
-     "t": "A gilt-ringed seal on a city banner means that holding the city scores VP: the capital star, Rome’s laurel for the Colonia Victrix, and Egypt’s tomb for the Royal Tomb. A dashed seal means it does not stand yet: while Egypt builds, the tomb seal is dashed on the city where it will stand."
     },
     {
      "k": "p",
@@ -1524,7 +1496,7 @@
     },
     {
      "k": "p",
-     "t": "**Honour the Veterans (Sparta):** kept for good. Promote veterans to level 3 or higher, build an Agoge, and retire 3 of them there. A veteran standing in a city with an Agoge is offered \"Retire this veteran\", and the map marks the cities where he can. Each retired veteran leaves your army for good, and your progress is kept. The last one scores 2 VP. Rivals see only that the goal is done, and a retired army is a thinner one."
+     "t": "**Honour the Veterans (Sparta):** kept for good. Promote veterans to level 3 or higher, build an Agoge, and retire 3 of them there. A veteran standing in a city with an Agoge is offered \"Retire this veteran\". Each retired veteran leaves your army for good, and your progress is kept. The last one scores 2 VP. Rivals see only that the goal is done, and a retired army is a thinner one."
     },
     {
      "k": "p",
@@ -2173,6 +2145,22 @@
     {
      "k": "dd",
      "t": "The button at the bottom right names the next decision left this turn and takes you to it. Once none are left it reads End turn. To end early, tap End turn anyway beside it, then tap again."
+    },
+    {
+     "k": "dt",
+     "t": "Lens"
+    },
+    {
+     "k": "dd",
+     "t": "Default or Settle."
+    },
+    {
+     "k": "dt",
+     "t": "World map"
+    },
+    {
+     "k": "dd",
+     "t": "Tap World map on the right edge to see the whole map; tap a place to go there. A red dot means a city of yours is under attack or an army is closing."
     },
     {
      "k": "h",

@@ -204,6 +204,10 @@ pub enum Request {
     },
     /// Show every step again: forget the routines practised.
     AdvisorReset,
+    /// Show the map through `lens` (the lens sheet, `crate::lens`).
+    SetLens {
+        lens: legatum_client::lens::Lens,
+    },
     /// The deal table with `team` (`crate::deal`), on `kind` (else the first that can be offered) at `gold`.
     OpenDeal {
         team: TeamId,
@@ -345,8 +349,13 @@ pub struct Snapshot {
     pub advisor: Option<AdvisorCard>,
     /// The advisor's plan for this turn is still being worked out: ask again shortly for its advice.
     pub advisor_pending: bool,
-    /// What the advisor remembers, for the phone to keep.
-    pub advisor_memory: AdvisorMemory,
+    /// What the advisor remembers, for the phone to keep. None in an online game, where the advisor is off, so the
+    /// phone's memory is never overwritten by the session's blank one.
+    pub advisor_memory: Option<AdvisorMemory>,
+    /// The map's lens and what the lens sheet says (`crate::lens`).
+    pub lens: crate::lens::LensSnapshot,
+    /// The world map's alarms and your capital (`crate::worldmap`).
+    pub world: crate::worldmap::WorldSnapshot,
     /// An online game's seats and Ready (`crate::online`); None in a game on this phone alone.
     pub online: Option<crate::online::TurnStatus>,
     /// The Declare War prompt and a captured city's raze toggle (`unit_orders.rs`).
@@ -527,6 +536,8 @@ pub struct ClientSession {
     feedback_on: bool,
     /// The turn whose record was last queued for upload, so one moment is queued once.
     uploaded_turn: Option<u32>,
+    /// The map's lens (`crate::lens`).
+    lens: crate::lens::LensState,
     /// An online game (`crate::online`): the view comes from the host, End turn is Ready. None for a game played
     /// on this phone alone.
     online: Option<crate::online::RemoteTurn>,
@@ -788,6 +799,7 @@ impl ClientSession {
             notes: extras.notes,
             feedback_on: extras.feedback_on,
             uploaded_turn: None,
+            lens: Default::default(),
             online: None,
             unit_orders: Default::default(),
             economy: economy::Economy::default(),
@@ -849,11 +861,12 @@ impl ClientSession {
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
             next_moment: 1,
-            // The phone keeps what the advisor remembers and sends it (`advisor_memory`), as for a game of its own.
+            // The advisor is off in online games for now (`advice_now`).
             advisor: AdvisorMemory::default(),
             advisor_skipped: Vec::new(),
             advice: Advice::Idle,
             advisor_brain: None,
+            lens: Default::default(),
             online: Some(remote),
         };
         // Coming back to a game that is over opens on its end, as a finished save does; to one that goes on without
@@ -887,11 +900,8 @@ impl ClientSession {
         let Some(remote) = self.online.as_mut() else {
             return;
         };
-        let same_game = remote.game_id == game_id;
-        let new_turn = !same_game || self.view.turn != view.turn;
+        let new_turn = remote.game_id != game_id || self.view.turn != view.turn;
         remote.game_id = game_id.to_string();
-        // The turn that ended, for the advisor's practice (as End turn's).
-        let ended = (new_turn && same_game).then(|| self.plan.orders.clone());
         if new_turn {
             remote.new_turn();
         }
@@ -912,13 +922,6 @@ impl ClientSession {
         }
         let before = std::mem::replace(&mut self.view, view);
         if new_turn {
-            if let Some(orders) = ended {
-                let practised = legatum_client::advisor::practised(&before, &orders);
-                self.advisor.practise(&practised);
-            }
-            self.advisor_skipped.clear();
-            // Last turn's plan, ready or still running, is let go: the new turn gets its own.
-            self.advice = Advice::Idle;
             self.quotes.borrow_mut().clear();
             self.deal.borrow_mut().new_turn();
             self.tap = None;
@@ -933,7 +936,6 @@ impl ClientSession {
                 let first = next_unit_needing_orders(&self.view, &self.plan.orders, None);
                 self.select(first.map(Selection::Unit));
             }
-            self.start_advice();
         }
         if let Some(result) = turn {
             let events = result["events"].clone();
@@ -1518,6 +1520,10 @@ impl ClientSession {
                 self.start_advice();
             }
             Request::AdvisorReset => self.advisor.practice.clear(),
+            Request::SetLens { lens } => {
+                let unit = self.selected_unit().map(|u| u.id);
+                self.lens.set(&self.view, unit, lens);
+            }
             Request::OpenDeal { team, kind, gold } => {
                 if legatum_client::diplomacy::living_rival(&self.view, team)
                     && !legatum_client::diplomacy::unmet_team(&self.view, team)
@@ -2264,6 +2270,7 @@ impl ClientSession {
             reach,
             route,
             pending,
+            settle: self.lens.marks(view, unit.map(|u| u.id), &self.plan.orders),
         }
     }
 
@@ -2556,7 +2563,11 @@ impl ClientSession {
                 AdvisorCard { suggestion, row }
             }),
             advisor_pending: matches!(self.advice, Advice::Running(_)),
-            advisor_memory: self.advisor.clone(),
+            advisor_memory: self.online.is_none().then(|| self.advisor.clone()),
+            lens: self
+                .lens
+                .snapshot(view, self.selected_unit().map(|u| u.id), orders),
+            world: crate::worldmap::world_snapshot(view),
             online: self.online.as_ref().map(|r| r.status(view)),
             moment: self.moments.front().cloned(),
             moments_waiting: self.moments.len().saturating_sub(1),
@@ -2591,6 +2602,10 @@ impl ClientSession {
 
     /// The advisor's suggestion for this moment.
     fn advice_now(&self) -> Option<Suggestion> {
+        // The advisor is off in online games for now.
+        if self.online.is_some() {
+            return None;
+        }
         let plan = match &self.advice {
             Advice::Ready(orders) => Some(orders.as_slice()),
             _ => None,
@@ -2627,7 +2642,11 @@ impl ClientSession {
 
     /// Ask the advisor's Hard brain for this turn's plan on a background thread, while the advisor is on.
     fn start_advice(&mut self) {
-        if !self.advisor.enabled || self.view.finished || !matches!(self.advice, Advice::Idle) {
+        if !self.advisor.enabled
+            || self.view.finished
+            || self.online.is_some()
+            || !matches!(self.advice, Advice::Idle)
+        {
             return;
         }
         let view = self.view.clone();

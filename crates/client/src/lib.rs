@@ -6,6 +6,7 @@
 //! `app/src/client.wasm.test.ts` checks the two agree on real saves until each TS copy is gone.
 
 pub mod advisor;
+pub mod alarms;
 pub mod city;
 pub mod coalition;
 pub mod cycle;
@@ -17,6 +18,7 @@ pub mod founding;
 pub mod goals;
 pub mod intent;
 pub mod ledger;
+pub mod lens;
 pub mod lobby;
 pub mod music;
 pub mod path;

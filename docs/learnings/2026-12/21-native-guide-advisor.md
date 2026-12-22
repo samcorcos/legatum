@@ -65,3 +65,7 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
   blocked "Choose a tile for this wonder"). A parity PR (deals #2389, moments #2355) also turns "is in the classic
   screens" lines false; recheck them at each merge. Check the web Guide stays byte-identical by rendering master's
   `GuideContent.tsx` beside the branch's for every `phone`/touch combination.
+- A session the advisor is off in must not send its blank memory: the phone saves `advisor_memory` from every snapshot, so an online seat's default memory would wipe what the player learned. The snapshot sends `advisor_memory: null` online. (2026-12-22, #2354)
+- The online advisor is its own work: after Ready the turn button reads Keep planning (a ring on it un-readies), online it reads Ready not End turn, and a seat that joins mid-turn needs a plan at once. Off online until those are handled. (2026-12-22, advisor review of #2354)
+- The native turn report (`crates/native/src/report.rs`) tells fewer events than the web's: no interceptions, victory-count resets, wonder refunds, Royal Tomb work or failed orders. A Guide line that says "the turn report says" needs checking against its `Event::` arms; the bombardment population notches and siege gear are also web-only marks. (2026-12-22, UI review of #2354 r6)
+- With the Settle lens on, the top three sites are ringed too, so the advisor's step names its own ring: "the gold-ringed tile" (`crates/client/src/advisor.rs`). (2026-12-22, #2354)

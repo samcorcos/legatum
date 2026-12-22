@@ -848,7 +848,7 @@ fn unit_suggestion(
                 format!("Move your {name} to a city site"),
                 why,
                 vec![match at {
-                    Some(at) => step("Move it to the ringed tile, then found.", tile(at)),
+                    Some(at) => step("Move it to the gold-ringed tile, then found.", tile(at)),
                     None => step("Move it to a city site, then found.", None),
                 }],
                 current,
@@ -904,7 +904,7 @@ fn unit_suggestion(
             let target = match (city, enemy) {
                 (Some(c), _) => c.name.clone(),
                 (None, Some(e)) => format!("the {}", unit_name(view, e.owner, e.kind)),
-                _ => "the ringed tile".into(),
+                _ => "the gold-ringed tile".into(),
             };
             let why = move_why(view, unit, at);
             let supported = (!attack).then(|| supported_city(view, unit, at)).flatten();
@@ -977,7 +977,7 @@ fn unit_suggestion(
             ) {
                 (Some(c), _) => c.name.clone(),
                 (None, Some(e)) => format!("the {}", unit_name(view, e.owner, e.kind)),
-                _ => "the ringed tile".into(),
+                _ => "the gold-ringed tile".into(),
             };
             let title = format!("Fire with your {name}");
             let why = "A ranged attack hits without moving and takes no damage back.".to_string();

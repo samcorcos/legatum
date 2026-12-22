@@ -163,7 +163,7 @@ fn a_unit_is_moved_with_two_taps_then_its_button() {
     assert_eq!(card.title, "Move your Spearman");
     assert_eq!(card.why, "Keeps it near City 1.");
     assert_eq!(card.steps[0].instruction, "Tap your Spearman.");
-    assert_eq!(card.steps[1].instruction, "Tap the ringed tile twice.");
+    assert_eq!(card.steps[1].instruction, "Tap the gold-ringed tile twice.");
     assert_eq!(ring(&card, 1), Some(&AdvisorTarget::Tile { hex: to }));
 
     let held = Screen {
@@ -187,7 +187,7 @@ fn a_unit_is_moved_with_two_taps_then_its_button() {
     assert_eq!(card.current, 2);
     assert_eq!(
         card.steps[2].instruction,
-        "Tap Move, or tap the ringed tile again."
+        "Tap Move, or tap the gold-ringed tile again."
     );
     assert_eq!(control_of(&card, 2), Some(Control::Confirm));
 }

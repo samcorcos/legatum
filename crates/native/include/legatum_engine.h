@@ -45,6 +45,14 @@ int32_t legatum_map_set_art(LegatumMap *map, const char *terrain_dir, double dpr
 // 1 while a game is shown, 0 if there is none (never shown, or the game was closed).
 int32_t legatum_map_showing(LegatumMap *map);
 void legatum_map_free(LegatumMap *map);
+// The world map (the phone's minimap, crates/native/src/worldmap.rs): the shown game as its player knows it, fitted
+// into max_w x max_h points at dpr pixels a point, the player's cities under attack ringed and the map's view framed.
+// Opaque RGBA pixels (premultiplied), *width x *height; free with legatum_map_minimap_free. NULL with no game shown.
+uint8_t *legatum_map_minimap(LegatumMap *map, float max_w, float max_h, double dpr, uint32_t *width, uint32_t *height);
+void legatum_map_minimap_free(uint8_t *pixels, uint32_t width, uint32_t height);
+// Centre the map on the point under (x, y) points of the world map drawn at max_w x max_h: eased if animate, else
+// at once (a drag follows the finger).
+void legatum_map_minimap_go(LegatumMap *map, float max_w, float max_h, float x, float y, int32_t animate);
 
 // The native game screens' session (crates/native/src/session.rs): one local game plus the player's
 // selection, previews and this turn's orders. Same thread as the engine calls. Its game is shown by

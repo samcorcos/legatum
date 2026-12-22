@@ -150,7 +150,7 @@ The native advisor is a port of the core of `advisorSuggestion`, drawn as spec Â
 | A Settler's city site | The ring on the Hard plan's destination when the taps can't get there (a tile your own unit holds), else no ring | the same test |
 | End turn | The turn button, once every decision is made; quiet after three turns of practice | `routines_stop_after_three_turns_of_practice` |
 
-In an online game (#2363) the advisor works the same from the view the host sends; its next plan starts when the host's next turn arrives (`two_humans_play_turns_through_the_relay`). The tip is silent on the turn report, the race and rival pages, the Declare War page (`Screen::rivals_open`, `Screen::war_prompt`), Settings, saves and the economy pages, and while a promotion is being chosen (the chooser takes the tray's place).
+The advisor is off in online games for now (`advice_now` returns nothing while the session is online). The tip is silent on the turn report, the race and rival pages, the Declare War page (`Screen::rivals_open`, `Screen::war_prompt`), Settings, saves and the economy pages, and while a promotion is being chosen (the chooser takes the tray's place).
 
 Not on the native screens yet, each for its reason:
 

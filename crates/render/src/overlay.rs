@@ -15,6 +15,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use legatum_core::hex::Hex;
+use legatum_core::settlement::SiteBand;
 use tiny_skia::{LineCap, LineJoin, Pixmap};
 
 use crate::camera::Camera;
@@ -41,6 +42,26 @@ pub struct Marks {
     /// The tile the advisor's step points at: a gilt ring (the web's `.advisor-ring.map-target`).
     #[serde(default)]
     pub advisor: Option<Hex>,
+    /// The Settle lens: one per scored site, in tile order (row by row), as `buildLensTiles` lists them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settle: Vec<SettleMark>,
+}
+
+/// A scored city site under the Settle lens (`LensTile` in `app/src/map/lenses.ts`).
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SettleMark {
+    pub hex: Hex,
+    /// Poor to Exceptional: a paler to deeper green.
+    pub band: SiteBand,
+    /// One of the top three: ringed in ink.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rank: Option<u8>,
+    /// Rome: founding here makes the Colonia Victrix (a gilt ring).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub colonia: bool,
+    /// Out of sight now: the wash is fainter.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub faded: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -85,6 +106,36 @@ pub mod inks {
     pub const GILT: Ink = Ink::hex(0x8f6f1c);
 }
 
+/// The Settle lens's washes (`ATLAS.lens` in `app/src/map/style.ts`, the same as the `--settle-*` tokens).
+pub mod lens {
+    use crate::pieces::ink::Ink;
+    use legatum_core::settlement::SiteBand;
+    /// A site out of sight is washed at `FADED / WASH` of its band's strength.
+    pub const WASH: f32 = 0.6;
+    pub const FADED: f32 = 0.38;
+    pub const RIM: f32 = 1.0;
+    pub const INK: Ink = Ink::hex(0x2b2419);
+    pub const PAPER: Ink = Ink::hex(0xf5eedb);
+    /// The house gilt (`CAPITAL_GILT`): Rome's Colonia ring.
+    pub const GILT: Ink = Ink::hex(0xc9a227);
+    /// `MAP_STYLES.atlas.pen.line`.
+    pub const PEN_LINE: f32 = 1.5;
+    /// The top three's badges ("Best spot", "#2", "#3").
+    pub const BADGE: Ink = Ink::hex(0x704509);
+    pub const BADGE_TEXT: Ink = Ink::hex(0xfff8df);
+
+    /// Each band's green and how much of it covers the ground.
+    pub fn band(band: SiteBand) -> (Ink, f32) {
+        match band {
+            SiteBand::Poor => (Ink::hex(0x17a05e), 0.26),
+            SiteBand::Fair => (Ink::hex(0x0e8a4c), 0.5),
+            SiteBand::Good => (Ink::hex(0x097238), 0.66),
+            SiteBand::Great => (Ink::hex(0x06552c), 0.77),
+            SiteBand::Exceptional => (Ink::hex(0x033820), 0.84),
+        }
+    }
+}
+
 /// `K` in `app/src/map/grid.ts`.
 const K: f32 = HEX_SIZE / 27.0;
 
@@ -100,6 +151,8 @@ pub struct Overlay {
     selection: Option<(u32, Arc<Painted>)>,
     advisor: Option<(u32, Arc<Painted>)>,
     roundels: HashMap<(i32, bool, bool), Arc<Painted>>,
+    /// The Settle badges by (rank, Colonia, compact, where the badge sits from its hex in CSS px).
+    badges: HashMap<(u8, bool, bool, i32, i32), Arc<Painted>>,
 }
 
 struct Painted {
@@ -120,6 +173,7 @@ impl Overlay {
             selection: None,
             advisor: None,
             roundels: HashMap::new(),
+            badges: HashMap::new(),
         }
     }
 
@@ -156,6 +210,11 @@ impl Overlay {
         let hex_px = HEX_SIZE as f64 * zoom as f64 / self.dpr;
         let mut m = Mesh::default();
         let mut quads = Vec::new();
+
+        // The Settle lens (`drawLens`, its tint pass), under everything else here as on the web.
+        for site in &marks.settle {
+            settle_site(&mut m, site, k, hex_px as f32);
+        }
 
         // Movement reach: a wash plus a dotted edge.
         let reached = !marks.reach.is_empty();
@@ -254,6 +313,36 @@ impl Overlay {
             let p = self.selection(hex_px);
             quads.push(quad(&p, geom::hex_center(at), zoom));
         }
+
+        // The Settle lens's badges on the top three (`drawLens`, its labels pass), over everything else here.
+        for BadgeSpot { site, x, y, leader } in badge_spots(&marks.settle, k, hex_px) {
+            let compact = hex_px < 18.0;
+            let key = (
+                site.rank.unwrap_or(0),
+                site.colonia,
+                compact,
+                (x * 4.0).round() as i32,
+                (y * 4.0).round() as i32,
+            );
+            let (art, dpr) = (self.art.clone(), self.dpr);
+            let p = self
+                .badges
+                .entry(key)
+                .or_insert_with(|| {
+                    Arc::new(paint_badge(
+                        art.as_ref().and_then(|a| a.pieces.faces.as_ref()),
+                        site.rank.unwrap_or(0),
+                        site.colonia,
+                        compact,
+                        (x, y),
+                        leader,
+                        dpr,
+                    ))
+                })
+                .clone();
+            quads.push(quad(&p, geom::hex_center(site.hex), zoom));
+        }
+
         // The advisor's ring, over everything it points at.
         if let Some(at) = marks.advisor {
             let p = self.advisor_ring(hex_px);
@@ -320,6 +409,184 @@ fn quad(p: &Painted, at: [f32; 2], zoom: f32) -> SpriteQuad {
         pixels: p.pixels.clone(),
         rect: [x0, y0, x0 + w / zoom, y0 + h / zoom],
         alpha: 1.0,
+    }
+}
+
+/// One site of the Settle lens, as `drawLens` paints it in its tint pass: a wash the terrain reads through, a thin
+/// rim in the band's green, an ink ring with a paper edge on the top three, and a gilt ring inside the hex where Rome's
+/// founder makes the Colonia Victrix. `k` is world px per CSS px; `hex_px` the hex radius in CSS px.
+fn settle_site(m: &mut Mesh, site: &SettleMark, k: f32, hex_px: f32) {
+    let c = geom::hex_center(site.hex);
+    let r = HEX_SIZE * 0.93;
+    let (green, alpha) = lens::band(site.band);
+    let fade = if site.faded {
+        lens::FADED / lens::WASH
+    } else {
+        1.0
+    };
+    m.polygon(&hex_corners(c, r), rgba(green.alpha(alpha * fade)));
+    let rim = green.alpha((0.7 + alpha * 0.3) * fade);
+    hex_outline(m, c, r, lens::RIM * 1.4 * k, rgba(rim));
+    if site.rank.is_some() {
+        hex_outline(m, c, r, (lens::PEN_LINE + 2.4) * k, rgba(lens::PAPER));
+        hex_outline(m, c, r, lens::PEN_LINE * k, rgba(lens::INK));
+    }
+    if site.colonia {
+        let a = if site.faded { 0.75 } else { 1.0 };
+        let w = (hex_px * 0.14).max(3.6);
+        let inner = HEX_SIZE * 0.74;
+        hex_outline(m, c, inner, (w + 1.6) * k, rgba(lens::INK.alpha(a)));
+        hex_outline(m, c, inner, w * k, rgba(lens::GILT.alpha(a)));
+    }
+}
+
+/// The badge's width in CSS px (`drawLens`).
+fn badge_width(rank: u8, colonia: bool, compact: bool) -> f64 {
+    match (rank, colonia, compact) {
+        (1, true, true) => 86.0,
+        (1, true, false) => 116.0,
+        (1, false, true) => 50.0,
+        (1, false, false) => 68.0,
+        _ => 28.0,
+    }
+}
+
+/// A badge's place, in CSS px from its hex's centre.
+struct BadgeSpot {
+    site: SettleMark,
+    x: f64,
+    y: f64,
+    /// Where its leader starts (None: on its own spot, no leader).
+    leader: Option<(f64, f64)>,
+}
+
+/// Where each of the top three's badges sits (`drawLens`'s labels pass): above its hex, else below, else stepped
+/// aside, best rank first, never on another badge. The map has no units under them here and is unbounded:
+/// the web also keeps them clear of tokens, the HUD and the screen's edges, which move with the camera.
+fn badge_spots(settle: &[SettleMark], k: f32, hex_px: f64) -> Vec<BadgeSpot> {
+    let r = hex_px;
+    let mut ranked: Vec<&SettleMark> = settle.iter().filter(|s| s.rank.is_some()).collect();
+    ranked.sort_by_key(|s| s.rank);
+    let compact = r < 18.0;
+    let mut placed: Vec<(f64, f64, f64)> = Vec::new();
+    let mut out = Vec::new();
+    for site in ranked {
+        let rank = site.rank.unwrap_or(0);
+        let w = badge_width(rank, site.colonia, compact);
+        let c = geom::hex_center(site.hex);
+        let (bx, by) = (c[0] as f64 / k as f64, c[1] as f64 / k as f64);
+        let (above, below) = (by - r * 0.8, by + (r * 0.8).max(11.0));
+        let mut candidates: Vec<(f64, f64)> = Vec::new();
+        for base in [above, below] {
+            for dy in [
+                0.0, -22.0, 22.0, -44.0, 44.0, -66.0, 66.0, -88.0, 88.0, -110.0, 110.0,
+            ] {
+                for dx in [0.0, -1.0, 1.0, -2.0, 2.0] {
+                    candidates.push((bx + dx * (w + 8.0), base + dy));
+                }
+            }
+        }
+        candidates.sort_by(|a, b| {
+            let d = |p: &(f64, f64)| (p.0 - bx).hypot(p.1 - above);
+            d(a).total_cmp(&d(b))
+        });
+        let free = |x: f64, y: f64| {
+            placed.iter().all(|&(px, py, pw)| {
+                x + w / 2.0 + 2.0 <= px - pw / 2.0
+                    || x - w / 2.0 - 2.0 >= px + pw / 2.0
+                    || y + 22.0 <= py
+                    || y - 22.0 >= py
+            })
+        };
+        let Some(&(x, y)) = candidates.iter().find(|&&(x, y)| free(x, y)) else {
+            continue;
+        };
+        let anchor = if (y - below).abs() < (y - above).abs() {
+            below
+        } else {
+            above
+        };
+        let leader = (x != bx || y != anchor).then_some((0.0, anchor - by));
+        placed.push((x, y, w));
+        out.push(BadgeSpot {
+            site: *site,
+            x: x - bx,
+            y: y - by,
+            leader,
+        });
+    }
+    out
+}
+
+/// One badge (`drawLens`'s labels pass) with its leader from `leader`, all relative to its hex's centre in CSS px.
+fn paint_badge(
+    faces: Option<&Faces>,
+    rank: u8,
+    colonia: bool,
+    compact: bool,
+    at: (f64, f64),
+    leader: Option<(f64, f64)>,
+    dpr: f64,
+) -> Painted {
+    let w = badge_width(rank, colonia, compact);
+    let (x, y) = at;
+    let (lx, ly) = leader.unwrap_or((x, y));
+    let mut pen = Pen::new(
+        (x - w / 2.0).min(lx) - 2.0,
+        (y - 10.0).min(ly) - 2.0,
+        (x + w / 2.0).max(lx) + 2.0,
+        (y + 10.0).max(ly) + 2.0,
+        dpr,
+    );
+    let fill = if colonia { lens::GILT } else { lens::BADGE };
+    if leader.is_some() {
+        let mut pb = tiny_skia::PathBuilder::new();
+        pb.move_to(lx as f32, ly as f32);
+        pb.line_to(x as f32, y as f32);
+        pen.stroke(pb.finish(), fill, 1.5);
+    }
+    pen.fill(ink::rect(x - w / 2.0, y - 10.0, w, 20.0), fill);
+    if colonia {
+        pen.stroke(
+            ink::rect(x - w / 2.0 + 0.5, y - 9.5, w - 1.0, 19.0),
+            lens::INK,
+            1.0,
+        );
+    }
+    if let Some(f) = faces {
+        let text = match (rank, colonia) {
+            (1, true) => "Best Colonia site".to_string(),
+            (1, false) => "Best spot".to_string(),
+            (n, _) => format!("#{n}"),
+        };
+        let px = if compact { 9.0 } else { 12.0 };
+        // Chromium's middle baseline for this face sits a sixteenth of an em above the one worked out from its
+        // ascent and descent (measured against the web's badges).
+        pen.text(
+            &f.sans,
+            &text,
+            x,
+            y - px / 16.0,
+            px,
+            Align::Center,
+            Baseline::Middle,
+            if colonia { lens::INK } else { lens::BADGE_TEXT },
+            None,
+        );
+    }
+    let (pixels, origin) = pen.finish();
+    Painted { pixels, origin }
+}
+
+/// A canvas stroke of a closed hex path (mitred joins): the band between the hexes whose edges lie `width / 2`
+/// inside and outside the path, as six trapezoids that never overlap, so a translucent outline is even all round.
+fn hex_outline(m: &mut Mesh, c: [f32; 2], r: f32, width: f32, color: Rgba) {
+    // A hex's edges are r·cos 30° from its centre: moving them by width / 2 moves the corners by that over cos 30°.
+    let d = width / 2.0 / (30f32).to_radians().cos();
+    let (outer, inner) = (hex_corners(c, r + d), hex_corners(c, (r - d).max(0.0)));
+    for i in 0..6 {
+        let j = (i + 1) % 6;
+        m.polygon(&[outer[i], outer[j], inner[j], inner[i]], color);
     }
 }
 
