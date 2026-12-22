@@ -925,18 +925,45 @@ fn a_build_that_takes_a_tile_is_one_row_with_its_tiles() {
     twins.merge_alike();
     assert_eq!(twins.sites.len(), dam.sites.len() - 1);
     assert_eq!(twins.sites[0].item, other);
-    // Progress kept on a tile makes that tile the suggestion.
+    // Progress on a tile makes that tile the suggestion, while it is the build in hand and once it is banked.
     let kept = other;
+    let suggested = |s: &GameState| {
+        production_rows(&view_of(s.clone(), 0), c)
+            .into_iter()
+            .find(|r| r.name == "Marib Dam")
+            .unwrap()
+            .item
+    };
     let city = s.cities.get_mut(&c).unwrap();
     city.producing = Some(kept);
     city.production_stored = 40;
-    city.switch_production(None);
-    let view = view_of(s, 0);
-    let row = production_rows(&view, c)
-        .into_iter()
-        .find(|r| r.name == "Marib Dam")
-        .unwrap();
-    assert_eq!(row.item, kept);
+    assert_eq!(suggested(&s), kept);
+    s.cities.get_mut(&c).unwrap().switch_production(None);
+    assert_eq!(suggested(&s), kept);
+}
+
+/// A Mine on Iron says the supply it adds, also for Egypt, whose tiles give no Production.
+#[test]
+fn a_mine_on_iron_says_the_supply_it_adds() {
+    for (faction, note) in [
+        (Faction::Egypt, "Adds 1 Iron supply"),
+        (Faction::Sparta, "Adds 2 Production · 1 Iron supply"),
+    ] {
+        let mut s = game_with(&[0], &[faction], RelationState::War);
+        let c = city(&mut s, 0, hex(4, 4));
+        let me = PlayerId(0);
+        s.player_mut(me)
+            .techs
+            .extend([TechId::BronzeWorking, TechId::IronWorking]);
+        let t = s.map.get_mut(hex(5, 4)).unwrap();
+        t.owner = Some(me);
+        t.city = Some(c);
+        t.terrain = Terrain::Hills;
+        t.resource = Some(legatum_core::resources::Resource::Iron);
+        let rows = production_rows(&view_of(s, 0), c);
+        let mine = rows.iter().find(|r| r.name == "Mine").unwrap();
+        assert_eq!(mine.sites[0].note, note, "{faction:?}");
+    }
 }
 
 // ---- envelope ----

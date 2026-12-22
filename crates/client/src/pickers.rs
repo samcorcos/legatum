@@ -129,19 +129,34 @@ fn site(
     let (off, value, note) = if let Some(i) = &o.improvement {
         let gain = nile_yields(view, faction, i.gain);
         let verb = if i.repair { "Repair: adds" } else { "Adds" };
-        (!resource, -total(gain), format!("{verb} {}", words(gain)))
+        // A strategic resource's improvement also supplies it, even where it yields nothing (Egypt).
+        let supply = i
+            .resource
+            .filter(|r| legatum_core::resources::is_strategic(*r))
+            .map(|r| {
+                let off = view.rule_experiments.faction_rules_off;
+                let n = legatum_core::resources::mine_supply_gain(faction, off);
+                format!("{n} {} supply", legatum_core::resources::name(r))
+            });
+        let adds = match supply {
+            Some(supply) if total(gain) == 0 => supply,
+            Some(supply) => format!("{} · {supply}", words(gain)),
+            None => words(gain),
+        };
+        (!resource, -total(gain), format!("{verb} {adds}"))
     } else {
         let lost = o.wonder.as_ref().map(|w| w.lost).unwrap_or_default();
         (resource, total(lost), format!("Gives up {}", words(lost)))
     };
+    // The core counts the progress of the build in hand apart from what is banked on the others.
+    let in_hand = city.detail.as_deref().and_then(|d| d.producing) == Some(o.item);
+    let kept = if in_hand {
+        o.production_stored
+    } else {
+        o.production_banked
+    };
     (
-        (
-            -o.production_banked.max(0),
-            off,
-            value,
-            o.cost,
-            tile.distance(city.pos),
-        ),
+        (-kept.max(0), off, value, o.cost, tile.distance(city.pos)),
         Site {
             item: o.item,
             place: tile_where(view, city.pos, tile),
