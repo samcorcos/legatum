@@ -287,6 +287,20 @@ pub fn target_words(view: &PlayerView, at: Hex) -> String {
     "a tile".into()
 }
 
+/// TS `teammateMayMeetDefence`: a teammate has an aircraft built before `plane` that can reach `target`, so a strike by
+/// it would meet the Air Defence first. The view shows a teammate's aircraft but never their air orders (#2532).
+fn teammate_may_meet_defence(view: &PlayerView, plane: &AircraftView, target: Hex) -> bool {
+    view.aircraft.iter().any(|a| {
+        a.owner != view.me
+            && a.id < plane.id
+            && a.kind != UnitKind::StealthBomber
+            && view
+                .cities
+                .iter()
+                .any(|c| c.id == a.city && c.pos.distance(target) <= strike_range(a.kind))
+    })
+}
+
 /// TS `orderedStrikeDefence`: what an Air Defence does to a strike you ordered, after "Striking Surat this turn".
 fn ordered_strike_defence(
     view: &PlayerView,
@@ -302,6 +316,8 @@ fn ordered_strike_defence(
         ""
     } else if air_defence_spent(view, orders, plane.id, target) {
         " · Air Defence stops your other strike"
+    } else if teammate_may_meet_defence(view, plane, target) {
+        " · Air Defence may stop the strike"
     } else {
         " · Air Defence stops the strike"
     }
@@ -846,6 +862,31 @@ mod tests {
                 assert_eq!(spent, landed, "{ordered:?}: {plane:?}");
             }
         }
+        // A teammate's older aircraft in reach may strike first; their orders are not in the view (#2532).
+        let ours = view.aircraft.iter().find(|a| a.id == second).unwrap();
+        let order = [Order::AirStrike {
+            plane: second,
+            target,
+        }];
+        let says = |id: UnitId, kind: UnitKind, city: CityId| {
+            let mut view = view.clone();
+            let mate = view.aircraft.iter_mut().find(|a| a.id == first).unwrap();
+            (mate.id, mate.owner, mate.kind, mate.city) = (id, PlayerId(9), kind, city);
+            ordered_strike_defence(&view, &order, ours, target)
+        };
+        let later = UnitId(second.0 + 1);
+        let stops = " · Air Defence stops the strike";
+        assert_eq!(
+            says(first, UnitKind::Bomber, home),
+            " · Air Defence may stop the strike"
+        );
+        assert_eq!(says(later, UnitKind::Bomber, home), stops);
+        assert_eq!(says(first, UnitKind::StealthBomber, home), stops);
+        assert_eq!(
+            says(first, UnitKind::Biplane, home),
+            stops,
+            "out of its reach"
+        );
     }
 
     #[test]

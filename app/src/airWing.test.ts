@@ -130,6 +130,19 @@ describe('what an aircraft is doing, in plain words', () => {
     expect(says({ ...bomber, kind: 'StealthBomber' }, [at(51)])).toBe('Striking this turn');
     expect(airChoices(v, city, bomber, [at(51)], [], undefined).stopped).toBe(true);
     expect(airChoices(v, city, bomber, [at(51), at(50)], [], undefined).stopped).toBe(false);
+    // A teammate's older aircraft in reach may strike first, and their orders are not in the view (#2532).
+    const mate = addCity(v, 1, 'Zurich', fromOffset(8, 10));
+    const withMate = (id: number, kind: AircraftView['kind'], from = mate) => {
+      v.aircraft = [...v.aircraft!.filter((a) => a.owner === 0), { id, owner: 1, kind, city: from.id, hp: 100 }];
+      return says(bomber, [at(51)]);
+    };
+    expect(withMate(49, 'Bomber')).toBe('Striking this turn · Air Defence may stop the strike');
+    expect(airChoices(v, city, bomber, [at(51)], [], undefined).stopped).toBe(true);
+    expect(says(bomber, [at(51), at(50)])).toBe('Striking this turn · Air Defence stops your other strike');
+    const stops = 'Striking this turn · Air Defence stops the strike';
+    expect(withMate(52, 'Bomber')).toBe(stops);
+    expect(withMate(49, 'StealthBomber')).toBe(stops);
+    expect(withMate(49, 'Bomber', addCity(v, 1, 'Basel', fromOffset(8, 24)))).toBe(stops);
     // An ordered Fighter is not on guard.
     expect(fightersOnGuard(v, [strike], undefined)).toEqual([]);
   });
