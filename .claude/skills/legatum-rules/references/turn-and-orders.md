@@ -36,7 +36,7 @@ living teammate (same team, not itself, not Barbarians). Validation (`validate_g
 turn's gifts together at most the giver's Gold at the start of the turn ("you have N Gold to give"). Timing: gifts move
 in `resolve_turn` right after `apply_actions`, i.e. after every empire's city orders (purchases) and actions and before
 ranged fire, movement, city growth, income and upkeep. A gift is capped at the Gold the giver has left then, so its own
-purchases this turn are paid first; with nothing left it fails with an `OrderFailed` ("Gold gift not given: no Gold left
+purchases and Gold Age card payment (a Tribute, paid in `apply_actions` by `objectives::pay`) this turn are paid first; with nothing left it fails with an `OrderFailed` ("Gold gift not given: no Gold left
 after this turn's purchases"). A gift to someone no longer a living teammate at resolution fails the same way. Order:
 player id, then the giver's order list. `Event::GoldGiven{from,to,amount}` is visible to the team only. The teammate
 spends it from next turn. The AI never issues it (`ai/src/fixture.rs` panics on one). UI: "Your team" section of the

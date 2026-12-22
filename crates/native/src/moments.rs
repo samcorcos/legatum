@@ -81,6 +81,9 @@ pub struct MomentCard {
     pub text: String,
     pub vp: u32,
     pub paid: bool,
+    /// Another Age's payment already queued, which Pay would replace: "Replaces your payment for the Tribute."
+    /// (set from this turn's orders as the snapshot is made).
+    pub replaces: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -1111,6 +1114,7 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             },
             vp: card.vp,
             paid,
+            replaces: None,
         });
         m.vp = Some(MomentVp {
             have,

@@ -437,9 +437,30 @@ pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
         .sum()
 }
 
-/// The Gold left to promise: the treasury less this turn's purchases (unit upgrades, items and tiles bought, which
-/// the core pays first, `gifts::apply_gifts`) and what queued orders already promise (TS `freeGold`, whose
-/// `goldAfterPurchases` counts the same purchases).
+/// The Gold a queued Age card payment takes this turn: its price when the card costs Gold (a Tribute), else 0. The
+/// core pays it with the turn's actions (`objectives::pay`), before gifts (`gifts::apply_gifts`).
+pub fn age_gold(view: &PlayerView, orders: &[Order]) -> i32 {
+    let Some(era) = orders.iter().find_map(crate::age_cards::pay_era) else {
+        return 0;
+    };
+    match view
+        .eras
+        .iter()
+        .find(|e| e.era == era)
+        .and_then(|e| e.objectives.first())
+        .and_then(|c| c.price.as_ref())
+    {
+        Some(legatum_core::objectives::Price::Gold { amount }) => {
+            i32::try_from(*amount).unwrap_or(i32::MAX)
+        }
+        _ => 0,
+    }
+}
+
+/// The Gold left to promise: the treasury less this turn's purchases (unit upgrades, items and tiles bought; and
+/// Siege upgrades, which the native screens cannot queue), a queued Gold Age card (`age_gold`), both paid before
+/// gifts (`gifts::apply_gifts`), and what queued orders already promise (TS `freeGold`, whose `goldAfterPurchases`
+/// counts the same purchases).
 pub fn free_gold(view: &PlayerView, orders: &[Order]) -> i32 {
     let purchases: Vec<Order> = orders
         .iter()
@@ -453,6 +474,7 @@ pub fn free_gold(view: &PlayerView, orders: &[Order]) -> i32 {
         .collect();
     view.economy.gold
         - crate::purchase::spent_elsewhere(view, &purchases, None)
+        - age_gold(view, orders)
         - promised_gold(view, orders)
 }
 

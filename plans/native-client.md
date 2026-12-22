@@ -179,8 +179,10 @@ As built:
   the oldest ready card that scores this turn, else the oldest ready card. One payment a turn: once one is queued, the
   race shows its trace under your own row with × instead of offering another, and a Pay page that would replace it
   says so above Pay. While a Triumph's veterans are still to choose, that reason is the dock's line above a quiet Pay.
-  A gift counts the purchases paid first (`diplomacy::free_gold`), and every surface shows the Gold that arrives
-  ("Giving 50 Gold to the Mongols").
+  A gift counts the purchases and a queued Gold Age card paid first (`diplomacy::free_gold`), and every surface shows
+  the Gold that arrives ("Giving 50 Gold to the Mongols", its strip row's second line the cost, "−50 Gold"). Every
+  Age card payment, the score check's Pay included, goes through `age_cards::pay_age_card`, so it replaces the one
+  queued and says so first.
 - The deal table, the coalition's call and the Score ledger (`crates/native/src/deal.rs`, `NativeDeals.swift`; the
   rules in `crates/client/src/{deals,coalition,ledger}.rs`, parity in `app/src/client.wasm.test.ts`, headless in
   `crates/native/tests/client_deals.rs`): a rival's page opens the deal table (agreement chips, Gold, Gold a turn and

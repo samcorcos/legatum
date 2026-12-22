@@ -611,7 +611,7 @@ impl ClientSession {
                         json!({ "m": "cancel_gift_to", "to": to }),
                         format!("Cancel: {title}"),
                     );
-                    row.line = Some("At turn end".into());
+                    row.line = Some(super::team::gift_cost(&self.view, &self.plan.orders, *to));
                     rows.push(row);
                 }
                 // An aircraft's upgrade spends Gold and has no mark on the map (strikes, recon and rebases do).

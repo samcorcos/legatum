@@ -93,7 +93,7 @@ fn gold_goes_to_a_teammate_from_your_team_and_comes_back_with_its_x() {
         .iter()
         .find(|r| r["title"] == "Giving 5 Gold to Egypt")
         .unwrap_or_else(|| panic!("a strip row: {strip:?}"));
-    assert_eq!(row["line"], "At turn end");
+    assert_eq!(row["line"], "\u{2212}5 Gold");
     assert_eq!(row["open"], json!({ "m": "open_teammate", "player": mate }));
     assert_eq!(row["cancel_label"], "Cancel: Giving 5 Gold to Egypt");
 

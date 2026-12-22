@@ -2098,17 +2098,11 @@ impl ClientSession {
             return Ok(());
         }
         if let (Some("pay"), Some(era)) = (m.action, m.era) {
-            // Paid when the turn ends, like any order; a card the rules refuse says why.
-            let pay = Order::Action {
-                action: legatum_core::orders::Action::PayAgeCard {
-                    era,
-                    units: Vec::new(),
-                },
-            };
+            // Paid when the turn ends, like any order; one payment a turn, so it replaces any other queued (a
+            // moment reopened from the dock pays the same way); a card the rules refuse says why.
             return self.edit_plan(|plan, _| {
-                if !plan.orders.contains(&pay) {
-                    plan.orders.push(pay);
-                }
+                plan.orders =
+                    legatum_client::age_cards::pay_age_card(&plan.orders, era, Vec::new());
             });
         }
         // A Triumph chooses its veterans on the card's Pay page.
@@ -2931,7 +2925,13 @@ impl ClientSession {
                 .snapshot(view, self.selected_unit().map(|u| u.id), orders),
             world: crate::worldmap::world_snapshot(view),
             online: self.online.as_ref().map(|r| r.status(view)),
-            moment: self.moments.front().cloned(),
+            moment: self.moments.front().cloned().map(|mut m| {
+                // A score check whose Pay would replace this turn's other payment says so on its card.
+                if let (Some("pay"), Some(era), Some(card)) = (m.action, m.era, m.card.as_mut()) {
+                    card.replaces = team::replaces_line(view, orders, era);
+                }
+                m
+            }),
             moments_waiting: self.moments.len().saturating_sub(1),
             unit_orders: self.unit_order_snapshot(),
             economy: self.economy_snapshot(),

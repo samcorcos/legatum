@@ -35,6 +35,8 @@ struct RaceAgeCard: Decodable {
     /// The line before its VP, "Age card: 450 Gold for".
     let lead: String
     let vp: Int
+    /// A queued payment's cost, "−450 Gold".
+    let detail: String?
     /// A payment already queued: the row is its trace, with ×.
     let queued: Bool
 }
@@ -145,15 +147,6 @@ private struct TeamDock<Buttons: View>: View {
     }
 }
 
-/// One VP, as the score check's boxes draw it: a small gold square.
-private struct VpGlyph: View {
-    var body: some View {
-        RoundedRectangle(cornerRadius: 3)
-            .fill(Atlas.vp)
-            .frame(width: 13, height: 13)
-            .accessibilityHidden(true)
-    }
-}
 
 // MARK: The Rivals page's parts
 
@@ -216,7 +209,9 @@ struct RaceAgeCardLine: View {
 
     var body: some View {
         if card.queued {
-            QueuedTrace(text: card.line, cancelSpoken: "Cancel the payment") { game.cancelAgePayment() }
+            QueuedTrace(text: card.line, detail: card.detail, cancelSpoken: "Cancel the payment") {
+                game.cancelAgePayment()
+            }
                 .padding(.trailing, 4)
         } else {
             offer
@@ -376,7 +371,7 @@ struct AgePayPageView: View {
         PageFrame(title: page.title, kicker: page.kicker, dismiss: .back, onBack: { game.closePage() }) {
             art
             side(head: "You pay", value: page.cost, valueColour: Atlas.bad, rows: page.rows.map { ($0.label, $0.value, $0.tone) })
-            side(head: "You get", value: "+\(page.vp) VP", valueColour: Atlas.vp, glyph: true,
+            side(head: "You get", value: "+\(page.vp) VP", valueColour: Atlas.vp,
                  rows: [("Your VP", page.vpLine, "vp"), ("When", page.when, nil)])
             if !page.veterans.isEmpty { veterans }
             TeamNote(text: page.risk)
@@ -425,13 +420,11 @@ struct AgePayPageView: View {
         }
     }
 
-    private func side(head: String, value: String, valueColour: Color, glyph: Bool = false,
-                      rows: [(String, String, String?)]) -> some View {
+    private func side(head: String, value: String, valueColour: Color, rows: [(String, String, String?)]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(head).font(Atlas.title(17)).foregroundColor(Atlas.ink)
                 Spacer(minLength: 8)
-                if glyph { VpGlyph().alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 } }
                 Text(value).font(Atlas.number(17)).foregroundColor(valueColour)
                     .multilineTextAlignment(.trailing)
             }
