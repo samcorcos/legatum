@@ -84,12 +84,4 @@ describe('the aftermath of a melee win', () => {
     expect(attackAftermath(v, horse, at(10, 5), forecast({ win_chance: 0 }), 100)).toBeNull();
     expect(attackAftermath(v, horse, at(5, 8), forecast(), 100)).toBeNull();
   });
-
-  it('puts a surviving Sparta winner back at full HP (kills heal)', async () => {
-    const v = await arenaView();
-    const horse = addUnit(v, 0, 'Horseman', at(8, 5));
-    addUnit(v, 2, 'Archer', at(10, 5));
-    expect(attackAftermath(v, horse, at(10, 5), forecast(), 79, true)!.hp).toBe(100);
-    expect(attackAftermath(v, horse, at(10, 5), forecast(), 79, false)!.hp).toBe(79);
-  });
 });

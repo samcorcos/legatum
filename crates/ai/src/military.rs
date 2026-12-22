@@ -2658,9 +2658,7 @@ impl Planner<'_> {
             let denial = i64::from(crate::hold::denial_priority(self.view(), e.owner, || 0));
             consider(
                 (
-                    (self.shot_value(e, remaining, &f) + self.sparta_kill_heal_value(u, &f)
-                        - captive_opportunity)
-                        * (100 + denial)
+                    (self.shot_value(e, remaining, &f) - captive_opportunity) * (100 + denial)
                         / 100,
                     i64::from(f.win_chance),
                     i64::from(f.expected_damage_to_defender) * 100 / i64::from(remaining),
