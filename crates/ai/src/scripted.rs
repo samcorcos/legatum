@@ -1323,6 +1323,8 @@ impl ScriptedBrain {
     /// The air genes of issue 2205, Hard only.
     fn front_policy(&self, view: &PlayerView) -> crate::air::FrontPolicy {
         let hard = self.difficulty == AiDifficulty::Hard;
+        // The Fighter guard (basing, holding, upgrading) runs on Normal too; Easy stays without.
+        let guards = self.difficulty != AiDifficulty::Easy;
         let avoid = if hard && self.decisions.bomber_avoid_cover > 0 {
             let mut memory = self.air_memory.lock().expect("air memory");
             memory.observe(view);
@@ -1333,13 +1335,13 @@ impl ScriptedBrain {
         crate::air::FrontPolicy {
             avoid,
             by_era: self.decisions.air_front_era.clamp(0, 2) as u8,
-            rebase: hard && self.decisions.air_front_rebase != 0,
-            hold: if hard {
+            rebase: guards && self.decisions.air_front_rebase != 0,
+            hold: if guards {
                 self.decisions.air_front_hold.clamp(0, 2) as u8
             } else {
                 0
             },
-            upgrade: hard && self.decisions.air_guard_upgrade != 0,
+            upgrade: guards && self.decisions.air_guard_upgrade != 0,
             bomber_split: hard && (self.decisions.air_offense_v2 & 1) != 0,
         }
     }
@@ -2329,7 +2331,7 @@ impl<'a> Planner<'a> {
     /// `air_guard_upgrade`: the Gold our Biplanes need to become Fighters, held back from other
     /// spending while enemy aircraft are known.
     fn air_guard_upgrade_gold(&self) -> i32 {
-        if self.decisions.air_guard_upgrade == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.decisions.air_guard_upgrade == 0 || self.difficulty == AiDifficulty::Easy {
             return 0;
         }
         *self.air_guard_savings.get_or_init(|| {

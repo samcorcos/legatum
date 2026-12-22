@@ -138,7 +138,7 @@ exports[`WASM purchase behavior > Athens unit strengths and health-weighted Army
   {
     "kind": "Bomber",
     "moves": 1,
-    "ranged": 77,
+    "ranged": 73,
     "strength": 43,
     "upgrade": 80,
   },
@@ -152,7 +152,7 @@ exports[`WASM purchase behavior > Athens unit strengths and health-weighted Army
   {
     "kind": "StealthBomber",
     "moves": 1,
-    "ranged": 98,
+    "ranged": 95,
     "strength": 55,
     "upgrade": null,
   },
@@ -250,7 +250,7 @@ exports[`WASM purchase behavior > Athens unit strengths and health-weighted Army
   {
     "kind": "JetBomber",
     "moves": 1,
-    "ranged": 92,
+    "ranged": 82,
     "strength": 52,
     "upgrade": null,
   },
@@ -640,7 +640,7 @@ exports[`WASM purchase behavior > Aztecs unit strengths and health-weighted Army
   {
     "kind": "Bomber",
     "moves": 1,
-    "ranged": 77,
+    "ranged": 73,
     "strength": 43,
     "upgrade": 80,
   },
@@ -654,7 +654,7 @@ exports[`WASM purchase behavior > Aztecs unit strengths and health-weighted Army
   {
     "kind": "StealthBomber",
     "moves": 1,
-    "ranged": 98,
+    "ranged": 95,
     "strength": 55,
     "upgrade": null,
   },
@@ -752,7 +752,7 @@ exports[`WASM purchase behavior > Aztecs unit strengths and health-weighted Army
   {
     "kind": "JetBomber",
     "moves": 1,
-    "ranged": 92,
+    "ranged": 82,
     "strength": 52,
     "upgrade": null,
   },
@@ -1107,7 +1107,7 @@ exports[`WASM purchase behavior > Byzantium unit strengths and health-weighted A
   {
     "kind": "Bomber",
     "moves": 1,
-    "ranged": 77,
+    "ranged": 73,
     "strength": 43,
     "upgrade": 80,
   },
@@ -1121,7 +1121,7 @@ exports[`WASM purchase behavior > Byzantium unit strengths and health-weighted A
   {
     "kind": "StealthBomber",
     "moves": 1,
-    "ranged": 98,
+    "ranged": 95,
     "strength": 55,
     "upgrade": null,
   },
@@ -1219,7 +1219,7 @@ exports[`WASM purchase behavior > Byzantium unit strengths and health-weighted A
   {
     "kind": "JetBomber",
     "moves": 1,
-    "ranged": 92,
+    "ranged": 82,
     "strength": 52,
     "upgrade": null,
   },
@@ -1609,7 +1609,7 @@ exports[`WASM purchase behavior > Celts unit strengths and health-weighted Army 
   {
     "kind": "Bomber",
     "moves": 1,
-    "ranged": 77,
+    "ranged": 73,
     "strength": 43,
     "upgrade": 80,
   },
@@ -1623,7 +1623,7 @@ exports[`WASM purchase behavior > Celts unit strengths and health-weighted Army 
   {
     "kind": "StealthBomber",
     "moves": 1,
-    "ranged": 98,
+    "ranged": 95,
     "strength": 55,
     "upgrade": null,
   },
@@ -1721,7 +1721,7 @@ exports[`WASM purchase behavior > Celts unit strengths and health-weighted Army 
   {
     "kind": "JetBomber",
     "moves": 1,
-    "ranged": 92,
+    "ranged": 82,
     "strength": 52,
     "upgrade": null,
   },
@@ -17171,7 +17171,7 @@ exports[`WASM purchase behavior > Germany unit strengths and health-weighted Arm
   {
     "kind": "Bomber",
     "moves": 1,
-    "ranged": 77,
+    "ranged": 73,
     "strength": 43,
     "upgrade": 80,
   },
@@ -17185,7 +17185,7 @@ exports[`WASM purchase behavior > Germany unit strengths and health-weighted Arm
   {
     "kind": "StealthBomber",
     "moves": 1,
-    "ranged": 98,
+    "ranged": 95,
     "strength": 55,
     "upgrade": null,
   },
@@ -17283,7 +17283,7 @@ exports[`WASM purchase behavior > Germany unit strengths and health-weighted Arm
   {
     "kind": "JetBomber",
     "moves": 1,
-    "ranged": 92,
+    "ranged": 82,
     "strength": 52,
     "upgrade": null,
   },
@@ -17700,7 +17700,7 @@ exports[`WASM purchase behavior > Inca unit strengths and health-weighted Army m
   {
     "kind": "Bomber",
     "moves": 1,
-    "ranged": 77,
+    "ranged": 73,
     "strength": 43,
     "upgrade": 0,
   },
@@ -17714,7 +17714,7 @@ exports[`WASM purchase behavior > Inca unit strengths and health-weighted Army m
   {
     "kind": "StealthBomber",
     "moves": 1,
-    "ranged": 98,
+    "ranged": 95,
     "strength": 55,
     "upgrade": null,
   },
@@ -17812,7 +17812,7 @@ exports[`WASM purchase behavior > Inca unit strengths and health-weighted Army m
   {
     "kind": "JetBomber",
     "moves": 1,
-    "ranged": 92,
+    "ranged": 82,
     "strength": 52,
     "upgrade": null,
   },
@@ -18686,7 +18686,7 @@ exports[`WASM purchase behavior > India unit strengths and health-weighted Army 
   {
     "kind": "Bomber",
     "moves": 1,
-    "ranged": 77,
+    "ranged": 73,
     "strength": 43,
     "upgrade": 80,
   },
@@ -18700,7 +18700,7 @@ exports[`WASM purchase behavior > India unit strengths and health-weighted Army 
   {
     "kind": "StealthBomber",
     "moves": 1,
-    "ranged": 98,
+    "ranged": 95,
     "strength": 55,
     "upgrade": null,
   },
@@ -18798,7 +18798,7 @@ exports[`WASM purchase behavior > India unit strengths and health-weighted Army 
   {
     "kind": "JetBomber",
     "moves": 1,
-    "ranged": 92,
+    "ranged": 82,
     "strength": 52,
     "upgrade": null,
   },
@@ -19598,7 +19598,7 @@ exports[`WASM purchase behavior > Mongols unit strengths and health-weighted Arm
   {
     "kind": "Bomber",
     "moves": 2,
-    "ranged": 77,
+    "ranged": 73,
     "strength": 43,
     "upgrade": 80,
   },
@@ -19612,7 +19612,7 @@ exports[`WASM purchase behavior > Mongols unit strengths and health-weighted Arm
   {
     "kind": "StealthBomber",
     "moves": 2,
-    "ranged": 98,
+    "ranged": 95,
     "strength": 55,
     "upgrade": null,
   },
@@ -19710,7 +19710,7 @@ exports[`WASM purchase behavior > Mongols unit strengths and health-weighted Arm
   {
     "kind": "JetBomber",
     "moves": 2,
-    "ranged": 92,
+    "ranged": 82,
     "strength": 52,
     "upgrade": null,
   },
@@ -20100,7 +20100,7 @@ exports[`WASM purchase behavior > Rome unit strengths and health-weighted Army m
   {
     "kind": "Bomber",
     "moves": 1,
-    "ranged": 77,
+    "ranged": 73,
     "strength": 43,
     "upgrade": 80,
   },
@@ -20114,7 +20114,7 @@ exports[`WASM purchase behavior > Rome unit strengths and health-weighted Army m
   {
     "kind": "StealthBomber",
     "moves": 1,
-    "ranged": 98,
+    "ranged": 95,
     "strength": 55,
     "upgrade": null,
   },
@@ -20212,7 +20212,7 @@ exports[`WASM purchase behavior > Rome unit strengths and health-weighted Army m
   {
     "kind": "JetBomber",
     "moves": 1,
-    "ranged": 92,
+    "ranged": 82,
     "strength": 52,
     "upgrade": null,
   },
@@ -20595,7 +20595,7 @@ exports[`WASM purchase behavior > Russia unit strengths and health-weighted Army
   {
     "kind": "Bomber",
     "moves": 1,
-    "ranged": 77,
+    "ranged": 73,
     "strength": 43,
     "upgrade": 80,
   },
@@ -20609,7 +20609,7 @@ exports[`WASM purchase behavior > Russia unit strengths and health-weighted Army
   {
     "kind": "StealthBomber",
     "moves": 1,
-    "ranged": 98,
+    "ranged": 95,
     "strength": 55,
     "upgrade": null,
   },
@@ -20707,7 +20707,7 @@ exports[`WASM purchase behavior > Russia unit strengths and health-weighted Army
   {
     "kind": "JetBomber",
     "moves": 1,
-    "ranged": 92,
+    "ranged": 82,
     "strength": 52,
     "upgrade": null,
   },
@@ -23123,7 +23123,7 @@ exports[`WASM purchase behavior > Sparta unit strengths and health-weighted Army
   {
     "kind": "Bomber",
     "moves": 1,
-    "ranged": 77,
+    "ranged": 73,
     "strength": 43,
     "upgrade": 80,
   },
@@ -23137,7 +23137,7 @@ exports[`WASM purchase behavior > Sparta unit strengths and health-weighted Army
   {
     "kind": "StealthBomber",
     "moves": 1,
-    "ranged": 98,
+    "ranged": 95,
     "strength": 55,
     "upgrade": null,
   },
@@ -23235,7 +23235,7 @@ exports[`WASM purchase behavior > Sparta unit strengths and health-weighted Army
   {
     "kind": "JetBomber",
     "moves": 1,
-    "ranged": 92,
+    "ranged": 82,
     "strength": 52,
     "upgrade": null,
   },
@@ -23890,7 +23890,7 @@ exports[`WASM purchase behavior > Switzerland unit strengths and health-weighted
   {
     "kind": "Bomber",
     "moves": 1,
-    "ranged": 77,
+    "ranged": 73,
     "strength": 43,
     "upgrade": 80,
   },
@@ -23904,7 +23904,7 @@ exports[`WASM purchase behavior > Switzerland unit strengths and health-weighted
   {
     "kind": "StealthBomber",
     "moves": 1,
-    "ranged": 98,
+    "ranged": 95,
     "strength": 55,
     "upgrade": null,
   },
@@ -24002,7 +24002,7 @@ exports[`WASM purchase behavior > Switzerland unit strengths and health-weighted
   {
     "kind": "JetBomber",
     "moves": 1,
-    "ranged": 92,
+    "ranged": 82,
     "strength": 52,
     "upgrade": null,
   },

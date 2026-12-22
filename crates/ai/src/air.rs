@@ -174,7 +174,9 @@ fn besieges(view: &PlayerView, pos: legatum_core::Hex) -> bool {
 /// Whether `pos` lies within a Fighter's guard radius of a target where a strike of ours was
 /// intercepted (`bomber_avoid_cover`).
 pub(crate) fn covered(avoid: &[legatum_core::Hex], pos: legatum_core::Hex) -> bool {
-    avoid.iter().any(|x| x.distance(pos) <= data::FIGHTER_RANGE)
+    avoid
+        .iter()
+        .any(|x| x.distance(pos) <= data::fighter_guard_radius(UnitKind::Fighter))
 }
 
 /// A strike that kills one population of a fallen, empty enemy city (rules 141), and one that
@@ -1150,9 +1152,22 @@ mod tests {
                 .is_none()
         );
         assert_eq!(air_orders(&v, true), vec![strike(30)]);
-        // Two strikes that kill it exactly carry nothing over: both fly.
+        // Two strikes that kill it exactly carry nothing over: both fly. A wounded Tank is
+        // weaker, so the exact health is found from the strike on the Tank at that health.
+        let hit_at = |hp: i32| {
+            let f = forecast_attack_mode(&build(hp), UnitId(30), off(10, 8), AttackMode::Ranged)
+                .unwrap();
+            legatum_core::combat::damage(
+                f.attacker_strength.total,
+                f.defender_strength.total,
+                legatum_core::combat::ROLL_MIN,
+            )
+        };
+        let exact = (2..100)
+            .find(|hp| 2 * hit_at(*hp) == *hp)
+            .expect("a Tank health two strikes kill exactly");
         assert_eq!(
-            air_orders(&build(2 * hit), true),
+            air_orders(&build(exact), true),
             vec![strike(30), strike(31)]
         );
     }
