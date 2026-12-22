@@ -169,6 +169,13 @@
   .game .report { left: var(--story-left); right: auto; width: var(--dock-width); }
   .game:has(.report) .left-dock { visibility: hidden; }
   .game:has(.moment-card) .left-dock { top: calc(var(--story-top) + var(--moment-lane-height, 0px) + 8px); }
+  /* The report stops above the minimap, as the panel does. */
+  .game .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 12px); }
+  .game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 20px); }
+  /* A card over an open panel leaves it little height: each loss already opens its own tile, so its button goes. */
+  .losses-card footer { display: none; }
+  /* With a panel open a rival's notice shows at the foot of the map, clear of the panel's title and close button. */
+  .game:has(.left-dock :is(.city-panel, .unit-panel)) .toast.era-notice { top: auto; bottom: var(--lens-bottom); }
 }
 /* A greyed-out map action says why on its own line under the buttons (a touch has no hover). */
 .map-context-actions .map-context-why { flex-basis: 100%; margin: 0; }
