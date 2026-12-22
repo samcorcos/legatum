@@ -159,14 +159,19 @@ describe('one diplomatic order per empire per turn', () => {
   });
 });
 
-it('opening the replies brings the newest into view; closing them does not scroll', async () => {
+it('opening the replies brings the newest into view; closing them, or opening a score inside, does not scroll', async () => {
   const proposal: PeaceProposal = { id: 1, kind: 'Alliance', from: 0, to: 1, proposer: 0, created_turn: 2, respond_by: 5, relation_version: 0 };
-  await start({ edit: (v) => { v.diplomacy.replies = [{ accepted: true, effective_turn: 3, proposal }, { accepted: false, effective_turn: 4, proposal: { ...proposal, id: 2 } }]; } });
+  await start({ edit: (v) => { v.diplomacy.replies = [{ accepted: false, effective_turn: 3, proposal: { ...proposal, explanation: { score: -10, reasons: ['Base score: -10'] } } }, { accepted: false, effective_turn: 4, proposal: { ...proposal, id: 2 } }]; } });
   render();
   const replies = container.querySelector<HTMLDetailsElement>('.diplomatic-replies')!, newest = replies.querySelector('article')!;
   const scroll = newest.scrollIntoView = vi.fn();
   act(() => { replies.open = true; });
   expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+  // An older reply's score keeps its place: React bubbles the inner toggle up to the list.
+  const score = replies.querySelector('details')!;
+  act(() => { score.open = true; });
+  act(() => { score.open = false; });
+  expect(scroll).toHaveBeenCalledTimes(1);
   act(() => { replies.open = false; });
   expect(scroll).toHaveBeenCalledTimes(1);
 });

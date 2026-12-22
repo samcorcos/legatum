@@ -727,9 +727,9 @@ export function DiplomacyPanel() {
   </dialog>;
 }
 
-/** The replies open at the foot of a scrolling stage, often below its fold: bring the newest into view. */
+/** The replies open at the foot of a scrolling stage, often below its fold: bring the newest into view. A score opened inside a reply bubbles here too, and stays put. */
 function showFirstReply(e: SyntheticEvent<HTMLDetailsElement>) {
-  if (e.currentTarget.open) e.currentTarget.querySelector('article')?.scrollIntoView({ block: 'nearest' });
+  if (e.target === e.currentTarget && e.currentTarget.open) e.currentTarget.querySelector('article')?.scrollIntoView({ block: 'nearest' });
 }
 
 /** One reply: the answer, why in one line, and the AI's score behind How they decided */
