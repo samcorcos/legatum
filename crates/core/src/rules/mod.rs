@@ -736,9 +736,11 @@ pub fn resolve_tactical_turn(
     (s, events)
 }
 
-/// [`resolve_tactical_turn`] in place, for a playout nobody looks at afterwards: units, cities and
-/// the map end the same, but what players remember (tiles, threats, aircraft) and units' battle
-/// records are left as they were.
+/// [`resolve_tactical_turn`] in place, for a playout read only for its units, cities and map,
+/// which end the same. Nothing `visibility::update_explored` records (explored tiles, tile memory,
+/// threats, air and first contacts, barbarians' memory) is updated, nor battle records. Over
+/// several turns this is safe only where no rule needs them, as in the joint-tactics arena (every
+/// tile explored, no barbarians, all at war).
 pub fn play_tactical_turn(state: &mut GameState, orders: &BTreeMap<crate::PlayerId, Vec<Order>>) {
     if state.turn < u32::MAX - crate::validation::COUNTER_HEADROOM {
         tactical_phases(state, orders, false, &mut Vec::new());

@@ -59,8 +59,8 @@ fn context<'a>(name: &'a str, state: &'a GameState, orders: &'a Orders) -> Case<
     }
 }
 
-/// `play_tactical_turn` leaves the board exactly as `resolve_tactical_turn` does; only what
-/// players remember and units' battle records may differ.
+/// `play_tactical_turn` ends in the same state as `resolve_tactical_turn`, apart from what
+/// players remember and the battle records of units and aircraft.
 fn playout_matches(state: &GameState, orders: &Orders) -> Result<(), String> {
     let (mut full, _) = rules::resolve_tactical_turn(state, orders);
     let mut played = state.clone();
@@ -69,12 +69,22 @@ fn playout_matches(state: &GameState, orders: &Orders) -> Result<(), String> {
         for u in s.units.values_mut() {
             u.record = Default::default();
         }
+        for a in &mut s.aircraft {
+            a.record = Default::default();
+        }
+        for p in &mut s.players {
+            p.explored = bitset::BitSet::new(0);
+            p.tile_memory.clear();
+            p.observed_threats.clear();
+        }
+        s.air_contacts.clear();
+        s.barbarians = None;
+        if let Some(d) = &mut s.diplomacy {
+            d.contacts = None;
+        }
     }
-    let same = full.turn == played.turn
-        && full.units == played.units
-        && full.cities == played.cities
-        && full.map == played.map;
-    same.then_some(())
+    (full == played)
+        .then_some(())
         .ok_or_else(|| "a playout turn matches the tactical turn".into())
 }
 

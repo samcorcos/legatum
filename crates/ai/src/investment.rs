@@ -310,6 +310,8 @@ pub(crate) fn work_plan(ctx: &Ctx<'_>, threat: &[i32]) -> Option<WorkPlan> {
 }
 
 impl Planner<'_> {
+    /// Made on first use, so it may read only context that stays as it was when the planner was
+    /// built (`first_threat` keeps the one part that is replaced).
     pub(crate) fn work_plan(&self) -> Option<&WorkPlan> {
         let threat = self.first_threat.as_ref().unwrap_or(&self.ctx.threat);
         self.work_plan
