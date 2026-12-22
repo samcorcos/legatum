@@ -182,7 +182,7 @@ dialog.gameover.go-report {
 .pg-key.mine { font-weight: 700; background: color-mix(in srgb, var(--gilt, #8f6f1c) 10%, transparent); }
 .pg-key:hover, .pg-key.on { border-color: var(--rule-2); background: var(--panel-2); }
 .pg-key.dim { opacity: .5; }
-.pg-key-star { position: absolute; right: -2px; top: 2px; color: var(--accent); }
+.pg-key-star { margin-left: 4px; color: var(--accent); }
 
 .pg-switch { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .pg-seg { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px 4px; border: 1px solid var(--rule-2); background: var(--field); color: var(--ink-2);

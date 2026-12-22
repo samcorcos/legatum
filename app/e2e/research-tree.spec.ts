@@ -151,12 +151,19 @@ for (const size of SIZES) {
 }
 
 for (const size of SIZES) {
-  test(`strategic screens occupy the full viewport at ${size.width}`, async ({ page }) => {
+  test(`the victory race fills the window; Cities and Diplomacy are centred frames inside it at ${size.width}`, async ({ page }) => {
     await page.setViewportSize(size); await load(page); await page.keyboard.press('Escape');
     for (const [state, selector, name] of [['citiesOpen', 'dialog.co-sheet', 'cities'], ['vpExpanded', 'dialog.vh-sheet', 'victory'], ['diplomacyOpen', 'dialog.diplomacy-takeover', 'diplomacy']] as const) {
       await page.evaluate((key) => (window as unknown as GameWindow).legatum.setState({ [key]: true }), state);
       const surface = page.locator(selector); await expect(surface).toBeVisible();
-      expect(await surface.boundingBox()).toEqual({ x: 0, y: 0, ...size });
+      const box = (await surface.boundingBox())!;
+      if (name === 'victory') expect(box).toEqual({ x: 0, y: 0, ...size });
+      else {
+        expect(box.x, `${name} left edge`).toBeGreaterThan(0);
+        expect(box.y, `${name} top edge`).toBeGreaterThan(0);
+        expect(Math.abs(box.x * 2 + box.width - size.width), `${name} centred across`).toBeLessThanOrEqual(1);
+        expect(Math.abs(box.y * 2 + box.height - size.height), `${name} centred down`).toBeLessThanOrEqual(1);
+      }
       await shot(page, size, `05-${name}`);
       await page.keyboard.press('Escape'); await expect(surface).toHaveCount(0);
     }

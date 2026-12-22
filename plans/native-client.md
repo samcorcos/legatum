@@ -26,8 +26,8 @@ Each phase ships on its own and is tested before the next starts.
   improvement pieces, towns and walls, fog, borders and the unexplored veil, in the web's 512 px chunks and levels.
   The GPU shows the chunks (`crates/render/src/chunks.rs`), painted on background threads. Done in #2306.
 - The static layers the web draws over its chunks, painted into the same chunks after the land, in the web's order
-  (`crates/render/src/terrain/overlay/`): natural wonders, improvement paintings, built wonders and their
-  construction stages, roads, sea, range and region names, ruins and barbarian camps. Tested the same way against
+  (`crates/render/src/terrain/overlay/`): natural wonders, improvement paintings, roads, built wonders
+  and their construction stages, sea, range and region names, ruins and barbarian camps. Tested the same way against
   the web's own drawing of those layers (`crates/render/tests/overlays.rs`).
 - Units and city banners (`crates/render/src/pieces/`): the painted miniatures with their owner ring, class
   roundel, era plaque, health, rank, fortify mark, order badges and stack count; class roundels zoomed out; the
@@ -189,11 +189,10 @@ in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need convert
 web's target tags with damage on the map for a ranged unit.
 
 Not yet (unit orders, UI review of #2360):
-- Queued non-move orders (Upgrade, Siege, Disband, Pillage, Heal, Explore, Auto-fire) leave no trace on the map once
-  the unit is put down. They get rows in the economy lane's "At turn end" queued strip (#2359,
-  `crates/native/src/economy.rs`, now on master) after this branch merges, each with its own ×. A mark on the unit's
-  counter needs the pieces layer: the overlay (`crates/render/src/overlay.rs`) draws under the units, so a mark there
-  would be hidden.
+- A queued Upgrade, Siege, Disband, Pillage, Heal, Explore or Auto-fire has a row over the turn button
+  (`economy.rs::unit_trace`): a tap selects the unit, its × cancels the order. A queued promotion has none yet. A mark on
+  the unit's counter needs the pieces layer: the overlay (`crates/render/src/overlay.rs`) draws under the units, so a
+  mark there would be hidden.
 - Spec §4 parity: an occupation-locked unit's tray (the web's lock line and its one order), Promote as a filled orb
   when a promotion waits, the doomed unit's Upgrade as its filled orb, and Disband offered first while bankrupt.
 
