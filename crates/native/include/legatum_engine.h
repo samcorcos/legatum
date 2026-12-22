@@ -108,5 +108,23 @@ char *legatum_cloud_call(LegatumCloud *cloud, const char *request);
 char *legatum_client_cloud_note(LegatumClient *client);
 // Engine thread: open a downloaded synced game under its campaign id, checked as legatum_client_open_file does.
 LegatumClient *legatum_client_open_synced(const uint8_t *text, size_t len, const char *campaign, char **error);
+// Online games (crates/native/src/online.rs): the game list, hosting on this phone, the game room and the game with
+// other humans. Rust keeps all of it; the app moves bytes and draws. Each answer is {"ok":true,"v":OnlineView}: what
+// to draw, the one WebSocket wanted now ("socket": a new "gen" means close the old one and open this) and the web
+// requests to make ("http"). Free answers with legatum_engine_free. Call everything on the engine thread.
+typedef struct LegatumOnline LegatumOnline;
+// Start from {"relay","build","rules_version","protocol","name","kept"}; NULL if the config cannot be read.
+LegatumOnline *legatum_online_new(const char *config_json);
+// One request ({"m":"tick"}, {"m":"host"}, {"m":"opened","gen":1}, ...), now_ms on any steady clock.
+char *legatum_online_call(LegatumOnline *online, const char *request_json, double now_ms);
+// One message from the socket of generation gen: text for a guest, a binary frame for a host.
+char *legatum_online_receive(LegatumOnline *online, uint32_t gen, const uint8_t *bytes, size_t len, double now_ms);
+// The next message to send on the wanted socket (*len bytes), or NULL; free it with legatum_online_free_bytes.
+uint8_t *legatum_online_take_out(LegatumOnline *online, size_t *len);
+void legatum_online_free_bytes(uint8_t *bytes, size_t len);
+// The game screen's session once the game started, else NULL. The online object owns it: use it with
+// legatum_client_call and the other session calls, never legatum_client_free.
+LegatumClient *legatum_online_client(LegatumOnline *online);
+void legatum_online_free(LegatumOnline *online);
 
 #endif
