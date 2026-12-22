@@ -37,6 +37,9 @@ struct Snapshot: Decodable {
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?
+    /// The game moment on screen, over everything (NativeMoments.swift), and how many wait behind it.
+    let moment: MomentInfo?
+    let momentsWaiting: Int?
     /// Declare War on an empire at Peace, asked when a unit attacks it (UnitOrders.swift).
     let warPrompt: UnitOrderWarPrompt?
     /// The open city page's raze toggle, for a city you captured (UnitOrders.swift).
@@ -226,6 +229,8 @@ struct LastTurn: Decodable {
     let finished: Bool?
     /// A few lines about what happened to the player.
     let lines: [String]?
+    /// The turn's battle haptics (docs/design/haptics.md): "battleWon", "battleLost".
+    let feel: [String]?
     /// Where the engine's End turn time went (milliseconds).
     let ms: TurnMs?
 }

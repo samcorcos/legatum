@@ -11,6 +11,15 @@ enum Feel {
     static func commitAttack() { impact(.rigid, "commitAttack") }
     static func ready() { impact(.heavy, "ready") }
     static func turnResolved() { impact(.soft, "turnResolved") }
+    /// The new turn, then how its battles went, 0.12 s apart as the web's are (docs/design/haptics.md).
+    static func turnResolved(battles: [String]) {
+        turnResolved()
+        for (i, call) in battles.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12 * Double(i + 1)) {
+                Feel.impact(call == "battleLost" ? .heavy : .medium, call)
+            }
+        }
+    }
     static func invalid() {
         NativeSound.shared.play("invalid")
         guard NativeSettingsStore.shared.vibration else { return }
@@ -56,6 +65,8 @@ enum Atlas {
     static let good = Color(red: 0x3D / 255, green: 0x64 / 255, blue: 0x27 / 255)
     static let bad = Color(red: 0xA3 / 255, green: 0x39 / 255, blue: 0x2A / 255)
     static let gold = Color(red: 0x80 / 255, green: 0x62 / 255, blue: 0x0D / 255)
+    /// VP, gold as everywhere in the game (web `--y-gold`).
+    static let vp = gold
     static let science = Color(red: 0x23 / 255, green: 0x6B / 255, blue: 0x92 / 255)
     /// Food (the web's `--y-food`).
     static let food = Color(red: 0x4E / 255, green: 0x76 / 255, blue: 0x2E / 255)

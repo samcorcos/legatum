@@ -65,6 +65,35 @@ final class GameMapView: MetalLayerView, UIGestureRecognizerDelegate {
     ) -> Bool { true }
 }
 
+/// What the panels cover of the map, in window points: down to `top`, and from `foot`.
+struct MapCover: Equatable {
+    var top: CGFloat = 0
+    var foot: CGFloat?
+}
+
+struct MapCoverKey: PreferenceKey {
+    static let defaultValue = MapCover()
+
+    static func reduce(value: inout MapCover, nextValue: () -> MapCover) {
+        let next = nextValue()
+        value.top = max(value.top, next.top)
+        value.foot = [value.foot, next.foot].compactMap { $0 }.min()
+    }
+}
+
+extension View {
+    /// This panel covers the map from the top of the screen down (or, for the foot, from here to the bottom).
+    func coversMap(foot: Bool = false) -> some View {
+        background(GeometryReader { geo in
+            let frame = geo.frame(in: .global)
+            Color.clear.preference(
+                key: MapCoverKey.self,
+                value: foot ? MapCover(foot: frame.minY) : MapCover(top: frame.maxY)
+            )
+        })
+    }
+}
+
 /// The map view in SwiftUI. The view itself belongs to the game model, so it (and its Metal layer) outlives the map
 /// the engine draws into it.
 struct MapView: UIViewRepresentable {

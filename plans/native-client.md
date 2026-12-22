@@ -171,6 +171,21 @@ uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech
 name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
 iPhone app played (on either screens) were named `native-...` and never uploaded.
 
+As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
+resolved turn's events and queues them, one on screen at a time over everything: your new era (what it brings, the
+era's film, Choose research when nothing is queued), a new Age's score check (your VP as the target's boxes, where
+you stand, the Age card, its price on the filled button when it can be paid now, then a row in the queued strip
+with a × until the turn ends), a world wonder you built (its film), a wonder race
+lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, your empire's
+fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
+plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
+the quiet one beside it; the end and your fall offer View the map, with Back to title as the quiet button, and
+Final standings (the filled turn button once the game is over) shows the end again, without its
+film or haptic. Films play once a session,
+letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
+unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
+Read more, the Game report and One more turn.
+
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
 orders and More. Found city (for a founder) or Ranged Attack (with a target in reach) is the first orb, filled; then
@@ -206,7 +221,7 @@ plate with what it gains and costs and the one filled button; ordered, the row s
 technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
 research goal (a later era's technology, its own list) and, once every technology is known, the Science
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
-build (the web's catalogue Buy), the turn report's lines for purchases, and the Age card payment (the moments lane).
+build (the web's catalogue Buy) and the turn report's lines for purchases; the Age card payment is the moments lane's.
 
 As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
 `NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,
@@ -232,11 +247,18 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   banners, which move, lunge, lose health and topple with it (`pieces/fx.rs`). `crates/render/tests/effects.rs`
   holds 14 moments against the web's own drawing (`tools/render-golden/effects/`).
 - `crates/native/src/playback.rs` plays it from the player's own report of the turn, so nothing out of sight is drawn.
-  The camera glides only to a fight outside the middle of the screen and arrives before its first blow; a tap or drag
-  plays the rest at once and still does what it does; a pinch only takes the camera; the first unit's focus waits for
-  the fights. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
+  The camera glides only to a fight outside the middle of the part of the map the panels leave clear (Swift measures
+  the top bar, the summary and the foot: `legatum_map_cover`), and arrives before its first blow. A tap or drag plays
+  the rest at once and still does what it does. A pinch takes the camera, and usually plays the rest too, because its
+  two fingers also drag. The first unit's focus waits for the fights; after a tap the map still goes to that unit if it
+  is out of sight and still selected. The turn's summary and game moments wait until the fights are over or the player
+  touches the map (`legatum_map_fights`); an order given while a moment waits opens it. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
   gliding; the map takes the setting when it starts and whenever it changes. With nothing to play, a frame does no
   effect work. A turn's lettering and aircraft are painted on their own thread as its playback starts.
+- A game opens at the web's zoom, 0.9 (a tile 32 points from middle to corner), on every screen. Before, the opening
+  zoom shrank with the screen, and on phones under about 430 points wide the fights showed only as far marks (dots and
+  rings). Pinching out still gives those.
+- The battle haptics (`battleWon`, `battleLost`) and their sounds come 0.12 s apart after the new turn's.
 - Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
   Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
   of 4, since each is a painted sprite.

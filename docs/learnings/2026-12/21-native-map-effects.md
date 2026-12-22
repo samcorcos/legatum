@@ -21,3 +21,8 @@
 - **"Painted once and kept" still paints on the drawing thread the first time.** Median frame figures hide it. A turn's
   lettering and aircraft are now painted ahead by playing the plan on a thread of its own (`Effects::warm`), so what is
   warmed cannot drift from what is drawn; `frame_cost_of_first_use` prints the dearest frame with and without it.
+- **The golden moments passed while phones showed almost none of them.** The goldens draw at zoom 1.2, but the native map
+  opened at `screen / 700`, so a tile on a 390 pt phone was 20 pt from its middle to a corner, under the 22 pt where the
+  far marks take over. It now opens at the web's 0.9 on every screen. Judge map work at the zoom the app opens at.
+- **"In the middle of the screen" is not "in sight" on a phone.** The unit tray and the summary cover up to half of a
+  320x568 screen; the camera now aims for the part between the panels, whose heights Swift measures.

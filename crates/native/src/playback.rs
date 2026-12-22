@@ -1,7 +1,8 @@
 //! The last turn's fights on the map: the session publishes what the player saw of them after each End turn, and the
 //! map plays it over its next frames (`legatum_client::combat_fx` says what is where, `legatum_render::effects` and
 //! `pieces` draw it). The camera follows the player's team's fights as the web's queue does (`map/queueCamera.ts`): only
-//! to a fight outside the middle of the screen, and never again once the player takes the map.
+//! to a fight outside the middle of the part of the map no panel covers, and never again once the player takes the
+//! map. The turn's summary and game moments wait for the fights ([`Stage::ahead`]).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -11,8 +12,10 @@ use legatum_client::combat_fx::{
     CUE_FADE_MS, CUE_HOLD_MS, CombatPlan, Cue, Pt, battle_cues, build_combat_plan, cues_at,
     fx_live, seen_events, world,
 };
+use legatum_core::events::{Attacker, Defender};
 use legatum_core::hex::Hex;
 use legatum_core::view::PlayerView;
+use legatum_core::{Event, PlayerId};
 
 /// One resolved turn's fights, as the player saw them.
 #[derive(Default)]
@@ -31,6 +34,39 @@ impl Playback {
             cues: battle_cues(&events, after),
         }
     }
+}
+
+/// The battle haptics of a turn (`feedbackForTurn` in `app/src/feel/turnFeedback.ts`), in the order they were earned.
+pub fn battle_feel(events: &[Event], me: PlayerId) -> Vec<&'static str> {
+    let mut calls = Vec::new();
+    for e in events {
+        let call = match e {
+            Event::Battle {
+                attacker,
+                attacker_owner,
+                defender,
+                damage_to_attacker,
+                damage_to_defender,
+                attacker_hp_after,
+                defender_hp_after,
+                ..
+            } => {
+                // A city's routine shot only counts when it destroys the unit.
+                let struck = *attacker_owner == me
+                    && *attacker_hp_after > 0
+                    && (*defender_hp_after <= 0
+                        || (*damage_to_attacker == 0 && matches!(attacker, Attacker::Unit(_))));
+                let held = matches!(defender, Defender::Unit { owner, .. } if *owner == me)
+                    && *defender_hp_after > 0
+                    && (*attacker_hp_after <= 0 || *damage_to_defender == 0);
+                (struck || held).then_some("battleWon")
+            }
+            Event::UnitDestroyed { owner, .. } => (*owner == me).then_some("battleLost"),
+            _ => None,
+        };
+        calls.extend(call.filter(|c| !calls.contains(c)));
+    }
+    calls
 }
 
 thread_local! {
@@ -149,7 +185,7 @@ impl Stage {
         !new_turn
     }
 
-    /// The player moves the map (a pinch, say): the camera is theirs, and the fights play on.
+    /// The player moves the map (a pinch or a drag): the camera is theirs, and the fights play on.
     pub fn take(&mut self) {
         self.held = None;
         if let Some(s) = &mut self.on {
@@ -157,15 +193,41 @@ impl Stage {
         }
     }
 
-    /// The player touches the map (a tap or a drag): every fight still waiting its turn plays now.
+    /// The player taps the map: every fight still waiting its turn plays now. The camera stays with them, but for the
+    /// new turn's first unit, whose tray is open.
     pub fn skip(&mut self, now: f64) {
-        self.take();
+        if let Some(s) = &mut self.on {
+            s.taken = true;
+        }
         if let Some(s) = &mut self.on
             && let Some(plan) = &s.plan
             && let Some(rest) = plan.skipped_at((now - s.start) * 1000.0)
         {
             s.plan = Some(rest);
         }
+    }
+
+    /// A panel has just covered more of the map: the fight on stage may be behind it now.
+    pub fn look_again(&mut self) {
+        if let Some(s) = &mut self.on {
+            s.beat = None;
+        }
+    }
+
+    /// How many seconds the fights of the turn game `handle` has just resolved will play one after another, before
+    /// its first frame: what tells how the turn went waits that long. 0 with Reduce Motion on.
+    pub fn ahead(&self, handle: u32) -> f64 {
+        let new_turn = self
+            .seen
+            .is_some_and(|(h, n)| h == handle && turn_of(h) > n);
+        if self.still || !new_turn {
+            return 0.0;
+        }
+        TURNS.with(|t| {
+            let turns = t.borrow();
+            let plan = turns.get(&handle).and_then(|t| t.1.plan.as_ref());
+            plan.map_or(0.0, |p| p.queue_end() / 1000.0)
+        })
     }
 
     /// Where the camera should glide to at this moment, if anywhere: a fight of their team's that is not `in_sight`,
@@ -183,7 +245,10 @@ impl Stage {
                 return None;
             }
         }
-        self.held.take().map(|h| Look::Unit(world(h)))
+        // A player who tapped keeps the view they have if the unit is in it.
+        let taken = self.on.as_ref().is_some_and(|s| s.taken);
+        let held = self.held.take()?;
+        (!taken || !in_sight(world(held))).then_some(Look::Unit(held))
     }
 
     /// Whether units are on their way: the selected unit's reach waits, as on the web.
@@ -231,7 +296,7 @@ impl Stage {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Look {
     Fight(Pt),
-    Unit(Pt),
+    Unit(Hex),
 }
 
 #[cfg(test)]
@@ -240,7 +305,7 @@ mod tests {
     use legatum_client::combat_fx::fx_units;
     use legatum_core::game::{blank_game, spawn_unit};
     use legatum_core::state::{GameSetup, Map};
-    use legatum_core::{Faction, PlayerId, Terrain, UnitKind};
+    use legatum_core::{Faction, Terrain, UnitKind};
     use serde_json::json;
 
     const HERE: Hex = Hex { q: 5, r: 5 };
@@ -336,7 +401,7 @@ mod tests {
         let fights = [Look::Fight(world(HERE)), Look::Fight(world(THERE))];
         assert_eq!(looks.len(), 3, "{looks:?}");
         assert!(fights.iter().all(|f| looks[..2].contains(f)), "{looks:?}");
-        assert_eq!(looks[2], Look::Unit(world(Hex::new(1, 1))));
+        assert_eq!(looks[2], Look::Unit(Hex::new(1, 1)));
         // In sight already: the map stays where it is.
         let mut s = stage(2, false);
         s.sync(Some(2), 10.0);
@@ -344,7 +409,7 @@ mod tests {
     }
 
     #[test]
-    fn a_touch_plays_every_fight_at_once_and_keeps_the_camera_still() {
+    fn a_tap_plays_every_fight_at_once_and_then_only_shows_the_unit() {
         let mut s = stage(3, false);
         s.go_now(Hex::new(1, 1));
         s.sync(Some(3), 10.0);
@@ -356,9 +421,19 @@ mod tests {
         s.skip(10.1);
         assert!(waiting(&s) < before);
         assert!(s.moment(10.1).unwrap().plan.is_some(), "they still play");
-        for i in 0..400 {
-            assert_eq!(s.look(10.1 + i as f64 * 0.016, |_| false), None);
-        }
+        let end = end_of(&s);
+        assert_eq!(s.look(end - 0.01, |_| false), None);
+        assert_eq!(
+            s.look(end, |_| false),
+            Some(Look::Unit(Hex::new(1, 1))),
+            "its tray is open, so it is not left out of sight"
+        );
+        // In sight already: the player's view stays.
+        let mut s = stage(3, false);
+        s.go_now(Hex::new(1, 1));
+        s.sync(Some(3), 10.0);
+        s.skip(10.1);
+        assert_eq!(s.look(end_of(&s), |_| true), None);
         // A pinch only takes the camera; asking for a place goes there at once.
         let mut s = stage(3, false);
         s.sync(Some(3), 10.0);
@@ -368,12 +443,96 @@ mod tests {
     }
 
     #[test]
+    fn a_panel_over_the_fight_on_stage_sends_the_camera_to_it() {
+        let mut s = stage(7, false);
+        s.sync(Some(7), 10.0);
+        let beat = s.on.as_ref().unwrap().plan.as_ref().unwrap().queue.as_ref();
+        let now = 10.0 + beat.unwrap().beats[0].start / 1000.0;
+        assert_eq!(s.look(now, |_| true), None, "in sight");
+        assert_eq!(s.look(now, |_| false), None, "looked at once a fight");
+        s.look_again();
+        assert!(matches!(s.look(now, |_| false), Some(Look::Fight(_))));
+    }
+
+    #[test]
+    fn the_report_waits_for_the_fights_of_the_turn_just_resolved() {
+        let s = stage(8, false);
+        let wait = s.ahead(8);
+        assert!(wait > 1.0, "two fights one after the other: {wait}");
+        assert_eq!(s.ahead(9), 0.0, "another game");
+        assert_eq!(stage(8, true).ahead(8), 0.0, "Reduce Motion");
+        let mut s = stage(8, false);
+        s.sync(Some(8), 10.0);
+        assert_eq!(s.ahead(8), 0.0, "on screen already");
+    }
+
+    #[test]
+    fn a_turn_s_battle_haptics_are_the_webs() {
+        let (me, foe) = (PlayerId(0), PlayerId(2));
+        let sides = json!({ "total": 10, "parts": [] });
+        let battle = |by: PlayerId,
+                      attacker: serde_json::Value,
+                      dealt: i32,
+                      taken: i32,
+                      left: i32| {
+            json!({
+                "type": "Battle", "attacker": attacker, "attacker_owner": by, "at": HERE,
+                "defender": { "kind": "Unit", "unit": 9, "owner": if by == me { foe } else { me }, "unit_kind": "Spearman" },
+                "damage_to_attacker": taken, "damage_to_defender": dealt, "attacker_hp_after": 100 - taken,
+                "defender_hp_after": left, "attacker_roll": 100, "defender_roll": 100, "ranged": true,
+                "meeting": false, "attacker_strength": sides, "defender_strength": sides,
+            })
+        };
+        let lost = |owner: PlayerId| json!({ "type": "UnitDestroyed", "unit": 9, "owner": owner, "unit_kind": "Spearman", "at": HERE });
+        let feel = |events: &[serde_json::Value]| {
+            let events = events
+                .iter()
+                .map(|e| serde_json::from_value(e.clone()).unwrap());
+            battle_feel(&events.collect::<Vec<_>>(), me)
+        };
+        assert_eq!(
+            feel(&[battle(me, json!(1), 30, 0, 70)]),
+            ["battleWon"],
+            "a free shot"
+        );
+        assert_eq!(
+            feel(&[battle(me, json!(1), 30, 20, 70)]),
+            [""; 0],
+            "a trade"
+        );
+        assert_eq!(
+            feel(&[battle(me, json!({ "city": 1 }), 30, 0, 70)]),
+            [""; 0],
+            "a city's routine shot"
+        );
+        assert_eq!(
+            feel(&[battle(me, json!({ "city": 1 }), 30, 0, 0)]),
+            ["battleWon"],
+            "a city's kill"
+        );
+        assert_eq!(
+            feel(&[battle(foe, json!(1), 0, 0, 100)]),
+            ["battleWon"],
+            "stood unhurt"
+        );
+        assert_eq!(
+            feel(&[
+                lost(me),
+                battle(me, json!(1), 30, 0, 0),
+                lost(foe),
+                lost(me)
+            ]),
+            ["battleLost", "battleWon"]
+        );
+    }
+
+    #[test]
     fn reduce_motion_shows_the_end_at_once() {
         let mut s = stage(4, true);
         s.go_now(HERE);
         s.sync(Some(4), 10.0);
         assert!(!s.moving(10.0));
-        assert_eq!(s.look(10.0, |_| false), Some(Look::Unit(world(HERE))));
+        assert_eq!(s.look(10.0, |_| false), Some(Look::Unit(HERE)));
         let m = s.moment(10.0).unwrap();
         assert!(m.plan.is_none());
         assert_eq!(m.cues.len(), 2);

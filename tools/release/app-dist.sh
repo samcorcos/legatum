@@ -42,4 +42,8 @@ cp app/src/assets/heraldry/glyph-*.svg app/dist/terrain/heraldry/
 # ...and the aircraft that fly over the fights (crates/render/src/effects).
 mkdir -p app/dist/terrain/units/air
 cp app/src/assets/units/air/*-plan.png app/dist/terrain/units/air/
+# ...and the era paintings the native game moments stand on (crates/native/src/moments.rs; the web's
+# app/src/celebrate/eraArt.ts imports the same files under hashed names).
+mkdir -p app/dist/terrain/eras
+cp app/src/assets/eras/*-1280.jpg app/dist/terrain/eras/
 echo "App build ready: $(du -sh app/dist | cut -f1) in app/dist"
