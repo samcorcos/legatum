@@ -406,6 +406,13 @@ const listeners = new Set<() => void>();
 /** When a synced game was last played. The server lists by upload time, and an old game's turn can arrive late. */
 export const playedAt = (save: CloudSaveSummary): number => Date.parse(save.savedAt) || save.updatedAt;
 
+/** The list with this save in it. Past ten games the server drops the one uploaded longest ago, so the list does too. */
+function withCloudSave(save: CloudSaveSummary): CloudSaveSummary[] {
+  return [save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== save.campaignId)]
+    .sort((a, b) => b.updatedAt - a.updatedAt || b.turn - a.turn)
+    .slice(0, 10);
+}
+
 function updateSnapshot(patch: Partial<AccountSnapshot>): void {
   snapshot = { ...snapshot, ...patch };
   // One order everywhere (Continue, both account lists): last played first.
@@ -704,7 +711,7 @@ async function performUpload(
       const superseded = pendingUploads.has(draft.campaign) && pendingUploads.get(draft.campaign)?.draft !== draft;
       if (superseded && !rewind && data.reason === 'stale' && data.save && data.save.turn > draft.turn) {
         clearUncertainWriteIfMatches(draft.campaign, draft);
-        const nextSaves = [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10);
+        const nextSaves = withCloudSave(data.save);
         updateSnapshot({
           cloudSaves: nextSaves,
           pendingCount: pendingUploads.size,
@@ -749,7 +756,7 @@ async function performUpload(
       clearPendingSyncEntry(draft.campaign);
     }
     const nextSaves = data.save
-      ? [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10)
+      ? withCloudSave(data.save)
       : snapshot.cloudSaves;
     updateSnapshot({
       cloudSaves: nextSaves,

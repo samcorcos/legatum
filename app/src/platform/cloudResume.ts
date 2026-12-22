@@ -4,8 +4,8 @@ import { needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store
 
 export type CloudResumeResult =
   | { ok: true }
-  /** `downloadFailed`: the save never arrived, so the same game is worth trying again. */
-  | { ok: false; error: string; downloadFailed?: boolean };
+  /** `downloadFailed`: the save never arrived, so the same game is worth trying again. `signedOut`: the sign-in had expired. */
+  | { ok: false; error: string; downloadFailed?: boolean; signedOut?: boolean };
 
 /**
  * Shared cloud-save resume path used by both TitleScreen and AccountDialog.
@@ -23,6 +23,9 @@ export async function resumeCloudSave(
 ): Promise<CloudResumeResult> {
   const session = getAccountSession();
   const text = await downloadCloudSave(summary.campaignId);
+  if (!text && session && !getAccountSession()) {
+    return { ok: false, error: 'You were signed out. Sign in again to open your synced games.', signedOut: true };
+  }
   if (!text) {
     return {
       ok: false,

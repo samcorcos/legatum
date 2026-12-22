@@ -4,6 +4,7 @@ import { deleteCloudSave, refreshCloudSaves, signOut } from '../platform/account
 import { cloudPeoplesLabel, syncStatusLabel, useAccountFlow } from '../platform/accountFlow';
 import { PRIVACY_URL } from '../platform/gameUpload';
 import type { SaveFile } from '../store';
+import { Icon } from './index';
 import './EndTurnConfirmation.css';
 import './AccountDialog.css';
 
@@ -206,7 +207,7 @@ export function AccountDialog({
                   <div className="account-save-actions">
                     <button
                       type="button"
-                      className="btn primary"
+                      className="btn"
                       disabled={resumingId !== null || busy}
                       onClick={() => void resumeCloudSave(s)}
                     >
@@ -214,12 +215,12 @@ export function AccountDialog({
                     </button>
                     <button
                       type="button"
-                      className="btn quiet"
+                      className="btn quiet account-save-remove"
                       aria-label={`Remove ${cloudPeoplesLabel(s)}`}
                       disabled={resumingId !== null || busy}
                       onClick={() => void deleteCloudSave(s.campaignId)}
                     >
-                      ×
+                      <Icon name="ui-cross" size={14} />
                     </button>
                   </div>
                 </div>
