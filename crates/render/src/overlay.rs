@@ -3,10 +3,11 @@
 //! orders, the selected unit's route with its turn roundels (in attack ink for an attack, the last roundel inverted
 //! while a tap waits for its second tap), and the selection mark (`drawSelection`, held still).
 //!
-//! The marks come from the player's session ([`Marks`], plain data); nothing here reads the game. Lines and washes are
-//! a [`Mesh`] in world pixels, rebuilt only when the marks or the zoom change (their widths are screen pixels, as on
-//! the web); the roundels and the selection mark are painted on the CPU like the pieces ([`crate::pieces::ink`]) and
-//! shown as sprites. None of it touches the land chunks: a new selection never repaints the map.
+//! It also draws the dashed hex on each barbarian camp the player knows. The marks come from the player's session
+//! ([`Marks`], plain data); only [`camp_marks`] reads the player's view. Lines and washes are a [`Mesh`] in world
+//! pixels, rebuilt only when the marks or the zoom change (their widths are screen pixels, as on the web); the
+//! roundels and the selection mark are painted on the CPU like the pieces ([`crate::pieces::ink`]) and shown as
+//! sprites. None of it touches the land chunks: a new selection never repaints the map.
 //!
 //! The web draws these between its land and its units, and the native map does the same (over the painted chunks and
 //! their static layers, under units and banners), so a selected unit stands on its mark.
@@ -16,13 +17,14 @@ use std::sync::Arc;
 
 use legatum_core::hex::Hex;
 use legatum_core::settlement::SiteBand;
+use legatum_core::view::PlayerView;
 use tiny_skia::{LineCap, LineJoin, Pixmap};
 
 use crate::camera::Camera;
 use crate::geom::{self, HEX_SIZE};
 use crate::palette::Rgba;
 use crate::pieces::SpriteQuad;
-use crate::pieces::ink::{self, Align, Baseline, Faces, Ink, Pen};
+use crate::pieces::ink::{self, Align, Baseline, Faces, Ink, Pen, atlas};
 use crate::scene::Mesh;
 use crate::terrain::art::TerrainArt;
 
@@ -48,9 +50,31 @@ pub struct Marks {
     /// The target cities of your running campaigns: a ring in attack ink on each (a tap selects the campaign).
     #[serde(default)]
     pub campaigns: Vec<Hex>,
+    /// The barbarian camps the player knows ([`camp_marks`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub camps: Vec<CampMark>,
     /// The Settle lens: one per scored site, in tile order (row by row), as `buildLensTiles` lists them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settle: Vec<SettleMark>,
+}
+
+/// A barbarian camp's tile: a dashed hex, so the camp reads with its guard standing on it.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct CampMark {
+    pub hex: Hex,
+    /// In sight now; one only remembered is fainter.
+    pub visible: bool,
+}
+
+/// Every camp the player sees or remembers.
+pub fn camp_marks(view: &PlayerView) -> Vec<CampMark> {
+    view.barbarian_camps
+        .iter()
+        .map(|c| CampMark {
+            hex: c.pos,
+            visible: c.visible,
+        })
+        .collect()
 }
 
 /// A base's range rings and an aim's candidates (`app/src/map/airOverlay.ts`, `AirOverlay`).
@@ -323,6 +347,27 @@ impl Overlay {
                     );
                 }
             }
+        }
+
+        // Barbarian camps: a faint ink wash inside a dashed red hex, fainter where only remembered (render.ts).
+        for camp in &marks.camps {
+            let (wash, line) = if camp.visible {
+                (0.1, 0.9)
+            } else {
+                (0.06, 0.5)
+            };
+            let hex = hex_corners(geom::hex_center(camp.hex), HEX_SIZE * 0.9);
+            m.polygon(&hex, rgba(atlas::BARB_INK.alpha(wash)));
+            let mut ring = hex.to_vec();
+            ring.push(ring[0]);
+            stroke(
+                &mut m,
+                &ring,
+                atlas::LINE as f32 * k,
+                rgba(atlas::BARB_BLOOD.alpha(line)),
+                Some(&[5.0 * k, 3.0 * k]),
+                false,
+            );
         }
 
         // Each running campaign's target: round rings in attack ink on a pale under-stroke, so it never reads as the

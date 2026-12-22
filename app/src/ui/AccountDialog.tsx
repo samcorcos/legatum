@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { calendarLabel } from '../data';
 import { refreshCloudSaves, signOut } from '../platform/accounts';
 import { cloudPeoplesLabel, emptySavesLine, syncStatusLabel, useAccountFlow } from '../platform/accountFlow';
@@ -6,6 +6,7 @@ import { useTwoTap } from '../mobile/kit/useTwoTap';
 import { PRIVACY_URL } from '../platform/gameUpload';
 import type { SaveFile } from '../store';
 import { Icon } from './index';
+import { useCoarsePointer } from './useCoarsePointer';
 import './EndTurnConfirmation.css';
 import './AccountDialog.css';
 
@@ -33,12 +34,15 @@ export function AccountDialog({
   const submitCode = async (e: React.FormEvent) => { e.preventDefault(); await flow.submitCode(); };
   const resumeCloudSave = flow.resume;
   const handleImportLocal = flow.importLocal;
-  const handleDeleteAccount = async () => { if (await flow.removeAccount()) setConfirmDelete(false); };
+  // However the session ends, the next sign-in never opens on this question.
+  useEffect(() => { if (!session) setConfirmDelete(false); }, [session]);
 
   // A synced game's × asks for a second click, as on the phone: one click never deletes a save.
   const remove = useTwoTap<string>();
-  const emptyLine = emptySavesLine(flow, !!importable, 'Click');
-  const statusLabel = syncStatusLabel(syncState);
+  // A tablet gets this window too, and is told to tap.
+  const press = useCoarsePointer() ? 'Tap' : 'Click';
+  const emptyLine = emptySavesLine(flow, !!importable, press);
+  const statusLabel = syncStatusLabel(syncState, !!importable);
 
   return (
     <dialog
@@ -139,7 +143,7 @@ export function AccountDialog({
             <h3>Synced games</h3>
             <button
               type="button"
-              className="btn quiet"
+              className="btn"
               disabled={loadingSaves}
               onClick={() => void refreshCloudSaves()}
             >
@@ -158,7 +162,7 @@ export function AccountDialog({
                       {cloudPeoplesLabel(s)} · Turn {s.turn}
                     </span>
                     <span className="account-save-sub">
-                      {armed ? 'Click × again to remove this synced game'
+                      {armed ? `${press} × again to remove this synced game`
                         : `${calendarLabel(s.turn)} · ${new Date(s.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}`}
                     </span>
                   </div>
@@ -174,7 +178,7 @@ export function AccountDialog({
                     <button
                       type="button"
                       className="btn quiet account-save-remove"
-                      aria-label={armed ? `Click again to remove ${cloudPeoplesLabel(s)}` : `Remove ${cloudPeoplesLabel(s)}`}
+                      aria-label={armed ? `${press} again to remove ${cloudPeoplesLabel(s)}` : `Remove ${cloudPeoplesLabel(s)}`}
                       disabled={resumingId !== null || busy}
                       onClick={() => { if (remove.tap(s.campaignId)) void flow.removeSave(s.campaignId); }}
                     >
@@ -190,10 +194,10 @@ export function AccountDialog({
             <div className="account-save-row" data-testid="import-local-save" style={{ marginBottom: 10 }}>
               <div className="account-save-info">
                 <span className="account-save-title">
-                  Local game on this device · Turn {importable.turn}
+                  Turn {importable.turn} on this device
                 </span>
                 <span className="account-save-sub">
-                  {cloudPeoplesLabel(importable)} · not synced to any account yet
+                  {cloudPeoplesLabel(importable)} · not synced yet
                 </span>
               </div>
               <button
@@ -209,16 +213,17 @@ export function AccountDialog({
 
           {error && <p className="account-error" role="alert">{error}</p>}
 
+          {/* Keyed, or React turns Done into Cancel in place and `autoFocus` never runs. */}
           {confirmDelete ? (
-            <div className="account-danger-box">
+            <div key="confirm" className="account-danger-box">
               <p>
-                Delete your account and all synced cloud saves? Games already saved on this device stay.
+                Delete your account and all your synced games? Games on this device stay.
               </p>
               <div className="end-turn-actions">
-                <button type="button" className="btn primary" disabled={busy} onClick={() => void handleDeleteAccount()}>
+                <button type="button" className="btn danger confirm" disabled={busy} onClick={() => void flow.removeAccount()}>
                   {busy ? 'Deleting…' : 'Delete permanently'}
                 </button>
-                <button type="button" className="btn" disabled={busy} onClick={() => setConfirmDelete(false)}>
+                <button type="button" className="btn" autoFocus disabled={busy} onClick={() => setConfirmDelete(false)}>
                   Cancel
                 </button>
               </div>
@@ -229,7 +234,7 @@ export function AccountDialog({
                 type="button"
                 className="account-delete-trigger"
                 disabled={busy}
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => { remove.disarm(); setConfirmDelete(true); }}
               >
                 Delete account
               </button>

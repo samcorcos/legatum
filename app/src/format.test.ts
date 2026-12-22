@@ -686,16 +686,16 @@ it('scopes diplomacy reports to the involved teams and only announces arrivals t
   const recipient: ReportContext = { ...ctx, teamId: 0, teamPlayers: (t) => t === 0 ? [0, 1] : [t + 1] };
   const offer: Event = { type: 'ProposalCreated', proposal: { id: 7, kind: 'Alliance', from: 1, to: 0, proposer: 2, created_turn: 2, respond_by: 4, relation_version: 0 } };
   expect(formatEvent(offer, recipient)).toMatchObject({ openInboxTeam: 1, players: [2, 0, 1] });
-  expect(formatEvent(offer, recipient).text).toContain('arrived');
+  expect(formatEvent(offer, recipient).text).toMatch(/ · answer by turn 4$/);
   // The line names the other empire by faction and seat, and carries it for the color mark.
   const named = formatEvent(offer, { ...recipient, playerFaction: () => 'Celts', playerName: (id) => `AI ${id}` });
-  expect(named.text).toBe('Alliance offer from Celts arrived · respond by turn 4');
+  expect(named.text).toBe('Alliance offer from Celts · answer by turn 4');
   expect(formatEvent({ type: 'ProposalRejected', proposal: offer.proposal, effective_turn: 5 }, recipient).text).toMatch(/ declined · turn 5$/);
   expect(formatEvent({ type: 'ProposalAccepted', proposal: offer.proposal, effective_turn: 5 }, { ...recipient, playerFaction: () => 'Celts', playerName: (id) => `AI ${id}` }).text)
     .toBe('Alliance offer from Celts accepted · turn 5');
   expect(named.empire).toBe(1);
   const sent = formatEvent(offer, { ...recipient, me: 2, teamId: 1 });
-  expect(sent.text).toContain('sent'); expect(sent.openInboxTeam).toBeUndefined();
+  expect(sent.text).toMatch(/ · they answer by turn 4$/); expect(sent.openInboxTeam).toBeUndefined();
   const foreign: Event = { type: 'AllianceBetrayed', betrayal: { by: 1, against: 2, turn: 5, until: 25 } };
   const lines = formatEvents([foreign], recipient);
   expect(filterLines(lines, 'team', recipient)).toEqual([]);
@@ -715,11 +715,11 @@ it('reports the pairwise Peace and the allied war that continues', () => {
 });
 
 it.each([
-  [0, 'Peace with Byzantium', 'your war with Byzantium', 'Your war with Sparta continues.'],
-  [1, 'Peace with Mongols', 'your war with Mongols', 'Your war with Sparta continues.'],
-  [2, 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'Your war with Mongols continues.'],
-  [3, 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'The war between Byzantium and Sparta continues.'],
-])('Peace report reads from viewer team %i', (viewer, offerText, warText, continued) => {
+  [0, 'Peace offer from Byzantium · answer by turn 88', 'Peace with Byzantium', 'your war with Byzantium', 'Your war with Sparta continues.'],
+  [1, 'Peace offer to Mongols · they answer by turn 88', 'Peace with Mongols', 'your war with Mongols', 'Your war with Sparta continues.'],
+  [2, 'Peace offer from Byzantium to Mongols · they answer by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'Your war with Mongols continues.'],
+  [3, 'Peace offer from Byzantium to Mongols · they answer by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'The war between Byzantium and Sparta continues.'],
+])('Peace report reads from viewer team %i', (viewer, createdText, offerText, warText, continued) => {
   const context: ReportContext = { ...ctx, teamId: viewer, teamPlayers: (team) => [team],
     empireName: (team) => ['Mongols', 'Byzantium', 'Sparta', 'Athens'][team],
     peaceContinuing: () => [[0, 2], [1, 2]] };
@@ -727,8 +727,9 @@ it.each([
     respond_by: 88, relation_version: 2, required_teams: [0, 1] };
   const created = formatEvent({ type: 'ProposalCreated', proposal }, context);
   const accepted = formatEvent({ type: 'ProposalAccepted', proposal, effective_turn: 87 }, context);
-  expect(created.text).toContain(offerText);
-  expect(created.text).toContain(`would end ${warText}`);
+  expect(created.text).toBe(createdText);
+  expect(created.details.join(' ')).toContain(`Peace would end only ${warText}.`);
+  expect(accepted.text).toContain(offerText);
   expect(accepted.text).toContain(`ended ${warText}`);
   expect(accepted.details.join(' ')).toContain(continued);
   expect(`${created.text} ${accepted.text} ${accepted.details.join(' ')}`).not.toMatch(/their war/);

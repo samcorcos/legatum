@@ -85,7 +85,7 @@ export const TILE_PRIORITY_INFO = {
 export const tileFocusNoteText = (focus: CityYields['focus'], reason: string) =>
   `This city works every owned tile within its work radius. Its ${focus} focus steers its next claim (${reason}). ${TILE_PRIORITY_INFO[focus]}`;
 
-function TileFocusNote({ yields }: { yields: CityYields }) {
+export function TileFocusNote({ yields }: { yields: CityYields }) {
   return (
     <div className="bd-note">
       {tileFocusNoteText(yields.focus, yields.focus_reason)}
@@ -99,14 +99,14 @@ function CityDecadenceNote({ sources }: { sources: CityYields['sources'] }) {
   return line ? <OwnDecadenceNote fallback={decadenceLinePercent(line.label)} /> : null;
 }
 
-export function YieldSourceTable({ yields, k, context = true, title = true }: { yields: CityYields; k: YieldKey; context?: boolean; title?: boolean }) {
+export function YieldSourceTable({ yields, k, context = true, title = true, focusNote = context }: { yields: CityYields; k: YieldKey; context?: boolean; title?: boolean; focusNote?: boolean }) {
   const rows = yields.sources.filter((s) => s.yields[k] !== 0);
   return (
     <div className="bd">
       {title && <div className="bd-title">
         <YieldIcon k={k} /> {YIELD_LABEL[k]}
       </div>}
-      {context && <TileFocusNote yields={yields} />}
+      {focusNote && <TileFocusNote yields={yields} />}
       {rows.length === 0 && <div className="bd-row muted">No sources</div>}
       {rows.map((s, i) => {
         // A natural wonder's bonus is a named line of its own: its painting, "Grand Canyon +25%", the amount with its icon.

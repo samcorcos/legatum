@@ -252,8 +252,9 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
  * comes before the one that walks in. `label` names each attack ("This Spearman", "Bomber from Kyoto"); `name` is a unit's
  * plain name. When the capture happens this turn one melee line "takes the city" (a UI label: see `combat.md`). Attacks
  * that do nothing merge into one "Not needed" line, so the list stays two or three lines (#2114 review). Empty for a lone attack.
+ * `mayPass`: a teammate's strike could meet the Air Defence before this one.
  */
-export function assaultShareLines(a: CityAssaultForecast, cityName: string, label: (share: AssaultShare) => string, name: (kind: UnitKind) => string, selected?: number, walls = 'Walls'): string[] {
+export function assaultShareLines(a: CityAssaultForecast, cityName: string, label: (share: AssaultShare) => string, name: (kind: UnitKind) => string, selected?: number, walls = 'Walls', mayPass: (share: AssaultShare) => boolean = () => false): string[] {
   const shares = a.shares ?? [];
   if (shares.length < 2) return [];
   const behind = a.garrison ? 'the garrison' : 'the defenders';
@@ -266,7 +267,7 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
   const lines: string[] = [];
   const idle: AssaultShare[] = [];
   for (const x of ordered) {
-    if (x.intercepted) { lines.push(`${label(x)}: stopped by Air Defence`); continue; }
+    if (x.intercepted) { lines.push(`${label(x)}: ${mayPass(x) ? 'Air Defence may stop it' : 'stopped by Air Defence'}`); continue; }
     if (!dealt(x) && x !== taker) { idle.push(x); continue; }
     const parts = [
       x.walls > 0 ? `−${x.walls} ${walls}` : null,

@@ -390,6 +390,11 @@ export function claimNewCampaignIfSignedIn(campaignId: string): void {
 }
 
 let sessionGeneration = 0;
+/**
+ * This session asked to delete its account and got no certain answer: a fresh marker each time, null when there is no
+ * doubt. In memory only: a reload forgets it.
+ */
+let deleteInDoubt: object | null = null;
 let uploadChain: Promise<void> = Promise.resolve();
 const pendingUploads = new Map<string, PendingUpload>();
 /** Separate from pendingUploads: tracks any in-flight write whose server outcome became uncertain (network/5xx). */
@@ -429,6 +434,7 @@ function isCurrentSession(gen: number, accountId: string): boolean {
 
 function setSession(next: AccountSession | null): void {
   sessionGeneration++;
+  deleteInDoubt = null;
   pendingUploads.clear();
   uncertainWrites.clear();
   loadedTabRevisions.clear();
@@ -558,6 +564,8 @@ export async function signOut(): Promise<void> {
 
 /** No certain answer: the account may already be deleted. */
 const DELETE_UNCONFIRMED = 'We could not confirm your account was deleted. Check your connection and try again.';
+/** Signed out after such an answer: that is also what a deleted account looks like. The iPhone app says the same. */
+const MAYBE_DELETED = 'You have been signed out. Your account may already be deleted.';
 
 export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error: string }> {
   const current = snapshot.session;
@@ -571,11 +579,15 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
     });
     if (!isCurrentSession(gen, current.account.id)) return { ok: false, error: 'Your session changed.' };
     if (resp.status === 401) {
+      const error = deleteInDoubt ? MAYBE_DELETED : 'Your session expired. Sign in again to delete your account.';
       setSession(null);
-      return { ok: false, error: 'Your session expired. Sign in again to delete your account.' };
+      return { ok: false, error };
     }
     // A server error may come after the account is gone.
-    if (resp.status >= 500) return { ok: false, error: DELETE_UNCONFIRMED };
+    if (resp.status >= 500) {
+      deleteInDoubt = {};
+      return { ok: false, error: DELETE_UNCONFIRMED };
+    }
     if (!resp.ok) {
       return { ok: false, error: await readErrorMessage(resp, 'Could not delete your account. Try again.') };
     }
@@ -583,6 +595,8 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
     forgetAccountGames(current.account.id);
     return { ok: true };
   } catch {
+    // Signed out or in as someone else meanwhile: the doubt is not about the account here now.
+    if (isCurrentSession(gen, current.account.id)) deleteInDoubt = {};
     return { ok: false, error: DELETE_UNCONFIRMED };
   }
 }
@@ -1045,6 +1059,7 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     if (!isCurrentSession(gen, current.account.id)) return null;
   }
 
+  const doubt = deleteInDoubt;
   try {
     const resp = await fetch(`${base}/v1/saves`, {
       headers: { Authorization: `Bearer ${current.token}` },
@@ -1061,6 +1076,9 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
     // Re-check session generation AFTER reading the body so an account switch between headers and body never leaks saves.
     if (!isCurrentSession(gen, current.account.id)) return null;
+    // Asked after that deletion got no answer, and answered: the account was still there then. A list asked for
+    // earlier proves nothing.
+    if (deleteInDoubt === doubt) deleteInDoubt = null;
     updateSnapshot({ cloudSaves: Array.isArray(data.saves) ? data.saves : [], listed: Array.isArray(data.saves) });
     await settleKeptGames(current, gen);
     if (!isCurrentSession(gen, current.account.id)) return null;

@@ -548,7 +548,7 @@ mod tests {
             let got = titles(&r);
             let at = got.iter().find(|(t, _)| *t == section);
             let offer = &at.unwrap_or_else(|| panic!("{got:?}")).1[0];
-            assert!(offer.contains("respond by turn 12"), "{got:?}");
+            assert!(offer.contains("answer by turn 12"), "{got:?}");
             let first = &summary(&r, 4)[0].text;
             assert_eq!(first == offer, to == 0, "{kind} to {to}: {first}");
         }
