@@ -240,7 +240,7 @@ fn the(name: &str) -> String {
 
 /// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.
 fn plural_people(name: &str) -> bool {
-    ["Mongols", "Celts", "Aztecs"]
+    ["Mongols", "Celts", "Aztecs", "Inca"]
         .iter()
         .any(|p| name.starts_with(p))
 }
@@ -833,7 +833,7 @@ fn hold_moment(
             ),
             "good",
             [
-                format!("Hold it for {turns} to win; every rival will now come for you."),
+                format!("Hold it for {turns} to win. Your rivals will try to stop you."),
                 format!("Stay at {target} VP or more: below it, the count restarts."),
             ],
         )
@@ -1413,6 +1413,24 @@ mod tests {
         );
         assert_eq!((m.primary.as_str(), m.action), ("Continue", None));
         assert_eq!(m.lines.len(), 2, "no Choose what it builds next: {m:?}");
+    }
+
+    /// The end plate's verb agrees with the winner's name: "Inca win", "Rome wins".
+    #[test]
+    fn a_plural_people_wins_with_a_plural_verb() {
+        let (mut view, _, rival) = views();
+        let team = view.players.iter().find(|p| p.id == rival).unwrap().team;
+        for p in &mut view.players {
+            if p.team == team && p.id != rival {
+                p.team = legatum_core::TeamId(99);
+            }
+        }
+        view.winner = Some(team);
+        for (faction, title) in [(Faction::Inca, "Inca win"), (Faction::Rome, "Rome wins")] {
+            let p = view.players.iter_mut().find(|p| p.id == rival).unwrap();
+            p.faction = faction;
+            assert_eq!(end_moment(&view, None).title, title);
+        }
     }
 
     /// Any team reaching its victory target is told to every player, from their own side, and leads to the race; not
