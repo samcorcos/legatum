@@ -460,6 +460,11 @@ export function interceptBad(x: FxIntercept): boolean {
   return x.strikerMine && !x.fighterMine;
 }
 
+/** How far above the meeting the Fighter flies while it is on the striker's tail (hexes). */
+function fighterRise(x: FxIntercept): number {
+  return Math.max(0, ...[x.tMeet, x.tOut].map((t) => (x.meet.y - (interceptPoses(x, t).fighter?.y ?? x.meet.y)) / HEX_SIZE));
+}
+
 function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept, t: number, v: FxView) {
   const dt = t - x.tMeet;
   if (dt < 0 || dt > INTERCEPT_LABEL_MS) return;
@@ -471,7 +476,9 @@ function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept, t: nu
   const sub = Math.max(12, Math.round(size * 0.68));
   // Beside the meeting on the side away from the Fighter's city, so the Fighter flying home never passes under it.
   const away = x.meet.x >= x.base.x ? 1 : -1;
-  const cx = c.x + (v.far ? 0 : away * R * 0.9), cy = c.y - (v.far ? R * 1.1 : R * AIR_HEIGHT + R * 1.45) - (1 - inA) * 5;
+  // And above them both: a Fighter on the striker's upper flank flies over the meeting.
+  const over = Math.max(1.45, fighterRise(x) + 0.65 + size / R);
+  const cx = c.x + (v.far ? 0 : away * R * 0.9), cy = c.y - (v.far ? R * 1.1 : R * (AIR_HEIGHT + over)) - (1 - inA) * 5;
   const caption = interceptCaption(x);
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';

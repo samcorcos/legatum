@@ -442,7 +442,8 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   port of `map/combatFx.ts` and `cues.ts`; parity: `app/src/combatFx.wasm.test.ts`, hand-built and real turns).
 - `crates/render/src/effects/` draws it (one mesh and the lettering and aircraft as sprites) over the units and
   banners, which move, lunge, lose health and topple with it (`pieces/fx.rs`). `crates/render/tests/effects.rs`
-  holds 14 moments against the web's own drawing (`tools/render-golden/effects/`).
+  holds 14 moments against the web's own drawing (`tools/render-golden/effects/`). The damage figures go by where the
+  frame put the units and banners (`Pieces::place_cues`), and none is drawn behind the top bar.
 - `crates/native/src/playback.rs` plays it from the player's own report of the turn, so nothing out of sight is drawn.
   In an online game that is the report the host sends the seat; after a reconnect that skipped turns nothing plays.
   The camera glides only to a fight outside the middle of the part of the map the panels leave clear (Swift measures

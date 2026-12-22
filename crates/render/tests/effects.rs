@@ -230,6 +230,48 @@ fn rival(view: &PlayerView) -> u8 {
     view.players.iter().find(not_ours).unwrap().id.0
 }
 
+/// The cues of `case` at `t`, each put where the pieces of that moment say.
+fn figures_at(case: &Value, t: f64) -> Vec<(String, f64, f64)> {
+    let view = case_view(case);
+    let plan = plan_of(case, &view);
+    let (cam, w, h, dpr) = camera(case);
+    let mut pieces = Pieces::new(common::art(), dpr, false);
+    pieces.update(&view);
+    pieces.set_fx(Some(PieceFx::at(&plan, t)));
+    pieces.visible(&cam, w as f32, h as f32);
+    let mut cues = battle_cues(&seen_events(&case["events"]), &view);
+    pieces.place_cues(&mut cues, &cam, w as f32, h as f32);
+    cues.into_iter()
+        .map(|c| (c.text, c.spot.unwrap().x, c.spot.unwrap().y))
+        .collect()
+}
+
+#[test]
+fn a_damage_figure_goes_with_what_lost_the_health() {
+    let foe = rival(&common::view(SAVE));
+    let mut s = Scene::new(3);
+    s.fight(foe, "Knight", at(19, 21), at(20, 21), false);
+    s.events[0]["damage_to_attacker"] = json!(12);
+    let city = s.city(foe, at(20, 24), 40, false);
+    s.storm(foe, "Archer", at(18, 24), city, at(20, 24), true);
+    s.events[1]["damage_to_defender"] = json!(8);
+    let case = s.case("figures", at(20, 22), 1.2, 1.0, |p| p.clashes[0].t);
+    let clash = case["t"].as_f64().unwrap();
+    let of = |t: f64, text: &str| {
+        let all = figures_at(&case, t);
+        let one = all.iter().find(|c| c.0 == text).unwrap();
+        (one.1, one.2)
+    };
+    // The Knight lunges, and its own loss goes with it.
+    let (still, lunging) = (of(0.0, "\u{2212}12"), of(clash, "\u{2212}12"));
+    assert!(lunging.0 > still.0 + 5.0, "{still:?} {lunging:?}");
+    // The city's is above its banner: a banner's bottom edge alone is half a hex over the centre.
+    let banner = pieces_at(&case, clash).0.into_iter();
+    let banner = banner.filter(|p| matches!(p.piece, Piece::Banner(_)));
+    let banner = banner.map(|p| p.y).next().unwrap();
+    assert!(of(clash, "\u{2212}8").1 < banner - 10.0);
+}
+
 fn battle(over: Value) -> Value {
     let sides = json!({ "total": 10, "parts": [] });
     let mut e = json!({

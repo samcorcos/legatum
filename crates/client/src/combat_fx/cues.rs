@@ -11,7 +11,7 @@ use legatum_core::view::PlayerView;
 use serde::Serialize;
 
 use super::air::{interception_hex, is_interception};
-use super::attacker_unit;
+use super::{Pt, attacker_unit};
 
 pub const CUE_HOLD_MS: f64 = 3500.0;
 pub const CUE_FADE_MS: f64 = 1500.0;
@@ -26,7 +26,11 @@ pub enum Tone {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Cue {
+    /// Where the blow landed.
     pub hex: Hex,
+    /// The living unit that lost the health: the figure goes where it goes. None: the tile's own (a city, a fallen
+    /// unit).
+    pub unit: Option<UnitId>,
     pub text: String,
     pub tone: Tone,
     /// Filled in per frame: opacity and upward drift in px.
@@ -34,9 +38,13 @@ pub struct Cue {
     pub rise: f64,
     /// An interception's result: the playback says it on its own plate, so this cue is for a map without it.
     pub air: bool,
+    /// The middle of the figure on screen, before its drift, when the map has placed it (CSS px; `Pieces::place_cues`).
+    #[serde(skip)]
+    pub spot: Option<Pt>,
 }
 
-/// One cue per hex (damage, or "Destroyed", which wins), from this viewer's visible events.
+/// One cue per hex, counting a living unit where it now stands (damage, or "Destroyed", which wins), from this viewer's
+/// visible events.
 pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
     let team: HashSet<PlayerId> = view
         .players
@@ -47,11 +55,24 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
     let mut cues: Vec<Cue> = Vec::new();
     let cue = |hex: Hex, text: String, mine: bool, air: bool| Cue {
         hex,
+        unit: None,
         text,
         tone: if mine { Tone::Bad } else { Tone::Good },
         alpha: 1.0,
         rise: 0.0,
         air,
+        spot: None,
+    };
+    let mut put = |new: Cue, strong: bool| {
+        let stands = |c: &Cue| {
+            let unit = view.units.iter().find(|u| Some(u.id) == c.unit);
+            unit.map_or(c.hex, |u| u.pos)
+        };
+        match cues.iter_mut().find(|c| stands(c) == stands(&new)) {
+            Some(old) if strong => *old = new,
+            Some(_) => {}
+            None => cues.push(new),
+        }
     };
     // Aircraft met in the air never stand on the map: their result goes where they met, not on their bases.
     let mut in_air: HashSet<UnitId> = HashSet::new();
@@ -86,7 +107,7 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
         } else {
             attacker_owner
         });
-        put(&mut cues, cue(hex, text.into(), mine, true), true);
+        put(cue(hex, text.into(), mine, true), true);
     }
     for e in events {
         match e {
@@ -101,16 +122,14 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
                 damage_to_defender,
                 ..
             } => {
-                let owner = match defender {
-                    Defender::Unit { owner, .. } | Defender::City { owner, .. } => owner,
+                let (owner, struck) = match defender {
+                    Defender::Unit { owner, unit, .. } => (owner, Some(*unit)),
+                    Defender::City { owner, .. } => (owner, None),
                 };
                 if *damage_to_defender > 0 {
                     let text = format!("\u{2212}{damage_to_defender}");
-                    put(
-                        &mut cues,
-                        cue(*at, text, team.contains(owner), false),
-                        false,
-                    );
+                    let c = cue(*at, text, team.contains(owner), false);
+                    put(Cue { unit: struck, ..c }, false);
                 }
                 // A city's shot takes no damage, so only a unit attacker gets a cue.
                 let unit =
@@ -120,7 +139,14 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
                 {
                     let text = format!("\u{2212}{damage_to_attacker}");
                     let mine = team.contains(attacker_owner);
-                    put(&mut cues, cue(u.pos, text, mine, false), false);
+                    let c = cue(u.pos, text, mine, false);
+                    put(
+                        Cue {
+                            unit: Some(u.id),
+                            ..c
+                        },
+                        false,
+                    );
                 }
             }
             Event::UnitDestroyed { at, owner, .. }
@@ -131,7 +157,7 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
                 ..
             } => {
                 let mine = team.contains(owner);
-                put(&mut cues, cue(*at, "Destroyed".into(), mine, false), true);
+                put(cue(*at, "Destroyed".into(), mine, false), true);
             }
             Event::CityBombarded {
                 at,
@@ -141,24 +167,15 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
             } => {
                 // Bombardment (rules 141): the hit costs people, not health.
                 let text = format!("\u{2212}{population_lost} population");
-                put(&mut cues, cue(*at, text, team.contains(owner), false), true);
+                put(cue(*at, text, team.contains(owner), false), true);
             }
             Event::BarbarianCampCleared {
                 at, bombed: true, ..
-            } => put(&mut cues, cue(*at, "Destroyed".into(), false, false), true),
+            } => put(cue(*at, "Destroyed".into(), false, false), true),
             _ => {}
         }
     }
     cues
-}
-
-/// The first cue on a hex stays unless a stronger one comes.
-fn put(cues: &mut Vec<Cue>, cue: Cue, strong: bool) {
-    match cues.iter_mut().find(|c| c.hex == cue.hex) {
-        Some(old) if strong => *old = cue,
-        Some(_) => {}
-        None => cues.push(cue),
-    }
 }
 
 /// The cues as drawn `elapsed` ms after the turn's first frame. With the playback on, each waits for its blow to land:

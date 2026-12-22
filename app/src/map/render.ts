@@ -12,7 +12,7 @@ import type { GoalPreview } from '../goalActions';
 import { itemIcon, itemName, sameItem } from '../data';
 import { isFighter } from '../airText';
 import { capitalStar } from '../capitalMark';
-import { hexToPixel, neighbors, tileIndex } from '../hex';
+import { hexEq, hexToPixel, neighbors, tileIndex } from '../hex';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
 import type { PathStep } from '../path';
@@ -27,7 +27,7 @@ import { getTerrainVariant } from './terrainVariant';
 import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, boundary, centerX, centerY, hexPath, isFar, neighborIndex, tokenHalf, tracePolylines } from './grid';
 import { computeLabels, type MapLabel } from './labels';
 import { reachTiles } from './reach';
-import type { MapCue, ReportArrow } from './cues';
+import { cueSpot, type MapCue, type ReportArrow } from './cues';
 import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import { cityExposed } from '../bombard';
 import type { SiegeLevel } from '../siege';
@@ -1297,6 +1297,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   const unitBottoms = new Map<number, number>();
   const liftedHits: { hex: Hex; rect: Rect }[] = [];
   const drawnUnits: DrawnUnitBox[] = [];
+  // Where each token's centre is, for the damage figures that go with it.
+  const unitCentres = new Map<number, { x: number; y: number; inCity: boolean }>();
   // A held garrison stands in its city, under the banner: its padlock is drawn after the banners so it is never hidden.
   const lockMarks: { x: number; y: number; w: number }[] = [];
   // Veteran name ribbons are drawn after every token, so a neighbour's figure never cuts one in half.
@@ -1358,6 +1360,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
     const stride = inp.march?.get(u.id);
     // Animated sprites already animate their stride; keep their ground anchor fixed instead of applying static token lift.
     if (stride && !animFrame) y += stride.lift * z;
+    if (inp.cues?.length) unitCentres.set(u.id, { x, y, inCity: cityTiles.has(k) });
     const tile = tileIndex(u.pos, W, H);
     unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, y - S2(u.pos).y + tw + 4));
     const doomed = u.owner === view.me && !!inp.doomedUnits?.has(u.id);
@@ -1663,19 +1666,20 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
     keepOut: inp.tagKeepOut ?? [],
   });
 
-  // Battle results from the last turn: damage and losses on the hexes involved, fading out.
+  // Battle results from the last turn: damage and losses by the units and cities that took them, fading out.
   for (const c of inp.cues ?? []) {
     if (c.alpha <= 0) continue;
-    const p = S2(c.hex);
+    const size = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
+    const p = cueSpot(size, hexPx, S2(c.hex), c.unit != null ? unitCentres.get(c.unit) : undefined, banners.find((b) => hexEq(b.c.pos, c.hex))?.cover);
     ctx.save();
     ctx.globalAlpha = c.alpha;
-    ctx.font = `700 ${Math.round(Math.max(12, Math.min(18, hexPx * 0.5)))}px ${FONTS[look].sans}`;
+    ctx.font = `700 ${size}px ${FONTS[look].sans}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 4;
     ctx.strokeStyle = S.tone.vellum;
-    const ty = p.y - hexPx * 0.95 - c.rise;
+    const ty = p.y - c.rise;
     ctx.strokeText(c.text, p.x, ty);
     ctx.fillStyle = c.tone === 'bad' ? S.tone.bad : c.tone === 'good' ? S.tone.good : S.tone.ink;
     ctx.fillText(c.text, p.x, ty);

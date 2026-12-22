@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { battleCues, cuesAt, CUE_FADE_MS, CUE_HOLD_MS } from './cues';
+import { battleCues, cueSpot, cuesAt, CUE_FADE_MS, CUE_HOLD_MS } from './cues';
 import type { Event, PlayerView } from '../types';
 
 const view = {
@@ -45,4 +45,24 @@ it('a bombarding hit marks the population it killed, and the last one marks the 
   expect(battleCues([hit, bombarded], view)).toEqual([expect.objectContaining({ hex: { q: 4, r: 3 }, text: '−1 population', tone: 'good' })]);
   const razed = { type: 'CityRazed', city: 3, from: 2, by: 0, at: { q: 4, r: 3 }, bombed: true } as Event;
   expect(battleCues([hit, razed], view)).toEqual([expect.objectContaining({ text: 'Destroyed', tone: 'good' })]);
+});
+
+it('each figure belongs to the living unit that lost the health, wherever it now stands', () => {
+  // The Scout fell back a tile and the attacker took its place: two figures, not one under the wrong unit.
+  const after = { ...view, units: [{ id: 7, owner: 0, pos: { q: 4, r: 3 } }, { id: 9, owner: 2, pos: { q: 5, r: 3 } }] } as unknown as PlayerView;
+  expect(battleCues([battle({})], after).map((c) => [c.unit, c.text])).toEqual([[9, '−31'], [7, '−6']]);
+  // A city's loss and a fallen unit belong to their tile.
+  const city = { kind: 'City', city: 3, owner: 2 } as unknown as Extract<Event, { type: 'Battle' }>['defender'];
+  expect(battleCues([battle({ defender: city })], after)[0].unit).toBeNull();
+});
+
+it('a figure keeps clear of the banner, and of the unit it is about', () => {
+  const size = 18, hexPx = 43, tile = { x: 100, y: 100 };
+  // Over the unit as drawn, lunge and all.
+  expect(cueSpot(size, hexPx, tile, { x: 120, y: 90, inCity: false }, undefined)).toEqual({ x: 120, y: 90 - hexPx * 0.95 });
+  // Above the city's whole banner block.
+  expect(cueSpot(size, hexPx, tile, undefined, { y: 40 }).y + size / 2).toBeLessThan(40);
+  // Below a unit inside a city: its token ends about half a hex under its centre, and the figure drifts up 10 px.
+  expect(cueSpot(size, hexPx, tile, { x: 100, y: 113, inCity: true }, { y: 40 }).y - size / 2 - 10).toBeGreaterThan(113 + hexPx * 0.5);
+  expect(cueSpot(size, hexPx, tile, undefined, undefined)).toEqual({ x: 100, y: 100 - hexPx * 0.95 });
 });

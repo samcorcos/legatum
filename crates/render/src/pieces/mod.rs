@@ -25,7 +25,7 @@ pub mod wonders;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, mpsc};
 
-use legatum_client::combat_fx::CombatPlan;
+use legatum_client::combat_fx::{CombatPlan, Cue};
 use legatum_core::types::{Faction, PlayerId};
 use legatum_core::view::PlayerView;
 use tiny_skia::Pixmap;
@@ -33,9 +33,11 @@ use tiny_skia::Pixmap;
 pub use art::PieceArt;
 pub use fx::PieceFx;
 use ink::{Ink, Pen};
+use layout::HEX_SIZE;
 pub use layout::{CssCamera, Piece, Placed};
 
 use crate::camera::Camera;
+use crate::noise::js_round;
 use crate::terrain::art::TerrainArt;
 
 /// Each player's colours on the map, by player id: the faction whose colour it wears (`colorFactions`), its map
@@ -185,6 +187,11 @@ pub struct SpriteQuad {
     pub turn: Option<([f32; 2], f32)>,
 }
 
+/// How tall a damage figure is at `hex_px` CSS px a hex.
+pub fn figure_size(hex_px: f64) -> f64 {
+    js_round((hex_px * 0.5).clamp(12.0, 18.0))
+}
+
 /// Painted pieces kept beyond those on screen (the web keeps 600 sprites).
 const KEEP: usize = 600;
 
@@ -197,6 +204,8 @@ pub struct Pieces {
     seats: Option<Seats>,
     /// The moment of the playback shown, if one is on.
     fx: Option<PieceFx>,
+    /// Where the units and banners of the last frame stood.
+    spots: layout::Spots,
     ready: HashMap<Piece, (Arc<Painted>, u64)>,
     /// The last painted size of each piece, for stand-ins.
     latest: HashMap<Piece, (Arc<Painted>, f64)>,
@@ -219,6 +228,7 @@ impl Pieces {
             view: None,
             seats: None,
             fx: None,
+            spots: layout::Spots::default(),
             ready: HashMap::new(),
             latest: HashMap::new(),
             pending: HashSet::new(),
@@ -272,8 +282,21 @@ impl Pieces {
 
     /// What is placed on screen for `camera` on a `w` x `h` device-px target, before painting.
     pub fn placed(&self, camera: &Camera, w: f32, h: f32) -> Vec<Placed> {
+        self.lay_out(camera, w, h).0
+    }
+
+    /// Put each damage figure by what took the damage, as the last frame ([`Pieces::visible`]) drew it for `camera`.
+    pub fn place_cues(&self, cues: &mut [Cue], camera: &Camera, w: f32, h: f32) {
+        let cam = CssCamera::of(camera, self.dpr, w, h);
+        let size = figure_size(HEX_SIZE * cam.zoom);
+        for c in cues {
+            c.spot = Some(self.spots.of_cue(c, size, &cam));
+        }
+    }
+
+    fn lay_out(&self, camera: &Camera, w: f32, h: f32) -> (Vec<Placed>, layout::Spots) {
         let (Some(view), Some(seats)) = (&self.view, &self.seats) else {
-            return Vec::new();
+            return Default::default();
         };
         let cam = CssCamera::of(camera, self.dpr, w, h);
         let towns = self.art.cities.as_ref();
@@ -287,12 +310,10 @@ impl Pieces {
         camera: &Camera,
         w: f32,
         h: f32,
-    ) -> Vec<(Placed, Option<(f64, f64)>)> {
-        let mut placed: Vec<(Placed, Option<(f64, f64)>)> = self
-            .placed(camera, w, h)
-            .into_iter()
-            .map(|p| (p, None))
-            .collect();
+    ) -> (Vec<(Placed, Option<(f64, f64)>)>, layout::Spots) {
+        let (placed, spots) = self.lay_out(camera, w, h);
+        let mut placed: Vec<(Placed, Option<(f64, f64)>)> =
+            placed.into_iter().map(|p| (p, None)).collect();
         if let (Some(fx), Some(view), Some(seats)) = (&self.fx, &self.view, &self.seats) {
             let cam = CssCamera::of(camera, self.dpr, w, h);
             // Over the living units, under every name and banner.
@@ -303,7 +324,7 @@ impl Pieces {
                 .map(|g| (g.placed, Some((g.turn, g.foot))));
             placed.splice(at..at, fallen);
         }
-        placed
+        (placed, spots)
     }
 
     /// Ask for every piece not painted that `plan` will show at each of `stops`: a moment (ms on the turn's clock) and
@@ -320,7 +341,7 @@ impl Pieces {
         for (t, center) in stops {
             self.fx = Some(PieceFx::at(plan, t));
             let camera = Camera { center, ..*camera };
-            let placed = self.placed_with_fallen(&camera, w, h);
+            let (placed, _) = self.placed_with_fallen(&camera, w, h);
             self.request_missing(&placed);
         }
         self.fx = shown;
@@ -339,7 +360,8 @@ impl Pieces {
         self.frame += 1;
         self.collect();
         let d = self.dpr;
-        let placed = self.placed_with_fallen(camera, w, h);
+        let (placed, spots) = self.placed_with_fallen(camera, w, h);
+        self.spots = spots;
         self.request_missing(&placed);
         // Painted on this thread: they are back already.
         self.collect();

@@ -291,9 +291,18 @@ impl NativeMap {
             Land::Ready(land) => {
                 let shown = land.0.visible(&self.camera, w, h);
                 self.renderer.set_chunks(&self.device, &self.queue, &shown);
-                let moment = self.stage.moment(now);
+                let mut moment = self.stage.moment(now);
                 let plan = moment.as_ref().and_then(|m| m.plan);
                 land.1.set_fx(plan.map(|(plan, t)| PieceFx::at(plan, t)));
+                // Units and city banners, each painted once on a background thread and drawn as a sprite.
+                let quads = land.1.visible(&self.camera, w, h);
+                self.renderer.set_sprites(&self.device, &self.queue, &quads);
+                if let Some(m) = &mut moment {
+                    // A figure goes with what was hit, and none shows through the bar at the top of the screen.
+                    land.1.place_cues(&mut m.cues, &self.camera, w, h);
+                    let top = self.covered.0 as f64 / self.dpr_hint;
+                    m.cues.retain(|c| c.spot.is_none_or(|p| p.y - c.rise > top));
+                }
                 // The fights over the units and banners: nothing to draw, and nothing done, when none play.
                 let frame = match (&moment, land.1.seats()) {
                     (Some(Moment { plan, cues }), Some(seats)) => {
@@ -302,9 +311,6 @@ impl NativeMap {
                     _ => FxFrame::default(),
                 };
                 self.renderer.set_effects(&self.device, &self.queue, frame);
-                // Units and city banners, each painted once on a background thread and drawn as a sprite.
-                let quads = land.1.visible(&self.camera, w, h);
-                self.renderer.set_sprites(&self.device, &self.queue, &quads);
             }
             _ => {
                 self.renderer.set_chunks(&self.device, &self.queue, &[]);

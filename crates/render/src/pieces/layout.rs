@@ -4,12 +4,12 @@
 
 use std::collections::HashMap;
 
-use legatum_client::combat_fx::Pt;
+use legatum_client::combat_fx::{Cue, Pt, world};
 use legatum_core::data::unit_era_tier;
 use legatum_core::hex::Hex;
 use legatum_core::types::{
     BuildingKind, Faction, ImprovementKind, IndustryProject, PlayerId, ProductionItem,
-    StandingOrder, Terrain,
+    StandingOrder, Terrain, UnitId,
 };
 use legatum_core::view::{CityView, PlayerView};
 
@@ -571,8 +571,41 @@ pub fn reference_banner_cover(
     ]
 }
 
+/// Where the last layout put what damage figures go by (CSS px): each token's centre and whether it stands in a city,
+/// and the top of each city's banner block (or seal).
+#[derive(Default)]
+pub struct Spots {
+    units: HashMap<UnitId, (Pt, bool)>,
+    covers: HashMap<Hex, f64>,
+}
+
+impl Spots {
+    /// `cueSpot`: the middle of a damage figure `size` px tall, before its drift. Over the unit that lost the health,
+    /// above a city's whole banner, or over the bare tile. A unit inside a city wears it below, where it covers neither
+    /// the unit nor the banner.
+    pub fn of_cue(&self, c: &Cue, size: f64, cam: &CssCamera) -> Pt {
+        let hex_px = HEX_SIZE * cam.zoom;
+        let lift = hex_px * CUE_LIFT;
+        if let Some(&(p, in_city)) = c.unit.and_then(|id| self.units.get(&id)) {
+            let dy = if in_city {
+                hex_px * CITY_UNIT_CUE_DROP + size / 2.0
+            } else {
+                -lift
+            };
+            return Pt::new(p.x, p.y + dy);
+        }
+        let p = cam.at(world(c.hex));
+        let y = self.covers.get(&c.hex).map(|top| top - size / 2.0 - 5.0);
+        Pt::new(p.x, y.unwrap_or(p.y - lift))
+    }
+}
+
+/// How far over a tile's or a unit's centre its damage figure is (hexes).
+pub(crate) const CUE_LIFT: f64 = 0.95;
+const CITY_UNIT_CUE_DROP: f64 = 1.1;
+
 /// Everything drawn for units, city banners and natural wonders' badges, in the web's order, for this camera, at a
-/// moment of a playback (`fx`) or at rest.
+/// moment of a playback (`fx`) or at rest; and where the units and banners are.
 pub fn layout(
     view: &PlayerView,
     seats: &Seats,
@@ -580,8 +613,12 @@ pub fn layout(
     towns: Option<&CityArt>,
     cam: CssCamera,
     fx: Option<&PieceFx>,
-) -> Vec<Placed> {
+) -> (Vec<Placed>, Spots) {
     let banners = banner_items(view, seats, art, towns, cam, true, fx);
+    let mut spots = Spots {
+        covers: banners.iter().map(|b| (b.city.pos, b.cover.1)).collect(),
+        ..Spots::default()
+    };
     let covers: Vec<Rect> = banners.iter().map(|b| b.cover).collect();
     // The wonders' badges go under everything here, except those a unit would hide.
     let (mut out, badges_over) = wonders::place(view, art, towns, cam, &covers, fx);
@@ -601,7 +638,8 @@ pub fn layout(
         .filter(|b| b.far.is_none())
         .map(|b| b.cover)
         .collect();
-    units_into(&mut out, view, seats, art, cam, &lift_covers, fx);
+    let units = &mut spots.units;
+    units_into(&mut out, units, view, seats, art, cam, &lift_covers, fx);
     out.extend(badges_over);
     for b in &banners {
         if let Some((nx, ny)) = b.name {
@@ -626,7 +664,7 @@ pub fn layout(
         }
     }
     wings_into(&mut out, view, seats, &banners);
-    out
+    (out, spots)
 }
 
 /// Air-wing furniture on the banner edge, after the banners (`render.ts`, `ownAirByCity`): each own city with
@@ -723,8 +761,10 @@ fn place_far_names(items: &mut [BannerItem], art: &PieceArt, me: PlayerId) {
 
 /// The unit loop of `draw`: tokens (or pips) by row, a stack fanned out side by side, units in a city below its
 /// banner, tokens behind a banner raised so their heads show.
+#[allow(clippy::too_many_arguments)]
 fn units_into(
     out: &mut Vec<Placed>,
+    spots: &mut HashMap<UnitId, (Pt, bool)>,
     view: &PlayerView,
     seats: &Seats,
     art: &PieceArt,
@@ -782,6 +822,7 @@ fn units_into(
             x += shift.x * cam.zoom;
             y += shift.y * cam.zoom;
         }
+        spots.insert(u.id, (Pt::new(x, y), in_city));
         let hp = fx.and_then(|fx| fx.unit_hp(u.id)).unwrap_or(u.hp);
         let faction = seats.player_faction(u.owner);
         let barbarian = u.owner == PlayerId::BARBARIAN;
