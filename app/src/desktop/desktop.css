@@ -52,7 +52,8 @@
 .d-mini { width: var(--d-mini); flex: none; }
 .d-mid { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 10px; }
 .d-chips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
-.d-chip { display: flex; align-items: center; gap: 6px; min-width: 0; height: 56px; padding: 0 8px 0 4px; border: 1px solid var(--rule-2); background: var(--tip-bg); text-align: left; }
+/* Never narrower than its longest word: a line clamp slices a single word that is too wide, with no ellipsis. */
+.d-chip { display: flex; align-items: center; gap: 6px; min-width: min-content; height: 56px; padding: 0 6px 0 2px; border: 1px solid var(--rule-2); background: var(--tip-bg); text-align: left; }
 .d-chip:hover:not(:disabled) { border-color: var(--ink); }
 .d-chip.on { border-color: var(--ink); box-shadow: 0 2px 0 var(--ink); transform: translateY(-2px); }
 .d-chip.alarm { border-color: var(--bad); }
