@@ -88,7 +88,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     and Open Settings when the microphone was refused. Only text is kept;
   - Settings (`NativeSettings.swift`, from the title and the game menu): Sound, Effects and Music volumes, Vibration,
     Show the advisor and Show every step again, and the version line (the web build's Playtest label from `buildLabel` in `public/app-config.json` when the app carries one, else the app version); Settings has the filled Back button in its dock; the native screens play the web's sounds and
-    music from the bundled `public/audio` (`NativeSound.swift`; the music yields to the player's own audio and resumes after interruptions; war music and the era shelf are still to come);
+    music from the bundled `public/audio` (`NativeSound.swift`; the music follows War and Peace, your people and your era (`crates/client/src/music.rs` names the track), yields to the player's own audio and resumes after interruptions; this playback has not yet been run or heard);
   - saves to and from files (`NativeSaveFiles.swift`, `crates/client/src/savefile.rs`): Load an earlier turn (this
     game's kept turns, "Go back to turn N"), Save to file (the web's `legatum-turn-N.legatum.json`, to the share
     sheet) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged, has older rules or has

@@ -7,13 +7,10 @@ import { useCityAlarms } from './useCityAlarms';
 import { WALLS_STONE } from '../map/siegeMark';
 import './siege.css';
 
-/** The most cards shown in full; any others are one line each, still one click from their city. */
-const FULL_CARDS = 3;
-
 /** What the attackers are doing, in plain sentences: "A Field Cannon from Sparta is hitting the Walls for about 75 a turn. One more is within 3 tiles."
  * Before any hit has landed, it says what they can do: "...can hit the Walls for about 75 a turn." (#1665). */
 export function whoLine(a: CityAlarm): string {
-  if (a.kind === 'approach') return `${a.force} from ${a.from} within 3 tiles`;
+  if (a.kind === 'approach') return `${a.force} from ${a.from} within 3 tiles.`;
   if (a.attackers.length) {
     const verb = !a.attackedLastTurn ? 'can hit' : a.attackers.length === 1 ? 'is hitting' : 'are hitting';
     const who = `${a.force.charAt(0).toUpperCase()}${a.force.slice(1)} from ${a.from} ${verb}`;
@@ -22,7 +19,7 @@ export function whoLine(a: CityAlarm): string {
     const more = k ? ` ${k === 1 ? 'One more is' : `${k} more are`} within 3 tiles.` : '';
     return `${who} ${loss}.${more}`;
   }
-  return 'Hit last turn; nothing can strike it next turn';
+  return 'Hit last turn; nothing can strike it next turn.';
 }
 
 /** "−80 last turn", or the plain fact when only the city's own record is left (a loaded game). */
@@ -32,36 +29,73 @@ function lostText(a: CityAlarm): string | null {
   return a.attackedLastTurn ? 'Took damage last turn' : null;
 }
 
-function SiegeCard({ a }: { a: CityAlarm }) {
+function useGoToCity(a: CityAlarm): () => void {
   const select = useGame((s) => s.select);
-  const go = () => { select({ kind: 'city', id: a.cityId }, true); feel.select(); };
-  const lost = lostText(a);
-  // While the Walls stand they take the hits, so the card shows their stone bar, not the city's health.
+  return () => { select({ kind: 'city', id: a.cityId }, true); feel.select(); };
+}
+
+const alarmTitle = (a: CityAlarm) => a.kind === 'approach' ? `Army closing on ${a.name}` : a.forecast.level === 'quiet' ? `${a.name} was attacked` : `${a.name} is under attack`;
+const approachTime = (a: CityAlarm) => a.forecast.text.includes('next turn') ? '1 turn away' : '2 turns away';
+
+/** The forecast in a few words, for the short window's card and the one-line rows. */
+function compactForecast(a: CityAlarm): string {
+  // Before any hit lands, the countdown is what could happen, not what is happening (#1665).
+  const hit = a.attackedLastTurn, { turns, joinTurns, short, level, text } = a.forecast;
+  if (joinTurns !== undefined) {
+    if (turns !== null) return hit ? `Falls in ${joinTurns}–${turns} turns` : `Could fall in ${joinTurns}–${turns} turns`;
+    return joinTurns <= 1 ? 'May fall next turn' : `May fall in about ${joinTurns} turns`;
+  }
+  if (turns === 1) return hit ? 'Falls next turn' : 'Could fall next turn';
+  if (turns !== null) return hit ? `Falls in about ${turns} turns` : `Could fall in about ${turns} turns`;
+  if (level === 'quiet') return text;
+  return short === 'holding for now' ? 'Holds for now' : short.charAt(0).toUpperCase() + short.slice(1);
+}
+
+/** What the city's defenders have left: its Walls while they stand (they take the hits first), else its health. */
+function defenses(a: CityAlarm) {
   const walled = a.walls > 0 && a.wallsMax > 0;
-  const now = walled ? a.walls : a.hp;
-  const max = walled ? a.wallsMax : a.maxHp;
-  const unit = walled ? a.wallsName ?? 'Walls' : 'health';
+  return walled ? { walled, now: a.walls, max: a.wallsMax, unit: a.wallsName ?? 'Walls' } : { walled, now: a.hp, max: a.maxHp, unit: 'health' };
+}
+
+const fullStory = (a: CityAlarm) => <>{a.forecast.text}. {whoLine(a)}<br />{a.forecast.detail}</>;
+
+/** A row's hover opens with the numbers the card shows. */
+function RowStory({ a }: { a: CityAlarm }) {
+  const { now, max, unit } = defenses(a), lost = lostText(a);
+  return <>{a.kind === 'attack' && <><b>{now}/{max} {unit}</b>{lost && <> · {lost}</>}<br /></>}{fullStory(a)}</>;
+}
+
+/** One alarm on one line: the city and its countdown, the whole row going there, with the rest on hover. */
+function SiegeRow({ a }: { a: CityAlarm }) {
+  const go = useGoToCity(a);
+  const fact = a.kind === 'attack' ? compactForecast(a) : `Army ${approachTime(a)}`;
+  return (
+    <Tip content={<RowStory a={a} />} className="siege-row-tip" placement="top">
+      <button className={`siege-row ${a.kind}`} data-city={a.cityId} data-kind={a.kind} onClick={go} aria-label={`${alarmTitle(a)}. ${fact}. Go to ${a.name}`}>
+        <span className="siege-mark" aria-hidden="true"><Icon name={a.kind === 'attack' ? 'ui-siege' : 'ui-alert'} size={14} /></span>
+        <span className="siege-row-text"><b>{a.name}</b> · {fact}</span>
+        <span className="siege-row-chev" aria-hidden="true">›</span>
+      </button>
+    </Tip>
+  );
+}
+
+function SiegeCard({ a }: { a: CityAlarm }) {
+  const go = useGoToCity(a);
+  const lost = lostText(a);
+  const { walled, now, max, unit } = defenses(a);
   const fill = Math.max(0, Math.min(100, (now / max) * 100));
   const before = walled
     ? (a.hit?.wallsBefore != null ? Math.max(0, Math.min(100, (a.hit.wallsBefore / a.wallsMax) * 100)) : fill)
     : (a.hit ? Math.max(0, Math.min(100, (a.hit.before / a.maxHp) * 100)) : fill);
-  const title = a.kind === 'approach' ? `Army closing on ${a.name}` : `${a.name} is under attack`;
-  const approachingWhen = a.kind === 'approach'
-    ? (a.forecast.text.includes('next turn') ? '1 turn away' : '2 turns away')
-    : null;
-  // Before any hit lands, the countdown is what could happen, not what is happening (#1665).
-  const hit = a.attackedLastTurn;
-  const compactForecast = a.hp <= 0 ? a.forecast.text
-    : a.forecast.joinTurns !== undefined ? (a.forecast.turns !== null ? (hit ? `Falls in ${a.forecast.joinTurns}–${a.forecast.turns} turns` : `Could fall in ${a.forecast.joinTurns}–${a.forecast.turns} turns`) : (a.forecast.joinTurns <= 1 ? 'May fall next turn' : `May fall in ${a.forecast.joinTurns} turns`))
-    : a.forecast.turns === 1 ? (hit ? 'Falls next turn' : 'Could fall next turn')
-    : a.forecast.turns !== null ? (hit ? `Falls in ${a.forecast.turns} turns` : `Could fall in ${a.forecast.turns} turns`)
-      : a.forecast.text.startsWith('Holds for now') ? 'Holds for now' : a.forecast.text;
+  const title = alarmTitle(a);
+  const approachingWhen = a.kind === 'approach' ? approachTime(a) : null;
   return (
     <section className={`siege-card ${a.kind} ${a.forecast.level}`} aria-label={title} data-city={a.cityId} data-level={a.forecast.level} data-kind={a.kind}>
       <header className="siege-head">
         <span className="siege-mark" aria-hidden="true"><Icon name={a.kind === 'attack' ? 'ui-siege' : 'ui-alert'} size={20} /></span>
         <h4 className="siege-title">{title}</h4>
-        {a.kind === 'attack' && <span className="siege-empire"> · {a.from}</span>}
+        {a.kind === 'attack' && a.from && <span className="siege-empire"> · {a.from}</span>}
       </header>
       {a.kind === 'attack' && <div className="siege-hp" role="img" aria-label={`${now} of ${max} ${unit}${walled ? (a.hit?.wallsLost ? `, ${a.hit.wallsLost} lost last turn` : '') : (a.hit ? `, ${a.hit.lost} lost last turn` : '')}`} data-walls={walled || undefined}>
         <span className="siege-bar" aria-hidden="true">
@@ -79,10 +113,10 @@ function SiegeCard({ a }: { a: CityAlarm }) {
         <button className="btn siege-go" onClick={go} aria-label={`Go to ${a.name}`}><span className="siege-go-full">Go to city</span><span className="siege-go-short">Go</span></button>
       </div>
       {/* The short window's card: the deciding facts on one line, with who is attacking and the full forecast on hover. */}
-      <Tip content={<>{a.forecast.text}. {whoLine(a)}<br />{a.forecast.detail}</>} className="siege-compact-tip" placement="top">
+      <Tip content={fullStory(a)} className="siege-compact-tip" placement="top">
         <span className="siege-compact-facts">{approachingWhen
           ? <><b>{approachingWhen}</b> · {whoLine(a)}</>
-          : <><b>{now}/{max} {unit}</b>{lost && <> · {lost}</>} · {compactForecast}</>}</span>
+          : <><b>{now}/{max} {unit}</b>{lost && <> · {lost}</>} · {compactForecast(a)}</>}</span>
       </Tip>
     </section>
   );
@@ -90,22 +124,21 @@ function SiegeCard({ a }: { a: CityAlarm }) {
 
 /**
  * The top of This Turn (user, 2026-10-08: "I shouldn't be surprised to see that one of my cities
- * is about to get taken over"): every city under attack or about to be, with its HP, the attackers,
- * a capture forecast from public numbers and a button that goes there. Above everything routine.
+ * is about to get taken over"): every city under attack or about to be. The most urgent has a card with its HP, the
+ * attackers, a capture forecast from public numbers and a button that goes there; each other city is one line with its
+ * countdown. Above everything routine.
  */
 export function SiegeAlerts() {
   const alarms = useCityAlarms();
-  const select = useGame((s) => s.select);
-  if (!alarms.length) return null;
-  const full = alarms.slice(0, FULL_CARDS), rest = alarms.slice(FULL_CARDS);
+  // Only the most urgent city gets the full card: a second one is cut off below the fold, even at 1440x900 (#2320).
+  const [first, ...rest] = alarms;
+  if (!first) return null;
   const attacked = alarms.filter((a) => a.kind === 'attack').length;
   return (
     <div className="siege-alerts" role="region" aria-label={attacked ? 'Cities under attack' : 'Armies approaching'} data-testid="siege-alerts">
-      {full.map((a) => <SiegeCard key={`${a.kind}-${a.cityId}`} a={a} />)}
+      <SiegeCard key={`${first.kind}-${first.cityId}`} a={first} />
       {rest.length > 0 && <div className="siege-rest">
-        {rest.map((a) => <button key={`${a.kind}-${a.cityId}`} className="link" onClick={() => select({ kind: 'city', id: a.cityId }, true)}>
-          {a.kind === 'attack' ? `${a.name} is under attack` : `Army closing on ${a.name}`} · {a.forecast.text}
-        </button>)}
+        {rest.map((a) => <SiegeRow key={`${a.kind}-${a.cityId}`} a={a} />)}
       </div>}
     </div>
   );

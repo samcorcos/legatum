@@ -58,12 +58,24 @@ describe('postGame', () => {
     const score = [300, 900, 0];
     v.players = v.players.map((p, i) => ({ ...p, alive: true, score: [['Cities', 1, score[i]]] })) as PlayerPublic[];
     v.players.push({ ...v.players[0], id: 3, team: 3, faction: 'Rome', score: [['Cities', 5, 500]] } as PlayerPublic);
-    v.history = { ...history, empires: [...history.empires, empire([0, 0, 0, 0, 0, 0])] };
+    v.history = { ...history, empires: [...history.empires, empire([0, 0, 0, 0, 0, 0])], chronicle: [{ kind: 'Won', turn: 6, team: 1, reason: 'AI 2 has the highest score (900) at the turn limit' }] };
     const pg = postGame(v)!;
     // Rome (500, no VP) outranks Switzerland (300, 10 VP).
     expect(pg.stats.map((r) => [r.empire.id, r.score])).toEqual([[1, 900], [3, 500], [0, 300], [2, 0]]);
-    expect(pg).toMatchObject({ scored: true, target: null });
+    expect(pg).toMatchObject({ scored: true, decidedOnScore: true, target: null });
     expect(postGame(view(history))).toMatchObject({ scored: false, target: 10 });
+  });
+
+  it('reads from the win itself whether the score decided a score game, and breaks a tie on VP by population', () => {
+    const win = (reason: string) => {
+      const v = view({ ...history, chronicle: [{ kind: 'Won', turn: 6, team: 0, reason }], empires: [empire([1, 2]), empire([1, 1], { population: [5, 6] }), empire([1, 1], { population: [5, 9] })] });
+      v.players = v.players.map((p) => ({ ...p, alive: true, score: [['Cities', 1, 300]] })) as PlayerPublic[];
+      return postGame(v)!;
+    };
+    expect(win('Player 1 has the highest score (300) at the turn limit')).toMatchObject({ decidedOnScore: true, target: null });
+    expect(win('Player 1 held 10 of 10 VP for 10 turns')).toMatchObject({ scored: true, decidedOnScore: false, target: 10 });
+    expect(win("Player 1 holds the last capital: every rival's capital has fallen").decidedOnScore).toBe(false);
+    expect(win('Player 1 has the highest score (300) at the turn limit').empires.map((e) => e.id)).toEqual([0, 2, 1]);
   });
 
   it('orders empires winner first, then by final VP, and names the viewer You', () => {

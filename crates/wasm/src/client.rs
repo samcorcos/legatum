@@ -52,6 +52,8 @@ enum Request {
     Race,
     /// What the unit page says about every unit in sight, with what its upgrade gains and costs step by step.
     UnitFacts,
+    /// What the music is for (`legatum_client::music::music_for_view`).
+    Music,
 }
 
 /// Answer one request about `view` as JSON.
@@ -133,6 +135,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 })
                 .collect(),
         ),
+        Request::Music => json!(legatum_client::music::music_for_view(&view)),
     };
     Ok(answer.to_string())
 }

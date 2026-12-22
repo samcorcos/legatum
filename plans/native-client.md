@@ -235,14 +235,24 @@ campaigns and map animations: Sound, Effects and Music volumes, Vibration, Show 
 again, in the one `NativeSettingsStore` (UserDefaults; the advisor rows act on the advisor's own memory,
 `legatum.native.advisor.v1`, and tell an open game through `onAdvisor` / `onAdvisorReset`); the version line at the
 foot. The native screens now play the web's sounds and music from the bundled `public/audio` and its manifest
-(effects through `Feel`, the title's music and your people's peace music; war music and the era shelf are still to
-come). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
+(effects through `Feel`; the music is described below). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
 dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
 rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
 share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
 refused in the web's words when it is not a save, is damaged, has older rules or other human players. Fields of a
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
+
+As built (2026-12-21): the music (`crates/client/src/music.rs`, `NativeSound.swift`; parity with `feel/sound.ts` in
+`app/src/music.wasm.test.ts`). The snapshot says what the music is for (War or Peace, your people, your era), and Rust
+names the track, as on the web: a game opens on your people's own track, War music plays while you are at War with a
+living empire (3 s crossfade each way), and a new era turns the shelf for the next track without cutting this one. A
+track that ends is followed by another after 4 s of silence, never the same one while there is a choice, and a track
+left for another goes on from where it was. While two tracks cross, a new choice waits and only the last one asked for is
+taken, so quick turns of War and Peace never pile up tracks (the web starts a new crossfade each time). Not yet: another
+people's music while you meet them, and the music giving way to a film; both come with the moments that show them.
+The native playback (fades, resuming, silences, interruptions, volume) has never been run in a simulator or on a phone,
+and nobody has listened to it; the above is what the code is written to do (the choice of track is tested).
 
 ## Phase 3. Web and desktop use the Rust map
 
