@@ -205,7 +205,7 @@ function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof 
           </tbody>
         </table>
       </div>
-      <p className="pg-note">Cities: held at the end / most ever held. {pg.scored ? '' : 'Peak VP: most VP held at any point. '}{production ? 'Production and Science' : 'Science'}: produced over the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
+      <p className="pg-note">Cities: held at the end / most ever held. {pg.scored ? '' : 'Peak VP: most VP held at any point. '}{production ? 'Production and Science: totals' : 'Science: total'} for the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
     </div>
   );
 }
