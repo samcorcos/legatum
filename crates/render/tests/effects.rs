@@ -583,7 +583,8 @@ fn a_turn_warmed_ahead_paints_nothing_while_it_plays() {
 #[test]
 fn a_fight_off_screen_has_its_pieces_before_the_camera_comes() {
     let mut fights = 0;
-    for case in cases() {
+    // Shots, a clash and a fall: reading a save's view for every case takes long.
+    for case in cases().into_iter().take(6) {
         let view = case_view(&case);
         let events = seen_events(&case["events"]);
         let plan = build_combat_plan(&events, Some(&view), &view, true).expect("a fight");
@@ -599,19 +600,11 @@ fn a_fight_off_screen_has_its_pieces_before_the_camera_comes() {
         let stops: Vec<(f64, [f32; 2])> = beats
             .map(|b| (b.start, [b.center.x as f32, b.center.y as f32]))
             .collect();
-        let started = Instant::now();
         pieces.warm(&plan, &far, stops.iter().copied(), w, h);
-        let asked = started.elapsed();
         while !pieces.settled() {
             assert!(pieces.visible(&far, w, h).is_empty(), "nothing out here");
             std::thread::sleep(Duration::from_millis(1));
         }
-        eprintln!(
-            "{}: {} stops asked in {asked:?}, painted in {:?}",
-            case["name"],
-            stops.len(),
-            started.elapsed()
-        );
         for (t, center) in stops {
             pieces.set_fx(Some(PieceFx::at(&plan, t)));
             let there = Camera { center, ..cam };

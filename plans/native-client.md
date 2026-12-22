@@ -137,7 +137,7 @@ Pull requests, each shipped and tested on its own:
    the game menu shows "Turn times" (the latest End turn and the slowest this game, from the tap until the
    map's first frame drawn from the new turn is shown, at that frame's display refresh, and the panels have it, with
    the engine's part), and each turn is logged. Ground the turn changed and a unit seen for the first time are
-   painted off the drawing thread, so they can follow a frame or two later. It is a diagnostic: when these screens become the
+   painted off the drawing thread, units first, so they can follow a frame or two later. It is a diagnostic: when these screens become the
    default, it moves behind an explicit opt-in or goes. Headless on a 4-core Linux machine
    (`crates/native/tests/client_turn_loop.rs`): End turn about 7 ms early (40 turns) and about 33 ms at turn 141 with
    the AI planned ahead (120 to 140 ms without); the AI's plan still running 0 to about 100 ms after the player's
@@ -395,8 +395,10 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   is out of sight and still selected. The turn's summary and game moments wait until the fights are over or the player
   touches the map (`legatum_map_fights`); an order given while a moment waits opens it. The Lens and World map buttons
   do not end the fights; going somewhere from their sheets does, as a drag does. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
-  gliding; the map takes the setting when it starts and whenever it changes, and turned on during the fights it ends the wait too (`NativeGame.reduceMotion`); figures not yet shown then appear only within 5 s of the fights' start. A turn that resolves before the map's paintings are in plays no fights, and its report does not wait (`Stage::set_blank`). With nothing to play, a frame does no
-  effect work. A turn's lettering and aircraft are painted on their own thread as its playback starts.
+  gliding; the map takes the setting when it starts and whenever it changes, and turned on during the fights it ends the wait too (`NativeGame.reduceMotion`); figures not yet shown then appear only within 5 s of the fights' start. A turn that resolves before the map has shown its first units plays no fights, and its report does not wait (`Stage::set_blank`). With nothing to play, a frame does no
+  effect work. A turn's lettering and aircraft are painted on their own thread as its playback starts. So are the units
+  and banners around every fight the camera will go to (`Pieces::warm`), on two threads the land never uses
+  (`work::spawn_first`), so a shot does not fly from a unit still being painted.
 - A game opens at the web's zoom, 0.9 (a tile 32 points from middle to corner), on every screen. Before, the opening
   zoom shrank with the screen, and on phones under about 430 points wide the fights showed only as far marks (dots and
   rings). Pinching out still gives those.
