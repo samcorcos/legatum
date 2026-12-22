@@ -11,5 +11,6 @@ the player went back from. The web client (`app/src/platform/accounts.ts`) lost 
 - A `stale` 409 for the newest turn read as "Synced". The server cannot say whether its later turn holds this
   device's progress, so the turn now stays pending ("Offline").
 
-Ordinary signed-out turns get no marker on purpose: `syncAfterSignIn` sends the newest one of each game. Starting
-another game no longer prunes a turn that is still waiting (issue 2468, `22-unsent-turns-survive-a-new-game.md`).
+Ordinary signed-out turns get no marker on purpose: `syncAfterSignIn` sends the newest autosave, and `settleKeptGames`
+(in `refreshCloudSaves`) sends the kept turns of other games. Starting another game no longer prunes a turn that is
+still waiting (issue 2468, `22-unsent-turns-survive-a-new-game.md`).

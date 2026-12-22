@@ -20,4 +20,4 @@ the newest turn where it is while its account has not had it.
 - A kept turn can upload late, and the server lists games by upload time, so Continue picks by when a turn was played.
 - A game deleted on another device while its turn waited here is uploaded again (issue 2441).
 - Left open: if another device went back to an earlier turn and synced it, the kept turn is refused on every refresh
-  and the status stays "Offline". Opening or deleting that game's synced copy clears it.
+  while that copy is behind it, and the status stays "Offline". Opening or deleting that game's synced copy clears it.
