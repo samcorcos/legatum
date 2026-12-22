@@ -1,0 +1,20 @@
+# Hard's home defence is not larger than the threat; it is badly spread
+
+**Date:** 2026-12-22. **Issue:** #2134. **Data:** 128 six-player Hard games run locally (seeds 310001 to 310128, random lineups, master bc58aaa53 plus the new counts, 0 panics), balance rows every 5 turns from turn 60.
+
+`21-no-spare-army-at-war.md` found that home defence takes the units a second and third war add, and asked whether it is larger than the threat it answers. The balance rows now list each threatened city (`threatened`): our military units and the threats within 4 tiles, each unit counted at the nearest threatened city only, with their strength from the Army number.
+
+Same samples as that file (one per war with an empire whose cities are within 6 tiles and with no army of 3 or more there; its three sample counts come out identical on the shared seeds):
+
+| Wars | Samples | Our units there | Threats | Median strength, ours / threats | Some city outmatched | 3 or more spare units | Both at once |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 4,072 | 5.1 | 4.5 | 1.12 | 54% | 18% | 9% |
+| 2 | 2,315 | 7.3 | 8.3 | 0.95 | 79% | 27% | 19% |
+| 3 or more | 1,902 | 8.5 | 12.4 | 0.76 | 89% | 30% | 24% |
+
+Units, threats and the median are over samples with a threatened city (85, 98 and 99%). A spare unit is one a city could lose and still have twice the threat's strength and one unit; spares are summed over an empire's threatened cities.
+
+- **Total defence is not oversized.** With one war it about matches the threat, and with three or more it is weaker. Holding fewer units back everywhere would weaken cities that are already outmatched.
+- **It is uneven.** With three or more wars, 30% of samples have three or more spare units at home, and in four out of five of those another city is outmatched.
+- **Next step:** trace a few of those samples to see why the spare units stay: whether `defend_cities` assigns them, or they idle near a city after its quota is full. Only then test sending them to the outmatched city or the front, behind a Hard gene.
+- **Limits:** strength leaves out the city's own and its walls, so a city counted as outmatched can still be safe. The sim sees every unit; the AI sees only what is in sight. On a tight border (cities within 4 tiles) an enemy garrison in its own city counts as a threat: with one war the median is 0.85 there and 1.84 at 5 or 6 tiles. Samples from one game are not independent, so read the direction, not the decimals.
