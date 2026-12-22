@@ -300,6 +300,8 @@ pub struct Snapshot {
     pub unit_orders: unit_orders::UnitOrderSnapshot,
     /// Buying, automation, the faction goal, research extras and Buy a city (`economy.rs`).
     pub economy: economy::EconomySnapshot,
+    /// What the music is for: War or Peace, your people, your era.
+    pub music: legatum_client::music::MusicChoice,
 }
 
 /// The advisor's suggestion, with the picker row its current step rings when that picker is open.
@@ -1973,6 +1975,7 @@ impl ClientSession {
             advisor_memory: self.advisor.clone(),
             unit_orders: self.unit_order_snapshot(),
             economy: self.economy_snapshot(),
+            music: legatum_client::music::music_for_view(view),
         })
     }
 
@@ -2031,20 +2034,7 @@ impl ClientSession {
             return suggestion;
         };
         let tray = self.unit_orders_of(unit);
-        for step in &mut suggestion.steps {
-            let key = match &step.target {
-                Some(AdvisorTarget::Control { name, .. }) => match name {
-                    Control::Explore => "explore",
-                    Control::Heal => "heal",
-                    Control::Upgrade => "upgrade",
-                    _ => continue,
-                },
-                _ => continue,
-            };
-            if let Some(action) = tray.more.iter().find(|a| a.key == key) {
-                step.instruction = format!("Tap More, then {}.", action.label);
-            }
-        }
+        name_orbs_under_more(&mut suggestion.steps, &tray.more);
         suggestion
     }
 
@@ -2822,9 +2812,80 @@ pub(crate) fn head_turns(city: &legatum_core::view::CityView, head: ProductionIt
         .and_then(|o| (o.turns > 0).then_some(o.turns))
 }
 
+/// A step whose orb the tray has no room for says so: "Tap More, then Ranged Attack.", by the orb's own label.
+fn name_orbs_under_more(
+    steps: &mut [legatum_client::advisor::AdvisorStep],
+    more: &[unit_orders::UnitAction],
+) {
+    for step in steps {
+        let key = match &step.target {
+            Some(AdvisorTarget::Control { name, .. }) => match name {
+                Control::Explore => "explore",
+                Control::Heal => "heal",
+                Control::Upgrade => "upgrade",
+                Control::Aim => "aim",
+                _ => continue,
+            },
+            _ => continue,
+        };
+        if let Some(action) = more.iter().find(|a| a.key == key) {
+            step.instruction = format!("Tap More, then {}.", action.label);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every advised orb under More is named through More by its label, a shot's Ranged Attack included.
+    #[test]
+    fn an_orb_under_more_is_reached_through_more() {
+        use legatum_client::advisor::AdvisorStep;
+        let orb = |key: &'static str, label: &str| unit_orders::UnitAction {
+            key,
+            label: label.into(),
+            sub: None,
+            why: None,
+            why_full: None,
+            on: false,
+            confirm: None,
+            primary: false,
+        };
+        let more = [
+            orb("aim", "Ranged Attack"),
+            orb("explore", "Explore"),
+            orb("heal", "Heal"),
+            orb("upgrade", "Upgrade"),
+        ];
+        for (control, said) in [
+            (Control::Aim, "Tap More, then Ranged Attack."),
+            (Control::Explore, "Tap More, then Explore."),
+            (Control::Heal, "Tap More, then Heal."),
+            (Control::Upgrade, "Tap More, then Upgrade."),
+            (Control::Sleep, "Tap it."),
+        ] {
+            let mut steps = vec![AdvisorStep {
+                instruction: "Tap it.".into(),
+                target: Some(AdvisorTarget::Control {
+                    name: control,
+                    value: None,
+                }),
+            }];
+            name_orbs_under_more(&mut steps, &more);
+            assert_eq!(steps[0].instruction, said);
+        }
+        // An orb on the tray keeps its plain step.
+        let mut steps = vec![AdvisorStep {
+            instruction: "Tap Ranged Attack.".into(),
+            target: Some(AdvisorTarget::Control {
+                name: Control::Aim,
+                value: None,
+            }),
+        }];
+        name_orbs_under_more(&mut steps, &more[1..]);
+        assert_eq!(steps[0].instruction, "Tap Ranged Attack.");
+    }
 
     /// A walled enemy city two columns from a Spearman: the card must count the city's shot
     /// when it falls on that Spearman, and leave it out when a weaker unit of yours draws it.

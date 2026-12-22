@@ -32,19 +32,28 @@ function roadPath(view: PlayerView, s2: S2, hexPx: number, w: number, h: number,
       const n = s2(nb);
       mids.push({ x: (c.x + n.x) / 2, y: (c.y + n.y) / 2 });
     });
-    const start = city ? 0.42 : 0;
-    const from = (m: Pt): Pt => ({ x: c.x + (m.x - c.x) * start, y: c.y + (m.y - c.y) * start });
+    const from = (m: Pt): Pt => ({ x: c.x + (m.x - c.x) * 0.42, y: c.y + (m.y - c.y) * 0.42 });
     if (mids.length === 2 && !city) {
       path.moveTo(mids[0].x, mids[0].y);
       path.quadraticCurveTo(c.x, c.y, mids[1].x, mids[1].y);
       any = true;
-    } else {
+    } else if (city) {
       for (const m of mids) {
         const a = from(m);
         path.moveTo(a.x, a.y);
         path.lineTo(m.x, m.y);
         any = true;
       }
+    } else if (mids.length) {
+      // A junction: the first two links are one stroke through the centre, whose round join the others start under.
+      path.moveTo(mids[0].x, mids[0].y);
+      path.lineTo(c.x, c.y);
+      if (mids[1]) path.lineTo(mids[1].x, mids[1].y);
+      for (const m of mids.slice(2)) {
+        path.moveTo(c.x, c.y);
+        path.lineTo(m.x, m.y);
+      }
+      any = true;
     }
   });
   return any ? path : null;
@@ -55,7 +64,8 @@ function stroke(ctx: CanvasRenderingContext2D, path: Path2D, hexPx: number, far:
   const w = far ? 3 : Math.max(3.4, hexPx * 0.17);
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.lineCap = 'round';
+  // Flat ends: a round one inks a ring across the road where a seen piece meets a remembered one.
+  ctx.lineCap = 'butt';
   ctx.lineJoin = 'round';
   ctx.strokeStyle = rgba(T.ink, 0.82); ctx.lineWidth = w; ctx.stroke(path);
   ctx.strokeStyle = rgba(T.vellum, 0.95); ctx.lineWidth = w - (far ? 1.5 : 1.7); ctx.stroke(path);

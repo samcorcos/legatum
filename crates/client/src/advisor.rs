@@ -109,7 +109,7 @@ pub enum Control {
     ChangeProduction,
     /// The unit tray's Found city.
     Found,
-    /// The unit tray's Fortify (a military unit) or Sleep.
+    /// The unit tray's Fortify (a unit that fortifies, `can_fortify`) or Sleep.
     Sleep,
     /// The unit tray's Explore (or More, then Explore, when the tray has no room for it).
     Explore,
@@ -327,8 +327,9 @@ fn supported_city<'v>(view: &'v PlayerView, unit: &UnitView, to: Hex) -> Option<
     (held && enemy).then_some(city)
 }
 
-/// TS `canUnitFortify`: Sleep fortifies a military unit, except a Scout or one on Coast.
-fn can_fortify(view: &PlayerView, unit: &UnitView) -> bool {
+/// TS `canUnitFortify`: Sleep fortifies a military unit, except a Scout or one on Coast. The native tray
+/// names the order by it: Fortify when it fortifies, Sleep otherwise.
+pub fn can_fortify(view: &PlayerView, unit: &UnitView) -> bool {
     unit.military
         && unit.kind != UnitKind::Scout
         && view
@@ -857,7 +858,7 @@ fn unit_suggestion(
             format!("Give your {name} an order"),
             why,
             vec![step(
-                if unit.military {
+                if can_fortify(view, unit) {
                     "Tap Fortify or Skip turn, or move it."
                 } else {
                     "Tap Sleep or Skip turn, or move it."
@@ -944,14 +945,10 @@ fn unit_suggestion(
             vec![step("Tap Heal.", control(Control::Heal))],
             current,
         )),
-        // The tray names it Fortify for a military unit, Sleep for any other.
-        Order::SleepUnit { .. } if unit.military => Some(base(
+        // The tray names it Fortify when it fortifies (`can_fortify`), Sleep for any other.
+        Order::SleepUnit { .. } if can_fortify(view, unit) => Some(base(
             format!("Fortify your {name}"),
-            if can_fortify(view, unit) {
-                "Fortifying keeps it in place: it defends better and heals.".into()
-            } else {
-                "Fortifying keeps it in place. A nearby enemy can wake it.".into()
-            },
+            "Fortifying keeps it in place: it defends better and heals.".into(),
             vec![step("Tap Fortify.", control(Control::Sleep))],
             current,
         )),

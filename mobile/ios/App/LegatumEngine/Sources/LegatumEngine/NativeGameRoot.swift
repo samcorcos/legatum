@@ -106,7 +106,7 @@ struct TitleView: View {
             }
         }
         .animation(.easeOut(duration: 0.22), value: settingsOpen)
-        .onAppear { NativeSound.shared.playMusic(people: nil) }
+        .onAppear { NativeSound.shared.playMusic(.title) }
     }
 
     private var titleStack: some View {

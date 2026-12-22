@@ -36,7 +36,7 @@ struct AdvisorCard: Decodable, Equatable {
 
     /// The controls at the foot of the screen (the turn button, the tray's buttons, the open picker's rows): a tip
     /// pointing at one sits under the top bar instead of above the foot.
-    static let lowControls: Set<String> = ["turn", "found", "sleep", "skip", "explore", "heal", "upgrade", "aim", "confirm", "build", "tech", "changeProduction"]
+    static let lowControls: Set<String> = ["turn", "found", "sleep", "explore", "heal", "upgrade", "aim", "confirm", "build", "tech", "changeProduction"]
 }
 
 struct AdvisorStepTag: Decodable, Equatable {

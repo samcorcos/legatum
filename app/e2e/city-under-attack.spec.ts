@@ -17,7 +17,7 @@ const SIZES = [{ name: '1000x600', width: 1000, height: 600 }, { name: '1440x900
 const shots = process.env.SIEGE_SHOTS;
 const SIEGE_RED = [193, 39, 27];
 
-async function start(page: Page, opts: { fresh?: boolean; approach?: boolean } = { fresh: true }) {
+async function start(page: Page, opts: { fresh?: boolean; approach?: boolean; alarms?: number } = { fresh: true }) {
   const setup = siegeFixture(opts);
   await page.addInitScript((game) => {
     if (!location.protocol.startsWith('http')) return;
@@ -179,7 +179,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     await expect(card.locator('.siege-num')).toHaveText('100/100 Walls');
     await expect(card.locator('.siege-forecast')).toHaveText('Holds about 4 turns unless reinforced');
     await expect(card.locator('.siege-head')).toContainText(/Waypost Seven is under attack · .+/);
-    await expect(card.locator('.siege-compact-facts')).toHaveText('100/100 Walls · Hit last turn · Falls in 4 turns');
+    await expect(card.locator('.siege-compact-facts')).toHaveText('100/100 Walls · Hit last turn · Falls in about 4 turns');
     expect(await card.locator('.siege-compact-facts').evaluate((el) => el.scrollWidth <= el.clientWidth), 'the deciding facts fit on the compact line').toBe(true);
     // A short window shows the two-line card, a taller one the full card (#2320).
     const short = size.height <= 640;
@@ -194,6 +194,28 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     expect(a, 'the alarm shows').toBeGreaterThan(150);
     expect(b, 'and does not pulse').toBe(a);
     await shot(page, size.name, '05-loaded-game-walled');
+  });
+
+  test('several cities under attack: the most urgent has the card, each other is one line, and all fit unscrolled', async ({ page }) => {
+    test.setTimeout(90_000);
+    await start(page, { alarms: 4 });
+    const alerts = page.getByTestId('siege-alerts');
+    await expect(alerts.locator('.siege-card')).toHaveCount(1);
+    const rows = alerts.locator('.siege-row');
+    // Soonest to fall first; a city that is holding comes after it.
+    await expect(rows).toHaveText([/^Copper Hill · Falls in about \d+ turns›$/, /^Granary Bend · Holds for now›$/, 'Northwatch · No enemy in reach›']);
+    await shot(page, size.name, '07-several-alarms');
+    const layout = await page.locator('.right-sidebar .turn-details').evaluate((el) => ({
+      bottom: el.getBoundingClientRect().bottom,
+      rows: [...el.querySelectorAll('.siege-row')].map((r) => r.getBoundingClientRect()).map((r) => ({ height: r.height, bottom: r.bottom })),
+    }));
+    for (const row of layout.rows) {
+      expect(row.height, 'a row is one line').toBeLessThanOrEqual(26);
+      expect(row.bottom, 'every city shows without scrolling').toBeLessThanOrEqual(layout.bottom);
+    }
+    await rows.first().click();
+    const id = Number(await rows.first().getAttribute('data-city'));
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).toEqual({ kind: 'city', id });
   });
 
   test('Map animations Off holds the siege ring still', async ({ page }) => {
@@ -221,7 +243,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     // The short window's card keeps when it arrives and who is coming, whole (#2320).
     const facts = card.locator('.siege-compact-facts');
     await expect(facts).toBeVisible({ visible: size.height <= 640 });
-    await expect(facts).toHaveText(/^2 turns away · 2 Spearmen from .+ within 3 tiles$/);
+    await expect(facts).toHaveText(/^2 turns away · 2 Spearmen from .+ within 3 tiles\.$/);
     expect(await card.evaluate((el) => [el, ...el.querySelectorAll('.siege-head, .siege-compact-facts')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.className)), 'nothing runs off the card').toEqual([]);
     await expect(card.locator('.siege-who')).toContainText(/2 Spearmen from .+ within 3 tiles/);
     await expect(card.locator('.siege-forecast')).toContainText('Reaches it');

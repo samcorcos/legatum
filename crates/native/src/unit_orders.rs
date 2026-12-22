@@ -863,8 +863,16 @@ impl ClientSession {
                     })
                 );
                 all.push(
-                    UnitAction::new("sleep", if unit.military { "Fortify" } else { "Sleep" })
-                        .on(resting),
+                    UnitAction::new(
+                        "sleep",
+                        // The web's `canUnitFortify`: a Scout or a unit at sea sleeps.
+                        if legatum_client::advisor::can_fortify(view, unit) {
+                            "Fortify"
+                        } else {
+                            "Sleep"
+                        },
+                    )
+                    .on(resting),
                 );
             }
             all.push(

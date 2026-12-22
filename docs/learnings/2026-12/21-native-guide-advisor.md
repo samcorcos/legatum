@@ -56,3 +56,6 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
 - When a lane lands a native control the advisor names (#2360's tray: Explore, "Fortify" for military units,
   "Skip turn"), the advisor's step wording and its ring follow in the same change: the ring is keyed by the orb's
   key (`found`, `sleep`, `explore`), so a renamed or new orb needs a matching `Control`.
+- The tray's Fortify/Sleep label follows the web's `canUnitFortify` (`legatum_client::advisor::can_fortify`), not
+  `unit.military`: a Scout or a unit at sea only sleeps. The docs review caught the Guide and the tray disagreeing;
+  the label, the advisor's cards and the Guide now share the one rule (`a_scout_and_a_unit_at_sea_sleep_as_their_tray_says`).

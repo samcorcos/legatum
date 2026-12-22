@@ -70,11 +70,11 @@
     },
     {
      "k": "p",
-     "t": "Tap a unit, then tap a destination to see its path and battle forecast. Tap it again, or tap Move or Attack, to give the order. Drag to move the map and pinch to zoom. Long routes carry on across turns. To route a unit through tiles you choose, tap Add a stop in its tray, then tap each tile; Done ends the route."
+     "t": "Tap a unit, then tap a destination to see its path and battle forecast. Tap it again, or tap Move or Attack, to give the order. Drag to move the map and pinch to zoom. Long routes carry on across turns. After you give a move, tap Add a stop in its tray, then tap each tile; Done ends the route."
     },
     {
      "k": "p",
-     "t": "Fortify keeps a military unit where it is, healing and strengthening its defences. Sleep keeps civilians, Scouts and units at sea in place, healing and resting. Either lasts until you give another order or an enemy military unit comes into sight within its movement range. Heal rests a damaged unit until it is back to full health. Skip turn leaves the unit for now: it asks for orders again next turn. Explore sends a Scout or any land military unit to explore on its own, until nothing is left to explore. Auto-fire keeps a ranged unit in your city firing at the best visible enemy in range every turn. Disband, under More, removes the unit when the turn ends. Orders the tray has no room for are under More."
+     "t": "Fortify, Sleep, Heal and Skip turn are in the tray; see Rest and make space. Explore sends a Scout or any land military unit to explore on its own, until nothing is left to explore. Auto-fire keeps a ranged unit in your city firing at the best visible enemy in range every turn. Disband, under More, removes the unit when the turn ends. Orders the tray has no room for are under More."
     },
     {
      "k": "p",
@@ -106,15 +106,7 @@
     },
     {
      "k": "p",
-     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, discoveries and failed orders, then plan again."
-    },
-    {
-     "k": "p",
-     "t": "After the moves, your team’s fights play one at a time, your losses first; tap the map or Skip to see the rest at once. Tap a loss on the Losses card or in the turn report to watch its fight again."
-    },
-    {
-     "k": "p",
-     "t": "When a rival destroys your units, a Losses card lists them and any city lost with them, and says who did it when that is clear. A rival you haven’t met is “an unknown empire”. The turn report lists every loss."
+     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, losses, discoveries and failed orders, then plan again."
     },
     {
      "k": "p",
@@ -340,7 +332,7 @@
     },
     {
      "k": "p",
-     "t": "Egypt has no Food project: Grow does that job. Alone, Grow keeps growing; with a queued item after it, Grow finishes after +1 population and starts the next item. Egypt has no Production, so its Gold and Science projects use the city’s Food-made build progress. Surplus Food builds ordinary buildings; unassigned progress goes to units, Settlers, improvements and wonders, never to an ordinary building."
+     "t": "Egypt has no Food project: Grow does that job. Grow keeps growing until you pick something else. Egypt has no Production, so its Gold and Science projects use the city’s Food-made build progress. Surplus Food builds ordinary buildings; unassigned progress goes to units, Settlers, improvements and wonders, never to an ordinary building."
     },
     {
      "k": "p",
@@ -348,19 +340,19 @@
     },
     {
      "k": "p",
-     "t": "Your manual queue goes first. Once it empties, the city chooses investments that can pay off in the time left. When no worthwhile investment remains, it runs a Gold project. You can turn Automate off at any time."
+     "t": "What you chose goes first. Once it is done, the city chooses investments that can pay off in the time left. When no worthwhile investment remains, it runs a Gold project. You can turn Automate off at any time."
     },
     {
      "k": "p",
-     "t": "Production is banked per item. When you switch an active unit to a newer form, its progress adds to any saved progress for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its saved progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Each card in the production list shows its own progress (for example 38/75 banked). Banked progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears its banks."
+     "t": "Production is banked per item. When you switch an active unit to a newer form, its progress adds to any saved progress for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its saved progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Banked progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears its banks."
     },
     {
      "k": "p",
-     "t": "Items you have researched but this city can’t build yet stay in the list, greyed out. Each one says why and how to fix it. A Settler at population 1 says how many turns until the city reaches population 2, and a building that needs a lower tier says which one. You can’t choose, queue or buy these items. Tapping one only shows why."
+     "t": "Items you have researched but this city can’t build yet stay in the list, greyed out. Each one says why and how to fix it. A Settler at population 1 says how many turns until the city reaches population 2, and a building that needs a lower tier says which one. You can’t choose or buy these items. Tapping one only shows why."
     },
     {
      "k": "p",
-     "t": "Settlers start at 70 Production and cost 50 more for each additional city or Settler you currently have, so losing cities or Settlers lowers the cost again. Every Spartan Settler, the first included, costs 50% more. A city needs at least 2 population to choose, queue, continue or buy a Settler. The Settler uses up 1 population when it is done. The first growth, from population 1 to 2, costs 65 Food. If a city building a Settler falls below 2 population, its progress stays banked and the city asks for a new build. Escort your Settlers, because enemy military units can capture them. New cities must be at least four tiles from every existing city, allies’ cities included. India can found them three tiles apart."
+     "t": "Settlers start at 70 Production and cost 50 more for each additional city or Settler you currently have, so losing cities or Settlers lowers the cost again. Every Spartan Settler, the first included, costs 50% more. A city needs at least 2 population to choose, continue or buy a Settler. The Settler uses up 1 population when it is done. The first growth, from population 1 to 2, costs 65 Food. If a city building a Settler falls below 2 population, its progress stays banked and the city asks for a new build. Escort your Settlers, because enemy military units can capture them. New cities must be at least four tiles from every existing city, allies’ cities included. India can found them three tiles apart."
     },
     {
      "k": "p",
@@ -416,7 +408,7 @@
     },
     {
      "k": "p",
-     "t": "**The fall of Constantinople.** Whoever captures Byzantium’s capital also captures every other Byzantine city at the same moment, each one as an ordinary capture. The capital’s tile card and banner say so."
+     "t": "**The fall of Constantinople.** Whoever captures Byzantium’s capital also captures every other Byzantine city at the same moment, each one as an ordinary capture. The capital’s banner says so."
     },
     {
      "k": "h",
@@ -484,7 +476,7 @@
     },
     {
      "k": "p",
-     "t": "A building or unit uses its supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more. You can still queue the item behind other work. A queued item starts by itself as soon as the supply is spare."
+     "t": "A building or unit uses its supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more."
     },
     {
      "k": "p",
@@ -536,7 +528,7 @@
     },
     {
      "k": "p",
-     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research lists the technologies by era. Tap a card to open it and see everything it gives you; opening it changes nothing. Its Research button makes it your next research. If it needs other technologies first, they are queued ahead of it, cheapest first. This works for a technology several eras ahead too. A card that must wait names the technologies it needs, and numbered cards show your research order."
+     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research lists what you can research now, with its turns; tap one to research it. A research goal queues everything it needs."
     },
     {
      "k": "p",
@@ -544,7 +536,7 @@
     },
     {
      "k": "p",
-     "t": "A technology costs its listed Science, less tech diffusion. Each other empire that already knows it takes 10% off its cost, up to 50%, and the cost breakdown lists the discount. Once you know Education, a technology another empire knows costs a further 5% less. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
+     "t": "A technology costs its listed Science, less tech diffusion. Each other empire that already knows it takes 10% off its cost, up to 50%, and the cost breakdown lists the discount. Once you know Education, a technology another empire knows costs a further 5% less."
     },
     {
      "k": "dt",
@@ -754,11 +746,11 @@
     },
     {
      "k": "p",
-     "t": "A tag over an enemy shows what an attack would do: −31 is the health it would lose, ✕ means it would be destroyed, and ▼ means you would lose your unit. Walls −28 means the hit stays on the Walls. Stopped means an Air Defence stops the strike. Tap the target for the full forecast; Why? opens every number behind it."
+     "t": "Tap an enemy to see the forecast: who is destroyed, and each side’s health before and after."
     },
     {
      "k": "p",
-     "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. Tap an enemy to charge it: it rides onto it, and a charge can take a city. To fire, tap Ranged Attack and a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. When it could do either, the forecast is the charge, with the shot on one line under its head. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
+     "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. Tap an enemy to charge it: it rides onto it, and a charge can take a city. To fire, tap Ranged Attack and a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
     },
     {
      "k": "h",
@@ -830,7 +822,7 @@
     },
     {
      "k": "p",
-     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. The forecast lists it as its own line. The growing era steps can outweigh a counter's bonus; a counter one era behind is reliable only in the early eras. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses, as its own forecast line; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
+     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. The growing era steps can outweigh a counter's bonus; a counter one era behind is reliable only in the early eras. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
     },
     {
      "k": "p",
@@ -850,15 +842,11 @@
     },
     {
      "k": "p",
-     "t": "The forecast strip gives the full numbers of an attack and warns you first when a newer unit outclasses yours."
-    },
-    {
-     "k": "p",
      "t": "No army wins by one class alone. Spearmen hold off horse but die to arrows, archers behind a spear screen are hard to reach on foot, and horse catch archers that stand alone. Watch what your rivals field and change your mix to answer it."
     },
     {
      "k": "p",
-     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 1 of the new era’s resource where the new unit needs it. Select the unit: Upgrade in its tray shows the price, or why it cannot upgrade."
+     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 1 of the new era’s resource where the new unit needs it. Select the unit: Upgrade, in its tray or under More, shows the price, or why it cannot upgrade."
     },
     {
      "k": "h",
@@ -878,19 +866,19 @@
     },
     {
      "k": "p",
-     "t": "**Biplane.** Your team sees every tile within 4 tiles of its city, terrain or not, so your Howitzers can fire at what it spots. Each turn you may order it to strike a visible enemy unit or city within 3 tiles of its city, and the target can't hit back. Against a city's health it does 50% of the damage. Otherwise it stays on guard and intercepts enemy air strikes within 2 tiles of its city, like a Fighter. Once you know Air Power, choose for each Biplane: upgrade it to a Fighter or to a Bomber."
+     "t": "**Biplane.** Your team sees every tile within 4 tiles of its city, terrain or not, so your Howitzers can fire at what it spots. Each turn you may order it to strike a visible enemy unit or city within 3 tiles of its city, and the target can't hit back. Against a city's health it does 50% of the damage. Otherwise it stays on guard and intercepts enemy air strikes within 3 tiles of its city, like a Fighter. Once you know Air Power, choose for each Biplane: upgrade it to a Fighter or to a Bomber."
     },
     {
      "k": "p",
-     "t": "**Bomber.** Each turn you may order it to strike a visible enemy unit or city within 8 tiles of its city. Its target can't hit back, and it gets +24 against city health. Terrain never blocks a strike: it needs only a target in range that you can see. You must be at War, or declare War the same turn. The strike then happens once the War starts, as a ground attack does."
+     "t": "**Bomber.** Each turn you may order it to strike a visible enemy unit or city within 8 tiles of its city. Its target can't hit back, and it gets +28 against city health. Terrain never blocks a strike: it needs only a target in range that you can see. You must be at War, or declare War the same turn. The strike then happens once the War starts, as a ground attack does."
     },
     {
      "k": "p",
-     "t": "**Fighter.** On guard it intercepts enemy air strikes within 4 tiles of its city, except a Stealth Bomber’s: the strike fails and the two aircraft trade damage. A Stealth Fighter also stops Stealth Bombers. Each Fighter intercepts one strike a turn, and a Fighter's own strike can be intercepted too. You can instead order it to strike a visible enemy unit or city within 5 tiles, with its own strength and no city bonus. A Fighter that strikes does not intercept that turn."
+     "t": "**Fighter.** On guard it intercepts enemy air strikes within 5 tiles of its city, except a Stealth Bomber’s: the strike fails and the two aircraft trade damage. Every Fighter guards as far as it strikes. A Stealth Fighter also stops Stealth Bombers. Each Fighter intercepts one strike a turn, and a Fighter's own strike can be intercepted too. You can instead order it to strike a visible enemy unit or city within 5 tiles, with its own strength and no city bonus. A Fighter that strikes does not intercept that turn."
     },
     {
      "k": "p",
-     "t": "**Jet Fighter and Jet Bomber.** Jet Engines upgrades Fighters to Jet Fighters. A Jet Fighter strikes up to 6 tiles away and guards 4 tiles around its city. Bombers upgrade to Jet Bombers, which strike up to 16 tiles away, with +29 against city health."
+     "t": "**Jet Fighter and Jet Bomber.** Jet Engines upgrades Fighters to Jet Fighters. A Jet Fighter strikes and guards 6 tiles around its city. Bombers upgrade to Jet Bombers, which strike up to 16 tiles away, with +39 against city health."
     },
     {
      "k": "p",
@@ -898,11 +886,7 @@
     },
     {
      "k": "p",
-     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes up to 7 tiles away and guards 5 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +31 against city health. Both use Silicon instead of Oil. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn. The turn report says when a Fighter met a strike."
-    },
-    {
-     "k": "p",
-     "t": "**Sight and Recon.** Every aircraft lets your team see every tile within 4 tiles of its city, terrain or not, so a strike at that range needs no scout on the ground. To strike farther out, order a Recon first. Pick any tile within the aircraft's range, and you see the 2 tiles around it next turn only. Then order the strike. A Recon uses the aircraft's order, so it cannot strike that turn, and a Fighter that scouts still guards. Select an aircraft, tap Recon, then tap a highlighted tile. A strike scouts the same way. You see the 2 tiles around its target next turn, so you can strike there again without a Recon."
+     "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Both use Silicon instead of Oil. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn. The turn report says when a Fighter met a strike."
     },
     {
      "k": "h",
@@ -910,7 +894,7 @@
     },
     {
      "k": "p",
-     "t": "Units see two tiles, cities three (four once you know Flight), and any aircraft 4 around its city. Standing on Hills adds one. Forest and Hills hide the tiles beyond them from low ground, but a hilltop sees over both. Mountains block sight for everyone. The blocking tile and all tiles next to it stay visible. Archers and Crossbowmen need a clear line to shoot two tiles, though a shot at a unit next to them always works. Field Cannons need a clear line like other ranged units. From Steel, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in: full damage to Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend. Aircraft shoot over terrain, and so does a walled city: its City fire and the ranged units inside it. Their team must still see the target. A ranged unit in an unwalled city needs a clear line. When you pick a ranged target, red marks available targets and grey marks blocked ones. Inspect a grey target to see what blocks it, then move to a hill or a closer tile, or build Walls in your city."
+     "t": "Units see two tiles, cities three (four once you know Flight), and any aircraft 4 around its city. Standing on Hills adds one. Forest and Hills hide the tiles beyond them from low ground, but a hilltop sees over both. Mountains block sight for everyone. The blocking tile and all tiles next to it stay visible. Archers and Crossbowmen need a clear line to shoot two tiles, though a shot at a unit next to them always works. Field Cannons need a clear line like other ranged units. From Steel, Howitzers, Artillery, Rocket Artillery and Combat Drones fire over terrain at targets your team can see. They have Siege built in: full damage to Walls up to level IV in the Industrial era and one more level in each later era. Cities still fire and defend. Aircraft shoot over terrain, and so does a walled city: its City fire and the ranged units inside it. Their team must still see the target. A ranged unit in an unwalled city needs a clear line. A tile behind Forest, Hills or Mountains can’t be shot."
     },
     {
      "k": "h",
@@ -954,15 +938,11 @@
     },
     {
      "k": "p",
-     "t": "The battle forecast opens with what happens, in words: who is destroyed, or that both units survive, and who takes more damage. Below that it shows the damage to each side and where each side’s strength comes from. Combat has no luck: the same fight always deals the same damage."
+     "t": "The forecast strip opens with what happens: who is destroyed, or that both survive. It shows each side’s health before and after, and warns when a walled city will fire back. Combat has no luck."
     },
     {
      "k": "p",
-     "t": "The forecast describes the visible matchup, so enemy orders and other attacks can change the result. The forecast assumes a fortified defender stays fortified, and the card says so. A ranged unit that fires loses its fortification."
-    },
-    {
-     "k": "p",
-     "t": "A melee winner moves onto the defender’s tile. So an attack that can win also lists what waits there next turn: walled cities and visible enemy units that can reach the tile. Each comes with its damage and a risk word (Safe, Exposed, Likely lost). Units you cannot see are not counted. When you plot a move, the route avoids steps that known enemies can strike, if a route of the same length exists. If none does, it warns you."
+     "t": "The forecast describes the visible matchup, so enemy orders and other attacks can change the result. A ranged unit that fires loses its fortification. When you plot a move, the route avoids steps that known enemies can strike, if a route of the same length exists. If none does, it warns you."
     },
     {
      "k": "h",
@@ -970,7 +950,7 @@
     },
     {
      "k": "p",
-     "t": "Military units that survive a fight earn experience. They earn more for melee than for ranged fire, more for attacking, and more against stronger enemies. A kill earns extra experience. Fighting barbarians earns full experience until the first promotion, at 16 experience, and half experience after that. A unit gains promotion levels automatically at 16, 46, 90, 150, 226 experience, up to level 5, healing up to 20 health on each level-up before the next turn starts. Each level adds 10% of its starting strength to its melee and ranged strength. At levels 1, 2 and 3, land military units also unlock a permanent veteran promotion. Choose one of two perks as a free action: the unit still acts this turn. On a computer it opens as a card; on a phone it replaces the unit’s tray. Golden enlisted insignia show the level: one, two, then three chevrons at levels 1–3; levels 4 and 5 add one and two rockers below them. Spartan military units start at level 1, earn experience 50% faster, and are the only ones to reach level 6, Spartan Veteran, with three rockers and a gilt Λ. Upgrades keep promotions and perks. Every land and sea military unit keeps a battle record: battles fought, enemies destroyed and cities taken. Its unit card shows the record as marks: a sword per battle, a snapped spear per enemy destroyed, a tower per city taken. The third perk earns the unit a name from that record, such as Bronze Shields of Amyclae. The title says what it did best: took a city, destroyed three or more enemies, or held its ground. The place is the city you know that lies nearest to where it did it. The next turn opens on the naming. Keep the name or rename it there, or any time from its unit card (on a phone, its unit page, behind More). A unit you have already named keeps its name. The name stays with the unit through upgrades. When you zoom in, a named veteran shows its name on a ribbon under it on the map; where units stand close together, select it to see the name. Forecasts list every promotion and perk on both sides."
+     "t": "Military units that survive a fight earn experience. They earn more for melee than for ranged fire, more for attacking, and more against stronger enemies. A kill earns extra experience. Fighting barbarians earns full experience until the first promotion, at 16 experience, and half experience after that. A unit gains promotion levels automatically at 16, 46, 90, 150, 226 experience, up to level 5, healing up to 20 health on each level-up before the next turn starts. Each level adds 10% of its starting strength to its melee and ranged strength. At levels 1, 2 and 3, land military units also unlock a permanent veteran promotion. Choose one of two perks as a free action: the unit still acts this turn. On a computer it opens as a card; on a phone it replaces the unit’s tray. Golden enlisted insignia show the level: one, two, then three chevrons at levels 1–3; levels 4 and 5 add one and two rockers below them. Spartan military units start at level 1, earn experience 50% faster, and are the only ones to reach level 6, Spartan Veteran, with three rockers and a gilt Λ. Upgrades keep promotions and perks. Every land and sea military unit keeps a battle record: battles fought, enemies destroyed and cities taken. The third perk names the unit from its record; renaming it is in the classic screens (Menu → Classic screens). A unit you have already named keeps its name. The name stays with the unit through upgrades."
     },
     {
      "k": "p",
@@ -1006,7 +986,7 @@
     },
     {
      "k": "p",
-     "t": "Upgrade Walls adds +10% to this city’s era-scaled Walls bar (stacking up to +50%) and repairs damaged Walls right away. The first upgrade costs 240 Production, and each further stack costs 80 more. You can queue several upgrades at once."
+     "t": "Upgrade Walls adds +10% to this city’s era-scaled Walls bar (stacking up to +50%) and repairs damaged Walls right away. The first upgrade costs 240 Production, and each further stack costs 80 more."
     },
     {
      "k": "p",
@@ -1046,7 +1026,7 @@
     },
     {
      "k": "p",
-     "t": "A city’s strength is 10, plus 2 per population, plus 10 while its Walls stand (15 for Switzerland’s Alpine Redoubt), less damage. All three numbers grow with its owner’s era. The city absorbs damage first. Hits land one at a time. The hit that empties the city’s health carries on to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. If that kills the garrison and a melee unit attacked the city that round, the strongest such unit captures it at once. Ranged overflow can kill a garrison but never captures. A garrison that steps out of its city that round is not reached. When several of your attacks hit a city in the same turn, the forecast lists each one’s share. It shows how much each takes off the Walls, off the city’s health, and off the garrison behind them. An air strike stopped by Air Defence deals nothing."
+     "t": "A city’s strength is 10, plus 2 per population, plus 10 while its Walls stand (15 for Switzerland’s Alpine Redoubt), less damage. All three numbers grow with its owner’s era. The city absorbs damage first. Hits land one at a time. The hit that empties the city’s health carries on to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. If that kills the garrison and a melee unit attacked the city that round, the strongest such unit captures it at once. Ranged overflow can kill a garrison but never captures. A garrison that steps out of its city that round is not reached. An air strike stopped by Air Defence deals nothing."
     },
     {
      "k": "p",
@@ -1074,7 +1054,7 @@
     },
     {
      "k": "p",
-     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as the garrison holding it down: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The tile card and the attack forecast warn you before a unit enters or captures such a city. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
+     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as the garrison holding it down: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
     },
     {
      "k": "h",
@@ -1172,7 +1152,7 @@
     },
     {
      "k": "p",
-     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The strip lists the members and their army points near the leader; tap the figure to see each member’s share. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
+     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The coalition’s members and their army points near the leader are in the classic screens (Menu → Classic screens). A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
     },
     {
      "k": "p",
@@ -1200,7 +1180,7 @@
     },
     {
      "k": "p",
-     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. Capturing it or destroying it by bombardment makes it fall; retaking it restores it. No empire can raze an original capital, including the Celts. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
+     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. Capturing it or destroying it by bombardment makes it fall; retaking it restores it. No empire can raze an original capital, including the Celts. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on."
     },
     {
      "k": "h",
@@ -1224,7 +1204,7 @@
     },
     {
      "k": "p",
-     "t": "**Prices can rise.** A card never expires. Its price can rise with each new Age. Once you start paying, the price stays fixed. When a price goes up, the score check shows the old price crossed out beside the new one."
+     "t": "**Prices can rise.** A card never expires. Its price can rise with each new Age. Once you start paying, the price stays fixed."
     },
     {
      "k": "p",
@@ -1292,7 +1272,7 @@
     },
     {
      "k": "p",
-     "t": "Every met rival building a wonder appears on its card. If two cities finish the same wonder on the same turn, the one with more Production left over gets it; an exact tie is a random draw. When another empire finishes first, your city stops building it and asks what to build next. Half its banked Production comes back as Gold, and the turn report names the winner and the refund. A met rival's card line shows its pace, so you can see a race you are losing. Capturing a rival’s completed wonder denies their 1 VP without awarding VP to the captor. Recapturing your own wonder restores your 1 VP; a Celtic sack or a Raze destroys it. Completion permanently uses the builder’s one, even after capture or destruction. Switching builds banks Production until the race ends."
+     "t": "If two cities finish the same wonder on the same turn, the one with more Production left over gets it; an exact tie is a random draw. When another empire finishes first, your city stops building it and asks what to build next. Half its banked Production comes back as Gold, and the turn report names the winner and the refund. Capturing a rival’s completed wonder denies their 1 VP without awarding VP to the captor. Recapturing your own wonder restores your 1 VP; a Celtic sack or a Raze destroys it. Completion permanently uses the builder’s one, even after capture or destruction. Switching builds banks Production until the race ends."
     },
     {
      "k": "h4",

@@ -166,7 +166,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     // Staying on guard answers it for this turn.
     act(() => button(/Stay on guard/, fighter).click());
     expect(card(901).getAttribute('data-air-state')).toBe('guard');
-    expect(card(901).textContent).toContain('On guard: covers 4 tiles around Waypost Seven');
+    expect(card(901).textContent).toContain('On guard: covers 5 tiles around Waypost Seven');
     expect(card(901).textContent).toContain('On guard: it intercepts enemy air strikes');
     // A strike order says it used the turn.
     act(() => button(/^Strike/, card(901)).click());
@@ -181,7 +181,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     const fighter = card(901);
     expect(fighter.getAttribute('data-air-state')).toBe('guard');
     // Unanswered, so the status says it is awaiting orders (red), not that it is settled.
-    expect(fighter.querySelector('.up-status')?.textContent).toBe('Needs orders · on guard over 4 tiles around Waypost Seven');
+    expect(fighter.querySelector('.up-status')?.textContent).toBe('Needs orders · on guard over 5 tiles around Waypost Seven');
     expect(fighter.textContent).toContain('No enemy unit or city is visible within 5 tiles');
     expect(fighter.textContent).not.toContain('or rebase it');
     // The fixture has one city, so Rebase explains why it is unavailable.

@@ -1,7 +1,7 @@
 //! The native advisor (`crate::advisor`): which decision it teaches, in what words, and which
 //! control each step rings.
 
-use super::{city, game, hex, unit, view_of};
+use super::{city, game, hex, terrain, unit, view_of};
 use crate::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, PRACTICE_TURNS, PracticeKind, Screen,
     Suggestion, advisor_suggestion, practised,
@@ -235,7 +235,7 @@ fn found_sleep_and_orders_native_screens_cannot_give() {
         until_healed: false,
     }];
     let card = ask(&view, &[], Some(&sleep), Screen::default(), &schooled()).unwrap();
-    // The tray names it Fortify for a military unit.
+    // The tray names it Fortify for a unit that fortifies (`can_fortify`).
     assert_eq!(card.title, "Fortify your Spearman");
     assert_eq!(
         card.why,
@@ -737,4 +737,32 @@ fn free_technologies_are_left_to_their_own_page() {
         ask(&view, &orders, Some(&[]), Screen::default(), &memory),
         None
     );
+}
+
+#[test]
+fn a_scout_and_a_unit_at_sea_sleep_as_their_tray_says() {
+    // The web's `canUnitFortify`: a Scout or a unit at sea sleeps, so the native tray says Sleep.
+    let mut s = game(&[0, 1]);
+    city(&mut s, 0, hex(3, 3));
+    let scout = unit(&mut s, 0, UnitKind::Scout, hex(8, 7));
+    terrain(&mut s, hex(5, 8), Terrain::Coast);
+    let afloat = unit(&mut s, 0, UnitKind::Spearman, hex(5, 8));
+    let view = view_of(s, 0);
+    for (who, other, name) in [(scout, afloat, "Scout"), (afloat, scout, "Spearman")] {
+        let orders = [Order::SkipUnit { unit: other }];
+        let sleep = [Order::SleepUnit {
+            unit: who,
+            until_healed: false,
+        }];
+        let card = ask(&view, &orders, Some(&sleep), Screen::default(), &schooled()).unwrap();
+        assert_eq!(card.title, format!("Put your {name} to sleep"));
+        assert_eq!(card.steps[1].instruction, "Tap Sleep.");
+        assert_eq!(control_of(&card, 1), Some(Control::Sleep));
+        let skip = [Order::SkipUnit { unit: who }];
+        let card = ask(&view, &orders, Some(&skip), Screen::default(), &schooled()).unwrap();
+        assert_eq!(
+            card.steps[1].instruction,
+            "Tap Sleep or Skip turn, or move it."
+        );
+    }
 }

@@ -64,10 +64,13 @@ describe('the native Guide export', () => {
   // one on native (unit orders, online, the economy) writes its native Guide lines in
   // GuideContent.tsx (the `native` flag) and takes its words off this list.
   it('names only controls the native screens have', () => {
-    const absent = /Confirm|Hold a tile|Double-tap|double-tap|ⓘ|Full screen|Install Legatum|This Turn|Skip this turn|Ping|Quick deals|Relations tab|deal table|Make a deal|Score ledger|Load Game|Auto-explore|Ranged attack\b(?!s)|\+ Queue|Join the coalition|Launch campaign|Air wing|observer|\(([A-Z])\)|\bpanel\b|lens bar|tap Buy|choose Buy|Buy a tile|after Ready|press Ready|Declare War now|the strip|\bchip\b|tooltip|Show on map|Hangar line|unit rotation|side card|Settle lens rings/;
+    // Controls by their exact label (case matters: "Confirm" is a web button, "confirm" a plain verb).
+    const absent = /Confirm|Hold a tile|Double-tap|ⓘ|Full screen|Install Legatum|This Turn|Skip this turn|Ping|Quick deals|Relations tab|deal table|Make a deal|Score ledger|Load Game|Auto-explore|Ranged attack\b(?!s)|\+ Queue|Join the coalition|Launch campaign|Air wing|\(([A-Z])\)|tap Buy|choose Buy|Buy a tile|after Ready|press Ready|Declare War now|Show on map|Why\?|tap Recon|Research button/;
+    // What the screens draw, in any case: marks, tags, cards and strips native does not draw.
+    const undrawn = /observer|\bpanel\b|lens bar|the strip|\bchip\b|tooltip|Hangar line|unit rotation|side card|Settle lens rings|a tag over|Losses card|watch its fight|playback|own forecast line|forecast lists it|risk word|outclasses|tile card|numbered cards|grey target|unit card|unit page|record marks|standing or fallen|crossed out|appears on its card|card line|manual queue|queue several|queued item|choose, queue|on one line under|lists each one|card in the production list/i;
     // A sentence that sends the player to Classic screens may name what is there.
     const sentences = live.chapters.flatMap((c) => c.blocks.flatMap((b) => b.t.split(/(?<=[.:!?])\s+/).map((t) => `${c.id}: ${t}`)));
-    const hits = sentences.filter((t) => !t.includes('Classic screens') && absent.test(t));
+    const hits = sentences.filter((t) => !t.includes('Classic screens') && (absent.test(t) || undrawn.test(t)));
     expect(hits).toEqual([]);
   });
 

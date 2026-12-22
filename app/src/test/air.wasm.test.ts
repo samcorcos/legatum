@@ -37,7 +37,7 @@ it.skipIf(!available)('a hangar shows in the view, forecasts a strike and strike
   const target = view.units.find((u) => u.owner !== view.me && u.military)!;
   const forecast = core.forecast(0, 900, target.pos, 'Ranged');
   expect(forecast).not.toBeNull();
-  expect(forecast!.attacker_strength.total).toBe(77); // Bomber 64 scaled for World War
+  expect(forecast!.attacker_strength.total).toBe(73); // Bomber 61 scaled for World War
   expect(forecast!.expected_damage_to_attacker).toBe(0);
   // A Fighter strikes too: its own strength, no city bonus, within its shorter range.
   const fighter = core.forecast(0, 901, target.pos, 'Ranged');
