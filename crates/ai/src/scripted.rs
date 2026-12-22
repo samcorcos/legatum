@@ -74,6 +74,57 @@ pub struct ScriptedBrain {
 }
 
 #[cfg(test)]
+mod saved_memory_tests {
+    use super::*;
+    use crate::fixture::{ME, ViewBuilder, off};
+    use crate::search::win_plan::WinPosture;
+    use legatum_core::UnitKind;
+
+    fn hard() -> ScriptedBrain {
+        ScriptedBrain::with_difficulty(Faction::India, 1, ME, AiDifficulty::Hard)
+    }
+
+    /// Issue 2410: a Bomber that came back damaged keeps its warning, and the win plan its
+    /// commitment, through a save. A save from before these fields loads with neither.
+    #[test]
+    fn a_save_keeps_the_win_plan_and_where_our_bombers_were_intercepted() {
+        let target = off(9, 4);
+        let mut view = ViewBuilder::new(20, 10)
+            .faction(Faction::India)
+            .city(1, ME, off(4, 4), 3)
+            .aircraft(30, UnitKind::Bomber, 1)
+            .build();
+        let mut brain = hard();
+        brain.win_plan.posture = WinPosture::VpHoldDefense;
+        brain.win_plan.committed_turn = view.turn;
+        brain.remember_strikes(
+            &view,
+            &[Order::AirStrike {
+                plane: UnitId(30),
+                target,
+            }],
+        );
+        let saved = serde_json::to_value(brain.opponent_memory().unwrap()).unwrap();
+        view.turn += 1;
+        view.aircraft[0].hp = 40;
+
+        let mut loaded = hard();
+        loaded.restore_opponent_memory(serde_json::from_value(saved.clone()).unwrap());
+        assert_eq!(loaded.win_plan, brain.win_plan);
+        assert_eq!(loaded.front_policy(&view).avoid, vec![target]);
+
+        let mut older = saved;
+        for field in ["win_plan", "air"] {
+            assert!(older.as_object_mut().unwrap().remove(field).is_some());
+        }
+        let mut loaded = hard();
+        loaded.restore_opponent_memory(serde_json::from_value(older).unwrap());
+        assert_eq!(loaded.win_plan, Default::default());
+        assert!(loaded.front_policy(&view).avoid.is_empty());
+    }
+}
+
+#[cfg(test)]
 mod sparta_war_policy_tests {
     use super::*;
 
@@ -1606,6 +1657,8 @@ impl Brain for ScriptedBrain {
             switches: self.strategy_switches.clone(),
             threat_log: self.threat_log.clone(),
             campaigns: self.campaigns.clone(),
+            win_plan: self.win_plan,
+            air: self.air_memory.lock().expect("air memory").clone(),
         })
     }
     fn restore_opponent_memory(&mut self, memory: crate::OpponentMemory) {
@@ -1614,6 +1667,8 @@ impl Brain for ScriptedBrain {
         self.strategy_switches = memory.switches;
         self.threat_log = memory.threat_log;
         self.campaigns = memory.campaigns;
+        self.win_plan = memory.win_plan;
+        self.air_memory = std::sync::Mutex::new(memory.air);
         self.planning_campaigns = None;
     }
 

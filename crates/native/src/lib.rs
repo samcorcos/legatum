@@ -179,6 +179,8 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
         }
         "client_call" => return Game::client_call(a.s(0)?, a.s(1)?).and_then(s),
         "lobby_call" => return legatum_client::lobby::lobby_call(a.s(0)?).and_then(s),
+        // The native screens' music (`NativeSound.swift`): what plays now, and after what just happened.
+        "music_call" => return legatum_client::music::music_call(a.s(0)?).and_then(s),
         "city_fire_on_unit" => return Game::city_fire_on_unit(a.s(0)?, a.u32(1)?).and_then(s),
         "raze_lost_aircraft" => {
             return Game::raze_lost_aircraft(a.s(0)?, a.u32(1)?, a.s(2)?).and_then(s);

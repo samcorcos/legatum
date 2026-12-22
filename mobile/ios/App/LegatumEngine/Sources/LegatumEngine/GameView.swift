@@ -91,8 +91,8 @@ struct GameView: View {
         // The world map sheet comes and goes with a fade; a page over the map puts the map tools away.
         .animation(.easeOut(duration: 0.18), value: mapTool)
         .onChange(of: pageOpen) { if $0 { mapTool = nil } }
-        .onAppear { NativeSound.shared.playMusic(people: game.snapshot?.faction) }
-        .onChange(of: game.snapshot?.faction) { NativeSound.shared.playMusic(people: $0) }
+        .onAppear { NativeSound.shared.playMusic(game.snapshot?.music) }
+        .onChange(of: game.snapshot?.music) { NativeSound.shared.playMusic($0) }
         .modifier(FeedbackConsent(feedback: game.feedback))
     }
 }

@@ -31,7 +31,8 @@ type Strike = (
 /// What this empire remembers of its own air strikes (issue 2205). An air strike takes no
 /// return fire, so an aircraft that struck and came back damaged, or did not come back, met
 /// a Fighter on guard near its target.
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub(crate) struct AirMemory {
     /// The strikes ordered on `turn`: aircraft, its base, its target, its health then.
     strikes: Option<(u32, Vec<Strike>)>,
