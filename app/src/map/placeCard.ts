@@ -3,7 +3,8 @@
 // then its card (the orders in use), then other panels, then city name banners, then soft edges (the Victory race sidebar), then tiles of the route being previewed. With
 // a route shown the sides facing away from the unit are tried first, so the card never hides the line it
 // is forecasting; otherwise right, left, below, above, in that order. Only when every side covers the unit
-// or a panel does it leave the hex: to the top or bottom strip of the map above or below it, then a side edge.
+// or a panel does it leave the hex: to the top or bottom strip of the map above or below it, a lane clear
+// of a panel, flush beside the unit, or a side edge, whichever covers least by weight (ties in that order).
 export type Box = { left: number; top: number; right: number; bottom: number };
 
 export interface CardObstacles {
@@ -16,7 +17,7 @@ export interface CardObstacles {
   /** City name banners on the map: covered before a panel (the unit panel holds the controls in use). */
   banners?: Box[];
   /** The selected unit's or aircraft's card, also in `avoid`: it holds the order being aimed, so several edge panels
-   * are covered before it (#2532). Where it can't be avoided, the spot that covers least of it wins (#2539). */
+   * are covered before it (#2532). The share of it covered counts too: a quarter more weighs as much as a panel (#2539). */
   controls?: Box[];
 }
 
