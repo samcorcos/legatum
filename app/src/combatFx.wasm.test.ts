@@ -109,6 +109,7 @@ describe.skipIf(!available)('the Rust combat timeline agrees with the web map', 
           const events = (result.events_by_player?.[p] ?? []).filter((e) => e.type !== 'UnitMoved' || (e.from && e.to));
           if (compare(`${name} +${turn}, player ${p}`, events, before.get(p)!, client.view(p))) fought++;
         }
+        if (result.finished) break; // the game was won: no turn follows
       }
     }
     expect(fought, 'turns with a fight').toBeGreaterThan(20);
