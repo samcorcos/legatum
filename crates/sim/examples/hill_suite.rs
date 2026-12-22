@@ -24,6 +24,8 @@
 //! on guard at the front. Off unless named. `NAME=CAP:LETTERS` keeps only the listed behaviours
 //! (`r` research, `u` upgrades, `b` Gold buys, `p` production, `g` hold on guard, `m` rebase to
 //! the front, `o` Oil held back), to measure which of them does the work.
+//! `--rival-difficulty easy|normal|hard` (default hard) sets the difficulty of every seat but the
+//! recorded one, to measure what a player meets below Hard.
 //! `--seat-no-strike NAME,...` drops the seat's `AirStrike` orders in the named arms (hybrid mode), to
 //! measure what the seat wins without its Bombers: the floor under any air defence (#2219).
 //!
@@ -143,6 +145,8 @@ struct Args {
     report: Option<u32>,
     arms: Vec<(String, Option<AiParams>)>,
     hybrid_defend: bool,
+    /// The difficulty the seats other than the recorded one play at (`--rival-difficulty`).
+    rival_difficulty: AiDifficulty,
     /// Read older recorded states through the upgrade (`--accept-rules 49`, `50`, `51`, `52`, `53` or `54`).
     accept: Option<u32>,
     science_trace: Option<(u64, String, PlayerId)>,
@@ -169,6 +173,7 @@ fn parse_args() -> Args {
         salts: 48,
         salt_start: 0,
         seat_arm: SeatArm::Off,
+        rival_difficulty: AiDifficulty::Hard,
         mode: "tape".into(),
         victim: None,
         war_turn: None,
@@ -203,6 +208,14 @@ fn parse_args() -> Args {
             "--storm" => a.storm = v.parse().unwrap(),
             "--report" => a.report = Some(v.parse().unwrap()),
             "--hybrid-defend" => a.hybrid_defend = v == "on",
+            "--rival-difficulty" => {
+                a.rival_difficulty = match v.as_str() {
+                    "easy" => AiDifficulty::Easy,
+                    "normal" => AiDifficulty::Normal,
+                    "hard" => AiDifficulty::Hard,
+                    other => panic!("--rival-difficulty easy|normal|hard, not {other}"),
+                }
+            }
             "--science-trace" => {
                 let fields: Vec<_> = v.split(':').collect();
                 let [salt, arm, observer] = fields.as_slice() else {
@@ -348,11 +361,21 @@ fn salted(seed: u64, salt: u64) -> u64 {
 }
 
 fn brain(state: &GameState, p: PlayerId, params: Option<&AiParams>, salt: u64) -> ScriptedBrain {
+    brain_at(state, p, params, salt, AiDifficulty::Hard)
+}
+
+fn brain_at(
+    state: &GameState,
+    p: PlayerId,
+    params: Option<&AiParams>,
+    salt: u64,
+    difficulty: AiDifficulty,
+) -> ScriptedBrain {
     let seed = salted(legatum_wasm::session::brain_seed(state.setup.seed, p), salt);
     let faction = state.player(p).faction;
     match params {
-        Some(pr) => ScriptedBrain::with_params(faction, seed, p, AiDifficulty::Hard, pr),
-        None => ScriptedBrain::with_difficulty(faction, seed, p, AiDifficulty::Hard),
+        Some(pr) => ScriptedBrain::with_params(faction, seed, p, difficulty, pr),
+        None => ScriptedBrain::with_difficulty(faction, seed, p, difficulty),
     }
 }
 
@@ -1849,7 +1872,12 @@ fn play(snap: &Snapshot, args: &Args, arm: &(String, Option<AiParams>), salt: u6
                 args.seat_arm.others_use_arm()
             };
             let params = if use_arm { arm.1.as_ref() } else { None };
-            let mut b = brain(&state, p.id, params, salt);
+            let difficulty = if p.id == seat {
+                AiDifficulty::Hard
+            } else {
+                args.rival_difficulty
+            };
+            let mut b = brain_at(&state, p.id, params, salt, difficulty);
             if let Some(m) = snap.memory.get(&p.id) {
                 b.restore_opponent_memory(m.clone());
             }
