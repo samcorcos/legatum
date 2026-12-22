@@ -4,7 +4,10 @@ import SwiftUI
 let portraitPages: [TourPage] = [
     TourPage("opponents-teams", save: nil, open: { $0.showOpponents() }, shown: { $0.setup.teamsOn && $0.setup.page != nil }),
     TourPage("people-picker", save: nil, open: { $0.showPeoplePicker() }, shown: { !$0.factions.isEmpty }),
-    TourPage("rival-offer", open: { await $0.openWaitingRival() }, shown: { $0.snapshot?.empire?.waiting != nil }),
+    TourPage("rival-offer", open: { await $0.openRival { $0.waiting == true } }, shown: { $0.snapshot?.empire?.waiting != nil }),
+    TourPage("rival-answered", open: { await $0.acceptOffer() }, shown: { $0.snapshot?.empire?.answers.first?.answered == true }),
+    TourPage("rival-war", save: "p892-blue-rects-t117.current.legatum", open: { await $0.openRival { $0.relation == "War" } }, shown: { $0.snapshot?.empire?.relation == "War" }),
+    TourPage("race-queued", save: "p892-blue-rects-t117.current.legatum", open: { await $0.queueWar() }, shown: { $0.snapshot?.rivals?.rows.contains { $0.queued != nil } == true }),
 ]
 
 extension NativeGame {
@@ -24,11 +27,30 @@ extension NativeGame {
                                           onPick: { _ in }, onClose: {}))
     }
 
-    /// The page of the first rival whose offer waits for an answer.
+    /// The page of the first rival whose race row `fits`.
     @MainActor
-    func openWaitingRival() async {
+    func openRival(_ fits: (RivalRow) -> Bool) async {
         openRivals()
         await wait { self.snapshot?.rivals != nil }
-        openEmpire(snapshot?.rivals?.rows.first { $0.waiting == true }?.team ?? -1)
+        openEmpire(snapshot?.rivals?.rows.first(where: fits)?.team ?? -1)
+        await wait { self.snapshot?.empire != nil }
+    }
+
+    /// A rival's page once you accepted its offer: the queued answer in the offer's card.
+    @MainActor
+    func acceptOffer() async {
+        await openRival { $0.waiting == true }
+        guard let card = snapshot?.empire?.waiting else { return }
+        answer(card.id, accept: true)
+    }
+
+    /// The race in a late game (places, two empires of one people), with an order queued toward one of them.
+    @MainActor
+    func queueWar() async {
+        await openRival { $0.name?.hasPrefix("Switzerland") == true }
+        guard let team = snapshot?.empire?.team else { return }
+        declareWar(team)
+        await wait { self.snapshot?.empire?.war?.queued == true }
+        openRivals()
     }
 }
