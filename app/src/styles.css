@@ -2854,6 +2854,7 @@ dialog.settings-modal {
   letter-spacing: 0;
   text-transform: none;
   text-align: center;
+  text-wrap: balance; /* two even lines, so the Return key never sits alone on the second */
   overflow-wrap: anywhere;
   color: var(--primary-ink);
 }
