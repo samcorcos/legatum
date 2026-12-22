@@ -117,13 +117,20 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
       expect(s.y >= own.y + own.height || s.y + s.height <= own.y || s.x + s.width <= own.x || s.x >= own.x + own.width, `coin ${i}: the slip leaves its coin clear`).toBe(true);
       await slip.getByRole('button', { name: 'Close breakdown' }).tap();
     }
-    // The Coal slip shows what uses it and the spare before any scroll, and its last line can be reached.
+    // The Coal slip shows the spare before any scroll, even with six users above the fold's worth, and its last line can be reached.
+    await page.evaluate(() => {
+      const st = (window as unknown as GameWindow).legatum, s = st.getState(), views = structuredClone(s.views!), v = views[s.seat]!;
+      const mine = v.cities.filter((c) => c.owner === v.me), supply = v.supply!.find((x) => x.resource === 'Coal')!;
+      supply.used = { total: 6, parts: Array.from({ length: 6 }, (_, i) => [`Factory in ${mine[i % mine.length]!.name}`, 1]) };
+      st.setState({ views });
+    });
     await coal.tap();
     await expect(slip).toHaveCount(1);
     const coalSlip = (await slip.boundingBox())!, spare = (await slip.locator('.bd-total').first().boundingBox())!;
     expect(spare.y + spare.height, 'the Spare line shows without a scroll').toBeLessThanOrEqual(coalSlip.y + coalSlip.height);
     // The rows sit close, but the link keeps its whole 44 px of height: its box alone would not show a row lying over it.
     const live = await slip.locator('.supply-show-map').first().evaluate((el) => {
+      el.scrollIntoView({ block: 'center' }); // the spare comes first, so a short slip can start with the link half in view
       const r = el.getBoundingClientRect(), x = r.left + r.width / 2;
       return Array.from({ length: Math.floor(r.height) }, (_, i) => document.elementFromPoint(x, r.top + i + 0.5)).filter((hit) => hit === el).length;
     });
