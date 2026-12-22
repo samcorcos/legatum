@@ -9,7 +9,8 @@
 //   those); older ones are gzipped into `gz` with no `text`, about a tenth of the size. "Load an earlier turn" reads them.
 // - Atomic per record: the new record is written first, the old ones pruned after, so a failed or cut-off
 //   write never costs the saves that were already there. Another game's records go only after the new
-//   game's first record is in.
+//   game's first record is in, and its newest one stays while the account still has to send it (`unsent`,
+//   platform/accounts.ts). That one is gzipped, so Continue and the crash screen never offer it.
 // - No database (private mode, blocked): the old single localStorage slot, as before.
 // - Saves written by older builds sit in that localStorage slot. They are copied into the database the
 //   first time they are read, and the old key is removed only after a newer database write has succeeded.
@@ -120,6 +121,17 @@ const readAll = () => transact('readonly', (saves) => {
 
 const putRecord = (record: AutosaveRecord) => transact('readwrite', (saves) => { saves.put(record); return () => undefined; });
 
+/** Writes a turn and drops the game's later ones with it, so its highest turn is always the one played last. */
+const putTurn = (record: AutosaveRecord) => transact('readwrite', (saves) => {
+  saves.put(record);
+  const keys = saves.getAllKeys();
+  keys.onsuccess = () => {
+    const prefix = `${record.campaign}:`;
+    for (const key of keys.result as string[]) if (key.startsWith(prefix) && Number(key.slice(prefix.length)) > record.turn) saves.delete(key);
+  };
+  return () => undefined;
+});
+
 /** Every record, compacted ones included, without their text: what pruning and the turn list need. */
 const readAllTurns = () => transact('readonly', (saves) => {
   const request = saves.getAll();
@@ -130,19 +142,31 @@ const readAllTurns = () => transact('readonly', (saves) => {
     });
 });
 
+/** The record of each game's highest turn: the device's clock can go back, and going back a turn drops the later ones. */
+function newestPerGame<T extends AutosaveTurn>(records: T[]): T[] {
+  const newest = new Map<string, T>();
+  for (const r of records) if (r.turn > (newest.get(r.campaign)?.turn ?? -1)) newest.set(r.campaign, r);
+  return [...newest.values()];
+}
+
+/** Whether another game's newest kept turn must stay because its account has not sent it yet. */
+export type KeepUnsent = (newest: AutosaveTurn) => boolean;
+
 /**
- * Keeps this campaign's newest AUTOSAVE_SLOTS records, drops every other campaign's and any of this campaign's for a
+ * Keeps this campaign's newest AUTOSAVE_SLOTS records, drops every other campaign's (but an unsent newest turn) and any of this campaign's for a
  * turn after the one just written (a line of play the player went back from), and gzips the ones past PLAIN_SLOTS.
  */
-async function prune(kept: AutosaveRecord) {
+async function prune(kept: AutosaveRecord, unsent: KeepUnsent) {
   const all = await readAllTurns();
+  // Unzipped it would show in Continue, so a browser that cannot compress keeps none.
+  const waiting = typeof CompressionStream === 'undefined' ? [] : newestPerGame(all).filter((r) => r.campaign !== kept.campaign && unsent(r));
   const mine = all.filter((r) => r.campaign === kept.campaign && r.turn <= kept.turn).sort((a, b) => b.turn - a.turn || newestFirst(a, b));
   const doomed = [
-    ...all.filter((r) => r.campaign !== kept.campaign || r.turn > kept.turn),
+    ...all.filter((r) => (r.campaign !== kept.campaign || r.turn > kept.turn) && !waiting.includes(r)),
     ...mine.slice(AUTOSAVE_SLOTS),
   ];
   if (doomed.length) await transact('readwrite', (saves) => { for (const r of doomed) saves.delete(r.id); return () => undefined; });
-  for (const r of mine.slice(PLAIN_SLOTS, AUTOSAVE_SLOTS)) if (r.plain) await compact(r.id);
+  for (const r of [...waiting, ...mine.slice(PLAIN_SLOTS, AUTOSAVE_SLOTS)]) if (r.plain) await compact(r.id);
   // After going back, the turn before may be a gzipped one: unpack it, so Continue and the crash screen can fall back to it.
   for (const r of mine.slice(1, PLAIN_SLOTS)) if (!r.plain) await expand(r.id);
 }
@@ -228,6 +252,18 @@ export async function listCampaignTurns(campaign: string): Promise<AutosaveTurn[
   }
 }
 
+/** The newest turn of every game on this device; `plain` is false for a game kept only until it is sent (none of its turns is text). Never throws. */
+export async function listNewestTurns(): Promise<(AutosaveTurn & { plain: boolean })[]> {
+  try {
+    const skipped = readSkipped();
+    const all = await readAllTurns();
+    const played = new Set(all.filter((r) => r.plain).map((r) => r.campaign));
+    return newestPerGame(all.filter((r) => !skipped.includes(r.id))).map((r) => ({ ...r, plain: played.has(r.campaign) }));
+  } catch {
+    return [];
+  }
+}
+
 /** One kept turn's save text, unpacking a compacted one; null when it is gone or cannot be read. */
 export async function readAutosaveText(id: string): Promise<string | null> {
   try {
@@ -253,10 +289,10 @@ function askToKeep(campaign: string) {
   } catch { /* nothing to ask */ }
 }
 
-async function write(draft: AutosaveDraft): Promise<SaveBackend> {
+async function write(draft: AutosaveDraft, unsent: KeepUnsent): Promise<SaveBackend> {
   const record: AutosaveRecord = { ...draft, id: autosaveId(draft.campaign, draft.turn) };
   try {
-    await putRecord(record);
+    await putTurn(record);
   } catch (error) {
     // No database, or no room in it: the old single slot, so nothing regresses. If that fails too, say so.
     try {
@@ -266,7 +302,7 @@ async function write(draft: AutosaveDraft): Promise<SaveBackend> {
       throw error;
     }
   }
-  await prune(record).catch(() => undefined);
+  await prune(record, unsent).catch(() => undefined);
   forgetLocal(LEGACY_AUTOSAVE_KEY);
   forgetLocal(SKIPPED_SLOTS_KEY);
   askToKeep(draft.campaign);
@@ -274,9 +310,20 @@ async function write(draft: AutosaveDraft): Promise<SaveBackend> {
 }
 
 /** Saves one turn. Writes run one at a time, in order. Rejects when nothing could be written. */
-export function writeAutosave(draft: AutosaveDraft): Promise<SaveBackend> {
-  const run = tail.then(() => write(draft));
+export function writeAutosave(draft: AutosaveDraft, unsent: KeepUnsent = () => false): Promise<SaveBackend> {
+  const run = tail.then(() => write(draft, unsent));
   tail = run.catch(() => undefined);
+  return run;
+}
+
+/** Drops a game's kept turn once the account has it. A game being played has it as text, and keeps it. */
+export function dropKeptTurn(id: string): Promise<void> {
+  const run = tail.then(() => transact('readwrite', (saves) => {
+    const request = saves.get(id);
+    request.onsuccess = () => { if (isCompact(request.result)) saves.delete(id); };
+    return () => undefined;
+  })).catch(() => undefined);
+  tail = run;
   return run;
 }
 

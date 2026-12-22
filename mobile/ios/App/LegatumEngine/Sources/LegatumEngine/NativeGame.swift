@@ -608,6 +608,8 @@ final class NativeGame: ObservableObject {
         case .success(let next):
             if haptic { Feel.after(snapshot, next) }
             problem = nil
+            // The last turn resolved under "End the game for everyone?": its words no longer fit.
+            if next.finished, case .endGame(over: false)? = onlineAsk { onlineAsk = nil }
             snapshot = next
             showSummary(of: next)
         case .failure(let error):

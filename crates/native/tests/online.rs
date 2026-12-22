@@ -834,6 +834,30 @@ fn both_phones_show_the_end_of_an_online_game() {
 }
 
 #[test]
+fn a_guest_eliminated_while_away_is_told_when_it_returns() {
+    // The guest has no city, so the turn eliminates it; its host and its rival play on.
+    let mut w = staged_online(false, |state| {
+        for (owner, c) in [(PlayerId(0), 4), (FOE, 18)] {
+            let settler = spawn_unit(state, owner, UnitKind::Settler, Hex::from_offset(c, 6));
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        }
+        spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(11, 6));
+    });
+    w.lose_network(1);
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(0), 2);
+    assert!(w.snapshot(1)["moment"].is_null(), "still away");
+    w.wait(3000.0);
+    let snap = w.snapshot(1);
+    assert_eq!(snap["finished"], false, "{snap}");
+    assert_eq!(snap["moment"]["kind"], "fallen", "{}", snap["moment"]);
+    assert_eq!(snap["moments_waiting"], 0, "told once");
+    // The turn it happened is not known here, so none is named.
+    assert_eq!(snap["moment"]["kicker"], "Eliminated");
+    assert_eq!(snap["moment"]["later"], "Leave game");
+}
+
+#[test]
 fn an_answer_lost_in_a_drop_never_pairs_with_the_next_orders() {
     let (mut spear, mut other) = (UnitId(0), UnitId(0));
     let mut w = staged_online(false, |state| {
