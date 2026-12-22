@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 
 // The game's big moments (plans/native-client.md, Phase 2b): your new era, a new Age's score check, a world wonder
-// finished or lost, a city lost, your empire's fall, and the end of the game. The session finds them in the turn's
+// finished or lost, a city lost, a team reaching its victory target, your empire's fall, and the end of the game. The session finds them in the turn's
 // events and queues them (crates/native/src/moments.rs); the snapshot's `moment` is the one on screen. Each is a
 // simple full-screen plate over everything, its film first when it has one, closed only by its own buttons: the
 // filled one bottom right, a quiet one beside it.
@@ -13,7 +13,7 @@ import UIKit
 struct MomentInfo: Decodable, Equatable {
     /// Its place in this session's queue: a new id is a new moment.
     let id: Int
-    /// "era", "age", "wonder", "wonder_lost", "city_lost", "fallen", "victory", "defeat" or "draw".
+    /// "era", "age", "wonder", "wonder_lost", "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
     let kind: String
     let kicker: String
     let title: String
@@ -30,7 +30,8 @@ struct MomentInfo: Decodable, Equatable {
     let standings: [MomentStandingInfo]
     /// The filled button's words.
     let primary: String
-    /// "research", "production", "pay" (queue the Age card's payment) or "title"; nil puts the moment away.
+    /// "research", "production", "race", "pay" (queue the Age card's payment), "game_report" or "title"; nil puts the
+    /// moment away.
     let action: String?
     /// The quiet button beside it.
     let later: String?
@@ -40,6 +41,8 @@ struct MomentInfo: Decodable, Equatable {
     let replay: Bool?
 
     var isLoss: Bool { tone == "bad" }
+    /// A loss drains its painting. A rival at its target is only a warning, so that one keeps its color.
+    var losesColor: Bool { isLoss && kind != "hold" }
     /// Some quiet button shows beside the filled one.
     var hasQuiet: Bool { later != nil || at != nil }
 }
@@ -79,11 +82,21 @@ extension NativeGame {
         case "title":
             backToTitle()
         case "pay":
+            momentToMap()
             send(["m": "dismiss_moment", "act": true])
         default:
+            momentToMap()
             Feel.select()
             send(["m": "dismiss_moment", "act": true])
         }
+    }
+
+    /// An online turn can resolve under Players or Settings, which the session does not close: they go away, so the
+    /// map or the picker the button leads to shows.
+    private func momentToMap() {
+        closeOnlineSeats()
+        sidePage = nil
+        sideProblem = nil
     }
 
     /// The quiet button: leave for the title, or only put the moment away.
@@ -98,6 +111,7 @@ extension NativeGame {
 
     /// Put the moment away and glide the map to where it happened.
     func momentShow(_ at: HexPos) {
+        momentToMap()
         Feel.select()
         send(["m": "dismiss_moment"])
         focus(at)
@@ -122,24 +136,27 @@ extension NativeGame {
     /// The moment's haptic as it comes on screen (docs/design/haptics.md: greatWork, cityLost, vpLost, eliminated,
     /// victory, defeat); a good moment that is not the end is a firm tap.
     static func momentFeel(_ moment: MomentInfo) {
-        let note = UINotificationFeedbackGenerator()
         switch moment.kind {
         case "victory":
-            note.notificationOccurred(.success)
+            Feel.notify(.success)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { Feel.commitAttack() }
         case "wonder":
-            note.notificationOccurred(.success)
+            Feel.notify(.success)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
         case "defeat":
             Feel.ready()
         case "fallen":
-            note.notificationOccurred(.error)
+            Feel.notify(.error)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
         case "city_lost":
-            note.notificationOccurred(.error)
+            Feel.notify(.error)
         case "wonder_lost":
-            note.notificationOccurred(.warning)
+            Feel.notify(.warning)
+        case "hold":
+            // Your own target reached is a triumph (greatWork); anyone else's is the alarm of a war on you (warDeclared).
+            Feel.notify(moment.tone == "good" ? .success : .error)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
         default:
             Feel.commit()
         }
@@ -277,6 +294,7 @@ struct MomentFilmView: View {
                 .padding(.bottom, 16)
             }
         }
+        .overlay(MomentClock(game: game), alignment: .topTrailing)
         .contentShape(Rectangle())
         .onTapGesture { finish() }
         .onAppear {
@@ -326,6 +344,34 @@ private struct MomentPlayerLayer: UIViewRepresentable {
     }
 }
 
+/// The time left this turn over a plate or a film, which cover the map's own clock (`OnlineSeatBar`): only in a
+/// connected online game with a turn timer, and never in the way of a tap.
+struct MomentClock: View {
+    @ObservedObject var game: NativeGame
+
+    var body: some View {
+        if let snapshot = game.snapshot, !snapshot.finished, let online = snapshot.online,
+           online.connection == "open", let seconds = online.secondsLeft {
+            HStack(spacing: 6) {
+                Image(systemName: "clock")
+                Text(OnlineWords.clock(seconds))
+                    .font(Atlas.number(14))
+            }
+            .font(Atlas.body(14))
+            .foregroundColor(Atlas.ink)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(Atlas.paper))
+            .overlay(Capsule().stroke(Atlas.rule, lineWidth: 1))
+            .padding(.top, 8)
+            .padding(.trailing, 16)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(OnlineWords.timeLeft(seconds))
+        }
+    }
+}
+
 /// The height of the plate's words, so the painting takes the rest.
 struct MomentTextHeight: PreferenceKey {
     static let defaultValue: CGFloat = 0
@@ -348,7 +394,7 @@ struct MomentPlate: View {
                 let top = outer.safeAreaInsets.top
                 ScrollView {
                     VStack(spacing: 0) {
-                        art(height: top + max(220, outer.size.height - textHeight))
+                        art(width: outer.size.width, height: top + max(220, outer.size.height - textHeight))
                         words
                             .background(GeometryReader { inner in
                                 Color.clear.preference(key: MomentTextHeight.self, value: inner.size.height)
@@ -361,27 +407,29 @@ struct MomentPlate: View {
             dock
         }
         .background(Atlas.paper.ignoresSafeArea())
+        .overlay(MomentClock(game: game), alignment: .topTrailing)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .onAppear { painting = MomentPaintingCache.image(moment.art) }
         .onChange(of: moment.art) { painting = MomentPaintingCache.image($0) }
     }
 
-    @ViewBuilder private func art(height: CGFloat) -> some View {
+    /// The painting takes the plate's width exactly: a filled image is as wide as its height asks, and a flexible frame
+    /// (`maxWidth: .infinity`) would keep that width and push the words off the screen.
+    @ViewBuilder private func art(width: CGFloat, height: CGFloat) -> some View {
         if let painting {
             Image(uiImage: painting)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                .frame(height: height)
-                .frame(maxWidth: .infinity)
+                .frame(width: width, height: height)
                 .clipped()
-                .grayscale(moment.isLoss ? 1 : 0)
+                .grayscale(moment.losesColor ? 1 : 0)
                 .overlay(
                     LinearGradient(colors: [Atlas.paper.opacity(0), Atlas.paper], startPoint: .center, endPoint: .bottom)
                 )
                 .accessibilityHidden(true)
         } else {
-            Color.clear.frame(height: height)
+            Color.clear.frame(width: width, height: height)
         }
     }
 
@@ -423,7 +471,7 @@ struct MomentPlate: View {
     private var dock: some View {
         HStack(spacing: 8) {
             if let at = moment.at, moment.later == nil {
-                Button("Show on the map") { game.momentShow(at) }
+                Button("Show on map") { game.momentShow(at) }
                     .buttonStyle(AtlasButtonStyle())
             }
             if let later = moment.later {

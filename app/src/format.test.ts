@@ -42,31 +42,6 @@ it('gives a people named in the plural a plural verb when it is eliminated', () 
   expect(formatEvent({ type: 'PlayerEliminated', player: 2, rebels: 1 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated and 1 of their units became a barbarian rebel');
 });
 
-it('tells the side that lost a unit that the Spartans healed from the kill, naming the healer (#2098, #2160)', () => {
-  const sparta = { ...ctx, playerFaction: (id: number): Faction => (id === 2 ? 'Sparta' : 'India') };
-  const victim = formatEvent({ type: 'SpartaKillHeal', player: 2, unit: 9, victim_owner: 0, unit_kind: 'Pikeman', hp_healed: 31, healer_kinds: ['Spearman'] }, { ...sparta, empireOf: (id) => (id === 2 ? 'Sparta' : 'India') });
-  expect(victim.text).toBe("Sparta's Spartan Hoplite healed +31 health by destroying your Pikeman.");
-  expect(victim.tone).toBe('bad');
-  // The healed amount is coloured like a combat line's health changes: bad in the victim's report, good in the healer's.
-  expect(victim.hp).toEqual([{ text: '+31 health', tone: 'bad' }]);
-  // One wording for the rule, as on the forecast card's perk line.
-  expect(victim.details).toEqual(['A kill heals up to 100 health, shared by the Spartan melee units that hit the target.']);
-  const own = formatEvent({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Spearman', hp_healed: 75, healer_kinds: ['Pikeman'] }, ctx);
-  expect(own.text).toBe("Your Pikeman healed +75 health by destroying Hollow Crown's Spearman.");
-  expect(own.hp).toEqual([{ text: '+75 health', tone: 'good' }]);
-  const shared = formatEvent({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60, healer_kinds: ['Pikeman', 'Spearman'] }, ctx);
-  expect(shared.text).toBe("Your Spartan units healed +60 health by destroying Hollow Crown's Tank.");
-  const theirs = formatEvent({ type: 'SpartaKillHeal', player: 2, unit: 9, victim_owner: 0, unit_kind: 'Tank', hp_healed: 60, healer_kinds: ['Pikeman', 'Spearman'] }, ctx);
-  expect(theirs.text).toBe("Hollow Crown's units healed +60 health by destroying your Tank.");
-  // A report without the healers keeps the general wording.
-  const old = formatEvent({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60 }, ctx);
-  expect(old.text).toBe("Spartan units healed +60 health by destroying Hollow Crown's Tank.");
-  // Show on map goes to where the unit fell.
-  const heal = { type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Tank', hp_healed: 60 } as const;
-  const fell = { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Tank', at: { q: 4, r: 7 } } as const;
-  expect(formatEvent(heal, { ...ctx, events: [fell, heal] }).at).toEqual({ q: 4, r: 7 });
-});
-
 it('reports the capture resistance', () => {
   const report = formatEvent({ type: 'CityCaptured', city: 1, from: 2, to: 0 }, ctx);
   expect(report.details.join(' ')).toContain('resist for 6 turns');
@@ -305,7 +280,7 @@ describe('split counterattack reports', () => {
       { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Spearman', at } as Event];
     const lines = formatEvents(events, context);
     expect(lines.map((l) => l.text)).toEqual([
-      "Hollow Crown's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites; its counterattack was split, −7 each",
+      "Hollow Crown's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites; the attackers shared its counterattack: −7 each",
     ]);
     expect(lines[0].tone).toBe('good');
     expect(lines[0].details).toHaveLength(3);
@@ -314,8 +289,14 @@ describe('split counterattack reports', () => {
   it('shows the remainder going to one attacker and a defender that held', () => {
     const lines = formatEvents(assault([7, 11], [11, 10], 12, spearman), context);
     expect(lines.map((l) => l.text)).toEqual([
-      "Hollow Crown's Spearman held at Tessitura against a combined assault by your Spartan Hoplite and Pikeman; its counterattack was split, −11, −10 (12 health left)",
+      "Hollow Crown's Spearman held at Tessitura (12 health left) against a combined assault by your Spartan Hoplite and Pikeman; the attackers shared its counterattack: −11, −10",
     ]);
+  });
+
+  it('tells an ally whose campaign stalled, and gives only its owner the advice', () => {
+    const stalled = (owner: number) => formatEvents([{ type: 'CampaignStalled', owner, city: 4, city_name: 'Gergovia' } as Event], context)[0].text;
+    expect(stalled(context.me)).toBe('Your campaign on Gergovia has stalled: no damage to the city for 2 turns. Send more units, or give orders yourself.');
+    expect(stalled(2)).toBe("Hollow Crown's campaign on Gergovia has stalled: no damage to the city for 2 turns.");
   });
 
   it('reports a city that fell with its garrison in one combined line', () => {
@@ -325,7 +306,7 @@ describe('split counterattack reports', () => {
       { type: 'CityCaptured', city: 1, from: 2, to: 0 }];
     const lines = formatEvents(events, context);
     expect(lines.map((l) => l.text)).toEqual([
-      'Tithe Station fell to a combined assault by your 3 Spartan Hoplites; its garrison was destroyed and the city captured. Its counterattack was split, −5 each',
+      'Tithe Station fell to a combined assault by your 3 Spartan Hoplites; its garrison was destroyed and the city captured. The attackers shared its counterattack: −5 each',
     ]);
     expect(lines.some((l) => /\d+,\s*\d+/.test(l.text))).toBe(false);
   });
@@ -478,7 +459,7 @@ describe('event formatting', () => {
   it('explains battles with the numbers that decided them', () => {
     const l = formatEvent(battle, { ...ctx, unitHpBefore: (id) => (id === 9 ? 55 : 100) });
     expect(l.category).toBe('combat');
-    expect(l.text).toBe("Your Spearman attacked Hollow Crown's Scout at this tile: defender −55 health, attacker −12 health. The defender was destroyed.");
+    expect(l.text).toBe("Your Spearman attacked Hollow Crown's Scout at this tile: the Scout −55 health, your Spearman −12 health. The Scout was destroyed.");
     expect(l.hp).toEqual([{ text: '−55 health', tone: 'good' }, { text: '−12 health', tone: 'bad' }]);
     expect(l.details[0]).toBe('Strength 20 (Spearman 20) vs 8 (Scout 5, Hills terrain +5, Wounded −2)');
     expect(l.details[1]).toContain('Dealt 55, took 12.');
@@ -511,11 +492,14 @@ describe('event formatting', () => {
     const barbarian: Event = { ...battle, defender: { kind: 'Unit', unit: 9, owner: 255, unit_kind: 'Spearman' },
       damage_to_defender: 20, damage_to_attacker: 32, attacker_hp_after: 68, defender_hp_after: 80 };
     expect(formatEvent(barbarian, camp)).toMatchObject({ category: 'combat', weight: 2,
-      text: 'Your Spearman attacked the Barbarian Spearman at the camp 2 tiles NE of Levy Reach: defender −20 health, attacker −32 health (68 health left). Needs orders.' });
+      text: 'Your Spearman attacked the Barbarian Spearman at the camp 2 tiles NE of Levy Reach: the Barbarian Spearman −20 health, your Spearman −32 health (68 health left). Needs orders.' });
     // The defender's side reads as before; a kill or a loss needs no "Needs orders".
     expect(formatEvent({ ...barbarian, attacker_owner: 3, defender: { kind: 'Unit', unit: 9, owner: 0, unit_kind: 'Spearman' } }, ctx).text)
       .not.toContain('Needs orders');
-    expect(formatEvent(battle, ctx).text).toContain('The defender was destroyed.');
+    // Your own loss is the last one, whoever attacked, so "health left" is plainly yours.
+    expect(formatEvent({ ...battle, attacker_owner: 3, defender: { kind: 'Unit', unit: 9, owner: 0, unit_kind: 'Scout' }, defender_hp_after: 45 }, ctx).text)
+      .toMatch(/, your Scout −55 health \(45 health left\)\.$/);
+    expect(formatEvent(battle, ctx).text).toContain('The Scout was destroyed.');
   });
 
   it('G21: a unit hit while pulling back says where it got to, for both sides', () => {
@@ -528,14 +512,14 @@ describe('event formatting', () => {
     expect(lines[0].details.join(' ')).toContain('no fortification');
     const theirs = formatEvents([{ ...leaving, attacker: 7, attacker_owner: 0, defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' } },
       { ...moved, unit: 9, owner: 2 }], ctx);
-    expect(theirs[0].text).toBe('Your Spearman hit the retreating Archer (−38 health). The Archer got away with 20 health. Needs orders.');
+    expect(theirs[0].text).toBe('Your Spearman hit the retreating Archer (−38 health). The Archer got away with 20 health.');
     expect(theirs[0].tone).toBe('good');
     const advanced = formatEvents([{ ...leaving, attacker: 7, attacker_owner: 0, defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' } },
       { ...moved, unit: 9, owner: 2 }, { ...moved, unit: 7, owner: 0, from: { q: 2, r: 1 }, to: { q: 3, r: 1 } }], ctx);
-    expect(advanced[0].text).toBe('Your Spearman hit the retreating Archer (−38 health) and moved into its tile. The Archer got away with 20 health. Needs orders.');
+    expect(advanced[0].text).toBe('Your Spearman hit the retreating Archer (−38 health) and took its tile. The Archer got away with 20 health.');
     expect(advanced[0].details.join(' ')).toContain('It finished its move, and the attacker took its old tile.');
     const stopped = formatEvents([{ ...leaving, attacker: 7, attacker_owner: 0, defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' } }], ctx);
-    expect(stopped[0].text).toBe('Your Spearman hit the retreating Archer (−38 health). The Archer was stopped with 20 health. Needs orders.');
+    expect(stopped[0].text).toBe('Your Spearman hit the retreating Archer (−38 health). The Archer was stopped and has 20 health left.');
     expect(stopped[0].details.join(' ')).toContain('Its way was blocked, so it kept its tile.');
     expect(formatEvents([{ ...leaving, attacker_at: { q: 4, r: 1 } }], ctx)[0].text)
       .toBe("Your Archer was hit by Hollow Crown's Scout from 1 tile E while pulling back (−38 health) and was stopped");
@@ -705,15 +689,16 @@ it('scopes diplomacy reports to the involved teams and only announces arrivals t
   const recipient: ReportContext = { ...ctx, teamId: 0, teamPlayers: (t) => t === 0 ? [0, 1] : [t + 1] };
   const offer: Event = { type: 'ProposalCreated', proposal: { id: 7, kind: 'Alliance', from: 1, to: 0, proposer: 2, created_turn: 2, respond_by: 4, relation_version: 0 } };
   expect(formatEvent(offer, recipient)).toMatchObject({ openInboxTeam: 1, players: [2, 0, 1] });
-  expect(formatEvent(offer, recipient).text).toContain('arrived');
+  expect(formatEvent(offer, recipient).text).toMatch(/ · answer by turn 4$/);
   // The line names the other empire by faction and seat, and carries it for the color mark.
   const named = formatEvent(offer, { ...recipient, playerFaction: () => 'Celts', playerName: (id) => `AI ${id}` });
-  expect(named.text).toBe('Alliance offer from Celts arrived · respond by turn 4');
+  expect(named.text).toBe('Alliance offer from Celts · answer by turn 4');
+  expect(formatEvent({ type: 'ProposalRejected', proposal: offer.proposal, effective_turn: 5 }, recipient).text).toMatch(/ declined · turn 5$/);
   expect(formatEvent({ type: 'ProposalAccepted', proposal: offer.proposal, effective_turn: 5 }, { ...recipient, playerFaction: () => 'Celts', playerName: (id) => `AI ${id}` }).text)
     .toBe('Alliance offer from Celts accepted · turn 5');
   expect(named.empire).toBe(1);
   const sent = formatEvent(offer, { ...recipient, me: 2, teamId: 1 });
-  expect(sent.text).toContain('sent'); expect(sent.openInboxTeam).toBeUndefined();
+  expect(sent.text).toMatch(/ · they answer by turn 4$/); expect(sent.openInboxTeam).toBeUndefined();
   const foreign: Event = { type: 'AllianceBetrayed', betrayal: { by: 1, against: 2, turn: 5, until: 25 } };
   const lines = formatEvents([foreign], recipient);
   expect(filterLines(lines, 'team', recipient)).toEqual([]);
@@ -733,11 +718,11 @@ it('reports the pairwise Peace and the allied war that continues', () => {
 });
 
 it.each([
-  [0, 'Peace with Byzantium', 'your war with Byzantium', 'Your war with Sparta continues.'],
-  [1, 'Peace with Mongols', 'your war with Mongols', 'Your war with Sparta continues.'],
-  [2, 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'Your war with Mongols continues.'],
-  [3, 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'The war between Byzantium and Sparta continues.'],
-])('Peace report reads from viewer team %i', (viewer, offerText, warText, continued) => {
+  [0, 'Peace offer from Byzantium · answer by turn 88', 'Peace with Byzantium', 'your war with Byzantium', 'Your war with Sparta continues.'],
+  [1, 'Peace offer to Mongols · they answer by turn 88', 'Peace with Mongols', 'your war with Mongols', 'Your war with Sparta continues.'],
+  [2, 'Peace offer from Byzantium to Mongols · they answer by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'Your war with Mongols continues.'],
+  [3, 'Peace offer from Byzantium to Mongols · they answer by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'The war between Byzantium and Sparta continues.'],
+])('Peace report reads from viewer team %i', (viewer, createdText, offerText, warText, continued) => {
   const context: ReportContext = { ...ctx, teamId: viewer, teamPlayers: (team) => [team],
     empireName: (team) => ['Mongols', 'Byzantium', 'Sparta', 'Athens'][team],
     peaceContinuing: () => [[0, 2], [1, 2]] };
@@ -745,8 +730,9 @@ it.each([
     respond_by: 88, relation_version: 2, required_teams: [0, 1] };
   const created = formatEvent({ type: 'ProposalCreated', proposal }, context);
   const accepted = formatEvent({ type: 'ProposalAccepted', proposal, effective_turn: 87 }, context);
-  expect(created.text).toContain(offerText);
-  expect(created.text).toContain(`would end ${warText}`);
+  expect(created.text).toBe(createdText);
+  expect(created.details.join(' ')).toContain(`Peace would end only ${warText}.`);
+  expect(accepted.text).toContain(offerText);
   expect(accepted.text).toContain(`ended ${warText}`);
   expect(accepted.details.join(' ')).toContain(continued);
   expect(`${created.text} ${accepted.text} ${accepted.details.join(' ')}`).not.toMatch(/their war/);
@@ -868,7 +854,7 @@ it('reads a city that had to stop or skip a build as city news with what happens
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Spearman: No room for the new unit: move a unit away from the city; kept in queue' }, cities).text)
     .toBe("Hymnal's queued Spearman is waiting: no room for the new unit. It stays in the queue and starts by itself once it can.");
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Pikeman: No Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron; kept in queue' }, cities).text)
-    .toBe("Hymnal's queued Pikeman is waiting: no Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron. It stays in the queue and starts by itself once it can.");
+    .toBe("Hymnal's queued Pikeman is waiting: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron. It stays in the queue and starts by itself once it can.");
 });
 
 it('reads the supply events: found, short and restored', () => {
@@ -1362,7 +1348,7 @@ describe('single death and tile per fight (#2153)', () => {
     };
     const lines = formatEvents([fight, fell], withPlace);
     expect(lines).toHaveLength(2);
-    expect(lines[0].text).not.toContain('The attacker was destroyed');
+    expect(lines[0].text).not.toContain('was destroyed');
     expect(lines[0].text).toContain('5 tiles E of Agra');
     expect(lines[1].text).toContain('1st Legio');
     expect(lines[1].text).toContain('5 tiles E of Agra');
@@ -1383,7 +1369,7 @@ describe('single death and tile per fight (#2153)', () => {
     };
     const lines = formatEvents([fight, fell], withPlace);
     expect(lines).toHaveLength(2);
-    expect(lines[0].text).not.toContain('The defender was destroyed');
+    expect(lines[0].text).not.toContain('was destroyed');
     expect(lines[1].text).toContain('was destroyed');
     expect(lines[1].text).toContain('5 tiles E of Agra');
   });
@@ -1401,6 +1387,6 @@ describe('single death and tile per fight (#2153)', () => {
     };
     const lines = formatEvents([fight, fell], withPlace);
     expect(lines).toHaveLength(1);
-    expect(lines[0].text).toContain('The attacker was destroyed.');
+    expect(lines[0].text).toMatch(/ Your .+ was destroyed\.$/);
   });
 });

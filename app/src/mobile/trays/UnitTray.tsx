@@ -3,14 +3,16 @@
 import type { ReactNode } from 'react';
 import { toggleMoveSelected, toggleRangedMode } from '../../commands';
 import { feel } from '../../feel';
-import { movesTip } from '../../moveWords';
+import { moveCount, movesSentence } from '../../moveWords';
 import { useGame } from '../../store';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
 import { unitCardUrl } from '../../unitArt';
+import { rivalUnitLine } from '../../unitNotes';
 import { Amounts } from '../../ui/Amounts';
 import { Icon, Tip } from '../../ui/index';
 import { occupationLead } from '../../ui/forecastWarnings';
 import { useUnitCard } from '../../ui/unitCardModel';
+import { MAX_MOVE_PIPS, MovePips } from '../shared';
 import { bankruptcyTarget, splitOrbs, unitOrbs, type Orb } from './unitOrbs';
 
 export function OrbButton({ o, finished }: { o: Orb; finished: boolean }) {
@@ -44,9 +46,9 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
       <Tip className="m-st" content={`Health ${unit.hp} of 100.`} summary={`Health ${unit.hp}`}>
         <span className={`m-meter${unit.hp < 35 ? ' low' : unit.hp < 70 ? ' mid' : ''}`} role="img" aria-label={`Health ${unit.hp}`}><i style={{ width: `${unit.hp}%` }} /></span><b>{unit.hp}</b>
       </Tip>
-      <Tip className="m-st" content={movesTip(m.moves, unit.max_moves, m.moveBonus)} summary={`${m.moves} moves`}>
-        {unit.max_moves <= 6
-          ? <span className="m-pips" role="img" aria-label={`${m.moves} moves`}>{Array.from({ length: Math.max(unit.max_moves, m.moves) }, (_, i) => <i key={i} className={i < m.moves ? '' : 'o'} />)}</span>
+      <Tip className="m-st" content={movesSentence(m.moves, unit.max_moves, m.moveBonus)} summary={moveCount(m.moves)}>
+        {unit.max_moves <= 6 && m.moves <= MAX_MOVE_PIPS
+          ? <MovePips moves={m.moves} max={unit.max_moves} bonus={m.moveBonus} />
           : <><Icon name="mark-move" size={14} /><b>{m.moves}</b></>}
       </Tip>
       {unit.military && strength > 0 && <Tip className="m-st" content={`Strength ${strength} in attack and defence.${m.idleLoss ? ` No ${unit.unsupplied} supply, so it fights weaker (${m.fullStrength} with it).` : ''}`} summary={`Strength ${strength}`}>
@@ -68,7 +70,7 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
       <button type="button" className="m-btn" onClick={m.mode === 'ranged' ? toggleRangedMode : toggleMoveSelected}>Cancel</button>
     </div>,
   );
-  if (!m.mine) return shell(<>{head}{stats}<p className="m-line">{m.teammate ? `Commanded by ${m.owner?.name}` : m.stats.blurb}</p></>);
+  if (!m.mine) return shell(<>{head}{stats}<p className="m-line">{m.teammate ? `Commanded by ${m.owner?.name}` : rivalUnitLine(unit.kind as UnitKind, m.stats.blurb)}</p></>);
 
   const pending = m.pending;
   const { shown } = splitOrbs(unitOrbs(m, unit, view));

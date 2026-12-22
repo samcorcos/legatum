@@ -42,20 +42,31 @@ pub fn empire_name(view: &PlayerView, team: TeamId) -> String {
     }
     members
         .iter()
-        .map(|p| {
-            let people = legatum_core::data::faction_name(p.faction);
-            let twin = view
-                .players
-                .iter()
-                .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
-            if twin && p.name != people {
-                format!("{people} · {}", p.name)
-            } else {
-                people.to_string()
-            }
-        })
+        .map(|p| player_name(view, p))
         .collect::<Vec<_>>()
         .join(" & ")
+}
+
+/// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.
+pub fn plural_people(name: &str) -> bool {
+    ["Mongols", "Celts", "Aztecs", "Inca"]
+        .iter()
+        .any(|p| name.starts_with(p))
+}
+
+/// One empire's name (TS `empireOfPlayer`): its people, with the player's own name when another team plays the
+/// same people.
+pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {
+    let people = legatum_core::data::faction_name(p.faction);
+    let twin = view
+        .players
+        .iter()
+        .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
+    if twin && p.name != people {
+        format!("{people} · {}", p.name)
+    } else {
+        people.to_string()
+    }
 }
 
 /// The relation between the viewer's team and `team`, if any (TS `relationWith`).
@@ -115,6 +126,8 @@ pub struct RaceTeam {
     /// Turns held at the target, and the turns it must be held to win.
     pub hold: Option<(u32, u32)>,
     pub factions: Vec<Faction>,
+    /// Whose painting stands for the team: its first living member's people (TS `VpRow.members[0]`), none when unmet.
+    pub face: Option<Faction>,
 }
 
 /// A score game: the view carries every empire's score parts (TS `isScoreGame`).
@@ -151,17 +164,21 @@ pub fn race(view: &PlayerView) -> Vec<RaceTeam> {
         .filter(|s| s.team == view.team || members(s).iter().any(|p| p.alive))
         .map(|s| {
             let (points, citizens) = score_of(s);
+            let unmet = unmet_team(view, s.team);
+            let players = members(s);
+            let first = players.iter().find(|p| p.alive).or(players.first());
             (
                 RaceTeam {
                     team: s.team,
                     you: s.team == view.team,
-                    unmet: unmet_team(view, s.team),
+                    unmet,
                     vp: s.vp,
                     target: s.target,
                     rank: 0,
                     score: score_game.then_some(points),
                     hold: s.victory_hold.map(|h| (h.turns_held, h.turns_needed)),
-                    factions: members(s).iter().map(|p| p.faction).collect(),
+                    face: first.filter(|_| !unmet).map(|p| p.faction),
+                    factions: players.iter().map(|p| p.faction).collect(),
                 },
                 citizens,
             )
@@ -498,7 +515,7 @@ pub fn relation_misfit(view: &PlayerView, team: TeamId, kind: TreatyKind) -> Opt
                 Some("Borders are already open through your Alliance.")
             }
             _ if borders_open(view, team) => Some("Borders are already open."),
-            Some(RelationState::War) => Some("At War — make Peace first."),
+            Some(RelationState::War) => Some("At War: make Peace first."),
             _ => None,
         },
         TreatyKind::Peace => match state {
@@ -508,11 +525,11 @@ pub fn relation_misfit(view: &PlayerView, team: TeamId, kind: TreatyKind) -> Opt
         },
         TreatyKind::Alliance => match state {
             Some(RelationState::Alliance) => Some("Already allied."),
-            Some(RelationState::War) => Some("At War — make Peace first."),
+            Some(RelationState::War) => Some("At War: make Peace first."),
             _ => None,
         },
         TreatyKind::Trade => match state {
-            Some(RelationState::War) => Some("At War — make Peace first."),
+            Some(RelationState::War) => Some("At War: make Peace first."),
             _ => None,
         },
     }

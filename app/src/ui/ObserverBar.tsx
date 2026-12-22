@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { endTurn } from '../gameOutcome';
 import { OBSERVER_SPEEDS, canStepBack, type ObserverPerspective, type ObserverSpeed } from '../observer';
 import { useGame } from '../store';
 import { empireOfPlayer } from '../empires';
@@ -165,7 +166,7 @@ export function ObserverBar() {
     <>
       {observer.cleanHud && (
         <div className="obs-clean-pill paper-grain" data-testid="obs-clean-pill" aria-label="Timelapse summary">
-          <span className="obs-clean-turn">Turn {view.turn}</span>
+          <span className="obs-clean-turn">Turn {endTurn(view)}</span>
           {standings.length > 0 && (
             <ul className="obs-clean-leaders">
               {standings.map((p) => (

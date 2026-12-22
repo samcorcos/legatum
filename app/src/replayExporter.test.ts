@@ -218,9 +218,9 @@ describe('replayExporter', () => {
 
   it('keeps ticker strictly limited to past/current recorded events and gives major events readable hold time', () => {
     const timeline: TimelineEntry[] = [
-      { turn: 2, kind: 'GreatWork', icon: 'wonder', text: 'You completed Colossus', who: [0], tone: 'mine', yours: true, major: true },
-      { turn: 3, kind: 'Captured', icon: 'cap', text: 'You captured Rome', who: [0, 1], tone: 'mine', yours: true, major: false },
-      { turn: 4, kind: 'Won', icon: 'win', text: 'You won.', who: [0], tone: 'mine', yours: true, major: true },
+      { turn: 2, kind: 'GreatWork', icon: 'wonder', text: 'You completed Colossus', who: [0], tone: 'mine', yours: true, major: true, size: 1 },
+      { turn: 3, kind: 'Captured', icon: 'cap', text: 'You captured Rome', who: [0, 1], tone: 'mine', yours: true, major: false, size: 1 },
+      { turn: 4, kind: 'Won', icon: 'win', text: 'You won.', who: [0], tone: 'mine', yours: true, major: true, size: 1 },
     ];
     const sched = buildExportSchedule(1, 4, timeline, {
       minTurnMs: 500,

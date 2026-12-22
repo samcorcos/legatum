@@ -85,7 +85,6 @@ div.m-vr-row { cursor: default; }
 .m-vr-price.muted { font-weight: 600; font-size: 13px; color: var(--ink-2); }
 .m-vr-free { flex: none; font-weight: 700; color: var(--ink-2); }
 .m-vr-coin { margin-left: 2px; vertical-align: -2px; }
-.m-vr-ask { flex: none; font-weight: 600; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .m-vr-fold .m-row-line { color: var(--ink-2); }
 
 /* An empire's page: its painting fades into the paper; the back medallion floats on it. */
@@ -94,8 +93,13 @@ div.m-vr-row { cursor: default; }
 .m-ep-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; -webkit-mask-image: linear-gradient(#000 30%, transparent 78%); mask-image: linear-gradient(#000 30%, transparent 78%); }
 .m-ep-art.blank { display: grid; place-items: center; -webkit-mask-image: none; mask-image: none; }
 .m-ep-back { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; width: 44px; height: 44px; padding: 0; border: 1px solid var(--ink); border-radius: 50%; background: var(--tip-bg); color: var(--ink); display: grid; place-items: center; box-shadow: var(--m-float); cursor: pointer; }
+.m-ep-bar { position: absolute; z-index: 1; inset: 0 0 auto; display: flex; align-items: center; height: calc(env(safe-area-inset-top, 0px) + 60px); padding: env(safe-area-inset-top, 0px) 14px 0 62px; border-bottom: 1px solid var(--rule); background: var(--panel); font: 600 22px/1.1 var(--display); visibility: hidden; }
+.m-ep-bar.on { visibility: visible; }
+.m-ep-bar span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .m-ep-title { position: absolute; left: 14px; right: 14px; bottom: 4px; }
 .m-ep-title h1 { margin: 0; font: 600 34px/1 var(--display); overflow-wrap: anywhere; }
+/* A 40-character player name keeps to two lines, so it is never cut off at the top of a 320 px screen. */
+.m-empire .m-ep-title h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.15; }
 .m-ep-rank { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; font-weight: 600; }
 .m-ep-rank b { font: 600 20px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .m-ep-of { margin-left: -4px; color: var(--ink-2); font-weight: 500; }
@@ -108,6 +112,11 @@ div.m-vr-row { cursor: default; }
 .m-ep-figs li.strong, .m-ep-figs li.strong small { color: var(--bad); }
 .m-ep-where p { margin: 8px 0 0; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
 .m-ep-where p.m-pos { color: var(--good); } .m-ep-where p.m-neg { color: var(--bad); }
+.m-ep-score summary { display: flex; align-items: center; gap: 4px; width: fit-content; min-height: 44px; font: 600 13px/1.3 var(--sans); color: var(--ink); list-style: none; }
+.m-ep-score summary::-webkit-details-marker { display: none; }
+.m-ep-score[open] .m-chev-v { transform: rotate(180deg); }
+.m-ep-score .bd { min-width: 0; max-width: 340px; margin-top: 0; }
+.m-ep-score .bd + p { margin: 0 0 8px; }
 .m-ep-offer { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; padding: 8px 10px; border: 1px solid var(--ink); border-radius: 12px; background: var(--tip-bg); }
 .m-ep-offer .m-btn { flex: none; }
 .m-ep-sent { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
@@ -150,8 +159,9 @@ div.m-vr-row { cursor: default; }
 .m-dl-kinds .m-chip:disabled { color: var(--muted); border-style: dashed; border-color: var(--rule-2); background: none; cursor: default; }
 .m-dl-side { margin-top: 6px; }
 .m-dl-side .m-rows { border-top: 1px solid var(--rule); }
-.m-dl-term { display: flex; align-items: center; gap: 8px; min-height: 52px; }
-.m-dl-unit { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; line-height: 1.2; }
+.m-dl-term { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 52px; padding: 4px 0; }
+.m-dl-term .m-dl-line { flex: 0 0 100%; padding-bottom: 4px; }
+.m-dl-unit { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; line-height: 1.2; }
 .m-dl-unit img, .m-dl-unit svg { flex: none; }
 .m-dl-stepper { flex: none; gap: 6px; margin: 0; }
 .m-dl-stepper .m-x { width: 40px; height: 40px; margin: 0; border: 1px solid var(--ink); color: var(--ink); font-size: 18px; }
@@ -168,14 +178,17 @@ div.m-vr-row { cursor: default; }
 .m-dl-line.error { font-weight: 600; }
 .m-dl-line.gain, .m-dl-verdict.yes { color: var(--good); }
 .m-dl-verdict.muted, .m-dl-when { color: var(--ink-2); }
+/* Offer deal and What would it take? share one row at 320 px. */
+:root .m-dl-dock .m-btn.grow { padding: 0 12px; }
 .m-dl-verdict .m-vr-check { margin-right: 4px; vertical-align: -2px; }
-.m-dl-when { font-size: 12px; text-align: center; }
 
 /* The war plate: the rival's painting, the question, what happens as icon rows, Keep the Peace and a red Declare War. */
 .m-war-kicker { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .m-war .m-ep-title h1 { font-size: 30px; line-height: 1.05; }
-/* A long title at 320 lifts the kicker onto the painting: a paper wash under the words keeps a red kicker readable (#2131). */
-.m-war .m-ep-title { left: 0; right: 0; padding: 8px 14px 0; background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--panel) 80%, transparent) 10px); }
+/* A long title at 320 lifts the kicker onto the painting: a paper wash under the words keeps a red kicker readable (#2131). The same for a long empire name. */
+.m-war .m-ep-title, .m-empire .m-ep-title { left: 0; right: 0; padding: 8px 14px 0; background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--panel) 80%, transparent) 10px); }
+/* An empire's name is one short line more often than not: a longer ramp, so the wash doesn't start as a band across the painting. */
+.m-empire .m-ep-title { padding-top: 40px; background-image: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--panel) 80%, transparent) 40px); }
 .m-war-rows { list-style: none; margin: 10px 0 0; padding: 0; }
 .m-war-rows li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; font-size: 14px; line-height: 1.3; }
 .m-war-rows li + li { border-top: 1px solid var(--rule); }

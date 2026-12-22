@@ -3,20 +3,20 @@
 //! private research or failed orders.
 
 use crate::{Event, GameState, Hex, PlayerId, PlayerView, UnitId, events::Defender};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 // Keep the deterministic, complete event log unchanged. The player-visible representation
 // permits null endpoints when an enemy crosses the team's sight boundary, except for an
 // ordinary attacker the defending team currently has revealed.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum VisibleEvent {
     Complete(Event),
     Spatial(SpatialEvent),
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum SpatialEvent {
     UnitMoved {
@@ -290,12 +290,6 @@ pub fn visible_events(
                     teammates.contains(from) || teammates.contains(to) || cities.contains(city)
                 }
                 Event::SpartaConquest { player, .. } => teammates.contains(player),
-                // The side that lost the unit sees the heal too: its army fed it (#2098).
-                Event::SpartaKillHeal {
-                    player,
-                    victim_owner,
-                    ..
-                } => teammates.contains(player) || teammates.contains(victim_owner),
                 Event::CityRazed {
                     from, by, at: pos, ..
                 } => teammates.contains(from) || teammates.contains(by) || at(*pos),
@@ -490,26 +484,6 @@ mod tests {
             assert!(field(&events, "camp").is_some());
             assert_eq!(field(&events, "tech"), None);
         }
-    }
-
-    #[test]
-    fn a_spartan_kill_heal_is_seen_by_the_side_that_lost_the_unit() {
-        let setup = GameSetup::standard(7, [Faction::India, Faction::Sparta]);
-        let mut state = blank_game(&setup, Map::new(48, 32, Terrain::Grassland));
-        spawn_unit(&mut state, PlayerId(0), UnitKind::Spearman, Hex::new(5, 5));
-        update_explored(&mut state);
-        let view = player_view(&state, PlayerId(0));
-        let heal = |victim_owner: u8| Event::SpartaKillHeal {
-            player: PlayerId(2),
-            unit: UnitId(40),
-            victim_owner: PlayerId(victim_owner),
-            unit_kind: UnitKind::Pikeman,
-            hp_healed: 60,
-            healer_kinds: vec![UnitKind::Spearman],
-        };
-        // Our unit fed the heal (#2098): we see it. A heal from killing someone else's stays private.
-        assert_eq!(visible_events(&[heal(0)], &view, &view).len(), 1);
-        assert!(visible_events(&[heal(3)], &view, &view).is_empty());
     }
 
     #[test]

@@ -1,13 +1,13 @@
 import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import { aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
+import { aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeTargets, type Hold } from './airWing';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
 import { distance, fromOffset, tileIndex } from './hex';
 import { describeOrder } from './orders';
-import type { AircraftView, CityView, Event, Order, PlayerView } from './types';
+import type { AircraftView, BattleForecast, CityView, Event, Order, PlayerView } from './types';
 import { meetEveryone } from './test/meetEveryone';
 
 let base: PlayerView;
@@ -66,10 +66,10 @@ describe('what an aircraft is doing, in plain words', () => {
   it('a Fighter reaches 5 tiles, a Bomber 8: an enemy at 6 tiles is only the Bomber\'s target', () => {
     const near = wing(5), far = wing(6);
     expect(airState(near.v, near.city, near.fighter, [], undefined)).toMatchObject({ kind: 'ready', targets: 1 });
-    expect(airHeadline(near.fighter, near.city, airState(near.v, near.city, near.fighter, [], undefined))).toBe('Ready: 1 target within 5 tiles');
+    expect(airHeadline(near.fighter, near.city, airState(near.v, near.city, near.fighter, [], undefined))).toBe('1 target within 5 tiles');
     expect(airState(far.v, far.city, far.fighter, [], undefined)).toMatchObject({ kind: 'guard', targets: 0 });
     expect(airState(far.v, far.city, far.bomber, [], undefined)).toMatchObject({ kind: 'ready', targets: 1 });
-    expect(airHeadline(far.bomber, far.city, airState(far.v, far.city, far.bomber, [], undefined))).toBe('Ready: 1 target within 8 tiles');
+    expect(airHeadline(far.bomber, far.city, airState(far.v, far.city, far.bomber, [], undefined))).toBe('1 target within 8 tiles');
     const beyond = wing(9);
     expect(airState(beyond.v, beyond.city, beyond.bomber, [], undefined)).toMatchObject({ kind: 'idle', targets: 0 });
     expect(airHeadline(beyond.bomber, beyond.city, airState(beyond.v, beyond.city, beyond.bomber, [], undefined))).toBe('No targets within 8 tiles');
@@ -86,7 +86,7 @@ describe('what an aircraft is doing, in plain words', () => {
       view.diplomacy = { ...view.diplomacy, legacy: false, relations: [{ a: 0, b: view.players.find((p) => p.id === 2)!.team, state: 'Peace' }] } as PlayerView['diplomacy'];
     });
     expect(airState(v, city, v.aircraft![1], [], undefined)).toMatchObject({ kind: 'idle', targets: 0 });
-    expect(noTargetReason(v, city, 'Bomber')).toMatch(/not at War with you: declare War to strike/);
+    expect(noTargetReason(v, city, 'Bomber')).toMatch(/within reach, but at Peace: declare War to strike/);
   });
 
   it('spared barbarians are in reach but ask for no answer, and the reason says so', () => {
@@ -106,7 +106,7 @@ describe('what an aircraft is doing, in plain words', () => {
     });
     const state = airState(v, city, bomber, [], undefined);
     const headline = airHeadline(bomber, city, state, v);
-    expect(headline).toMatch(/ in range, but you are at Peace$/);
+    expect(headline).toMatch(/ within reach, but at Peace$/);
     expect(headline).not.toMatch(/No targets/);
     // The tray's status line says it in the fewest words, so it fits two lines at 320 (#2131).
     expect(airChoices(v, city, bomber, [], [], undefined).status).toMatch(/^Needs orders · At Peace with [^,]+$/);
@@ -119,6 +119,30 @@ describe('what an aircraft is doing, in plain words', () => {
     expect(state.kind).toBe('ordered');
     expect(airHeadline(fighter, city, state)).toBe('Striking this turn, so it will not intercept');
     expect(airHeadline(bomber, city, airState(v, city, bomber, [{ type: 'AirStrike', plane: 51, target: fromOffset(10, 8) }], undefined))).toBe('Striking this turn');
+    // At a city with an Air Defence, each ordered strike says what becomes of it: the lowest id's is stopped (#2519).
+    const city2 = addCity(v, 2, 'Nicaea', fromOffset(9, 8));
+    city2.has_air_defence = true;
+    const at = (plane: number): Order => ({ type: 'AirStrike', plane, target: city2.pos });
+    const says = (plane: typeof bomber, orders: Order[]) => airHeadline(plane, city, airState(v, city, plane, orders, undefined), v, orders);
+    expect(says(bomber, [at(51)])).toBe('Striking this turn · Air Defence stops the strike');
+    expect(says(bomber, [at(51), at(50)])).toBe('Striking this turn · Air Defence stops your other strike');
+    expect(says(fighter, [at(51), at(50)])).toBe('Striking this turn · Air Defence stops the strike');
+    expect(says({ ...bomber, kind: 'StealthBomber' }, [at(51)])).toBe('Striking this turn');
+    expect(airChoices(v, city, bomber, [at(51)], [], undefined).stopped).toBe(true);
+    expect(airChoices(v, city, bomber, [at(51), at(50)], [], undefined).stopped).toBe(false);
+    // A teammate's older aircraft in reach may strike first, and their orders are not in the view (#2532).
+    const mate = addCity(v, 1, 'Zurich', fromOffset(8, 10));
+    const withMate = (id: number, kind: AircraftView['kind'], from = mate) => {
+      v.aircraft = [...v.aircraft!.filter((a) => a.owner === 0), { id, owner: 1, kind, city: from.id, hp: 100 }];
+      return says(bomber, [at(51)]);
+    };
+    expect(withMate(49, 'Bomber')).toBe('Striking this turn · Air Defence may stop it');
+    expect(airChoices(v, city, bomber, [at(51)], [], undefined).stopped).toBe(true);
+    expect(says(bomber, [at(51), at(50)])).toBe('Striking this turn · Air Defence stops another strike');
+    const stops = 'Striking this turn · Air Defence stops the strike';
+    expect(withMate(52, 'Bomber')).toBe(stops);
+    expect(withMate(49, 'StealthBomber')).toBe(stops);
+    expect(withMate(49, 'Bomber', addCity(v, 1, 'Basel', fromOffset(8, 24)))).toBe(stops);
     // An ordered Fighter is not on guard.
     expect(fightersOnGuard(v, [strike], undefined)).toEqual([]);
   });
@@ -170,6 +194,10 @@ describe('the Return queue', () => {
     expect(list.filter((d) => d.kind === 'air').map((d) => d.id)).toEqual([50, 51]);
     expect(list.find((d) => d.kind === 'air')).toMatchObject({ kind: 'air', city: v.cities[0].id, label: 'Fighter in Bern: 1 target within 5 tiles, strike or stay on guard' });
     expect(list.filter((d) => d.kind === 'air')[1].label).toBe('Bomber in Bern: 1 target within 8 tiles, strike or hold');
+    // A Stealth Bomber reaches the whole map; every kind of fighter can stay on guard.
+    v.aircraft![0].kind = 'StealthFighter'; v.aircraft![1].kind = 'StealthBomber';
+    expect(pendingDecisions(v, [], []).filter((d) => d.kind === 'air').map((d) => d.label)).toEqual([
+      'Stealth Fighter in Bern: 1 target within 7 tiles, strike or stay on guard', 'Stealth Bomber in Bern: 1 target visible, strike or hold']);
     // Nothing in reach: it is still in the queue, so the player knows it exists.
     const idle = pendingDecisions(wing().v, [], []).filter((d) => d.kind === 'air');
     expect(idle.map((d) => d.id)).toEqual([50, 51]);
@@ -236,7 +264,7 @@ describe('the map', () => {
     const plane = v.aircraft![0];
     const state = airState(v, city, plane, [], undefined);
     expect(state).toEqual({ kind: 'ready', targets: 1 });
-    expect(airHeadline(plane, city, state, v)).toBe('Ready: 1 target visible');
+    expect(airHeadline(plane, city, state, v)).toBe('1 target visible');
     expect(pickerCandidates(v, city, plane, 'strike')).toEqual([{ at: fromOffset(35, 8) }]);
     expect(reconTargets(v, city, 'StealthBomber')).toHaveLength(40 * 16 - 1);
     expect(readyNotice('StealthBomber', city.name).effect).toContain('anywhere on the map');
@@ -386,6 +414,16 @@ describe('strike targets: one per tile', () => {
     // The count on the card matches the rows: three tiles, three targets.
     expect(airState(v, city, bomber, [], undefined)).toMatchObject({ kind: 'ready', targets: 3 });
   });
+  it('a strike an Air Defence stops comes after every strike that can land', () => {
+    const { v, city } = wing(null, (view) => {
+      for (const col of [9, 10, 11]) addUnit(view, 2, 'Spearman', fromOffset(col, 8));
+    });
+    const { hostile } = spotsIn(v, city, 5);
+    const col = (at: { q: number; r: number }) => distance(at, city.pos);
+    // The forecast of a stopped strike still carries the damage a landed one would do.
+    const rows = strikeTargets(hostile, [], (at) => ({ expected_damage_to_defender: col(at) * 10, air_defence: col(at) === 3 ? {} : null }) as BattleForecast);
+    expect(rows.map((r) => col(r.at))).toEqual([2, 1, 3]);
+  });
   it('a city target keeps the player suffix when two rival teams share a faction', () => {
     const { v, city } = wing(null, (view) => {
       const surat = addCity(view, 2, 'Surat', fromOffset(11, 8));
@@ -416,7 +454,7 @@ describe('a strike on the turn war is declared', () => {
   it('a target at Peace is not strikeable until War is queued, then it is, in the same turn', () => {
     const { v, city, bomber } = peace();
     expect(airState(v, city, bomber, [], undefined)).toMatchObject({ kind: 'idle', targets: 0 });
-    expect(noTargetReason(v, city, 'Bomber')).toMatch(/not at War with you: declare War to strike\. The strike can go in the same turn/);
+    expect(noTargetReason(v, city, 'Bomber')).toMatch(/within reach, but at Peace: declare War to strike\. The strike can go in the same turn/);
     // The picker still offers the tile, marked as needing a declaration.
     const [offered] = pickerCandidates(v, city, bomber, 'strike');
     expect(offered).toMatchObject({ at: fromOffset(10, 8), peaceTeam: v.players.find((p) => p.id === 2)!.team });

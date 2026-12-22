@@ -45,7 +45,8 @@ describe('postGame', () => {
     const h = structuredClone(history);
     h.chronicle!.push({ kind: 'Razed', turn: 5, by: 1, from: 2, city: 'Sparta', ordered: true });
     const report = postGame(view(h))!;
-    expect(report.stats.find((e) => e.empire.id === 1)).toMatchObject({ captured: 1, lost: 1 });
+    expect(report.stats.find((e) => e.empire.id === 1)).toMatchObject({ captured: 1, lost: 0 });
+    expect(report.stats.find((e) => e.empire.id === 2)).toMatchObject({ captured: 0, lost: 1 });
     expect(report.timeline.some((e) => e.text === 'Mongols razed Sparta')).toBe(true);
   });
   it('is null without a recorded history', () => {
@@ -116,7 +117,7 @@ describe('postGame', () => {
     expect(text).toContain('Sparta was eliminated');
     expect(text).toContain('Mongols declared war on you');
     expect(text).toContain('You entered the Classical era first');
-    expect(text.at(-1)).toBe('You won by holding 10 of 10 VP for 10 turns.');
+    expect(text.at(-1)).toBe('You won by holding the 10 VP target for 10 turns');
     const war = pg.timeline.find((t) => t.text === 'Mongols declared war on you')!;
     expect(war).toMatchObject({ tone: 'against', yours: true });
     expect(pg.timeline.find((t) => t.kind === 'Eliminated')).toMatchObject({ major: true, yours: false });
@@ -124,16 +125,34 @@ describe('postGame', () => {
   });
 
   it.each([
-    ['AI 2 held 10 of 10 VP for 10 turns', 'Mongols won by holding 10 of 10 VP for 10 turns.'],
-    ['AI 2 is the last team standing', 'Mongols won as the last team standing.'],
-    ["AI 2 holds the last capital: every rival's capital has fallen", 'Mongols won by holding the last capital.'],
-    ['AI 2 has the most VP (8) at the turn limit', 'Mongols won with the most VP (8) at the turn limit.'],
-    ['AI 2 won another way', 'Mongols won.'],
+    ['AI 2 held 21 of 10 VP for 10 turns', 'Mongols won by holding the 10 VP target for 10 turns'],
+    ['AI 2 is the last team standing', 'Mongols won as the last team standing'],
+    ["AI 2 holds the last capital: every rival's capital has fallen", 'Mongols won by holding the last capital'],
+    ['AI 2 has the most VP (8) at the turn limit', 'Mongols won with the most VP (8) at the turn limit'],
+    ['AI 2 won another way', 'Mongols won'],
   ])('records the victory without a second name for %s', (reason, text) => {
     const pg = postGame(view({ ...history, chronicle: [{ kind: 'Won', turn: 6, team: 1, reason }] }, { winner: 1 }))!;
     expect(pg.timeline[0]).toMatchObject({ text, tone: 'against' });
   });
 
+  it('draws no target over single empires when a team is more than one', () => {
+    const v = view(history);
+    v.standings = [{ team: 0, members: [0, 1], vp: 14, target: 20 }, { team: 2, members: [2], vp: 0, target: 20 }] as PlayerView['standings'];
+    expect(postGame(v)!.target).toBeNull();
+  });
+  it('says what an Age card was worth, and calls a city yours only when it was', () => {
+    const v = view({ ...history, chronicle: [
+      { kind: 'Objective', turn: 5, player: 1, era: 8, objective: 'Tribute: pay 1900 Gold' },
+      { kind: 'Razed', turn: 5, by: 1, from: 2, city: 'Sparta' },
+      { kind: 'Razed', turn: 5, by: 1, from: 0, city: 'Bern' },
+    ] });
+    v.players = v.players.map((p) => (p.id === 2 ? { ...p, team: 0 } : p));
+    expect(postGame(v)!.timeline.map((t) => [t.text, t.tone])).toEqual([
+      ['Mongols scored the Modern Age with Tribute (+2 VP)', 'neutral'],
+      ['Mongols sacked Sparta, a city of Sparta', 'against'],
+      ['Mongols sacked Bern, one of your cities', 'against'],
+    ]);
+  });
   it('keeps the draw in the timeline', () => {
     const pg = postGame(view({ ...history, chronicle: [{ kind: 'Drawn', turn: 6 }] }, { winner: null }))!;
     expect(pg.timeline[0]).toMatchObject({ text: 'The game ended in a draw', tone: 'neutral' });
@@ -143,6 +162,8 @@ describe('postGame', () => {
     const pg = postGame(view(history))!;
     expect(pg.markers.map((m) => [m.lane, m.turn])).toEqual([['war', 3], ['capture', 4], ['war', 5]]);
     expect(pg.markers[0]).toMatchObject({ who: 1, mine: false });
+    // The timeline's own words, after the turn.
+    expect(pg.markers.map((m) => m.text)).toEqual(['Turn 3: Mongols declared war on Sparta', 'Turn 4: Mongols captured Sparta from Sparta', 'Turn 5: Mongols declared war on you']);
   });
 
   it('offers Production and Territory only when the record kept them', () => {
@@ -184,7 +205,7 @@ describe('postGame', () => {
     expect(text).toContain('Switzerland founded Bern');
     expect(text).toContain('Mongols declared war on Switzerland');
     expect(text).toContain('Switzerland entered the Classical era first');
-    expect(text.at(-1)).toBe('Switzerland won by holding 10 of 10 VP for 10 turns.');
+    expect(text.at(-1)).toBe('Switzerland won by holding the 10 VP target for 10 turns');
     expect(pg.timeline.every((t) => !t.yours && t.tone === 'neutral')).toBe(true);
     expect(pg.markers.every((m) => !m.mine)).toBe(true);
   });

@@ -176,7 +176,7 @@ it('opens the inbox from a received-offer report line', () => {
   const event: Event = { type: 'ProposalCreated', proposal: view.diplomacy.proposals[0] };
   useGame.setState({ diplomacyOpen: false, reportOpen: true, report: { turn: 1, hash: '1', events: [[event]], lines: [formatEvents([event], contextFromViews(null, view))] } });
   act(() => root.render(<TurnReport />));
-  expect(container.textContent).toContain('arrived');
+  expect(container.textContent).toContain(' · answer by turn ');
   act(() => button('Open Diplomacy').click());
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, reportOpen: false });
 });
@@ -319,7 +319,7 @@ it('turns an incoming offer into one decision card: who, what it means, what it 
   expect(lines.at(-1)!.classList.contains('gain')).toBe(true);
   expect([...card.querySelectorAll('.offer-actions button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Accept Alliance', 'Decline']);
   expect(card.querySelectorAll('.offer-actions .cost-chip')).toHaveLength(0);
-  expect(card.querySelector('.offer-deadline')!.textContent).toBe('Respond by turn 3');
+  expect(card.querySelector('.offer-deadline')!.textContent).toBe('Answer by turn 3');
   // Every rule stays reachable, collapsed.
   const rules = card.querySelector<HTMLDetailsElement>('details.rules-details')!;
   expect(rules.open).toBe(false);
@@ -346,7 +346,7 @@ it('lists empires with mark, faction name, relation and VP, and collapses unusab
   // Team 1 has an outstanding proposal to us: its offers are one muted line, not disabled buttons.
   expect([...detail.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Offer'))).toBe(false);
   // Its reason says whose answer the offers wait for, and by when (not core's bare "outstanding proposal").
-  expect(detail.querySelector('.diplomacy-unavailable')!.textContent).toBe(`Not now: Alliance. ${empireTitle(view, 1)}’${empireTitle(view, 1).endsWith('s') ? '' : 's'} Alliance offer waits for your answer under Empires, due turn 3.`);
+  expect(detail.querySelector('.diplomacy-unavailable')!.textContent).toBe(`Not now: Alliance. ${empireTitle(view, 1)}’${empireTitle(view, 1).endsWith('s') ? '' : 's'} Alliance offer waits for your answer under Empires, due turn\u00a03.`);
   act(() => (rows.find((r) => r !== open)!.querySelector('.empire-pick') as HTMLButtonElement).click());
   expect(useGame.getState().diplomacyTeam).not.toBe(1);
 });
@@ -403,7 +403,7 @@ it('shows an empire on the map from its known location', () => {
   expect(useGame.getState().diplomacyOpen).toBe(false);
 });
 
-it('renders standalone Trade offers without Peace or truce fallbacks in pending decisions and Rules details', () => {
+it('renders standalone Trade offers without Peace or truce fallbacks in pending decisions and How this offer works', () => {
   const view = structuredClone(useGame.getState().views![0]);
   const tradeProposal = {
     id: 77,
@@ -436,7 +436,8 @@ it('renders standalone Trade offers without Peace or truce fallbacks in pending 
   expect(card.textContent).toContain('Diplomatic relations do not change; no truce is created');
   expect(card.textContent).not.toContain('Peace guaranteed');
   const rules = card.querySelector<HTMLDetailsElement>('details.rules-details')!;
-  expect(rules.textContent).toContain('without changing diplomatic relations or creating a truce');
+  expect(rules.querySelector('summary')!.textContent).toBe('How this offer works');
+  expect(card.querySelectorAll('details')).toHaveLength(1);
   expect(rules.textContent).not.toContain('Borders close');
 });
 

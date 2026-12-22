@@ -71,7 +71,7 @@ import { hasVisibleSmoulder } from './smoulder';
 import { holdAt, marchOf, momentTime, momentsLive, type March } from './momentFx';
 import { atWar, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
 
-import { emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
+import { clampCamera, emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
 import { retapsPreview, sameOrderContext, tapOrder, type PreviewTap, type TapOrder } from './tapOrders';
 import { deskShellOn } from '../desktop/flag';
 import { pendingRenameOrder, setUnitOrder } from '../orders';
@@ -823,11 +823,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const targetTags = useMemo((): DrawnTag[] | null => {
     if (!shell || !client || !view || pingMode || view.finished) return null;
     // A War declared this turn opens before the attacks resolve, so its targets are tagged too (#2099).
-    const w = warForecast(client, view, orders ?? []);
+    const w = warForecast(client, view, orders ?? [], orderErrors);
     const tags = selection?.kind === 'air' && airPick.what === 'strike' && airPick.plane === selection.id ? strikeTags(w.view, selection.id, orders, w.forecast, w.assault)
       : ownSel && mode !== 'move' ? unitTags(w.view, ownSel, orders, w.forecast, w.assault) : [];
     return tags.length ? tags : null;
-  }, [shell, client, view, ownSel, selection, airPick.what, airPick.plane, orders, mode, pingMode, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shell, client, view, ownSel, selection, airPick.what, airPick.plane, orders, orderErrors, mode, pingMode, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const shellForecast = shell && !!activePreview && !previewPeace && !!forecast && !!ownSel && !!touchInfo && !touchInfo.context;
   // The open touch preview's note: its path line already says "N turn path." for this tile.
   const previewReinforcement = touchInfo && activePreview && !previewPeace && hexEq(activePreview.target, touchInfo.hex) && !blockedShot && aim !== 'ranged' && !pathInfo?.unreachable && pathInfo?.steps
@@ -1438,7 +1438,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       lastHoverBoxes = hoverNow;
       hoverDirty.current = false;
       dirty.current = false;
-      clampCamera(cam.current, f.view, size.current.w, size.current.h);
+      clampCamera(cam.current, worldBounds(f.view), size.current);
       let unitPos = new Map<number, { x: number; y: number }>();
       let unitShift: Map<number, { x: number; y: number }> | undefined;
       let unitMotion: Map<number, FxUnitMotion> | undefined;
@@ -2100,7 +2100,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       <canvas ref={flightRef} className="counter-flight-layer" data-overlay-slot="counter-flight" aria-hidden="true" />
       <CompassRose ref={compassRef} />
       {(() => {
-        const lensEl = <LensSwitcher players={view?.players ?? []} me={view?.me} lens={lens} collapsed={!!selection || desk} docked={!phone && !desk} shell={phone} onChange={(next) => { clearTouch(); setLens(next); }} sites={sites} settlerId={settleUnit?.id ?? null} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined} onInspect={(hex) => {
+        const lensEl = <LensSwitcher players={view?.players ?? []} me={view?.me} lens={lens} collapsed={!!selection || desk} docked={!phone && !desk} shell={phone} onChange={(next) => { clearTouch(); setLens(next); }} sites={sites} settlerId={settleUnit?.id ?? null} founderInHand={!!settleUnit && ownSel?.id === settleUnit.id} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined} onInspect={(hex) => {
           useGame.getState().jumpTo(hex);
           setHover(null);
           setTapPreview(null);
@@ -2194,14 +2194,4 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       )}
     </div>
   );
-}
-
-function clampCamera(c: Camera, view: PlayerView, w: number, h: number) {
-  const b = worldBounds(view);
-  const halfW = w / 2 / c.zoom;
-  const halfH = h / 2 / c.zoom;
-  const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
-  // Allow panning a bit past the edge so edge tiles can be centered under panels.
-  c.x = clamp(c.x, b.minX - halfW * 0.6 + 40, b.maxX + halfW * 0.6 - 40);
-  c.y = clamp(c.y, b.minY - halfH * 0.6 + 40, b.maxY + halfH * 0.6 - 40);
 }

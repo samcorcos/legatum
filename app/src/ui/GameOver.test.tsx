@@ -848,11 +848,11 @@ it('in a Blitz score game, the report legend lists final scores in score order a
   const values = [...report.querySelectorAll('.pg-legend .pg-key b')].map((b) => b.textContent);
   expect(values.slice(0, 3)).toEqual(['1,200', '800', '500']);
   expect(report.textContent).not.toContain('Target 10 VP');
-  expect(report.querySelector('.pg-note')!.textContent).toContain('Decided on score');
+  expect(report.querySelector('.pg-note')!.textContent).toContain('The score decided the game');
 
   // The same game won early on a VP hold: the target it was won on shows, and the note does not credit the score.
   const held = { ...blitzView, history: { ...blitzView.history, chronicle: [{ ...blitzView.history.chronicle[0]!, reason: 'You held 10 of 10 VP for 10 turns' }] } };
   act(() => useGame.setState({ views: [held] }));
   expect(report.textContent).toContain('Target 10 VP');
-  expect(report.querySelector('.pg-note')!.textContent).toMatch(/^Final scores are listed on the right\./);
+  expect(report.querySelector('.pg-note')!.textContent).toMatch(/^Final scores are on the right\./);
 });

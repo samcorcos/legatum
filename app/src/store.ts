@@ -31,13 +31,13 @@ import type {
   UnitKind,
 } from './types';
 import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
-import { addCampaignOrders, hasCampaigns } from './campaigns';
+import { addCampaignOrders, hasCampaigns, restoreCampaignOrders } from './campaigns';
 import { airOrderPlane, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { pendingRetire } from './goalActions';
 import { coloniaFounder, seenGoalsAfterTurn } from './goalDecision';
-import { aircraftNeedingOrders, settleHealing, spotsIn, strikeRange, type Hold } from './airWing';
+import { aircraftNeedingOrders, effectiveRange, settleHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { contextFromViews, formatEvents, movementPaths, objectiveCloseLines, releasedGarrisonLines, settlerSiteLines, type HoldCard, type ReportLine, type EventCategory } from './format';
 import { buildCombatPlan, captureTime, planAttackers, replayPlan, skipQueue, type CombatPlan, type FxBeat } from './map/combatFx';
@@ -72,7 +72,7 @@ import { HOST_AWAY, HOST_OFFLINE, connectionFirst, roomBase } from './platform/r
 import { checkSaveText } from './platform/saveLimits';
 import { mirrorAutosaveToApp } from './platform/appSaves';
 import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord } from './platform/autosaveStore';
-import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, uploadCloudSave } from './platform/accounts';
+import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
@@ -742,7 +742,7 @@ function writeAutosave(client: GameClient, views: PlayerView[], uploadNow = fals
     }
     checkSaveText(contents);
     const draft = { campaign: game, turn: save.turn, savedAt: save.savedAt, label: save.names.join(' & '), faction: first.players.filter((p) => p.is_human).map((p) => p.faction).join(' & '), text: contents };
-    void keepAutosave(draft)
+    void keepAutosave(draft, unsentTurn)
       .then(() => { if (useGame.getState().autosaveNotice) useGame.getState().set({ autosaveNotice: false }); })
       .catch(failed);
     void uploadCloudSave(draft, { rewind: uploadNow });
@@ -790,7 +790,7 @@ export const useGame = create<State>((set, get) => {
     const plane = view?.aircraft?.find((a) => a.id === id);
     const city = plane && view?.cities.find((c) => c.id === plane.city);
     // The picker opens only with something to pick; otherwise the card alone.
-    const targets = view && plane && city ? spotsIn(view, city, strikeRange(plane.kind), s.orders[s.seat] ?? []).hostile.length : 0;
+    const targets = view && plane && city ? spotsIn(view, city, effectiveRange(plane.kind), s.orders[s.seat] ?? []).hostile.length : 0;
     set({ air: { plane: id, what: targets ? 'strike' : null, hover: null } });
   };
   const orderFeedback = (name: OrderFeedback, errors: OrderError[], changed: number[]) => {
@@ -1515,6 +1515,31 @@ export const useGame = create<State>((set, get) => {
     set({ net: null, staging: null, stagingSeat: null, stagingConnected: false, stagingLeaving: false, joinCodeText: '', joinCodeRejected: null, joinCodeLockout: null });
   };
 
+  /**
+   * The restore under way after joining or reconnecting: until the campaigns' orders in the list the host handed back
+   * are told from the player's, Ready would send their units out of the campaign. It lasts through other views of the
+   * same turn; a new turn, game or connection replaces it.
+   */
+  let campaignRestore: { rc: RemoteClient; turn: string } | null = null;
+  const turnKey = (rc: RemoteClient, view: PlayerView) => `${rc.gameId}:${view.turn}`;
+  const restoreCampaigns = async (rc: RemoteClient, view: PlayerView, held: Order[]) => {
+    if (get().client !== rc || !hasCampaigns(view, held)) return;
+    const mine = campaignRestore = { rc, turn: turnKey(rc, view) };
+    set({ busy: 'Planning automation…' });
+    try {
+      const restored = await restoreCampaignOrders(view, held);
+      // A new list, so the map and the campaign cards read the orders again.
+      if (restored && campaignRestore === mine && get().client === rc) set({ orders: [...get().orders] });
+    } catch (error) {
+      console.error('legatum: planning the campaigns again after joining failed', error);
+    } finally {
+      if (campaignRestore === mine) {
+        campaignRestore = null;
+        if (get().client === rc && get().busy === 'Planning automation…') set({ busy: null });
+      }
+    }
+  };
+
   const connectRemote = (seat: Seat, name: string, token?: string) => {
     stopResolving();
     clearObserverTimer();
@@ -1612,7 +1637,10 @@ export const useGame = create<State>((set, get) => {
       view: (view, turn, resetOrders, meta) => {
         if (!live()) return;
         lastValidatedErrors = [];
-        set({ busy: null, error: null });
+        // Joining or reconnecting (not open yet): the host's copy of the orders has lost whose they are.
+        const rejoined = rc.state !== 'open';
+        if (rejoined || campaignRestore?.rc !== rc || campaignRestore.turn !== turnKey(rc, view)) campaignRestore = null;
+        set({ busy: campaignRestore ? 'Planning automation…' : null, error: null });
         const next = [view];
         const orders = [rc.pendingOrders()];
         const prev = get().views;
@@ -1628,6 +1656,7 @@ export const useGame = create<State>((set, get) => {
         };
         // Run after RemoteClient has installed the view and completed its reconnect handshake.
         queueMicrotask(readyObserver);
+        if (rejoined) queueMicrotask(() => void restoreCampaigns(rc, view, orders[0]!));
         if (!prev || get().client !== rc) {
           // First view after joining.
           const importedIntros = hostedIntroHistory ?? [];
@@ -2668,6 +2697,7 @@ export const useGame = create<State>((set, get) => {
     toggleReady: async (which) => {
       const { seat, ready, errors, orders, busy, views, observer: obs } = get();
       if (obs.active || busy || !views || views[0]?.finished) return;
+      if (campaignRestore && campaignRestore.rc === get().client) return;
       const s = which ?? seat;
       const seatView = views[s];
       if (!seatView) return;

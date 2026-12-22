@@ -3,6 +3,7 @@ import { act } from 'react';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../../test/fixtureEngine';
+import { tileIndex } from '../../hex';
 import { useGame } from '../../store';
 import type { PlayerView, UnitView } from '../../types';
 import { UnitPage } from '../pages/UnitPage';
@@ -43,4 +44,22 @@ it("a busy unit's tray keeps Fortify and Skip turn; a blocked order is no orb on
   // Move first, then what did not fit; the Siege it cannot take yet is not offered, and the rules text says why.
   expect(orbs(document.querySelector('[data-testid="unit-more-orders"]')!)).toEqual(['move', 'explore']);
   expect(document.querySelector('[data-testid="unit-rules"]')?.textContent).toMatch(/Siege: \w/);
+});
+
+it('draws a bonus move in gilt, apart from the ink moves of the allowance', () => {
+  const { unit, v } = busy();
+  const here = tileIndex(unit.pos, v.width, v.height);
+  const tiles = v.tiles.map((t, i) => (i === here ? { ...t, road: 1 } : t));
+  render(<UnitTray unit={{ ...unit, max_moves: 2 }} view={{ ...v, tiles }} onMore={() => {}} />);
+  expect(document.querySelectorAll('.move-pips i.on')).toHaveLength(2);
+  expect(document.querySelectorAll('.move-pips i.bonus')).toHaveLength(1);
+});
+
+it("a rival's unit says its class before what it is", () => {
+  const foe = view.players.find((p) => p.team !== view.team)!;
+  const rival: UnitView = { ...view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!, id: 9_999, owner: foe.id };
+  const v = { ...view, units: [...view.units, rival] };
+  act(() => { useGame.setState({ views: [v] }); });
+  render(<UnitTray unit={rival} view={v} onMore={() => {}} />);
+  expect(document.querySelector('.m-line')?.textContent).toMatch(/^(Melee line|Ranged|Mounted)\. \w/);
 });

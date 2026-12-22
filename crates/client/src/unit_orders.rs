@@ -144,10 +144,68 @@ pub fn short_blocker(why: &str) -> String {
     if lower.contains("territory") {
         return "Not in your territory".into();
     }
-    if lower.contains("own city") {
+    if lower.contains("own cities") {
         return "Not in a city".into();
     }
     "Not now".into()
+}
+
+/// A core refusal as a sentence: capital first, a full stop last.
+pub fn sentence(text: &str) -> String {
+    let mut chars = text.chars();
+    let mut out: String = match chars.next() {
+        Some(c) => c.to_uppercase().chain(chars).collect(),
+        None => return String::new(),
+    };
+    if !out.ends_with(['.', '!', '?']) {
+        out.push('.');
+    }
+    out
+}
+
+/// The core's refusal of an upgrade or Siege as the unit page says it, under that order's own name: "Needs Mathematics.",
+/// "Units upgrade only in your territory."
+pub fn plain_reason(why: &str) -> String {
+    let mut text = why.trim();
+    if let Some(rest) = text
+        .strip_prefix("Upgrading to ")
+        .or_else(|| text.strip_prefix("upgrading to "))
+    {
+        // "Upgrading to Pikeman: needs Iron: ..." or "Upgrading to Pikeman needs Mathematics".
+        if let Some((_, reason)) = rest.split_once(": ") {
+            text = reason;
+        } else if let Some(at) = rest.find(" needs ") {
+            text = &rest[at + 1..];
+        }
+    } else if let Some(reason) = text.strip_prefix("Siege: ") {
+        text = reason;
+    }
+    let text = sentence(text);
+    match text.as_str() {
+        "Units upgrade only in own territory." => {
+            return "Units upgrade only in your territory.".into();
+        }
+        "Siege is equipped only in your own territory." => {
+            return "Siege can be added only in your territory.".into();
+        }
+        _ => {}
+    }
+    // All in use: how many, and which builds hold some, are on the supply's own table.
+    if let Some((none, rest)) = text.split_once(": all ")
+        && none.ends_with(" to spare")
+        && let Some(at) = rest.find("Bring another ")
+    {
+        let fix = rest[at..].split(" for +").next().unwrap_or_default();
+        return format!("{none}. {}", sentence(fix));
+    }
+    // With none at all, a deposit is the only step: the Mine on it comes after.
+    match text.split_once(": you have none yet. ") {
+        Some((needs, fix)) => {
+            let fix = fix.split(", or build ").next().unwrap_or(fix);
+            format!("{needs}, and you have none. {}", sentence(fix))
+        }
+        None => text,
+    }
 }
 
 /// A Found city blocker in the 2 to 4 words that fit under its orb; the full sentence is the tray's status line
@@ -379,7 +437,7 @@ mod tests {
             "Not in your territory"
         );
         assert_eq!(
-            short_blocker("Inca units must stand in an own city to upgrade."),
+            short_blocker("Units upgrade only in your own cities."),
             "Not in a city"
         );
         assert_eq!(short_blocker("Something else entirely."), "Not now");
@@ -390,6 +448,38 @@ mod tests {
             ),
             "Needs Iron"
         );
+    }
+
+    #[test]
+    fn a_refusal_is_said_under_its_orders_own_name() {
+        for (core, said) in [
+            (
+                "Upgrading to Phalangite needs Mathematics.",
+                "Needs Mathematics.",
+            ),
+            (
+                "units upgrade only in own territory",
+                "Units upgrade only in your territory.",
+            ),
+            (
+                "Siege is equipped only in your own territory",
+                "Siege can be added only in your territory.",
+            ),
+            (
+                "Upgrading to Phalangite: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.",
+                "Needs 1 Iron, and you have none. Bring an Iron deposit inside your borders.",
+            ),
+            (
+                "Upgrading to Phalangite: needs Iron: Iron Working reveals Iron on the map",
+                "Needs Iron: Iron Working reveals Iron on the map.",
+            ),
+            (
+                "Upgrade costs 60 Gold, you have 10.",
+                "Upgrade costs 60 Gold, you have 10.",
+            ),
+        ] {
+            assert_eq!(plain_reason(core), said);
+        }
     }
 
     #[test]

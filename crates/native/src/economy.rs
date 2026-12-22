@@ -581,6 +581,42 @@ impl ClientSession {
                     row.line = line;
                     rows.push(row);
                 }
+                // An aircraft's upgrade spends Gold and has no mark on the map (strikes, recon and rebases do).
+                Order::UpgradeAircraft { plane, to } => {
+                    let view = &self.view;
+                    let Some(a) = view
+                        .aircraft
+                        .iter()
+                        .find(|a| a.id == *plane && a.owner == view.me)
+                    else {
+                        continue;
+                    };
+                    let name = legatum_core::data::unit_name(a.kind);
+                    let others: Vec<Order> = self
+                        .plan
+                        .orders
+                        .iter()
+                        .filter(
+                            |o| !matches!(o, Order::UpgradeAircraft { plane: p, .. } if p == plane),
+                        )
+                        .cloned()
+                        .collect();
+                    let into = legatum_client::air::air_upgrades(view, a, &others)
+                        .into_iter()
+                        .find(|u| to.is_none_or(|t| u.via == t))
+                        .map(|u| u.name);
+                    let mut row = queued_row(
+                        format!("{name} in {}", city_name(a.city)),
+                        Some(json!({ "m": "open_air", "plane": plane })),
+                        json!({ "m": "cancel_air_order", "plane": plane }),
+                        format!("Cancel upgrading {name}"),
+                    );
+                    row.line = Some(into.map_or_else(
+                        || "Upgrades at turn end".to_string(),
+                        |n| format!("Upgrades to {n} at turn end"),
+                    ));
+                    rows.push(row);
+                }
                 _ => {}
             }
         }

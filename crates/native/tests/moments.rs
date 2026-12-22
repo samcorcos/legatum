@@ -168,7 +168,7 @@ fn a_city_lost_and_the_end_fire_when_a_neighbour_takes_everything() {
         .unwrap_or_else(|| panic!("a city lost: {seen:?}"));
     assert_eq!(lost.tone, "bad");
     assert!(lost.lines[0].starts_with("Taken by "), "{lost:?}");
-    assert!(lost.at.is_some(), "Show on the map");
+    assert!(lost.at.is_some(), "Show on map");
     let end = seen
         .iter()
         .find(|m| matches!(m.kind, "fallen" | "defeat"))
@@ -177,7 +177,7 @@ fn a_city_lost_and_the_end_fire_when_a_neighbour_takes_everything() {
     assert_eq!(end.lines[0], "Mongols are the last empire standing.");
     assert_eq!(
         (end.primary.as_str(), end.later, end.later_action),
-        ("View the map", Some("Back to title"), Some("title"))
+        ("Game report", Some("View the map"), None)
     );
     // Its place numbers come from the ranking.
     assert_eq!(end.standings[0].rank, 1);
@@ -230,7 +230,7 @@ fn your_fall_fires_when_the_game_goes_on_without_you() {
 }
 
 /// A game at its turn limit ends on the turn it reaches it: Victory, a winner, or a draw, with the reason, the
-/// first three, View the map and Back to title; Final standings shows it again; loading the finished game opens on its end again.
+/// first three, Game report and View the map; Final standings shows it again; loading the finished game opens on its end again.
 #[test]
 fn the_end_of_the_game_fires_at_the_turn_limit_and_on_loading_it() {
     let mut setup = solo_setup(9, Faction::Rome);
@@ -255,8 +255,8 @@ fn the_end_of_the_game_fires_at_the_turn_limit_and_on_loading_it() {
         "{end:?}"
     );
     assert_eq!(
-        (end.primary.as_str(), end.later),
-        ("View the map", Some("Back to title"))
+        (end.primary.as_str(), end.action, end.later),
+        ("Game report", Some("game_report"), Some("View the map"))
     );
     assert!(
         end.standings.iter().all(|r| r.rank >= 1 && r.rank <= 6),

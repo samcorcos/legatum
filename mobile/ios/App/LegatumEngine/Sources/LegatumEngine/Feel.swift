@@ -11,10 +11,24 @@ enum Feel {
     static func commitAttack() { impact(.rigid, "commitAttack") }
     static func ready() { impact(.heavy, "ready") }
     static func turnResolved() { impact(.soft, "turnResolved") }
+    /// The new turn, then how its battles went, 0.12 s apart as the web's are (docs/design/haptics.md).
+    static func turnResolved(battles: [String]) {
+        turnResolved()
+        for (i, call) in battles.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12 * Double(i + 1)) {
+                Feel.impact(call == "battleLost" ? .heavy : .medium, call)
+            }
+        }
+    }
     static func invalid() {
         NativeSound.shared.play("invalid")
+        notify(.warning)
+    }
+
+    /// A moment's success, warning or error buzz, with no sound of its own.
+    static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
         guard NativeSettingsStore.shared.vibration else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        UINotificationFeedbackGenerator().notificationOccurred(type)
     }
 
     private static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle, _ sound: String) {
@@ -28,15 +42,19 @@ enum Feel {
         if after.notice != nil {
             invalid()
         } else if after.orders != before?.orders {
-            // An order was given, changed or cancelled; confirming a previewed attack, or declaring War from the
-            // prompt, is the firmer one.
+            // An order was given, changed or cancelled; confirming a previewed attack, an air strike, or declaring War
+            // from the prompt, is the firmer one.
+            let strikes = { (s: Snapshot?) in s?.orders.filter { $0.type == "AirStrike" }.count ?? 0 }
             if before?.warPrompt?.attacks == true && after.warPrompt == nil {
                 commitAttack()
-            } else if before?.preview?.attack == true && after.preview == nil {
+            } else if (before?.preview?.attack == true && after.preview == nil) || strikes(after) > strikes(before) {
                 commitAttack()
             } else {
                 commit()
             }
+        } else if let before, before.turn == after.turn, before.decisions.count != after.decisions.count {
+            // A decision answered without an order (an aircraft kept as it is).
+            commit()
         } else if let preview = after.preview, preview.to != before?.preview?.to {
             Feel.preview()
         } else if after.selected?.id != before?.selected?.id || after.selected?.kind != before?.selected?.kind {

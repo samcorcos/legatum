@@ -1,21 +1,23 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { endTurn } from '../gameOutcome';
 import { isReadOnlyObserver, useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
 import { betrayalsBy, blockedByContact, callEnding, endsCall, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction } from '../diplomacy';
 import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
+import { replyReason, replyScore } from '../diplomaticReplies';
 import { actionLabel, actionLines, allianceCosts, endingText, fitsRelation, goldTerm, isPeace, joinWarLine, names, offerForecast, offerHeadline, peaceBorders, relationText, respondToCall, respondToOffer, RESOLUTION_RULE, scrollToTopWithin, TEAMMATE_RULE, treatyName, warLines, willJoin, type ForYou } from '../diplomacyTerms';
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
 import { pendingDecisions } from '../turnFlow';
 import { topDismissible } from '../gameplayKeys';
 import { closeTips, Tip } from './Tip';
-import { Icon, Kbd } from './bits';
+import { BreakdownTable, Icon, Kbd } from './bits';
 import { useCoarsePointer } from './useCoarsePointer';
 import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive } from '../empires';
 import { playerColor, playerInk } from '../theme';
 import { EmpireMark, EmpireWhere } from './EmpireIdentity';
-import { ALLIANCE_SHARES, allianceTerms, TREATY_TERMS, treatyDefinition } from '../treaties';
+import { ALLIANCE_SHARES, allianceTerms, treatyDefinition } from '../treaties';
 import { FACTION_INFO, isNoGoldPlayer } from '../data';
 import { YIELD_COLORS } from '../theme';
 import { PortraitFrame, PortraitRoundel, StarDivider } from './premium';
@@ -114,7 +116,7 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
     {join && <p className="diplomacy-join-war" data-testid="join-war"><Icon name="unit-spearman" size={13} className="ui-mark" /> {join}</p>}
     {/* A blocked action's reason is stated once for its empire row, not under each button. */}
     {!action.blocked_reason && !queued && <span>{spends.length || deal !== 0 || dealGpt !== 0 || short || (allianceOffer && (action.cost > 0 || (action.upkeep ?? 0) > 0)) ? '' : 'Free · '}{action.effective_turn === view.turn ? 'Takes effect this turn'
-      : action.order.type === 'ProposeTreaty' ? `If they accept, it starts on turn ${action.effective_turn}.` : `Takes effect turn ${action.effective_turn}`}</span>}
+      : action.order.type === 'ProposeTreaty' ? `If they accept, it can start on turn ${action.effective_turn}.` : `Takes effect turn ${action.effective_turn}`}</span>}
     {lines.length > 0 && <Terms items={lines} className="diplomacy-action-lines" />}
   </div>;
 }
@@ -320,24 +322,23 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
     </> : <div className="offer-actions">
       {accept && <OfferResponse p={p} action={accept} view={forecastView} orders={orders} hotkey={current && !accept.blocked_reason ? 'A' : undefined} />}
       {decline && <OfferResponse p={p} action={decline} view={forecastView} orders={orders} hotkey={current ? 'D' : undefined} />}
-      <span className="offer-deadline">Respond by turn {p.respond_by}</span>
+      <span className="offer-deadline">Answer by turn {p.respond_by}</span>
     </div>}
     {scope && accept && !ending && !queuedDecline && <p className="offer-agree" data-testid="offer-agree">Both teams must agree.</p>}
     {accept?.blocked_reason && !queuedDecline && !ending && <p className="muted">Can’t accept now: {accept.blocked_reason}</p>}
     {kind !== 'Alliance' && termBlock}
     {benefits.length > 0 && <div className="offer-for-you offer-benefits"><Terms items={benefits} /></div>}
-    <details className="offer-explanation"><summary>How this offer works</summary>
-      <p className="offer-meaning">{offerMeaning(p)}</p>
-    </details>
     {leader && members.length === 1 && <p className="offer-quote">“{FACTION_INFO[leader.faction].motto}”</p>}
-    <details className="rules-details"><summary>Rules details</summary>
+    <details className="rules-details"><summary>How this offer works</summary>
+      {/* A Trade's and Open Borders' own lines above already say all of it. */}
+      {(kind === 'Peace' || kind === 'Alliance') && <p className="offer-meaning">{offerMeaning(p)}</p>}
       {kind === 'Trade'
         ? <>
-          <p>Respond by turn {p.respond_by}. If you accept, the trade terms take effect in turn {start} without changing diplomatic relations or creating a truce. If either side cannot cover the terms then, the offer ends and nothing is signed.</p>
+          <p>If you accept, the trade terms take effect in turn {start}. If either side cannot cover the terms then, the offer ends and nothing is signed.</p>
         </>
         : kind === 'OpenBorders'
         ? <>
-          <p>Respond by turn {p.respond_by}. If you accept, the borders open in turn {start}.{p.gold ? ' The Gold moves then. If the payer cannot pay, the offer ends.' : ''}</p>
+          <p>If you accept, the borders open in turn {start}.{p.gold ? ' The Gold moves then. If the payer cannot pay, the offer ends.' : ''}</p>
         </>
         : kind === 'Alliance'
         ? <>
@@ -347,8 +348,8 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
             : <>Leaving within {terms.protectedTurns} turns of signing costs <Amount n={terms.breachCost} unit="Gold" /> and is a betrayal; so is declaring war on an ally at any time. A betrayed team won’t ally with its betrayer for {terms.betrayalTurns} turns.</>}</p>
         </>
         : <>
-          <p>Respond by turn {p.respond_by}. Acceptance now starts Peace in turn {start}, guaranteed through turn {view.turn + TREATY_TERMS.guaranteeTurns}. This turn’s attacks still resolve.{p.gold ? ' The Gold moves when Peace is made. If the payer cannot pay then, the offer ends.' : isNoGoldPlayer(view) ? '' : ' Peace costs no Gold.'}</p>
-          <p>Borders close. Units left inside may stay, but cannot attack, heal or fortify there; every move must approach an exit.</p>
+          <p>If you accept now, Peace starts in turn {start}. This turn’s attacks still resolve.{p.gold ? ' The Gold moves when Peace is made. If the payer cannot pay then, the offer ends.' : isNoGoldPlayer(view) ? '' : ' Peace costs no Gold.'}</p>
+          <p>Borders close. Units left inside may stay, but can’t attack, heal or fortify there. Each move must bring them closer to an exit.</p>
         </>}
       <p>{RESOLUTION_RULE}</p>
       <p className="muted">{TEAMMATE_RULE}</p>
@@ -421,8 +422,8 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
         <Terms items={lines} />
       </div>
     </>}
-    <details className="rules-details"><summary>Rules details</summary>
-      <p>An ally that is attacked is defended by its allies at once. A war an ally starts is a call to arms: join it or decline, and the Alliance stands either way. Joining resolves when the turn does, like a declaration, and its allies’ enemies defend against you at once.</p>
+    <details className="rules-details"><summary>How this call works</summary>
+      <p>An ally that is attacked is defended by its allies at once. A war an ally starts is a call to arms: join it or decline, and the Alliance stands either way. If you join, you are at War with {target} when the turn ends, and any allies of {target} then join against you.</p>
       <p>The call stays open for turn {call.created_turn}{call.respond_by > call.created_turn ? ` and turn ${call.respond_by}` : ''}. It ends early if the war ends or the Alliance does.</p>
       <p>{RESOLUTION_RULE}</p>
       <p className="muted">{TEAMMATE_RULE}</p>
@@ -447,7 +448,7 @@ function SentOffer({ p, view, forecastView, orders }: { p: PeaceProposal; view: 
       <div className="sent-top-text">
         <strong className="empire-line"><EmpireMark view={view} team={ours ? p.to : other} size={22} />{scope ? `${ours ? 'Offered' : 'Agreed to'} ${scope.title}` : ours ? `${offerLabel(p)} offered to ${empireTitle(view, p.to)}` : `You agreed to ${offerLabel(p)} with ${empireTitle(view, other)}`}</strong>
         {scope && <p className="offer-scope">{[scope.reason, 'Both teams must agree.'].filter(Boolean).join(' ')}</p>}
-        <p>{ours ? `Awaiting their reply by turn ${p.respond_by}.` : `Waiting for the others by turn ${p.respond_by}.`}{waiting.length > 1 || (!ours && waiting.length) ? ` Still to agree: ${names(view, waiting)}.` : ''}{p.kind === 'Alliance' && !noGold && ' If they accept, you pay upkeep for your cities (one per city, minimum one).'}{gold && ` ${gold}`}</p>
+        <p>{ours ? `Awaiting their answer by turn ${p.respond_by}.` : `Waiting for the others by turn ${p.respond_by}.`}{waiting.length > 1 || (!ours && waiting.length) ? ` Still to agree: ${names(view, waiting)}.` : ''}{p.kind === 'Alliance' && !noGold && ' If they accept, you pay upkeep for your cities (one per city, minimum one).'}{gold && ` ${gold}`}</p>
       </div>
       <TreatyEmblem kind={p.kind ?? 'Peace'} size={36} />
     </div>
@@ -570,7 +571,12 @@ export function DiplomacyPanel() {
       if (e.key === 'Escape') { e.preventDefault(); close(); return; }
       if (e.key !== 'Tab') return;
       const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [tabindex="0"]')]
-        .filter((el) => !el.closest('[hidden], [inert]') && (!el.closest('details:not([open])') || (el.tagName === 'SUMMARY' && el.parentElement?.matches('details:not([open])'))));
+        .filter((el) => {
+          if (el.closest('[hidden], [inert]')) return false;
+          // Inside a closed section only its own summary shows, and only when no section around that one is closed.
+          const shut = el.closest('details:not([open])');
+          return !shut || (el.tagName === 'SUMMARY' && el.parentElement === shut && !shut.parentElement?.closest('details:not([open])'));
+        });
       const first = stops[0], last = stops.at(-1);
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
@@ -579,7 +585,7 @@ export function DiplomacyPanel() {
       <div className="diplo-head-title">
         <h2>Diplomacy</h2>
       </div>
-      <div className="diplomacy-tabs" role="tablist" aria-label={`Team diplomacy, turn ${view.turn}`}>
+      <div className="diplomacy-tabs" role="tablist" aria-label={`Team diplomacy, turn ${endTurn(view)}`}>
         <button role="tab" aria-selected={activeTab === 'inbox'} onClick={() => setTab('inbox')}>Empires</button>
         {showTrade && <button role="tab" aria-selected={activeTab === 'trade'} onClick={() => setTab('trade')}>Quick deals</button>}
         <button role="tab" aria-selected={activeTab === 'relations'} onClick={() => setTab('relations')}>Relations</button>
@@ -610,7 +616,7 @@ export function DiplomacyPanel() {
                 </button>
                 {/* Where it is (nearest city, Show on map) sits on its own page, not on every row of the list. */}
                 {/* Our recent offers it turned down or let lapse, for a few turns after. */}
-                {recentOfferOutcomes(view, reportHistory, seat, s.team).map((o) => <p className={`offer-outcome ${o.kind}`} data-testid="offer-outcome" key={`${o.turn}-${o.text}`}>{o.text}</p>)}
+                {recentOfferOutcomes(view, reportHistory, seat, s.team).map((o) => <p className={`offer-outcome ${o.kind}`} data-testid="offer-outcome" key={`${o.turn}-${o.text}`}>{o.text}{o.why && <><br />{o.why}</>}</p>)}
                 {/* Public record: an empire that broke an alliance, and how long its victim refuses it. */}
                 {betrayalsBy(view, s.team).filter((b) => isTeamAlive(view, b.against)).map((b) => <p className="betrayal-line" key={`${b.against}-${b.turn}`}>
                   Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : empireTitle(view, b.against)} won't ally until turn {b.until}
@@ -711,12 +717,33 @@ export function DiplomacyPanel() {
               <p className="muted">Explore the map to meet other empires.</p>
             </div>
           </div>}
-          {(d.replies??[]).length > 0 && <details className="diplomatic-replies"><summary>Recent diplomatic replies</summary>{[...(d.replies??[])].reverse().slice(0,8).map((r)=><article className="diplomacy-item" key={`${r.proposal.id}-${r.effective_turn}`}><strong>{teamName(view,r.proposal.to)} {r.accepted?'accepted':'declined'} {treatyName(r.proposal)} · turn {r.effective_turn}</strong>{r.proposal.explanation?.reasons.map((reason,i)=><p key={i}>{reason}</p>)}</article>)}</details>}
+          {(d.replies ?? []).length > 0 && <details className="diplomatic-replies" onToggle={showFirstReply}><summary>Recent diplomatic replies</summary>
+            {[...(d.replies ?? [])].reverse().slice(0, 8).map((r) => <DiplomaticReply key={`${r.proposal.id}-${r.effective_turn}`} view={view} reply={r} />)}
+          </details>}
           {errs.map((e, i) => <p className="order-error" key={i}>{e}</p>)}
         </div>
       </div>}
     </div>
   </dialog>;
+}
+
+/** The replies open at the foot of a scrolling stage, often below its fold: bring the newest into view. A score opened inside a reply bubbles here too, and stays put. */
+function showFirstReply(e: SyntheticEvent<HTMLDetailsElement>) {
+  if (e.target === e.currentTarget && e.currentTarget.open) e.currentTarget.querySelector('article')?.scrollIntoView({ block: 'nearest' });
+}
+
+/** One reply: the answer, why in one line, and the AI's score behind How they decided */
+function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable<PlayerView['diplomacy']['replies']>[number] }) {
+  const { proposal: p, accepted } = reply;
+  const reason = replyReason(reply), score = replyScore(reply);
+  return <article className="diplomacy-item">
+    <strong><Icon name={accepted ? 'ui-check' : 'ui-cross'} size={12} className={`ui-mark ${accepted ? 'pos' : 'neg'}`} /> {teamName(view, p.to)} {accepted ? 'accepted' : 'declined'} {p.from === view.team ? 'your' : `${teamName(view, p.from)}’s`} {treatyName(p)} offer · turn {reply.effective_turn}</strong>
+    {reason && <p>{reason}</p>}
+    {score && <details><summary aria-label={`How they decided: ${teamName(view, p.to)}, turn ${reply.effective_turn}`}>How they decided</summary>
+      <BreakdownTable b={score.table} signedLabels={score.table.parts.map(([label]) => label)} />
+      {score.note && <p className="muted">{score.note}</p>}
+    </details>}
+  </article>;
 }
 
 function RelationsView({ view }: { view: PlayerView }) {

@@ -10,6 +10,7 @@ import { playerColor } from '../theme';
 import { useGame } from '../store';
 import { siegeTier } from '../combat';
 import { WALLS_STONE } from '../map/siegeMark';
+import { teammateMayMeetDefence } from '../airWing';
 import { assaultShareLines, bombardText, compassFrom, garrisonHeadline, homecoming, homecomingLine, wallsLine } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { unitEra } from '../map/unitEra';
@@ -18,11 +19,11 @@ import { RankMark } from './RankMark';
 import { captureUpkeepForecast } from './cityUpkeepForecast';
 import { Amounts } from './Amounts';
 import { forecastLines, fortifyText, type WhyNote, type WhyRule } from '../forecastWhy';
-import { assaultText, capturedNow, combinedSummary, forecastModel, healthSplit, killHeals, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
+import { assaultText, capturedNow, combinedSummary, forecastModel, healthSplit, laterAttackText, laterAttackTitle, tradeMark, type PartnerForecast } from '../forecastModel';
 
 // The forecast's words and numbers live in the shared pure module (forecastModel.ts), which the phone's forecast strip
 // also reads; these names stay importable from here.
-export { assaultText, combinedSummary, forecastHeadline, forecastModel, forecastTargetName, killHeals, laterAttackText, laterAttackTitle, tradeMark, winAction } from '../forecastModel';
+export { assaultText, combinedSummary, forecastHeadline, forecastModel, forecastTargetName, laterAttackText, laterAttackTitle, tradeMark, winAction } from '../forecastModel';
 export type { ForecastHeadline, PartnerForecast } from '../forecastModel';
 
 /** "If it destroys the Archer, your Horseman moves into its tile": the tile it advances into, with the risk word (p881 horseman). */
@@ -47,7 +48,7 @@ function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastMo
   if (!t) return null;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   // Always shown: nothing in a hover card can be clicked (pointer-events: none), so the list is kept short instead (#2114 review).
-  const shares = assaultShareLines(m.assault!, m.city!.name, (x) => shareLabel(view, x, unit.id, m.city!.pos), (k) => itemName({ kind: 'Unit', unit: k }, faction), unit.id, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === m.city!.owner)?.faction));
+  const shares = assaultShareLines(m.assault!, m.city!.name, (x) => shareLabel(view, x, unit.id, m.city!.pos), (k) => itemName({ kind: 'Unit', unit: k }, faction), unit.id, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === m.city!.owner)?.faction), (x) => teammateMayMeetDefence(view, x.unit, m.city!.pos));
   return (
     <div className="forecast-assault" data-testid="forecast-assault" data-capture={m.assault!.capture_chance} data-attacks={m.assault!.attacks}>
       <div className="forecast-assault-title">{t.title}</div>
@@ -185,6 +186,8 @@ export function ForecastCard({
 }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const placed = usePlacedCard<HTMLDivElement>(anchor);
+  // The hover card can't be clicked (`pointer-events: none`), so it leaves out the lines you open.
+  const opens = !anchor;
   if (f.bombard) return <BombardCard f={f} view={view} unit={unit} target={target} placed={placed} />;
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
   const shotM = shot ? forecastModel(shot, true, view, unit, target, orders) : null;
@@ -249,11 +252,10 @@ export function ForecastCard({
           owner="You"
           era={unit.military ? unitEra(unit.kind as UnitKind) : undefined}
           color={playerColor(unit.owner)}
-          strength={f.attacker_strength.total}
+          strength={m.strengths.you.total}
           hp={f.attacker_hp}
           max={100}
           after={m.hpAfter}
-          healTo={m.ownHealTo || undefined}
           fire={split?.fire}
           attack={split?.attack}
           lost={m.headline.kind === 'loss'}
@@ -266,11 +268,11 @@ export function ForecastCard({
           owner={m.ownerName}
           era={m.defUnit?.military ? unitEra(m.defUnit.kind as UnitKind) : undefined}
           color={playerColor(m.defOwner)}
-          strength={f.defender_strength.total}
+          strength={m.strengths.them.total}
+          strengthLabel={m.intercepted ? 'Air Defence' : undefined}
           hp={f.defender_hp}
           max={m.defMax}
           after={m.defAfter}
-          healTo={m.spartaHeal ? m.defAfter + m.spartaHeal : undefined}
           deltaText={m.combinedDefDelta}
           omitEndingHealth={m.interceptedWithCombined}
           walls={city && !(m.defUnit && m.defUnit.military) && f.walls && (f.walls.max_hp ?? 0) > 0
@@ -287,6 +289,7 @@ export function ForecastCard({
       {n.spill && <div className={n.spill.tone === 'bad' ? 'forecast-risk bad' : 'forecast-shield'} data-testid="forecast-spill">{n.spill.text}</div>}
       {n.walls && <div className={`forecast-shield forecast-walls${n.walls.tone === 'good' ? ' good' : ''}`} data-testid="forecast-walls">{n.walls.text}</div>}
       {n['city-heal'] && <div className="forecast-foot forecast-note" data-testid="forecast-city-heal">{n['city-heal'].text}</div>}
+      {n['air-defence'] && <div className={`forecast-shield${n['air-defence'].tone === 'good' ? ' good' : ''}`} data-testid="forecast-air-defence">{n['air-defence'].text}</div>}
       {n.counter && <div className="forecast-foot forecast-counter" data-testid="forecast-counter-split">{n.counter.text}</div>}
       {/* The city's shot changes the outcome, so it is a red risk row up top, never a footnote. */}
       {n['city-fire'] && <div className="forecast-risk bad forecast-city-fire" data-testid="forecast-city-fire" role="alert">
@@ -297,21 +300,19 @@ export function ForecastCard({
       {n.risk && <div className="forecast-risk bad" role="alert">{n.risk.text}</div>}
       <FortifyLine m={m} />
       <div className="forecast-bd">
-        <BreakdownTable b={f.attacker_strength} title="Your strength" />
-        <BreakdownTable b={f.defender_strength} title="Their strength" />
+        <BreakdownTable b={m.strengths.you} title="Your strength" />
+        <BreakdownTable b={m.strengths.them} title={m.intercepted ? 'Air Defence strength' : 'Their strength'} />
       </div>
       {n.sack && <div className="forecast-foot" data-testid="forecast-sack">{n.sack.text}</div>}
-      {fire && strike && <details className="forecast-foot forecast-strike"><summary>How city fire works</summary><span className="forecast-strike-math">{rule('city-fire-how')}</span></details>}
+      {opens && fire && strike && <details className="forecast-foot forecast-strike"><summary>How city fire works</summary><span className="forecast-strike-math">{rule('city-fire-how')}</span></details>}
       {n['city-fire-elsewhere'] && <div className="forecast-foot forecast-strike" data-testid="forecast-city-fire-elsewhere">
-        {n['city-fire-elsewhere'].text} <details><summary>How city fire works</summary><span className="forecast-strike-math">{rule('city-fire-how')}</span></details>
+        {n['city-fire-elsewhere'].text} {opens && <details><summary>How city fire works</summary><span className="forecast-strike-math">{rule('city-fire-how')}</span></details>}
       </div>}
       {n['no-city-fire'] && <div className="forecast-foot" data-testid="forecast-no-city-fire">{n['no-city-fire'].text}</div>}
-      {/* Sparta's general kill-heal rule, only when the card cannot draw the exact heal; a payoff, never fine print (#2113 review). */}
-      {n.sparta && <div className="forecast-foot forecast-perk" data-testid="forecast-sparta-kill-heal">{n.sparta.text}</div>}
       {rule('visible') && <div className="forecast-foot forecast-note">{rule('visible')}</div>}
       {/* With the whole-fight block the card already says whether the city is captured; the capture rules fold away (they scroll open when wanted). */}
       {city && !m.assault && rule('capture') && <div className={`forecast-foot${ranged || !attacksInMelee(unit.kind) ? '' : ' forecast-note'}`}>{rule('capture')}</div>}
-      {city && m.assault && <details className="forecast-foot forecast-strike forecast-note" data-testid="forecast-capture-rules"><summary>How capture works</summary><span className="forecast-strike-math">{rule('capture')}</span></details>}
+      {opens && city && m.assault && <details className="forecast-foot forecast-strike forecast-note" data-testid="forecast-capture-rules"><summary>How capture works</summary><span className="forecast-strike-math">{rule('capture')}</span></details>}
       {rule('pursuit') && <div className="forecast-foot forecast-pursuit forecast-note">{rule('pursuit')}</div>}
     </div>
   );
@@ -341,16 +342,14 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       </div>
     );
   }
-  // The general rule line, only when the card cannot draw the exact heal (a shared or uncertain kill). It is a payoff, so never a fine-print note (#2113 review).
-  const spartaKill = killHeals(view, unit, m) && !m.ownHealTo;
   const combinedText = !m.city && combined ? combinedSummary(combined) : null;
   return (
     <div className="forecast-summary" data-testid="forecast-summary" data-verdict={m.verdict}>
       <div className="forecast-summary-line">
         <b className={`forecast-summary-verdict ${m.tone}`}>{m.headline.title}</b>
-        <span>Your <RankMark level={unit.level ?? 0} faction={view.players.find((p) => p.id === unit.owner)?.faction} compact /> {m.unitLabel}: health <b>{f.attacker_hp} → {m.headline.kind === 'loss' ? 'lost' : m.ownHealTo ? `${m.hpAfter !== f.attacker_hp ? `${m.hpAfter} → ` : ''}${m.ownHealTo}` : m.hpAfter}</b></span>
+        <span>Your <RankMark level={unit.level ?? 0} faction={view.players.find((p) => p.id === unit.owner)?.faction} compact /> {m.unitLabel}: health <b>{f.attacker_hp} → {m.headline.kind === 'loss' ? 'lost' : m.hpAfter}</b></span>
         {!m.interceptedWithCombined && (
-          <span><RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact />{m.defName}: health <b>{f.defender_hp} → {m.defAfter}{m.spartaHeal ? ` → ${m.defAfter + m.spartaHeal}` : ''}</b></span>
+          <span><RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact />{m.defName}: health <b>{f.defender_hp} → {m.defAfter}</b></span>
         )}
       </div>
       {/* This turn's cost to your unit, before the capture and occupation lines (UI review of #2114: it fell below the fold). */}
@@ -369,7 +368,6 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       {/* The touch card has no room to spare: it names the walls only when Siege changes the fight; the numbers above already show the halving. */}
       {m.city && !f.air_defence && f.walls && f.walls.covered > 0 && <div className="forecast-summary-shield" data-testid="forecast-walls">{wallsLine(f, m.city.name, m.unitLabel, siegeTier(view.research.known), 0, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === m.city!.owner)?.faction))!.text}</div>}
       {m.counterText && <div className="forecast-summary-shield">{m.counterText}</div>}
-      {spartaKill && <div className="forecast-summary-line" data-testid="forecast-sparta-kill-heal">A kill heals up to 100 health, shared by your melee units that hit the target.</div>}
     </div>
   );
 }
@@ -400,11 +398,11 @@ function Side({
   owner,
   color,
   strength,
+  strengthLabel = 'Strength',
   hp,
   max,
   after,
   deltaText,
-  healTo,
   omitEndingHealth,
   fire,
   attack,
@@ -419,13 +417,13 @@ function Side({
   owner: string;
   color: string;
   strength: number;
+  /** Whose strength it is, when it is not this side's own (an Air Defence fights for its city). */
+  strengthLabel?: string;
   hp: number;
   max: number;
   after: number;
   /** Optional override for the health-loss delta label (e.g. "−58 combined"). */
   deltaText?: string;
-  /** Sparta's kill heal: the health this side ends the turn on, after the fight's damage (#2113 review). */
-  healTo?: number;
   /** When true (e.g. intercepted air strike with other queued attacks), show current health only and leave ending health to the conditional combined forecast. */
   omitEndingHealth?: boolean;
   /** The city's shot, when it is folded into this side's result. */
@@ -446,7 +444,7 @@ function Side({
         <RankMark level={level ?? 0} faction={faction} compact />{name}
       </div>
       <div className="fside-owner">{owner}{era !== undefined && <> <EraTab era={era} /></>}</div>
-      <div className="fside-str">{right ? <><span className="fside-str-label">Strength</span>{strength}</> : <>{strength}<span className="fside-str-label">Strength</span></>}</div>
+      <div className="fside-str">{right ? <><span className="fside-str-label">{strengthLabel}</span>{strength}</> : <>{strength}<span className="fside-str-label">{strengthLabel}</span></>}</div>
       {walls && <>
         {/* The Walls take the hit first, so their stone bar and before → after come above health (UI review, PR 212). */}
         <div className="hpbar fside-walls-bar">
@@ -465,7 +463,7 @@ function Side({
       </div>
       {/* Health in words, not colour alone (user, 2026-11-25: a new player read neither the bar colours nor "HP"). */}
       <div className="fside-hp" data-testid={right ? 'forecast-defender-hp' : 'forecast-attacker-hp'} data-after={omitEndingHealth ? undefined : after}>
-        <span className="fside-hp-word">Health</span> {omitEndingHealth ? <b>{hp}</b> : <>{hp} → {lost ? <b className="fside-lost">lost</b> : healTo ? <>{after !== hp && <>{after} → </>}<b>{healTo}</b></> : <b>{after}</b>}</>}
+        <span className="fside-hp-word">Health</span> {omitEndingHealth ? <b>{hp}</b> : <>{hp} → {lost ? <b className="fside-lost">lost</b> : <b>{after}</b>}</>}
       </div>
       {!omitEndingHealth && !lost && hp > after && <div className="fside-lost fside-delta">{deltaText ?? `−${hp - after} health`}</div>}
       {/* Only a real split: with no attack part the health line above already says it (UI review of #2114: "−27" three times). */}

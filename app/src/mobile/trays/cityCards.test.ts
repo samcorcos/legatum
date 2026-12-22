@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { sameItem } from '../../data';
+import { sameItem, siegeBonusOf } from '../../data';
 import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
-import { buildCards, cityNow, nowNext, queueAfterStop, rateParts, shortBuyWhy, shortWhy, splitWallsName, waitReason } from './cityCards';
+import { buildCards, cityNow, detailFacts, nowNext, queueAfterStop, rateParts, shortBuyWhy, shortWhy, splitWallsName, waitReason } from './cityCards';
 
 const yields = { total: { food: 6, production: 4, gold: 3, science: 2 }, sources: [], focus: 'Balanced', focus_reason: '' };
 const opt = (item: ProductionOption['item'], cost: number, turns: number, extra: Partial<ProductionOption> = {}): ProductionOption =>
@@ -174,6 +174,14 @@ describe('the Now row and the queue', () => {
   });
 });
 
+describe('a bomber on the phone', () => {
+  it.each(['Bomber', 'JetBomber', 'StealthBomber'] as const)('the %s detail gives its bonus against city health, which its summary leaves to the longer text', (unit) => {
+    const facts = detailFacts({ item: { kind: 'Unit', unit }, name: unit, kind: 'unit', cost: 460, turns: 4, chain: [], reason: null, option: null } as unknown as Parameters<typeof detailFacts>[0],
+      { me: 0, players: [{ id: 0, faction: 'Rome' }], cities: [] } as unknown as PlayerView, { id: 1, owner: 0 } as unknown as CityView);
+    expect(facts.effect).toContain(`+${siegeBonusOf(unit)} against city health`);
+  });
+});
+
 describe('short reasons', () => {
   it('puts a refusal in two to four words', () => {
     expect(shortWhy('Settler needs population 2 (currently 1)')).toBe('Needs 2 population');
@@ -221,6 +229,24 @@ describe('kept progress', () => {
 });
 
 describe('a Settler\'s city upkeep', () => {
+  it('gives a land unit its moves, and an aircraft only its range', async () => {
+    const { detailFacts } = await import('./cityCards');
+    const city = cityWith({ options: [opt(spearman, 40, 10), opt({ kind: 'Unit', unit: 'Fighter' }, 400, 40)] });
+    const view = viewWith(city), cards = buildCards({ view, city, orders: [] }, null);
+    const keys = (key: string) => detailFacts(cards.find((c) => c.key === key)!, view, city).tiles.map((t) => t.key);
+    expect(keys('u:Spearman')).toContain('moves');
+    expect(keys('u:Fighter')).toContain('ranged');
+    expect(keys('u:Fighter')).not.toContain('moves');
+  });
+
+  it('gives a Stealth Bomber the whole map, never a range in tiles', async () => {
+    const { detailFacts } = await import('./cityCards');
+    const city = cityWith({ options: [opt({ kind: 'Unit', unit: 'StealthBomber' }, 636, 60)] });
+    const view = viewWith(city), cards = buildCards({ view, city, orders: [] }, null);
+    const tile = detailFacts(cards.find((c) => c.key === 'u:StealthBomber')!, view, city).tiles.find((t) => t.key === 'ranged')!;
+    expect(tile).toMatchObject({ word: 'map range', tip: 'Ranged strength 95. Strikes anywhere on the map.' });
+  });
+
   it('adds the next city\'s upkeep as a tile, and none when cities cost nothing or the empire has no Gold', async () => {
     const { detailFacts } = await import('./cityCards');
     const city = cityWith({ options: [opt(settler, 80, 10)] });

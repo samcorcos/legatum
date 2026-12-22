@@ -3,7 +3,7 @@
 // effects with a real icon (an upgrade shows both miniatures). Numbers come from the rules data and the view's
 // unlock forecast, never from prose here; the flavour lines live in unlockLore.ts.
 import {
-  BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats,
+  BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, NO_CLASS_BONUS, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats,
   effectiveUnitCost, familyNames, itemName, pluralUnit, unitClass, unitEraTier, unitStatsFor,
 } from '../data';
 import { pieceComparison, type PieceComparison } from '../pieceCompare';
@@ -17,7 +17,8 @@ import type { TechCardUnlock } from './techCardUnlocks';
 export interface HoverStat {
   id: 'strength' | 'ranged' | 'moves' | 'range';
   label: string;
-  value: number;
+  /** "Map": an aircraft that strikes anywhere has no range in tiles. */
+  value: number | 'Map';
   /** The same stat on the unit this one replaces; absent when there is nothing to compare. */
   from?: number;
   /** "+30%" for a stronger unit; null when unchanged or not comparable. */
@@ -98,7 +99,7 @@ const WORDS: Record<UnitClass, string> = { Melee: 'the melee line', Ranged: 'ran
 export function unitMatchup(cls: UnitClass | null, bow = false, modern = false): UnitMatchup | null {
   if (!cls || cls === 'Air') return null;
   // The triangle ends at the World War era (core `combat::TRIANGLE_END_ERA_TIER`): such a unit has no class bonus, and no class beats it or is beaten by it.
-  if (modern) return { line: 'No class bonuses from the World War era: it differs by strength, cost and moves.', beats: [], weakTo: [] };
+  if (modern) return { line: NO_CLASS_BONUS, beats: [], weakTo: [] };
   const { beats, weakTo } = MATCHUP[cls];
   const b = `+${CLASS_BONUS_PERCENT}% strength`;
   const line = cls === 'Melee' ? `Holds off mounted units (${b} against them). Ranged units shoot it down.`
@@ -136,8 +137,9 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction): Uni
     const from = sameBasis ? (ranged ? prev!.ranged : prev!.strength) : undefined;
     stats.push({ id: ranged ? 'ranged' : 'strength', label: ranged ? 'Ranged strength' : 'Strength', value, from, delta: from === undefined ? null : deltaPercent(value, from) });
   }
-  if (ranged && now.range) stats.push({ id: 'range', label: 'Range', value: now.range, from: prev?.range ? prev.range : undefined, delta: null });
-  if (now.military || now.moves) {
+  if (ranged && now.range) stats.push({ id: 'range', label: 'Range', value: hasUnlimitedAirRange(unit) ? 'Map' : now.range, from: prev?.range ? prev.range : undefined, delta: null });
+  // An aircraft flies from its hangar and never moves on the map: its reach is its range.
+  if (cls !== 'Air' && (now.military || now.moves)) {
     const from = prev?.moves;
     const moves = u?.unit_moves ?? now.moves;
     stats.push({ id: 'moves', label: 'Moves', value: moves, from, delta: from === undefined || from === moves ? null : { text: `${moves > from ? '+' : '−'}${Math.abs(moves - from)}`, tone: moves > from ? 'good' : 'bad' } });
@@ -245,7 +247,7 @@ function effectHover(entry: TechCardUnlock, faction: Faction): EffectHover {
   const text = entry.label;
   const up = parseUpgradeEffect(text);
   const revealed = /^Reveals (\w+) on the map/.exec(text);
-  const upgradeWhere = faction === 'Inca' ? 'in an own city for free' : 'in your territory for Gold';
+  const upgradeWhere = faction === 'Inca' ? 'in your own cities for free' : 'in your territory for Gold';
   const why = revealed ? `Once learned, ${revealed[1]} deposits show on your map.` : up
     ? `Your ${pluralUnit(itemName({ kind: 'Unit', unit: up.from }, faction))} can be upgraded ${upgradeWhere}, keeping their experience.${/ and lose the bow$/.test(text) ? ' An upgraded Keshig loses its bow.' : ''}`
     : entry.upgrades.length

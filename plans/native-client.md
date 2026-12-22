@@ -49,12 +49,20 @@ Each phase ships on its own and is tested before the next starts.
   stales only the chunks its changes reach (names by the set kept at each level, towns, banners and camps by their
   footprint): on real turns of p893, 6 to 18 of 45 chunks at level 5, and a test checks against a fresh painter that
   no changed chunk is missed. Taking the view in costs 5 to 25 ms off the drawing thread, mostly the painter's copy.
+- A natural wonder's bonus (`crates/render/src/pieces/wonders.rs`: "+25%" and the yield's icon on a pill clear of
+  banners and towns, over a unit that would hide it; zoomed out, a seal with a pip in the yield's colour), the dashed
+  red hex on a barbarian camp (`overlay.rs` `CampMark`) and the screen's soft dark edge (`shader.wgsl`, drawn with
+  painted land). Golden cases in `crates/render/tests/marks.rs`. Four differences from the web: the pill's text
+  stays 12 px where the web shrinks it to 10; the pill draws over a route or reach edge, not under it; the camp's wash
+  and dashes lie over its painting, not under it; and the dark edge lies over the names of seas and ranges and the
+  camp paintings (all painted into the land) and under the badges, camp hexes, air rings and Settle
+  washes, which the web darkens.
 - Still to port from the web map: wonders' name labels (Georgia, not shipped), the Yam Relay Station's rhumb lines
   and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
   finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, the selection
-  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), lenses and previews, siege rings and bars, veteran name
-  ribbons, the strength cue, occupation padlocks, air wings, Rome's Colonia and Egypt's tomb seals; yields; and every
-  animation.
+  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), previews, siege rings and bars, veteran name
+  ribbons, the strength cue, occupation padlocks, Rome's Colonia and Egypt's tomb seals; yields; and
+  animation other than a turn's fights (below): plain moves, idle life and the map's other moments.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
   colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
 - Exit: the native map looks like the web map at every zoom, and holds 60 fps while chunks paint.
@@ -107,7 +115,10 @@ Pull requests, each shipped and tested on its own:
    current choice marked and its turns beside "Building now"), a refused choice is said under its title and the picker stays open, and a map tap
    while it is open only puts it away; the city page's Change production opens it (phase 2b; step 5 had a city tray), the research line on the top bar opens research,
    and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
-   Picker items go back to the session as the JSON it sent.
+   Picker items go back to the session as the JSON it sent. A wonder or an improvement is one row, not one per tile
+   (#2530): the row names the tile it goes on (kept progress first; then a wonder takes a tile off a resource that gives up
+   least, and an improvement takes a resource tile first, then the one that adds most), "Another tile" under it is a menu of
+   the rest, and the city page names the tile being built on. The web places wonders on the map instead.
 6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
    Rust (`crates/native/src/saves.rs`, tested on Linux), files in Application Support/Autosaves, each save the
    web's envelope text plus a small record (the web's `AutosaveRecord` less its text), written to a temporary
@@ -126,7 +137,7 @@ Pull requests, each shipped and tested on its own:
    the game menu shows "Turn times" (the latest End turn and the slowest this game, from the tap until the
    map's first frame drawn from the new turn is shown, at that frame's display refresh, and the panels have it, with
    the engine's part), and each turn is logged. Ground the turn changed and a unit seen for the first time are
-   painted off the drawing thread, so they can follow a frame or two later. It is a diagnostic: when these screens become the
+   painted off the drawing thread, units first, so they can follow a frame or two later. It is a diagnostic: when these screens become the
    default, it moves behind an explicit opt-in or goes. Headless on a 4-core Linux machine
    (`crates/native/tests/client_turn_loop.rs`): End turn about 7 ms early (40 turns) and about 33 ms at turn 141 with
    the AI planned ahead (120 to 140 ms without); the AI's plan still running 0 to about 100 ms after the player's
@@ -149,20 +160,60 @@ loads the web view, and the test switch and the Turn times diagnostic go.
 As built:
 - New game (`NativeSetup.swift`) with your people, Standard or Blitz, opponents (count, people, teams), AI level,
   map size and seed, on the web's lobby rules ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity:
-  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game and Classic screens.
+  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game, Multiplayer and Classic screens.
 - Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
   `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
-  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with Cancel;
-  headless in `crates/native/tests/client_diplomacy.rs`. Not yet: the deal table (Gold per turn, resources, What
-  would it take?), the coalition pact and the Score ledger.
+  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×;
+  headless in `crates/native/tests/client_diplomacy.rs`.
+- The deal table, the coalition's call and the Score ledger (`crates/native/src/deal.rs`, `NativeDeals.swift`; the
+  rules in `crates/client/src/{deals,coalition,ledger}.rs`, parity in `app/src/client.wasm.test.ts`, headless in
+  `crates/native/tests/client_deals.rs`): a rival's page opens the deal table (agreement chips, Gold, Gold a turn and
+  strategic resources on either side with steppers and ×, each term's forecast under it, their live answer, What
+  would it take? when they want more, Use their price when they would take less than you offer or would pay you, and Offer deal). The empire page's Make a deal and each offer row's Offer both
+  open the deal table (the row's on that agreement at their price): one path to an offer. The Rivals page has a
+  Coalition section against a runaway, and its dock's button is Join the coalition or a Declare War armed by a first
+  tap ("Declare War and join" when it also pledges); your own row opens the Score ledger, one empire at a time. Not yet: the Quick deals tab, Counter on an offer, the war plate's army comparison,
+  goal controls, portraits and treaty marks, online games' quotes, and the full consequence lines on the deal table
+  (what an Alliance costs, the wars it joins beyond the first line).
 
 As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
 `NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
 (`crates/client/src/city.rs`, after `cityStats`), growth, the build and its plan with Change production in the
-bottom-right slot (the picker is a pushed page), tile buying as a list with each tile's yields, defence and buildings. The report is
-built in Rust from the turn's events for the subset that concerns the player (`format.ts` has 113 cases; deals,
-campaigns and movement are not ported yet), and the end-of-turn lines are its first four.
+bottom-right slot (the picker is a pushed page), tile buying as a list with each tile's yields, defence and buildings.
+The report is built in Rust from the turn's events with every event line `format.ts` writes
+(`crates/client/src/report/`, one arm per event with no catch-all; parity `app/src/report.wasm.test.ts`, on the fixture
+saves' real turns and constructed events of every type, and it fails when `format.ts` gains a case Rust lacks).
+`crates/native/src/report.rs` keeps what concerns the player and a rival's public news, files it as War, Your empire or
+The world by the line's category as the web's phone does (except that your own Wars and peaces go under War, and your
+own finds and eras under Your empire), and leaves moves out. A long row is cut to its first sentence as on the web's
+phone (`ReportLine::short`, after `turnRows.ts::short`, in the same parity test); a line that shows a health change or
+opens with a unit's own name stays whole. The rest opens under the row, with Show on map if it has a place. Three more
+differences from the web's phone (UI review of #2378): a siege is told once, by the city's "was attacked" line without
+its battles, or by the capture if the city fell; a city of yours at 0 health leads War; and every victory line that
+names you, goal and Age actions included, goes in the Victory race section, not The world. That section leads the
+report, with a victory hold and the game's end first. An offer of Peace to you is under War. The end-of-turn lines are
+your cities at 0 health, the first two whatever their length, then the report's other major news, any offer to you
+included, then its routine news (your cities' own shots, and goal steps that win or lose no VP, are routine): four at
+most, fewer when they are long, marked ▲ or ▼, for 4 seconds from when no game moment covers them. Not yet: a teammate's
+lines, which are dropped (the web's phone defaults to Team; settle this before native team or online games), except that
+a teammate's besieged city is listed and reads like yours; any sign of how many lines the summary left out; short rows
+without a place can't be tapped; what each attacker lost to the city's defence, which the web's details show; an emblem
+for each kind of news; folding routine rows; a line's detail rows and health bars; the Everyone filter and earlier
+turns' reports; and the phone sheet's lines that come from no event (where a Settler could go, a garrison free to leave,
+an objective or victory close).
+
+As built (2026-12-21): the lists of your cities and your units (`crates/client/src/empire_lists.rs`, parity in
+`app/src/client.wasm.test.ts`; `crates/native/src/lists.rs`, `NativeLists.swift`), the web phone's Cities and Army
+list as two pages, opened by Cities and Army in the game menu. Both keep the web's Needs you order, with this turn's
+decisions ahead of the rest, and the army counts them ("4 need orders") where the web counts idle units. A city's row
+is its name, what it makes with its turns (red when it needs you, "Library of Alexandria lost to Sparta" included) and
+its Production, and opens the city's page; a unit's is its name, its status and place, and its health, and selects it
+on the map. The dock answers the top row when it is a decision (Choose production, Give orders), with the accent
+outline on it, else Back to the map. Not yet: the web's other sorts, a city's other numbers (they are on its page),
+the upgrades (the "1 can upgrade" count, the row's "To" line, its Upgrade button and a queued upgrade's × Cancel;
+Upgrade is in the unit's tray, one tap away) and aircraft in the army list (the page says they are on their city's
+page, where they open). Also not yet: pictures on the rows, and back to the list after a city (#2442).
 
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
 checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried
@@ -171,27 +222,92 @@ uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech
 name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
 iPhone app played (on either screens) were named `native-...` and never uploaded.
 
+As built (2026-12-21): online games (`crates/native/src/online.rs` and `online/`; `OnlineGame.swift`,
+`OnlineScreens.swift`). The title has Multiplayer: your name, the relay's list of games (the website's games too: the
+app announces the web build's label, `buildLabel` and `relayUrl` in `app-config.json` from
+`tools/release/app-dist.sh`), joining (with a private code), and Host a game, which runs the website's own host
+engine (`legatum_wasm::host::net::NetHost`) on the phone behind one relay tunnel. The game room has the seats, your
+people, Ready, and for the host the map size, AI level, seat kinds and teams, Remove (asked first) and Open seat, and Start game; the host's leaving asks "End the game for everyone?" once
+guests are in. A game whose host is away shows a waiting line with a spinner in its room (not a refusal).
+A refused Host a game (the relay's "too fast" wait, or a minute when it names none) stays tappable but quiet and works again by itself once the wait has passed (`Hosting::Failed` in `online.rs`, cleared in `tick`); a running game the relay stops listing shows "Your game is not on the game list right now. Trying again in {n} minutes." (`Refusal::relisting_line`) while the app retries.
+In the game the native session runs in online mode: its view comes from the host, its orders go to the host as they
+change, End turn is Ready (again: Keep planning; Ready sends the plan with the automated cities' builds, exploring units' steps and campaigns' orders added, as the web's `toggleReady` does, `ClientSession::online_ready`), one hairline line on the map says who is away, and who is still planning once you are Ready (a tap opens the Players page), a Ready that would end the
+turn without away players asks first, and forecasts are asked of the host. A guest reconnects by itself with its
+seat's credential (kept between launches); another device taking the seat stops it; the host can remove a player
+or open a seat, and a late guest takes an open seat from the list. Rust holds the protocol and the screens' state;
+Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Linux against an in-test relay with the
+relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
+taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
+link (the web's link needs the site's address and build id, which the app does not carry), map pings, deal quotes,
+the observer's perspective, hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer rows are muted under one line, "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, a refused order you queued sends the plan again and clears Ready, so the player taps Ready again; the notice says why. A refused build, step or campaign order the game added at Ready leaves Ready standing: the host skips that order when the turn ends). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. A relaunch while Ready gets the Ready list back from the host: when Ready on the player's own orders gives that list again, the campaigns' orders are taken out of the plan, so their members stay in the campaign (`ClientSession::drop_campaign_orders`; otherwise the list stays as the plan). A guest's forecast questions go to the host 60 at once and 3 a second after, an aircraft's chosen target first, and only those the screen still shows wait (`RemoteTurn::asks_due`): the relay closes a guest that sends too many messages. Game moments come from the host's turn events, as a local turn's do; a game that ended while the phone was away opens on its end, Final standings works without a connection, and the game report and a fallen empire's plate say Leave game, which asks a host before it closes the game for everyone. A turn that resolved while the phone was away shows none of its moments, only your empire's fall or the game's end, both read from the view. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
+leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
+
+As built (2026-12-21): signing in and synced games (`crates/client/src/account.rs` for the words and the checks on
+every reply, `crates/native/src/cloud.rs` for what to send and what an answer means, `NativeAccount.swift` for the
+Keychain and HTTPS, `NativeAccountPage.swift`), against the website's accounts server, unchanged, in builds with
+`LEGATUM_ACCOUNTS_URL` (`accountsUrl` in `public/app-config.json`). Settings has the web's Account section; its page is
+the email, then the 6-digit code, then the synced games, Sync for a game only this phone has, Refresh, Sign
+out, and Delete account and each game's × on a second tap. A game started, or opened from a saved file, while signed in goes up after it starts,
+after each End turn and after going back to an earlier turn; the title's Continue opens a synced game newer than the
+phone's. On the Account page, opening a synced game takes two steps, as Load an earlier turn does: a tap chooses it, and the dock says which
+turns are played again before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
+turns here the server refused or has not had yet: only the Account page does, with that cost. Nor does it offer
+another game while the phone's newest one could not be opened again from the Account page. The autosaves
+(`saves.rs`) keep the newest turn of every synced game with turns still to send, however many games follow, also when
+the classic screens write them; a game never synced is kept only while it is one of the two newest. Removing a synced
+game leaves its unsent turns here, with a Sync button. Sync never replaces a copy on the server that this phone has not
+seen in the list it has just read: it is refused like any other conflict. As on the web, synced games are listed and offered last played first, and a
+game that failed to download stays in Continue; after a second failure Continue opens this phone's own game. An online game is not
+synced: its host keeps it. An upload is kept on
+the phone until it is answered and sent again byte for byte if it was not, so a lost answer never looks like another
+device's save. Headless in `crates/native/tests/cloud.rs`; signing in has worked in an iPhone simulator against a
+local server (`mobile/ios/screens/AccountTour.swift`), and has not been tried on an iPhone. Not yet: a game removed on another device still comes
+back if it is removed between this phone's list and its next upload, if the account lists 10 games again (#2441
+fixes it on the server), or if the removed game's first upload was never answered; the leader's portrait on a synced game's row; hiding Refresh;
+"On this phone" on rows that look alike; ignoring a tap on the title's Continue in its first 400 ms; opening one with other human players (the row says so); dropping the game uploaded longest ago from the list past ten,
+before the next Refresh (#2496); one sign-in for the native and the classic screens (each keeps
+its own); the game menu's own Account row (it is in Settings).
+
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
 resolved turn's events and queues them, one on screen at a time over everything: your new era (what it brings, the
 era's film, Choose research when nothing is queued), a new Age's score check (your VP as the target's boxes, where
 you stand, the Age card, its price on the filled button when it can be paid now, then a row in the queued strip
 with a × until the turn ends), a world wonder you built (its film), a wonder race
-lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, your empire's
-fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
+lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, any team reaching
+its victory target (the web alarm's words, See the race), your empire's fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
 plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
-the quiet one beside it; the end and your fall offer View the map, with Back to title as the quiet button, and
-Final standings (the filled turn button once the game is over) shows the end again, without its
-film or haptic. Films play once a session,
+the quiet one beside it; your fall offers View the map, with Back to title (Leave game online) as the quiet button,
+the end offers the Game report (below), and Final standings (the filled turn button once the game is over) shows the
+end again, without its film or haptic. While connected, an online game's turn timer stays on screen over a plate or film (`MomentClock`). A finished game selects no unit, so it offers no unit order. Nothing opens under a moment (`ClientSession::call`), and a guest whose empire
+fell while its phone was away is told when it comes back, without the turn or its place. Films play once a session,
 letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
 unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
-Read more, the Game report and One more turn.
+Read more and One more turn.
+
+As built (2026-12-22, #2369): the game report (`crates/client/src/postgame.rs`, `NativeGameReport.swift`), the web
+phone's Game report as a native page. The end plate's filled button is Game report, with View the map beside it; Back
+returns to the plate, and the dock holds View the map and Back to title (the web's plate also keeps a Back to title link; this one does
+not). Summary is the final standings (the winning team's total above them when it is more than one empire) and your story;
+Over time is one measure at a time, picked from a menu, with a line per empire told apart by ink and dash pattern;
+Battles is each empire's wars and cities taken and lost, then the list. A finished game without a record keeps the old
+plate. Parity: `app/src/postgame.wasm.test.ts`, from every seat of two finished games, plus staged team, score and
+Age card cases. The target line is drawn only when every team is one empire (the web's charts too). What the web phone's
+page does otherwise: it says "Still standing" and names the target in the chart's caption, does not give a team's total,
+has no ▲ and ▼, puts no numbers beside the chart (nor its hairline at the top value) and tells battles in its chart markers' words. Not yet: tabs that stay put while the page scrolls, the
+people's portraits (#2480), the VP seal and the measures' icons, a score-by-turn chart
+for Blitz (the history has no score series; the report gives the final scores and says the score decided it), and the
+desktop report's extras (map replay, eras, the statistics table). The plate says turn 203 where the chart ends at 202
+(#2466).
+After an online game the report opens the same way, from the finished view the host sends; its dock says Leave game, and
+a host is asked before that closes the game, because the other players lose the result and the report.
 
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
-orders and More. Found city (for a founder) or Ranged Attack (with a target in reach) is the first orb, filled; then
+orders and More. Found city (when the founder can found here) or Ranged Attack (with a target in reach) is the first orb, filled
+until the game is over (a soldier's blocked Found city ranks last); then
 Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a city, Add a
 stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; once ordered it stays pressed
-in the tray) and orders that cannot be given now, with the reason, are in More. A waiting promotion takes the tray's
+in the tray) and orders that cannot be given now, with the reason, are on the unit page that More opens (below). A waiting promotion takes the tray's
 place (two perk cards, Choose bottom right; × "Decide later" puts it off for the turn, Promote brings it back). A
 unit that fights only at range fires on a tap at a target in range, or from its Ranged Attack orb (the strip's
 Ranged Attack confirms). Attacking an empire at Peace opens a Declare War page: the attack, its fight when War starts
@@ -211,6 +327,31 @@ Not yet (unit orders, UI review of #2360):
 - Spec §4 parity: an occupation-locked unit's tray (the web's lock line and its one order), Promote as a filled orb
   when a promotion waits, the doomed unit's Upgrade as its filled orb, and Disband offered first while bankrupt.
 
+As built (2026-12-21): the unit page (`crates/native/src/unit_page.rs`, `crates/client/src/unit_facts.rs`,
+`NativeUnitPage.swift`), which the unit tray's More now opens in place of its pop-up. Strength, ranged strength, moves,
+health and sight as figures, each with its rule and what adds up to it on a tap (the level's bonus, a missing supply, a
+road's extra moves); the level and what the next one needs, the battle record, the promotions held and the ones on
+offer; the next form with what it gains, its price step by step, the supply it uses, and why it can't upgrade now; the
+class rule and what holds where the unit stands; its city; and the orders that did not fit the tray, with an Upgrade the
+dock does not answer and a Found city it cannot give yet. The dock's button is Promote (it brings back the tray's
+chooser), else Upgrade with its price, else Back to the map. An order given from the page is the tray's own
+(`unit_order`) and puts the page away: Upgrade, Siege, Pillage and Disband show pressed in the tray; Heal, Explore and
+Auto-fire move on to the next unit waiting; each keeps its row over the turn button once no unit is selected. The
+figures' rules, the class, the level, the record and the notes are the web's words, checked against its TypeScript for
+every unit in sight but barbarians on the fixture saves (`app/src/client.wasm.test.ts`). The upgrade says the health a
+Roman unit's Castrum restores (`unit_facts::upgrade_after`). Why an upgrade or Siege is refused is the core's reason
+said under that order's name (`plain_reason`: "Needs Mathematics."), not compared with the web, whose phone page puts it
+in a sentence naming the order ("Upgrades to Phalangite: needs Mathematics."). Native also words its own for Gold
+("Upgrade costs 60 Gold, you have 10.", web: "needs 60 Gold (…)"), for Siege's territory ("Siege can be added only in
+your territory.", web: "equipped only in your own territory") and for supply (the deposit step only, without the Mine,
+when you have none; no counts when all of it is in use).
+
+Not yet (unit page): naming a veteran (Rename), the unit's painting, its one-line description, the tally marks beside
+the record, "No battles yet", a campaign member's section (#2362), Sparta's Retire reason, the occupation-lock line, the
+open-road (Yam Relay Station) and Colonia Victrix lines, the resting-heal forecast, the sentence that a unit short of
+supply fights weaker (the strength figure's tip and parts say what it loses), the Iron that a bought Siege frees on an
+upgrade to a unit with Siege built in, and the page for another empire's unit.
+
 As built (2026-12-21): the economy and empire orders (`crates/native/src/economy.rs`, `crates/client/src/goals.rs`
 and `purchase.rs`, `NativeEconomy.swift`). The city page has Buy beside the build (its price, or why not: the
 city's one purchase, the Gold after the turn's other spending, the core's own reason) and an Automate switch;
@@ -221,7 +362,31 @@ plate with what it gains and costs and the one filled button; ordered, the row s
 technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
 research goal (a later era's technology, its own list) and, once every technology is known, the Science
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
-build (the web's catalogue Buy) and the turn report's lines for purchases; the Age card payment is the moments lane's.
+build (the web's catalogue Buy); the Age card payment is the moments lane's.
+
+As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
+`NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
+doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
+another city (hangar room shown), Upgrade (the Biplane's Fighter or Bomber choice, Gold and supply checked), and the
+filled button bottom right gives the chosen order (the best target is pre-chosen, `AirPage::best`: "Strike Surat"
+beside a quiet Wait, never a target whose Air Defence stops the strike; a Fighter's is "Stay on guard", with nothing
+pre-chosen; online, nothing is pre-chosen and the rows keep the map's order while the host still owes a forecast), or once it has an order "Back to the map" beside a
+quiet Cancel order. Choose on the map rings the aiming
+aircraft's strike range (`Marks::air`, drawn in `crates/render/src/overlay.rs` as the web's `airOverlay.ts`) and marks the
+candidates; a first tap on a target shows the strike's forecast and a second (or Strike) orders it, back on the map.
+Every base's banner wears the web's wing badge (`crates/render/src/pieces/`, held to the web by
+`crates/render/tests/pieces.rs`), and every queued strike, recon or rebase draws a line from its base. An aircraft with a
+target in reach is a decision ("Aircraft ready"). Campaigns: a unit sent at an enemy city gets Start campaign (or
+Join campaign) in its tray; each running campaign rings its target city with two round rings, or zoomed out one ring hugging its seal (a native-only mark:
+the web draws a campaign arrow and label instead), and a tap there selects its first unit; a member's card replaces the tray (stage track, army, the
+city's health, Call off, Leave campaign); three units sent at one city from turn 100 or the Medieval era are offered
+a campaign, as the one bottom surface (Start campaign, or × for Not now); at End turn (online, at Ready) the session adds the AI's orders for each campaign's members.
+Not yet: aircraft Sleep and Heal (so an aircraft is a decision only while a target is in reach), the ring labels and off-screen rebase pointer on the map, disbanding or renaming an
+aircraft, promotions, the campaign dispatches after a turn (city taken, stalled) and This Turn's campaign rows; the
+wing's turn-answer badge on the wing badge's other shoulder (web `render.ts`, `wingMarks`); the campaign arrow and
+label (web `drawCampaignArrow`); a golden case for the air rings and aim tiles (`tools/render-golden/web-marks.cjs`
+into `crates/render/tests/fixtures/marks-web.txt`); `tools/render-golden/web-map.cjs` waiting for the web land to finish
+painting before its dump, then every banner crop in `pieces-web-blocks.txt` regenerated (art re-check of #2362).
 
 As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
 `NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,
@@ -238,6 +403,92 @@ refused in the web's words when it is not a save, is damaged, has older rules or
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
 
+As built (2026-12-21): the turn's fights on the map. After End turn the map plays them as the web does: shots,
+clashes, damage, falling units, Walls breaking, cities taken, razed and looted, air strikes and interceptions, on
+the web's timings and in its order (moves and other teams' fights first, then your team's one at a time, losses first).
+- What is where at each moment is a pure function of the turn's events in Rust (`crates/client/src/combat_fx/`, a
+  port of `map/combatFx.ts` and `cues.ts`; parity: `app/src/combatFx.wasm.test.ts`, hand-built and real turns).
+- `crates/render/src/effects/` draws it (one mesh and the lettering and aircraft as sprites) over the units and
+  banners, which move, lunge, lose health and topple with it (`pieces/fx.rs`). `crates/render/tests/effects.rs`
+  holds 14 moments against the web's own drawing (`tools/render-golden/effects/`).
+- `crates/native/src/playback.rs` plays it from the player's own report of the turn, so nothing out of sight is drawn.
+  In an online game that is the report the host sends the seat; after a reconnect that skipped turns nothing plays.
+  The camera glides only to a fight outside the middle of the part of the map the panels leave clear (Swift measures
+  the top bar, the summary, the foot, the Lens sheet and the Settle key: `legatum_map_cover`; the medallions stand
+  beside that middle), and arrives before its first blow. A tap or drag plays
+  the rest at once and still does what it does. A pinch takes the camera, and usually plays the rest too, because its
+  two fingers also drag. The first unit's focus waits for the fights; after a tap the map still goes to that unit if it
+  is out of sight and still selected. The turn's summary and game moments wait until the fights are over or the player
+  touches the map (`legatum_map_fights`); an order given while a moment waits opens it. The Lens and World map buttons
+  do not end the fights; going somewhere from their sheets does, as a drag does. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
+  gliding; the map takes the setting when it starts and whenever it changes, and turned on during the fights it ends the wait too (`NativeGame.reduceMotion`); figures not yet shown then appear only within 5 s of the fights' start. A turn that resolves before the map has shown its first units plays no fights, and its report does not wait (`Stage::set_blank`). With nothing to play, a frame does no
+  effect work. A turn's lettering and aircraft are painted on their own thread as its playback starts. So are the units
+  and banners around every fight the camera will go to (`Pieces::warm`), on two threads the land never uses
+  (`work::spawn_first`), so a shot does not fly from a unit still being painted.
+- A game opens at the web's zoom, 0.9 (a tile 32 points from middle to corner), on every screen. Before, the opening
+  zoom shrank with the screen, and on phones under about 430 points wide the fights showed only as far marks (dots and
+  rings). Pinching out still gives those.
+- A pinch goes as close as on the web, 2.4, and as far out as 0.28, or until the whole map fits on a smaller screen
+  (`ZoomLimits`). Both count points, so 2x and 3x phones zoom equally far. The land's finest paintings are 4.8 pixels
+  per world pixel, so on a 3x phone the closest zoom stretches them by half, as the web does there.
+- The battle haptics (`battleWon`, `battleLost`) and their sounds come 0.12 s apart after the new turn's.
+- Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
+  Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
+  of 4, since each is a painted sprite.
+- Not yet: moves on a turn with no fight in it (units stand where they ended, as before), the strip that names your
+  losses with "n of m" and Skip (`FightStrip.tsx`), replaying a fight from the turn report, battle sounds, the painted
+  attack and march sprite sheets, march dust, a siege's idle smoke, the moments between fights (founding, growth,
+  borders, victory points), the capture celebration (`celebrate/mapEffect.ts`) and the Map animations setting.
+
+As built: the peoples' paintings (`NativePortraits.swift`). `PeoplePortrait` is the web phone's round portrait (40 pt in
+a row, 56 pt in the people picker, a dashed "?" for an empire not met or a random people); `PeopleBanner` is the wide
+strip over the New game page's "You play" card and a rival's page (the painting's top half, at most 430 pt wide,
+or 260 on a phone on its side, where the web cuts 18% down, so both faces are whole in every painting). The race rows show the portrait where the rank was, and the rank moves
+under the name ("2nd · War"). The pictures are the repository's 512 px paintings as JPEGs, copied by
+`tools/release/native-portraits.sh` (run by `app-dist.sh`; 1.1 MB) and scaled to their place off the main thread;
+`crates/native/tests/people_art.rs` fails when a people has no painting or emblem in the app. The web's phone rows show
+paintings, never emblems, so these rows have none. Not yet: portraits on the online seats, on
+the end's podium and on the moments' plates that name a people (they can use `PeoplePortrait`), the web's emblem on the race chip, and the web's portraits on the game menu, the faction
+goal's plate and the free technologies page, and the web's short identity line ("Alpine stewards of coin") under each name in the
+people picker: those lines are only in `app/src/factionSheets.ts` today.
+
+As built (2026-12-21): map lenses, the world map and city alarms (`NativeMapTools.swift`; `crates/client/src/lens.rs`,
+`alarms.rs`; `crates/native/src/lens.rs`, `worldmap.rs`; `crates/render/src/minimap.rs`). Two medallions on the right
+edge above the turn button, hidden while a surface is at the foot (`Foot.hasSurface`: the picker, the forecast strip
+or a unit's tray; the goal strip is not one, so the tools stay above it): the Lens (marked while Settle is on) and the
+world map (a dot while a city of yours is under attack, red, or only has an army closing, amber, counted in its VoiceOver
+value). Once the game is over the tools go and the lens is Default, so a Settle lens left on goes too. The Lens opens a short sheet in the foot's place with Default and Settle as radio rows; a
+selected Settler (or a Roman veteran that can found) brings Settle by itself, unless the player chose another lens for
+it, as `resolveLens`. Under Settle the map shows each scored site's wash in its band's green with a rim, the top three
+ringed in ink and named by badges ("Best spot", "#2", "#3"; gilt "Best Colonia site"), Rome's Colonia sites in gilt
+(`overlay.rs` `SettleMark`, the web's `drawLens` tint and labels passes, golden in `crates/render/tests/marks.rs`), and
+the key (the five bands) stays on a slip above the medallions, or in the unit tray when a founder in hand brought the
+lens on. Choosing Settle keeps the sheet open; it grows to the top three as rows that move the map there, scored for the selected founder or, with none, for a stand-in Settler at
+the capital, in the web's words. The world map is the web's minimap (`minimapView.ts`) painted by the renderer on the
+CPU: terrain, fog, borders, units, cities and capitals, goal cities, your scouts, the map's view framed, and your
+cities under attack (red ring) or with an army closing (amber, dashed), as `citiesUnderAttack` sorts them, drawn last
+with a dark keyline so a ring reads by shape as well as hue, and wider round a capital's frame or a gilt goal ring so
+both show (the web's `minimapView.ts` changed with it); the key names a ring's colour while one is drawn; a tap moves the
+map there and closes the sheet, a drag pans under the finger (golden in `crates/render/tests/minimap.rs`). VoiceOver
+offers each alarmed city and the capital as actions on the image. The badges sit where the web's would on an unbounded
+screen with no units (divergence: the web also keeps them clear of tokens, the HUD and the screen's edges, and draws
+them over the units; the native badges are in the overlay, under the units).
+
+Not yet (map tools):
+- The Yields overlay (the Lens's third choice on the web: yield icons per tile, from the web's yield icon art, and
+  the terrain art faded a little under it).
+- The terrain art fading under Settle (`terrain.ts` `setArtFade`): the native land keeps its full art under the
+  lens's washes, so the washes read a little weaker on woods and hills than on the web. It needs a repaint of the
+  chunks with the art faded.
+- The badges' placement round tokens, the HUD and the screen's edges, and drawing them over the units (`drawLens`'s
+  `unitBottoms`, `avoid` and clamps).
+- Tapping a tile under Settle for why it scores as it does (the web's site card).
+- Ping and a teammate's pings (only with a human teammate, in online games).
+- The city alarm's plate and capture forecast (`app/src/mobile/pages/race/AlarmPlate.tsx`), the HUD's alarm chip and
+  This turn's alarm row: the native screens ring the city on the world map and badge its button only.
+- The amber approach ring beside the gilt goal ring and orange empires: check its hue in the next minimap pass.
+- An in-context check of the overlay (Settle washes, badges) over painted terrain, once composite screenshots exist.
+
 As built (2026-12-21): the music (`crates/client/src/music.rs`, `NativeSound.swift`; parity with `feel/sound.ts` in
 `app/src/music.wasm.test.ts`). The snapshot says what the music is for (War or Peace, your people, your era), and Rust
 names the track, as on the web: a game opens on your people's own track, War music plays while you are at War with a
@@ -253,6 +504,45 @@ and nobody has listened to it; the above is what the code is written to do (the 
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.
 - Exit: the TypeScript map (`app/src/map/`) is deleted, the UI reviewer passes, frame times no worse than today.
+
+### First step: the painted map behind `?rustmap=1` (issue 2375)
+
+As built:
+
+- `crates/painted-map-web` puts `crates/render` on an `OffscreenCanvas` with WebGPU, or WebGL2 where there is none
+  (`?rustmap=webgl2` forces it). `app/src/rustmap/` runs it in a worker in place of `MapCanvas`: it draws the seat's
+  filtered `PlayerView`, follows new views, pans and zooms. A new seat, game or observer perspective gets a new
+  worker, so nothing painted for one player can show to the next. If it cannot run, the ordinary map comes back: its
+  program files do not arrive, its worker goes silent for 20 seconds before the first whole picture, the canvas keeps
+  refusing frames, or the browser takes the graphics device away. (While the program itself downloads, the limit is two
+  minutes.)
+- `scripts/build-rustmap.sh` makes the package (`app/src/rustmap-pkg`, git-ignored). It is opt-in: CI and the deploy
+  do not build it, and without it the flag shows the ordinary map. Without the flag the page downloads nothing of it
+  (`app/e2e/turn-flow.spec.ts`), and Lockdown Mode keeps the TypeScript map.
+- In `crates/render`, art is read through `files.rs` and background painting goes through `work.rs`. Natively both are
+  the disk and the threads they were. In the browser the worker supplies the files, decoded as they are first painted,
+  and paints waiting chunks between frames.
+- Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
+  is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
+  valid frame times yet.
+
+Not yet:
+
+- Selection, reach, orders, animation and every other map input. The minimap, the lens buttons, the compass rose and
+  the advisor's ring on a tile are not shown.
+- City banners do not fade over a unit behind them (`bannerUnitOverlapAlpha`). Port this before players get this map.
+- The dashed red hex around a barbarian camp, which the native map draws from its session's marks. (The natural
+  wonders' badges and the edge vignette come with the pieces and the painted land, so both maps have them.)
+- What the native map also lacks: the marks listed as still to port under Phase 1c (a city under attack shows no
+  alarm).
+- Names and resource medallions are painted into the chunks, so between two chunk levels they shrink a little (at zoom
+  1.8 a medallion is three quarters of the TypeScript map's size). The TypeScript map keeps their size at every zoom.
+- The opening view is centred on the whole window; the TypeScript map allows for the panels around it.
+- Painting on a second worker: a chunk painted while the map moves holds up that frame.
+- Building it in CI and the deploy, with its crates in the third-party notices.
+- One browser adapter: `crates/map-web` (`?map3d=1`, #2399) opens its own WebGPU canvas for the 3D terrain. The two
+  stay apart while both are tests: that one draws on the page's thread under the TypeScript map, this one in a worker
+  in its place. Whoever makes either of them the map players get folds the two together.
 
 ## Later
 

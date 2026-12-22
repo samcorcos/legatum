@@ -1666,8 +1666,6 @@ export type Event =
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
   | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }
-  /** `healer_kinds`: the kind of each of `player`'s units that healed (#2160); absent in older reports. */
-  | { type: 'SpartaKillHeal'; player: PlayerId; unit: UnitId; victim_owner: PlayerId; unit_kind: UnitKind; hp_healed: number; healer_kinds?: UnitKind[] }
   | { type: 'SpartaConquest'; city: CityId; player: PlayerId; units_healed: number }
   | { type: 'OrderFailed'; player: PlayerId; reason: string }
   | { type: 'PlayerEliminated'; player: PlayerId; rebels?: number }
@@ -1709,6 +1707,10 @@ export interface BattleForecast {
   city_hp_percent?: number | null;
   /** An air strike on a city with an Air Defence: the strike is met and does not land (core `forecast::AirDefenceForecast`); absent for a Stealth Bomber, which passes it. */
   air_defence?: AirDefenceForecast;
+  /** Set by the app, not the core (map/targetTags.ts `warForecast`): the city's Air Defence meets another strike of yours, so this one passes it. */
+  air_defence_spent?: true;
+  /** Set by the app beside either of the two above: a teammate's older aircraft in reach could meet the Air Defence first, and the view never shows their orders. */
+  air_defence_teammate?: true;
   /** Rules 141 (core `forecast::BombardForecast`): a shot or strike on a hostile city at 0 health with nobody in it kills population; on an empty barbarian camp it destroys the camp. */
   bombard?: BombardForecast;
   /** Rules 147: this air strike kills the city's fallen garrison with damage to spare, so it also kills population (core `BattleForecast::spill`). */
@@ -1727,6 +1729,9 @@ export interface BombardForecast {
 export interface AirDefenceForecast {
   interceptor_strength: number;
   striker_strength: number;
+  /** What each strength is made of. */
+  interceptor_parts?: [string, number][];
+  striker_parts?: [string, number][];
   expected_damage_to_attacker: number;
   loss_chance: number;
 }

@@ -4,9 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CityPanel } from './CityPanel';
 import { CityList } from './CityList';
-import { signed } from './bits';
+import { signed, TileFocusNote } from './bits';
 import { TileCard } from './TileCard';
-import { ForecastCard } from './ForecastCard';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { neighbors, tileIndex } from '../hex';
@@ -14,7 +13,7 @@ import { FIRST_GROWTH, TECHS, greatWorkRules, upgradeWallsCost } from '../data';
 import { WALLS_UNDER_ATTACK_NOTE } from '../format';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { pickerClick } from '../map/tilePickers';
-import type { BattleForecast, CityView, Faction, PlayerView } from '../types';
+import type { CityView, Faction, PlayerView } from '../types';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -379,24 +378,6 @@ it('shows the next claim on the territory bar, and automatic priorities without 
   expect(labels).not.toContain('Production');
 });
 
-it('previews Sparta shared kill healing against military targets', async () => {
-  const { view } = await renderCity();
-  const unit = view.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
-  view.players.find((p) => p.id === 0)!.faction = 'Sparta';
-  const enemy = { ...unit, id: 91, owner: 255, pos: neighbors(unit.pos)[0] };
-  view.units = [unit, enemy];
-  const forecast: BattleForecast = { attacker_strength: { total: 20, parts: [] }, defender_strength: { total: 10, parts: [] },
-    win_chance: 100, loss_chance: 0, expected_damage_to_attacker: 0, expected_damage_to_defender: 20,
-    attacker_hp: 40, defender_hp: 20, ranged: false };
-  act(() => root.render(<ForecastCard forecast={forecast} ranged={false} view={view} unit={unit} target={enemy.pos} />));
-  // A certain lone kill draws the exact heal instead of the general rule (#2113 review).
-  expect(container.querySelector('[data-testid="forecast-attacker-hp"]')!.textContent).toBe('Health 40 → 100');
-  expect(container.textContent).toContain('Your Spartan Hoplite takes no damage, then heals to full for the kill.');
-  // Not a certain kill: the general rule line.
-  act(() => root.render(<ForecastCard forecast={{ ...forecast, win_chance: 0, expected_damage_to_defender: 10 }} ranged={false} view={view} unit={unit} target={enemy.pos} />));
-  expect(container.textContent).toContain('A kill heals up to 100 health, shared by your melee units that hit the target.');
-});
-
 it('previews build-derived yields and explains the Settler population gate', async () => {
   const { city } = await renderCity();
   const spearman = { kind: 'Unit', unit: 'Spearman' } as const;
@@ -694,9 +675,20 @@ it('explains a building once: the tile-focus context appears a single time, only
   expect(info, 'a building with a forecast offers its breakdown from an ⓘ').not.toBeNull();
   act(() => info!.click());
   const pinned = document.querySelector<HTMLElement>('[aria-label="Breakdown"]')!;
-  expect(pinned.textContent!.match(/This city works every owned tile within its work radius/g)).toHaveLength(1);
+  expect(pinned.textContent!.match(/When the city grows, it claims one of the nearest unowned tiles/g)).toHaveLength(1);
   expect(pinned.textContent).toContain('After completion');
   expect(pinned.querySelectorAll('.bd-title').length).toBeLessThanOrEqual(3);
+});
+
+it('the focus note says an Egyptian city claims for Food, whatever it builds', () => {
+  const as = (faction: string) => {
+    useGame.setState({ seat: 0, views: [{ me: 0, players: [{ id: 0, faction }] }] as never });
+    act(() => root.render(<TileFocusNote yields={{ focus: 'Production' } as never} />));
+    return container.textContent;
+  };
+  expect(as('Sparta')).toContain('Its Production focus picks which: Production counts far more');
+  expect(as('Egypt')).toContain('Egyptian cities pick mostly for Food, whatever they build.');
+  act(() => root.render(null));
 });
 
 it('Build replaces the current item; Queue and Shift+click append without spending earned Production', async () => {

@@ -1,9 +1,10 @@
-//! Where the web map puts its units and city banners for a camera (the parts of `render.ts` `draw` that place
+//! Where the web map puts its units, city banners and wonders' badges for a camera (the parts of `render.ts` `draw` that place
 //! them: `cityBanners`, `bannerBlock`, `placeFarNames`, the unit loop with its stacks, city drop and banner lift), in
 //! the order it draws them: far seals, units, far names, then the zoomed-in banners over everything.
 
 use std::collections::HashMap;
 
+use legatum_client::combat_fx::Pt;
 use legatum_core::data::unit_era_tier;
 use legatum_core::hex::Hex;
 use legatum_core::types::{
@@ -14,8 +15,12 @@ use legatum_core::view::{CityView, PlayerView};
 
 use super::Seats;
 use super::art::{PieceArt, faction_slug, unit_icon};
-use super::banners::{self, BannerLook, Bar, MAX_WALL_UPGRADES, Meter, Mood, SealLook, Spec, Star};
+use super::banners::{
+    self, BannerLook, Bar, MAX_WALL_UPGRADES, Meter, Mood, SealLook, Spec, Star, WingLook,
+};
+use super::fx::PieceFx;
 use super::units::{self, Badge, PIP_HALF, PipLook, UnitLook};
+use super::wonders::{self, WonderLook};
 use crate::noise::js_round;
 use crate::terrain::towns::{CityArt, city_tier};
 
@@ -24,7 +29,7 @@ pub const HEX_SIZE: f64 = 36.0;
 /// `FAR_HEX_PX`.
 pub const FAR_HEX_PX: f64 = 22.0;
 /// `CITY_UNIT_DROP`, `STACK_LIFT`.
-const CITY_UNIT_DROP: f64 = 0.3;
+pub(super) const CITY_UNIT_DROP: f64 = 0.3;
 const STACK_LIFT: f64 = 0.3;
 
 /// `tokenHalf`.
@@ -50,6 +55,8 @@ pub enum Piece {
     Banner(BannerLook),
     Seal(SealLook),
     Name(String),
+    Wing(WingLook),
+    Wonder(WonderLook),
 }
 
 /// A piece placed on screen: its anchor in CSS px from the viewport's top-left, and its opacity.
@@ -73,15 +80,31 @@ pub struct CssCamera {
 }
 
 impl CssCamera {
-    fn screen(&self, world: [f32; 2]) -> (f64, f64) {
-        (
-            (world[0] as f64 - self.center[0]) * self.zoom + self.w / 2.0,
-            (world[1] as f64 - self.center[1]) * self.zoom + self.h / 2.0,
+    /// `camera` on a `w` x `h` device-px target at `dpr`.
+    pub fn of(camera: &crate::camera::Camera, dpr: f64, w: f32, h: f32) -> CssCamera {
+        CssCamera {
+            center: [camera.center[0] as f64, camera.center[1] as f64],
+            zoom: camera.zoom as f64 / dpr,
+            w: w as f64 / dpr,
+            h: h as f64 / dpr,
+        }
+    }
+
+    /// Where a world point is on screen.
+    pub(crate) fn at(&self, p: Pt) -> Pt {
+        Pt::new(
+            (p.x - self.center[0]) * self.zoom + self.w / 2.0,
+            (p.y - self.center[1]) * self.zoom + self.h / 2.0,
         )
+    }
+
+    pub(super) fn screen(&self, world: [f32; 2]) -> (f64, f64) {
+        let p = self.at(Pt::new(world[0] as f64, world[1] as f64));
+        (p.x, p.y)
     }
 }
 
-type Rect = (f64, f64, f64, f64);
+pub(super) type Rect = (f64, f64, f64, f64);
 
 /// `bannerLift`: how far a token behind a zoomed-in banner rises so its head shows above it.
 fn banner_lift(x: f64, y: f64, tw: f64, hex_px: f64, covers: &[Rect]) -> f64 {
@@ -327,15 +350,16 @@ fn spec(view: &PlayerView, seats: &Seats, c: &CityView) -> Spec {
     }
 }
 
-/// `bannerBarOf` when the bar is short of full.
-fn hurt_bar(c: &CityView) -> Option<Bar> {
+/// `bannerBarOf` when the bar is short of full, as it stands in a playback (`fx`) or at rest.
+fn hurt_bar(c: &CityView, fx: Option<&PieceFx>) -> Option<Bar> {
     if !c.visible {
         return None;
     }
-    let (value, max, walls) = if c.walls_max_hp > 0 && c.walls_hp > 0 {
-        (c.walls_hp, c.walls_max_hp, true)
+    let (hp, walls_hp, walls_max) = fx.map_or((c.hp, c.walls_hp, c.walls_max_hp), |fx| fx.city(c));
+    let (value, max, walls) = if walls_max > 0 && walls_hp > 0 {
+        (walls_hp, walls_max, true)
     } else {
-        (c.hp, c.max_hp, false)
+        (hp, c.max_hp, false)
     };
     (value < max).then_some(Bar {
         value,
@@ -396,6 +420,7 @@ fn banner_items<'a>(
     towns: Option<&CityArt>,
     cam: CssCamera,
     cull: bool,
+    fx: Option<&PieceFx>,
 ) -> Vec<BannerItem<'a>> {
     let hex_px = HEX_SIZE * cam.zoom;
     let far = hex_px < FAR_HEX_PX;
@@ -446,7 +471,7 @@ fn banner_items<'a>(
             fs2: (fs * 2.0) as u32,
             spec,
             meters,
-            bar: hurt_bar(c),
+            bar: hurt_bar(c, fx),
         };
         let scale = towns.map_or(1.0, |t| {
             t.banner_scale(era_of(view, c), city_tier(c.population))
@@ -496,7 +521,7 @@ pub fn banner_covers(
         h: 0.0,
     };
     let far = HEX_SIZE * zoom < FAR_HEX_PX;
-    let covers = banner_items(view, seats, art, towns, cam, false)
+    let covers = banner_items(view, seats, art, towns, cam, false, None)
         .iter()
         .map(|b| {
             let c = b.cover;
@@ -534,7 +559,7 @@ pub fn reference_banner_cover(
         fs2: (fs * 2.0) as u32,
         spec: spec(view, seats, c),
         meters,
-        bar: hurt_bar(c),
+        bar: hurt_bar(c, None),
     };
     let (px, py) = (wx as f64 * ref_zoom, wy as f64 * ref_zoom);
     let (_, _, cv) = banner_block(art, &look, px, py, hex_px, town_scale);
@@ -546,16 +571,20 @@ pub fn reference_banner_cover(
     ]
 }
 
-/// Everything drawn for units and city banners, in the web's order, for this camera.
+/// Everything drawn for units, city banners and natural wonders' badges, in the web's order, for this camera, at a
+/// moment of a playback (`fx`) or at rest.
 pub fn layout(
     view: &PlayerView,
     seats: &Seats,
     art: &PieceArt,
     towns: Option<&CityArt>,
     cam: CssCamera,
+    fx: Option<&PieceFx>,
 ) -> Vec<Placed> {
-    let banners = banner_items(view, seats, art, towns, cam, true);
-    let mut out = Vec::new();
+    let banners = banner_items(view, seats, art, towns, cam, true, fx);
+    let covers: Vec<Rect> = banners.iter().map(|b| b.cover).collect();
+    // The wonders' badges go under everything here, except those a unit would hide.
+    let (mut out, badges_over) = wonders::place(view, art, towns, cam, &covers, fx);
     for b in &banners {
         if let Some((seal, sx, sy, _)) = &b.far {
             out.push(Placed {
@@ -572,7 +601,8 @@ pub fn layout(
         .filter(|b| b.far.is_none())
         .map(|b| b.cover)
         .collect();
-    units_into(&mut out, view, seats, art, cam, &lift_covers);
+    units_into(&mut out, view, seats, art, cam, &lift_covers, fx);
+    out.extend(badges_over);
     for b in &banners {
         if let Some((nx, ny)) = b.name {
             out.push(Placed {
@@ -584,10 +614,10 @@ pub fn layout(
             });
         }
     }
-    for b in banners {
-        if let Some(look) = b.look {
+    for b in &banners {
+        if let Some(look) = &b.look {
             out.push(Placed {
-                piece: Piece::Banner(look),
+                piece: Piece::Banner(look.clone()),
                 x: b.x,
                 y: b.y,
                 alpha: b.alpha,
@@ -595,7 +625,46 @@ pub fn layout(
             });
         }
     }
+    wings_into(&mut out, view, seats, &banners);
     out
+}
+
+/// Air-wing furniture on the banner edge, after the banners (`render.ts`, `ownAirByCity`): each own city with
+/// aircraft gets its wing badge on the banner's right end, left of an original capital's seal.
+fn wings_into(out: &mut Vec<Placed>, view: &PlayerView, seats: &Seats, banners: &[BannerItem]) {
+    let mut by_city: HashMap<legatum_core::types::CityId, (u32, bool)> = HashMap::new();
+    for a in view.aircraft.iter().filter(|a| a.owner == view.me) {
+        let e = by_city.entry(a.city).or_default();
+        e.0 += 1;
+        e.1 |= legatum_core::data::is_fighter(a.kind);
+    }
+    if by_city.is_empty() {
+        return;
+    }
+    let rim = seats.color(view.me).rgb;
+    for b in banners {
+        let Some(&(count, fighter)) = by_city.get(&b.city.id) else {
+            continue;
+        };
+        let (cx, cy, cw, _) = b.cover;
+        let seal = match &b.look {
+            Some(look) if look.spec.capital.is_some() => {
+                2.0 * banners::capital_seal_radius(look.fs2 as f64 / 2.0) + 2.0
+            }
+            _ => 0.0,
+        };
+        out.push(Placed {
+            piece: Piece::Wing(WingLook {
+                rim,
+                fighter,
+                count,
+            }),
+            x: cx + cw - 2.0 - seal,
+            y: cy - 4.0,
+            alpha: 1.0,
+            snap_css: false,
+        });
+    }
 }
 
 /// `placeFarNames`: each name right of its seal, else left, below or above, where it prints over no other seal or
@@ -661,6 +730,7 @@ fn units_into(
     art: &PieceArt,
     cam: CssCamera,
     lift_covers: &[Rect],
+    fx: Option<&PieceFx>,
 ) {
     let hex_px = HEX_SIZE * cam.zoom;
     let far = hex_px < FAR_HEX_PX;
@@ -681,12 +751,16 @@ fn units_into(
     order.sort_by_key(|&i| view.units[i].pos.r);
     for i in order {
         let u = &view.units[i];
-        let (mut x, mut y) = cam.screen(crate::geom::hex_center(u.pos));
+        let gliding = fx.and_then(|fx| fx.unit_at(u.id));
+        let (mut x, mut y) = match gliding.map(|p| cam.at(p)) {
+            Some(p) => (p.x, p.y),
+            None => cam.screen(crate::geom::hex_center(u.pos)),
+        };
         if x < -60.0 || x > cam.w + 60.0 || y < -60.0 || y > cam.h + 60.0 {
             continue;
         }
         let stack = &by_tile[&u.pos];
-        if stack.len() > 1 {
+        if stack.len() > 1 && gliding.is_none() {
             let k = stack.iter().position(|&j| j == i).unwrap_or(0);
             x += if k == 0 { 1.0 } else { -1.0 } * tw * 1.16;
             y += if k == 0 { -1.0 } else { 1.0 } * tw * STACK_LIFT;
@@ -703,6 +777,12 @@ fn units_into(
         if !far && !in_city {
             y -= banner_lift(x, y, token_half(hex_px), hex_px, lift_covers);
         }
+        if let Some(fx) = fx {
+            let shift = fx.shift(u.id);
+            x += shift.x * cam.zoom;
+            y += shift.y * cam.zoom;
+        }
+        let hp = fx.and_then(|fx| fx.unit_hp(u.id)).unwrap_or(u.hp);
         let faction = seats.player_faction(u.owner);
         let barbarian = u.owner == PlayerId::BARBARIAN;
         let slug = units::figure_slug(art, u.kind, faction, barbarian);
@@ -724,7 +804,7 @@ fn units_into(
                 } else {
                     0
                 },
-                hp: u.hp,
+                hp,
             })
         } else {
             let mine = u.owner == view.me;
@@ -763,7 +843,7 @@ fn units_into(
                 barbarian,
                 military: u.military,
                 era: unit_era_tier(u.kind),
-                hp: u.hp,
+                hp,
                 rank: if u.military {
                     rank(u.level, faction)
                 } else {

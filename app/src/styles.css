@@ -1133,6 +1133,20 @@ dialog.settings-modal {
 .supply-tip .supply-user > .supply-count { min-width: 24px; text-align: right; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
 .supply-tip .supply-user > .supply-show-cell { flex: none; width: 112px; text-align: right; }
 .supply-tip .supply-user .supply-show-map { font-size: 13px; }
+/* A phone slip is too narrow for a name beside its link: the link goes under the name. */
+.m-phone .supply-tip .supply-user { flex-wrap: wrap; row-gap: 0; }
+.m-phone .supply-tip .supply-user > .supply-show-cell { width: 100%; text-align: left; }
+.m-phone .supply-tip .supply-user > .supply-show-cell:empty { display: none; }
+/* The tap area is taller than the words: underline the words, not the area. */
+.m-phone .supply-tip .supply-missing-note .supply-show-map { border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
+/* Positioned, so the next row doesn't take the taps on the part it overlaps. */
+.m-phone .supply-tip .supply-user .supply-show-map { position: relative; margin-block: -16px -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
+/* A phone's slip has room for a few lines: the first title says how much is at work, so the users follow it at once. */
+.m-phone .tip-bubble .supply-tip, .m-phone .supply-tip .supply-used { margin-top: 0; }
+.m-phone .supply-tip .supply-used > .bd-title { display: none; }
+.m-phone .supply-tip .bd-title { padding-bottom: 4px; margin-bottom: 0; }
+.m-phone .supply-tip .bd-total { margin-top: 0; min-height: 22px; line-height: 22px; }
+.m-phone .supply-tip .bd-total > span:last-child { line-height: 22px; }
 .supply-tip .supply-held > span:first-child { font-style: italic; color: var(--ink-2); }
 .supply-tip .supply-spare-note { margin-top: 2px; }
 .resource-reason-link { color: var(--bad); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; }
@@ -1745,6 +1759,8 @@ dialog.settings-modal {
   overflow-anchor: none;
   scrollbar-width: none;
 }
+/* A build brought into view stops below the sticky head, never under it. */
+.city-panel :is(.production-choice, .production-choice *) { scroll-margin-top: var(--cp-head-h, 0px); }
 .city-panel::-webkit-scrollbar {
   display: none;
 }
@@ -1924,7 +1940,7 @@ dialog.settings-modal {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  padding: 4px 0;
+  padding: 2px 0;
   cursor: help;
 }
 .cp-yield + .cp-yield::before {
@@ -2301,6 +2317,17 @@ dialog.settings-modal {
   pointer-events: auto;
   overscroll-behavior: contain;
 }
+/* A phone slip is at most 280px wide (phone-native/02-spec.md, "Slip"). */
+.m-phone .tip-bubble.tip-pinned {
+  max-width: 280px;
+  min-height: 46px;
+  padding-right: 44px;
+  /* A shadow at the bottom edge while a long breakdown has more to scroll; the first layer scrolls with the text and covers it at the end. */
+  background:
+    linear-gradient(to top, var(--tip-bg) 40%, transparent) bottom / 100% 36px no-repeat local,
+    linear-gradient(to top, color-mix(in srgb, var(--ink) 28%, transparent), transparent) bottom / 100% 14px no-repeat scroll,
+    var(--tip-bg);
+}
 .tip-close {
   float: right;
   display: grid;
@@ -2313,6 +2340,14 @@ dialog.settings-modal {
   background: none;
   border: 1px solid transparent;
   cursor: pointer;
+}
+/* On a phone the × has the right margin to itself: it stays put while a long breakdown scrolls, and adds no height to a short one. */
+.m-phone .tip-pinned > .tip-close {
+  position: sticky;
+  top: -12px; /* sticky counts from inside the tip's 12px padding */
+  width: 44px;
+  height: 44px;
+  margin: -12px -44px -32px 0;
 }
 @media (hover: hover) {
   .tip-close:hover {
@@ -3081,8 +3116,6 @@ dialog.settings-modal {
 .forecast-vp .vh-seal.inline b { font-size: 10px; }
 /* The shared-counter footnote is a number the player acts on: readable size and ink, not an italic aside. */
 .forecast-foot.forecast-counter { font: 500 12px/1.3 var(--sans); color: var(--ink); }
-/* A faction perk the attack can earn (Sparta's kill heal) is a payoff in ink, not grey fine print (#2113 review). */
-.forecast-foot.forecast-perk { font: 500 12px/1.3 var(--sans); color: var(--ink); }
 /* Civ 6: who takes an attack on a garrisoned city, part of the headline (not a footnote). */
 .forecast-shield {
   margin: 0 16px 8px;
@@ -3094,6 +3127,7 @@ dialog.settings-modal {
   color: var(--ink);
 }
 /* A route note (following a friend) is information: plain ink on a quiet rule, never the accent bar. */
+.forecast-shield.good { border-left-color: var(--good); }
 .forecast-shield.route-note { border-left-color: var(--rule-2); font-weight: 400; color: var(--ink-2); }
 /* A unit with a bow and a charge (the Keshig): the card is the charge; the shot is this one strip under the head, with its key. */
 .forecast-key { margin-left: 6px; padding: 1px 5px; border: 1px solid var(--frame); border-radius: 3px; background: var(--panel-3); font: 600 10px/1.2 var(--sans); letter-spacing: 0.04em; text-transform: none; color: var(--ink-2); }
@@ -4149,12 +4183,12 @@ dialog.gameover::backdrop {
 .left-dock:has(.city-panel) { display: flex; flex-direction: column; }
 .left-dock > .city-panel { min-height: 0; }
 .city-panel .cp-head { padding: 6px 12px 4px; }
-.city-panel .cp-name { font-size: 28px; margin-top: 5px; }
+.city-panel .cp-name { font-size: 28px; margin-top: 2px; }
 .city-panel .cp-meta { margin-top: 6px; gap: 4px 10px; }
 .city-panel .cp-meta > .tip-trigger { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
 .city-panel .cp-block { padding: 8px 14px 0; }
 .city-panel .production-queue { padding-top: 2px; }
-.city-panel .production-choose-block { padding-top: 4px; }
+.city-panel .production-choose-block { padding-top: 2px; }
 .city-panel .cp-now-name { font-size: 20px; }
 .cp-now-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
 .cp-now-turns { flex-shrink: 0; white-space: nowrap; }
@@ -4166,13 +4200,13 @@ dialog.gameover::backdrop {
 /* The sticky head is a name and three numbers on one line at every window height (1440x900 used to wrap Health onto a second
    line and spend 110 px; astra full review 2026-10-31, section 3). */
 .city-panel .cp-head { padding-top: 4px; padding-bottom: 2px; }
-.city-panel .cp-meta { margin-top: 3px; gap: 3px 8px; font-size: 10px; flex-wrap: nowrap; white-space: nowrap; }
+.city-panel .cp-meta { margin-top: 2px; gap: 3px 8px; font-size: 10px; flex-wrap: nowrap; white-space: nowrap; }
 .city-panel .cp-meta .lbl { font-size: 9px; }
 /* A walled city adds Walls to the head: the row may take a second line rather than clip (breakable Walls). */
-.city-panel .cp-meta.cp-meta-walls { flex-wrap: wrap; }
+.city-panel .cp-meta.cp-meta-walls { flex-wrap: wrap; row-gap: 1px; }
 .city-panel .cp-meta.cp-meta-walls > .cp-break { flex-basis: 100%; height: 0; }
 /* The Walls and Health bars as label | bar | number columns, so a long faction name ("Alpine Redoubt") keeps them aligned. */
-.city-panel .cp-meta .cp-bars { display: grid; grid-template-columns: auto auto auto; justify-content: center; row-gap: 3px; }
+.city-panel .cp-meta .cp-bars { display: grid; grid-template-columns: auto auto auto; justify-content: center; row-gap: 1px; }
 .city-panel .cp-meta .cp-bars > .tip-trigger { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; column-gap: 4px; }
 .city-panel .cp-meta .cp-bars .lbl { justify-self: end; margin-right: 0; }
 .city-panel .cp-meta .cp-bars .cp-breached { grid-column: 2 / -1; }
@@ -4187,7 +4221,7 @@ dialog.gameover::backdrop {
   .city-panel .cp-meta b { font-size: 13px; }
 }
 .purchase-status button { padding: 2px 4px; }
-.city-panel .cp-sub { margin: 4px 14px 2px; padding-bottom: 3px; }
+.city-panel .cp-sub { margin: 2px 14px; padding-bottom: 3px; }
 .city-panel .prod-list { padding: 2px 10px 0; gap: 4px; }
 .cp-economy-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin: 0 14px; }
 .cp-economy { min-width: 0; }
@@ -4209,9 +4243,14 @@ dialog.gameover::backdrop {
 .production-choice .prod-name .prod-where.place-where,
 .production-choice[data-terrain-place] .prod-name .prod-where { white-space: normal; }
 .cp-sub-note { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink-3, var(--muted)); }
-.cp-buyline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 4px; margin: 3px 10px; border-block: 1px solid var(--rule); }
+.cp-buyline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 4px; margin: 1px 10px; border-block: 1px solid var(--rule); }
 .purchase-status { margin: 3px 14px; padding: 4px 0; border-block: 1px solid var(--rule); font-size: 11px; line-height: 1.35; color: var(--ink-2); }
 .cp-buyline .purchase-status { margin: 0; border: 0; }
+/* A tall window has room for wider gaps around the money line; at 800 px and under the height goes to the build list. */
+@media (min-height: 801px) {
+  .cp-buyline { margin-block: 3px; }
+  .city-panel .cp-sub { margin-top: 4px; }
+}
 .cp-buyline .cp-automation-inline { gap: 3px; font-size: 11px; }
 .purchase-status button { border: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; }
 .production-choice { display: grid; grid-template-columns: minmax(0, 1fr) 92px; background: var(--field); }

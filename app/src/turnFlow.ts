@@ -11,7 +11,7 @@ import { disbandUnitLabel } from './ui/forecastWarnings';
 import { freeTechTarget } from './goalActions';
 import { citiesUnderAttack } from './siege';
 import { aircraftNeedingOrders, type Hold } from './airWing';
-import { strikeRange } from './airText';
+import { hasUnlimitedAirRange, isFighter, strikeRange } from './airText';
 import { goalDecisionText, readyGoalAction } from './goalDecision';
 import { AUTOMATION_NO_CHOICE, cityAutomationPreview } from './automation';
 import { tombOnAfterOrders } from './goalCities';
@@ -115,10 +115,10 @@ function siegeDecisions(view: PlayerView, seen: { turn: number; cities: number[]
 export function offerDecisionLabel(view: PlayerView, p: PeaceProposal): string {
   const g = goldForViewer(view, p);
   const gold = g > 0 ? ` · pays ${g} Gold` : g < 0 ? ` · asks ${-g} Gold` : '';
-  if (p.kind === 'Alliance') return `Alliance offer${gold}: respond by turn ${p.respond_by}`;
-  if (p.kind === 'OpenBorders') return `Open Borders with ${teamName(view, proposalCounterparty(view, p, view.team))}: your units may enter each other’s land${gold} · respond by turn ${p.respond_by}`;
-  if (p.kind === 'Trade') return `Trade offer with ${teamName(view, proposalCounterparty(view, p, view.team))}${gold} · respond by turn ${p.respond_by}`;
-  return `${peaceScope(view, p).title}${gold} · respond by turn ${p.respond_by}`;
+  if (p.kind === 'Alliance') return `Alliance offer${gold}: answer by turn ${p.respond_by}`;
+  if (p.kind === 'OpenBorders') return `Open Borders with ${teamName(view, proposalCounterparty(view, p, view.team))}: your units may enter each other’s land${gold} · answer by turn ${p.respond_by}`;
+  if (p.kind === 'Trade') return `Trade offer with ${teamName(view, proposalCounterparty(view, p, view.team))}${gold} · answer by turn ${p.respond_by}`;
+  return `${peaceScope(view, p).title}${gold} · answer by turn ${p.respond_by}`;
 }
 
 export function pendingDecisions(view: PlayerView, orders: Order[], errors: OrderError[] = [], local?: { humans: number[]; orders: Order[][]; errors: OrderError[][]; siegeSeen?: Record<number, { turn: number; cities: number[] }>; airHeld?: Record<number, Hold>; seat?: number; report?: LocalReport; goalDecisionSeen?: Record<number, boolean>; selection?: { kind: string; id?: number } | null }): PendingDecision[] {
@@ -187,10 +187,11 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
     // An aircraft with no order, hold or sleep yet needs orders like any unit, with a target in reach or not.
     ...aircraftNeedingOrders(view, valid, local?.airHeld?.[view.me]).map(({ plane, city, targets }): PendingDecision => {
       const name = itemName({ kind: 'Unit', unit: plane.kind }, view.players.find((p) => p.id === view.me)?.faction);
+      const found = `${name} in ${city.name}: ${targets} target${targets === 1 ? '' : 's'}`, stay = isFighter(plane.kind) ? 'stay on guard' : 'hold';
       return { kind: 'air', id: plane.id, city: city.id,
-        label: targets
-          ? `${name} in ${city.name}: ${targets} target${targets === 1 ? '' : 's'} within ${strikeRange(plane.kind)} tiles, strike or ${plane.kind === 'Fighter' ? 'stay on guard' : 'hold'}`
-          : `${name} in ${city.name}: needs orders` };
+        label: !targets ? `${name} in ${city.name}: needs orders`
+          : hasUnlimitedAirRange(plane.kind) ? `${found} visible, strike or ${stay}`
+          : `${found} within ${strikeRange(plane.kind)} tiles, strike or ${stay}` };
     }),
     ...(view.turn === 1 ? [] : idleCityDecisions),
     ...(!effectiveResearchQueue(valid, view.research).length && view.research.available.length

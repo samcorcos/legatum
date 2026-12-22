@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { create } from 'zustand';
 import { useGame } from '../store';
 import { useCombatFx } from '../feel';
 import { observerAnimElapsedMs } from '../observer';
@@ -8,6 +9,12 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
 
 /**
+ * The playback whose fights are over. Shared, so the strip leaves in the same update that lets the story and alarms in:
+ * a clock in each would show both until the slower one caught up.
+ */
+const useFightsOver = create<{ anim: unknown }>(() => ({ anim: null }));
+
+/**
  * Whether your fights are playing one at a time now (the queue is live, not held, not skipped and not over): the
  * advisor stands down meanwhile, so its card never covers the strip and its Skip. False with map animations off.
  */
@@ -15,13 +22,13 @@ export function useFightsPlaying(): boolean {
   const q = useGame((s) => (s.anim?.hold ? undefined : s.anim?.plan?.queue));
   const anim = useGame((s) => s.anim);
   const still = motionStill(useReducedMotion(), useCombatFx().enabled);
-  const [over, setOver] = useState<unknown>(null);
+  const over = useFightsOver((s) => s.anim);
   const live = !!anim && !!q && !q.skipped && !still;
   useEffect(() => {
     if (!anim || !q || !live) return;
     const left = q.end - observerAnimElapsedMs(anim, performance.now());
     // Keyed by the playback, not its plan: a playback restarted on the same plan plays its fights again.
-    const timer = setTimeout(() => setOver(anim), Math.max(0, left / Math.max(0.25, anim.rate ?? 1)));
+    const timer = setTimeout(() => useFightsOver.setState({ anim }), Math.max(0, left / Math.max(0.25, anim.rate ?? 1)));
     return () => clearTimeout(timer);
   }, [anim, q, live]);
   return live && over !== anim;
@@ -29,7 +36,7 @@ export function useFightsPlaying(): boolean {
 
 /**
  * Whether the turn's story and alarms wait for your fights: the queue is live, or held for its sprite sheets before it starts. A
- * replay from the Losses card or the report never holds the story (it is asked for while the story may be up).
+ * replay from the Losses card or the report never restarts the story: a timed card that is up steps aside (`useReplayPlaying`).
  */
 export function useStoryWaits(): boolean {
   const heldQueue = useGame((s) => !!s.anim?.hold && !!s.anim.plan?.queue && !s.anim.plan.queue.replay);
@@ -39,18 +46,23 @@ export function useStoryWaits(): boolean {
   return !still && (heldQueue || (playing && !replay));
 }
 
+/** Whether a fight you asked to see again (the Losses card, the turn report) is playing: a timed story card steps aside for it. */
+export function useReplayPlaying(): boolean {
+  const replay = useGame((s) => !!s.anim?.plan?.queue?.replay);
+  return useFightsPlaying() && replay;
+}
+
 /**
- * The engagement queue's playback strip (#2097 Part 2): what is hitting you, "n of m" and Skip, one line while your
+ * The engagement queue's playback strip (#2097 Part 2): what is hitting you, "n of m" and Skip, while your
  * fights play one at a time. Skip, Esc or a click on the map ends the queue (what is left plays at once). Nothing
  * shows with map animations off or reduced motion, where the turn plays as one moment as before.
  */
 export function FightStrip({ phone = false }: { phone?: boolean }) {
   const anim = useGame((s) => s.anim);
-  const still = motionStill(useReducedMotion(), useCombatFx().enabled);
+  const live = useFightsPlaying();
   // A touch screen has no Esc key: the chip says only Skip.
   const touch = useCoarsePointer(true) || phone;
-  const q = !still && !anim?.hold ? anim?.plan?.queue : undefined;
-  const live = !!q && !q.skipped;
+  const q = anim?.plan?.queue;
   const [beat, setBeat] = useState(-1);
   useEffect(() => {
     if (!anim || !q || !live) { setBeat(-1); return; }

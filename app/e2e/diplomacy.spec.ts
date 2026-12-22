@@ -151,7 +151,7 @@ test('Diplomacy: a human offers an alliance and sees the AI decision and its rea
   }
   await openDiplomacy(page);
   const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
-  await expect(panel).toContainText(/(accepted|declined) Alliance/);
+  await expect(panel).toContainText(/(accepted|declined) your Alliance offer/);
 });
 
 // Playtest 3 (G19): "there should be a way to use keyboard to accept or decline instead of making me
@@ -222,7 +222,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     // The costs are the red lines above, once: the button carries no second chip for them.
     await expect(accept.locator('.cost-chip')).toHaveCount(0);
     await expect(card.getByRole('button', { name: 'Decline', exact: true }).locator('.cost-chip')).toHaveCount(0);
-    await expect(card).toContainText('Respond by turn 18');
+    await expect(card).toContainText('Answer by turn 18');
     // Accept and Decline are on screen without scrolling, and nothing covers them.
     for (const name of ['Accept Alliance', 'Decline']) {
       const button = card.getByRole('button', { name, exact: true });

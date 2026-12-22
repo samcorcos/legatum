@@ -177,8 +177,12 @@ fn order_unit(c: &Client, unit: &Value, rec: &mut Record) {
 
 /// Answer every decision of the turn from the snapshots. With `save_after`, save after that many.
 fn decide(c: &Client, rec: &mut Record, save_after: Option<usize>) {
+    // Nothing opens under a game moment: each is put away first.
+    let mut s = c.call(json!({ "m": "snapshot" }));
+    while !s["moment"].is_null() {
+        s = c.call(json!({ "m": "dismiss_moment" }));
+    }
     // A city that has grown enough switches to a Settler while the empire is small.
-    let s = c.call(json!({ "m": "snapshot" }));
     let cities = s["cities"].as_array().unwrap();
     if cities.len() < 4 {
         for city in cities {

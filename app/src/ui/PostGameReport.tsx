@@ -81,8 +81,8 @@ function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView;
         <Legend empires={pg.empires} values={pg.scored ? (id) => finalScores.get(id) ?? 0 : finalVp} focus={focus} onFocus={onFocus} unit={pg.scored ? 'score' : 'VP'} />
       </div>
       <p className="pg-note">
-        {pg.decidedOnScore ? 'Decided on score (final scores listed on the right). Chart shows VP at the end of each turn.'
-          : pg.scored ? 'Final scores are listed on the right. Chart shows VP at the end of each turn.' : 'VP at the end of each turn.'} Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. {touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}
+        {pg.decidedOnScore ? 'The score decided the game; final scores are on the right. The chart shows VP at the end of each turn.'
+          : pg.scored ? 'Final scores are on the right. The chart shows VP at the end of each turn.' : 'VP at the end of each turn.'} Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. {touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}
       </p>
     </div>
   );
@@ -161,7 +161,7 @@ const COLS: { key: keyof Omit<StatRow, 'empire'>; label: string; icon?: string; 
   { key: 'population', label: 'Population', icon: 'title-most-populous', title: 'Population at the end' },
   { key: 'production', label: 'Production', icon: 'yield-production', title: 'Production made over the whole game' },
   { key: 'science', label: 'Science', icon: 'yield-science', title: 'Science produced over the whole game' },
-  { key: 'techs', label: 'Techs', icon: 'emblem-tech', title: 'Technologies known at the end' },
+  { key: 'techs', label: 'Technologies', icon: 'emblem-tech', title: 'Technologies known at the end' },
   { key: 'peakArmy', label: 'Army', icon: METRICS.army.icon, title: `Army: ${POSTGAME_ARMY_TEXT}` },
   { key: 'founded', label: 'Founded', icon: 'emblem-founded', title: 'Cities founded' },
   { key: 'captured', label: 'Taken', icon: 'emblem-captured', title: 'Cities captured or razed' },

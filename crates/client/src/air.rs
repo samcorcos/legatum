@@ -1,0 +1,909 @@
+//! Aircraft in a city's hangar, from the player's side: what each can strike, scout or move to, what it is doing in
+//! plain words, and what it can upgrade to. Mirrors `app/src/airWing.ts` (`spotsIn`, `airState`, `airHeadline`,
+//! `reconTargets`, `reconBlocker`, `rebaseOptions`, `airUpgrades`, `upgradeEffect`), `app/src/airText.ts` and
+//! `app/src/map/airOverlay.ts::airRings`, over the core's rules (`data::unit_stats`, `has_unlimited_air_range`,
+//! `fighter_guard_radius`, `air_base_cap`); the core validates every order (`rules::air`).
+//!
+//! The web's Hold, Sleep and Heal are answers kept by the client, not orders: here an aircraft is `held` when the
+//! player answered "keep it as it is" this turn; asleep and healing are not ported yet.
+
+use crate::rel::{at_war, team_of};
+use legatum_core::data::{
+    self, fighter_guard_radius, has_unlimited_air_range, is_aircraft, is_fighter, unit_name,
+};
+use legatum_core::view::{AircraftView, CityView, PlayerView};
+use legatum_core::{CityId, Hex, Order, PlayerId, TeamId, UnitId, UnitKind};
+use serde::Serialize;
+
+/// How far an aircraft strikes and scouts from its city (core `unit_stats(..).range`).
+pub fn strike_range(kind: UnitKind) -> i32 {
+    data::unit_stats(kind).range
+}
+
+/// The strike reach for target lists: None for aircraft that reach the whole map.
+pub fn reach(kind: UnitKind) -> Option<i32> {
+    (!has_unlimited_air_range(kind)).then(|| strike_range(kind))
+}
+
+/// TS `airOrderPlane`: the aircraft an air order is for (a Disband of an aircraft counts).
+pub fn air_order_plane(view: &PlayerView, order: &Order) -> Option<UnitId> {
+    match order {
+        Order::AirStrike { plane, .. }
+        | Order::Rebase { plane, .. }
+        | Order::AirRecon { plane, .. }
+        | Order::UpgradeAircraft { plane, .. } => Some(*plane),
+        Order::DisbandUnit { unit } if view.aircraft.iter().any(|a| a.id == *unit) => Some(*unit),
+        _ => None,
+    }
+}
+
+/// TS `pendingAirOrder`: this turn's one order for the aircraft, if any.
+pub fn pending_air_order<'o>(
+    view: &PlayerView,
+    orders: &'o [Order],
+    plane: UnitId,
+) -> Option<&'o Order> {
+    orders
+        .iter()
+        .find(|o| air_order_plane(view, o) == Some(plane))
+}
+
+/// Replace the aircraft's order for this turn (one per aircraft), or clear it with None.
+pub fn set_air_order(
+    view: &PlayerView,
+    orders: &mut Vec<Order>,
+    plane: UnitId,
+    order: Option<Order>,
+) {
+    orders.retain(|o| air_order_plane(view, o) != Some(plane));
+    orders.extend(order);
+}
+
+/// Teams the orders declare War on this turn (TS `warQueuedNow`).
+fn wars_declared(orders: &[Order]) -> Vec<TeamId> {
+    orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::DeclareWar { against, .. } => Some(*against),
+            _ => None,
+        })
+        .collect()
+}
+
+/// TS `ownerName`: "Barbarians", "You", or the empire's name ("Byzantium", "Athens · AI 7" for a twin).
+pub fn owner_name(view: &PlayerView, owner: PlayerId) -> String {
+    if owner.is_barbarian() {
+        "Barbarians".into()
+    } else if owner == view.me {
+        "You".into()
+    } else {
+        crate::founding::empire_of_player(view, owner)
+    }
+}
+
+/// One target tile (TS `Spot`): a city and its garrison are one target.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Spot {
+    pub at: Hex,
+    /// "Surat (Rifleman) · Mughals", "Rifleman, Cannon · Mughals", "Barbarian camp".
+    pub name: String,
+    pub owner: PlayerId,
+    pub city: bool,
+    pub camp: bool,
+    /// At Peace now, but a War declared this turn opens before the strike resolves.
+    pub surprise: bool,
+}
+
+/// TS `spotsIn`: visible enemy military units, cities and empty barbarian camps within `range` of `from` (None: the
+/// whole map), one per tile, never your team's. `hostile` can be struck this turn; `peaceful` needs War first.
+pub fn spots_in(
+    view: &PlayerView,
+    from: Hex,
+    range: Option<i32>,
+    orders: &[Order],
+) -> (Vec<Spot>, Vec<Spot>) {
+    let near = |at: Hex| range.is_none_or(|r| at.distance(from) <= r);
+    let units: Vec<_> = view
+        .units
+        .iter()
+        .filter(|u| u.military && u.owner != view.me && near(u.pos))
+        .collect();
+    let kinds_at = |at: Hex| {
+        units
+            .iter()
+            .filter(|u| u.pos == at)
+            .map(|u| unit_name(u.kind))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let mut spots: Vec<Spot> = Vec::new();
+    for c in view
+        .cities
+        .iter()
+        .filter(|c| c.owner != view.me && c.visible && near(c.pos))
+    {
+        let garrison = kinds_at(c.pos);
+        let empire = owner_name(view, c.owner);
+        let mut name = if garrison.is_empty() {
+            c.name.clone()
+        } else {
+            format!("{} ({garrison})", c.name)
+        };
+        if empire != c.name {
+            name = format!("{name} · {empire}");
+        }
+        spots.push(Spot {
+            at: c.pos,
+            name,
+            owner: c.owner,
+            city: true,
+            camp: false,
+            surprise: false,
+        });
+    }
+    for (i, u) in units.iter().enumerate() {
+        let first = units.iter().position(|o| o.pos == u.pos) == Some(i);
+        if !first
+            || view
+                .cities
+                .iter()
+                .any(|c| c.pos == u.pos && c.owner != view.me && c.visible && near(c.pos))
+        {
+            continue;
+        }
+        spots.push(Spot {
+            at: u.pos,
+            name: format!(
+                "{} · {}",
+                kinds_at(u.pos),
+                owner_name(view, u.owner)
+                    .split(" · ")
+                    .next()
+                    .unwrap_or_default()
+            ),
+            owner: u.owner,
+            city: false,
+            camp: false,
+            surprise: false,
+        });
+    }
+    for c in view
+        .barbarian_camps
+        .iter()
+        .filter(|c| c.visible && near(c.pos) && !view.units.iter().any(|u| u.pos == c.pos))
+    {
+        spots.push(Spot {
+            at: c.pos,
+            name: "Barbarian camp".into(),
+            owner: PlayerId::BARBARIAN,
+            city: false,
+            camp: true,
+            surprise: false,
+        });
+    }
+    spots.retain(|s| team_of(view, s.owner) != Some(view.team));
+    let declared = wars_declared(orders);
+    let surprise = |s: &Spot| {
+        !at_war(view, s.owner) && team_of(view, s.owner).is_some_and(|t| declared.contains(&t))
+    };
+    let (mut hostile, peaceful): (Vec<Spot>, Vec<Spot>) = spots
+        .into_iter()
+        .partition(|s| at_war(view, s.owner) || surprise(s));
+    for s in &mut hostile {
+        s.surprise = !at_war(view, s.owner);
+    }
+    (hostile, peaceful)
+}
+
+/// The viewer's empire never attacked by barbarians (the Celts, TS `barbariansSpareMe`).
+fn barbarians_spare_me(view: &PlayerView) -> bool {
+    view.faction_of(view.me) == legatum_core::Faction::Celts
+}
+
+/// What one aircraft is doing this turn (TS `AirState`, less asleep and healing).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum AirState {
+    /// A strike, recon, rebase, upgrade or disband is queued.
+    Ordered { order: Order },
+    /// Enemies in reach and nothing decided yet.
+    Ready { targets: usize },
+    /// A Fighter with nothing to strike, or kept home: it intercepts by itself.
+    Guard { targets: usize, held: bool },
+    /// A Bomber with no target, or held.
+    Idle {
+        targets: usize,
+        held: bool,
+        /// Empires in reach that are at Peace with you.
+        peaceful: Vec<String>,
+    },
+}
+
+/// TS `airState`: `held` is the player's "keep it as it is" for this turn.
+pub fn air_state(
+    view: &PlayerView,
+    city: &CityView,
+    plane: &AircraftView,
+    orders: &[Order],
+    held: bool,
+) -> AirState {
+    if let Some(order) = pending_air_order(view, orders, plane.id) {
+        return AirState::Ordered {
+            order: order.clone(),
+        };
+    }
+    let (struck, peaceful) = spots_in(view, city.pos, reach(plane.kind), orders);
+    let spared = barbarians_spare_me(view);
+    let targets = struck
+        .iter()
+        .filter(|s| !s.camp && !(spared && s.owner.is_barbarian()))
+        .count();
+    if targets > 0 && !held {
+        return AirState::Ready { targets };
+    }
+    if is_fighter(plane.kind) {
+        AirState::Guard { targets, held }
+    } else {
+        let mut names: Vec<String> = Vec::new();
+        for s in &peaceful {
+            let n = owner_name(view, s.owner);
+            if !names.contains(&n) {
+                names.push(n);
+            }
+        }
+        AirState::Idle {
+            targets,
+            held,
+            peaceful: names,
+        }
+    }
+}
+
+fn plural(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+
+/// "Byzantium is" / "Byzantium and Sparta are".
+fn is_are(names: &[String]) -> String {
+    let one = names.len() == 1 && !names[0].ends_with('s');
+    format!("{} {}", names.join(" and "), if one { "is" } else { "are" })
+}
+
+/// What a queued air order aims at, in a word or two: "Surat", "the Rifleman", "the barbarian camp".
+pub fn target_words(view: &PlayerView, at: Hex) -> String {
+    if let Some(c) = view.cities.iter().find(|c| c.pos == at) {
+        return c.name.clone();
+    }
+    if let Some(u) = view
+        .units
+        .iter()
+        .find(|u| u.pos == at && u.owner != view.me)
+    {
+        return format!("the {}", unit_name(u.kind));
+    }
+    if view.barbarian_camps.iter().any(|c| c.pos == at) {
+        return "the barbarian camp".into();
+    }
+    "a tile".into()
+}
+
+/// TS `teammateMayMeetDefence`: a teammate has an aircraft built before `plane` that can reach `target`, so a strike by
+/// it would meet the Air Defence first. The view shows a teammate's aircraft but never their air orders (#2532).
+pub fn teammate_may_meet_defence(view: &PlayerView, plane: UnitId, target: Hex) -> bool {
+    view.aircraft.iter().any(|a| {
+        a.owner != view.me
+            && a.id < plane
+            && a.kind != UnitKind::StealthBomber
+            && view
+                .cities
+                .iter()
+                .any(|c| c.id == a.city && c.pos.distance(target) <= strike_range(a.kind))
+    })
+}
+
+/// TS `orderedStrikeDefence`: what an Air Defence does to a strike you ordered, after "Striking Surat this turn".
+fn ordered_strike_defence(
+    view: &PlayerView,
+    orders: &[Order],
+    plane: &AircraftView,
+    target: Hex,
+) -> &'static str {
+    let defended = view
+        .cities
+        .iter()
+        .any(|c| c.pos == target && c.has_air_defence);
+    if plane.kind == UnitKind::StealthBomber || !defended {
+        ""
+    } else {
+        let spent = air_defence_spent(view, orders, plane.id, target);
+        match (spent, teammate_may_meet_defence(view, plane.id, target)) {
+            (true, true) => " · Air Defence stops another strike",
+            (true, false) => " · Air Defence stops your other strike",
+            (false, true) => " · Air Defence may stop it",
+            (false, false) => " · Air Defence stops the strike",
+        }
+    }
+}
+
+/// The order's present-tense line, naming its target: "Striking Surat this turn", "Moving to Bern this turn".
+fn ordered_line(
+    view: &PlayerView,
+    orders: &[Order],
+    plane: &AircraftView,
+    order: &Order,
+    fighter: bool,
+) -> String {
+    let cut = if fighter {
+        ", so it will not intercept"
+    } else {
+        ""
+    };
+    match order {
+        Order::AirStrike { target, .. } => {
+            // The Air Defence's part matters more than the guard a Fighter gives up; a row has no room for both.
+            let defence = ordered_strike_defence(view, orders, plane, *target);
+            let tail = if defence.is_empty() { cut } else { defence };
+            format!("Striking {} this turn{tail}", target_words(view, *target))
+        }
+        Order::AirRecon { .. } if fighter => "Scouting this turn; it still guards".into(),
+        Order::AirRecon { .. } => "Scouting this turn".into(),
+        Order::UpgradeAircraft { .. } => "Upgrading this turn".into(),
+        Order::Rebase { to, .. } => {
+            let name = view
+                .cities
+                .iter()
+                .find(|c| c.id == *to)
+                .map_or("another city", |c| c.name.as_str());
+            format!("Moving to {name} this turn{cut}")
+        }
+        Order::DisbandUnit { .. } => "Disbands at turn end".into(),
+        _ => "Has its order this turn".into(),
+    }
+}
+
+/// TS `airHeadline`: the one line of what the aircraft is doing now (a queued order names its target).
+pub fn air_headline(
+    view: &PlayerView,
+    plane: &AircraftView,
+    city: &CityView,
+    state: &AirState,
+    orders: &[Order],
+) -> String {
+    let unlimited = has_unlimited_air_range(plane.kind);
+    let range = strike_range(plane.kind);
+    let fighter = is_fighter(plane.kind);
+    if let AirState::Ordered { order } = state {
+        return ordered_line(view, orders, plane, order, fighter);
+    }
+    if fighter {
+        return match state {
+            AirState::Ready { targets } => {
+                format!("{} within {range} tiles", plural(*targets, "target"))
+            }
+            _ => format!(
+                "On guard: covers {} tiles around {}",
+                fighter_guard_radius(plane.kind),
+                city.name
+            ),
+        };
+    }
+    match state {
+        AirState::Ready { targets } if unlimited => {
+            format!("{} visible", plural(*targets, "target"))
+        }
+        AirState::Ready { targets } => {
+            format!("{} within {range} tiles", plural(*targets, "target"))
+        }
+        AirState::Idle { held: true, .. } => "Waiting this turn".into(),
+        AirState::Idle { peaceful, .. } if !peaceful.is_empty() => {
+            format!("{} within reach, but at Peace", is_are(peaceful))
+        }
+        _ if unlimited => "No visible targets on the map".into(),
+        _ => format!("No targets within {range} tiles"),
+    }
+}
+
+/// TS `reconTargets`: every tile an aircraft can scout, 1 to its strike range from its city (any other tile on the
+/// map for unlimited-range aircraft).
+pub fn recon_targets(view: &PlayerView, from: Hex, kind: UnitKind) -> Vec<Hex> {
+    let range = reach(kind);
+    let w = view.width.max(1);
+    (0..view.tiles.len() as i32)
+        .map(|i| Hex::from_offset(i % w, i / w))
+        .filter(|at| {
+            let d = at.distance(from);
+            d >= 1 && range.is_none_or(|r| d <= r)
+        })
+        .collect()
+}
+
+/// TS `reconBlocker`: why an aircraft cannot scout now, or None.
+pub fn recon_blocker(
+    view: &PlayerView,
+    city: &CityView,
+    plane: &AircraftView,
+    orders: &[Order],
+) -> Option<String> {
+    if view.finished {
+        return Some("Can't scout: the game is over.".into());
+    }
+    if pending_air_order(view, orders, plane.id).is_some() {
+        return Some("Can't scout: it already has an order this turn.".into());
+    }
+    if !recon_targets(view, city.pos, plane.kind).is_empty() {
+        return None;
+    }
+    Some(match reach(plane.kind) {
+        None => "Can't scout: no other tile is on the map.".into(),
+        Some(r) => format!(
+            "Can't scout: no tile within {r} tiles of {} is on the map.",
+            city.name
+        ),
+    })
+}
+
+/// One own city an aircraft could move to (TS `rebaseOptions`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RebaseOption {
+    pub city: CityId,
+    pub name: String,
+    pub pos: Hex,
+    /// Aircraft there once this turn's rebases land.
+    pub count: usize,
+    pub cap: usize,
+    pub available: bool,
+    /// Why it cannot take the aircraft ("The hangar is full").
+    pub blocker: Option<String>,
+}
+
+/// TS `rebaseOptions`: every other own city, with its hangar room after this turn's rebases and disbands. A city
+/// being razed away this turn takes none.
+pub fn rebase_options(view: &PlayerView, from: CityId, orders: &[Order]) -> Vec<RebaseOption> {
+    let known: std::collections::BTreeSet<_> = view.research.known.iter().copied().collect();
+    let cap = data::air_base_cap(&known);
+    let disbanded: Vec<UnitId> = orders
+        .iter()
+        .filter_map(|o| match o {
+            Order::DisbandUnit { unit } if view.aircraft.iter().any(|a| a.id == *unit) => {
+                Some(*unit)
+            }
+            _ => None,
+        })
+        .collect();
+    view.cities
+        .iter()
+        .filter(|c| c.owner == view.me && c.id != from)
+        .map(|c| {
+            let queued = orders
+                .iter()
+                .filter(|o| matches!(o, Order::Rebase { to, .. } if *to == c.id))
+                .count();
+            let count = view
+                .aircraft
+                .iter()
+                .filter(|a| a.city == c.id && !disbanded.contains(&a.id))
+                .count()
+                + queued;
+            let razed = c.razing && c.population <= 1;
+            let blocker = if razed {
+                Some(format!("{} is razed this turn", c.name))
+            } else if count >= cap {
+                Some("The hangar is full".into())
+            } else {
+                None
+            };
+            RebaseOption {
+                city: c.id,
+                name: c.name.clone(),
+                pos: c.pos,
+                count,
+                cap,
+                available: blocker.is_none(),
+                blocker,
+            }
+        })
+        .collect()
+}
+
+/// TS `upgradeEffect`: what an aircraft upgrade gives, in a few words.
+pub fn upgrade_effect(to: UnitKind) -> String {
+    use UnitKind::*;
+    let siege = data::siege_city_bonus(to);
+    match to {
+        Fighter | JetFighter => format!(
+            "Guards {} tiles; strikes {} tiles away",
+            fighter_guard_radius(to),
+            strike_range(to)
+        ),
+        Bomber | JetBomber => format!(
+            "Strikes {} tiles away, +{siege} against city health",
+            strike_range(to)
+        ),
+        StealthFighter => "Guards against Stealth Bombers".into(),
+        StealthBomber => {
+            "Strikes and scouts anywhere on the map; only a Stealth Fighter can stop it".into()
+        }
+        _ if has_unlimited_air_range(to) => "Strikes and scouts anywhere on the map".into(),
+        _ => format!("Strikes {} tiles away", strike_range(to)),
+    }
+}
+
+/// One upgrade an aircraft can take (TS `airUpgrades` options).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct UpgradeRow {
+    /// `Order::UpgradeAircraft::to`.
+    pub via: UnitKind,
+    pub to: UnitKind,
+    pub name: String,
+    pub cost: i32,
+    pub effect: String,
+    /// The supply the new form uses, when it changes.
+    pub need: Option<String>,
+    /// "Uses 1 Oil": the supply the new form draws, if any.
+    pub uses: Option<String>,
+    /// Why it cannot be bought now.
+    pub blocker: Option<String>,
+}
+
+/// Gold already spent this turn by queued purchases and upgrades (the core counts them in order).
+fn gold_spent(view: &PlayerView, orders: &[Order], except: UnitId) -> i32 {
+    orders
+        .iter()
+        .map(|o| match o {
+            Order::UpgradeAircraft { plane, to } if *plane != except => view
+                .aircraft
+                .iter()
+                .find(|a| a.id == *plane)
+                .and_then(|a| {
+                    a.upgrade_options
+                        .iter()
+                        .find(|u| to.is_none_or(|t| t == u.via))
+                        .map(|u| u.cost)
+                })
+                .unwrap_or(0),
+            Order::BuyTile { city, tile } => view
+                .cities
+                .iter()
+                .find(|c| c.id == *city)
+                .and_then(|c| c.detail.as_deref())
+                .and_then(|d| d.buyable_tiles.iter().find(|t| t.tile == *tile))
+                .map_or(0, |t| t.price),
+            _ => 0,
+        })
+        .sum()
+}
+
+/// TS `airUpgrades`: the upgrades an aircraft can take now, none while it has an order this turn.
+pub fn air_upgrades(view: &PlayerView, plane: &AircraftView, orders: &[Order]) -> Vec<UpgradeRow> {
+    if pending_air_order(view, orders, plane.id).is_some() {
+        return Vec::new();
+    }
+    let gold = view.economy.gold - gold_spent(view, orders, plane.id);
+    let supply = legatum_core::resources::unit_need(plane.kind);
+    plane
+        .upgrade_options
+        .iter()
+        .map(|option| {
+            let need = legatum_core::resources::unit_need(option.to).filter(|n| Some(*n) != supply);
+            let spare = need.map(|n| {
+                view.supply
+                    .iter()
+                    .find(|s| s.resource == n)
+                    .map_or(0, |s| s.spare)
+            });
+            let need_name = need.map(|n| legatum_core::resources::name(n).to_string());
+            let blocker = if gold < option.cost {
+                Some(format!(
+                    "Not enough Gold: the upgrade costs {} and you have {}.",
+                    option.cost,
+                    gold.max(0)
+                ))
+            } else if spare.is_some_and(|s| s <= 0) {
+                Some(format!(
+                    "Needs 1 spare {} supply, and you have none.",
+                    need_name.as_deref().unwrap_or("")
+                ))
+            } else {
+                None
+            };
+            UpgradeRow {
+                via: option.via,
+                to: option.to,
+                name: unit_name(option.to).into(),
+                cost: option.cost,
+                effect: upgrade_effect(option.to),
+                need: need_name,
+                uses: legatum_core::resources::unit_need(option.to)
+                    .map(|n| format!("Uses 1 {}", legatum_core::resources::name(n))),
+                blocker,
+            }
+        })
+        .collect()
+}
+
+/// One range ring around a base (TS `AirRing`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct AirRing {
+    pub radius: i32,
+    /// "Bomber strikes 8 tiles".
+    pub label: String,
+    /// A Fighter's ring (dashed): it guards as far as it strikes. Otherwise a Bomber's strike ring (solid).
+    pub guard: bool,
+}
+
+/// TS `airRings`: the rings for the kinds based in a city, widest first; unlimited-range aircraft have none.
+pub fn air_rings(kinds: &[UnitKind]) -> Vec<AirRing> {
+    use UnitKind::*;
+    let mut rings = Vec::new();
+    for kind in [
+        Bomber,
+        JetBomber,
+        StealthBomber,
+        Fighter,
+        JetFighter,
+        StealthFighter,
+        Biplane,
+    ] {
+        if !kinds.contains(&kind) {
+            continue;
+        }
+        let name = unit_name(kind);
+        // A Fighter guards as far as it strikes (rules 164), so one ring shows both.
+        if is_fighter(kind) {
+            let r = fighter_guard_radius(kind);
+            rings.push(AirRing {
+                radius: r,
+                label: format!("{name} guards and strikes {r} tiles"),
+                guard: true,
+            });
+        } else if let Some(r) = reach(kind) {
+            rings.push(AirRing {
+                radius: r,
+                label: format!("{name} strikes {r} tiles"),
+                guard: false,
+            });
+        }
+    }
+    rings.sort_by_key(|r| std::cmp::Reverse(r.radius));
+    rings
+}
+
+/// Own aircraft with a target in reach and no answer yet this turn, by id (the native subset of TS
+/// `aircraftNeedingOrders`: an aircraft with nothing to strike guards or waits by itself).
+pub fn aircraft_needing_orders<'v>(
+    view: &'v PlayerView,
+    orders: &[Order],
+    held: &[UnitId],
+) -> Vec<(&'v AircraftView, &'v CityView)> {
+    if view.finished {
+        return Vec::new();
+    }
+    let mut out: Vec<_> = view
+        .aircraft
+        .iter()
+        .filter(|a| a.owner == view.me && is_aircraft(a.kind))
+        .filter_map(|a| {
+            let city = view
+                .cities
+                .iter()
+                .find(|c| c.id == a.city && c.owner == view.me)?;
+            matches!(
+                air_state(view, city, a, orders, held.contains(&a.id)),
+                AirState::Ready { .. }
+            )
+            .then_some((a, city))
+        })
+        .collect();
+    out.sort_by_key(|(a, _)| a.id);
+    out
+}
+
+/// TS `airDefenceSpent`: another strike you ordered on `target` meets its Air Defence, so `plane`'s passes it. The
+/// Air Defence meets one strike a turn, the lowest aircraft id's whatever the order they were given in; a Stealth
+/// Bomber's never counts (core `rules::air::air_defence_at`).
+pub fn air_defence_spent(view: &PlayerView, orders: &[Order], plane: UnitId, target: Hex) -> bool {
+    view.aircraft.iter().any(|a| {
+        a.id < plane
+            && a.owner == view.me
+            && a.kind != UnitKind::StealthBomber
+            && matches!(pending_air_order(view, orders, a.id),
+                Some(Order::AirStrike { target: t, .. }) if *t == target)
+    })
+}
+
+/// TS `strikeOutcome`: what a strike that lands does, in a few words.
+pub fn strike_outcome(
+    f: &legatum_core::forecast::BattleForecast,
+    city: bool,
+    walls: &str,
+) -> String {
+    if let Some(b) = &f.bombard {
+        return if b.camp {
+            "Destroys the camp (no Gold)".into()
+        } else if b.destroys {
+            "Destroys the city".into()
+        } else {
+            format!("−{} population", b.population_lost)
+        };
+    }
+    if let Some(s) = &f.spill {
+        return if s.destroys {
+            "Destroys the garrison and the city".into()
+        } else {
+            format!("Destroys the garrison · −{} population", s.population_lost)
+        };
+    }
+    if f.win_chance >= 100 {
+        return if !city {
+            "Destroys it".into()
+        } else if f.garrison.as_ref().is_some_and(|g| !g.shielded) {
+            "Destroys the garrison".into()
+        } else {
+            "Drops it to 0 health".into()
+        };
+    }
+    let walls_hit = if city {
+        f.walls
+            .map_or(0, |w| w.expected_damage)
+            .min(f.expected_damage_to_defender)
+    } else {
+        0
+    };
+    let health = f.expected_damage_to_defender - walls_hit;
+    if walls_hit == 0 && health <= 0 {
+        return "No damage".into();
+    }
+    let mut parts = Vec::new();
+    if walls_hit > 0 {
+        parts.push(format!("−{walls_hit} {walls}"));
+    }
+    if health > 0 {
+        parts.push(format!(
+            "−{health} {}",
+            if city { "city health" } else { "health" }
+        ));
+    }
+    parts.join(" · ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rings_follow_the_web_widest_first() {
+        let rings = air_rings(&[UnitKind::Fighter, UnitKind::Bomber]);
+        let got: Vec<(i32, bool, &str)> = rings
+            .iter()
+            .map(|r| (r.radius, r.guard, r.label.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (8, false, "Bomber strikes 8 tiles"),
+                (5, true, "Fighter guards and strikes 5 tiles"),
+            ]
+        );
+        // A Stealth Bomber reaches the whole map: no ring.
+        assert!(air_rings(&[UnitKind::StealthBomber]).is_empty());
+    }
+
+    /// Which strikes the Air Defence meets, as `air_defence_spent` says it and as the turn resolves it.
+    #[test]
+    fn an_air_defence_is_spent_on_the_strike_that_resolution_says_it_meets() {
+        use legatum_core::state::{Aircraft, GameSetup, Map};
+        use legatum_core::{BuildingKind, Event, Faction, Terrain, game, resolve_turn};
+        let setup = GameSetup::standard(3, [Faction::Switzerland, Faction::Byzantium]);
+        let map = Map::new(setup.width, setup.height, Terrain::Grassland);
+        let mut s = game::blank_game(&setup, map);
+        s.turn = 5;
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            r.state = legatum_core::diplomacy::RelationState::War;
+        }
+        let me = PlayerId(0);
+        let foe = s
+            .players
+            .iter()
+            .find(|p| p.team != s.team_of(me))
+            .unwrap()
+            .id;
+        let target = Hex::from_offset(9, 5);
+        let mut found = |owner, at| {
+            let settler = game::spawn_unit(&mut s, owner, UnitKind::Settler, at);
+            legatum_core::rules::cities::found_city(&mut s, settler, &mut Vec::new()).unwrap()
+        };
+        let (home, city) = (found(me, Hex::from_offset(3, 5)), found(foe, target));
+        let buildings = &mut s.cities.get_mut(&city).unwrap().buildings;
+        buildings.insert(BuildingKind::AirDefence);
+        game::spawn_unit(&mut s, me, UnitKind::Scout, Hex::from_offset(7, 5));
+        let mut base = |kind| {
+            let id = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id,
+                kind,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            id
+        };
+        let stealth = base(UnitKind::StealthBomber);
+        let (first, second) = (base(UnitKind::Bomber), base(UnitKind::Bomber));
+        legatum_core::visibility::update_explored(&mut s);
+        let view = legatum_core::player_view(&s, me);
+        for ordered in [
+            vec![first],
+            vec![second],
+            vec![first, second],
+            vec![second, first],
+            vec![stealth, second],
+            vec![second, stealth, first],
+        ] {
+            let orders: Vec<Order> = ordered
+                .iter()
+                .map(|&plane| Order::AirStrike { plane, target })
+                .collect();
+            let (_, events) = resolve_turn(&s, &[(me, orders.clone())].into());
+            for &plane in ordered.iter().filter(|p| **p != stealth) {
+                let met = events.iter().any(|e| {
+                    matches!(e, Event::Battle { attacker, ranged: false, .. }
+                        if attacker.unit() == Some(plane))
+                });
+                let landed = events.iter().any(|e| {
+                    matches!(e, Event::Battle { attacker, ranged: true, .. }
+                        if attacker.unit() == Some(plane))
+                });
+                assert_ne!(met, landed, "{ordered:?}: {plane:?} fought once");
+                let spent = air_defence_spent(&view, &orders, plane, target);
+                assert_eq!(spent, landed, "{ordered:?}: {plane:?}");
+            }
+        }
+        // A teammate's older aircraft in reach may strike first; their orders are not in the view (#2532).
+        let ours = view.aircraft.iter().find(|a| a.id == second).unwrap();
+        let order = [Order::AirStrike {
+            plane: second,
+            target,
+        }];
+        let says = |id: UnitId, kind: UnitKind, city: CityId| {
+            let mut view = view.clone();
+            let mate = view.aircraft.iter_mut().find(|a| a.id == first).unwrap();
+            (mate.id, mate.owner, mate.kind, mate.city) = (id, PlayerId(9), kind, city);
+            ordered_strike_defence(&view, &order, ours, target)
+        };
+        // With a strike of yours ahead of it too, this one lands whichever of them is stopped.
+        let mut both = view.clone();
+        let mut mate = both.aircraft[0].clone();
+        (mate.id, mate.owner, mate.kind) = (UnitId(1), PlayerId(9), UnitKind::Bomber);
+        both.aircraft.push(mate);
+        let two = [first, second].map(|plane| Order::AirStrike { plane, target });
+        assert_eq!(
+            ordered_strike_defence(&both, &two, ours, target),
+            " · Air Defence stops another strike"
+        );
+        let later = UnitId(second.0 + 1);
+        let stops = " · Air Defence stops the strike";
+        assert_eq!(
+            says(first, UnitKind::Bomber, home),
+            " · Air Defence may stop it"
+        );
+        assert_eq!(says(later, UnitKind::Bomber, home), stops);
+        assert_eq!(says(first, UnitKind::StealthBomber, home), stops);
+        assert_eq!(
+            says(first, UnitKind::Biplane, home),
+            stops,
+            "out of its reach"
+        );
+    }
+
+    #[test]
+    fn upgrade_effects_say_the_new_reach() {
+        assert_eq!(
+            upgrade_effect(UnitKind::Fighter),
+            "Guards 5 tiles; strikes 5 tiles away"
+        );
+        assert!(upgrade_effect(UnitKind::Bomber).starts_with("Strikes 8 tiles away, +"));
+    }
+}

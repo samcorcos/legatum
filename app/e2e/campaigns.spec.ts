@@ -17,6 +17,11 @@ declare const S: () => ReturnType<typeof useGame['getState']>;
 
 /** Three Horsemen west of the open enemy city, a fourth for later, and one in your own city. */
 async function start(page: Page, size: { width: number; height: number }, turn = 100, arrange?: (f: ReturnType<typeof wallsFixture>, horses: number[]) => void) {
+  // Each rival's peace offer opens once, whenever nothing else holds the screen: leave them for later, as a player would.
+  // Closing one can open the next rival's at once, so the handler does not wait for the plate to go; a plate that
+  // closes by itself as the turn resolves needs no click.
+  await page.addLocatorHandler(page.getByTestId('peace-talks'),
+    (talks) => talks.getByRole('button', { name: 'Decide later' }).click({ timeout: 2_000 }).catch(() => undefined), { noWaitAfter: true });
   const setup = wallsFixture();
   const horses = [[5, 6], [6, 6], [5, 7], [6, 7]].map(([c, r]) => spawnUnit(setup.fixture, 0, 'Horseman', fromOffset(c!, r!), false).id);
   const home = setup.fixture.cities.find((c) => c.id === setup.own)!;
@@ -47,10 +52,6 @@ const endTurn = async (page: Page, turn: number) => {
   await page.evaluate(() => S().set({ selection: null }));
   await page.evaluate(() => S().toggleReady());
   await expect(page.getByTestId('turn-number')).toHaveText(String(turn));
-  // A rival's peace offer may open after the turn: leave it for later.
-  const talks = page.getByTestId('peace-talks');
-  await talks.waitFor({ timeout: 5000 }).then(() => talks.getByRole('button', { name: 'Decide later' }).click(), () => undefined);
-  await expect(talks).toHaveCount(0);
   await page.evaluate(() => S().set({ reportOpen: false }));
 };
 const unitsNow = (page: Page, ids: number[]) => page.evaluate((ids) => { const s = S(); return s.views![s.seat]!.units.filter((u) => ids.includes(u.id)).map((u) => ({ id: u.id, pos: u.pos, campaign: u.campaign ?? null })); }, ids);
@@ -95,9 +96,6 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const after = await page.evaluate((ids) => { const s = (window as unknown as GameWindow).legatum.getState(); const v = s.views![s.seat]!; return { pos: v.units.filter((u) => ids.includes(u.id)).map((u) => u.pos), campaigns: v.campaigns }; }, horses);
     expect(after.pos).not.toEqual(before);
     expect(after.campaigns?.map((c) => c.city)).toEqual([city]);
-    // A rival's peace offer may open first: leave it for later.
-    const later = page.getByRole('button', { name: 'Decide later' });
-    await later.waitFor({ timeout: 3000 }).then(() => later.click(), () => undefined);
     await expect(page.getByTestId('campaign-rows')).toBeVisible();
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), horses[1]);
     await expect(page.getByTestId('campaign-card')).toBeVisible();

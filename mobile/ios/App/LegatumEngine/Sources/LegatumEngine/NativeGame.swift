@@ -12,6 +12,8 @@ final class NativeGame: ObservableObject {
         case title
         /// New game: your people, the game, opponents, AI level and map (`NativeSetup.swift`).
         case setup
+        /// Online games: the list, hosting, the game room (OnlineScreens.swift). The game itself is `.game`.
+        case online
         case game
     }
 
@@ -24,7 +26,7 @@ final class NativeGame: ObservableObject {
     /// A turn is resolving, or a game is starting: buttons wait.
     @Published private(set) var busy = false
     /// The last resolved turn's lines, shown for a moment.
-    @Published private(set) var summary: [String] = []
+    @Published private(set) var summary: [SummaryLine] = []
     /// Why starting a game failed, on the title.
     @Published var problem: String?
     /// The newest saved game, for Continue on the title (`NativeSaves`).
@@ -54,12 +56,26 @@ final class NativeGame: ObservableObject {
     let mapView: GameMapView
     /// Live game feedback: the player's spoken notes for this game (LiveFeedback.swift).
     let feedback = LiveFeedback()
+    /// Online games (OnlineGame.swift): the connection, the list and the room, then the game with other players.
+    let online = OnlineModel()
+    /// A host action that affects other players, waiting for the host to confirm it (`OnlineAskDialog`).
+    @Published var onlineAsk: OnlineAsk?
+    /// The online game's players page is open over the map (OnlineScreens.swift).
+    @Published private(set) var onlineSeatsOpen = false
     let engine = EngineSide()
     /// Asks the scene to go back to the classic (web) screens; the reason is shown there when the native side failed.
     let onClassic: (String?) -> Void
     private var summaryTurn: Int?
     private var summaryHide: DispatchWorkItem?
     private var observers: [NSObjectProtocol] = []
+    /// The turn's fights are playing on the map: its summary and moments wait until they are over, or until the
+    /// player touches the map.
+    @Published private(set) var fighting = false
+    private var fightsEnd: DispatchWorkItem?
+    /// Reduce Motion is on: the map shows the turn's end at once, so nothing waits for its fights.
+    private var still = false
+    /// What the panels cover of the map, last measured.
+    private var cover = MapCover()
 
     init(onClassic: @escaping (String?) -> Void) {
         self.onClassic = onClassic
@@ -83,8 +99,10 @@ final class NativeGame: ObservableObject {
         }
         refreshSaved()
         wireFeedback()
+        wireOnline()
         // Games that could not be sent before (no connection) go now.
         NativeUploads.flush()
+        NativeAccount.shared.resume()
         // No GPU work while the app is in the background.
         let center = NotificationCenter.default
         let feedback = self.feedback
@@ -95,7 +113,13 @@ final class NativeGame: ObservableObject {
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             feedback.setPaused(false)
             NativeUploads.flush()
+            NativeAccount.shared.resume()
             EngineThread.shared.async { engine.setPaused(false) }
+        })
+        // Reduce Motion, before the map is made and whenever the setting changes.
+        reduceMotion(UIAccessibility.isReduceMotionEnabled)
+        observers.append(center.addObserver(forName: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.reduceMotion(UIAccessibility.isReduceMotionEnabled)
         })
         // Keep this turn's orders when the app leaves the screen: it may not come back.
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -168,7 +192,10 @@ final class NativeGame: ObservableObject {
     /// With `then`, a failure goes to it (nil on success) instead of the title's problem line.
     func launch(expecting: Int? = nil, then done: ((EngineError?) -> Void)? = nil,
                 _ start: @escaping (EngineSide) -> Result<Snapshot, EngineError>) {
-        guard !busy, !refreshing else { return }
+        guard !busy, !refreshing else {
+            done?(EngineError("Could not open this game right now. Try again in a moment."))
+            return
+        }
         busy = true
         problem = nil
         toldSaveFailed = false
@@ -178,7 +205,7 @@ final class NativeGame: ObservableObject {
             let noted: (on: Bool, notes: Int, last: String?)
             var earliest: Int?
             if case .success = result {
-                _ = engine.autosave()
+                if engine.autosave() { NativeAccount.shared.kept(engine.cloudNote()) }
                 engine.queueUpload()
                 noted = engine.feedbackState()
                 earliest = engine.earliestKeptTurn()
@@ -198,6 +225,7 @@ final class NativeGame: ObservableObject {
                     self.continueFailed = false
                     self.turnTimes = []
                     self.timing = nil
+                    self.watchFights(0)
                     self.snapshot = snapshot
                     self.summary = []
                     self.summaryTurn = snapshot.lastTurn?.turn
@@ -285,6 +313,11 @@ final class NativeGame: ObservableObject {
     func backToTitle() {
         guard !busy else { return }
         Feel.select()
+        if isOnline {
+            // The end plate's and a fallen empire's Leave game: a host's leaving stops the game for everyone, so it asks.
+            if snapshot?.online?.host == true { askEndOnlineGame() } else { leaveOnlineGame() }
+            return
+        }
         // The title waits for the save of the game just left, so Continue names it from its first frame.
         refreshing = true
         continueFailed = false
@@ -301,6 +334,7 @@ final class NativeGame: ObservableObject {
                 self?.refreshSaved()
             }
         }
+        watchFights(0)
         snapshot = nil
         summary = []
         sidePage = nil
@@ -318,6 +352,148 @@ final class NativeGame: ObservableObject {
         }
     }
 
+    // MARK: Online
+
+    /// The game on screen is an online game.
+    var isOnline: Bool { snapshot?.online != nil }
+
+    /// Open the online games: the list of games to join, and hosting one.
+    func openOnline() {
+        guard !busy else { return }
+        Feel.select()
+        problem = nil
+        guard online.start() else {
+            problem = "This version of the app cannot play online."
+            Feel.invalid()
+            return
+        }
+        screen = .online
+    }
+
+    /// Back from the online games to the title: any game room is left.
+    /// Its callers fire the haptic (the page's leave control does).
+    func closeOnline() {
+        let engine = self.engine
+        let side = online.side
+        online.stop()
+        EngineThread.shared.async {
+            engine.endGame()
+            side.call(["m": "leave"])
+            side.close()
+        }
+        snapshot = nil
+        screen = .title
+    }
+
+    /// Leave the online game for the list of games: a guest keeps its seat to come back to; the host's leaving
+    /// ends the game for everyone.
+    /// Its callers fire the haptic (the page's leave control does).
+    func leaveOnlineGame() {
+        problem = nil
+        onlineSeatsOpen = false
+        onlineAsk = nil
+        sidePage = nil
+        sideProblem = nil
+        feedback.closed()
+        let engine = self.engine
+        let side = online.side
+        EngineThread.shared.async {
+            // The screen lets go of the game before the online object drops it.
+            engine.endGame()
+            side.call(["m": "leave"])
+            side.call(["m": "list", "on": true])
+        }
+        watchFights(0)
+        snapshot = nil
+        summary = []
+        screen = .online
+    }
+
+    /// Ask before ending the game for every player, or before closing a finished one.
+    func askEndOnlineGame() {
+        onlineAsk = .endGame(over: snapshot?.finished == true)
+    }
+
+    /// Ask before taking a player out of the game or the room.
+    /// `empire` ("Mongol") is set in a game under way: the dialog says that empire gets no orders.
+    func askRemove(seat: Int, name: String, empire: String?) {
+        Feel.select()
+        onlineAsk = .remove(seat: seat, name: name, empire: empire)
+    }
+
+    /// The players page: every seat, Ready or away, and the host's Remove and Open seat.
+    func openOnlineSeats() {
+        Feel.select()
+        onlineSeatsOpen = true
+    }
+
+    func closeOnlineSeats() {
+        onlineSeatsOpen = false
+    }
+
+    /// The host: take a player out of an online game, or open a seat whose player left for someone else.
+    func onlineSeat(_ seat: Int, remove: Bool) {
+        Feel.commit()
+        online.send(["m": remove ? "remove" : "open_seat", "seat": seat])
+    }
+
+    /// The online game started (its session, which the online object keeps) or ended for this phone (nil).
+    private func wireOnline() {
+        let engine = self.engine
+        let side = online.side
+        side.onGame = { [weak self] client in
+            guard client != nil else {
+                engine.endGame()
+                DispatchQueue.main.async {
+                    guard let self, self.screen == .game, self.isOnline else { return }
+                    self.watchFights(0)
+                    self.snapshot = nil
+                    self.summary = []
+                    self.onlineSeatsOpen = false
+                    self.onlineAsk = nil
+                    self.sidePage = nil
+                    self.sideProblem = nil
+                    self.screen = .online
+                }
+                return
+            }
+            let result = engine.adoptOnline(lent: { [weak side] in side?.client }, afterCall: { [weak side] in side?.pump() })
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch result {
+                case .success(let snapshot):
+                    // Start, Join or Take seat already gave the haptic.
+                    self.problem = nil
+                    self.turnTimes = []
+                    self.timing = nil
+                    self.watchFights(0)
+                    self.snapshot = snapshot
+                    self.summary = []
+                    self.summaryTurn = snapshot.lastTurn?.turn
+                    self.screen = .game
+                case .failure(let error):
+                    self.problem = error.message
+                }
+            }
+        }
+        // The host sent a new view, the seats changed, or a forecast came: draw the game again.
+        side.onGameChanged = { [weak self] in
+            EngineThread.shared.async {
+                guard engine.hasGame else { return }
+                let result = engine.call(["m": "snapshot"])
+                let fights = engine.fightsAhead()
+                DispatchQueue.main.async {
+                    guard let self, self.screen == .game else { return }
+                    if case .success(let next) = result, let before = self.snapshot, next.turn != before.turn {
+                        self.watchFights(fights)
+                        Feel.turnResolved(battles: next.lastTurn?.feel ?? [])
+                    }
+                    self.apply(result, haptic: false)
+                }
+            }
+        }
+    }
+
     // MARK: Map
 
     /// The map view's size changed (pixels), or it first got one.
@@ -325,9 +501,57 @@ final class NativeGame: ObservableObject {
         let layer = mapView.metalLayer
         let engine = self.engine
         EngineThread.shared.async { engine.layout(layer: layer, width: width, height: height, scale: scale) }
+        mapCovered(cover)
+    }
+
+    /// The panels over the map changed: the camera brings a fight into the part they leave clear.
+    func mapCovered(_ cover: MapCover) {
+        self.cover = cover
+        let height = mapView.bounds.height
+        guard height > 0 else { return }
+        let origin = mapView.convert(CGPoint.zero, to: nil).y
+        let top = Float((cover.top - origin) * mapView.contentScaleFactor)
+        let foot = Float((origin + height - (cover.foot ?? origin + height)) * mapView.contentScaleFactor)
+        let engine = self.engine
+        EngineThread.shared.async { engine.cover(top: top, foot: foot) }
+    }
+
+    /// Reduce Motion was turned on or off. On, it ends the fights on the map, so what waited for them shows now.
+    func reduceMotion(_ on: Bool) {
+        still = on
+        let engine = self.engine
+        EngineThread.shared.async { engine.setStill(on) }
+        if on { fightsOver() }
+    }
+
+    /// Hold the turn's summary and moments for the `seconds` its fights take. The engine may have counted them just
+    /// before Reduce Motion came on: then they no longer play.
+    private func watchFights(_ seconds: Double) {
+        fightsEnd?.cancel()
+        fighting = seconds > 0 && !still
+        guard fighting else { return }
+        let end = DispatchWorkItem { [weak self] in self?.fightsOver() }
+        fightsEnd = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: end)
+    }
+
+    func fightsOver() {
+        guard fighting else { return }
+        watchFights(0)
+        if let snapshot { showSummary(of: snapshot) }
+    }
+
+    /// Pressed on with a moment waiting for the fights: they all play now, and the moment opens. False if none waits.
+    private func showWaitingMoment() -> Bool {
+        guard fighting, snapshot?.moment != nil else { return false }
+        let engine = self.engine
+        EngineThread.shared.async { engine.touchMap() }
+        fightsOver()
+        return true
     }
 
     func pan(dx: Float, dy: Float) {
+        fightsOver()
         let engine = self.engine
         EngineThread.shared.async { engine.pan(dx: dx, dy: dy) }
     }
@@ -340,6 +564,7 @@ final class NativeGame: ObservableObject {
     /// A tap on the map at pixel (x, y): select, preview, or confirm on a second tap on the same target.
     func tap(x: Float, y: Float) {
         guard !busy, snapshot != nil else { return }
+        fightsOver()
         let engine = self.engine
         EngineThread.shared.async {
             guard let result = engine.tap(x: x, y: y) else { return }
@@ -365,16 +590,18 @@ final class NativeGame: ObservableObject {
     func recentre() {
         guard let pos = snapshot?.selected?.pos else { return }
         Feel.select()
-        let engine = self.engine
-        EngineThread.shared.async { engine.focus(pos) }
+        focus(pos)
     }
 
     /// Choose a picker row: build it first in the picker's city, or research it next.
-    func choose(_ row: PickerRow, in picker: PickerSnapshot) {
+    func choose(_ row: PickerRow, in picker: PickerSnapshot) { choose(row.item, in: picker) }
+
+    /// Choose a row's item, or the same build on another of its tiles.
+    func choose(_ item: JSONValue, in picker: PickerSnapshot) {
         if picker.isResearch {
-            send(["m": "research", "tech": row.item.any])
+            send(["m": "research", "tech": item.any])
         } else if let city = picker.city {
-            send(["m": "build", "city": Int(city), "item": row.item.any])
+            send(["m": "build", "city": Int(city), "item": item.any])
         }
     }
 
@@ -394,22 +621,31 @@ final class NativeGame: ObservableObject {
     }
 
     func endTurn() {
-        guard !busy, snapshot != nil else { return }
+        // No turn ends under a moment the player has not seen.
+        guard !busy, snapshot != nil, !showWaitingMoment() else { return }
+        if isOnline {
+            // Online, End turn is Ready (again to keep planning): the turn ends when every player is Ready.
+            if snapshot?.online?.ready == true { Feel.select() } else { Feel.ready() }
+            send(["m": "end_turn"])
+            return
+        }
         busy = true
         timing = TurnTiming(tapped: CACurrentMediaTime())
         Feel.ready()
         let engine = self.engine
         EngineThread.shared.async {
             let result = engine.endTurn()
+            let fights = engine.fightsAhead()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.busy = false
+                self.watchFights(fights)
                 self.apply(result, haptic: false)
                 guard case .success(let next) = result else {
                     self.timing = nil
                     return
                 }
-                Feel.turnResolved()
+                Feel.turnResolved(battles: next.lastTurn?.feel ?? [])
                 self.timing?.snapshot = next
                 // SwiftUI commits the new turn at the end of this pass; it is drawn with the next display refresh.
                 DispatchQueue.main.async { [weak self] in
@@ -419,6 +655,7 @@ final class NativeGame: ObservableObject {
                 // The new turn is on screen first; then it is kept, and sent at the web's checkpoints.
                 EngineThread.shared.async {
                     let kept = engine.autosave()
+                    if kept { NativeAccount.shared.kept(engine.cloudNote()) }
                     engine.queueUpload()
                     let earliest = engine.earliestKeptTurn()
                     DispatchQueue.main.async { [weak self] in
@@ -430,15 +667,22 @@ final class NativeGame: ObservableObject {
         }
     }
 
-    /// Glide the map to a tile.
+    /// The player asks for a tile: glide the map there. Like a drag, it ends the wait for the fights.
     func focus(_ pos: HexPos) {
+        fightsOver()
         let engine = self.engine
-        EngineThread.shared.async { engine.focus(pos) }
+        // Reduce Motion: the map jumps there instead of gliding.
+        let animate = !UIAccessibility.isReduceMotionEnabled
+        EngineThread.shared.async {
+            engine.touchMap()
+            engine.focus(pos, animate: animate)
+        }
     }
 
     /// One request to the session; the answer is drawn. (Also used by the race and diplomacy pages, NativeRivals.swift.)
     func send(_ request: [String: Any]) {
         guard !busy, snapshot != nil else { return }
+        _ = showWaitingMoment()
         let engine = self.engine
         EngineThread.shared.async {
             let result = engine.call(request)
@@ -451,6 +695,8 @@ final class NativeGame: ObservableObject {
         case .success(let next):
             if haptic { Feel.after(snapshot, next) }
             problem = nil
+            // The last turn resolved under "End the game for everyone?": its words no longer fit.
+            if next.finished, case .endGame(over: false)? = onlineAsk { onlineAsk = nil }
             snapshot = next
             showSummary(of: next)
         case .failure(let error):
@@ -460,11 +706,16 @@ final class NativeGame: ObservableObject {
         }
     }
 
+    /// The turn's lines stay 4 seconds, counted from when no game moment covers them.
     private func showSummary(of snapshot: Snapshot) {
-        guard let last = snapshot.lastTurn, last.turn != summaryTurn else { return }
-        summaryTurn = last.turn
-        summary = last.lines ?? []
-        summaryHide?.cancel()
+        guard !fighting else { return }
+        if let last = snapshot.lastTurn, last.turn != summaryTurn {
+            summaryTurn = last.turn
+            summary = last.lines ?? []
+            summaryHide?.cancel()
+            summaryHide = nil
+        }
+        guard !summary.isEmpty, summaryHide == nil, snapshot.moment == nil else { return }
         let hide = DispatchWorkItem { [weak self] in self?.summary = [] }
         summaryHide = hide
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: hide)
@@ -496,11 +747,24 @@ struct TurnTime {
 
 /// Everything that touches the engine. Used on `EngineThread` only: the session and the map live there.
 final class EngineSide: NSObject {
-    private var client: OpaquePointer?
-    private var map: OpaquePointer?
+    /// A game this side made and frees.
+    private var ownClient: OpaquePointer?
+    /// An online game's session, which the online object keeps (and may drop): asked for at each use.
+    private var lent: (() -> OpaquePointer?)?
+    /// Run after each session call of an online game: its orders and Ready go to the host.
+    private var afterCall: (() -> Void)?
+    private var client: OpaquePointer? {
+        if let lent { return lent() }
+        return ownClient
+    }
+    var hasGame: Bool { client != nil }
+    /// Read by the map tools (NativeMapTools.swift).
+    private(set) var map: OpaquePointer?
     private var link: CADisplayLink?
     private var paused = false
     private var mapFailed = false
+    /// Reduce Motion.
+    private var still = false
     /// The unit the last snapshot had selected, to tell when the session selects another.
     private var selectedUnit: UInt32?
     /// The city whose production picker was open, to glide to a city when its picker opens.
@@ -553,6 +817,15 @@ final class EngineSide: NSObject {
         return adopt(made)
     }
 
+    /// Show an online game's session (`legatum_online_client`), lent by the online object.
+    func adoptOnline(lent: @escaping () -> OpaquePointer?, afterCall: @escaping () -> Void) -> Result<Snapshot, EngineError> {
+        endGame()
+        self.lent = lent
+        self.afterCall = afterCall
+        showGame()
+        return call(["m": "snapshot"])
+    }
+
     /// This game's kept turns before this one ("Load an earlier turn"), or nil if they could not be read.
     func earlierTurns() -> EarlierTurnsList? {
         guard let client else { return nil }
@@ -590,6 +863,25 @@ final class EngineSide: NSObject {
         return replace(with: made, error: error, fallback: "This file could not be opened.")
     }
 
+    /// Open a downloaded synced game under its campaign id in place of any game open, as `openFile`.
+    func openSynced(_ data: Data, campaign: String) -> Result<Snapshot, EngineError> {
+        var error: UnsafeMutablePointer<CChar>?
+        let made = data.withUnsafeBytes { bytes in
+            campaign.withCString {
+                legatum_client_open_synced(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, $0, &error)
+            }
+        }
+        if made != nil { _ = autosave() }
+        return replace(with: made, error: error, fallback: "Your synced save could not be read.")
+    }
+
+    /// What to tell the synced games now that this game is kept (`NativeAccount.kept`).
+    func cloudNote() -> String? {
+        guard let client, let text = legatum_client_cloud_note(client) else { return nil }
+        defer { legatum_engine_free(text) }
+        return String(cString: text)
+    }
+
     /// The game as save-file text (the web's `legatum-save` envelope, this turn's orders included).
     func saveText() -> String? {
         guard let client, let text = legatum_client_save(client, NativeSaves.nowMs) else { return nil }
@@ -612,7 +904,7 @@ final class EngineSide: NSObject {
     }
 
     private func adopt(_ made: OpaquePointer) -> Result<Snapshot, EngineError> {
-        client = made
+        ownClient = made
         // The AI plans its turn on a background thread while the player plans (on by default; asked for anyway).
         _ = call(["m": "plan_ahead", "on": true])
         showGame()
@@ -665,8 +957,11 @@ final class EngineSide: NSObject {
     }
 
     func endGame() {
-        if let client { legatum_client_free(client) }
-        client = nil
+        // An online game's session is the online object's to free.
+        if let ownClient { legatum_client_free(ownClient) }
+        ownClient = nil
+        lent = nil
+        afterCall = nil
         selectedUnit = nil
         pickerCity = nil
         pendingFocus = nil
@@ -681,6 +976,7 @@ final class EngineSide: NSObject {
         }
         let reply = String(cString: answer)
         legatum_engine_free(answer)
+        afterCall?()
         let result = SnapshotDecoder.decode(Snapshot.self, from: reply)
         if case .success(let snapshot) = result {
             follow(snapshot, tapped: tapped)
@@ -706,6 +1002,7 @@ final class EngineSide: NSObject {
     /// A tap at pixel (x, y): nil if it missed the map.
     func tap(x: Float, y: Float) -> Result<Snapshot, EngineError>? {
         guard let map, client != nil else { return nil }
+        legatum_map_touch(map)
         var q: Int32 = 0
         var r: Int32 = 0
         guard legatum_map_pick(map, x, y, &q, &r) != 0 else { return nil }
@@ -728,9 +1025,9 @@ final class EngineSide: NSObject {
         focus(unit.pos)
     }
 
-    func focus(_ hex: HexPos) {
+    func focus(_ hex: HexPos, animate: Bool = true) {
         if let map {
-            legatum_map_focus(map, hex.q, hex.r, 1)
+            legatum_map_focus(map, hex.q, hex.r, animate ? 1 : 0)
         } else {
             pendingFocus = hex
         }
@@ -751,6 +1048,7 @@ final class EngineSide: NSObject {
             return
         }
         map = made
+        legatum_map_set_still(made, still ? 1 : 0)
         // The web build's own paintings, bundled with the app (Capacitor copies app/dist to public/).
         if let web = Bundle.main.url(forResource: "public", withExtension: nil) {
             _ = legatum_map_set_art(made, web.appendingPathComponent("terrain").path, Double(scale))
@@ -773,6 +1071,24 @@ final class EngineSide: NSObject {
         }
     }
 
+    /// The panels cover `top` and `foot` pixels of the map.
+    func cover(top: Float, foot: Float) {
+        guard let map else { return }
+        legatum_map_cover(map, top, foot)
+    }
+
+    /// Right after a turn ends: how many seconds more its fights play one after another, 0 if none do.
+    func fightsAhead() -> Double {
+        guard let map else { return 0 }
+        return legatum_map_fights(map)
+    }
+
+    /// Every fight still waiting its turn plays now.
+    func touchMap() {
+        guard let map else { return }
+        legatum_map_touch(map)
+    }
+
     func pan(dx: Float, dy: Float) {
         guard let map else { return }
         legatum_map_pan(map, dx, dy)
@@ -781,6 +1097,13 @@ final class EngineSide: NSObject {
     func zoom(factor: Float, x: Float, y: Float) {
         guard let map else { return }
         legatum_map_zoom(map, factor, x, y)
+    }
+
+    /// Reduce Motion: the map shows how the turn's fights ended, with no motion, and its camera jumps.
+    func setStill(_ still: Bool) {
+        self.still = still
+        guard let map else { return }
+        legatum_map_set_still(map, still ? 1 : 0)
     }
 
     func setPaused(_ paused: Bool) {

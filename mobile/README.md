@@ -24,13 +24,16 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   gap between them and the renderer's time per frame, and hides the map if the game is closed.
   The land is painted with the web build's art (`public/terrain/`, which `tools/release/app-dist.sh` fills: city, improvement, landmark, ruin and resource art, the unit
   miniatures and roundels, every icon and the faction glyphs; the fonts the names and banners are lettered in are checked in at `public/terrain/fonts`) through `legatum_map_set_art`; without it the map falls back to flat colours.
+- `NativePortraits.swift`: the peoples' paintings beside their names on the native pages, from `public/people/`, which
+  `tools/release/native-portraits.sh` fills from the web's art; a people without one shows its name alone.
 - **New game screens (test)**: a switch in iOS Settings → Legatum (`App/Settings.bundle`, UserDefaults
   `nativeUI`, off by default; read when the app opens). Off, nothing changes. On, `SceneDelegate.swift` opens SwiftUI
   screens instead of the web view, which is then never created, so the game plays with Lockdown Mode on
   (`plans/native-client.md`, Phase 2a). If the native side cannot start (no GPU, or the engine does not answer), the
   classic screens open with a short notice; the title and the game's menu have a "Classic screens" row that turns
   the switch off. What the native screens cover so far, in `ios/App/LegatumEngine/Sources/LegatumEngine/`:
-  - the title (`NativeGameRoot.swift`): Continue the newest saved game, or New game;
+  - the title (`NativeGameRoot.swift`): Continue the newest saved game (or, signed in, a newer
+    synced game), or New game;
   - New game (`NativeSetup.swift`): your people, Standard or Blitz, the opponents (count, people, teams), the AI
     level, the map size and the map seed, with Start game bottom right. The rules are the web's, ported to Rust
     (`crates/client/src/lobby.rs`, called through the engine's `lobby_call`) and kept in step with
@@ -38,11 +41,14 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
     after a game starts, after each turn, when the app goes to the background and on Back to title (this
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
-    posts each one to the app), so Continue opens whichever game was played last. The newest game keeps 3 turns
-    and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
+    posts each one to the app), so Continue opens whichever game was played last (signed in, a newer synced game takes its
+    place). The newest game keeps 3 turns and the game before it is kept too; an
+    older synced game with turns still to send keeps its newest one. Not yet the other way: the classic screens do not see a game played here;
   - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
-    or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are in More; a waiting
+    or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are on the unit page
+    that More opens, with its strength and what makes it up, health, moves, promotions and upgrade
+    (`NativeUnitPage.swift`, `crates/native/src/unit_page.rs`); a waiting
     promotion takes the tray's place; a ranged unit fires on a tap at a target; attacking an empire at Peace opens a
     Declare War page; a captured city's page has Raze; `UnitOrders.swift`, `crates/native/src/unit_orders.rs`), the research picker, the forecast strip for a previewed move or attack, and one
     turn button that names the first decision left ("Choose production", "Choose research", "2 units need orders")
@@ -53,19 +59,39 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     it makes with its turns and the rest of its plan, buying a tile (each with its yields; a tap queues it, a
     second cancels), defence and buildings; Change production in the bottom-right corner pushes the production
     picker as a page of its own (back returns to the city). Every page shares one frame (`NativeKit.swift`);
+  - aircraft (`NativeAir.swift`, `crates/client/src/air.rs`, `crates/native/src/air.rs`): the city page lists its
+    aircraft; one opens its air wing page with the targets in reach and each strike's result, Scout, Move to another
+    city, Upgrade (the Biplane's Fighter or Bomber choice) and Stay on guard / Wait; the best target is pre-chosen
+    ("Strike Surat" beside a quiet Wait). Aim on the map rings the aiming aircraft's strike range; every queued strike,
+    recon or rebase draws a line from its base. Not yet: Sleep and Heal, disbanding, renaming, promotions;
+  - campaigns (`NativeCampaign.swift`, `crates/client/src/campaigns.rs`): a unit sent at an enemy city gets
+    Start campaign (or Join) in its tray; each running campaign rings its target city, and a tap there selects its
+    first unit; a member's card has the stage track, Call off and Leave campaign; three units sent at one city
+    from turn 100 or the Medieval era are offered a campaign as the one bottom surface (Start campaign, or × for Not now). At End turn the session adds the AI's orders for each
+    campaign's members;
   - the economy and empire orders (`NativeEconomy.swift`, `crates/native/src/economy.rs`): Buy beside the city's
     build (its price, or why not) and an Automate switch on the city page (automated cities choose at End turn);
     the faction goal's action as a row over the turn button, opening a plate that orders it; a broadcast's free
     technologies; the research goal and, after the last technology, the Science conversion on the research
     picker; Byzantium's offer for a rival city, from a tap on it;
+  - your cities and your army (`NativeLists.swift`, `crates/native/src/lists.rs`), from Cities and Army in the game
+    menu: what needs you first, a city with what it makes and its Production, a unit with its status, place and
+    health; a city's row opens its page, a unit's selects it on the map, and the button goes to the first one that
+    waits for a decision (aircraft are not listed: the page says they are on their city's page);
   - the turn report (`NativeReport.swift`, `crates/native/src/report.rs`), from the game menu or the end-of-turn
-    lines: last turn's events in three sections (War, Your empire, The world), most important first; a line with a
-    place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns
-    and movement are still only in the classic screens' report;
+    lines: last turn's events in up to four sections (Victory race, War, Your empire, The world), most important
+    first; a line with a place shows it on the map. A long row is cut to its first sentence as on the web's phone, and
+    opens the rest under it, with Show on map if it has a place; a line that shows a health change or opens with a
+    unit's own name stays whole. The
+    lines are the web's; it lists the ones that concern you or
+    everyone and a few public ones about a rival. Moves are left out;
   - game moments (`NativeMoments.swift`, found in Rust by `crates/native/src/moments.rs`): your new era, a new Age's
-    score check with Pay the price, a world wonder built, a wonder race lost, a wonder or city taken or razed, your
-    empire's fall and the end of the game, one plate at a time over the game, with the era's film where the web
+    score check with Pay the price, a world wonder built, a wonder race lost, a wonder or city taken or razed, a
+    team reaching its victory target, your empire's fall and the end of the game, one plate at a time over the game, with the era's film where the web
     plays one. Smaller moments (first contact, a technology, a city founded) stay in the turn report;
+  - the game report (`NativeGameReport.swift`, `crates/client/src/postgame.rs`), from the end plate's Game report:
+    Summary (final standings and your story), Over time (one measure at a time, a line per empire) and Battles; its
+    dock holds View the map and Back to title (Leave game online);
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
   - the victory race and diplomacy (`NativeRivals.swift`, `crates/native/src/rivals.rs`): your VP of your target and
     the leader's at the right of the top bar's research line (scores in a score game); a tap opens the race (living teams ranked, Peace, War
@@ -88,12 +114,23 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     once when a line is kept, and turns grey and crossed out if listening stops by itself (the notice line says so
     once, with a warning haptic; a tap on it tries again). The menu shows the last note above Delete my last note,
     and Open Settings when the microphone was refused. Only text is kept;
+  - online games (`OnlineGame.swift`, `OnlineScreens.swift`; Rust in `crates/native/src/online.rs`): Multiplayer on
+    the title lists the relay's games, joins one, or hosts one on the phone (the website's host engine runs in the
+    app). The relay and the build label the lobby compares come from `public/app-config.json` (`relayUrl`,
+    `buildLabel`, written by `tools/release/app-dist.sh` as `scripts/build-web.sh` works them out), so the app and
+    the website of one build play together. A hosted game stops when the app leaves the screen;
   - Settings (`NativeSettings.swift`, from the title and the game menu): Sound, Effects and Music volumes, Vibration,
     Show the advisor and Show every step again, and the version line (the web build's Playtest label from `buildLabel` in `public/app-config.json` when the app carries one, else the app version); Settings has the filled Back button in its dock; the native screens play the web's sounds and
     music from the bundled `public/audio` (`NativeSound.swift`; the music follows War and Peace, your people and your era (`crates/client/src/music.rs` names the track), yields to the player's own audio and resumes after interruptions; this playback has not yet been run or heard);
+  - signing in and synced games (`NativeAccount.swift`, `NativeAccountPage.swift`, `crates/native/src/cloud.rs`):
+    Settings' Account row, as on the web's phone page, against the same accounts server (`infra/accounts`; its address
+    is `accountsUrl` in `public/app-config.json`, from `LEGATUM_ACCOUNTS_URL`; empty means no accounts). The session
+    token is kept only in the iOS Keychain, on this phone only, and goes only to that server over HTTPS; Sign out
+    deletes it. What is synced is in Application Support/Cloud, without the token or the email; signing in has
+    worked in an iPhone simulator against a local server, and has not been tried on an iPhone;
   - saves to and from files (`NativeSaveFiles.swift`, `crates/client/src/savefile.rs`): Load an earlier turn (this
     game's kept turns, "Go back to turn N"), Save to file (the web's `legatum-turn-N.legatum.json`, to the share
-    sheet) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged, has older rules or has
+    sheet; neither in an online game) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged, has older rules or has
     other human players is refused in the web's words). Fields of a web save the phone does not use ride through
     its saves unchanged;
   - no Guide or advisor yet: use the classic screens.

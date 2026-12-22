@@ -5,9 +5,14 @@
 //! the web view's games, the native game screens' engine thread for theirs.
 
 use crate::GAMES;
+use crate::playback::{Look, Moment, Stage};
 use crate::session::{self, CLIENT_OWNER};
+use legatum_client::combat_fx::{Pt, world};
+use legatum_render::camera::ZoomLimits;
+use legatum_render::effects::FxFrame;
+use legatum_render::pieces::PieceFx;
 use legatum_render::terrain::TerrainArt;
-use legatum_render::{Camera, Chunks, MapRenderer, Overlay, Pieces, build_with};
+use legatum_render::{Camera, Chunks, Effects, MapRenderer, Overlay, Pieces, build_with};
 use std::ffi::{CString, c_char};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -32,8 +37,14 @@ pub struct NativeMap {
     land: Land,
     /// The turn's marks over the land, read from the native session that plays the shown game, if any.
     overlay: Overlay,
-    /// The version of the session's marks the overlay shows.
-    marks_seen: Option<u64>,
+    /// The version of the session's marks the overlay shows, and whether units were on their way.
+    marks_seen: Option<(u64, bool)>,
+    /// The last turn's fights, while they play.
+    stage: Stage,
+    /// What the stage's seconds count from.
+    clock: Instant,
+    /// How many pixels the screens' panels cover at the top and the foot of the map.
+    covered: (f32, f32),
     /// The shown map's size in tiles, for picking.
     dims: (i32, i32),
     /// An eased move of the camera to a tile (`legatum_map_focus`).
@@ -42,6 +53,8 @@ pub struct NativeMap {
     presented: u64,
     /// The last readout `legatum_map_frame` handed out, kept alive until the next one.
     report: CString,
+    /// The world map of the shown view (`crate::worldmap`).
+    pub(crate) world: crate::worldmap::WorldMap,
 }
 
 impl NativeMap {
@@ -120,10 +133,14 @@ impl NativeMap {
             land: Land::None,
             overlay: Overlay::new(None, 1.0),
             marks_seen: None,
+            stage: Stage::default(),
+            clock: Instant::now(),
+            covered: (0.0, 0.0),
             dims: (0, 0),
             glide: None,
             presented: 0,
             report: CString::default(),
+            world: Default::default(),
         })
     }
 
@@ -160,6 +177,7 @@ impl NativeMap {
             Poll::Changed(change, view) => (change, Arc::new(*view)),
         };
         self.dims = (view.width, view.height);
+        self.world.set_view(view.clone());
         let painted = matches!(self.land, Land::Ready(_));
         match &mut self.land {
             Land::Ready(land) => {
@@ -177,7 +195,9 @@ impl NativeMap {
                         let art = Arc::new(TerrainArt::load(&dir).ok()?);
                         let mut pieces = Pieces::new(art.clone(), dpr, true);
                         pieces.update_shared(view.clone());
-                        Some((Chunks::new(&view, art.clone(), dpr, true), pieces, art))
+                        let effects = Effects::new(art.clone(), dpr);
+                        let chunks = Chunks::new(&view, art.clone(), dpr, true);
+                        Some(((chunks, pieces, effects), art))
                     }));
                 }
             }
@@ -188,7 +208,7 @@ impl NativeMap {
         self.shown = Some((owner, handle, player, change));
         if recentre {
             let (w, h) = (self.config.width as f32, self.config.height as f32);
-            // Start on our capital (or first city, or unit) at a comfortable zoom; else the whole map.
+            // Start on our capital (or first city, or unit) at the web's zoom; else the whole map.
             let start = view
                 .cities
                 .iter()
@@ -204,7 +224,7 @@ impl NativeMap {
             self.camera = match start {
                 Some(at) => {
                     let (c, r) = at.to_offset();
-                    Camera::on_tile(c, r, w.min(h) / 700.0)
+                    Camera::on_tile(c, r, opening_zoom(self.dpr_hint))
                 }
                 None => Camera::fit(view.width, view.height, w, h),
             };
@@ -222,8 +242,8 @@ impl NativeMap {
             let Land::Building(job) = std::mem::replace(&mut self.land, Land::None) else {
                 unreachable!()
             };
-            if let Ok(Some((chunks, pieces, art))) = job.join() {
-                self.land = Land::Ready(Box::new((chunks, pieces)));
+            if let Ok(Some((drawn, art))) = job.join() {
+                self.land = Land::Ready(Box::new(drawn));
                 // The roundels can be lettered now: the overlay starts again with the art's faces.
                 self.overlay = Overlay::new(Some(art), self.dpr_hint);
                 self.marks_seen = None;
@@ -236,6 +256,25 @@ impl NativeMap {
         if !self.refresh(false) {
             return 0;
         }
+        let now = self.clock.elapsed().as_secs_f64();
+        let session = self.session();
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
+        if let Some((plan, cues)) = self.stage.sync(session, now)
+            && let Land::Ready(land) = &mut self.land
+            && let Some(seats) = land.1.seats()
+        {
+            // The turn's lettering and aircraft are painted while the first units move, and so are the units and
+            // banners around each fight the camera will go to.
+            land.2.warm(plan, cues, seats, &self.camera);
+            if let Some(plan) = plan {
+                let (cam, clear) = (self.camera, Clear::of(h, self.covered, self.dpr_hint));
+                let beats = plan.queue.iter().flat_map(|q| &q.beats);
+                let fights = beats.map(|b| (b.start, clear.centre_on(b.center, cam.zoom, h)));
+                let stops = std::iter::once((0.0, cam.center)).chain(fights);
+                land.1.warm(plan, &cam, stops, w, h);
+            }
+        }
+        self.look(now);
         if let Some(glide) = &self.glide {
             let (center, done) = glide.at(glide.start.elapsed().as_secs_f32());
             self.camera.center = center;
@@ -243,16 +282,26 @@ impl NativeMap {
                 self.glide = None;
             }
         }
-        self.sync_marks();
+        self.sync_marks(now);
         if let Some((mesh, quads)) = self.overlay.frame(&self.camera) {
             self.renderer
                 .set_overlay(&self.device, &self.queue, &mesh, &quads);
         }
-        let (w, h) = (self.config.width as f32, self.config.height as f32);
         match &mut self.land {
             Land::Ready(land) => {
                 let shown = land.0.visible(&self.camera, w, h);
                 self.renderer.set_chunks(&self.device, &self.queue, &shown);
+                let moment = self.stage.moment(now);
+                let plan = moment.as_ref().and_then(|m| m.plan);
+                land.1.set_fx(plan.map(|(plan, t)| PieceFx::at(plan, t)));
+                // The fights over the units and banners: nothing to draw, and nothing done, when none play.
+                let frame = match (&moment, land.1.seats()) {
+                    (Some(Moment { plan, cues }), Some(seats)) => {
+                        land.2.frame(*plan, cues, seats, &self.camera, w, h)
+                    }
+                    _ => FxFrame::default(),
+                };
+                self.renderer.set_effects(&self.device, &self.queue, frame);
                 // Units and city banners, each painted once on a background thread and drawn as a sprite.
                 let quads = land.1.visible(&self.camera, w, h);
                 self.renderer.set_sprites(&self.device, &self.queue, &quads);
@@ -260,8 +309,13 @@ impl NativeMap {
             _ => {
                 self.renderer.set_chunks(&self.device, &self.queue, &[]);
                 self.renderer.set_sprites(&self.device, &self.queue, &[]);
+                self.renderer
+                    .set_effects(&self.device, &self.queue, FxFrame::default());
             }
         }
+        // For the next turn, after this frame took up the last: `ahead` and `sync` then answer alike for each turn.
+        let painted = matches!(&self.land, Land::Ready(land) if land.1.arrived());
+        self.stage.set_blank(!painted);
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
             | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
@@ -282,23 +336,83 @@ impl NativeMap {
 }
 
 impl NativeMap {
+    /// The shown game, when a native session plays it (None for a web view's game).
+    fn session(&self) -> Option<u32> {
+        let (owner, handle, ..) = self.shown?;
+        (owner == CLIENT_OWNER).then_some(handle)
+    }
+
+    /// Glide to where the playback wants the camera, if anywhere: the middle of the part of the map no panel covers.
+    fn look(&mut self, now: f64) {
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
+        let (cam, clear) = (self.camera, Clear::of(h, self.covered, self.dpr_hint));
+        let (to, secs) = match self.stage.look(now, |p| clear.in_sight(&cam, p, w, h)) {
+            Some(Look::Fight(p)) => (p, FIGHT_SECONDS),
+            // Unless a tap has chosen something else since.
+            Some(Look::Unit(at)) if self.selected() == Some(at) => (world(at), FOCUS_SECONDS),
+            _ => return,
+        };
+        self.go(clear.centre_on(to, cam.zoom, h), secs);
+    }
+
+    /// Glide the camera to `to` over `secs`; at once with Reduce Motion on.
+    fn go(&mut self, to: [f32; 2], secs: f32) {
+        if self.stage.still() {
+            self.glide = None;
+            self.camera.center = to;
+            return;
+        }
+        self.glide = Some(Glide {
+            from: self.camera.center,
+            to,
+            start: Instant::now(),
+            secs,
+        });
+    }
+
+    /// The tile of the session's selection.
+    fn selected(&self) -> Option<legatum_core::Hex> {
+        session::marks(self.session()?)?.1.selected
+    }
+
+    /// The panels cover `top` and `foot` pixels of the map.
+    fn cover(&mut self, top: f32, foot: f32) {
+        let more = top > self.covered.0 || foot > self.covered.1;
+        self.covered = (top.max(0.0), foot.max(0.0));
+        if more {
+            self.stage.look_again();
+        }
+    }
+
     /// Follow the marks of the session that plays the shown game (nothing for a web view's game). A frame with no
     /// new marks costs one lookup.
-    fn sync_marks(&mut self) {
-        let handle = match self.shown {
-            Some((owner, handle, _, _)) if owner == CLIENT_OWNER => Some(handle),
-            _ => None,
-        };
-        let version = handle.and_then(session::marks_version);
+    fn sync_marks(&mut self, now: f64) {
+        let handle = self.session();
+        let moving = self.stage.moving(now);
+        let version = handle.and_then(session::marks_version).map(|v| (v, moving));
         if version == self.marks_seen {
             return;
         }
         self.marks_seen = version;
-        let marks = handle
+        let mut marks = handle
             .and_then(session::marks)
             .map(|(_, m)| m)
             .unwrap_or_default();
+        if moving {
+            marks.reach.clear();
+        }
         self.overlay.set(marks);
+    }
+
+    fn touch(&mut self) {
+        self.stage.skip(self.clock.elapsed().as_secs_f64());
+        self.glide = None;
+    }
+
+    /// The player moves the map: the fights still waiting play now, and the camera stays where the player puts it.
+    pub(crate) fn take(&mut self) {
+        self.touch();
+        self.stage.take();
     }
 
     /// The tile under pixel (`x`, `y`), if it is on the shown map.
@@ -310,18 +424,81 @@ impl NativeMap {
         (c >= 0 && r >= 0 && c < self.dims.0 && r < self.dims.1).then_some(hex)
     }
 
-    /// Centre the camera on a tile, at once or eased over a moment.
+    /// Centre the camera on a tile, at once or eased over a moment; for a turn whose fights are about to play, after
+    /// them.
     fn focus(&mut self, hex: legatum_core::Hex, animate: bool) {
-        let to = legatum_render::geom::hex_center(hex);
-        self.glide = animate.then(|| Glide {
-            from: self.camera.center,
-            to,
-            start: Instant::now(),
-            secs: FOCUS_SECONDS,
-        });
-        if !animate {
+        if !self.stage.go_now(hex) {
+            return;
+        }
+        self.center_on(legatum_render::geom::hex_center(hex), animate);
+    }
+
+    /// The map's view in world px (centre x and y, width, height), with a game shown.
+    pub(crate) fn viewport(&self) -> Option<[f32; 4]> {
+        self.shown?;
+        let z = self.camera.zoom.max(1e-6);
+        let c = self.camera.center;
+        Some([
+            c[0],
+            c[1],
+            self.config.width as f32 / z,
+            self.config.height as f32 / z,
+        ])
+    }
+
+    /// Centre the camera on world point `to`, at once or eased over a moment.
+    pub(crate) fn center_on(&mut self, to: [f32; 2], animate: bool) {
+        if animate {
+            self.go(to, FOCUS_SECONDS);
+        } else {
+            self.glide = None;
             self.camera.center = to;
         }
+    }
+}
+
+/// The web's opening zoom (`cam` in `MapCanvas.tsx`), in device px: close enough that the fights are drawn in full
+/// and not as far marks (`FAR_HEX_PX`).
+fn opening_zoom(dpr: f64) -> f32 {
+    (0.9 * dpr) as f32
+}
+
+/// The least height left clear, in points, that the camera aims for: about a tile and a half at the opening zoom.
+const LEAST_CLEAR: f64 = 96.0;
+
+/// The part of the map's height no panel covers, in px.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Clear {
+    middle: f32,
+    height: f32,
+}
+
+impl Clear {
+    /// Of a map `h` px tall with `covered` px at its top and foot. With too little left to show a fight in, the whole
+    /// map: the panels are in the way wherever the camera goes.
+    fn of(h: f32, covered: (f32, f32), dpr: f64) -> Clear {
+        let height = h - covered.0 - covered.1;
+        if height < (LEAST_CLEAR * dpr) as f32 {
+            return Clear {
+                middle: h / 2.0,
+                height: h,
+            };
+        }
+        Clear {
+            middle: covered.0 + height / 2.0,
+            height,
+        }
+    }
+
+    /// Whether world point `p` is seen where it is: in the middle 60% of the clear part (`QUEUE_SAFE_FRAME`).
+    fn in_sight(&self, cam: &Camera, p: Pt, w: f32, h: f32) -> bool {
+        let [x, y] = cam.world_to_screen(p.x as f32, p.y as f32, w, h);
+        (x - w / 2.0).abs() <= w * 0.3 && (y - self.middle).abs() <= self.height * 0.3
+    }
+
+    /// The camera's centre that puts `p` in the middle of the clear part.
+    fn centre_on(&self, p: Pt, zoom: f32, h: f32) -> [f32; 2] {
+        [p.x as f32, p.y as f32 + (h / 2.0 - self.middle) / zoom]
     }
 }
 
@@ -330,6 +507,9 @@ const CHUNK_UPLOADS_PER_FRAME: usize = 2;
 
 /// How long `legatum_map_focus` takes to glide to a tile.
 const FOCUS_SECONDS: f32 = 0.3;
+/// How long the glide to the next of the team's fights takes (`GLIDE_MS` in `queueCamera.ts`): within the
+/// quiet each one opens with (`BEAT_LEAD_MS`).
+const FIGHT_SECONDS: f32 = 0.38;
 
 /// An eased move of the camera's centre.
 pub struct Glide {
@@ -353,18 +533,21 @@ impl Glide {
 /// drawing thread, or ready.
 enum Land {
     None,
-    Building(JoinHandle<Option<(Chunks, Pieces, Arc<TerrainArt>)>>),
-    Ready(Box<(Chunks, Pieces)>),
+    Building(JoinHandle<Option<(Drawn, Arc<TerrainArt>)>>),
+    Ready(Box<Drawn>),
 }
+
+/// The land, what stands on it, and the fights over them.
+type Drawn = (Chunks, Pieces, Effects);
 
 impl NativeMap {
     /// Paint the map with the web build's art in `dir` (its `terrain/` folder). False if it holds no terrain library.
     fn set_art(&mut self, dir: PathBuf, dpr: f64) -> bool {
+        self.dpr_hint = dpr;
         if !dir.join("library").is_dir() {
             return false;
         }
         self.art_dir = Some(dir);
-        self.dpr_hint = dpr;
         self.land = Land::None;
         self.overlay = Overlay::new(None, dpr);
         self.marks_seen = None;
@@ -467,13 +650,30 @@ fn poll(owner: u32, handle: u32, player: u8, built: u64, force: bool) -> Poll {
                 None => Poll::Same,
             }
         }
-        _ => Poll::Gone,
+        Some(_) => Poll::Gone,
+        // An online game's view, sent by its host (`crate::online`).
+        None if owner == crate::session::CLIENT_OWNER => {
+            match crate::online::shown_view(handle, built, force) {
+                Some(Some((change, view))) if view.me.0 == player => {
+                    Poll::Changed(change, Box::new(view))
+                }
+                Some(Some(_)) | None => Poll::Gone,
+                Some(None) => Poll::Same,
+            }
+        }
+        None => Poll::Gone,
     })
 }
 
 /// The game a native screen shows for web view `owner`: its newest game with a human seat, as that human sees it;
 /// else its newest game, as player 0. The menu's backdrop game has no human seat, so a game being played wins.
 pub fn pick_game(owner: u32) -> Option<(u32, u8)> {
+    // An online game being played wins over any game held here.
+    if owner == crate::session::CLIENT_OWNER
+        && let Some(online) = crate::online::newest_view()
+    {
+        return Some(online);
+    }
     GAMES.with(|g| {
         let games = g.borrow();
         let mut mine: Vec<_> = games.iter().filter(|(_, (o, _))| *o == owner).collect();
@@ -512,7 +712,7 @@ pub unsafe extern "C" fn legatum_map_new(
     }
 }
 
-fn with_map<R: Default>(map: *mut NativeMap, f: impl FnOnce(&mut NativeMap) -> R) -> R {
+pub(crate) fn with_map<R: Default>(map: *mut NativeMap, f: impl FnOnce(&mut NativeMap) -> R) -> R {
     if map.is_null() {
         return R::default();
     }
@@ -533,13 +733,43 @@ pub extern "C" fn legatum_map_show(map: *mut NativeMap, owner: u32) -> i32 {
     with_map(map, |m| m.show(owner) as i32)
 }
 
-/// Move the map by a drag of (`dx`, `dy`) pixels.
+/// Move the map by a drag of (`dx`, `dy`) pixels. Like a tap, it ends the wait for the fights still to play.
 #[unsafe(no_mangle)]
 pub extern "C" fn legatum_map_pan(map: *mut NativeMap, dx: f32, dy: f32) {
     with_map(map, |m| {
-        m.glide = None;
+        m.take();
         m.camera.pan_by(dx, dy);
     });
+}
+
+/// The player tapped the map: every fight still waiting its turn plays now, and the camera leaves its place only for
+/// the new turn's first unit, once they are over. The tap itself does what it always does.
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_map_touch(map: *mut NativeMap) {
+    with_map(map, NativeMap::touch);
+}
+
+/// Reduce Motion (nonzero: on): the map shows how a turn's fights ended at once, with no motion.
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_map_set_still(map: *mut NativeMap, still: i32) {
+    with_map(map, |m| m.stage.set_still(still != 0));
+}
+
+/// The screens' panels cover the top `top` and the bottom `foot` pixels of the map: the camera brings a fight into the
+/// part between them.
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_map_cover(map: *mut NativeMap, top: f32, foot: f32) {
+    with_map(map, |m| m.cover(top, foot));
+}
+
+/// Call right after a turn ends: for how many more seconds its fights will play one after another (0: none do). The
+/// turn's summary and moments wait that long, or until the player touches the map.
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_map_fights(map: *mut NativeMap) -> f64 {
+    with_map(map, |m| {
+        let now = m.clock.elapsed().as_secs_f64();
+        m.session().map_or(0.0, |h| m.stage.ahead(h, now))
+    })
 }
 
 /// Zoom by `factor` about the pixel (`x`, `y`) (a pinch).
@@ -547,8 +777,10 @@ pub extern "C" fn legatum_map_pan(map: *mut NativeMap, dx: f32, dy: f32) {
 pub extern "C" fn legatum_map_zoom(map: *mut NativeMap, factor: f32, x: f32, y: f32) {
     with_map(map, |m| {
         let (w, h) = (m.config.width as f32, m.config.height as f32);
+        m.stage.take();
         m.glide = None;
-        m.camera.zoom_at(factor, x, y, w, h);
+        let limits = ZoomLimits::of(m.dims.0, m.dims.1, w, h, m.dpr_hint);
+        m.camera.zoom_at(factor, [x, y], [w, h], limits);
     });
 }
 
@@ -704,6 +936,10 @@ mod tests {
         assert!(map.is_null());
         legatum_map_resize(map, 10, 10);
         legatum_map_pan(map, 1.0, 1.0);
+        legatum_map_touch(map);
+        legatum_map_set_still(map, 1);
+        legatum_map_cover(map, 10.0, 10.0);
+        assert_eq!(legatum_map_fights(map), 0.0);
         legatum_map_zoom(map, 2.0, 0.0, 0.0);
         assert_eq!(legatum_map_show(map, 1), 0);
         assert_eq!(legatum_map_render(map), 0);
@@ -721,6 +957,50 @@ mod tests {
             0
         );
         unsafe { legatum_map_free(map) };
+    }
+
+    #[test]
+    fn a_game_opens_close_enough_to_draw_its_fights_in_full() {
+        use legatum_render::pieces::layout::{FAR_HEX_PX, HEX_SIZE};
+        for (width, dpr) in [(320.0, 2.0), (375.0, 2.0), (375.0, 3.0), (390.0, 3.0)] {
+            let zoom = Camera::on_tile(3, 3, opening_zoom(dpr)).zoom as f64 / dpr;
+            assert!(HEX_SIZE * zoom >= FAR_HEX_PX, "{width} pt at {dpr}x");
+            assert!((zoom - 0.9).abs() < 1e-6, "the web's zoom");
+            assert!(
+                width / (HEX_SIZE * zoom * 3f64.sqrt()) > 5.0,
+                "five tiles across"
+            );
+        }
+    }
+
+    #[test]
+    fn a_fight_behind_the_tray_is_brought_into_the_clear_part_of_a_small_phone() {
+        // 320 x 568 points at 2x: the top bar and summary to 114, the unit's tray and turn button from 361.
+        let (w, h, dpr) = (640.0, 1136.0, 2.0);
+        let covered = (114.0 * 2.0, (568.0 - 361.0) * 2.0);
+        let clear = Clear::of(h, covered, dpr);
+        assert_eq!((clear.middle, clear.height), (475.0, 494.0));
+        let mut cam = Camera::on_tile(10, 10, opening_zoom(dpr));
+        let under = |cam: &Camera, y: f32| {
+            let [x, y] = cam.screen_to_world(w / 2.0, y, w, h);
+            Pt::new(x as f64, y as f64)
+        };
+        let fight = under(&cam, 420.0 * 2.0);
+        let whole = Clear::of(h, (0.0, 0.0), dpr);
+        assert!(
+            whole.in_sight(&cam, fight, w, h),
+            "the old rule left it there"
+        );
+        assert!(!clear.in_sight(&cam, fight, w, h));
+        cam.center = clear.centre_on(fight, cam.zoom, h);
+        let [x, y] = cam.world_to_screen(fight.x as f32, fight.y as f32, w, h);
+        assert!(
+            (x - 320.0).abs() < 0.1 && (y - 475.0).abs() < 0.1,
+            "{x},{y}"
+        );
+        assert!(clear.in_sight(&cam, fight, w, h));
+        // An open picker leaves no room: the camera aims as if nothing covered the map.
+        assert_eq!(Clear::of(h, (200.0, 800.0), dpr), whole);
     }
 
     /// 60 refreshes a second for `seconds`, each submitting a frame if `submits(i)`.

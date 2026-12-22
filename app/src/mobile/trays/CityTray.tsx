@@ -7,6 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { advisorOrders, cityAutomationFocus } from '../../automation';
 import { advisorBuildPick } from '../../cityBuildPick';
+import { growthProgress } from '../../cityProgress';
 import { itemKey, itemName, sameItem } from '../../data';
 import { feel } from '../../feel';
 import { undoNotice } from '../../notice';
@@ -15,7 +16,7 @@ import { razeOffered, razeStep } from '../../razeOrders';
 import { useGame } from '../../store';
 import type { CityView, Faction, Order, PlayerView, ProductionItem } from '../../types';
 import { loadedWasmModule, loadWasmModule } from '../../wasmClient';
-import { Icon, Tip, YieldIcon, YieldSourceTable } from '../../ui/index';
+import { Icon, Tip, TileFocusNote, YieldIcon, YieldSourceTable } from '../../ui/index';
 import { cityOccupiedLine } from '../../ui/forecastWarnings';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { LineIcon } from '../kit/lineIcons';
@@ -56,13 +57,14 @@ function useAdvisorPick(city: CityView, view: PlayerView): string | null {
   return idle && loadedWasmModule() ? advisorBuildPick(view, orders, city.id, advisorOrders(view)) : null;
 }
 
-/** The city's yields as painted icons with numbers, then growth; each opens its breakdown. */
+/** The city's yields as painted icons with numbers, then growth; each opens its breakdown. How the city picks its next tile is said once, under growth. */
 export function CityStats({ city, view, big = false }: { city: CityView; view: PlayerView; big?: boolean }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const d = city.detail!;
+  const growing = growthProgress(city)?.state === 'growing';
   return <>{cityStats(view, city, orders).map((st) => (
     <Tip key={st.key} className={`m-st m-cstat${big ? ' big' : ''}`} placement="top" summary={st.tip}
-      content={st.key === 'grow' ? st.tip : <><p>{st.tip}</p>{!(st.key === 'production' && view.players.find((p) => p.id === city.owner)?.faction === 'Egypt') && <YieldSourceTable yields={d.yields} k={st.key} />}</>}>
+      content={st.key === 'grow' ? <><p>{st.tip}</p>{growing && <TileFocusNote yields={d.yields} />}</> : <><p>{st.tip}</p>{!(st.key === 'production' && view.players.find((p) => p.id === city.owner)?.faction === 'Egypt') && <YieldSourceTable yields={d.yields} k={st.key} title={false} focusNote={false} />}</>}>
       {st.key === 'grow' ? <LineIcon name="grow" size={big ? 18 : 15} /> : <YieldIcon k={st.key} size={big ? 17 : 14} />}
       <b className={st.bad ? 'm-neg' : undefined} data-testid={`city-stat-${st.key}`}>{st.value}</b>
     </Tip>
@@ -135,7 +137,7 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
     : occupied ? <p className="m-line warn" data-testid="city-occupied">{occupied}</p>
     : refused ? <p className="m-line warn" role="alert" data-testid="production-refused">{refusalLine(refused)} Choose another build.</p>
     : city.razing ? <p className="m-line warn" data-testid="city-razing-status">Being razed: {Math.max(1, city.population)} turn{city.population === 1 ? '' : 's'} left</p>
-    : alarm ? <p className="m-line warn" data-testid="city-alarm">{alarm.kind === 'attack' ? `${city.name} is under attack` : `Enemies are closing on ${city.name}`}</p>
+    : alarm ? <p className={`m-line ${alarm.kind === 'attack' ? 'warn' : 'closing'}`} data-testid="city-alarm">{alarm.kind === 'attack' ? `${city.name} is under attack` : `Army closing on ${city.name}`}</p>
     : d.wonder_lost && !now.item ? <p className="m-line warn">{itemName({ kind: 'Building', building: d.wonder_lost.building }, faction)} was completed elsewhere. Choose a new build.</p>
     : buying ? <p className="m-line m-buying" data-testid="pending-purchase"><span>Buying <b>{itemLabel(view, city, buying.item)}</b> at turn end</span>
       <button type="button" className="m-link" disabled={view.finished} onClick={() => act.cancelBuy(buying.item)}>Cancel</button></p>

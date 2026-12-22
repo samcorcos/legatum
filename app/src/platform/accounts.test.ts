@@ -16,10 +16,11 @@ import {
   setCampaignOwner,
   signOut,
   syncAfterSignIn,
+  unsentTurn,
   uploadCloudSave,
   verifySignInCode,
 } from './accounts';
-import { resetAutosaveStoreForTests, writeAutosave } from './autosaveStore';
+import { listAutosaves, listCampaignTurns, resetAutosaveStoreForTests, writeAutosave } from './autosaveStore';
 import { IDBFactory } from 'fake-indexeddb';
 
 const makeStorage = () => {
@@ -148,6 +149,13 @@ describe('platform/accounts', () => {
     expect(await downloadCloudSave('camp-9')).toBe('{"version":1,"turn":12,"game":"{}"}');
     expect(await deleteCloudSave('camp-9')).toBe(true);
     expect(getAccountSnapshot().cloudSaves).toHaveLength(0);
+
+    // The server lists by upload time; every list here is last played first.
+    const listed = (campaignId: string, savedAt: string) => ({ campaignId, turn: 3, savedAt, label: 'Sam', rulesVersion: 148, sizeBytes: 9, updatedAt: 1 });
+    globalThis.fetch = vi.fn(async () => Response.json({ saves: [
+      listed('played-first', '2026-12-13T09:00:00.000Z'), listed('played-last', '2026-12-13T12:00:00.000Z'),
+    ] })) as unknown as typeof fetch;
+    expect((await refreshCloudSaves())?.map((s) => s.campaignId)).toEqual(['played-last', 'played-first']);
 
     // Network outage sets syncState to offline without throwing or clearing the session.
     globalThis.fetch = vi.fn(async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
@@ -1270,5 +1278,283 @@ describe('platform/accounts', () => {
       expect(getAccountSnapshot().syncState).toBe('offline');
       expect(server.save.turn).toBe(50);
     });
+  });
+
+  describe('a game with turns the account has not had, when another game starts', () => {
+    const originalIdb = globalThis.indexedDB;
+    const accounts = { 'a@example.com': 'acc-A', 'b@example.com': 'acc-B' } as Record<string, string>;
+    const at = (minute: number) => `2026-12-13T12:${String(minute).padStart(2, '0')}:00.000Z`;
+    const turnOf = (campaign: string, turn: number, minute: number) => ({
+      campaign, turn, savedAt: at(minute), label: 'A', faction: 'Rome', text: JSON.stringify({ version: 1, turn, savedAt: at(minute), game: '{}' }),
+    });
+    let net: { online: boolean; listDown: boolean; saves: Map<string, { campaignId: string; revision: number; turn: number; savedAt: string }>; puts: string[]; bodies: string[] };
+
+    beforeEach(() => {
+      vi.stubGlobal('indexedDB', new IDBFactory());
+      resetAutosaveStoreForTests();
+      net = { online: true, listDown: false, saves: new Map(), puts: [], bodies: [] };
+      let who = '';
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/v1/auth/sign-out')) return Response.json({ ok: true });
+        if (!net.online) throw new TypeError('offline');
+        if (url.endsWith('/v1/auth/verify-code')) {
+          who = (JSON.parse(String(init!.body)) as { email: string }).email;
+          return Response.json({ token: 'a'.repeat(64), account: { id: accounts[who], email: who } });
+        }
+        const campaignId = decodeURIComponent(url.split('/').at(-1)!);
+        if (init?.method === 'DELETE') { net.saves.delete(campaignId); return Response.json({ ok: true }); }
+        if (init?.method !== 'PUT' && net.listDown) return new Response(null, { status: 503 });
+        if (init?.method !== 'PUT') return Response.json({ saves: who === 'a@example.com' ? [...net.saves.values()] : [] });
+        const text = await new Response(new Blob([init.body as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+        const { turn, savedAt } = JSON.parse(text) as { turn: number; savedAt: string };
+        const old = net.saves.get(campaignId), base = (init.headers as Record<string, string>)['X-Save-Base-Revision'];
+        if (old && base && Number(base) !== old.revision) return Response.json({ reason: 'conflict', save: old }, { status: 409 });
+        const save = { campaignId, revision: (net.saves.get(campaignId)?.revision ?? 0) + 1, turn, savedAt };
+        net.puts.push(`${who[0]}:${campaignId}:${turn}`);
+        net.bodies.push(text);
+        net.saves.set(campaignId, save);
+        return Response.json({ save });
+      }) as unknown as typeof fetch;
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      Object.defineProperty(globalThis, 'indexedDB', { value: originalIdb, configurable: true, writable: true });
+    });
+
+    const signIn = async (email = 'a@example.com') => {
+      expect((await verifySignInCode(email, '123456')).ok).toBe(true);
+      await vi.waitFor(() => expect(['synced', 'offline']).toContain(getAccountSnapshot().syncState));
+    };
+    /** One turn as store.ts saves it: kept here, then sent. */
+    const play = async (campaign: string, turn: number, minute: number) => {
+      const kept = writeAutosave(turnOf(campaign, turn, minute), unsentTurn);
+      const sent = await uploadCloudSave(turnOf(campaign, turn, minute));
+      await kept;
+      return sent;
+    };
+    /** Signed in, game X synced to turn 5, then turns 6 to 8 with no connection. */
+    const playXOffline = async () => {
+      await signIn();
+      setCampaignOwner('game-x', 'acc-A');
+      setCampaignOwner('game-y', 'acc-A');
+      expect(await play('game-x', 5, 5)).toBe(true);
+      net.online = false;
+      net.puts.length = 0;
+      for (const turn of [6, 7, 8]) expect(await play('game-x', turn, turn)).toBe(false);
+    };
+    const keptOfX = async () => (await listCampaignTurns('game-x')).map((t) => t.turn);
+
+    it('sends them after a reload, then keeps nothing of the old game', async () => {
+      await playXOffline();
+      await play('game-y', 1, 20);
+      expect(await keptOfX()).toEqual([8]);
+      // Continue and the crash screen still see the new game only.
+      expect((await listAutosaves()).map((r) => r.id)).toEqual(['game-y:1']);
+
+      resetAccountStateForTest();
+      net.online = true;
+      await refreshCloudSaves();
+      expect(net.puts.sort()).toEqual(['a:game-x:8', 'a:game-y:1']);
+      expect(net.bodies).toContain(turnOf('game-x', 8, 8).text);
+      expect(getAccountSnapshot().syncState).toBe('synced');
+
+      expect(await keptOfX()).toEqual([]);
+    });
+
+    it('sends them after signing out and in again, never under another account', async () => {
+      await playXOffline();
+      await signOut();
+      net.online = true;
+      await signIn('b@example.com');
+      setCampaignOwner('game-b', 'acc-B');
+      expect(await play('game-b', 1, 20)).toBe(true);
+      expect(net.puts).toEqual(['b:game-b:1']);
+      expect(await keptOfX()).toEqual([8]);
+
+      await signOut();
+      net.puts.length = 0;
+      await signIn();
+      await vi.waitFor(() => expect(net.puts).toEqual(['a:game-x:8']));
+    });
+
+    it('sends turns played while signed out', async () => {
+      await signIn();
+      setCampaignOwner('game-x', 'acc-A');
+      await play('game-x', 5, 5);
+      await signOut();
+      await play('game-x', 6, 6);
+      await play('game-local', 1, 20); // A game no account owns.
+      await play('game-other', 1, 21);
+      expect(await keptOfX()).toEqual([6]);
+      expect(await listCampaignTurns('game-local')).toEqual([]);
+
+      net.puts.length = 0;
+      await signIn();
+      await vi.waitFor(() => expect(net.puts).toEqual(['a:game-x:6']));
+    });
+
+    it('keeps them when the first sync after sign-in fails, and sends them at the next refresh', async () => {
+      await signIn();
+      setCampaignOwner('game-x', 'acc-A');
+      setCampaignOwner('game-y', 'acc-A');
+      await play('game-x', 5, 5);
+      await signOut();
+      await play('game-x', 6, 6);
+      net.listDown = true;
+      net.puts.length = 0;
+      await signIn();
+      await play('game-y', 1, 20);
+      expect(await keptOfX()).toEqual([6]);
+      net.listDown = false;
+      await refreshCloudSaves();
+      expect(net.puts).toEqual(['a:game-y:1', 'a:game-x:6']);
+    });
+
+    it('keeps the highest turn, not the latest time, when the clock goes back', async () => {
+      await signIn();
+      setCampaignOwner('game-x', 'acc-A');
+      setCampaignOwner('game-y', 'acc-A');
+      await play('game-x', 10, 30);
+      await signOut();
+      await play('game-x', 11, 29);
+      await play('game-y', 1, 20);
+      expect(await keptOfX()).toEqual([11]);
+      expect((await listAutosaves()).map((r) => r.id)).toEqual(['game-y:1']);
+
+      resetAccountStateForTest();
+      net.puts.length = 0;
+      await signIn();
+      await vi.waitFor(() => expect(net.puts.sort()).toEqual(['a:game-x:11', 'a:game-y:1']));
+      expect(net.bodies).toContain(turnOf('game-x', 11, 29).text);
+      await refreshCloudSaves();
+      expect(await keptOfX()).toEqual([]);
+    });
+
+    it('sends against the latest revision when the clock went back between two synced turns', async () => {
+      await signIn();
+      setCampaignOwner('game-x', 'acc-A');
+      await play('game-x', 9, 40);
+      await play('game-x', 10, 10);
+      await signOut();
+      await play('game-x', 11, 11);
+      await play('game-local', 1, 20);
+      await signIn();
+      await vi.waitFor(() => expect(net.saves.get('game-x')!.turn).toBe(11));
+    });
+
+    it('keeps syncing a game the server dropped and made again', async () => {
+      await signIn();
+      setCampaignOwner('game-x', 'acc-A');
+      for (let turn = 1; turn <= 5; turn++) await play('game-x', turn, turn);
+      net.saves.delete('game-x');
+      resetAccountStateForTest();
+      expect(await play('game-x', 6, 6)).toBe(true);
+      expect(net.saves.get('game-x')!.revision).toBe(1);
+      await signOut();
+      await play('game-x', 7, 7);
+      await signIn();
+      await vi.waitFor(() => expect(net.saves.get('game-x')!.turn).toBe(7));
+      expect(await play('game-x', 8, 8)).toBe(true);
+      expect(getAccountSnapshot().syncState).toBe('synced');
+    });
+
+    it('never clears the turns of the game being played, its last two stepped back from', async () => {
+      await signIn();
+      setCampaignOwner('game-y', 'acc-A');
+      for (let turn = 1; turn <= 8; turn++) await play('game-y', turn, turn);
+      localStorage.setItem('legatum.autosave.skipped.v1', JSON.stringify(['game-y:8', 'game-y:7']));
+      await refreshCloudSaves();
+      await refreshCloudSaves();
+      expect((await listCampaignTurns('game-y')).map((t) => t.turn)).toEqual([6, 5, 4, 3, 2, 1]);
+    });
+
+    it('sends a waiting turn after a reload when the clock went back', async () => {
+      await playXOffline();
+      await play('game-x', 9, 4);
+      await play('game-y', 1, 3);
+      expect(await keptOfX()).toEqual([9]);
+      resetAccountStateForTest();
+      net.online = true;
+      await refreshCloudSaves();
+      expect(net.puts.sort()).toEqual(['a:game-x:9', 'a:game-y:1']);
+      expect((await listAutosaves()).map((r) => r.id)).toEqual(['game-y:1']);
+      expect(await keptOfX()).toEqual([]);
+    });
+
+    it('lets go of them once another device has taken the game further', async () => {
+      await playXOffline();
+      await play('game-y', 1, 20);
+      net.online = true;
+      net.saves.set('game-x', { campaignId: 'game-x', revision: 4, turn: 12, savedAt: at(30) });
+      resetAccountStateForTest();
+      await refreshCloudSaves();
+      expect(getAccountSnapshot()).toMatchObject({ syncState: 'synced', pendingCount: 0 });
+      expect(await keptOfX()).toEqual([]);
+      expect(net.saves.get('game-x')!.turn).toBe(12);
+    });
+
+    it('does not bring back a sent game that another device deleted', async () => {
+      await playXOffline();
+      await play('game-y', 1, 20);
+      net.online = true;
+      resetAccountStateForTest();
+      await refreshCloudSaves();
+      net.saves.delete('game-x');
+      net.puts.length = 0;
+      await signOut();
+      await signIn();
+      await refreshCloudSaves();
+      expect(net.puts).toEqual([]);
+      expect(net.saves.has('game-x')).toBe(false);
+    });
+
+    it('drops a synced game as before, and one whose account or cloud copy is deleted', async () => {
+      await signIn();
+      setCampaignOwner('game-x', 'acc-A');
+      setCampaignOwner('game-y', 'acc-A');
+      await play('game-x', 5, 5);
+      await play('game-y', 1, 20);
+      expect(await keptOfX()).toEqual([]);
+
+      await play('game-x', 6, 21);
+      net.online = false;
+      await play('game-x', 7, 22);
+      await play('game-y', 2, 23);
+      expect(await keptOfX()).toEqual([7]);
+      net.online = true;
+      expect(await deleteCloudSave('game-x')).toBe(true);
+      resetAccountStateForTest();
+      net.puts.length = 0;
+      await syncAfterSignIn();
+      expect(net.puts).toEqual(['a:game-y:2']);
+      await play('game-y', 3, 24);
+      expect(await keptOfX()).toEqual([]);
+
+      net.online = false;
+      await play('game-y', 4, 25);
+      net.online = true;
+      expect(await deleteAccount()).toEqual({ ok: true });
+      await play('game-local', 1, 30);
+      expect(await listCampaignTurns('game-y')).toEqual([]);
+    });
+  });
+
+  it('drops the game uploaded longest ago past ten, as the server does, not the one played longest ago', async () => {
+    globalThis.localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'e'.repeat(64), account: { id: 'acc-1', email: 'a@example.com' } }));
+    resetAccountStateForTest();
+    setCampaignOwner('new', 'acc-1');
+    const save = (campaignId: string, day: number, updatedAt: number) =>
+      ({ campaignId, revision: 1, turn: 5, savedAt: `2026-12-${10 + day}T12:00:00.000Z`, label: 'A', rulesVersion: 148, sizeBytes: 9, updatedAt });
+    // "late" was played first but uploaded last; "first-up" was played later but uploaded first.
+    const saves = [save('late', 0, 900), save('first-up', 9, 1), ...Array.from({ length: 8 }, (_, i) => save(`g${i}`, i + 1, 100 + i))];
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+      Response.json(init?.method === 'PUT' ? { save: save('new', 10, 1000) } : { saves })) as unknown as typeof fetch;
+    await refreshCloudSaves();
+    expect(await uploadCloudSave({ campaign: 'new', turn: 5, savedAt: '2026-12-20T12:00:00.000Z', label: 'A', text: '{}' })).toBe(true);
+    const kept = getAccountSnapshot().cloudSaves.map((s) => s.campaignId);
+    expect(kept).toHaveLength(10);
+    expect(kept).toContain('late');
+    expect(kept).not.toContain('first-up');
   });
 });

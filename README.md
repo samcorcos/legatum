@@ -54,7 +54,7 @@ These are the design rules the project holds itself to. Where the game falls sho
 
 ## See it
 
-These clips are recorded from the running game.
+These clips and pictures are recorded from the running game.
 
 <p align="center">
   <img src="docs/media/loop-opening.webp" alt="A new game: the capital trains a Scout, the first units explore, and the map opens up over nine turns." width="880">
@@ -86,11 +86,11 @@ These clips are recorded from the running game.
     <td valign="top"><sub>The research tree shows what every technology unlocks, and the side panel says what you gain.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/loop-diplomacy.webp" alt="Diplomacy: an empire declined an Alliance, with every factor in its decision listed." width="100%"></td>
+    <td width="50%"><img src="docs/media/loop-diplomacy.webp" alt="Diplomacy: India declined an Alliance offer, with its reason and a table of what counted for and against it." width="100%"></td>
     <td width="50%"><img src="docs/media/loop-factions.webp" alt="The faction picker: the peoples, each with a sheet of strengths and the price that pays for them." width="100%"></td>
   </tr>
   <tr>
-    <td valign="top"><sub><b>Diplomacy shows its reasoning.</b> When an empire refuses a proposal, Diplomacy lists every factor in its decision.</sub></td>
+    <td valign="top"><sub><b>Diplomacy shows its reasoning.</b> When an empire refuses an Alliance, you can see what counted for and against it.</sub></td>
     <td valign="top"><sub><b>Choosing a people.</b> Every strength is paired with the price that pays for it.</sub></td>
   </tr>
 </table>
@@ -100,7 +100,7 @@ These clips are recorded from the running game.
 - **A hex map.** Fog of war, terrain, resources, improvements you build from a city's production list, roads, eight natural wonders (real ones, such as Mount Fuji and Victoria Falls), barbarian camps and ruins.
 - **Nine eras, 50 technologies.** You finish an era's technologies to enter the next. From the Classical era on, new units and key buildings need a strategic resource (Iron, Niter, Coal, Oil or Silicon). <!-- eras-count -->
 - **Three land unit classes and aircraft, no navy.** There are no ships: with Sailing, land units can cross coastal water, where they fight without terrain or fortification bonuses. Until the World War era the melee line beats mounted units and mounted units beat ranged units, each by a bonus the forecast shows. Aircraft arrive with Flight in the Machine Age.
-- **Diplomacy with Peace, Alliance, Open Borders and War.** Offers can carry Gold, and you can give Gold to any empire you have met. An Alliance fights as one side, a call to arms is one decision card, and a public warning shows when rivals line up against a leader.
+- **Diplomacy with Peace, Alliance, Open Borders and War.** Offers can carry Gold, and you can give Gold to any empire you have met. Allies defend each other and choose whether to join an attack, a call to arms is one decision card, and a public warning shows when rivals line up against a leader.
 - **Asymmetric peoples.** Each has its own rules, units or buildings, and a drawback that pays for them.
 - **A public victory race.** A team wins by holding its VP target for ten turns: 10 VP for one empire, 20 for a team of two. VP come from World Age cards (one card per Age: pay its price, or for some cards make the capture, and its VP are yours for good: 1 VP through the World War Age, 2 VP in the Modern and Future Ages), rival original capitals while you hold them, the world wonders you built while you hold them, and faction goals. A team also wins when it is the only one still holding an original capital of its own.
 - **Solo or together.** Single Player is you against one to seven AI empires (five by default). Multiplayer is online: Host Game lists your game for others and Join Game shows publicly listed hosted games, including full and locked games. Every seat starts on its own team; give two seats the same team number to play together against the AI empires.
@@ -202,7 +202,7 @@ The hosted game uploads ordinary play for AI measurement and bug reports.
 - **The iPhone app's own game screens** (the app's test switch, TestFlight builds) send the same record to the same server, with the same game key kept on the phone, but no performance data. Live game feedback there is off unless you turn it on, and uses Apple's speech recognizer (on the phone where it can; otherwise Apple's servers); only the text is kept, with the turn and what you had selected.
 - **Going back a turn:** if you load an earlier turn, the record keeps only the turns you played, plus when you went back and from which turn to which.
 - **What is not sent with game uploads:** no account, no email, no cookies and no tracking. Legatum keeps no request logs. To limit abuse, the upload server remembers a scrambled form of your internet address until the end of the day (UTC), which cannot be turned back into the address, and nothing else about you. Each game is sent with a random key made for that game alone, kept in your browser, so that nobody else can replace its record; the key is not shared between your games.
-- **Optional accounts & cloud saves:** signing in is optional and only used to continue your games across devices. If you sign in, the accounts service (`infra/accounts`) stores your email address, hashed sign-in sessions, and up to 10 synced game saves privately. When you delete a synced game, it keeps that game's id for at least 90 days so another device cannot upload it back. Account data is never joined to the anonymous game uploads above, and you can permanently delete your account and all synced saves at any time from **Account → Delete account**.
+- **Optional accounts & cloud saves:** signing in is optional and only used to continue your games across devices. If you sign in, the accounts service (`infra/accounts`) stores your email address, hashed sign-in sessions, and up to 10 synced game saves privately. When you delete a synced game, it keeps that game's id for at least 90 days to stop another device uploading it back. The iPhone app's new game screens keep your sign-in in the iPhone's Keychain, on that phone only, until you sign out, delete your account or the session ends. Deleting the app does not remove it; after a reinstall the new screens clear it when they first start. Account data is never joined to the anonymous game uploads above, and you can permanently delete your account and all synced saves at any time from **Account → Delete account**.
 - **Who can read it:** the records are stored privately and only the maintainer can read them. They may be used to train and test the game's AI.
 - **Sign-in emails and synced saves:** [Resend](https://resend.com) delivers the sign-in code, so it receives your email address. Asking for a code stores your address, even if you never enter the code. A synced save is your full save, including any names you typed and any live feedback text. Names are replaced only in game uploads, not in synced saves.
 - **Turning it off:** regular hosted games upload automatically. Builds from source, and the project’s own automated test sessions, upload nothing.

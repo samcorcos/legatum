@@ -55,8 +55,10 @@ fn a_new_game_shows_the_race_with_every_rival_unknown() {
     let you = rows.iter().find(|r| r["you"] == true).unwrap();
     assert_eq!(you["name"], "You");
     assert!(you["rank"].is_null(), "no rank while every VP is 0");
+    assert_eq!(you["faction"], "Rome", "your own painting");
     let fold = rows.iter().find(|r| r["kind"] == "fold").unwrap();
     assert_eq!(fold["count"], 5);
+    assert!(fold["faction"].is_null(), "an unknown empire has no face");
 
     // An unknown empire has no page.
     let s = call(&mut session, json!({ "m": "open_empire", "team": 1 }));
@@ -84,6 +86,7 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
     let page = &s["empire"];
     assert_eq!(page["team"], SWITZERLAND, "{page}");
     assert_eq!(page["name"], "Switzerland");
+    assert_eq!(page["faction"], "Switzerland");
     let card = &page["answers"][0];
     assert_eq!(card["id"], OFFER);
     assert_eq!(card["title"], "Switzerland offers Alliance");
@@ -102,6 +105,7 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
     assert_eq!(row["waiting"], true);
     assert_eq!(row["opens"], true);
     assert_eq!(row["relation"], "Peace");
+    assert_eq!(row["faction"], "Switzerland");
 
     // Declining it is queued and settles the decision; cancelling brings it back.
     call(
@@ -197,10 +201,11 @@ fn a_met_rival_takes_offers_gifts_and_war_through_its_page() {
     let s = call(&mut session, json!({ "m": "open_rivals" }));
     let rows = s["rivals"]["rows"].as_array().unwrap().clone();
     assert!(rows.iter().any(|r| r["you"] == true));
-    // Every unknown empire shows only its VP: no name, no relation, no page.
+    // Every unknown empire shows only its VP: no name, no face, no relation, no page.
     for r in rows.iter().filter(|r| r["unmet"] == true) {
         assert_eq!(r["name"], "Unknown");
         assert!(r["relation"].is_null() && r["opens"] == false);
+        assert!(r["faction"].is_null(), "{r}");
     }
     // A met rival at Peace.
     let rival = rows
@@ -358,13 +363,68 @@ fn an_offer_goes_at_the_price_the_ai_named() {
     );
     assert_eq!(gold_of(&order), -30);
 
-    // Free.
+    // No Gold either way: an Alliance is never "Free", its upkeep is the price (the web's `priceTag`), and beside a
+    // Gold price the upkeep is its own line saying who pays (`upkeepNote`).
+    let upkeep = view
+        .diplomacy
+        .actions
+        .iter()
+        .find(|a| {
+            matches!(&a.order, Order::ProposeTreaty { to, kind: TreatyKind::Alliance, .. } if *to == sparta)
+        })
+        .map(|a| a.upkeep)
+        .unwrap();
+    assert!(
+        upkeep > 0,
+        "an Alliance with Sparta costs upkeep in this save"
+    );
+    assert_eq!(row.upkeep, Some(format!("You pay {upkeep} Gold a turn.")));
     let (row, order) = offer_row(&view, &[], sparta, TreatyKind::Alliance, &mut |_, _| {
         Some(quote(0))
     })
     .unwrap();
-    assert_eq!(row.price.as_deref(), Some("Free"));
+    let per_turn = format!("You pay {upkeep} Gold a turn");
+    assert_eq!(
+        (row.price.as_deref(), row.tone),
+        (Some(per_turn.as_str()), Some("cost"))
+    );
+    assert_eq!(row.upkeep, None);
+    assert!(!row.note.as_deref().unwrap_or("").contains("Upkeep"));
     assert_eq!(gold_of(&order), 0);
+    // Queued at no Gold, it still reads as its upkeep.
+    let (row, _) = offer_row(
+        &view,
+        order.as_slice(),
+        sparta,
+        TreatyKind::Alliance,
+        &mut |_, _| Some(quote(0)),
+    )
+    .unwrap();
+    assert_eq!(
+        (row.state, row.price.as_deref()),
+        ("queued", Some(per_turn.as_str()))
+    );
+    // Queued with Gold, it keeps its upkeep line beside the price.
+    let with_gold = [Order::ProposeTreaty {
+        to: sparta,
+        kind: TreatyKind::Alliance,
+        gold: 40,
+        gold_per_turn: 0,
+        resources: Vec::new(),
+    }];
+    let (row, _) = offer_row(
+        &view,
+        &with_gold,
+        sparta,
+        TreatyKind::Alliance,
+        &mut |_, _| Some(quote(0)),
+    )
+    .unwrap();
+    assert_eq!(
+        (row.state, row.price.as_deref()),
+        ("queued", Some("You pay 40 Gold"))
+    );
+    assert_eq!(row.upkeep, Some(format!("You pay {upkeep} Gold a turn.")));
 
     // You pay 600 of the treasury: offered. With a gift queued that leaves 599 free: refused with the reason,
     // never queued (the Gold queued orders promise is not yours to offer).
@@ -388,4 +448,5 @@ fn an_offer_goes_at_the_price_the_ai_named() {
     assert_eq!(row.state, "refused");
     assert!(order.is_none());
     assert_eq!(row.note.as_deref(), Some("Asks 600 Gold: you have 599."));
+    assert_eq!(row.upkeep, Some(format!("You pay {upkeep} Gold a turn.")));
 }

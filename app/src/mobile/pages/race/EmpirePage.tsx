@@ -3,7 +3,7 @@
 // stand; an offer awaiting your answer; what it would agree to now, each with its price from your side, and what it
 // would refuse folded into one line; Give Gold in place; a treaty's ending; and Declare War last, below a rule. The
 // dock holds Make a deal, the one filled action unless an offer waits for your answer or the Give Gold panel is open.
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
 import { isNoGoldPlayer } from '../../../data';
 import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient } from '../../../deals';
@@ -20,7 +20,7 @@ import { playerInk } from '../../../theme';
 import type { DiplomaticAction, Order, PlayerView, TeamId } from '../../../types';
 import { buildVpModel } from '../../../vpModel';
 import { useTradeRows } from '../../../ui/dealQuotes';
-import { Icon } from '../../../ui/index';
+import { BreakdownTable, Icon } from '../../../ui/index';
 import { openDeal } from './RacePage';
 import { DealNotes, DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
 import { rankWord } from './raceRows';
@@ -35,6 +35,9 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const seat = useGame((s) => s.seat);
   const [giving, setGiving] = useState(false);
   const [refusalsOpen, setRefusalsOpen] = useState(false);
+  // The painting's title has scrolled up to the back control: the bar behind that control takes over the name.
+  const [titleGone, setTitleGone] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null), bar = useRef<HTMLDivElement>(null);
   useEffect(() => { setGiving(false); setRefusalsOpen(false); }, [team, view.turn]);
   const model = useMemo(() => buildVpModel(view), [view]);
   const rows = useTradeRows(view, orders);
@@ -51,8 +54,9 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const stats = row ? teamStats(view, row) : null;
   const myArmy = mine ? teamStats(view, mine).army : 0;
   const strong = !!stats && stats.army > 0 && stats.army >= myArmy * STRONG_ARMY_RATIO;
-  // Rounded down, so it never overstates; with no army of yours there is no ratio to give.
-  const times = strong && myArmy > 0 ? shortNumber(Math.floor((stats.army / myArmy) * 10) / 10) : null;
+  // Rounded down, so it never overstates; with no army of yours there is no ratio to give. The tenth matters only below 10×.
+  const ratio = strong && myArmy > 0 ? stats.army / myArmy : null;
+  const times = ratio && (ratio < 10 ? Math.floor(ratio * 10) / 10 : Math.floor(ratio)).toLocaleString('en-US');
   const rank = row ? rankWord(model, row) : null;
 
   const d = view.diplomacy;
@@ -96,14 +100,15 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   return <section className="m-rpage m-empire" role="dialog" aria-label={name} data-testid="empire-page" data-team={team} data-game-overlay="" data-dismissible="diplomacy"
     style={ink ? { ['--empire' as string]: ink } : undefined}>
     {/* Outside the scrolling body, so it stays in view however far the page scrolls. */}
+    <div ref={bar} className={`m-ep-bar${titleGone ? ' on' : ''}`} aria-hidden="true" data-testid="empire-bar"><span>{name}</span></div>
     <button type="button" className="m-ep-back" aria-label="Back to the Victory race" data-testid="empire-back" onClick={() => { onBack(); feel.select(); }}>
       <Icon name="ui-chevron-down" size={20} className="m-chev-l" />
     </button>
-    <div className="m-vr-body m-ep-body">
+    <div className="m-vr-body m-ep-body" onScroll={(e) => setTitleGone(e.currentTarget.scrollTop > 0 && title.current!.getBoundingClientRect().top < bar.current!.getBoundingClientRect().bottom)}>
       <header className="m-ep-hero">
         {art ? <img className="m-ep-art" src={art} alt="" draggable={false} /> : <span className="m-ep-art blank"><Portrait faction={lead?.faction} size={96} /></span>}
         <div className="m-ep-title">
-          <h1>{name}</h1>
+          <h1 ref={title}>{name}</h1>
           {row && <p className="m-ep-rank">{rank && <span>{rank}</span>}<VpTrack vp={row.vp} target={row.target} ink={ink} /><b>{row.vp}</b><span className="m-ep-of">VP</span></p>}
           <p className="m-ep-tags">
             {relation && <RelationTag kind={relation.state.toLowerCase() as 'war' | 'peace' | 'alliance'} text={relation.state !== 'War' && relation.guarantee_until > view.turn ? `${relation.state} · truce to turn ${relation.guarantee_until - 1}` : relation.state} />}
@@ -114,7 +119,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
 
       {stats && <ul className="m-ep-figs" aria-label={`${name} in numbers`}>
         {!isNoGoldPlayer(view) && <li><Icon name="yield-gold" size={18} /><b>{shortNumber(stats.gold)}</b><small>Gold</small></li>}
-        <li className={strong ? 'strong' : undefined} aria-label={`Army points ${stats.army}${times ? `: ${times} times yours` : ''}`}><Icon name="title-strongest-army" size={18} /><b>{shortNumber(stats.army)}</b><small>{times ? `${times}× yours` : 'Army points'}</small></li>
+        <li className={strong ? 'strong' : undefined} aria-label={`Army points ${stats.army.toLocaleString('en-US')}${times ? `: ${times} times yours` : ''}`}><Icon name="title-strongest-army" size={18} /><b>{shortNumber(stats.army)}</b><small>{ratio ? `${ratio >= 100 ? '100+×' : `${times}×`} yours` : 'Army points'}</small></li>
         <li><Icon name="city" size={18} /><b>{stats.cities}</b><small>{stats.cities === 1 ? 'City' : 'Cities'}</small></li>
         <li><Icon name="yield-science" size={18} /><b>+{shortNumber(stats.science)}</b><small>Science</small></li>
       </ul>}
@@ -130,7 +135,14 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           return <p key={`res-${i}`} className={supplying ? 'm-neg' : 'm-pos'} data-testid="active-resource-deal">{supplying ? `You supply ${r.amount} ${r.resource}` : `You get ${r.amount} ${r.resource}`} for {r.turns_left} more {r.turns_left === 1 ? 'turn' : 'turns'}</p>;
         })}
         {betrayalsBy(view, team).map((b) => <p key={`${b.against}-${b.turn}`} className="m-neg">Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : empireTitle(view, b.against)} won’t ally until turn {b.until}</p>)}
-        {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <p key={`${o.turn}-${o.text}`} data-testid="offer-outcome">{o.text}</p>)}
+        {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <Fragment key={`${o.turn}-${o.text}`}>
+          <p data-testid="offer-outcome">{o.text}{o.why && <><br />{o.why}</>}</p>
+          {o.score && <details className="m-ep-score" data-testid="offer-score">
+            <summary aria-label={`How they decided: ${name}, turn ${o.turn}`} onClick={() => feel.select()}>How they decided<Icon name="ui-chevron-down" size={14} className="m-chev-v" /></summary>
+            <BreakdownTable b={o.score.table} signedLabels={o.score.table.parts.map(([label]) => label)} />
+            {o.score.note && <p>{o.score.note}</p>}
+          </details>}
+        </Fragment>)}
         {unmet && <p className="m-vr-why">{notMetText(unmet.blocked_reason!, name)}</p>}
       </div>
 
@@ -178,7 +190,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
             <button type="button" className="m-row m-ep-no" data-testid={`empire-deal-${k}`} onClick={() => openDeal(team, k, null)}>
               <span className="m-row-art m-emblem"><TreatyMark kind={k} size={24} /></span>
               <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(k)}</b></span><small>{r.reason ?? 'Would refuse right now.'}</small></span>
-              <span className="m-vr-ask">What would it take?</span>
+              <Icon name="ui-chevron-down" size={14} className="m-chev" />
             </button>
           </li>)}
         </ul>}

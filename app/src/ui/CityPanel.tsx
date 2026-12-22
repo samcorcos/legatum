@@ -457,8 +457,12 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const focusReason = yields.focus_reason.split(';')[0] ?? '';
   const claimTip = claim ? <Tip content={<span data-testid="claim-rule">
     <Amounts text={`Ring ${claim.ring}. ${claim.worked ? `Worked as soon as it is claimed: ${claim.effect}.` : claim.handoffTo ? `Beyond ${WORK_RADIUS} tiles from this city: ${claim.handoffTo} takes over and works it at the end of the turn.` : `Beyond ${WORK_RADIUS} tiles from the city: claimed but not worked. It keeps rivals out.`} `} />
-    {`Claims the nearest ring first, then the best tile for your focus (${yields.focus}${focusReason.startsWith('building') ? `, from ${focusReason}` : `, ${focusReason}`}). `}
-    {`${yields.focus} is this city's focus, and you never set it by hand. It follows what the city builds: military units and world wonders favour Production, a Settler at population 1 favours Food. ${TILE_PRIORITY_INFO[yields.focus]}`}
+    {view.players.find((p) => p.id === city.owner)?.faction === 'Egypt'
+      ? `Claims the nearest ring first, then the best tile for Food, whatever the city builds. ${TILE_PRIORITY_INFO.Growth}`
+      : <>
+        {`Claims the nearest ring first, then the best tile for your focus (${yields.focus}${focusReason.startsWith('building') ? `, from ${focusReason}` : `, ${focusReason}`}). `}
+        {`${yields.focus} is this city's focus, and you never set it by hand. It follows what the city builds: military units and world wonders favour Production, a Settler at population 1 favours Food. ${TILE_PRIORITY_INFO[yields.focus]}`}
+      </>}
     {pendingQueue && ' Preview after Ready.'}
   </span>}>{claim.text}</Tip> : null;
   // Under the bar: what the claim adds, as icons with counts (or that it only blocks rivals).
@@ -1175,7 +1179,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
           if (!a) return <span key={`empty-${i}`} className="hangar-slot empty" role="img" aria-label="Empty hangar slot" data-testid="hangar-slot-empty" />;
           const name = baseItemName({ kind: 'Unit', unit: a.kind }, owner?.faction);
           // What it does this turn, as its card says it ("Striking this turn, so it will not intercept"): the card moves on after an order.
-          const doing = a.owner === view.me ? airHeadline(a, city, airState(view, city, a, acceptedOrders, airHeld), view, orders) : null;
+          const doing = a.owner === view.me ? airHeadline(a, city, airState(view, city, a, acceptedOrders, airHeld), view, acceptedOrders) : null;
           const active = selection?.kind === 'air' && selection.id === a.id;
           return <Tip key={a.id} content={`${name} · ${a.hp} health${doing ? ` · ${doing}` : ''}. Select it.`}>
             <button className={`hangar-slot filled${active ? ' active' : ''}`} aria-pressed={active} aria-label={`${name}, ${a.hp} health${doing ? `, ${doing}` : ''}`} data-testid="hangar-slot" data-plane-slot={a.id} onClick={() => useGame.getState().select({ kind: 'air', id: a.id }, true)}>
@@ -1208,7 +1212,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
       </div>
       {ownedWonders.length > 0 && <div className="cp-wonders" data-testid="city-wonders">
         {ownedWonders.map((w) => (
-          <Tip key={`${w.hex.q},${w.hex.r}`} as="div" className="cp-wonder" content={<div className="bd"><div className="bd-note">{wonderBonusSentence(w.wonder)} It follows the tile: lose the tile and the bonus goes with it.</div></div>}>
+          <Tip key={`${w.hex.q},${w.hex.r}`} as="div" className="cp-wonder" content={`${wonderBonusSentence(w.wonder)} It follows the tile: lose the tile and the bonus goes with it.`}>
             <img src={wonderArt(w.wonder, 'b', 128)} width={26} height={26} alt="" />
             <span><b>{WONDER_INFO[w.wonder].name}</b> +{WONDER_PERCENT}% {wonderYieldWord(w.wonder)}{w.amount ? <> (<b>+{w.amount}</b> <YieldIcon k={WONDER_INFO[w.wonder].yield} size={13} />)</> : null}</span>
           </Tip>
@@ -1220,7 +1224,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
           <span className="cp-economy-borders" data-testid="city-territory">{counts.worked} worked · {counts.owned} owned</span>
         </summary>
           <div className="cp-territory">
-            <Tip as="div" className="hint" content={<div className="bd"><div className="bd-note">A city works every tile it owns within {WORK_RADIUS} tiles. Each population above 1 claims one more tile next to its border, nearest first and the best by its focus within a ring. An out-of-reach tile goes to another city of yours that can work it, if there is one. Otherwise it keeps rivals out. {TILE_RELEASE_RULE}</div></div>}>
+            <Tip as="div" className="hint" summary="The city claims one more tile for each population above 1." content={<div className="bd"><div className="bd-note">A city works every tile it owns within {WORK_RADIUS} tiles. Each population above 1 claims one more tile next to its border, nearest first and the best by its focus within a ring. An out-of-reach tile goes to another city of yours that can work it, if there is one. Otherwise it keeps rivals out. {TILE_RELEASE_RULE}</div></div>}>
               Works every tile it owns within {WORK_RADIUS} tiles{counts.owned > counts.worked ? ` · ${counts.owned - counts.worked} claimed, not worked` : ''}
             </Tip>
           </div>

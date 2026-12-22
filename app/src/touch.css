@@ -162,14 +162,29 @@
 }
 /* Compact game overlay reservations, independent of celebration component styling. */
 @media (max-width: 1280px) { .game { --story-left: 352px; } }
-@media (max-width: 960px) {
-  .game { --race-top: calc(var(--hud-height) + 8px); --race-width: calc(100% - 16px); --story-left: 8px; --story-right: 8px; --story-top: calc(var(--race-top) + 108px); }
-  .game .advisor-card, .game .report { width: calc(100% - 16px); }
-  .game .advisor-card { top: var(--story-top); left: var(--story-left); transform: none; }
-  .game:has(.advisor-card):has(.city-panel) .left-dock { top: calc(var(--hint-bottom, var(--story-top)) + 8px); }
-  .game .report { max-height: calc(100% - var(--story-top) - 16px); }
-  .game .left-dock { top: var(--story-top); }
+/* Up to 960 px no free column is left between an open panel and the Victory race sidebar: a story card spans the map
+   beside the sidebar and the panel opens under it, and the turn report opens in the panel's place. */
+@media (min-width: 700px) and (max-width: 960px) {
+  .game { --story-left: 16px; }
+  .game .report { left: var(--story-left); right: auto; width: var(--dock-width); }
+  .game:has(.report) .left-dock { visibility: hidden; }
   .game:has(.moment-card) .left-dock { top: calc(var(--story-top) + var(--moment-lane-height, 0px) + 8px); }
+  /* The report stops above the minimap, as the panel does. A short window has no height for that: the report takes the
+     whole column there and hides the minimap too, never leaving a strip of it. The two queries are exact opposites: at browser
+     zoom a window can be 700.5 px tall, which "max-height: 700px" would miss. */
+  @media (min-height: 701px) {
+    .game .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 12px); }
+    .game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 20px); }
+  }
+  @media not all and (min-height: 701px) {
+    .game:has(.report) .minimap { visibility: hidden; }
+    /* An observer's report still stops above the bar with Play, Step and Speed. */
+    .game:has(.observer-bar:not(.clean)) .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--lens-bottom)); }
+  }
+  /* A card over an open panel leaves it little height: each loss already opens its own tile, so its button goes. */
+  .game .losses-card footer { display: none; }
+  /* With a panel open a rival's notice shows at the foot of the map, clear of the panel's title and close button. */
+  .game:has(.left-dock :is(.city-panel, .unit-panel)) .toast.era-notice { top: auto; bottom: var(--lens-bottom); }
 }
 /* A greyed-out map action says why on its own line under the buttons (a touch has no hover). */
 .map-context-actions .map-context-why { flex-basis: 100%; margin: 0; }

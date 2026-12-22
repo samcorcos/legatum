@@ -7,6 +7,7 @@ import { useCelebration } from '../celebrate/MomentLane';
 import { Icon } from './bits';
 import { EmpireCrest } from './vpParts';
 import { eraNumeral } from './eraResearch';
+import { useReportTakesColumn } from './TurnReport';
 import './EraNotice.css';
 
 /** How long a rival's era banner stays over the map. */
@@ -38,10 +39,10 @@ function usePointNotices(): PointNotice[] {
  * blocks play: it waits for any full-screen moment to close, shows each point for a few seconds in turn, and a click
  * or its close button moves on. The turn report keeps every line.
  */
-function PointBanner({ notice, more, next }: { notice: PointNotice; more: number; next(): void }) {
+function PointBanner({ notice, more, covered, next }: { notice: PointNotice; more: number; covered: boolean; next(): void }) {
   const { active, holding } = useCelebration();
   // Under a takeover or an alarm nobody could read it: its few seconds start once the screen is clear.
-  const paused = holding || heldMoment(active);
+  const paused = covered || holding || heldMoment(active);
   useEffect(() => {
     if (paused) return;
     const timer = setTimeout(next, POINT_NOTICE_MS);
@@ -62,20 +63,23 @@ export function EraNotice() {
   const batch = points.map((p) => p.key).join(',');
   const pointsUp = points.length > 0 && pointsDone !== batch;
   const done = useCallback(() => setPointsDone(batch), [batch]);
+  // A notice would cover the title and close button of a report in the same column, so it waits for the report to close.
+  const inColumn = useReportTakesColumn();
+  const covered = useGame((s) => s.reportOpen) && inColumn;
   return <>
-    {pointsUp && <PointBannerQueue key={batch} notices={points} done={done} />}
-    <EraBanner waiting={pointsUp} />
+    {pointsUp && <PointBannerQueue key={batch} notices={points} covered={covered} done={done} />}
+    <EraBanner waiting={pointsUp || covered} />
   </>;
 }
 
 /** Plays the turn's point banners and reports when the last one has gone, so the era notice can follow. */
-function PointBannerQueue({ notices, done }: { notices: PointNotice[]; done(): void }) {
+function PointBannerQueue({ notices, covered, done }: { notices: PointNotice[]; covered: boolean; done(): void }) {
   const [left, setLeft] = useState(notices);
   const next = useCallback(() => setLeft((l) => l.slice(1)), []);
   useEffect(() => { if (!left.length) done(); }, [left, done]);
   const head = left[0];
   if (!head) return null;
-  return <PointBanner key={head.key} notice={head} more={left.length - 1} next={next} />;
+  return <PointBanner key={head.key} notice={head} more={left.length - 1} covered={covered} next={next} />;
 }
 
 function EraBanner({ waiting }: { waiting: boolean }) {

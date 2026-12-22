@@ -45,6 +45,8 @@ struct CityGrowth: Decodable {
 
 struct CityMaking: Decodable {
     let name: String
+    /// The tile a wonder or an improvement goes on, "Hills (Iron), 2 tiles NE".
+    let place: String?
     let stored: Int
     /// None for a project, which runs until changed.
     let cost: Int?
@@ -159,6 +161,7 @@ struct CityPageView: View {
             // A city taken this turn asks about razing first, above its defence.
             if let raze, raze.capturedThisTurn { UnitOrderRazeSection(raze: raze, game: game) }
             defence
+            AirCitySection(city: page.id, snapshot: snapshot, game: game)
             built
             if let raze, !raze.capturedThisTurn { UnitOrderRazeSection(raze: raze, game: game) }
         } dock: {
@@ -297,6 +300,12 @@ struct CityPageView: View {
                 Text(making.name)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(Atlas.ink)
+                if let place = making.place {
+                    Text("On \(place)")
+                        .font(Atlas.body(13))
+                        .foregroundColor(Atlas.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let cost = making.cost {
                     Meter(value: making.stored, max: cost, colour: Atlas.ink)
                     Text(progress(making, cost: cost))

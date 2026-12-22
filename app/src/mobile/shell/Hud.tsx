@@ -1,12 +1,14 @@
 // The phone's floating instruments over the map: treasury, the victory race, research and the menu across the top,
-// strategic supplies down the left edge, and one red chip when a city is in danger (02-spec.md, section 5).
+// strategic supplies down the left edge, and one chip, red for a city under attack and amber for an army closing on it (02-spec.md, section 5).
 import { useMemo, type ReactNode } from 'react';
+import { endTurn } from '../../gameOutcome';
 import { pointsAvailable } from '../../pointsAvailable';
 import { TECH_NAME } from '../../data';
 import { hoardReadout } from '../../factionReadouts';
 import { feel } from '../../feel';
 import { effectiveResearchQueue } from '../../orders';
 import { freeTechGrant, freeTechTarget, techCount } from '../../goalActions';
+import { rowIsPlural } from '../../raceView';
 import { isReadOnlyObserver, useGame } from '../../store';
 import type { PlayerView } from '../../types';
 import { unlockEntryArt } from '../../unlockArt';
@@ -84,12 +86,14 @@ function Race({ view }: { view: PlayerView }) {
   const readOnly = useGame(isReadOnlyObserver);
   const card = !readOnly && !view.finished && !view.continued_after_victory && pointsAvailable(view, orders, errors).sources.some((s) => s.kind === 'age');
   const turns = holder?.hold?.left ?? 0;
+  // The chip shows no name, so it always says "wins": "win in 4 turns" would read as your own.
+  const wins = holder && rowIsPlural(holder) ? 'win' : 'wins';
   // Blitz: the chip is the race for the highest score, so it shows my score and rank, not my VP.
   const scoring = isScoreGame(view) && !holder;
   const rows = useMemo(() => (scoring ? teamScores(view) : []), [scoring, view]);
   const me = myScoreRow(rows);
   const living = rows.filter((r) => r.alive);
-  const status = holder ? `${holder.isMine ? 'you win' : `${holder.label} wins`} in ${turns} ${turns === 1 ? 'turn' : 'turns'}`
+  const status = holder ? `${holder.isMine ? 'you win' : `${holder.label} ${wins}`} in ${turns} ${turns === 1 ? 'turn' : 'turns'}`
     : `leader ${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`;
   return (
     <button type="button" className={`m-fl m-plq m-race${holder ? ' hold' : ''}`} data-advisor-target="race" data-overlay-slot="victory-race"
@@ -107,7 +111,7 @@ function Race({ view }: { view: PlayerView }) {
 /** Blitz: "12/40", the turn out of the limit. The last five turns wear the plaque's warning ring. */
 function TurnCounter({ view }: { view: PlayerView }) {
   const limit = view.turn_limit ?? scoreTurnLimit();
-  const shown = view.finished && !view.continued_after_victory ? Math.min(view.turn, limit) : view.turn;
+  const shown = endTurn(view);
   const last = shown > limit - 5;
   return <span className={`m-fl m-plq m-limit${last ? ' warn' : ''}`} role="img" aria-label={`Turn ${shown} of ${limit}`} data-testid="turn-counter">
     <b aria-hidden="true">{shown}<span className="m-of">/{limit}</span></b>
@@ -180,9 +184,10 @@ function Alarm() {
   if (!first) return null;
   const more = alarms.length - 1;
   return (
-    <button type="button" className="m-fl m-alarm" data-testid="mobile-alarm" onClick={() => { useGame.getState().select({ kind: 'city', id: first.cityId }, true); feel.select(); }}>
+    <button type="button" className={`m-fl m-alarm${first.kind === 'approach' ? ' approach' : ''}`} data-testid="mobile-alarm" onClick={() => { useGame.getState().select({ kind: 'city', id: first.cityId }, true); feel.select(); }}>
       <Icon name="ui-alert" size={15} />
-      <span>{first.name} {first.kind === 'attack' ? 'under attack' : 'in danger'}{more > 0 ? ` · +${more}` : ''}</span>
+      <span className="m-alarm-text">{first.kind === 'attack' ? `${first.name} under attack` : `Army closing on ${first.name}`}</span>{' '}
+      {more > 0 && <span className="m-alarm-more">· +{more}</span>}
     </button>
   );
 }

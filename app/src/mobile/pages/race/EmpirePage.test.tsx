@@ -50,6 +50,40 @@ it('Give Gold opens in place, forecasts what you keep, queues the gift with its 
   expect(orders()).toEqual([]);
 });
 
+it('a declined Alliance says why under the answer, with the score folded behind How they decided', async () => {
+  const view = await start();
+  const proposal: PeaceProposal = { id: 7, kind: 'Alliance', from: 0, to: 1, proposer: 0, created_turn: view.turn, respond_by: view.turn + 2, relation_version: 0,
+    explanation: { score: -45, reasons: ['Base score: -10', 'Wars we give up: -35', 'Final score -45; accept at zero or higher'] } };
+  act(() => useGame.setState({ reportHistory: [{ turn: view.turn, hash: '', lines: [[]], events: [[{ type: 'ProposalRejected', proposal, effective_turn: view.turn }]] }] }));
+  expect($('offer-outcome')!.innerHTML).toBe(`Declined your Alliance offer · turn&nbsp;${view.turn}<br>They want to stay free to attack you.`);
+  const score = $<HTMLDetailsElement>('offer-score')!;
+  expect(score.open).toBe(false);
+  expect(score.querySelector('summary')!.getAttribute('aria-label')).toMatch(new RegExp(`^How they decided: .+, turn ${view.turn}$`));
+  expect([...score.querySelectorAll('.bd-row')].map((r) => [...r.children].map((c) => c.textContent))).toEqual([
+    ['Starting score', '−10'], ['Giving up attacks on you', '−35'], ['Total', '−45']]);
+  expect(score.querySelector('p')!.textContent).toBe('They accept at 0 or more.');
+});
+
+it('names the empire beside the back control once its title has scrolled away', async () => {
+  await start();
+  const title = document.querySelector<HTMLElement>('.m-ep-title h1')!, bar = $('empire-bar')!;
+  expect(bar.textContent).toBe(title.textContent);
+  const body = document.querySelector('.m-ep-body')!;
+  const scrollTitleTo = (y: number, scrolled = 50) => act(() => {
+    body.scrollTop = scrolled;
+    title.getBoundingClientRect = () => ({ top: y }) as DOMRect;
+    bar.getBoundingClientRect = () => ({ bottom: 60 }) as DOMRect;
+    body.dispatchEvent(new Event('scroll'));
+  });
+  scrollTitleTo(40);
+  expect(bar.classList.contains('on')).toBe(true);
+  scrollTitleTo(120);
+  expect(bar.classList.contains('on')).toBe(false);
+  // At the top the painting always shows, even where a notch or a two-line name starts the title that high.
+  scrollTitleTo(40, 0);
+  expect(bar.classList.contains('on')).toBe(false);
+});
+
 it('a much larger army reads red with how many times yours it is, rounded down', async () => {
   const view = await start();
   const armies = (mine: number, theirs: number) => {
@@ -60,6 +94,10 @@ it('a much larger army reads red with how many times yours it is, rounded down',
   };
   expect(armies(113, 628)).toEqual([true, '5.5× yours', 'Army points 628: 5.5 times yours']);
   expect(armies(100, 150)).toEqual([true, '1.5× yours', 'Army points 150: 1.5 times yours']);
+  expect(armies(100, 1000)).toEqual([true, '10× yours', 'Army points 1,000: 10 times yours']);
+  expect(armies(10, 999)).toEqual([true, '99× yours', 'Army points 999: 99 times yours']);
+  expect(armies(1, 100)).toEqual([true, '100+× yours', 'Army points 100: 100 times yours']);
+  expect(armies(1, 10600)).toEqual([true, '100+× yours', 'Army points 10,600: 10,600 times yours']);
   expect(armies(100, 149)).toEqual([false, 'Army points', 'Army points 149']);
   expect(armies(0, 40)).toEqual([true, 'Army points', 'Army points 40']);
 });
@@ -141,13 +179,84 @@ it('Make a deal opens the phone deal table: a chip per agreement, Gold on your s
   act(() => page.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] [aria-label="10 more"]')!.click());
   expect($('deal-amount')!.textContent).toBe('60');
   expect($('deal-forecast')!.textContent).toContain('You pay 60 Gold when they accept.');
-  expect(page.querySelector('.m-dl-when')!.textContent).toMatch(/answers within 3 turns\. If they accept, it starts on turn \d+\.$/);
+  // The forecast sits under its term, not in the dock; the dock says when it starts, above the buttons.
+  expect($('deal-forecast')!.closest('[data-testid="deal-term"]')).not.toBeNull();
+  const when = page.querySelector('.m-dl-when')!;
+  expect(when.textContent).toMatch(/^If accepted, can start on turn \d+\.$/);
+  expect(when.nextElementSibling!.classList.contains('m-vr-dock-row')).toBe(true);
+  expect(page.querySelector('#deal-hint')!.textContent).toMatch(/Sent when you end the turn; .+ answer within 3 turns\. If they accept, it can start on turn \d+\.$/);
   const offer = $('deal-propose')!;
   if (!offer.disabled) {
     act(() => offer.click());
     expect(orders()).toContainEqual(expect.objectContaining({ type: 'ProposeTreaty', to: 1, gold: 60 }));
     expect(useGame.getState().diplomacyTakeover).toBeNull();
   }
+});
+
+it('the deal dock follows their answer: What would it take? only when they want more, a doomed offer quiet with its reason', async () => {
+  const base = await start();
+  let price: { acceptable: boolean; gold: number; affordable: boolean; reason?: string } = { acceptable: true, gold: 40, affordable: true };
+  const client = useGame.getState().client!;
+  const stub = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { suggestDealGold: () => price });
+  const show = (inca: number | null = null) => {
+    const view = { ...base, players: base.players.map((p) => ({ ...p, is_human: p.team === 0, faction: p.team === inca ? 'Inca' as const : p.faction })) };
+    act(() => { useGame.setState({ client: stub, views: [view], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'OpenBorders' } }); root.render(<RaceLayer view={view} />); });
+  };
+  const verdict = () => $('deal-verdict')!.textContent;
+  const buttons = () => [...document.querySelectorAll('.m-dl-dock .m-vr-dock-row button')].map((b) => `${b.textContent}${b.classList.contains('pri') ? ' (filled)' : ''}`);
+  const hint = () => document.getElementById($('deal-propose')!.getAttribute('aria-describedby')!)!.textContent;
+  show();
+  expect(verdict()).toContain('want more.');
+  // More than you have to give: no start, and the hint is the reason alone.
+  act(() => $('deal-you-give-add-gold')!.click());
+  for (let i = 0; i < 10; i++) act(() => document.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] [aria-label="10 more"]')!.click());
+  expect($('deal-propose')!.disabled).toBe(true);
+  expect(document.querySelector('.m-dl-when')).toBeNull();
+  expect(hint()).toBe('You have 120 Gold, so offer at most 120.');
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] .m-dl-remove')!.click());
+  expect(buttons()).toEqual(['Offer deal', 'What would it take? (filled)']);
+  act(() => $('deal-suggest')!.click());
+  expect(verdict()).toContain('would accept these terms now.');
+  // Offer deal is under the finger now: a double tap queues nothing, and focus is on it.
+  expect(document.activeElement).toBe($('deal-propose'));
+  act(() => $('deal-propose')!.click());
+  expect(orders()).toEqual([]);
+  expect(buttons()).toEqual(['Offer deal (filled)']);
+  // More than they ask, or Gold they would pay you: a quiet Use their price beside it sets their price.
+  price = { acceptable: true, gold: 30, affordable: true }; show();
+  expect(buttons()).toEqual(['Use their price', 'Offer deal (filled)']);
+  act(() => $('deal-use-price')!.click());
+  expect($('deal-amount')!.textContent).toBe('30');
+  expect(document.activeElement).toBe($('deal-propose'));
+  expect(buttons()).toEqual(['Offer deal (filled)']);
+  price = { acceptable: true, gold: -20, affordable: true }; show();
+  act(() => $('deal-use-price')!.click());
+  expect(document.querySelector('[data-testid="deal-they-give"] [data-testid="deal-amount"]')!.textContent).toBe('20');
+  expect(buttons()).toEqual(['Offer deal (filled)']);
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="deal-they-give"] .m-dl-remove')!.click());
+  // More Gold than you have, a refusal, and Gold that can't change hands: quiet, and the hint leads with the reason.
+  // Their price is out of reach: no button to it, even when the offer is higher still.
+  act(() => $('deal-you-give-add-gold')!.click());
+  for (let i = 0; i < 12; i++) act(() => document.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] [aria-label="10 more"]')!.click());
+  price = { acceptable: true, gold: 160, affordable: true }; show();
+  expect(buttons()).toEqual(['Offer deal']);
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] .m-dl-remove')!.click());
+  price = { acceptable: true, gold: 500, affordable: true }; show();
+  expect(verdict()).toMatch(/ want 500 Gold from you; you have 120\.$/);
+  expect(buttons()).toEqual(['Offer deal']);
+  expect(hint()!.startsWith(verdict()!)).toBe(true);
+  expect(document.querySelector('.m-dl-when')).toBeNull();
+  price = { acceptable: false, gold: 0, affordable: false, reason: 'You lead the victory race.' }; show();
+  expect(buttons()).toEqual(['Offer deal']);
+  expect(hint()).toContain('You lead the victory race. Sent when you end the turn;');
+  price = { acceptable: true, gold: 40, affordable: true };
+  act(() => useGame.setState({ diplomacyTakeover: null }));
+  show(1);
+  expect(verdict()).toBe('They want Gold for these terms, but you can’t give Gold to the Inca.');
+  expect(buttons()).toEqual(['Offer deal']);
+  show(0);
+  expect(verdict()).toBe('They want Gold for these terms, but you use no Gold.');
+  expect(buttons()).toEqual(['Offer deal']);
 });
 
 it('Declare War is last on the page and opens the full-screen war plate: Keep the Peace has focus, the red button declares', async () => {

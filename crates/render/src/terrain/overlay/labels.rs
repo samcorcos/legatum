@@ -487,7 +487,7 @@ impl Fonts {
     /// missing: the map is then unlettered.
     pub fn locate(terrain: &Path) -> Option<Fonts> {
         let find = |file: &str| -> Option<FontVec> {
-            let bytes = std::fs::read(terrain.join("fonts").join(file)).ok()?;
+            let bytes = crate::files::read(&terrain.join("fonts").join(file)).ok()?;
             FontVec::try_from_vec(sfnt_from_woff(&bytes)?).ok()
         };
         Some(Fonts {

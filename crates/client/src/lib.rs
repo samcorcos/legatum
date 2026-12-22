@@ -5,23 +5,36 @@
 //! Each module mirrors the TypeScript it will replace, named in its doc comment; the parity test
 //! `app/src/client.wasm.test.ts` checks the two agree on real saves until each TS copy is gone.
 
+pub mod account;
+pub mod air;
+pub mod alarms;
+pub mod campaigns;
 pub mod city;
+pub mod coalition;
+pub mod combat_fx;
+pub mod deals;
 pub mod diplomacy;
 pub mod doomed;
+pub mod empire_lists;
 pub mod envelope;
 pub mod founding;
 pub mod goals;
 pub mod intent;
+pub mod ledger;
+pub mod lens;
 pub mod lobby;
 pub mod music;
 pub mod path;
 pub mod pickers;
 pub mod plan;
+pub mod postgame;
 pub mod purchase;
 pub mod reach;
 pub mod rel;
+pub mod report;
 pub mod route;
 pub mod savefile;
+pub mod unit_facts;
 pub mod unit_orders;
 
 pub use founding::{FoundBlocker, found_city_blocker};
@@ -30,5 +43,7 @@ pub use plan::{Decision, Plan, pending_decisions, units_needing_orders};
 pub use reach::reach_tiles;
 pub use route::{RoutePreview, preview_route};
 
+#[cfg(test)]
+mod deal_tests;
 #[cfg(test)]
 mod tests;

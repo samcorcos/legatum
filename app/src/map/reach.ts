@@ -4,8 +4,8 @@
 import type { PlayerView, UnitView } from '../types';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from '../diplomacy';
 import { hexAt, tileIndex } from '../hex';
-import { COAST_MOVES, unitTileMoveCost } from '../data';
-import { hasUnbridgedRiver, ignoresRoughTerrain, roadMoves } from '../path';
+import { unitTileMoveCost } from '../data';
+import { hasUnbridgedRiver, ignoresRoughTerrain, standingBonus } from '../path';
 import { neighborIndex } from './grid';
 
 /** Tile indices the unit can enter this turn (its own tile excluded). */
@@ -18,9 +18,7 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
   if (start < 0 || u.max_moves <= 0 || movesLeft === 0) return out;
   const canStep = borderSteps(view, u.kind, u.pos);
   const ignoresRough = u.owner !== undefined && ignoresRoughTerrain(view, { kind: u.kind, owner: u.owner });
-  // Start-of-turn bonus: road (1, 2 with Railways) or Coast (+1) (core `reset_turn`).
-  const startBonus = view.tiles[start].road ? roadMoves(view) : view.tiles[start].terrain === 'Coast' ? COAST_MOVES : 0;
-  const best = new Map<number, number>([[start, movesLeft ?? u.max_moves + startBonus]]);
+  const best = new Map<number, number>([[start, movesLeft ?? u.max_moves + standingBonus(view, u.pos, u.owner)]]);
   const q: number[] = [start];
   while (q.length) {
     const i = q.shift()!;

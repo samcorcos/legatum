@@ -386,9 +386,9 @@ export function placeBubble(
 
 /**
  * What a tooltip should stay clear of: its own panel (when it isn't most of the screen), the
- * primary controls (unit actions, the This Turn panel with End turn) and the top bar's readouts.
+ * primary controls (unit actions, the This Turn panel with End turn, a phone tray) and the top bar's readouts.
  */
-const PRIMARY = '.unit-panel .actions, .seatbar, .topbar, .research-detail .primary, [data-tip-avoid]';
+const PRIMARY = '.unit-panel .actions, .m-tray, .seatbar, .topbar, .research-detail .primary, [data-tip-avoid]';
 function avoidBoxes(trigger: HTMLElement | null, near = false): Box[] {
   if (!trigger) return [];
   const screen = window.innerWidth * window.innerHeight;
@@ -403,6 +403,8 @@ function avoidBoxes(trigger: HTMLElement | null, near = false): Box[] {
   for (const el of document.querySelectorAll(PRIMARY)) {
     // Behind a modal, the page's controls don't matter.
     if (modal && !modal.contains(el)) continue;
+    // A phone tray is kept clear only by its own tips: one from the top of the screen would jump over the top row.
+    if (el.matches('.m-tray') && !el.contains(trigger)) continue;
     // A hover-only label may cover the area it sits in (the sidebar), never a control elsewhere.
     if (near && el.contains(trigger)) continue;
     const r = el.getBoundingClientRect();
@@ -410,6 +412,17 @@ function avoidBoxes(trigger: HTMLElement | null, near = false): Box[] {
   }
   return boxes;
 }
+
+/** Over a phone's map, where a tip may go: under the top row, and above an open sheet's buttons, the open tray or the turn button. A sheet covers the turn button. */
+function phoneBand(trigger: HTMLElement | null): { top: number; bottom: number } | null {
+  const row = document.querySelector('.m-top');
+  if (!trigger || !row || trigger.closest('dialog')) return null;
+  const floor = trigger.closest('.m-tray') ?? (trigger.closest('.m-sheet') ? null : document.querySelector('.m-sheet-foot') ?? document.querySelector('.m-tray') ?? document.querySelector('.m-turn'));
+  return { top: row.getBoundingClientRect().bottom, bottom: floor?.getBoundingClientRect().top || window.innerHeight };
+}
+
+/** The least height a phone tip is worth squeezing into: a title and two lines, then it scrolls. */
+const MIN_ROOM = 104;
 
 function Bubble({ id, rect, trigger, placement, children, mode, onClose, near }: {
   id: string;
@@ -424,13 +437,20 @@ function Bubble({ id, rect, trigger, placement, children, mode, onClose, near }:
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const pinned = mode === 'pinned';
+  // A tip opens at its top, not where it was last scrolled.
+  useLayoutEffect(() => { if (mode && ref.current) ref.current.scrollTop = 0; }, [mode]);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !rect) { setPos(null); return; }
+    // A phone tip fits its band, above or below what was tapped, and a long one scrolls inside. With too little room for that it keeps its own height.
+    const band = phoneBand(trigger.current);
+    const room = band ? Math.max(Math.min(rect.top, band.bottom) - band.top, band.bottom - Math.max(rect.bottom, band.top)) - 16 : 0;
+    const fits = band && room >= MIN_ROOM ? band : null;
+    el.style.maxHeight = fits ? `${room}px` : '';
     const b = el.getBoundingClientRect();
     const bar = document.querySelector('.topbar');
-    const top = bar && !bar.contains(trigger.current) ? bar.getBoundingClientRect().bottom : 0;
-    setPos(placeBubble(rect, b, placement, { width: window.innerWidth, height: window.innerHeight, top }, avoidBoxes(trigger.current, near)));
+    const top = fits?.top ?? (bar && !bar.contains(trigger.current) ? bar.getBoundingClientRect().bottom : 0);
+    setPos(placeBubble(rect, b, placement, { width: window.innerWidth, height: fits?.bottom ?? window.innerHeight, top }, avoidBoxes(trigger.current, near)));
   }, [rect, placement, mode, children]);
   return (
     <div

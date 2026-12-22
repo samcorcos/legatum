@@ -26,7 +26,7 @@ function Health({ h }: { h: WhyHealth }) {
   const loss = h.hp - after;
   return <li data-testid="why-health">
     <span className="m-why-hp-name"><Icon name={/Walls$/.test(h.label) ? 'ui-siege' : 'mark-heal'} size={16} /><span className="m-why-label">{h.label}</span>
-      <span className="m-num">{h.hp} → {h.after === null ? <b>lost</b> : h.healTo ? <>{after !== h.hp && <>{after} → </>}<b>{h.healTo}</b></> : <b>{after}</b>}</span>{h.after !== null && loss > 0 && <b className="m-num m-neg">−{loss}</b>}</span>
+      <span className="m-num">{h.hp} → {h.after === null ? <b>lost</b> : <b>{after}</b>}</span>{h.after !== null && loss > 0 && <b className="m-num m-neg">−{loss}</b>}</span>
     {h.split.length > 0 && <small className="m-why-split">{h.split.map((s) => `${s.label} −${s.value}`).join(' · ')}</small>}
   </li>;
 }
@@ -57,7 +57,7 @@ export function WhySheet({ why, onClose }: { why: ForecastWhy; onClose: () => vo
         </section>}
         {why.strength && <div className="m-why-pair">
           <Strength who="Your" total={why.strength.you.total} terms={why.strength.you.terms} />
-          <Strength who="Their" total={why.strength.them.total} terms={why.strength.them.terms} />
+          <Strength who={why.strength.them.who} total={why.strength.them.total} terms={why.strength.them.terms} />
         </div>}
         {why.blocks.map((b) => <section key={b.key} className="m-why-sec" data-testid={`why-${b.key}`} aria-label={b.title}>
           <h3 className="m-sec">{b.title}</h3>

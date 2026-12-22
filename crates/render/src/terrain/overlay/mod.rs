@@ -37,7 +37,7 @@ use legatum_core::resources::Resource;
 use legatum_core::types::{
     BuildingKind, Faction, ImprovementKind, ProductionItem, TechId, Terrain,
 };
-use legatum_core::view::PlayerView;
+use legatum_core::view::{CityView, PlayerView};
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use super::sprite::{Canvas, Sprite};
@@ -64,14 +64,11 @@ pub struct Files {
 impl Files {
     fn dir(dir: &Path, keep: impl Fn(&str) -> bool) -> Files {
         let mut files = HashMap::new();
-        if let Ok(rd) = std::fs::read_dir(dir) {
-            for e in rd.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if let Some(stem) = name.strip_suffix(".png")
-                    && keep(stem)
-                {
-                    files.insert(stem.to_string(), (e.path(), OnceLock::new()));
-                }
+        for (name, path) in crate::files::list(dir) {
+            if let Some(stem) = name.strip_suffix(".png")
+                && keep(stem)
+            {
+                files.insert(stem.to_string(), (path, OnceLock::new()));
             }
         }
         Files { files }
@@ -84,7 +81,7 @@ impl Files {
     pub fn get(&self, key: &str) -> Option<Arc<Sprite>> {
         let (path, cell) = self.files.get(key)?;
         cell.get_or_init(|| {
-            let img = image::open(path).ok()?.to_rgba8();
+            let img = crate::files::image(path).ok()?.to_rgba8();
             let (w, h) = img.dimensions();
             Some(Arc::new(Sprite::from_straight(
                 w as usize,
@@ -124,7 +121,7 @@ impl OverlayArt {
     /// `<terrain>/../wonders`.
     pub fn locate(terrain: &Path) -> OverlayArt {
         let repo = terrain.join("../../src/assets");
-        let base = if repo.join("improvements").is_dir() {
+        let base = if crate::files::is_dir(&repo.join("improvements")) {
             repo
         } else {
             terrain.to_path_buf()
@@ -138,18 +135,14 @@ impl OverlayArt {
             construction: Files::dir(&base.join("construction"), |s| s.starts_with("building-")),
             wonders: Files::dir(&terrain.join("../wonders"), |s| s.contains("-b-")),
             resources: resources::ResourceArt::new(Files::dir(&base.join("resources"), all)),
-            icons: std::fs::read_dir(base.join("icons"))
-                .map(|rd| {
-                    rd.flatten()
-                        .filter_map(|e| {
-                            let name = e.file_name().to_string_lossy().into_owned();
-                            let stem = name.strip_suffix(".svg")?;
-                            stem.starts_with("building-")
-                                .then(|| (stem.to_string(), e.path()))
-                        })
-                        .collect()
+            icons: crate::files::list(&base.join("icons"))
+                .into_iter()
+                .filter_map(|(name, path)| {
+                    let stem = name.strip_suffix(".svg")?;
+                    stem.starts_with("building-")
+                        .then(|| (stem.to_string(), path))
                 })
-                .unwrap_or_default(),
+                .collect(),
             tinted: Mutex::new(HashMap::new()),
             feathered: Mutex::new(HashMap::new()),
             fonts: Fonts::locate(terrain),
@@ -184,7 +177,7 @@ impl OverlayArt {
             return v.clone();
         }
         let made = self.icons.get(name).and_then(|path| {
-            let data = std::fs::read(path).ok()?;
+            let data = crate::files::read(path).ok()?;
             let tree =
                 resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default()).ok()?;
             let mut pm = Pixmap::new(size, size)?;
@@ -358,6 +351,48 @@ fn construction_stage(k: f64) -> u8 {
     }
 }
 
+/// Whether a town stands in a ring of Walls (`cityRing`): finished ones in sight, or ones being built while the city
+/// builds no wonder.
+fn has_ring(view: &PlayerView, c: &CityView) -> bool {
+    let producing = c.detail.as_ref().and_then(|d| d.producing.as_ref());
+    let wonder =
+        matches!(producing, Some(ProductionItem::Wonder { .. })) || c.construction.is_some();
+    let walls_site = c.walls_building
+        || c.constantinople_walls_stage > 0
+        || (c.owner == view.me
+            && matches!(
+                producing,
+                Some(ProductionItem::Building {
+                    building: BuildingKind::Walls | BuildingKind::WallsOfConstantinople
+                })
+            ));
+    (c.visible && c.walls) || (!wonder && walls_site)
+}
+
+/// What an explored town covers in world units (min x, min y, max x, max y), where `cityRing` places it, and the
+/// town's scale (`cityArtCovers`).
+pub(crate) fn town_cover(
+    view: &PlayerView,
+    art: &towns::CityArt,
+    c: &CityView,
+) -> Option<([f64; 4], f64)> {
+    let (w, h) = (view.width, view.height);
+    let tiles = &view.tiles;
+    let ct = tile_of(c.pos, w, h).filter(|&i| tiles[i].explored)?;
+    let era = view
+        .players
+        .iter()
+        .find(|p| p.id == c.owner)
+        .map_or(0, |p| p.era.max(1) as usize - 1);
+    let ring = has_ring(view, c);
+    let blocked = towns::blocked_dirs(ct, w, h, |j| (tiles[j].explored, tiles[j].terrain));
+    let tier = towns::city_tier(c.population);
+    let (_, p) = towns::place_city(art, era, tier, c.id.0 as i64, ring, &blocked);
+    let f = towns::footprint(if ring { p.ring_scale } else { p.town_scale });
+    let (x, y) = (center_x(ct, w) + p.dx, center_y(ct, w) + p.dy);
+    Some(([x + f[0], y + f[1], x + f[2], y + f[3]], p.town_scale))
+}
+
 impl Overlays {
     /// What the banners cover at a chunk's level (world units), as `cityBanners` gives it.
     fn banner_covers(&self, level: usize) -> &[[f64; 4]] {
@@ -426,8 +461,6 @@ impl Overlays {
             let (x, y) = hex_world(c.pos);
             o.camps.push((x, y, c.visible));
         }
-        let player = |id| view.players.iter().find(|p| p.id == id);
-        let era_of = |id| player(id).map_or(0, |p| p.era.max(1) as usize - 1);
         let any_road = tiles.iter().any(|t| t.road != 0);
         let seats = crate::pieces::Seats::of(view);
         // Sites (`sitesOf`): a chosen wonder tile, own or public; else Walls being built (drawn with the town).
@@ -455,44 +488,26 @@ impl Overlays {
                     )
                 }),
             };
-            let walls_site = c.walls_building
-                || c.constantinople_walls_stage > 0
-                || (c.owner == view.me
-                    && matches!(
-                        d.and_then(|d| d.producing.as_ref()),
-                        Some(ProductionItem::Building {
-                            building: BuildingKind::Walls | BuildingKind::WallsOfConstantinople
-                        })
-                    ));
             if let Some((b, tile, k)) = wonder
                 && let Some(t) = tile_of(tile, w, h)
             {
                 sites.push((t, b, k));
             }
             // `cityArtCovers` (explored towns, at the placement `cityRing` gives them).
-            if tiles[ct].explored {
-                let ring = (c.visible && c.walls) || (wonder.is_none() && walls_site);
-                if let Some(ca) = &art.cities {
-                    let blocked =
-                        towns::blocked_dirs(ct, w, h, |j| (tiles[j].explored, tiles[j].terrain));
-                    let tier = towns::city_tier(c.population);
-                    let (_, p) =
-                        towns::place_city(ca, era_of(c.owner), tier, c.id.0 as i64, ring, &blocked);
-                    let f = towns::footprint(if ring { p.ring_scale } else { p.town_scale });
-                    let (x, y) = (center_x(ct, w) + p.dx, center_y(ct, w) + p.dy);
-                    let town = [x + f[0], y + f[1], x + f[2], y + f[3]];
-                    o.covers.push(town);
-                    o.cover_tiles.push(ct);
-                    o.ref_covers.push(layout::reference_banner_cover(
-                        view,
-                        &seats,
-                        &art.pieces,
-                        c,
-                        p.town_scale,
-                        landmarks::REF_ZOOM,
-                    ));
-                    o.ref_covers.push(town);
-                }
+            if let Some((town, town_scale)) =
+                art.cities.as_ref().and_then(|ca| town_cover(view, ca, c))
+            {
+                o.covers.push(town);
+                o.cover_tiles.push(ct);
+                o.ref_covers.push(layout::reference_banner_cover(
+                    view,
+                    &seats,
+                    &art.pieces,
+                    c,
+                    town_scale,
+                    landmarks::REF_ZOOM,
+                ));
+                o.ref_covers.push(town);
             }
             let near = |f: &dyn Fn(usize) -> bool| {
                 f(ct) || (0..6).any(|e| neighbor_index(ct, e, w, h).is_some_and(f))

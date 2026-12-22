@@ -221,8 +221,9 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
   );
 }
 
-/** The key to the minimap's marks. `label` names it for a screen reader (the phone's world map sheet: World map key). */
-export function MinimapLegend({ label = 'Minimap legend' }: { label?: string }) {
+/** The key to the minimap's marks, the alarm rings only while one is drawn. `label` names it for a screen reader (the phone's world map sheet: World map key). */
+export function MinimapLegend({ label }: { label: string }) {
+  const alarms = useCityAlarms();
   return (
     <ul className="minimap-legend" aria-label={label}>
       <li><i className="mk city" aria-hidden="true" />City</li>
@@ -230,6 +231,10 @@ export function MinimapLegend({ label = 'Minimap legend' }: { label?: string }) 
       <li><i className="mk scout" aria-hidden="true" />Your scout</li>
       <li><i className="mk unit" aria-hidden="true" />Unit</li>
       <li><i className="mk view" aria-hidden="true" />Your view</li>
+      {alarms.some((a) => a.kind === 'attack') && <li><i className="mk attack" aria-hidden="true" />Under attack</li>}
+      {alarms.some((a) => a.kind === 'approach') && <li>
+        {/* Seven whole dashes round the ring, as an SVG: a dashed CSS border leaves uneven ones at this size. */}
+        <svg className="mk approach" viewBox="0 0 14 14" aria-hidden="true"><circle className="line" cx="7" cy="7" r="6.5" /><circle cx="7" cy="7" r="4.8" pathLength={35} strokeDasharray="3 2" /></svg>Army closing</li>}
     </ul>
   );
 }

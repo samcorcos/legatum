@@ -4,7 +4,7 @@ import type { Event, PlayerView, UnitKind } from '../types';
 import { baselineUnitIntros, unitIntroCopy, unitIntroMoments, unitIntroId } from './unitIntroModel';
 import { isAircraft, strikeRange } from '../airText';
 import { heldMoment, planMoments } from './moments';
-import { FACTIONS, RULES, UNIT_KINDS, UNIT_STATS, unitStatsFor, itemName, itemDescription } from '../data';
+import { FACTIONS, NO_CLASS_BONUS, RULES, UNIT_KINDS, UNIT_STATS, unitStatsFor, itemName, itemDescription } from '../data';
 let base: PlayerView;
 beforeAll(async () => {
   const client = new FixtureClient();
@@ -95,6 +95,7 @@ it('baselines hangar aircraft, detects aircraft upgrades and uses air ranges and
   const upgrade: Event = { type: 'UnitUpgraded', owner: base.me, unit: 9000, to: 'Bomber', gold: 10 };
   const card = unitIntroMoments([upgrade], before, after, [])[0].unitIntro!;
   expect(unitIntroCopy(card)).toMatchObject({ aircraft: true, strikeRange: strikeRange('Bomber'), guide: 'combat' });
+  expect(unitIntroCopy({ id: 'stealth-bomber', kind: 'StealthBomber', faction: 'Rome' }).strikeRange).toBe('Map');
   expect(unitIntroCopy({ id: 'settler', kind: 'Settler', faction: 'Rome' }).guide).toBe('cities');
   expect(unitIntroCopy({ id: 'scout', kind: 'Scout', faction: 'Rome' }).guide).toBe('start');
 });
@@ -142,4 +143,10 @@ describe('unit intro copy agrees with its stat row', () => {
     const copy = unitIntroCopy({ id: 'keshig', kind: 'Cataphract', faction: 'Mongols' });
     expect(`${copy.summary} ${copy.description}`.match(/take a city/g)?.length ?? 0).toBeLessThanOrEqual(1);
   });
+});
+
+it("a World War unit's card says it has no class bonuses, once; an earlier, ranged or air unit's does not", () => {
+  const says = (kind: UnitKind) => unitIntroCopy({ id: kind, kind, faction: 'Switzerland' }).description.split(NO_CLASS_BONUS).length - 1;
+  for (const kind of ['Infantry', 'Tank', 'HunterKiller'] as const) expect(says(kind), kind).toBe(1);
+  for (const kind of ['Cavalry', 'EarlyTank', 'Artillery', 'Fighter', 'Settler'] as const) expect(says(kind), kind).toBe(0);
 });

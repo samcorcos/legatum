@@ -20,6 +20,7 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /\bcounterattack was split\b/i, reason: 'says how the damage is worked out, not who took it (plain-language review of PR 2378, 2026-12-22)', instead: '"The attackers shared its counterattack: −4 each"', source: true },
   { pattern: /Lose \+/, reason: 'a loss with a plus sign reads both ways (plain-language review of PR 2359, 2026-12-21)', instead: '"Technologies others know stop getting cheaper: 2 technologies cost 40 more Science"', source: true },
   { pattern: /\bowned (?:tile )?improvements\b/i, reason: 'owned is filler: whose they are is "your" (plain-language review of PR 2359, 2026-12-21)', instead: '"all your tile improvements"', source: true },
   { pattern: /\bprotected turns\b/i, reason: 'jargon: say what leaving costs and for how long (plain-language review of PR 2349, 2026-12-21)', instead: '"Leaving costs 80 Gold in the Alliance\'s first 10 turns."', source: true },
@@ -55,7 +56,7 @@ export const BANNED: CopyRule[] = [
   { pattern: /\bjoin the new game\b/i, reason: 'a hosted save carries on from its saved turn; it is not a new game (plain-language review, 2026-11-27)', instead: '"host this save online, then others join it"', source: true },
   { pattern: /\bpayer is short\b|\bis short of Gold\b/i, reason: 'vague: short of what, and when (plain-language review of deals, 2026-11-25)', instead: '"If the payer cannot pay then, the offer ends."', source: true },
   { pattern: /\bwar duties\b/i, reason: 'jargon (plain-language review of deals, 2026-11-25)', instead: 'say what the treaty does, or leave it out', source: true },
-  { pattern: /\bEarliest activation\b/i, reason: 'mechanics-speak (UI review of deals, 2026-11-25)', instead: '"If they accept, it starts on turn 14."', source: true },
+  { pattern: /\bEarliest activation\b/i, reason: 'mechanics-speak (UI review of deals, 2026-11-25)', instead: '"If they accept, it can start on turn 14."', source: true },
   { pattern: /\bfoot soldiers?\b/i, reason: 'the class is the Melee line (plain-language review, 2026-11-25)', instead: '"melee units"', source: true },
   { pattern: /\bspare Food\b/i, reason: 'glossary: the Food beyond what a city eats is surplus Food (plain-language review, 2026-11-23)', instead: '"surplus Food"', source: true },
   { pattern: /\brace sidebar\b/i, reason: 'the panel is called the Victory race (master, 2026-11-22)', instead: '"Victory race"', source: true },

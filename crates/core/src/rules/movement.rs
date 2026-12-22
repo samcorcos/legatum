@@ -443,7 +443,7 @@ fn aim_at(state: &mut GameState, unit: UnitId, at: Hex) {
 
 /// MoveBlocked reason for an attacker held in place because the only way round the enemies in
 /// front of it leads away from its target (`next_step`). It keeps its order and needs orders.
-pub(crate) const ENEMIES_IN_THE_WAY: &str = "enemies block the way to its target";
+pub const ENEMIES_IN_THE_WAY: &str = "enemies block the way to its target";
 
 /// The enemy an attack order on `at` goes for when its first target is gone: a visible hostile
 /// unit there, military before civilian, then the lowest id (as `units::explicit_attack_target`
@@ -1453,7 +1453,7 @@ fn enter_own_city(state: &mut GameState, i: Intent, city: CityId, events: &mut V
 /// MoveBlocked reason for an enemy claimant of a city whose relief survived the assault.
 const CITY_REINFORCED: &str = "the city was reinforced";
 /// MoveBlocked reason for a relief unit behind the one that holds its city.
-const CITY_HELD: &str = "another of your units holds the city";
+pub const CITY_HELD: &str = "another of your units holds the city";
 
 /// Rival assaults on one city (user, 2026-11-11, Lucerne; any rivals since 2026-11-14, Tara):
 /// when military units of different permanent teams, at war with each other or not, all
@@ -1528,16 +1528,7 @@ fn settle_by_force(
         .copied()
         .filter(|s| force_of(s) == top)
         .collect();
-    let best = crate::rng::seeded_order(
-        state.dice_seed(),
-        &[
-            state.turn as u64,
-            purpose::UNIT_CONTEST,
-            tile.q as u64,
-            tile.r as u64,
-        ],
-        &tied,
-    )[0];
+    let best = draw_for_tile(state, tile, &tied);
     let mut winners = Vec::new();
     for r in rivals {
         let mine = side[&state.units[r].owner];
@@ -1570,6 +1561,20 @@ fn settle_by_force(
 /// (`settle_peaceful_contest`); the rest names the winner and both strengths ("Sparta's
 /// Hoplite is stronger (25 against 15) and moved in"). The client headlines it.
 pub const OUTMATCHED_PREFIX: &str = "outmatched: ";
+
+/// Which of the sides tied for `tile` takes it: by lot, or the only one there is.
+fn draw_for_tile<T: Ord + Copy>(state: &GameState, tile: Hex, tied: &[T]) -> T {
+    if let [only] = tied {
+        return *only;
+    }
+    let parts = [
+        state.turn as u64,
+        purpose::UNIT_CONTEST,
+        tile.q as u64,
+        tile.r as u64,
+    ];
+    crate::rng::seeded_order(state.dice_seed(), &parts, tied)[0]
+}
 
 /// A unit's strength in a peaceful contest for a tile: its meeting strength (combat strength
 /// after damage, with no terrain or fortification). Civilians have none.
@@ -1638,16 +1643,7 @@ fn settle_peaceful_contest(
         .filter(|t| force[t] == top)
         .collect();
     let drawn = tied.len() > 1;
-    let side = crate::rng::seeded_order(
-        state.dice_seed(),
-        &[
-            state.turn as u64,
-            purpose::UNIT_CONTEST,
-            tile.q as u64,
-            tile.r as u64,
-        ],
-        &tied,
-    )[0];
+    let side = draw_for_tile(state, tile, &tied);
     // Name the winning side by its unit ("Sparta's Spartan Hoplite"), or by its strongest
     // unit's owner when several of its units add up ("Sparta's units").
     let winners = &members[&side];

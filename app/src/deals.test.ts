@@ -45,10 +45,10 @@ describe('deal Gold', () => {
 
   it('forecasts who pays, when, and from which treasury', () => {
     expect(offerGoldForecast(view(120), 0, [])).toBeNull();
-    expect(offerGoldForecast(view(120), 40, [])).toEqual({ tone: 'cost', text: 'You pay 40 Gold when they accept. You have 120 Gold.' });
+    expect(offerGoldForecast(view(120), 40, [])).toEqual({ tone: 'cost', text: 'You pay 40 Gold when they accept.' });
     // Gifts already queued come out of the same treasury.
     expect(offerGoldForecast(view(120), 40, [{ type: 'GiveGold', to: 1, amount: 100 }])).toEqual({
-      tone: 'cost', text: 'You pay 40 Gold when they accept. You have 20 Gold.', error: 'You have 20 Gold, so offer at most 20.' });
+      tone: 'cost', text: 'You pay 40 Gold when they accept.', error: 'You have 20 Gold, so offer at most 20.' });
     // So is Gold promised in another queued offer.
     expect(offerGoldForecast(view(120), 40, [{ type: 'ProposeTreaty', to: 2, kind: 'OpenBorders', gold: 100 }])?.error).toBe('You have 20 Gold, so offer at most 20.');
     expect(freeGold(view(120), [{ type: 'ProposeTreaty', to: 2, kind: 'OpenBorders', gold: -100 }, { type: 'GiveGold', to: 1, amount: 30 }])).toBe(90);
@@ -153,9 +153,10 @@ describe('deal Gold per turn (GPT)', () => {
     expect(offerGptForecast(view(120, [], 10), 6, [])).toEqual({
       tone: 'cost', text: 'You pay 6 Gold a turn for 30 turns (180 total). You have 10 Gold a turn to spare.',
     });
-    expect(offerGptForecast(view(120, [], 10), 12, [])?.error).toBe(
-      'You have 10 Gold a turn to spare, so offer at most 10.',
-    );
+    // Over the cap the error alone says what is spare: a table that shows both never says it twice.
+    expect(offerGptForecast(view(120, [], 10), 12, [])).toEqual({
+      tone: 'cost', text: 'You pay 12 Gold a turn for 30 turns (360 total).', error: 'You have 10 Gold a turn to spare, so offer at most 10.',
+    });
     expect(offerGptForecast(view(120, [], 0), 5, [])?.error).toBe(
       'You have no spare Gold income to promise.',
     );

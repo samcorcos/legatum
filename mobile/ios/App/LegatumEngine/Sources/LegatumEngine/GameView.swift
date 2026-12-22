@@ -6,16 +6,23 @@ import SwiftUI
 struct GameView: View {
     @ObservedObject var game: NativeGame
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    /// The Lens or world map sheet open over the map (NativeMapTools.swift).
+    @State var mapTool: MapTool? = nil
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
-            || game.snapshot?.empire != nil || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
-            || game.snapshot?.warPrompt != nil || momentOpen
+            || game.snapshot?.empire != nil || game.snapshot?.airPage != nil
+            || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
+            || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
+            || game.snapshot?.citiesPage != nil || game.snapshot?.armyPage != nil
+            || (game.onlineSeatsOpen && game.snapshot?.online != nil)
+            || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil
+            || game.snapshot?.gameReport != nil || momentOpen
     }
 
-    /// A game moment covers everything, pages included (NativeMoments.swift).
-    private var momentOpen: Bool { game.snapshot?.moment != nil }
+    /// A game moment covers everything, pages included (NativeMoments.swift), once the turn's fights are over.
+    private var momentOpen: Bool { game.snapshot?.moment != nil && !game.fighting }
 
     var body: some View {
         ZStack {
@@ -25,27 +32,40 @@ struct GameView: View {
             if let snapshot = game.snapshot {
                 VStack(spacing: 8) {
                     TopBar(snapshot: snapshot, game: game)
+                        .coversMap()
+                    if let online = snapshot.online, !snapshot.finished {
+                        let bar = OnlineSeatBar(status: online, open: game.openOnlineSeats)
+                        if bar.shown { bar.coversMap() }
+                    }
                     if !game.summary.isEmpty {
                         TurnSummary(lines: game.summary) {
                             game.dismissSummary()
                             game.openReport()
                         }
+                        .coversMap()
                         .transition(.opacity)
                     }
                     Spacer(minLength: 0)
-                    Foot(snapshot: snapshot, game: game)
+                    MapToolsFoot(snapshot: snapshot, game: game, tool: $mapTool) {
+                        Foot(snapshot: snapshot, game: game)
+                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
+                .onPreferenceChange(MapCoverKey.self) { game.mapCovered($0) }
                 .accessibilityHidden(pageOpen)
+            }
+            if mapTool == .world, !pageOpen {
+                WorldMapLayer(game: game, tool: $mapTool)
+                    .transition(.opacity)
             }
             // A page covers the map: your city's, the turn report, the race or a rival's.
             Group {
                 if let side = game.sidePage {
                     switch side {
                     case .settings:
-                        SettingsPage(leaveLabel: "Back to the map") { game.closeSidePage() }
+                        SettingsPage(game: game, leaveLabel: "Back to the map") { game.closeSidePage() }
                     case .earlierTurns(let list):
                         EarlierTurnsPage(list: list, game: game)
                     }
@@ -65,14 +85,27 @@ struct GameView: View {
                     }
                 } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     CityPageView(page: page, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, let page = snapshot.unitPage {
+                    // What the unit tray's More opens (NativeUnitPage.swift).
+                    UnitPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if let report = game.snapshot?.gameReport {
+                    GameReportPage(report: report, game: game)
+                } else if game.onlineSeatsOpen, let online = game.snapshot?.online {
+                    OnlineSeatsPage(status: online, game: game)
                 } else if let snapshot = game.snapshot, let prompt = snapshot.warPrompt {
                     // Declare War, asked when a unit attacks an empire at Peace (UnitOrders.swift).
                     UnitOrderWarPage(prompt: prompt, snapshot: snapshot, game: game)
-                } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil {
+                } else if let snapshot = game.snapshot, let page = snapshot.airPage {
+                    AirWingPageView(page: page, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil
+                            || snapshot.deal != nil || snapshot.ledger != nil {
                     // The race and diplomacy pages (NativeRivals.swift).
                     RivalsLayer(snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, snapshot.citiesPage != nil || snapshot.armyPage != nil {
+                    // Your cities or your units (NativeLists.swift).
+                    ListsLayer(snapshot: snapshot, game: game)
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -83,16 +116,30 @@ struct GameView: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .accessibilityHidden(momentOpen)
             }
-            if let snapshot = game.snapshot, let moment = snapshot.moment {
+            if momentOpen, let snapshot = game.snapshot, let moment = snapshot.moment {
                 MomentView(moment: moment, waiting: snapshot.momentsWaiting ?? 0, game: game)
                     .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
-        .animation(.easeOut(duration: 0.22), value: game.snapshot?.moment?.id)
+        .animation(.easeOut(duration: 0.22), value: momentOpen ? game.snapshot?.moment?.id : nil)
+        // The world map sheet comes and goes with a fade; a page over the map (a moment counts) puts the map tools away.
+        .animation(.easeOut(duration: 0.18), value: mapTool)
+        .onChange(of: pageOpen) { if $0 { mapTool = nil } }
         .onAppear { NativeSound.shared.playMusic(game.snapshot?.music) }
         .onChange(of: game.snapshot?.music) { NativeSound.shared.playMusic($0) }
         .modifier(FeedbackConsent(feedback: game.feedback))
+        .modifier(OnlineAskDialog(game: game))
+        // VoiceOver hears when the turn stops waiting and when a player drops.
+        .onChange(of: game.snapshot?.online?.waitingFor.isEmpty ?? false) { done in
+            if done, game.snapshot?.online?.ready == true { OnlineWords.announce("Everyone is Ready.") }
+        }
+        .onChange(of: game.snapshot?.online?.awayNames ?? []) { [before = game.snapshot?.online?.awayNames ?? []] now in
+            let dropped = now.filter { !before.contains($0) }
+            if !dropped.isEmpty {
+                OnlineWords.announce("\(OnlineWords.names(dropped)) \(dropped.count == 1 ? "is" : "are") not connected.")
+            }
+        }
     }
 }
 
@@ -118,7 +165,7 @@ struct TopBar: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 12) {
-                    Text("Turn \(snapshot.turn)")
+                    Text("Turn \(snapshot.shownTurn)")
                         .font(Atlas.title(18))
                         .foregroundColor(Atlas.ink)
                     Text("\(snapshot.gold) Gold (\(signed(snapshot.goldPerTurn)))")
@@ -160,29 +207,39 @@ struct TopBar: View {
             Spacer(minLength: 0)
             FeedbackIndicator(feedback: game.feedback)
             Menu {
+                Section {
+                    ListMenuItems(game: game)
+                }
                 if snapshot.lastTurn != nil {
                     Section {
                         Button("Turn report") { game.openReport() }
                     }
                 }
-                Section {
-                    // How far back the game can go is said on the page; with nothing kept the entry waits.
-                    Button("Load an earlier turn") { game.openEarlierTurns() }
-                        .disabled(game.earliestKeptTurn == 0)
-                    Button("Save to file") { game.saveToFile() }
+                if snapshot.online == nil {
+                    // The host keeps an online game's turns (plans/native-client.md: not yet).
+                    Section {
+                        // How far back the game can go is said on the page; with nothing kept the entry waits.
+                        Button("Load an earlier turn") { game.openEarlierTurns() }
+                            .disabled(game.earliestKeptTurn == 0)
+                        Button("Save to file") { game.saveToFile() }
+                    }
+                }
+                if let goal = snapshot.economy?.goalMenu {
+                    // The faction goal's standing switch (NativeEconomy.swift).
+                    Section("Faction goal") {
+                        Button(goal) { game.openGoal() }
+                    }
                 }
                 Section {
                     Button("Settings") { game.openSettings() }
                     FeedbackMenuItems(feedback: game.feedback)
                 }
                 Section {
-                    Button("Back to title") { game.backToTitle() }
-                    Button("Classic screens") { game.useClassicScreens() }
-                }
-                if let goal = snapshot.economy?.goalMenu {
-                    // The faction goal's standing switch (NativeEconomy.swift).
-                    Section("Faction goal") {
-                        Button(goal) { game.openGoal() }
+                    if let online = snapshot.online {
+                        OnlineMenuItems(status: online, game: game)
+                    } else {
+                        Button("Back to title") { game.backToTitle() }
+                        Button("Classic screens") { game.useClassicScreens() }
                     }
                 }
                 if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {
@@ -210,17 +267,22 @@ struct TopBar: View {
 
 /// What the turn that just ended did to you, for a few seconds (a tap opens the turn report).
 struct TurnSummary: View {
-    let lines: [String]
+    let lines: [SummaryLine]
     let open: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        ToneMark(tone: line.tone)
+                        Text(line.text)
+                            .font(Atlas.body(14))
+                            .foregroundColor(Atlas.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(ToneMark.said(line.tone, line.text))
                 }
             }
             Spacer(minLength: 0)
@@ -249,7 +311,10 @@ struct Foot: View {
     @ObservedObject var game: NativeGame
 
     private var trayLeads: Bool {
+        // Once the game is over, Final standings leads.
+        if snapshot.finished { return false }
         if snapshot.picker != nil || snapshot.preview != nil { return true }
+        if snapshot.airAim?.target != nil || snapshot.campaignOffer != nil { return true }
         // The unit tray's filled orb (Found city, Ranged Attack) leads.
         if let selected = snapshot.selected, selected.isUnit, selected.actions?.contains(where: { $0.primary }) == true {
             return true
@@ -259,17 +324,58 @@ struct Foot: View {
         return false
     }
 
+    /// Whether the foot shows a bottom surface: the picker, a previewed move or attack, an aim, a campaign offer or
+    /// a selected unit's tray (`surface`'s chain). The goal strip is left out on purpose: the map tools stay above
+    /// it. Anything that shows or hides by "nothing at the foot" (NativeMapTools.swift) asks this.
+    static func hasSurface(_ s: Snapshot) -> Bool {
+        if s.picker != nil || s.preview != nil || s.airAim != nil || s.campaignOffer != nil { return true }
+        if let selected = s.selected, selected.isUnit { return true }
+        return false
+    }
+
+    /// The one bottom surface, in `hasSurface`'s order.
+    @ViewBuilder private var surface: some View {
+        if let picker = snapshot.picker {
+            PickerSheet(picker: picker, snapshot: snapshot, game: game)
+        } else if let preview = snapshot.preview {
+            ForecastStrip(preview: preview, game: game)
+        } else if let aim = snapshot.airAim {
+            AirAimBar(aim: aim, game: game)
+        } else if let offer = snapshot.campaignOffer {
+            CampaignOfferPlate(offer: offer, game: game)
+        } else if let selected = snapshot.selected, selected.isUnit {
+            // Your city opens its page (NativeCity.swift), not a tray. A waiting promotion is the tray; a campaign's
+            // member shows its campaign.
+            if let promotion = selected.promotion, promotion.open {
+                UnitOrderPromotionTray(unit: selected, promotion: promotion, game: game)
+            } else if let card = snapshot.campaign, card.member {
+                CampaignCardView(card: card, unit: selected, game: game)
+            } else {
+                UnitTray(unit: selected, game: game, campaign: snapshot.campaign)
+            }
+        }
+    }
+
     /// The turn button's words: the first decision left, in the web's words, or End turn.
     private var turnLabel: (title: String, sub: String?) {
         if game.busy { return ("Ending turn…", nil) }
         if snapshot.finished { return ("Final standings", nil) }
-        guard let first = snapshot.decisions.first else { return ("End turn", nil) }
+        if let online = snapshot.online, online.ready {
+            // Ready: the button takes it back. It says who the turn waits for.
+            let waiting = online.waitingFor.count
+            return ("Keep planning", waiting == 0 ? "Ending the turn…" : waiting == 1 ? "Waiting for \(online.waitingFor[0])" : "Waiting for \(waiting) players")
+        }
+        guard let first = snapshot.decisions.first else {
+            return snapshot.online == nil ? ("End turn", nil) : ("Ready", "End planning")
+        }
         switch first.kind {
         case "city":
             let name = snapshot.cities.first { $0.id == first.id }?.name
             return ("Choose production", name)
         case "research":
             return ("Choose research", nil)
+        case "air":
+            return ("Aircraft ready", first.label)
         case "free_techs":
             return ("Choose free technologies", nil)
         case "diplomacy":
@@ -286,17 +392,9 @@ struct Foot: View {
             if snapshot.picker == nil, let line = snapshot.notice ?? game.problem {
                 NoticeLine(text: line)
             }
-            if let picker = snapshot.picker {
-                PickerSheet(picker: picker, snapshot: snapshot, game: game)
-            } else if let preview = snapshot.preview {
-                ForecastStrip(preview: preview, game: game)
-            } else if let selected = snapshot.selected, selected.isUnit {
-                // Your city opens its page (NativeCity.swift), not a tray. A waiting promotion is the tray.
-                if let promotion = selected.promotion, promotion.open {
-                    UnitOrderPromotionTray(unit: selected, promotion: promotion, game: game)
-                } else {
-                    UnitTray(unit: selected, game: game)
-                }
+            // One bottom surface: an offer that asks a question takes the tray's place, never stacks above it.
+            if Foot.hasSurface(snapshot) {
+                surface
             } else if let rows = snapshot.economy?.strip, !snapshot.finished, GoalStrip.shows(rows) {
                 // The faction goal's action and the queued orders, over the turn button (NativeEconomy.swift).
                 GoalStrip(rows: rows, game: game)
@@ -308,7 +406,10 @@ struct Foot: View {
         }
         // An armed End turn anyway belongs to this turn's decisions: a new turn, or none left, disarms it (here on the
         // foot, which stays when the turn row hides), so a new turn always takes its own two taps.
-        .onChange(of: snapshot.turn) { _ in armed = false }
+        .onChange(of: snapshot.turn) { _ in
+            armed = false
+            confirmingAway = false
+        }
         .onChange(of: snapshot.decisions.isEmpty) { _ in armed = false }
     }
 
@@ -320,10 +421,11 @@ struct Foot: View {
 
     private var turnRow: some View {
         HStack(spacing: 8) {
-            if !snapshot.decisions.isEmpty, !game.busy, !snapshot.finished {
+            if !snapshot.decisions.isEmpty, !game.busy, !snapshot.finished, snapshot.online?.ready != true {
                 Button {
                     if armed {
                         armed = false
+                        // Two taps already confirmed it: no away question on top.
                         game.endTurn()
                     } else {
                         armed = true
@@ -334,7 +436,8 @@ struct Foot: View {
                         }
                     }
                 } label: {
-                    Text(armed ? "Tap again to end turn" : "End turn anyway")
+                    Text(armed ? (snapshot.online == nil ? "Tap again to end turn" : "Tap again to be Ready")
+                         : (snapshot.online == nil ? "End turn anyway" : "Ready anyway"))
                         .foregroundColor(armed ? Atlas.accent : Atlas.ink)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
@@ -346,6 +449,8 @@ struct Foot: View {
                 // After the game ends, the filled button shows the end again (NativeMoments.swift).
                 if snapshot.finished {
                     game.momentShowEnd()
+                } else if snapshot.online?.ready == true || snapshot.decisions.isEmpty {
+                    endTurn()
                 } else {
                     game.next()
                 }
@@ -363,9 +468,44 @@ struct Foot: View {
                 }
                 .frame(minWidth: 132)
             }
-            .buttonStyle(AtlasButtonStyle(filled: !trayLeads))
-            .disabled(game.busy)
+            .buttonStyle(AtlasButtonStyle(filled: !trayLeads && (snapshot.finished || snapshot.online?.ready != true)))
+            .disabled(game.busy || (needsHost && (snapshot.online.map { $0.connection != "open" } ?? false)))
         }
+        .confirmationDialog(awayTitle, isPresented: $confirmingAway, titleVisibility: .visible) {
+            Button("End the turn") { game.endTurn() }
+            Button(awayWait, role: .cancel) {}
+        } message: {
+            Text(snapshot.online?.away ?? "")
+        }
+    }
+
+    /// The turn button is Ready or Keep planning, which only the host can take. Planning and Final standings work offline.
+    private var needsHost: Bool {
+        !snapshot.finished && (snapshot.online?.ready == true || snapshot.decisions.isEmpty)
+    }
+
+    /// Online, a Ready that would end the turn while players are away asks first (the web's End turn confirmation).
+    @State private var confirmingAway = false
+
+    private var awayNames: String {
+        let names = snapshot.online?.awayNames ?? []
+        guard let last = names.last else { return "" }
+        return names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
+    }
+
+    private var awayTitle: String { "End the turn without \(awayNames)?" }
+
+    private var awayWait: String {
+        (snapshot.online?.awayNames.count ?? 0) == 1 ? "Wait for \(awayNames)" : "Wait for them"
+    }
+
+    private func endTurn() {
+        if let online = snapshot.online, !online.ready, !online.awayNames.isEmpty,
+           online.waitingFor.allSatisfy({ online.awayNames.contains($0) }) {
+            confirmingAway = true
+            return
+        }
+        game.endTurn()
     }
 }
 
@@ -409,6 +549,8 @@ struct CloseButton: View {
 struct UnitTray: View {
     let unit: Selected
     let game: NativeGame
+    /// A unit sent at an enemy city can start (or join) a campaign against it (NativeCampaign.swift).
+    var campaign: CampaignCard? = nil
 
     private var stats: String {
         let hp = unit.hp ?? 0
@@ -436,9 +578,20 @@ struct UnitTray: View {
                 Spacer()
                 CloseButton { game.deselect() }
             }
-            Text(unit.status ?? unit.order.map(orderLine) ?? stats)
+            Text(campaign.map { "Headed for \($0.cityName)" } ?? unit.status ?? unit.order.map(orderLine) ?? stats)
                 .font(Atlas.body(14))
-                .foregroundColor(unit.status == nil && unit.order == nil ? Atlas.ink : Atlas.muted)
+                .foregroundColor(campaign == nil && unit.status == nil && unit.order == nil ? Atlas.ink : Atlas.muted)
+            if let campaign, !campaign.member, unit.order != nil {
+                Button(campaign.joining ? "Join campaign" : "Start campaign") {
+                    game.setCampaign([unit.id], city: campaign.city)
+                }
+                .buttonStyle(AtlasButtonStyle())
+                .accessibilityHint("Joins the campaign against \(campaign.cityName)")
+            }
+            // A founder in hand brings the Settle lens: its key (NativeMapTools.swift).
+            if let lens = game.snapshot?.lens, lens.settle {
+                SettleTrayKey(lens: lens)
+            }
             if unit.addingStops == true {
                 Text("Tap where the route goes next. Tap its end to finish.")
                     .font(Atlas.body(13))

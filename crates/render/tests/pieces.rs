@@ -6,11 +6,18 @@
 //! web's, so the bound is on the mean and the worst block of each crop. Needs a GPU adapter (lavapipe will do):
 //! without one it says so and passes, unless LEGATUM_REQUIRE_GPU is set. The banners are lettered with the faces in
 //! `app/public/terrain/fonts`.
-//! `PIECES_DUMP=<file.rgba>` writes the native frame.
+//! Lines named `air_*` are crops of `p892-sea-rect-t141-air` (the same save with aircraft in Thun and Bern, Thun
+//! marked an original capital so its badge sits beside the capital seal), held to the web's wing badge on the banner
+//! edge.
+//! `PIECES_DUMP=<file.rgba>` writes the native frame (`<file>.air.rgba` the air save's).
 
 mod common;
 
-use legatum_render::{Camera, Chunks, Headless, Pieces, build_with};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use legatum_render::pieces::Piece;
+use legatum_render::{Camera, Chunks, Headless, Pieces, build_with, work};
 
 #[test]
 fn units_and_banners_match_the_web_map() {
@@ -22,7 +29,6 @@ fn units_and_banners_match_the_web_map() {
         eprintln!("NOTE: no GPU adapter; the pieces golden did not run");
         return;
     };
-    let view = common::view("p892-sea-rect-t141");
     let art = common::art();
     assert!(
         art.pieces.faces.is_some(),
@@ -30,17 +36,23 @@ fn units_and_banners_match_the_web_map() {
     );
     let (w, h) = (1200u32, 800u32);
     let cam = Camera::on_tile(20, 23, 1.2);
-    let mut chunks = Chunks::new(&view, art.clone(), 1.0, false);
-    let mut pieces = Pieces::new(art, 1.0, false);
-    pieces.update(&view);
-    gpu.set_chunks(&chunks.visible(&cam, w as f32, h as f32));
-    let quads = pieces.visible(&cam, w as f32, h as f32);
-    assert!(quads.len() >= 15, "only {} pieces drawn", quads.len());
-    gpu.set_sprites(&quads);
-    let rgba = gpu.render(&build_with(&view, true), &cam, w, h);
-    if let Ok(path) = std::env::var("PIECES_DUMP") {
-        std::fs::write(path, &rgba).unwrap();
-    }
+    let mut frame = |save: &str, dump: &str| {
+        let view = common::view(save);
+        let mut chunks = Chunks::new(&view, art.clone(), 1.0, false);
+        let mut pieces = Pieces::new(art.clone(), 1.0, false);
+        pieces.update(&view);
+        gpu.set_chunks(&chunks.visible(&cam, w as f32, h as f32));
+        let quads = pieces.visible(&cam, w as f32, h as f32);
+        assert!(quads.len() >= 15, "only {} pieces drawn", quads.len());
+        gpu.set_sprites(&quads);
+        let rgba = gpu.render(&build_with(&view, true), &cam, w, h);
+        if let Ok(path) = std::env::var("PIECES_DUMP") {
+            std::fs::write(format!("{path}{dump}"), &rgba).unwrap();
+        }
+        rgba
+    };
+    let plain = frame("p892-sea-rect-t141", "");
+    let air = frame("p892-sea-rect-t141-air", ".air.rgba");
     // Banners: the land under them and the text's antialiasing. Units: the figures are resampled from the 256 px
     // paintings differently and the web draws them at fractional positions, so their edges differ by a pixel.
     let bounds = |unit: bool| if unit { (6.5, 18.0) } else { (3.0, 12.0) };
@@ -52,6 +64,11 @@ fn units_and_banners_match_the_web_map() {
         let p: Vec<&str> = line.split(' ').collect();
         let n = |i: usize| p[i].parse::<usize>().unwrap();
         let (name, x0, y0, x1, y1) = (p[0], n(1), n(2), n(3), n(4));
+        let rgba = if name.starts_with("air_") {
+            &air
+        } else {
+            &plain
+        };
         let web: Vec<u8> = (0..p[5].len())
             .step_by(2)
             .map(|i| u8::from_str_radix(&p[5][i..i + 2], 16).unwrap())
@@ -82,4 +99,79 @@ fn units_and_banners_match_the_web_map() {
         }
     }
     assert!(failures.is_empty(), "off the web map: {failures:?}");
+}
+
+/// The app paints pieces off the drawing thread, so a banner that changes shows its last painting until the new one is
+/// back. Renders that paint at once (every other test here) cannot see the gap.
+#[test]
+fn a_banner_stays_up_while_its_changes_paint() {
+    let (w, h) = (1200.0, 800.0);
+    let cam = Camera::on_tile(20, 23, 1.2);
+    let mut view = common::view("p892-sea-rect-t141");
+    for c in &mut view.cities {
+        (c.hp, c.walls_max_hp, c.walls_hp) = (c.max_hp, 100, 100);
+    }
+    let mut pieces = Pieces::new(common::art(), 1.0, true);
+    let mut show = |view: &legatum_core::view::PlayerView, settle: bool, what: &str| {
+        pieces.update(view);
+        let all = pieces.placed(&cam, w, h);
+        let banners = all
+            .iter()
+            .filter(|p| matches!(p.piece, Piece::Banner(_)))
+            .count();
+        assert!(banners >= 4, "only {banners} banners in the frame");
+        let first = pieces.visible(&cam, w, h).len();
+        if !settle {
+            assert_eq!(first, all.len(), "{what}: a piece is missing");
+        }
+        while !pieces.settled() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            pieces.visible(&cam, w, h);
+        }
+    };
+    show(&view, true, "first paint");
+    view.cities.iter_mut().for_each(|c| c.walls_hp = 60);
+    show(&view, false, "the first hit on the Walls");
+    view.cities.iter_mut().for_each(|c| c.walls_hp = 0);
+    show(&view, false, "the Walls fall");
+    view.cities.iter_mut().for_each(|c| c.hp = 40);
+    show(&view, false, "the city is hurt");
+    view.cities.iter_mut().for_each(|c| c.population += 1);
+    show(&view, false, "a new turn's population");
+}
+
+/// Units and banners never wait for the land: with every thread that paints it busy, they still come. The map tells
+/// its first units are in only once a frame has shown them all.
+#[test]
+fn pieces_are_painted_ahead_of_the_land() {
+    let (w, h) = (1200.0, 800.0);
+    let cam = Camera::on_tile(20, 23, 1.2);
+    let view = common::view("p892-sea-rect-t141");
+    let mut pieces = Pieces::new(common::art(), 1.0, true);
+    assert!(!pieces.arrived(), "no frame yet");
+    pieces.update(&view);
+    let land = Arc::new(Mutex::new(()));
+    let busy = land.lock().unwrap();
+    for _ in 0..rayon::current_num_threads() * 2 {
+        let land = land.clone();
+        work::spawn(move || drop(land.lock()));
+    }
+    let all = pieces.placed(&cam, w, h).len();
+    assert!(all >= 15, "only {all} pieces");
+    let started = Instant::now();
+    loop {
+        let shown = pieces.visible(&cam, w, h).len();
+        assert_eq!(pieces.arrived(), shown == all);
+        if shown == all {
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "{shown} of {all} pieces: the rest wait for the land"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(busy);
+    pieces.visible(&Camera::on_tile(5, 5, 1.2), w, h);
+    assert!(pieces.arrived(), "it stays so");
 }

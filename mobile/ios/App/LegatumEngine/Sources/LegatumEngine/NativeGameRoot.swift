@@ -44,6 +44,8 @@ struct NativeGameRoot: View {
             TitleView(game: game)
         case .setup:
             SetupView(game: game, setup: game.setup)
+        case .online:
+            OnlineScreen(game: game, online: game.online)
         case .game:
             GameView(game: game)
         }
@@ -64,6 +66,7 @@ extension NativeGame {
 /// left out when there is none.
 struct TitleView: View {
     @ObservedObject var game: NativeGame
+    @ObservedObject private var account = NativeAccount.shared
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     /// Settings covers the title: the title leaves VoiceOver's reach.
@@ -83,22 +86,34 @@ struct TitleView: View {
 
     /// Continue leads while there is a game to carry on, unless Continue failed.
     private var continueLeads: Bool {
-        continuable != nil && !game.continueFailed
+        account.state?.offer != nil || (continuable != nil && !game.continueFailed)
     }
 
-    private var waiting: Bool { game.busy || game.refreshing }
+    private var waiting: Bool { game.busy || game.refreshing || account.work != nil }
 
     var body: some View {
         ZStack {
             titleStack
                 .accessibilityHidden(settingsOpen)
             if settingsOpen {
-                SettingsPage(leaveLabel: "Back to the title") { game.closeSidePage() }
+                SettingsPage(game: game, leaveLabel: "Back to the title") { game.closeSidePage() }
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.easeOut(duration: 0.22), value: settingsOpen)
-        .onAppear { NativeSound.shared.playMusic(.title) }
+        .onAppear {
+            NativeSound.shared.playMusic(.title)
+            account.refresh()
+        }
+        .onChange(of: account.state?.offer?.campaign) { if $0 != nil { answered() } }
+        .onChange(of: account.signedIn) { if $0 { answered() } }
+    }
+
+    /// What the title said about its Continue is dealt with.
+    private func answered() {
+        guard let old = account.titleProblem else { return }
+        account.titleProblem = nil
+        if game.problem == old { game.problem = nil }
     }
 
     private var titleStack: some View {
@@ -118,7 +133,26 @@ struct TitleView: View {
                         .foregroundColor(Atlas.bad)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let save = game.saved {
+                // A synced game newer than what this phone keeps takes Continue's place, as on the web's title.
+                if let offer = account.state?.offer {
+                    Button {
+                        account.open(offer.campaign, in: game, fromTitle: true)
+                    } label: {
+                        VStack(spacing: 1) {
+                            Text(account.work == .opening(offer.campaign) ? "Loading synced game…" : "Continue")
+                            Text("Synced · \(offer.name) · Turn \(offer.turn)")
+                                .font(.system(size: 12))
+                                .minimumScaleFactor(1)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .opacity(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                    }
+                    .buttonStyle(AtlasButtonStyle(filled: true))
+                    .disabled(waiting)
+                    CancelButton(account: account)
+                } else if let save = game.saved {
                     Button {
                         game.continueGame()
                     } label: {
@@ -142,6 +176,14 @@ struct TitleView: View {
                     Text("New game").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(AtlasButtonStyle(filled: !continueLeads))
+                .disabled(waiting)
+
+                Button {
+                    game.openOnline()
+                } label: {
+                    Text("Multiplayer").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AtlasButtonStyle())
                 .disabled(waiting)
 
                 Button {

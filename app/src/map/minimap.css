@@ -278,3 +278,19 @@
   height: 9px;
   border: 2px solid var(--ink);
 }
+/* The minimap's own ring colours and dark keyline (minimapView.ts). */
+.minimap-legend .mk.attack {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2.4px solid #c1271b;
+  outline: 1px solid var(--ink);
+}
+.minimap-legend svg.mk.approach {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: #b8651d;
+  stroke-width: 2.4;
+}
+.minimap-legend svg.mk.approach .line { stroke: var(--ink); stroke-width: 1; }

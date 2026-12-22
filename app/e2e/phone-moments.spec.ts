@@ -161,6 +161,17 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await plate.getByTestId('unit-intro-continue').tap();
     await expect(plate).toHaveCount(0);
 
+    // An aircraft has the longest rules: its last sentence is never cut.
+    for (const [id, kind] of [['bomber', 'Bomber'], ['stealth-bomber', 'StealthBomber'], ['biplane', 'Biplane']] as const) {
+      await stage(page, [blank(v, { title: kind, unitIntro: { id, kind, faction } })]);
+      plate = await checkPlate(page, 'unit-intro', size, `unit-intro-${id}`);
+      const lines = plate.locator('.m-plate-lines');
+      await expect(lines).toContainText("Stays in a city's hangar.");
+      expect(await lines.evaluate((el) => el.scrollHeight - el.clientHeight), `${kind}: every line shows`).toBeLessThanOrEqual(1);
+      await plate.getByTestId('unit-intro-continue').tap();
+      await expect(plate).toHaveCount(0);
+    }
+
     // A veteran's name: Rename edits it in place, Continue selects it on the map.
     v = await view(page);
     const unit = v.units.find((u) => u.owner === v.me && u.military)!;
@@ -224,6 +235,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     // The winner stands first, even on a tie with you.
     await expect(plate.locator('.m-podium li.first small')).toHaveText(f === 'swiss-win' ? 'You' : 'Celts');
     const podium = await plate.locator('.m-podium li').evaluateAll((lis) => lis.map((li) => [li.querySelector('small')!.textContent!.replace(/\u00a0/g, ' '), li.querySelector('b')!.textContent]));
+    const endTurn = (await plate.locator('.m-plate-kick').textContent())!.match(/^Turn \d+/)?.[0];
     await plate.getByTestId('end-report').tap();
     const report = page.getByTestId('game-report');
     await expect(report).toBeVisible();
@@ -232,11 +244,22 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     for (const [name, vp] of podium) expect(standings[name!], `${name} VP`).toBe(vp);
     for (const part of ['summary', 'time', 'battles']) {
       await report.locator(`[data-part="${part}"]`).tap();
+      expect(await report.locator('.m-gr-body').evaluate((el) => el.scrollTop), 'a new part starts at its top').toBe(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
       expect(await filled(page)).toBe(1);
       await page.screenshot({ path: path.join(out, `report-${part}-${f}-${size.width}x${size.height}.png`) });
+      // The game ends on one turn: the plate's and the charts'.
+      if (part === 'time') await expect(report.getByTestId('report-chart').locator('figcaption span').last()).toHaveText(endTurn!);
+      if (part === 'summary') {
+        await report.getByTestId('report-story').locator('li').last().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(out, `report-story-${f}-${size.width}x${size.height}.png`) });
+      }
     }
     await report.getByRole('button', { name: 'Back to the result' }).tap();
     await expect(plate).toBeVisible();
+    // The map names the same turn. The won game's save has a unit selected, whose tray stands over the turn button.
+    await plate.getByTestId('end-map').tap();
+    if (f === 'swiss-win') await page.getByRole('button', { name: 'Close Field Cannon' }).tap();
+    await expect(page.getByTestId('turn-number')).toHaveText(endTurn!.replace('Turn ', ''));
   });
 });

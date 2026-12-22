@@ -1,6 +1,7 @@
 // The console along the foot: the minimap's fixed corner, this turn's decisions as chips, and the turn block, the one
 // primary on Return (docs/design/desktop-native/02-spec.md, section 5).
 import type { ReactNode } from 'react';
+import { endTurn } from '../gameOutcome';
 import { CALENDAR_NOTE, calendarLabel, effectiveTurnLimit } from '../data';
 import { counted } from '../plural';
 import { isScoreGame, LAST_TURNS_WARNING } from '../score';
@@ -100,7 +101,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   } else {
     top = <span>All done <Kbd>Return</Kbd></span>; what = solo ? 'End turn' : 'Ready'; target = 'turn-end'; act = readyAndPass; disabled = disabled || resolvingToEnd;
   }
-  const shownTurn = view.finished && !view.continued_after_victory && view.turn_limit != null ? Math.min(view.turn, last) : view.turn;
+  const shownTurn = endTurn(view);
   const left = Math.max(0, last - shownTurn);
   const dateTip = view.continued_after_victory ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
     : shownTurn >= last && isScoreGame(view) ? `Final turn. The highest score wins when it ends. ${CALENDAR_NOTE}`

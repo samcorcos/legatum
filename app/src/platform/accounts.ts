@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { listAutosaves, readAutosaveText, type AutosaveDraft, type AutosaveRecord } from './autosaveStore';
+import { dropKeptTurn, listAutosaves, listNewestTurns, readAutosaveText, type AutosaveDraft, type AutosaveRecord, type AutosaveTurn } from './autosaveStore';
 import { localGet, localSet, safeRemoveItem } from './storage';
 
 /**
@@ -58,6 +58,8 @@ export interface AccountSnapshot {
   session: AccountSession | null;
   syncState: SyncState;
   cloudSaves: CloudSaveSummary[];
+  /** The server has given the list since sign-in: until then an empty `cloudSaves` does not mean there are none. */
+  listed: boolean;
   loadingSaves: boolean;
   pendingCount: number;
 }
@@ -309,8 +311,8 @@ function findLatestRecordRevisionForCampaign(campaignId: string, maxTurn: number
     (e) => e.campaignId === campaignId && e.turn <= maxTurn,
   );
   if (entries.length === 0) return null;
-  entries.sort((a, b) => (Date.parse(b.savedAt) || 0) - (Date.parse(a.savedAt) || 0) || b.revision - a.revision);
-  return entries[0]!.revision;
+  // The one recorded last: the device's clock can go back, and a game the server dropped starts again at revision 1.
+  return entries.at(-1)!.revision;
 }
 
 export function getTabLoadedRevision(campaignId: string): number | null {
@@ -355,6 +357,30 @@ export function clearCampaignOwner(campaignId: string): void {
   }
 }
 
+/** Forget that a deleted account owned any game here, so nothing is kept for it or sent to another account. */
+function forgetAccountGames(accountId: string): void {
+  for (const [campaignId, owner] of Object.entries(readCampaignOwners())) if (owner === accountId) clearCampaignOwner(campaignId);
+  for (const [campaignId, entry] of Object.entries(readPendingSyncMap())) if (entry.accountId === accountId) clearPendingSyncEntry(campaignId);
+}
+
+/**
+ * Whether a game's newest kept turn still has to reach its owner's account, so starting another game must not drop it.
+ * A turn played while signed out leaves no note, only a save the server never acknowledged.
+ */
+export function unsentTurn(newest: AutosaveTurn): boolean {
+  const owner = getCampaignOwner(newest.campaign);
+  if (!owner) return false;
+  if (readPendingSyncMap()[newest.campaign]?.accountId === owner) return true;
+  return getRecordBaseRevision(newest.campaign, newest.turn, newest.savedAt) === null;
+}
+
+/** A kept turn with its save text, ready to upload; null when the text is gone. */
+async function keptDraft(turn: AutosaveTurn): Promise<AutosaveDraft | null> {
+  const text = await readAutosaveText(turn.id);
+  const { campaign, turn: number, savedAt, label, faction } = turn;
+  return text === null ? null : { campaign, turn: number, savedAt, label, faction, text };
+}
+
 /** Claim ownership of a newly created campaign when signed in. */
 export function claimNewCampaignIfSignedIn(campaignId: string): void {
   const session = snapshot.session;
@@ -364,6 +390,11 @@ export function claimNewCampaignIfSignedIn(campaignId: string): void {
 }
 
 let sessionGeneration = 0;
+/**
+ * This session asked to delete its account and got no certain answer: a fresh marker each time, null when there is no
+ * doubt. In memory only: a reload forgets it.
+ */
+let deleteInDoubt: object | null = null;
 let uploadChain: Promise<void> = Promise.resolve();
 const pendingUploads = new Map<string, PendingUpload>();
 /** Separate from pendingUploads: tracks any in-flight write whose server outcome became uncertain (network/5xx). */
@@ -373,14 +404,27 @@ let snapshot: AccountSnapshot = {
   session: readStoredSession(),
   syncState: 'idle',
   cloudSaves: [],
+  listed: false,
   loadingSaves: false,
   pendingCount: 0,
 };
 
 const listeners = new Set<() => void>();
 
+/** When a synced game was last played. The server lists by upload time, and an old game's turn can arrive late. */
+export const playedAt = (save: CloudSaveSummary): number => Date.parse(save.savedAt) || save.updatedAt;
+
+/** The list with this save in it. Past ten games the server drops the one uploaded longest ago, so the list does too. */
+function withCloudSave(save: CloudSaveSummary): CloudSaveSummary[] {
+  return [save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== save.campaignId)]
+    .sort((a, b) => b.updatedAt - a.updatedAt || b.turn - a.turn)
+    .slice(0, 10);
+}
+
 function updateSnapshot(patch: Partial<AccountSnapshot>): void {
   snapshot = { ...snapshot, ...patch };
+  // One order everywhere (Continue, both account lists): last played first.
+  if (patch.cloudSaves) snapshot.cloudSaves = [...patch.cloudSaves].sort((a, b) => playedAt(b) - playedAt(a));
   for (const listener of listeners) listener();
 }
 
@@ -390,6 +434,7 @@ function isCurrentSession(gen: number, accountId: string): boolean {
 
 function setSession(next: AccountSession | null): void {
   sessionGeneration++;
+  deleteInDoubt = null;
   pendingUploads.clear();
   uncertainWrites.clear();
   loadedTabRevisions.clear();
@@ -401,7 +446,10 @@ function setSession(next: AccountSession | null): void {
   updateSnapshot({
     session: next,
     pendingCount: 0,
-    ...(next ? { cloudSaves: [], syncState: 'idle', loadingSaves: false } : { cloudSaves: [], syncState: 'idle', loadingSaves: false }),
+    cloudSaves: [],
+    listed: false,
+    syncState: 'idle',
+    loadingSaves: false,
   });
 }
 
@@ -424,6 +472,7 @@ export function resetAccountStateForTest(): void {
     session: readStoredSession(),
     syncState: 'idle',
     cloudSaves: [],
+    listed: false,
     loadingSaves: false,
     pendingCount: 0,
   });
@@ -513,6 +562,11 @@ export async function signOut(): Promise<void> {
   }
 }
 
+/** No certain answer: the account may already be deleted. */
+const DELETE_UNCONFIRMED = 'We could not confirm your account was deleted. Check your connection and try again.';
+/** Signed out after such an answer: that is also what a deleted account looks like. The iPhone app says the same. */
+const MAYBE_DELETED = 'You have been signed out. Your account may already be deleted.';
+
 export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error: string }> {
   const current = snapshot.session;
   const base = accountsUrl();
@@ -525,16 +579,25 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
     });
     if (!isCurrentSession(gen, current.account.id)) return { ok: false, error: 'Your session changed.' };
     if (resp.status === 401) {
+      const error = deleteInDoubt ? MAYBE_DELETED : 'Your session expired. Sign in again to delete your account.';
       setSession(null);
-      return { ok: false, error: 'Your session expired. Sign in again to delete your account.' };
+      return { ok: false, error };
+    }
+    // A server error may come after the account is gone.
+    if (resp.status >= 500) {
+      deleteInDoubt = {};
+      return { ok: false, error: DELETE_UNCONFIRMED };
     }
     if (!resp.ok) {
       return { ok: false, error: await readErrorMessage(resp, 'Could not delete your account. Try again.') };
     }
     setSession(null);
+    forgetAccountGames(current.account.id);
     return { ok: true };
   } catch {
-    return { ok: false, error: 'Could not reach the accounts service. Check your connection and try again.' };
+    // Signed out or in as someone else meanwhile: the doubt is not about the account here now.
+    if (isCurrentSession(gen, current.account.id)) deleteInDoubt = {};
+    return { ok: false, error: DELETE_UNCONFIRMED };
   }
 }
 
@@ -674,7 +737,7 @@ async function performUpload(
       const superseded = pendingUploads.has(draft.campaign) && pendingUploads.get(draft.campaign)?.draft !== draft;
       if (superseded && !rewind && data.reason === 'stale' && data.save && data.save.turn > draft.turn) {
         clearUncertainWriteIfMatches(draft.campaign, draft);
-        const nextSaves = [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10);
+        const nextSaves = withCloudSave(data.save);
         updateSnapshot({
           cloudSaves: nextSaves,
           pendingCount: pendingUploads.size,
@@ -719,7 +782,7 @@ async function performUpload(
       clearPendingSyncEntry(draft.campaign);
     }
     const nextSaves = data.save
-      ? [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10)
+      ? withCloudSave(data.save)
       : snapshot.cloudSaves;
     updateSnapshot({
       cloudSaves: nextSaves,
@@ -907,13 +970,14 @@ async function restorePendingSyncFromLocal(current: AccountSession, gen: number)
   if (ownedEntries.length === 0) return;
   try {
     const local = await listAutosaves();
+    const newest = await listNewestTurns();
     if (!isCurrentSession(gen, current.account.id)) return;
     for (const [campaignId, entry] of ownedEntries) {
       // Restore any persisted uncertain predecessor turn from local IndexedDB if still retained.
       if (entry.uncertainTurn !== undefined && entry.uncertainSavedAt && !uncertainWrites.has(campaignId)) {
         const uText = await readAutosaveText(`${campaignId}:${entry.uncertainTurn}`).catch(() => null);
         if (!isCurrentSession(gen, current.account.id)) return;
-        const localMeta = local.find((r) => r.campaign === campaignId);
+        const localMeta = newest.find((r) => r.campaign === campaignId);
         if (uText) {
           uncertainWrites.set(campaignId, {
             draft: {
@@ -931,17 +995,14 @@ async function restorePendingSyncFromLocal(current: AccountSession, gen: number)
         }
       }
       if (pendingUploads.has(campaignId)) continue;
-      const match = local.find((r) => r.campaign === campaignId);
-      if (match) {
+      const match = newest.find((r) => r.campaign === campaignId) ?? local.find((r) => r.campaign === campaignId);
+      const draft = match ? await keptDraft(match) : null;
+      if (!isCurrentSession(gen, current.account.id)) return;
+      // Deleted from the account, or sent, while the text was read.
+      if (!(campaignId in readPendingSyncMap())) continue;
+      if (draft && !pendingUploads.has(campaignId)) {
         pendingUploads.set(campaignId, {
-          draft: {
-            campaign: match.campaign,
-            turn: match.turn,
-            savedAt: match.savedAt,
-            label: match.label,
-            faction: match.faction,
-            text: match.text,
-          },
+          draft,
           rewind: entry.rewind,
           baseRevision: entry.baseRevision ?? null,
           accountId: current.account.id,
@@ -953,6 +1014,31 @@ async function restorePendingSyncFromLocal(current: AccountSession, gen: number)
     }
   } catch {
     // Ignore local IndexedDB errors; persistent markers remain intact.
+  }
+}
+
+/**
+ * Games kept here only because their newest turn was unsent: drop those the account no longer needs, and send the ones
+ * nothing has tried to send yet (played while signed out). The game being played has its newest turn as text. A turn the
+ * server has reached from another device is dropped too: nothing here can open it, so it would wait for ever.
+ */
+async function settleKeptGames(current: AccountSession, gen: number): Promise<void> {
+  const kept = (await listNewestTurns()).filter((t) => !t.plain);
+  for (const turn of kept) {
+    if (!isCurrentSession(gen, current.account.id)) return;
+    if (getCampaignOwner(turn.campaign) !== current.account.id) continue;
+    const note = readPendingSyncMap()[turn.campaign];
+    if (note?.rewind) continue;
+    const onServer = snapshot.cloudSaves.find((s) => s.campaignId === turn.campaign);
+    if (getRecordBaseRevision(turn.campaign, turn.turn, turn.savedAt) !== null || (onServer && onServer.turn >= turn.turn)) {
+      pendingUploads.delete(turn.campaign);
+      uncertainWrites.delete(turn.campaign);
+      clearPendingSyncEntry(turn.campaign);
+      await dropKeptTurn(turn.id);
+    } else if (!note) {
+      const draft = await keptDraft(turn);
+      if (draft && isCurrentSession(gen, current.account.id)) await uploadCloudSave(draft);
+    }
   }
 }
 
@@ -973,6 +1059,7 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     if (!isCurrentSession(gen, current.account.id)) return null;
   }
 
+  const doubt = deleteInDoubt;
   try {
     const resp = await fetch(`${base}/v1/saves`, {
       headers: { Authorization: `Bearer ${current.token}` },
@@ -989,7 +1076,13 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
     // Re-check session generation AFTER reading the body so an account switch between headers and body never leaks saves.
     if (!isCurrentSession(gen, current.account.id)) return null;
-    const saves = Array.isArray(data.saves) ? data.saves : [];
+    // Asked after that deletion got no answer, and answered: the account was still there then. A list asked for
+    // earlier proves nothing.
+    if (deleteInDoubt === doubt) deleteInDoubt = null;
+    updateSnapshot({ cloudSaves: Array.isArray(data.saves) ? data.saves : [], listed: Array.isArray(data.saves) });
+    await settleKeptGames(current, gen);
+    if (!isCurrentSession(gen, current.account.id)) return null;
+    const saves = snapshot.cloudSaves;
 
     // Reconcile persisted pending markers whose local draft was pruned from IndexedDB:
     // clear if the server already has >= turn (for non-rewinds), otherwise keep offline so unresolved progress is visible.
@@ -1006,8 +1099,8 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     }
 
     updateSnapshot({
-      cloudSaves: saves,
       loadingSaves: false,
+      pendingCount: pendingUploads.size,
       syncState: pendingUploads.size > 0 || hasUnresolvedPersisted ? 'offline' : 'synced',
     });
     return saves;

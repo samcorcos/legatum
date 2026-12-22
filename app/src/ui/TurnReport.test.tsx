@@ -5,6 +5,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CelebrationProvider } from '../celebrate/MomentLane';
+import { momentsForTurn } from '../celebrate/moments';
 import { FixtureClient } from '../test/fixtureEngine';
 import { pushReport, useGame, type TurnReport as Report } from '../store';
 import { contextFromViews, formatEvents } from '../format';
@@ -195,12 +196,13 @@ it('a World Age line in the report opens the score ledger from its control', () 
 
 it('opening a line brings its detail into view (#2174)', () => {
   const rival = view.players.find((p) => p.team !== view.team)!.id;
-  const heal = report(3, [{ type: 'SpartaKillHeal', player: rival, unit: 9, victim_owner: 0, unit_kind: 'Pikeman', hp_healed: 31, healer_kinds: ['Spearman'] }]);
-  useGame.setState({ report: heal, reportHistory: pushReport([], heal), reportOpen: true });
+  const cityId = view.cities[0].id;
+  const capture = report(3, [{ type: 'CityCaptured', city: cityId, from: rival, to: 0 }]);
+  useGame.setState({ report: capture, reportHistory: pushReport([], capture), reportOpen: true });
   render();
   const scrolled: Element[] = [];
   const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
-  const row = [...host.querySelectorAll<HTMLElement>('.rline')].find((r) => r.textContent?.includes('healed'))!;
+  const row = [...host.querySelectorAll<HTMLElement>('.rline')].find((r) => /retook|captured/.test(r.textContent ?? ''))!;
   const text = row.querySelector<HTMLButtonElement>('.rline-text')!;
   act(() => text.click());
   const details = row.querySelector<HTMLElement>('.rline-details')!;
@@ -212,4 +214,18 @@ it('opening a line brings its detail into view (#2174)', () => {
   act(() => text.click());
   expect(details.hidden).toBe(true);
   expect(spy).not.toHaveBeenCalled();
+});
+
+it('in a narrow window a choice made while a celebration holds the report back cancels the report (#2535)', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 960px'), addEventListener() {}, removeEventListener() {} }));
+  const city = view.cities.find((c) => c.owner === 0)!;
+  const ruin: Event = { type: 'RuinExplored', unit: 2, owner: 0, at: city.pos, reward: { kind: 'Gold', amount: 40, balance: 80, affordable: null } };
+  const held = { ...report(3, [ruin]), moments: [momentsForTurn([ruin], 0, null, view)] };
+  act(() => useGame.setState({ report: held, reportHistory: [held], reportOpen: true }));
+  render();
+  expect($('.report'), 'the celebration comes first').toBeNull();
+  expect(useGame.getState().reportOpen).toBe(true);
+  act(() => useGame.getState().select({ kind: 'city', id: city.id }));
+  expect(useGame.getState().reportOpen, 'the report never opens over the panel just chosen').toBe(false);
+  expect($('.report')).toBeNull();
 });

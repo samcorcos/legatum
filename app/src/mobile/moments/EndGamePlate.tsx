@@ -9,7 +9,7 @@ import { eraArt, worldEra } from '../../celebrate/eraArt';
 import { finishMomentFilm, momentFilm, type MomentFilm } from '../../celebrate/momentFilms';
 import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
-import { canKeepPlaying, gameWonReason, outcomeFor } from '../../gameOutcome';
+import { canKeepPlaying, endTurn, gameWonReason, outcomeFor } from '../../gameOutcome';
 import { pluralPeople } from '../../plural';
 import { postGame } from '../../postgame';
 import { hostingHere } from '../../remote';
@@ -77,7 +77,7 @@ export default function EndGamePlate() {
   // A score game ranks by score: the winner first, then the rest as the score table has them; the number is the score.
   const scoreOf = (t: { team: number }): ScoreRow | undefined => scores?.find((r) => r.team === t.team);
   const breakdown = (scores ?? []).filter((r) => r.team === o.winner?.team || r.isMine);
-  const kicker = o.kicker.startsWith('Turn ') ? `${o.kicker} · ${calendarLabel(Math.min(view.turn, view.turn_limit ?? view.turn))}` : o.kicker;
+  const kicker = o.kicker.startsWith('Turn ') ? `${o.kicker} · ${calendarLabel(endTurn(view))}` : o.kicker;
   const toTitle = () => s.exitToTitle();
   const go = (act: () => void) => () => { feel.select(); act(); };
   return <PlateFilm id={filmId} url={film} title={o.title} kicker={o.kicker} testId={`${filmKind ?? 'end'}-cinematic`} onStart={() => filmKind && finishMomentFilm(filmKind)}>

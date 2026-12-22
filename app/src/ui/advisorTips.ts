@@ -7,22 +7,22 @@
 import { distance, hexAt, hexEq, neighbors } from '../hex';
 import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
-import { guardRange } from '../airText';
+import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction, productionQueue } from '../orders';
 import { isExploring } from '../automation';
-import { clicksToCity, tileCycle } from '../map/tileCycle';
+import { clicksTo, clicksToCity, tileCycle } from '../map/tileCycle';
 import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } from '../empires';
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { captureForecast, citiesUnderAttack, forceText } from '../siege';
-import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, Resource, TeamId, TeamStanding, TreatyKind, UnitView } from '../types';
+import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, Resource, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
-import { allianceCost, coalitionLine, coalitionTarget, joinButtonLabel } from '../rivalWin';
+import { allianceCost, coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { ERA_COUNT, RULES, eraName } from '../data';
 import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCardState } from '../celebrate/ageCardText';
 import { availableWords, pointsAvailable, recommendedCard, turnsToScore, vpWords } from '../pointsAvailable';
@@ -199,12 +199,12 @@ const landMilitary = (u: UnitView) => u.military && u.kind !== 'Scout' && unitCl
 const hasSiege = (u: UnitView) => !!u.siege || builtInSiege(u.kind);
 
 const FIGHTER_KINDS = new Set(['Biplane', 'Fighter', 'JetFighter', 'StealthFighter']);
-const isFighterItem = (item: ProductionItem | null | undefined) => item?.kind === 'Unit' && FIGHTER_KINDS.has(item.unit);
 const isAirDefenceItem = (item: ProductionItem | null | undefined) => item?.kind === 'Building' && item.building === 'AirDefence';
 
 /**
  * Struck from the air with no Fighter or Air Defence guarding your cities: Fighters intercept one strike per turn
- * as far as they strike, and Air Defence intercepts one strike per turn on its city (rules, air).
+ * as far as they strike, and Air Defence intercepts one strike per turn on its city (rules, air). When a city was
+ * struck, only a Fighter or Air Defence that covers it counts; one on order in any city still quiets the tip.
  */
 function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], events: readonly Event[]): Tip | null {
   const cities = ownCities(v).filter((c) => c.occupation_lock == null);
@@ -215,31 +215,62 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   const recentContact = (v.air_contacts ?? []).find((c) => rivalTeam(v, c.owner) && atWar(v, c.owner) && v.turn - c.turn <= 2);
   const attackerId = strikeEvent?.type === 'Battle' ? strikeEvent.attacker_owner : recentContact?.owner;
   if (attackerId == null) return null;
-  // Already owns a guarding Fighter, an Air Defence building, or is building/buying one.
-  const hasFighter = (v.aircraft ?? []).some((a) => a.owner === v.me && FIGHTER_KINDS.has(a.kind));
-  const hasAirDef = cities.some((c) => c.has_air_defence);
+  // Only a Stealth Fighter stops a Stealth Bomber, and it stops every other aircraft too. A battle report hides the
+  // striker's kind, so a hangar the team has seen is what tells.
+  const stealth = (v.air_contacts ?? []).some((c) => c.owner === attackerId && c.kind === 'StealthBomber');
+  const hitAt = strikeEvent?.type === 'Battle' ? strikeEvent.at : null;
+  const struck = hitAt && cities.find((c) => hexEq(c.pos, hitAt));
+  const covers = (base: Hex | undefined, range: number) => !struck || (!!base && distance(base, struck.pos) <= range);
+  const guards = (kind: UnitKind) => (stealth ? kind === 'StealthFighter' : FIGHTER_KINDS.has(kind));
+  const isGuardItem = (item: ProductionItem | null | undefined) => item?.kind === 'Unit' && guards(item.unit);
+  const isDefence = (item: ProductionItem | null | undefined) => isGuardItem(item) || (!stealth && isAirDefenceItem(item));
+  // Already has a Fighter guarding there, an Air Defence building, or is building/buying one.
+  const hasFighter = (v.aircraft ?? []).some((a) => a.owner === v.me && guards(a.kind) && covers(cities.find((c) => c.id === a.city)?.pos, guardRange(a.kind)));
+  const hasAirDef = !stealth && cities.some((c) => c.has_air_defence && covers(c.pos, 0));
   const queuedOrBuilding = cities.some((c) => {
     const queue = productionQueue([...orders], c.id, c.detail?.producing ?? null, c.detail?.production_queue ?? []);
-    return queue.some((item) => isFighterItem(item) || isAirDefenceItem(item));
-  }) || orders.some((o) => o.type === 'BuyItem' && (isFighterItem(o.item) || isAirDefenceItem(o.item)));
+    return queue.some(isDefence);
+  }) || orders.some((o) => (o.type === 'BuyItem' && isDefence(o.item))
+    || (o.type === 'UpgradeAircraft' && stealth && (v.aircraft ?? []).some((a) => a.id === o.plane && a.owner === v.me && a.kind === 'JetFighter')));
   if (hasFighter || hasAirDef || queuedOrBuilding) return null;
   const people = empireOfPlayer(v, attackerId);
   const threat = strikeEvent ? `${people} struck from the air.` : `${people} have aircraft.`;
   const key = `airDefense:${attackerId}`;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
-  // Prefer a city near the strike (or capital) that can build a Fighter or Air Defence now.
-  const hitAt = strikeEvent?.type === 'Battle' ? strikeEvent.at : null;
+  // Prefer a city near the strike (or capital) that can defend now.
   const ordered = hitAt ? [...cities].sort((a, b) => distance(a.pos, hitAt) - distance(b.pos, hitAt) || a.id - b.id) : cities;
+  // Against Stealth Bombers, a Jet Fighter you have becomes the Stealth Fighter for Gold, sooner than one can be built.
+  // The one selected comes first, so the tip never sends you from it to another.
+  const jets = !stealth ? [] : ordered.filter((c) => covers(c.pos, guardRange('StealthFighter')))
+    .flatMap((city) => (v.aircraft ?? []).filter((a) => a.owner === v.me && a.city === city.id).map((plane) => ({ city, plane })));
+  const chosen = jets.findIndex(({ plane }) => selection?.kind === 'air' && plane.id === selection.id);
+  if (chosen > 0) jets.unshift(...jets.splice(chosen, 1));
+  for (const { city, plane } of jets) {
+    const upgrade = airUpgrades(v, plane, airState(v, city, plane, [...orders], undefined), [...orders], []).options.find((u) => guards(u.to) && !u.blocker);
+    if (!upgrade) continue;
+    const name = itemName({ kind: 'Unit', unit: plane.kind }, faction), to = itemName({ kind: 'Unit', unit: upgrade.to }, faction);
+    const n = clicksTo(v, city.pos, selection, (c) => c.kind === 'air' && c.id === plane.id);
+    return {
+      key, kind: 'airDefense', title: `Upgrade your ${name}`,
+      why: `${people} have Stealth Bombers. Only ${to}s intercept them, within ${guardRange(upgrade.to)} tiles of their city.`,
+      current: n === 0 ? 1 : 0,
+      steps: [
+        { instruction: `${click(touch)} ${city.name}${n > 1 ? ` ${n} times` : ''} to select your ${name}.`, target: tile(city.pos) },
+        { instruction: `${click(touch)} Upgrade to ${to}.`, target: { kind: 'control', name: 'upgrade' } },
+      ],
+    };
+  }
   for (const city of ordered) {
     const opts = city.detail?.options ?? [];
-    const fighter = opts.find((o) => isFighterItem(o.item) && !o.resource_blocker);
-    const ad = opts.find((o) => isAirDefenceItem(o.item) && !o.resource_blocker);
+    const fighter = opts.find((o) => o.item.kind === 'Unit' && guards(o.item.unit) && !o.resource_blocker && covers(city.pos, guardRange(o.item.unit)));
+    const ad = stealth || !covers(city.pos, 0) ? undefined : opts.find((o) => isAirDefenceItem(o.item) && !o.resource_blocker);
     const pick = fighter?.item ?? ad?.item;
     if (pick) {
       const label = itemName(pick, faction);
       const why = pick.kind === 'Building'
         ? `${threat} Air Defence guards its city from air strikes.`
-        : `${threat} ${label}s intercept air strikes within ${guardRange((pick as Extract<ProductionItem, { kind: 'Unit' }>).unit)} tiles.`;
+        : stealth ? `${people} have Stealth Bombers. Only ${label}s intercept them, within ${guardRange('StealthFighter')} tiles of their city.`
+        : `${threat} ${label}s intercept air strikes within ${guardRange((pick as Extract<ProductionItem, { kind: 'Unit' }>).unit)} tiles of their city.`;
       return {
         key, kind: 'airDefense', title: 'Defend against air strikes',
         why,
@@ -251,6 +282,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
       };
     }
   }
+  if (stealth) return null;
   const tech = !v.research.known.includes('AirPower') ? 'AirPower'
     : !v.research.known.includes('GuidedMissiles') ? 'GuidedMissiles' : null;
   if (!tech || v.research.current === tech || v.research.queue?.includes(tech)) return null;
@@ -781,9 +813,9 @@ function allyTip(v: PlayerView, touch: boolean, phone: boolean, orders: readonly
     && (plan ?? []).some((o) => o.type === 'DeclareWar' && o.against === coalition.team)
     && (plan ?? []).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && coalition.offers.some((x) => x.team === o.to))
     && !talking(v, orders, coalition.team)) {
-    // Name the button the strip really shows (`joinButtonLabel`): Join the coalition only when the click adds you to the pact.
+    // Name the button the strip really shows (`joinButtonLabel`): Declare War and join only when the click adds you to the pact.
     const label = joinButtonLabel(v, coalition.team, unqueuedTeams(v, [...orders], coalition.offers.map((o) => o.team)), orders);
-    const joins = label === 'Join the coalition';
+    const joins = label === DECLARE_AND_JOIN;
     return { key: `ally:coalition:${coalition.team}`, kind: 'ally', title: joins ? `Join the coalition against ${headNameIfMet(v, coalition.team)}` : `Declare War on ${headNameIfMet(v, coalition.team)} with allies`,
       why: `${coalitionLine(v, coalition)} ${joins ? 'Joining' : 'This'} declares War on them and offers an Alliance to everyone already fighting them.`,
       steps: [{ instruction: phone ? `Open the Victory race, then ${click(touch).toLowerCase()} ${label}.` : `${click(touch)} ${label} under their row in the Victory race.`, target: { kind: 'control', name: 'coalition' } }] };

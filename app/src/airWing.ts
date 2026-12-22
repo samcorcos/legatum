@@ -16,7 +16,8 @@ import { goldOnHand, pendingSpend } from './ui/productionPurchases';
 export { isFighter, strikeRange, hasUnlimitedAirRange, guardRange, readyNotice };
 
 /** Effective strike reach for target filtering (`Infinity` for unlimited-range aircraft). */
-const effectiveRange = (kind: UnitKind): number => hasUnlimitedAirRange(kind) ? Infinity : strikeRange(kind);
+/** How far its strikes reach, for choosing targets: everywhere for a Stealth Bomber. */
+export const effectiveRange = (kind: UnitKind): number => hasUnlimitedAirRange(kind) ? Infinity : strikeRange(kind);
 
 /** `surprise`: you are at Peace but a War declared this turn opens before the strike resolves, so the strike is legal now. */
 export interface Spot { at: Hex; name: string; owner: number; team: number; city: boolean; surprise: boolean; camp?: boolean }
@@ -134,22 +135,27 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   const name = city.name;
   const unlimited = hasUnlimitedAirRange(plane.kind);
   if (state.kind === 'ordered' && state.order.type === 'DisbandUnit') return 'Disbands at turn end';
+  if (state.kind === 'ordered' && state.order.type === 'AirStrike') {
+    // What the Air Defence does matters more than the guard it gives up, and a phone's hangar row has no room for both.
+    const defence = view ? ORDERED_STRIKE[orderedStrikeDefence(view, orders, plane, state.order.target) ?? 'none'] : '';
+    return defence || !isFighter(plane.kind) ? `Striking this turn${defence}` : 'Striking this turn, so it will not intercept';
+  }
   if ((state.kind === 'guard' || state.kind === 'idle') && state.healing) {
     const turns = airTurnsToHeal(plane, orders);
     const full = turns ? `: full in ${plural(turns, 'turn')}` : '';
     return isFighter(plane.kind) ? `Healing on guard${full}` : `Healing${full}`;
   }
   if (isFighter(plane.kind)) {
-    if (state.kind === 'ordered') return state.order.type === 'AirStrike' ? 'Striking this turn, so it will not intercept' : state.order.type === 'AirRecon' ? 'Scouting this turn; it still guards' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn, so it will not intercept';
-    if (state.kind === 'ready') return `Ready: ${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
+    if (state.kind === 'ordered') return state.order.type === 'AirRecon' ? 'Scouting this turn; it still guards' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn, so it will not intercept';
+    if (state.kind === 'ready') return `${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
     return state.kind === 'guard' && state.asleep ? `Waiting on guard: covers ${guardRange(plane.kind)} tiles around ${name}` : `On guard: covers ${guardRange(plane.kind)} tiles around ${name}`;
   }
-  if (state.kind === 'ordered') return state.order.type === 'AirStrike' ? 'Striking this turn' : state.order.type === 'AirRecon' ? 'Scouting this turn' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn';
-  if (state.kind === 'ready') return unlimited ? `Ready: ${plural(state.targets, 'target')} visible` : `Ready: ${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
+  if (state.kind === 'ordered') return state.order.type === 'AirRecon' ? 'Scouting this turn' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn';
+  if (state.kind === 'ready') return unlimited ? `${plural(state.targets, 'target')} visible` : `${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
   if (state.kind === 'idle' && state.asleep) return unlimited ? 'Waiting: wakes when an enemy is visible' : 'Waiting: wakes when an enemy is within reach';
-  if (state.kind === 'idle' && state.held) return 'Holding this turn';
+  if (state.kind === 'idle' && state.held) return 'Waiting this turn';
   // The target list below the headline must never contradict it: at Peace the empire is in range, it just is not a target yet.
-  if (state.kind === 'idle' && state.peaceful.length) return `${peacefulNames(view, state.peaceful)} in range, but you are at Peace`;
+  if (state.kind === 'idle' && state.peaceful.length) return `${peacefulNames(view, state.peaceful)} within reach, but at Peace`;
   return unlimited ? 'No visible targets on the map' : `No targets within ${strikeRange(plane.kind)} tiles`;
 }
 
@@ -171,7 +177,7 @@ export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind,
   const { hostile, peaceful } = spotsIn(view, city, effectiveRange(kind), orders);
   if (peaceful.length) {
     const names = [...new Set(peaceful.map((s) => ownerName(view, s.owner)))];
-    return `${names.join(' and ')} ${names.length === 1 && !/s$/.test(names[0]) ? 'is' : 'are'} in range but not at War with you: declare War to strike. The strike can go in the same turn.`;
+    return `${names.join(' and ')} ${names.length === 1 && !/s$/.test(names[0]) ? 'is' : 'are'} within reach, but at Peace: declare War to strike. The strike can go in the same turn.`;
   }
   // Spared barbarians are in reach but never attack you, so the card asks for no answer over them (`airState`).
   if (hostile.length && barbariansSpareMe(view) && hostile.every((s) => isBarbarian(s.owner))) {
@@ -276,11 +282,39 @@ export function aircraftAsUnit(plane: AircraftView, city: CityView): UnitView {
   };
 }
 
+/** Another strike you ordered on `target` meets its Air Defence, so this aircraft's passes it. The Air Defence meets one
+ * strike a turn, the lowest aircraft id's whatever the order they were given in; a Stealth Bomber's never counts
+ * (core `rules::air::air_defence_at`). */
+export function airDefenceSpent(view: PlayerView, orders: readonly Order[], plane: number, target: Hex): boolean {
+  return orders.some((o) => o.type === 'AirStrike' && o.plane < plane && hexEq(o.target, target)
+    && view.aircraft?.some((a) => a.id === o.plane && a.owner === view.me && a.kind !== 'StealthBomber'));
+}
+
+/** A teammate has an aircraft built before `plane` (its id) that can reach `target`: a strike by it would meet the Air Defence
+ * first. The view shows a teammate's aircraft but never their air orders (#2532). */
+export function teammateMayMeetDefence(view: PlayerView, plane: number, target: Hex): boolean {
+  return !!view.aircraft?.some((a) => {
+    if (a.owner === view.me || a.id >= plane || a.kind === 'StealthBomber') return false;
+    const base = view.cities.find((c) => c.id === a.city);
+    return !!base && distance(base.pos, target) <= strikeRange(a.kind);
+  });
+}
+
+/** What an Air Defence does to a strike you ordered, after "Striking this turn" on its aircraft: the forecast is gone
+ * once the order is given, and another strike can change the answer. Null when no Air Defence is in play. */
+function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane: AircraftView, target: Hex): 'stopped' | 'may' | 'other' | 'another' | null {
+  if (plane.kind === 'StealthBomber' || !view.cities.some((c) => hexEq(c.pos, target) && c.has_air_defence)) return null;
+  const teammate = teammateMayMeetDefence(view, plane.id, target);
+  if (airDefenceSpent(view, orders, plane.id, target)) return teammate ? 'another' : 'other';
+  return teammate ? 'may' : 'stopped';
+}
+const ORDERED_STRIKE = { stopped: ' · Air Defence stops the strike', may: ' · Air Defence may stop it', other: ' · Air Defence stops your other strike', another: ' · Air Defence stops another strike', none: '' };
+
 /** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
 export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
 
-/** Everything this aircraft could hit now, one row per tile (`spotsIn`), best first, with the forecast (core
- * `forecast_air_strike`), then the Peace targets that need a War declaration first. Shared by the desktop air card's
+/** Everything this aircraft could hit now, one row per tile (`spotsIn`), best first and those an Air Defence stops
+ * last (their forecast still says what a landed strike would do), with the forecast (core `forecast_air_strike`), then the Peace targets that need a War declaration first. Shared by the desktop air card's
  * list and the phone's target list sheet. */
 export function strikeTargets(hostile: Spot[], peaceful: Spot[], forecast: (at: Hex) => BattleForecast | null): StrikeTarget[] {
   const seen: StrikeTarget[] = [];
@@ -290,7 +324,8 @@ export function strikeTargets(hostile: Spot[], peaceful: Spot[], forecast: (at: 
     if (f || s.surprise) seen.push({ at: s.at, name: s.name, spot: s, peace: false, forecast: f });
   }
   const damage = (t: StrikeTarget) => t.forecast?.expected_damage_to_defender ?? -1;
-  seen.sort((a, b) => damage(b) - damage(a));
+  const stopped = (t: StrikeTarget) => Number(!!t.forecast?.air_defence);
+  seen.sort((a, b) => stopped(a) - stopped(b) || damage(b) - damage(a));
   for (const s of peaceful) if (!seen.some((t) => hexEq(t.at, s.at))) seen.push({ at: s.at, name: s.name, spot: s, peace: true, forecast: null });
   return seen;
 }
@@ -329,7 +364,10 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const refused = orders.find((o, i) => airOrderPlane(o) === plane.id && errors.some((e) => e.index === i));
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
     : refused ? describeOrder(refused, view).replace(/^[^:]*: /, '').replace(/^./, (c) => c.toUpperCase()) : '';
-  const headline = airHeadline(plane, city, state, view, orders);
+  const headline = airHeadline(plane, city, state, view, accepted);
+  // An order that will or may fail reads as bad news, not as an order given.
+  const defence = state.kind === 'ordered' && state.order.type === 'AirStrike' ? orderedStrikeDefence(view, accepted, plane, state.order.target) : null;
+  const stopped = defence === 'stopped' || defence === 'may';
   const range = strikeRange(plane.kind);
   const status = observer
     ? (fighter ? `Based in ${city.name} · guards ${guardRange(plane.kind)} tiles` : `Based in ${city.name}`)
@@ -340,7 +378,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
     : headline;
   // Asleep, or not yet answered with nothing to strike: the hold puts it to sleep; otherwise it holds for this turn.
   const holdSleeps = asleep || (unanswered && !ready);
-  return { refused, status, holdSleeps, state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
+  return { refused, stopped, status, holdSleeps, state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
 }
 
 /** What an aircraft upgrade gives, in a few words (the desktop card's Improve row and the phone's air wing page). */

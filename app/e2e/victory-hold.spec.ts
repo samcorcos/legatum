@@ -75,9 +75,9 @@ for (const size of SIZES) {
       await expect(screen).toContainText('Below 10 VP at any turn end, the count goes back to zero.');
       await expect(screen).not.toContainText(/fastest|best way|should (attack|declare)/i);
       // Against a rival the one primary is Declare war while it is legal (rules 27, 2026-11-11); Return opens its confirmation.
-      const primary = screen.getByRole('button', { name: /^(Declare War on the Swiss|Join the coalition)/ });
+      const primary = screen.getByRole('button', { name: /^(Declare War on the Swiss|Declare War and join|Join the coalition)/ });
       await expect(primary).toBeFocused();
-      await expectFits(page, /^(Declare War on the Swiss|Join the coalition)/);
+      await expectFits(page, /^(Declare War on the Swiss|Declare War and join|Join the coalition)/);
       await shot(page, 'hold-rival');
       await page.keyboard.press('Enter');
       await expect(alarm(page)).toHaveCount(0);
@@ -90,7 +90,7 @@ for (const size of SIZES) {
       const screen = page.getByRole('alertdialog', { name: 'You have 10 VP' });
       await expect(screen).toBeVisible();
       await expect(alarm(page)).toHaveAttribute('data-armed', '');
-      await expect(screen).toContainText('Hold it for 10 turns to win; every rival will now come for you.');
+      await expect(screen).toContainText('Hold it for 10 turns to win. Your rivals will try to stop you.');
       await expect(screen).toContainText('You win the game when the count reaches 10 turns.');
       await expectFits(page, /^See the race/);
       await shot(page, 'hold-self');

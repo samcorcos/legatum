@@ -8,6 +8,7 @@
 .m-pick.on .m-pick-mark { background: var(--ink); border-color: var(--ink); }
 .m-earlier .m-hint { margin: 2px 0 6px; }
 
+.m-account .m-account-empty { margin-bottom: 8px; }
 /* Account: a field's label over it, a small paper button inside a row, the danger row armed by a second tap. */
 .m-label { display: block; margin: 12px 2px 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 :root .m-input.m-code { letter-spacing: .2em; font-variant-numeric: lining-nums tabular-nums; }
@@ -32,5 +33,6 @@
 .m-save .m-x::before { inset: -4px; }
 .m-save .m-x.armed { background: var(--bad); color: var(--spend-ink); }
 .m-save.armed .m-row-text small { color: var(--bad); font-weight: 600; }
+.m-save-turn { white-space: nowrap; }
 /* The privacy link is a 44 px target inside its line. */
 .m-account .m-foot-line .m-privacy { display: inline-flex; align-items: center; min-height: 44px; }
