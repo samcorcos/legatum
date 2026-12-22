@@ -474,7 +474,7 @@ impl Planner<'_> {
 
     fn seat_gene(&self) -> i32 {
         const LEVEL: i32 = 2;
-        const PARITY: u8 = 0;
+        const PARITY: u8 = 1;
         if self.view().me.0 % 2 == PARITY { LEVEL } else { 0 }
     }
 
