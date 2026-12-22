@@ -1697,6 +1697,12 @@ impl ClientSession {
             });
         }
         match (m.action, m.city) {
+            (Some("race"), _) => {
+                self.close_page();
+                self.page = Some(Page::Rivals);
+                self.picker = None;
+                self.tap = None;
+            }
             (Some("research"), _) => {
                 self.close_page();
                 self.page = None;
@@ -3732,6 +3738,12 @@ mod tests {
         assert!(last.film.is_none(), "its film already played this session");
         let snap = s.call(r#"{"m":"dismiss_moment"}"#).unwrap();
         assert!(snap.moment.is_none() && snap.moments_waiting == 0);
+        // See the race opens the race page.
+        let mut hold = Moment::new("hold", "A rival nears victory".into(), "Rome".into(), "bad");
+        hold.action = Some("race");
+        s.queue_moments(vec![hold]);
+        let snap = s.call(r#"{"m":"dismiss_moment","act":true}"#).unwrap();
+        assert!(snap.moment.is_none() && snap.rivals.is_some());
         // Nothing to put away: nothing happens.
         assert!(
             s.call(r#"{"m":"dismiss_moment","act":true}"#)

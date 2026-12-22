@@ -65,8 +65,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns
     and movement are still only in the classic screens' report;
   - game moments (`NativeMoments.swift`, found in Rust by `crates/native/src/moments.rs`): your new era, a new Age's
-    score check with Pay the price, a world wonder built, a wonder race lost, a wonder or city taken or razed, your
-    empire's fall and the end of the game, one plate at a time over the game, with the era's film where the web
+    score check with Pay the price, a world wonder built, a wonder race lost, a wonder or city taken or razed, a
+    team reaching its victory target, your empire's fall and the end of the game, one plate at a time over the game, with the era's film where the web
     plays one. Smaller moments (first contact, a technology, a city founded) stay in the turn report;
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
   - the victory race and diplomacy (`NativeRivals.swift`, `crates/native/src/rivals.rs`): your VP of your target and
