@@ -1115,8 +1115,8 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
     m
 }
 
-/// Your empire's fall while the game goes on. The turn and your place then come from that turn's events: a phone
-/// that was away when it happened has neither.
+/// Your empire's fall while the game goes on. The turn, and your place when you fell, are known only when that turn's
+/// events arrive: a phone that was away when it happened has neither.
 pub fn fallen_moment(view: &PlayerView) -> Moment {
     let mut m = Moment::new("fallen", "Eliminated".into(), "Defeat".into(), "bad");
     m.lines

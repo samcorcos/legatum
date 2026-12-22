@@ -653,7 +653,7 @@ fn a_finished_game_fills_no_order() {
         state.finished = true;
     });
     call(&mut s, json!({ "m": "dismiss_moment" }));
-    // Final standings is the one filled button.
+    // The dock's Final standings leads, so no orb is filled.
     for (unit, key) in [(settler, "found"), (archer, "aim")] {
         let snap = select(&mut s, unit);
         let action = action(&snap, key);
