@@ -425,8 +425,8 @@ export function notes(l: Lobby): string[] {
   const s = MAP_SIZES[l.mapSize];
   const rec = s.min === s.max ? `${s.min}` : `${s.min}-${s.max}`;
   // Watching, the empires are not the watcher's.
-  const whose = l.observer ? 'this game has' : 'you have';
-  return [`${l.mapSize} maps suit ${rec} empires; ${whose} ${n}. ${recommendedSize(n)} is recommended.`];
+  if (l.observer) return [`${l.mapSize} maps suit ${rec} empires; this game has ${n}. ${recommendedSize(n)} is recommended.`];
+  return [`${l.mapSize} maps suit ${rec} empires; you have ${n}. ${recommendedSize(n)} is recommended.`];
 }
 
 export function buildSetup(l: Lobby, own: Owned = owned()): GameSetup {
