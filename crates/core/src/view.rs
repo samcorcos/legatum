@@ -3290,11 +3290,13 @@ fn unit_view(
             && data::siege_tier(&state.player(u.owner).techs) > 0)
             .then(|| {
                 let gold = state.player(u.owner).gold;
-                let blocker = crate::rules::siege::check(state, u.owner, u.id, gold, 0).err();
+                let check = |gold| {
+                    crate::rules::siege::check_with_supply(state, u.owner, u.id, gold, 0, supply)
+                };
+                let blocker = check(gold).err();
                 SiegeOffer {
                     price: crate::rules::siege::price(state, u.owner, u.kind),
-                    waits_for_gold: blocker.is_some()
-                        && crate::rules::siege::check(state, u.owner, u.id, i32::MAX, 0).is_ok(),
+                    waits_for_gold: blocker.is_some() && check(i32::MAX).is_ok(),
                     blocker,
                 }
             }),

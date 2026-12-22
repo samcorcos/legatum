@@ -1432,7 +1432,7 @@ impl Planner<'_> {
         for (ci, c) in cities {
             let d = c.detail.as_ref().expect("own city detail");
             let abandon_wonder = d.producing.is_some_and(data::is_great_work_item)
-                && !self.work_plan.as_ref().is_some_and(|plan| {
+                && !self.work_plan().is_some_and(|plan| {
                     plan.host == c.id && matches!(d.producing,
                         Some(ProductionItem::Building { building } | ProductionItem::Wonder { building, .. })
                         if building == plan.building)
@@ -5496,8 +5496,7 @@ impl Planner<'_> {
                                     && self.view().turn < 80)
                                 && self.missing_great_work() > 0
                                 && self
-                                    .work_plan
-                                    .as_ref()
+                                    .work_plan()
                                     .is_some_and(|p| p.host == c.id && p.building == building)
                             {
                                 900 + k.science * 4
@@ -6807,7 +6806,7 @@ impl Planner<'_> {
                 }
                 if let Some(option) = detail.options.iter().find(|option| {
                     data::is_great_work_item(option.item)
-                        && (work_wins || self.work_plan.as_ref().is_some_and(|plan| {
+                        && (work_wins || self.work_plan().is_some_and(|plan| {
                             plan.host == city.id && matches!(option.item,
                                 ProductionItem::Wonder { building, .. } | ProductionItem::Building { building }
                                 if building == plan.building)
@@ -6873,7 +6872,7 @@ impl Planner<'_> {
         if self.faction == Faction::Switzerland
             && !self.goal_pending()
             && self.view().turn >= self.decisions.work_plan_turn as u32
-            && let Some(plan) = &self.work_plan
+            && let Some(plan) = self.work_plan()
             && plan.turns <= self.turns_remaining()
         {
             let reserve = self
@@ -7473,7 +7472,7 @@ mod bombardment_purchase_tests {
             Faction::Switzerland,
             7,
         );
-        let (city, building) = initial.work_plan.as_ref().unwrap().steps[0];
+        let (city, building) = initial.work_plan().unwrap().steps[0];
         let item = ProductionItem::Building { building };
         let detail = view.cities[0].detail.as_mut().unwrap();
         detail.options.retain(|option| option.item == item);
@@ -11381,7 +11380,8 @@ mod coastal_fish_tests {
                 steps: vec![(CityId(1), BuildingKind::MaribDam)],
                 research: Default::default(),
                 turns: 20,
-            });
+            })
+            .into();
             p
         };
 
@@ -11497,7 +11497,8 @@ mod coastal_fish_tests {
                 steps: vec![(CityId(1), BuildingKind::MaribDam)],
                 research: Default::default(),
                 turns: 20,
-            });
+            })
+            .into();
             p
         };
         let hard = make_planner(AiDifficulty::Hard);

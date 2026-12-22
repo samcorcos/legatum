@@ -277,7 +277,7 @@ pub(crate) fn project_unit_orders_before_cities(
         }
         if let Some(need) = crate::resources::siege_need() {
             let earlier = taken.entry(need).or_default();
-            if let Some(reason) = siege::iron_blocker(state, player, *earlier) {
+            if let Some(reason) = siege::iron_blocker(state, player, *earlier, None) {
                 errors.push(OrderError {
                     index,
                     message: format!("Siege: {}", units::lowercase_first(&reason)),

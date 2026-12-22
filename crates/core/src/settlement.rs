@@ -180,6 +180,7 @@ pub const SITE_BAND_FLOORS: [i32; 4] = [165, 200, 260, 315];
 /// empty land, impassable known terrain and spacing from known cities rule centers out.
 /// This is conservative advice, not a change to founding legality or a hidden-state query.
 pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
+    let gap = view.rule_experiments.min_city_gap(view.faction_of(view.me));
     let mut centers = vec![false; view.tiles.len()];
     for (i, tile) in view.tiles.iter().enumerate() {
         if !tile.visible || !tile.owner.is_some_and(|owner| owner != view.me) {
@@ -190,14 +191,12 @@ pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
                 continue;
             };
             let possible = &view.tiles[j];
-            if !possible.visible
+            if !centers[j]
+                && !possible.visible
                 && possible
                     .terrain
                     .is_none_or(|t| t.is_land() && t.move_cost().is_some())
-                && view.cities.iter().all(|c| {
-                    c.pos.distance(center)
-                        > view.rule_experiments.min_city_gap(view.faction_of(view.me))
-                })
+                && view.cities.iter().all(|c| c.pos.distance(center) > gap)
             {
                 centers[j] = true;
             }
@@ -206,9 +205,7 @@ pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
     let mut risks = vec![false; view.tiles.len()];
     for (i, possible) in centers.into_iter().enumerate() {
         if possible {
-            for site in
-                hex_at(view, i).within(view.rule_experiments.min_city_gap(view.faction_of(view.me)))
-            {
+            for site in hex_at(view, i).within(gap) {
                 if let Some(j) = view.index(site) {
                     risks[j] = true;
                 }
@@ -268,10 +265,8 @@ fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i
     }
     // Match the mover's border permissions, including mandatory progress toward an
     // exit for units stranded by a treaty. Only known owners/terrain constrain advice.
-    let enterable = |h| {
-        view.tile(h)
-            .is_some_and(|t| view.passage_allowed(unit.owner, unit.kind, t.owner))
-    };
+    let entry = view.entry_table(unit.owner, unit.kind);
+    let enterable = |h| view.tile(h).is_some_and(|t| entry.can_enter(view, t.owner));
     let egress = (!enterable(unit.pos)).then(|| {
         let mut map = crate::state::Map::new(view.width, view.height, Terrain::Grassland);
         for (i, tile) in view.tiles.iter().enumerate() {

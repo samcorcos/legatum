@@ -1833,7 +1833,11 @@ pub(crate) struct Planner<'a> {
     pub(crate) outlook_memo_active: std::cell::Cell<bool>,
     pub(crate) outlook_cache:
         RefCell<BTreeMap<legatum_core::CityId, Option<crate::plan::CampaignOutlook>>>,
-    pub work_plan: Option<crate::investment::WorkPlan>,
+    /// Read through `work_plan()`: many planners never ask for it.
+    pub(crate) work_plan: std::cell::OnceCell<Option<crate::investment::WorkPlan>>,
+    /// `ctx.threat` as the planner was built, once `prepare_hard_defense` has replaced it: the
+    /// Great Work plan is made from these scores.
+    pub(crate) first_threat: Option<Vec<i32>>,
     /// Decision policy only; the planner still receives exactly the same fogged view.
     pub difficulty: AiDifficulty,
     pub strategy: Option<crate::Strategy>,
@@ -1946,7 +1950,6 @@ impl<'a> Planner<'a> {
         faction: Faction,
         seed: u64,
     ) -> Self {
-        let work_plan = crate::investment::work_plan(&ctx);
         Self {
             conquest_city: Default::default(),
             diplomatic_campaigns: Default::default(),
@@ -1973,7 +1976,8 @@ impl<'a> Planner<'a> {
             strike_target: None,
             strike_city: None,
             primitive_march: None,
-            work_plan,
+            work_plan: Default::default(),
+            first_threat: None,
             difficulty: AiDifficulty::Normal,
             strategy: None,
             production_trace: None,

@@ -691,7 +691,12 @@ pub(crate) fn seen_by_team(state: &GameState) -> BTreeMap<TeamId, BitSet> {
     let natives = native_sight_by_team(state, &teams);
     teams
         .into_iter()
-        .map(|team| (team, visible_from_natives(state, team, &natives).into_owned()))
+        .map(|team| {
+            (
+                team,
+                visible_from_natives(state, team, &natives).into_owned(),
+            )
+        })
         .collect()
 }
 
