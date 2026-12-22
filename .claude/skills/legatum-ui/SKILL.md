@@ -378,6 +378,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 
 - Phone city trays and pages (UI and plain-language review of PR 2149, 2026-12-17, issue 2138):
   - A rival tray line never suggests an order the relation forbids (no "move it closer" to an ally, no captor's take where War can't be declared).
+  - A rival unit's tray line is its class as a tappable tag, then one description; the class rule stays in the tag's slip, and the description never repeats the class word (reviews of #2567, issue 2417).
   - A phone tray replacing an older sheet carries every scoring and capture line from it (diff the old head's lines against the new one before shipping).
   - A refusal sits next to the control it refused, never in a catch-all section at the foot.
   - A one-tap Gold spend names what you get on the visible row ("Idle · To Artillery" beside the price).
