@@ -43,11 +43,11 @@ function compactForecast(a: CityAlarm): string {
   const hit = a.attackedLastTurn, { turns, joinTurns, text } = a.forecast;
   if (a.hp <= 0) return text;
   if (joinTurns !== undefined) {
-    if (turns !== null) return `${hit ? 'Falls' : 'Could fall'} in ${joinTurns}–${turns} turns`;
+    if (turns !== null) return hit ? `Falls in ${joinTurns}–${turns} turns` : `Could fall in ${joinTurns}–${turns} turns`;
     return joinTurns <= 1 ? 'May fall next turn' : `May fall in ${joinTurns} turns`;
   }
   if (turns === 1) return hit ? 'Falls next turn' : 'Could fall next turn';
-  if (turns !== null) return `${hit ? 'Falls' : 'Could fall'} in ${turns} turns`;
+  if (turns !== null) return hit ? `Falls in ${turns} turns` : `Could fall in ${turns} turns`;
   return text.startsWith('Holds for now') ? 'Holds for now' : text;
 }
 
