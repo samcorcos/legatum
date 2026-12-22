@@ -9,7 +9,7 @@ A Cloudflare Worker (`infra/accounts`) that provides optional passwordless email
 
 ## Local development & tests
 
-Needs Node 22.15 or later.
+Needs Node 22.19 or later.
 
 ```sh
 cd infra/accounts
