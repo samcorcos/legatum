@@ -1,6 +1,7 @@
 // The post-game report's model: the core's recorded history (`PlayerView.history`, present only once a game is
 // finished) arranged for the charts, the timeline and the statistics table. Presentation only: every number is
 // one the core recorded; this file only picks, sums, ranks and words them.
+import { gameWonReason } from './gameOutcome';
 import { victorySuffix } from './victoryReason';
 import { ageName, ERA_NAMES, eraWords, FACTION_GOAL, itemName, theName } from './data';
 import { empireNameOf } from './empires';
@@ -114,11 +115,13 @@ export interface StatRow {
 export interface PostGame {
   firstTurn: number;
   lastTurn: number;
-  /** Decided on score (Blitz), not on a VP target. */
+  /** A score game (Blitz): empires rank by final score. */
   scored: boolean;
-  /** Ordered: winners first, then by final score in a score game, then by final VP, then seat. */
+  /** The score decided it: false when a score game ended early on a VP hold or the last capital. */
+  decidedOnScore: boolean;
+  /** Ordered: winners first, then by final score in a score game, then by final VP, then (in a score game) by population, then seat. */
   empires: ReportEmpire[];
-  /** The VP target, when every team shares one (the chart draws it); null in a score game, which it did not decide. */
+  /** The VP target, when every team shares one (the chart draws it); null when the score decided the game. */
   target: number | null;
   eras: EraBand[];
   markers: Marker[];
@@ -154,6 +157,7 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   for (const c of chronicle) if (c.kind === 'Eliminated' && !fell.has(c.player)) fell.set(c.player, c.turn);
   const last = (id: PlayerId, m: Metric) => seriesOf(h, m, id).at(-1) ?? 0;
   const scored = isScoreGame(view);
+  const decidedOnScore = scored && / has the highest score \(/.test(gameWonReason(view) ?? ' has the highest score (');
   const scores = new Map(view.players.map((p) => [p.id, playerScore(p)]));
   const empires: ReportEmpire[] = view.players.map((p) => {
     const name = empireNameOf([p], view.players);
@@ -164,7 +168,7 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
       alive: p.alive, ...(fell.has(p.id) || !p.alive ? { fell: fell.get(p.id) ?? lastTurn } : {}),
     };
   });
-  empires.sort((a, b) => Number(b.winner) - Number(a.winner) || scores.get(b.id)! - scores.get(a.id)! || last(b.id, 'vp') - last(a.id, 'vp') || Number(b.alive) - Number(a.alive) || a.id - b.id);
+  empires.sort((a, b) => Number(b.winner) - Number(a.winner) || scores.get(b.id)! - scores.get(a.id)! || last(b.id, 'vp') - last(a.id, 'vp') || (scored ? last(b.id, 'population') - last(a.id, 'population') : 0) || Number(b.alive) - Number(a.alive) || a.id - b.id);
   const byId = new Map(empires.map((e) => [e.id, e]));
   const nameOf = (id: PlayerId | null | undefined) => id === null || id === undefined ? 'Nobody' : id >= 255 ? 'Barbarians' : byId.get(id)?.label ?? `Empire ${id + 1}`;
   const teamName = (team: TeamId) => {
@@ -180,8 +184,8 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   });
   const markers = chronicle.flatMap((c) => marker(c, view, nameOf, teamName, neutral));
   return {
-    firstTurn: h.first_turn, lastTurn, scored, empires,
-    target: !scored && targets.size === 1 ? [...targets][0] : null,
+    firstTurn: h.first_turn, lastTurn, scored, decidedOnScore, empires,
+    target: !decidedOnScore && targets.size === 1 ? [...targets][0] : null,
     eras, markers, timeline,
     stats: empires.map((e) => statRow(e, h, chronicle, scores.get(e.id)!)),
     partial: h.first_turn > 1,

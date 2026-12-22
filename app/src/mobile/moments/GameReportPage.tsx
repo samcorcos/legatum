@@ -74,7 +74,8 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
   const lines = pg.empires.map((e) => ({ e, values: seriesOf(h, metric, e.id) }));
   const W = 360, H = 200, pad = 4;
   const turns = Math.max(1, pg.lastTurn - pg.firstTurn);
-  const max = Math.max(1, ...lines.flatMap((l) => l.values));
+  const target = metric === 'vp' ? pg.target : null;
+  const max = Math.max(1, target ?? 0, ...lines.flatMap((l) => l.values));
   const x = (i: number) => pad + ((W - 2 * pad) * i) / turns;
   const y = (v: number) => H - pad - ((H - 2 * pad) * v) / max;
   const path = (values: number[]) => values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
@@ -89,7 +90,7 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
     <figure className="m-gr-chart" data-testid="report-chart">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${METRICS[metric].label} of every empire over the game`}>
         <line x1={pad} x2={W - pad} y1={H - pad} y2={H - pad} className="axis" />
-        {metric === 'vp' && pg.target ? <line x1={pad} x2={W - pad} y1={y(pg.target)} y2={y(pg.target)} className="target" /> : null}
+        {target ? <line x1={pad} x2={W - pad} y1={y(target)} y2={y(target)} className="target" /> : null}
         {lines.filter((l) => !l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={focus !== null && focus !== l.e.id ? 'dim' : undefined} />)}
         {lines.filter((l) => l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={`mine${focus !== null && focus !== l.e.id ? ' dim' : ''}`} />)}
       </svg>
