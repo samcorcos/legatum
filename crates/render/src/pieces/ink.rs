@@ -657,8 +657,6 @@ impl Pen {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     /// The widths are Chromium's `measureText` in the same faces (px, with its default kerning).
     #[test]
     fn text_is_as_wide_as_the_browser_sets_it() {

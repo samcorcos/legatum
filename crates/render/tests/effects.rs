@@ -200,6 +200,15 @@ fn an_app_bundle_draws_as_the_checkout_does() {
     let mut gpu = gpu().expect("a GPU adapter");
     let dir = std::env::var("APP_TERRAIN").expect("APP_TERRAIN=<app>/terrain");
     let app = Arc::new(TerrainArt::load(std::path::Path::new(&dir)).expect("app art"));
+    // Every aircraft, in the cases or not.
+    let checkout = &common::art().pieces.plans;
+    for file in std::fs::read_dir(checkout).unwrap().flatten() {
+        let name = file.file_name().into_string().unwrap();
+        if name.ends_with("-plan.png") {
+            let ours = std::fs::read(app.pieces.plans.join(&name)).ok();
+            assert!(ours == std::fs::read(file.path()).ok(), "{name}");
+        }
+    }
     for case in cases() {
         let ours = native(&mut gpu, &app, &case).0;
         let checkout = native(&mut gpu, &common::art(), &case).0;

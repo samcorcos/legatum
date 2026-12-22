@@ -100,7 +100,7 @@ describe.skipIf(!available)('the Rust combat timeline agrees with the web map', 
     for (const name of names) {
       load(name);
       const seats = client.view(0).players.filter((p) => p.alive && p.id < 64).map((p) => p.id);
-      for (let turn = 0; turn < 2; turn++) {
+      for (let turn = 0; turn < 8; turn++) {
         const before = new Map(seats.map((p) => [p, client.view(p)]));
         const result = client.endTurn({});
         for (const p of seats) {
