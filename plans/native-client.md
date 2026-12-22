@@ -164,11 +164,13 @@ bottom-right slot (the picker is a pushed page), tile buying as a list with each
 built in Rust from the turn's events with every event line `format.ts` writes (`crates/client/src/report/`, one arm per
 event with no catch-all; parity `app/src/report.wasm.test.ts`, on the fixture saves' real turns and constructed
 events of every type, and it fails when `format.ts` gains a case Rust lacks). `crates/native/src/report.rs` keeps
-what concerns the player and a rival's public news, files it as War, Your empire or The world by the line's
-category as the web's phone does (except that your own Wars and peaces go under War, and your own finds and eras
-under Your empire), and leaves moves out; the end-of-turn lines are its first four, fewer when they are long. Not yet: a
-line's detail rows and health bars, the Everyone filter and earlier turns' reports, and the phone sheet's lines that
-come from no event (where a Settler could go, a garrison free to leave, an objective or victory close).
+what concerns the player and a rival's public news, files it as War, Your empire or The world by the line's category
+as the web's phone does (except that your own Wars and peaces go under War, and your own finds and eras under Your
+empire), and leaves moves out. A victory hold and the game's end lead it, as Victory race; the end-of-turn lines are
+its first four, fewer when they are long. Not yet: a teammate's lines, which are dropped (the web's phone defaults
+to Team; settle this before native team or online games), any sign of how many lines the summary left out, a line's
+detail rows and health bars, the Everyone filter and earlier turns' reports, and the phone sheet's lines that come
+from no event (where a Settler could go, a garrison free to leave, an objective or victory close).
 
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
 checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried

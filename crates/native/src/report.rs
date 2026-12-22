@@ -21,7 +21,7 @@ pub struct Report {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Section {
-    /// "War", "Your empire" or "The world".
+    /// "Victory race", "War", "Your empire" or "The world".
     pub title: &'static str,
     pub rows: Vec<Row>,
 }
@@ -39,12 +39,15 @@ pub struct Row {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
+    Victory,
     War,
     Empire,
     World,
 }
 
-const PARTS: [(Part, &str); 3] = [
+/// A victory hold and the game's end come before everything else, so a long turn never buries them.
+const PARTS: [(Part, &str); 4] = [
+    (Part::Victory, "Victory race"),
     (Part::War, "War"),
     (Part::Empire, "Your empire"),
     (Part::World, "The world"),
@@ -100,7 +103,7 @@ pub fn report(
 const SUMMARY_ROWS: usize = 8;
 const ROW_CHARS: usize = 34;
 
-/// The lines the end-of-turn summary shows: the report's first, war and your empire before the world. A line is
+/// The lines the end-of-turn summary shows: the report's first, in its sections' order. A line is
 /// never cut, so the ones that would cover too much of the map are left to the report; the first always shows.
 pub fn summary(report: &Report, most: usize) -> Vec<String> {
     let mut rows = 0;
@@ -155,6 +158,10 @@ fn part(view: &PlayerView, l: &ReportLine, event: Option<&Event>) -> Option<Part
     // The player's own finds and eras are its empire's news, and its own wars and peaces are War.
     if let Some(e) = event {
         match e {
+            Event::VictoryHoldStarted { .. }
+            | Event::VictoryHoldBroken { .. }
+            | Event::GameWon { .. }
+            | Event::GameDrawn { .. } => return Some(Part::Victory),
             Event::WonderDiscovered { owner, .. } | Event::RuinExplored { owner, .. }
                 if *owner == view.me =>
             {
@@ -269,6 +276,45 @@ mod tests {
         assert_eq!(lines(&[210, 30, 30]), [210, 30]);
         assert_eq!(lines(&[150, 150, 30]), [150]);
         assert_eq!(lines(&[400, 30]), [400]);
+    }
+
+    /// A victory hold, its end and the game's end lead the report, so a turn full of long war lines still shows
+    /// them in the summary.
+    #[test]
+    fn the_victory_race_leads_a_long_turn() {
+        let relation = json!({ "a": 0, "b": 1, "state": "War", "effective_turn": 9, "guarantee_until": 0,
+            "version": 1, "war_id": 1, "declarers": [1] });
+        let news = [
+            (
+                json!({ "type": "VictoryHoldStarted", "team": 1, "vp": 10, "target": 10, "turns_needed": 10 }),
+                "must hold it",
+            ),
+            (
+                json!({ "type": "VictoryHoldBroken", "team": 1, "turns_held": 3, "vp": 9, "target": 10 }),
+                "was broken",
+            ),
+            (
+                json!({ "type": "GameWon", "team": 1, "reason": "another way" }),
+                "wins",
+            ),
+            (
+                json!({ "type": "GameDrawn", "reason": "the top teams are tied" }),
+                "draw",
+            ),
+        ];
+        for (event, words) in news {
+            let mut events = vec![json!({ "type": "WarDeclared", "relation": relation }); 6];
+            events.extend(vec![
+                json!({ "type": "SupplyShortage", "player": 0, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 });
+                6
+            ]);
+            events.push(event);
+            let r = told(|_| {}, json!(events));
+            assert_eq!(r.sections[0].title, "Victory race");
+            assert_eq!(r.sections[0].rows.len(), 1);
+            let shown = summary(&r, 4);
+            assert!(shown[0].contains(words), "{shown:?}");
+        }
     }
 
     /// An empire the player has not met is never named (`app/src/empires.ts::unmetTeam`).
