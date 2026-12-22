@@ -266,6 +266,7 @@ struct Sending {
     rewind: bool,
     turn: u32,
     /// With the turn, how the list shows that the server kept this very upload.
+    #[serde(default)]
     saved_ms: i64,
     faction: String,
 }
@@ -762,22 +763,23 @@ impl Cloud {
     }
 
     /// A listed game that this phone has turns of but no revision for is another device's copy, and an upload that
-    /// names no revision could replace it: a conflict, as if the server had said so. Unless it is this phone's own
-    /// first upload, whose answer was lost.
+    /// names no revision could replace it. Unless it is this phone's own first upload, whose answer was lost.
+    fn unplaced(&self, g: &Game) -> bool {
+        let own = |s: &CloudSave| {
+            let sent = g.sending.as_ref();
+            sent.is_some_and(|x| (x.turn, x.saved_ms) == (s.turn, s.saved_ms))
+        };
+        let mut list = self.list.iter();
+        g.revision.is_none() && g.unsent() && list.any(|s| s.campaign == g.campaign && !own(s))
+    }
+
+    /// Such a game is a conflict, as if the server had said so.
     fn hold_unplaced(&mut self) {
-        let unplaced = self.games().filter(|g| {
-            let own = |s: &CloudSave| {
-                let sent = g.sending.as_ref();
-                sent.is_some_and(|x| (x.turn, x.saved_ms) == (s.turn, s.saved_ms))
-            };
-            let mut list = self.list.iter();
-            g.revision.is_none() && g.unsent() && list.any(|s| s.campaign == g.campaign && !own(s))
-        });
+        let unplaced = self.games().filter(|g| self.unplaced(g));
         for campaign in unplaced.map(|g| g.campaign.clone()).collect::<Vec<_>>() {
             if let Some(game) = self.mine(&campaign) {
                 let rewind = game.sending.take().is_some_and(|s| s.rewind);
                 game.pending.get_or_insert_default().rewind |= rewind;
-                game.removed = false;
             }
             self.drop_sending(&campaign);
             self.held.insert(campaign.clone());
@@ -847,7 +849,7 @@ impl Cloud {
             .ledger
             .games
             .iter()
-            .filter(|g| g.account == id && g.unsent() && !g.removed)
+            .filter(|g| g.account == id && g.unsent() && !g.removed && !self.unplaced(g))
             .map(|g| g.campaign.clone())
             .filter(|c| !self.held.contains(c))
             .collect();

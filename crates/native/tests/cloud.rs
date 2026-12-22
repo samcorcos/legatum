@@ -1546,3 +1546,80 @@ fn a_synced_game_is_named_by_its_peoples() {
     other.list(&server);
     assert_eq!(other.page()["games"][0]["name"], "Player");
 }
+
+/// A phone with turns of its own in a game that another device removed and synced again: the server's copy is the
+/// other device's, and this phone has no revision of it.
+fn removed_and_synced_again(name: &str) -> (Phone, Server, ClientSession) {
+    let (mut phone, mut server) = (Phone::new(name), Server::default());
+    phone.sign_in("acc-1");
+    let mut s = game();
+    phone.keep(&mut s, 1_000, &mut server);
+    let theirs = server.saves.clone();
+    // Turn 2 has not gone up when the game is removed.
+    server.lose = vec![false];
+    end_turn(&mut s);
+    phone.keep(&mut s, 2_000, &mut server);
+    server.saves.clear();
+    phone.list(&server);
+    assert_eq!(phone.push(&mut server), 0);
+    server.saves = theirs;
+    server.saves.get_mut(s.campaign()).unwrap().revision = 7;
+    (phone, server, s)
+}
+
+/// Removed elsewhere, synced again there and removed again: it still comes back only when the player syncs it here.
+#[test]
+fn a_game_removed_twice_elsewhere_does_not_come_back() {
+    let (mut phone, mut server, s) = removed_and_synced_again("removed-twice");
+    assert_eq!(phone.list_and_push(&mut server), 0);
+    assert_eq!(server.saves[s.campaign()].revision, 7);
+    server.saves.clear();
+    phone.list(&server);
+    assert_eq!(phone.push(&mut server), 0);
+    assert!(server.saves.is_empty());
+    assert_eq!(phone.page()["local"][0]["campaign"], s.campaign());
+    phone.ok(json!({"m": "sync_local"}));
+    assert_eq!(phone.list_and_push(&mut server), 1);
+    assert_eq!(server.saves[s.campaign()].turn, 2);
+}
+
+/// A turn kept while another game goes up lifts the hold on its own game, but not the conflict: it is still not sent
+/// over a copy this phone has not seen.
+#[test]
+fn a_turn_kept_during_an_upload_does_not_replace_an_unseen_copy() {
+    let (mut phone, mut server, mut s) = removed_and_synced_again("kept-between");
+    phone.ok(json!({"m": "sync_local"}));
+    let mut other = game();
+    other.autosave(&phone.saves(), 3_000).unwrap();
+    let note = serde_json::from_str(&other.cloud_note()).unwrap();
+    phone.ok(note);
+    phone.list(&server);
+    let up = phone.ok(json!({"m": "next"}));
+    assert_eq!(up["campaign"], other.campaign());
+    end_turn(&mut s);
+    s.autosave(&phone.saves(), 4_000).unwrap();
+    let note = serde_json::from_str(&s.cloud_note()).unwrap();
+    phone.ok(note);
+    let (status, body) = server.put(&up);
+    phone.ok(json!({"m": "sent", "campaign": other.campaign(), "status": status, "body": body}));
+    assert_eq!(phone.ok(json!({"m": "next"})), Value::Null);
+    assert_eq!(server.saves[s.campaign()].revision, 7);
+    assert_eq!(phone.page()["status"], "1 game not synced");
+}
+
+/// The ledger of a build that did not note when an upload was saved still loads, with its unanswered upload.
+#[test]
+fn an_older_ledger_still_loads() {
+    let (mut phone, mut server) = (Phone::new("older-ledger"), Server::default());
+    phone.sign_in("acc-1");
+    server.lose = vec![false];
+    phone.keep(&mut game(), 1_000, &mut server);
+    let file = phone.root.join("Cloud/sync.json");
+    let mut ledger: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let sending = ledger["games"][0]["sending"].as_object_mut().unwrap();
+    assert!(sending.remove("saved_ms").is_some());
+    std::fs::write(&file, ledger.to_string()).unwrap();
+    phone.restart("acc-1");
+    assert_eq!(phone.list_and_push(&mut server), 1);
+    assert_eq!(phone.page()["status"], "Synced");
+}
