@@ -203,7 +203,7 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Musketman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The musket line of the Renaissance. ${MELEE_NOTE}` },
   Rifleman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The rifle line of the Industrial age. ${MELEE_NOTE}` },
   TrenchInfantry: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The trench line of the Machine Age. ${MELEE_NOTE}` },
-  Infantry: { summary: 'World War infantry; takes cities', blurb: 'Stronger than Trench Infantry, the melee line before it.' },
+  Infantry: { summary: 'World War infantry; takes cities', blurb: 'Stronger than Trench Infantry.' },
   MechanisedInfantry: { summary: `Infantry with ${RULES.mechanisedInfantryMoves} moves, keeping pace with armour; takes cities`, blurb: 'Modern infantry in armoured carriers.' },
   HunterKiller: { summary: 'Armed autonomous ground robot; takes cities', blurb: 'A four-legged armed autonomous robot on the melee line.' },
   Archer: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Strikes from 2 tiles away, and the target can't hit back." },

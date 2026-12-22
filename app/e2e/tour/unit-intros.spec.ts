@@ -35,7 +35,7 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
         }
         if (name === 'Bomber') await expect(card).not.toContainText(/moves|Movement/);
         // A World War unit's text adds to the line above the stats, and says the class rule once.
-        if (name === 'Infantry') await expect(card).toContainText('Stronger than Trench Infantry, the melee line before it. No class bonuses for or against it.');
+        if (name === 'Infantry') await expect(card).toContainText('Stronger than Trench Infantry. No class bonuses for or against it.');
         if (name === 'Autonomous Armour') await expect(card).toContainText('Armour of the Future era, stronger than the Main Battle Tank. No class bonuses for or against it.');
         if (name === 'Archer') expect((await card.textContent())!.match(/can't hit back/g)).toHaveLength(1);
         if (name === 'Keshig') {
