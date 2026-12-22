@@ -591,7 +591,7 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
             reason,
         } => (
             *turn,
-            format!("{} won{}.", team(*t), victory_suffix(reason)),
+            format!("{} won{}", team(*t), victory_suffix(reason)),
             true,
             if ours(*t) { "mine" } else { "against" },
         ),
@@ -627,7 +627,8 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
     }
 }
 
-/// How the game was won, from the core's reason without the seat name it starts with (TS `victorySuffix`).
+/// How the game was won, from the core's reason without the seat name it starts with (TS `victorySuffix`, whose
+/// "10 of 10 VP" the report words as the target).
 fn victory_suffix(reason: &str) -> String {
     // The numbers of a phrase that ends the reason: " held 10 of 10 VP for 10 turns" after " held ".
     let numbers = |lead: &str, tail: &str| -> Option<Vec<i64>> {
@@ -638,8 +639,8 @@ fn victory_suffix(reason: &str) -> String {
             .map(|n| n.parse().ok())
             .collect()
     };
-    if let Some([held, target, turns]) = numbers(" held ", " turns").as_deref() {
-        format!(" by holding {held} of {target} VP for {turns} turns")
+    if let Some([_, target, turns]) = numbers(" held ", " turns").as_deref() {
+        format!(" by holding the {target} VP target for {turns} turns")
     } else if let Some([vp]) = numbers(" has the most VP (", ") at the turn limit").as_deref() {
         format!(" with the most VP ({vp}) at the turn limit")
     } else if let Some([score]) =
@@ -728,8 +729,8 @@ mod tests {
     fn a_win_is_told_without_the_seat_name() {
         for (reason, said) in [
             (
-                "Ann held 5 held 10 of 10 VP for 10 turns",
-                " by holding 10 of 10 VP for 10 turns",
+                "Ann held 5 held 21 of 20 VP for 8 turns",
+                " by holding the 20 VP target for 8 turns",
             ),
             (
                 "AI 2 has the most VP (8) at the turn limit",

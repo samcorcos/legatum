@@ -280,8 +280,8 @@ export function aircraftAsUnit(plane: AircraftView, city: CityView): UnitView {
 /** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
 export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
 
-/** Everything this aircraft could hit now, one row per tile (`spotsIn`), best first, with the forecast (core
- * `forecast_air_strike`), then the Peace targets that need a War declaration first. Shared by the desktop air card's
+/** Everything this aircraft could hit now, one row per tile (`spotsIn`), best first and those an Air Defence stops
+ * last (their forecast still says what a landed strike would do), with the forecast (core `forecast_air_strike`), then the Peace targets that need a War declaration first. Shared by the desktop air card's
  * list and the phone's target list sheet. */
 export function strikeTargets(hostile: Spot[], peaceful: Spot[], forecast: (at: Hex) => BattleForecast | null): StrikeTarget[] {
   const seen: StrikeTarget[] = [];
@@ -291,7 +291,8 @@ export function strikeTargets(hostile: Spot[], peaceful: Spot[], forecast: (at: 
     if (f || s.surprise) seen.push({ at: s.at, name: s.name, spot: s, peace: false, forecast: f });
   }
   const damage = (t: StrikeTarget) => t.forecast?.expected_damage_to_defender ?? -1;
-  seen.sort((a, b) => damage(b) - damage(a));
+  const stopped = (t: StrikeTarget) => Number(!!t.forecast?.air_defence);
+  seen.sort((a, b) => stopped(a) - stopped(b) || damage(b) - damage(a));
   for (const s of peaceful) if (!seen.some((t) => hexEq(t.at, s.at))) seen.push({ at: s.at, name: s.name, spot: s, peace: true, forecast: null });
   return seen;
 }

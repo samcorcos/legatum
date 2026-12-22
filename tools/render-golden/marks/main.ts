@@ -1,6 +1,7 @@
 // The turn's marks as the web map draws them (render.ts `draw`): the Settle lens's tint (drawLens.ts), the selected
-// unit's reach, the other units' pending lines, the route with its turn roundels, the selection mark and the Settle
-// lens's badges (its labels pass), in that order, onto a transparent canvas. The golden
+// unit's reach, an aircraft base's range rings (airOverlay.ts), the other units' pending lines, the route with its
+// turn roundels, the selection mark and the Settle lens's badges (its labels pass), in that order, onto a transparent
+// canvas. The golden
 // source of the native overlay (crates/render/src/overlay.rs). The marks themselves (reach tiles, route steps) come
 // from the fixture, so this checks the drawing only; crates/client's parity tests check how they are worked out.
 import '../../../app/src/brand/fonts';
@@ -11,6 +12,7 @@ import { HEX_SIZE, K, boundary, centerX, centerY, hexPath, tracePolylines } from
 import { hexToPixel, tileIndex } from '../../../app/src/hex';
 import { rgba } from '../../../app/src/theme';
 import * as render from '../../../app/src/map/render';
+import { drawAirRings, type AirOverlay } from '../../../app/src/map/airOverlay';
 import { drawLens } from '../../../app/src/map/drawLens';
 import type { SiteBand } from '../../../app/src/map/settleAdvice';
 
@@ -20,6 +22,7 @@ type Marks = {
   route: { from: Hex; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; confirm: boolean } | null;
   pending: { from: Hex; to: Hex; attack: boolean }[];
   settle?: { hex: Hex; band: SiteBand; rank?: number; colonia?: boolean; faded?: boolean }[];
+  air?: { center: Hex; rings: { radius: number; guard: boolean }[]; colour: number[] } | null;
 };
 type Cam = { x: number; y: number; zoom: number };
 
@@ -51,6 +54,12 @@ function paint(ctx: CanvasRenderingContext2D, m: Marks, cam: Cam, w: number, h: 
     ctx.setLineDash(S.ink.reachDash ? S.ink.reachDash.map((d) => d * px) : []);
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+  // An aircraft base's range rings (its labels and picks are not drawn here).
+  if (m.air) {
+    const rings: AirOverlay['rings'] = m.air.rings.map((r) => ({ radius: r.radius, label: '', line: r.guard ? 'dashed' : 'solid' }));
+    const hex = '#' + m.air.colour.slice(0, 3).map((c) => c.toString(16).padStart(2, '0')).join('');
+    drawAirRings(ctx, { center: m.air.center, rings, candidates: [], pickKind: null, hover: null }, W, H, hex, px);
   }
   screenT();
   // Pending move lines for other units.

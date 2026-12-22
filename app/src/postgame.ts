@@ -194,6 +194,9 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   };
 }
 
+/** The turn report's words for how the game was won, with the target held in place of "11 of 10 VP". */
+const howWon = (reason: string) => victorySuffix(reason).replace(/ holding \d+ of (\d+) VP /, ' holding the $1 VP target ');
+
 /** The turn the first empire entered each era: from the era series, else the chronicle. */
 export function eraBands(h: GameHistory, chronicle: Chronicle[]): EraBand[] {
   const bands = new Map<number, EraBand>();
@@ -272,7 +275,7 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
       return { ...base, icon: 'vp', text: `${name} dropped below the VP target: the hold was broken`, who: leaders(view, [c.team]), tone: !neutral && c.team === view.team ? 'against' : 'neutral', yours: !neutral && c.team === view.team };
     }
     case 'Won':
-      return { ...base, icon: 'emblem-milestone', text: `${teamName(c.team)} won${victorySuffix(c.reason)}.`, who: leaders(view, [c.team]), tone: neutral ? 'neutral' : c.team === view.team ? 'mine' : 'against', yours: !neutral };
+      return { ...base, icon: 'emblem-milestone', text: `${teamName(c.team)} won${howWon(c.reason)}`, who: leaders(view, [c.team]), tone: neutral ? 'neutral' : c.team === view.team ? 'mine' : 'against', yours: !neutral };
     case 'Drawn':
       return { ...base, icon: 'emblem-milestone', text: 'The game ended in a draw', who: [], tone: 'neutral', yours: !neutral };
     default:

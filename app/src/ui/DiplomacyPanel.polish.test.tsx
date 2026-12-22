@@ -74,15 +74,15 @@ describe('an offer waiting for an answer', () => {
     const view = await start({ proposals: [{ id: 1, kind: 'OpenBorders', from: 0, to: 1, proposer: 0, created_turn: 1, respond_by: 6, relation_version: 0 }] });
     render();
     const them = possessiveName(empireTitle(view, 1));
-    expect(pendingOfferReason(view, 1)).toBe(`Waiting for ${them} answer to your Open Borders offer, due turn 6.`);
+    expect(pendingOfferReason(view, 1)).toBe(`Waiting for ${them} answer to your Open Borders offer, due turn\u00a06.`);
     expect(container.querySelector('.empire-detail .diplomacy-unavailable')!.textContent)
-      .toBe(`Not now: Alliance, Open Borders. Waiting for ${them} answer to your Open Borders offer, due turn 6.`);
+      .toBe(`Not now: Alliance, Open Borders. Waiting for ${them} answer to your Open Borders offer, due turn\u00a06.`);
     expect(container.textContent).not.toContain('open offer with them');
   });
 
   it('theirs: the offers point to the Inbox', async () => {
     const view = await start({ proposals: [{ id: 1, kind: 'Peace', from: 1, to: 0, proposer: 2, created_turn: 1, respond_by: 3, relation_version: 0 }] });
-    expect(pendingOfferReason(view, 1)).toBe(`${possessiveName(empireTitle(view, 1))} Peace offer waits for your answer under Empires, due turn 3.`);
+    expect(pendingOfferReason(view, 1)).toBe(`${possessiveName(empireTitle(view, 1))} Peace offer waits for your answer under Empires, due turn\u00a03.`);
     expect(pendingOfferReason(view, 2)).toBeNull();
   });
 

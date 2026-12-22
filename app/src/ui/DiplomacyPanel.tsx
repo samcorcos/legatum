@@ -16,7 +16,7 @@ import { useCoarsePointer } from './useCoarsePointer';
 import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive } from '../empires';
 import { playerColor, playerInk } from '../theme';
 import { EmpireMark, EmpireWhere } from './EmpireIdentity';
-import { ALLIANCE_SHARES, allianceTerms, TREATY_TERMS, treatyDefinition } from '../treaties';
+import { ALLIANCE_SHARES, allianceTerms, treatyDefinition } from '../treaties';
 import { FACTION_INFO, isNoGoldPlayer } from '../data';
 import { YIELD_COLORS } from '../theme';
 import { PortraitFrame, PortraitRoundel, StarDivider } from './premium';
@@ -327,18 +327,17 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
     {accept?.blocked_reason && !queuedDecline && !ending && <p className="muted">Can’t accept now: {accept.blocked_reason}</p>}
     {kind !== 'Alliance' && termBlock}
     {benefits.length > 0 && <div className="offer-for-you offer-benefits"><Terms items={benefits} /></div>}
-    <details className="offer-explanation"><summary>How this offer works</summary>
-      <p className="offer-meaning">{offerMeaning(p)}</p>
-    </details>
     {leader && members.length === 1 && <p className="offer-quote">“{FACTION_INFO[leader.faction].motto}”</p>}
-    <details className="rules-details"><summary>Rules details</summary>
+    <details className="rules-details"><summary>How this offer works</summary>
+      {/* A Trade's and Open Borders' own lines above already say all of it. */}
+      {(kind === 'Peace' || kind === 'Alliance') && <p className="offer-meaning">{offerMeaning(p)}</p>}
       {kind === 'Trade'
         ? <>
-          <p>Respond by turn {p.respond_by}. If you accept, the trade terms take effect in turn {start} without changing diplomatic relations or creating a truce. If either side cannot cover the terms then, the offer ends and nothing is signed.</p>
+          <p>If you accept, the trade terms take effect in turn {start}. If either side cannot cover the terms then, the offer ends and nothing is signed.</p>
         </>
         : kind === 'OpenBorders'
         ? <>
-          <p>Respond by turn {p.respond_by}. If you accept, the borders open in turn {start}.{p.gold ? ' The Gold moves then. If the payer cannot pay, the offer ends.' : ''}</p>
+          <p>If you accept, the borders open in turn {start}.{p.gold ? ' The Gold moves then. If the payer cannot pay, the offer ends.' : ''}</p>
         </>
         : kind === 'Alliance'
         ? <>
@@ -348,7 +347,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
             : <>Leaving within {terms.protectedTurns} turns of signing costs <Amount n={terms.breachCost} unit="Gold" /> and is a betrayal; so is declaring war on an ally at any time. A betrayed team won’t ally with its betrayer for {terms.betrayalTurns} turns.</>}</p>
         </>
         : <>
-          <p>Respond by turn {p.respond_by}. Acceptance now starts Peace in turn {start}, guaranteed through turn {view.turn + TREATY_TERMS.guaranteeTurns}. This turn’s attacks still resolve.{p.gold ? ' The Gold moves when Peace is made. If the payer cannot pay then, the offer ends.' : isNoGoldPlayer(view) ? '' : ' Peace costs no Gold.'}</p>
+          <p>If you accept now, Peace starts in turn {start}. This turn’s attacks still resolve.{p.gold ? ' The Gold moves when Peace is made. If the payer cannot pay then, the offer ends.' : isNoGoldPlayer(view) ? '' : ' Peace costs no Gold.'}</p>
           <p>Borders close. Units left inside may stay, but cannot attack, heal or fortify there; every move must approach an exit.</p>
         </>}
       <p>{RESOLUTION_RULE}</p>
@@ -741,7 +740,7 @@ function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable
     {reason && <p>{reason}</p>}
     {score && <details><summary aria-label={`How they decided: ${teamName(view, p.to)}, turn ${reply.effective_turn}`}>How they decided</summary>
       <BreakdownTable b={score.table} signedLabels={score.table.parts.map(([label]) => label)} />
-      <p className="muted">{score.decided ? 'They accept at 0 or more.' : 'Something else settled their answer.'}</p>
+      {score.note && <p className="muted">{score.note}</p>}
     </details>}
   </article>;
 }

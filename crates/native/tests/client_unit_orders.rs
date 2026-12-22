@@ -630,6 +630,8 @@ fn a_scout_explores_on_its_own_when_the_turn_ends() {
     let mut scout = UnitId(0);
     let mut s = staged(false, |state| {
         city(state, ME, at(4, 4));
+        // A rival with a city, or the game ends with this turn.
+        city(state, FOE, at(18, 12));
         scout = spawn_unit(state, ME, UnitKind::Scout, at(5, 5));
     });
     let snap = select(&mut s, scout);
@@ -890,23 +892,26 @@ fn a_founder_has_found_city_as_its_filled_orb() {
 }
 
 #[test]
-fn a_finished_game_fills_no_order() {
-    let (mut settler, mut archer) = (UnitId(0), UnitId(0));
+fn a_finished_game_selects_no_unit() {
+    let (settler, home) = (Hex::from_offset(12, 4), Hex::from_offset(4, 4));
     let mut s = staged(true, |state| {
-        city(state, ME, Hex::from_offset(4, 4));
-        settler = spawn_unit(state, ME, UnitKind::Settler, Hex::from_offset(12, 4));
-        archer = spawn_unit(state, ME, UnitKind::Archer, Hex::from_offset(12, 10));
-        spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(14, 10));
+        city(state, ME, home);
+        spawn_unit(state, ME, UnitKind::Spearman, home);
+        spawn_unit(state, ME, UnitKind::Settler, settler);
         state.finished = true;
     });
     call(&mut s, json!({ "m": "dismiss_moment" }));
-    // The dock's Final standings leads, so no orb is filled.
-    for (unit, key) in [(settler, "found"), (archer, "aim")] {
-        let snap = select(&mut s, unit);
-        let action = action(&snap, key);
-        assert!(action["why"].is_null(), "{action}");
-        assert_eq!(action["primary"], false, "{action}");
-    }
+    // No tray and no forecast: a tap on a Settler, then beside it, offers nothing.
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(settler)}));
+    assert!(snap["selected"].is_null(), "{}", snap["selected"]);
+    let snap = call(
+        &mut s,
+        json!({"m": "tap", "hex": hex(Hex::from_offset(13, 4))}),
+    );
+    assert!(snap["preview"].is_null(), "{}", snap["preview"]);
+    // A garrison never takes the tap from its city.
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(home)}));
+    assert_eq!(snap["selected"]["kind"], "city", "{}", snap["selected"]);
 }
 
 #[test]

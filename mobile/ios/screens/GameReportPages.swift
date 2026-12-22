@@ -16,9 +16,13 @@ private let finishedGame = "postgame-swiss-win-t203.current.legatum"
     try? await Task.sleep(nanoseconds: 1_000_000_000) // the page slides in
     let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
     guard let page = windows.compactMap({ tallest(in: $0) }).first else { return }
-    // Twice: the rows it comes to are laid out, and measured, only then.
-    for _ in 0..<2 {
-        page.setContentOffset(CGPoint(x: 0, y: page.contentSize.height - page.bounds.height), animated: false)
+    // Until the end stops moving (20 times at most): the rows it comes to are laid out, and measured, only then.
+    var end: CGFloat = -1
+    for _ in 0..<20 {
+        let next = page.contentSize.height - page.bounds.height
+        if abs(next - end) < 1, abs(page.contentOffset.y - end) < 1 { break }
+        end = next
+        page.setContentOffset(CGPoint(x: 0, y: end), animated: false)
         try? await Task.sleep(nanoseconds: 500_000_000)
     }
 }

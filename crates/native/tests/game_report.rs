@@ -57,6 +57,10 @@ fn the_report_holds_the_standings_the_lines_and_the_battles() {
     assert!(report.standings.iter().any(|s| s.alive && s.fate.is_none()));
     assert_eq!(report.standings.len(), 8);
     assert_eq!(report.story.len(), 8);
+    assert_eq!(
+        report.story.last().unwrap().text,
+        "You won by holding the 10 VP target for 10 turns"
+    );
     assert!(!report.tallies.is_empty() && !report.battles.is_empty());
 
     // This game was recorded before Territory and Production were kept.

@@ -10,7 +10,7 @@ All celebration tiers use the same reserved story lane.
 | `victory-race` | 320 px right column | Below 700 px, tap the top-bar score or hold countdown for the full race and coalition controls |
 | `story` | Left of the VP column; beyond the left selection dock on wide desktop | Compact banner below the top bar and supplies on phones, at most 184 px / 25% of viewport height; major adds a gold band and crest glow, legendary a gold caption strip and rays |
 | `story-report` | Same horizontal reservation as story; below any remaining card and overflow chip | Below the card/chip while they remain, otherwise below the top bar and supplies on phones |
-| `story-hint` | Existing centered hint slot; waits for celebrations | Below the top bar and supplies on phones |
+| `story-hint` | Existing centered hint slot; waits for celebrations | From 700 px, the same centered slot (a 280 px card, never the window's width; `app/src/ui/Advisor.css`); on a phone, one line above the bottom surface (`app/src/mobile/shell/shared.css`) |
 | `counter-flight` | Pointer-transparent layer above the cards and HUD, clipped out of the VP race | Same clipping; hidden counters are never flight destinations |
 | `selection-dock` | Left column / bottom unit bar | Below the card/chip while they remain, otherwise below the top bar and supplies on phones; choosing a unit interrupts celebrations |
 | `turn-dock` | Bottom right | Existing bottom turn controls remain usable |

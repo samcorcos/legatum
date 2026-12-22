@@ -108,6 +108,27 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     expect(rust).toMatchObject(expected);
   });
 
+  it.each([
+    ['held 21 of 20 VP for 8 turns', ' by holding the 20 VP target for 8 turns'],
+    ['has the most VP (8) at the turn limit', ' with the most VP (8) at the turn limit'],
+    ['has the highest score (12400) at the turn limit', ' with the highest score (12,400) at the turn limit'],
+    ["holds the last capital: every rival's capital has fallen", ' by holding the last capital'],
+    ['is the last team standing', ' as the last team standing'],
+    ['won another way', ''],
+  ])('tells a win for you, your team and a rival: %s', (reason, how) => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    const line = (winner: number) => {
+      view.history!.chronicle = [{ kind: 'Won', turn: 203, team: winner, reason: `Player ${reason}` }];
+      const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+      expect(rust.story).toMatchObject(web(view).story);
+      return rust.story[0]!.text;
+    };
+    expect(line(0)).toBe(`You won${how}`);
+    expect(line(2)).toBe(`Sparta won${how}`);
+    view.players.find((p) => p.id === 1)!.team = 0;
+    expect(line(0)).toBe(`Your team won${how}`);
+  });
+
   it('gives a plural people a plural verb', () => {
     const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
     view.players.find((p) => p.id === 5)!.faction = 'Inca';

@@ -1,13 +1,13 @@
 import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import { aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, type Hold } from './airWing';
+import { aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeTargets, type Hold } from './airWing';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
 import { distance, fromOffset, tileIndex } from './hex';
 import { describeOrder } from './orders';
-import type { AircraftView, CityView, Event, Order, PlayerView } from './types';
+import type { AircraftView, BattleForecast, CityView, Event, Order, PlayerView } from './types';
 import { meetEveryone } from './test/meetEveryone';
 
 let base: PlayerView;
@@ -389,6 +389,16 @@ describe('strike targets: one per tile', () => {
     expect(hostile.find((s) => s.city)).toMatchObject({ at: fromOffset(11, 8), name: 'Surat (Rifleman) · ' + v.players.find((p) => p.id === 2)!.faction });
     // The count on the card matches the rows: three tiles, three targets.
     expect(airState(v, city, bomber, [], undefined)).toMatchObject({ kind: 'ready', targets: 3 });
+  });
+  it('a strike an Air Defence stops comes after every strike that can land', () => {
+    const { v, city } = wing(null, (view) => {
+      for (const col of [9, 10, 11]) addUnit(view, 2, 'Spearman', fromOffset(col, 8));
+    });
+    const { hostile } = spotsIn(v, city, 5);
+    const col = (at: { q: number; r: number }) => distance(at, city.pos);
+    // The forecast of a stopped strike still carries the damage a landed one would do.
+    const rows = strikeTargets(hostile, [], (at) => ({ expected_damage_to_defender: col(at) * 10, air_defence: col(at) === 3 ? {} : null }) as BattleForecast);
+    expect(rows.map((r) => col(r.at))).toEqual([2, 1, 3]);
   });
   it('a city target keeps the player suffix when two rival teams share a faction', () => {
     const { v, city } = wing(null, (view) => {

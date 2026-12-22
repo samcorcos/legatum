@@ -407,14 +407,23 @@ fn paint_marks(
         }
     }
     // The alarm rings last, so no goal ring or scout hides one; a dark keyline round a light halo, so a ring reads
-    // by its shape as well as its red or amber.
-    for c in &known {
-        let Some(&(_, attack)) = marks.alarms.iter().find(|(id, _)| *id == c.id) else {
-            continue;
-        };
+    // by its shape as well as its red or amber. Round a capital's frame or a gilt goal ring it is
+    // wider, so both show.
+    // Red goes over amber where two rings cross.
+    let mut ringed: Vec<_> = known
+        .iter()
+        .filter_map(|c| {
+            let &(_, attack) = marks.alarms.iter().find(|(id, _)| *id == c.id)?;
+            Some((attack, c))
+        })
+        .collect();
+    ringed.sort_by_key(|(attack, _)| *attack);
+    for (attack, c) in ringed {
         let (x, y) = at(c.pos);
-        let size = if c.original_capital { 4.6 } else { 3.6 };
-        if let Some(p) = circle(x, y, size + 4.5) {
+        let mut goals = view.colonias.iter().chain(view.royal_tombs.iter());
+        let framed = c.original_capital || goals.any(|g| g.city == c.id);
+        let ring = if framed { 11.6 } else { 8.1 };
+        if let Some(p) = circle(x, y, ring) {
             pm.stroke_path(&p, &paint(DARK, 1.0), &stroke(6.6, None), t, None);
             pm.stroke_path(&p, &paint(LIGHT, 1.0), &stroke(4.5, None), t, None);
             let (ink, dash) = if attack {
