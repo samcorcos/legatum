@@ -36,7 +36,8 @@
 .m-now-name small { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Narrower at 320 px, so a long name and its waiting line stay whole ("Upgrade Alpine Redoubt", #2152). */
 .m-now .m-meter { width: clamp(20px, 100vw - 300px, 64px); }
-:root:root .m-qx { width: 30px; height: 30px; min-height: 0; margin: 0 -6px 0 0; position: relative; }
+/* Two classes, or touch.css's 44 px minimum wins; the tap area stays 44 px (`.m-x::before`). */
+:root:root .m-now .m-qx { width: 30px; height: 30px; min-width: 0; min-height: 0; margin: 0 -6px 0 0; position: relative; }
 
 /* The strip of build cards: art first, cost and turns as icon and number. About 3.6 cards show at 390 px, so the cut
    fourth says the strip scrolls; no text is ever wider than its card. */
