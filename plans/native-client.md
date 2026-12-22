@@ -205,7 +205,7 @@ class rule and what holds where the unit stands; its city; and the orders that d
 is Promote (it brings back the tray's chooser), else Upgrade, else Back to the map. An order given from the page is the
 tray's own (`unit_order`) and puts the page away: the tray shows it pressed, and once the unit is put down it keeps its
 row over the turn button. The words are the web's, checked against
-its TypeScript for every unit in sight on the fixture saves (`app/src/client.wasm.test.ts`); one figure differs on
+its TypeScript for every unit in sight but barbarians on the fixture saves (`app/src/client.wasm.test.ts`); one figure differs on
 purpose: the moves count a road's or the Coast's extra moves, which the web's tile leaves out.
 
 Not yet (unit page): naming a veteran (Rename), the unit's painting, its one-line description, the tally marks beside
