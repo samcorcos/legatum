@@ -238,6 +238,11 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
     let page = order(&mut s, "page")["unit_page"].clone();
     assert_eq!(page["upgrade"]["queued"], true);
     assert!(page["call"].is_null());
+    // Put down, the unit's order keeps its row over the turn button, with its cancel.
+    let strip = call(&mut s, json!({"m": "deselect"}))["economy"]["strip"].to_string();
+    assert!(strip.contains("Upgrades to "), "{strip}");
+    select(&mut s, home);
+    order(&mut s, "page");
     // Put away, the unit is still in hand.
     let snap = call(&mut s, json!({"m": "close_page"}));
     assert!(snap["unit_page"].is_null());
