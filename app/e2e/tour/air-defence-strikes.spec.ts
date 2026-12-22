@@ -84,6 +84,9 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await strike(page, 901, city);
     await hover(900);
     await expect(row).toContainText(/Air Defence stops it: your Bomber (is destroyed|loses \d+ health) · your strength \d+ against \d+/);
+    // The hover card leaves the aircraft's card, with its Strike button and target list, in view (#2532).
+    const [aim, own] = await Promise.all([page.locator('.forecast').boundingBox(), card.boundingBox()]);
+    expect(aim!.x).toBeGreaterThanOrEqual(own!.x + own!.width);
     // The whole result is on the row, never cut.
     expect(await row.locator('.air-forecast').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     const said = (await row.innerText()).match(/your strength (\d+) against (\d+)/)!;

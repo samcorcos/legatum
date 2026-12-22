@@ -1,0 +1,9 @@
+# The hover card covered the card in use because panels cost the same (2026-12-22, #2532)
+
+At 1000x600 the strike forecast covered the aircraft's own card, Strike button and target list included. The sidebar is
+several boxes (its wrapper, the race dock, the ribbon), and `placeCard` charges for each one. Every spot beside the city
+added up to more than the one box on the left, so the aircraft's card was the cheapest thing to cover.
+
+The selected unit's or aircraft's card now has its own weight (`CONTROLS` in `app/src/map/placeCard.ts`), above several
+edge panels and below the unit itself. If a card lands somewhere odd, log the boxes it was given before changing the
+weights: a wrapper counts even where it is transparent.

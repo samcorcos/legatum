@@ -1149,6 +1149,56 @@ fn a_guests_campaign_acts_at_ready_and_keeps_an_explicit_order() {
     assert_eq!(campaign["first"], member.0, "{campaign}");
 }
 
+/// Relaunching while Ready: the host holds the plan with the campaign's orders added, and hands that list to the new
+/// session. The campaign's orders are not the player's, so its members stay in it; the player's own order stands.
+#[test]
+fn a_guest_who_relaunches_while_ready_keeps_its_campaign() {
+    let mut soldiers = Vec::new();
+    let mut w = staged_online_on(None, true, |state| {
+        let settler = spawn_unit(state, FOE, UnitKind::Settler, Hex::from_offset(11, 6));
+        let target =
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        let settler = spawn_unit(state, GUEST, UnitKind::Settler, Hex::from_offset(3, 6));
+        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        soldiers = [4, 6, 8]
+            .map(|row| spawn_unit(state, GUEST, UnitKind::Rifleman, Hex::from_offset(7, row)))
+            .to_vec();
+        for u in state.units.values_mut().filter(|u| u.owner == GUEST) {
+            u.campaign = Some(target);
+        }
+        spawn_unit(state, GUEST, UnitKind::Scout, Hex::from_offset(9, 6));
+    });
+    let (own, member) = (soldiers[0], soldiers[1]);
+    // One member is held back by hand, and the guest goes Ready.
+    w.play(1, json!({ "m": "select_unit", "unit": own.0 }));
+    let plan = w.play(1, json!({ "m": "skip" }))["orders"].clone();
+    w.play(1, json!({ "m": "end_turn" }));
+    let sent = w.orders_sent[&1].clone();
+    assert_eq!(acts(&sent, member).len(), 1, "{sent:?}");
+
+    // The app is closed and opened again: a new session takes the seat with the credential the phone kept.
+    let kept = w.view(1)["kept"].clone();
+    w.phones.push(Phone::with_kept("Bo", kept));
+    w.call(2, json!({ "m": "list", "on": true }));
+    w.call(2, json!({ "m": "join", "room": ROOM, "playing": true }));
+    let snap = w.snapshot(2);
+    assert_eq!(snap["online"]["ready"], false, "{}", snap["online"]);
+    assert_eq!(snap["orders"], plan, "only the player's own order is back");
+    assert_eq!(snap["campaigns"][0]["units"], 2, "{}", snap["campaigns"]);
+
+    // Ready again sends what the first Ready sent, and the campaign marches.
+    w.play(2, json!({ "m": "end_turn" }));
+    let again = w.orders_sent[&2].clone();
+    assert_eq!(again.len(), sent.len(), "{again:?}");
+    assert!(sent.iter().all(|o| again.contains(o)), "{again:?}");
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(2), 2);
+    let snap = w.play(2, json!({ "m": "select_unit", "unit": own.0 }));
+    assert_eq!(snap["selected"]["pos"], at(7, 4), "it held: {snap}");
+    let campaign = &snap["campaigns"][0];
+    assert_eq!(campaign["units"], 2, "{campaign}");
+}
+
 #[test]
 fn a_guests_aircraft_gets_the_hosts_forecast_and_a_new_turn_ends_its_aim() {
     let mut bomber = UnitId(0);

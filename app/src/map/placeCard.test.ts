@@ -150,3 +150,18 @@ it('at 1000x600 keeps a hover attack card clear of the unit panel title (#1632 i
   expect(overlaps(unitPanel)).toBe(false);
   expect(overlaps(box(hex.x, hex.y))).toBe(false);
 });
+
+it('at 1000x600 covers the sidebar before the selected aircraft’s own card (#2532)', () => {
+  const small = { left: 0, top: 56, right: 1000, bottom: 600 };
+  const card = { width: 368, height: 346 };
+  const airCard = { left: 16, top: 72, right: 336, bottom: 584 };
+  // The boxes measured with a Bomber aimed at a city mid-map: every spot beside the city meets several of them.
+  const avoid = [{ left: 348, top: 439, right: 592, bottom: 584 }, { left: 354, top: 444, right: 541, bottom: 470 },
+    { left: 704, top: 62, right: 984, bottom: 590 }, { left: 747, top: 62, right: 984, bottom: 160 }, airCard];
+  const soft = [{ left: 741, top: 58, right: 988, bottom: 130 }, { left: 730, top: 497, right: 988, bottom: 594 }];
+  const at = (controls?: typeof avoid) => placeCard({ x: 500, y: 300, r: 30 }, card, small, avoid, { soft, controls });
+  expect(at().left).toBeLessThan(airCard.right);
+  const p = at([airCard]);
+  expect(p.left).toBeGreaterThanOrEqual(530);
+  expect(p.left + card.width).toBeLessThanOrEqual(1000);
+});
