@@ -226,7 +226,8 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   const queuedOrBuilding = cities.some((c) => {
     const queue = productionQueue([...orders], c.id, c.detail?.producing ?? null, c.detail?.production_queue ?? []);
     return queue.some(isDefence);
-  }) || orders.some((o) => o.type === 'BuyItem' && isDefence(o.item));
+  }) || orders.some((o) => (o.type === 'BuyItem' && isDefence(o.item))
+    || (o.type === 'UpgradeAircraft' && stealth && (v.aircraft ?? []).some((a) => a.id === o.plane && a.owner === v.me && a.kind === 'JetFighter')));
   if (hasFighter || hasAirDef || queuedOrBuilding) return null;
   const people = empireOfPlayer(v, attackerId);
   const threat = strikeEvent ? `${people} struck from the air.` : `${people} have aircraft.`;
@@ -244,7 +245,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
       const label = itemName(pick, faction);
       const why = pick.kind === 'Building'
         ? `${threat} Air Defence guards its city from air strikes.`
-        : stealth ? `${threat} Only ${label}s intercept Stealth Bombers, within ${guardRange('StealthFighter')} tiles.`
+        : stealth ? `${people} have Stealth Bombers. Only ${label}s intercept them, within ${guardRange('StealthFighter')} tiles.`
         : `${threat} ${label}s intercept air strikes within ${guardRange((pick as Extract<ProductionItem, { kind: 'Unit' }>).unit)} tiles.`;
       return {
         key, kind: 'airDefense', title: 'Defend against air strikes',

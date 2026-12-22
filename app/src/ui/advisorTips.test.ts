@@ -846,13 +846,14 @@ describe('coalition tip', () => {
     v.air_contacts = [{ owner: rival.id, kind: null, turn: v.turn }, { owner: rival.id, kind: 'StealthBomber', turn: v.turn - 1 }];
     expect(tip()!.id).toBe(id);
     expect(tip()!.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:StealthFighter' });
-    expect(tip()!.why).toContain('Only Stealth Fighters intercept Stealth Bombers');
+    expect(tip()!.why).toContain('have Stealth Bombers. Only Stealth Fighters intercept them');
 
     // A Jet Fighter or an Air Defence doesn't stop it, so neither quiets the tip. A Stealth Fighter does.
     v.aircraft = [{ id: 99, owner: v.me, kind: 'JetFighter', city: city.id, hp: 100 } as never];
     city.has_air_defence = true;
     expect(tip()!.id).toBe(id);
     expect(tip([{ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'StealthFighter' } }])?.id).not.toBe(id);
+    expect(tip([{ type: 'UpgradeAircraft', plane: 99 }])?.id).not.toBe(id);
     v.aircraft = [{ id: 99, owner: v.me, kind: 'StealthFighter', city: city.id, hp: 100 } as never];
     expect(tip()?.id).not.toBe(id);
 
