@@ -115,7 +115,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders(() => []));
     await hover(901);
     await expect(row).toContainText(/Air Defence may stop it. If it does, your Bomber (is destroyed|loses \d+ health)/);
-    await expect(page.locator('.forecast')).toContainText('Air Defence may stop the strike');
+    await expect(page.locator('.forecast')).toContainText(/If Air Defence stops (it|the strike),.*If not, /);
     await expect(page.locator('.forecast details')).toHaveCount(0);
     expect(await row.locator('.air-forecast').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await snap(page, '4-may');
@@ -162,7 +162,7 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 664 }]) t
     await giveAway(page);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders(() => []));
     await aim(page, 901, city);
-    await expect(strip).toContainText('Air Defence may stop the strike');
+    await expect(strip).toContainText(/If Air Defence stops (it|the strike),.*If not, /);
     expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await snap(page, `${kind}-5-may`);
     await strip.getByRole('button', { name: /^Why/ }).tap();

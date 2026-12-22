@@ -80,7 +80,7 @@ function PayPlate({ view, card, reduced, onClose }: { view: PlayerView; card: Ag
         on={picked.includes(v.id)} disabled={card.need > 1 && !picked.includes(v.id) && picked.length >= card.need}
         testid={`pay-veteran-${v.id}`} onChange={() => setPicked((p) => toggleVeteran(card, p, v.id))} />)}
     </fieldset>}
-    <p className="m-plate-lines one" data-testid="pay-risk">{card.price?.price === 'Gold' ? 'Rivals will see this.' : riskLine(card)}{card.nextPrice && <> Next Age it costs {priceWords(card.nextPrice)}.</>}</p>
+    <p className="m-plate-lines one" data-testid="pay-risk">{card.price?.price === 'Gold' ? 'Rivals will see this.' : riskLine(card)}{card.nextPrice && <> Next Age: {priceWords(card.nextPrice)}.</>}</p>
     {why && <p className="m-plate-lines one warn" role="alert" data-testid="pay-why">{why}.</p>}
   </Plate>;
 }

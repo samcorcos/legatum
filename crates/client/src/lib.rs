@@ -7,6 +7,7 @@
 
 pub mod account;
 pub mod advisor;
+pub mod age_cards;
 pub mod air;
 pub mod alarms;
 pub mod campaigns;
@@ -39,6 +40,7 @@ pub mod rel;
 pub mod report;
 pub mod route;
 pub mod savefile;
+pub mod supply;
 pub mod unit_facts;
 pub mod unit_orders;
 

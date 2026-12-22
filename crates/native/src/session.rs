@@ -18,6 +18,9 @@ use legatum_client::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, Screen, Suggestion, advisor_suggestion,
 };
 use legatum_client::cycle::{CycleEntry, next_in_cycle};
+/// The supply coins and each supply's page (`crates/native/src/supply.rs`).
+#[path = "supply.rs"]
+pub mod supply;
 #[path = "unit_orders.rs"]
 pub mod unit_orders;
 
@@ -28,6 +31,8 @@ pub use air::Aim;
 /// child module, so it reads the session's state without widening it.
 #[path = "economy.rs"]
 pub mod economy;
+#[path = "team.rs"]
+pub mod team;
 use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
@@ -366,6 +371,9 @@ enum Page {
     Ledger,
     /// The finished game's report, from the end's filled button.
     GameReport,
+    /// A teammate's page, and an Age card's Pay page (`team.rs`).
+    Teammate(PlayerId),
+    AgePay(u8),
 }
 
 /// The Hard plan the advisor explains, for this seat and turn (the web's `advisor_orders`), worked out on a
@@ -466,12 +474,16 @@ pub struct Snapshot {
     pub unit_orders: unit_orders::UnitOrderSnapshot,
     /// Buying, automation, the faction goal, research extras and Buy a city (`economy.rs`).
     pub economy: economy::EconomySnapshot,
+    /// A teammate's page and an Age card's Pay page (`team.rs`).
+    pub team: team::TeamSnapshot,
     /// The game moment on screen (an era, a score check, a wonder, a loss, the end), over everything else.
     pub moment: Option<crate::moments::Moment>,
     /// Moments waiting behind it, shown one at a time.
     pub moments_waiting: usize,
     /// What the music is for: War or Peace, your people, your era.
     pub music: legatum_client::music::MusicChoice,
+    /// The supply coins and the open supply's page (`supply.rs`).
+    pub supply: supply::SupplySnapshot,
 }
 
 /// The advisor's suggestion, with the picker row its current step rings when that picker is open.
@@ -596,6 +608,8 @@ pub enum PickerSnapshot {
 
 /// A local game played on the native screens.
 pub struct ClientSession {
+    /// The supply whose page is open (`supply.rs`).
+    supply: supply::SupplyUi,
     /// The game's handle in `GAMES` (owner `CLIENT_OWNER`).
     handle: u32,
     me: u8,
@@ -652,6 +666,8 @@ pub struct ClientSession {
     unit_orders: unit_orders::UnitOrderState,
     /// The economy's open page (`economy.rs`).
     economy: economy::Economy,
+    /// A Triumph's chosen veterans (`team.rs`).
+    team: team::TeamUi,
 }
 
 /// The envelope fields a save carries through the native screens untouched (TS `SaveFile`'s extras).
@@ -912,6 +928,7 @@ impl ClientSession {
             .and_then(|h| u32::try_from(h).ok())
             .expect("a handle");
         let mut session = ClientSession {
+            supply: Default::default(),
             handle,
             me,
             view,
@@ -945,6 +962,7 @@ impl ClientSession {
             online: None,
             unit_orders: Default::default(),
             economy: economy::Economy::default(),
+            team: team::TeamUi::default(),
         };
         // A finished game opens on its end, as the web's end plate does.
         if session.view.finished {
@@ -976,6 +994,7 @@ impl ClientSession {
     ) -> Result<ClientSession, String> {
         remote.sent = Some(orders.clone());
         let mut session = ClientSession {
+            supply: Default::default(),
             handle: crate::next_handle(),
             me: view.me.0,
             view,
@@ -1013,6 +1032,7 @@ impl ClientSession {
             advisor_brain: None,
             lens: Default::default(),
             online: Some(remote),
+            team: team::TeamUi::default(),
         };
         // Coming back to a game that is over opens on its end, as a finished save does; to one that goes on without
         // you, on your empire's fall.
@@ -1515,7 +1535,16 @@ impl ClientSession {
         if !self.moments.is_empty() && opens_a_page(request) {
             return self.snapshot();
         }
+        if self.supply_call(request) {
+            return self.snapshot();
+        }
         let handled = self.economy_call(request);
+        if handled != Ok(false) {
+            self.publish_marks();
+            handled?;
+            return self.snapshot();
+        }
+        let handled = self.team_call(request);
         if handled != Ok(false) {
             self.publish_marks();
             handled?;
@@ -1679,8 +1708,18 @@ impl ClientSession {
                 match legatum_client::diplomacy::gift_recipient(&self.view, team)
                     .filter(|_| legatum_client::diplomacy::can_gift_to(&self.view, team))
                 {
+                    // Purchases are paid first (`diplomacy::free_gold`), as on a teammate's page.
+                    Some(_)
+                        if amount
+                            > legatum_client::diplomacy::free_gold(
+                                &self.view,
+                                &self.plan.orders,
+                            ) =>
+                    {
+                        self.notice = Some("You don't have that much Gold to give.".into());
+                    }
                     Some(to) if amount > 0 => {
-                        self.edit_plan(|plan, _| plan.orders.push(Order::GiveGold { to, amount }))?;
+                        self.edit_plan(|plan, _| team::add_gift(&mut plan.orders, to, amount))?;
                     }
                     Some(_) => self.notice = Some("Choose how much Gold to give.".into()),
                     None => self.notice = Some(crate::rivals::gift_refusal(&self.view, team)),
@@ -2107,18 +2146,18 @@ impl ClientSession {
             return Ok(());
         }
         if let (Some("pay"), Some(era)) = (m.action, m.era) {
-            // Paid when the turn ends, like any order; a card the rules refuse says why.
-            let pay = Order::Action {
-                action: legatum_core::orders::Action::PayAgeCard {
-                    era,
-                    units: Vec::new(),
-                },
-            };
+            // Paid when the turn ends, like any order; one payment a turn, so it replaces any other queued (a
+            // moment reopened from the dock pays the same way); a card the rules refuse says why.
             return self.edit_plan(|plan, _| {
-                if !plan.orders.contains(&pay) {
-                    plan.orders.push(pay);
-                }
+                plan.orders =
+                    legatum_client::age_cards::pay_age_card(&plan.orders, era, Vec::new());
             });
+        }
+        // A Triumph chooses its veterans on the card's Pay page.
+        if let (Some("choose_veterans"), Some(era)) = (m.action, m.era) {
+            return self
+                .team_call(&json!({ "m": "open_age_pay", "era": era }).to_string())
+                .map(|_| ());
         }
         match (m.action, m.city) {
             (Some("race"), _) => {
@@ -2152,7 +2191,7 @@ impl ClientSession {
 
     /// Put the open page away; a city page puts its city (and its open picker) down too.
     fn close_page(&mut self) {
-        if self.economy.page.take().is_some() {
+        if self.economy.page.take().is_some() || self.supply.page.take().is_some() {
             return;
         }
         match self.page.take() {
@@ -2161,6 +2200,7 @@ impl ClientSession {
                 self.select(None);
             }
             Some(Page::Air) => self.close_air(),
+            Some(Page::AgePay(_)) => self.close_age_pay(),
             _ => {}
         }
     }
@@ -2835,11 +2875,19 @@ impl ClientSession {
                 .snapshot(view, self.selected_unit().map(|u| u.id), orders),
             world: crate::worldmap::world_snapshot(view),
             online: self.online.as_ref().map(|r| r.status(view)),
-            moment: self.moments.front().cloned(),
+            moment: self.moments.front().cloned().map(|mut m| {
+                // A score check whose Pay would replace this turn's other payment says so on its card.
+                if let (Some("pay"), Some(era), Some(card)) = (m.action, m.era, m.card.as_mut()) {
+                    card.replaces = team::replaces_line(view, orders, era);
+                }
+                m
+            }),
             moments_waiting: self.moments.len().saturating_sub(1),
             unit_orders: self.unit_order_snapshot(),
             economy: self.economy_snapshot(),
+            team: self.team_snapshot(),
             music: legatum_client::music::music_for_view(view),
+            supply: self.supply_snapshot(),
         })
     }
 

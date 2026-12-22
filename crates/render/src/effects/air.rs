@@ -9,7 +9,7 @@ use legatum_core::types::UnitKind;
 
 use super::brush::{Brush, Wash};
 use super::combat::{AIR_HEIGHT, Cloud, SIZE, cloud, debris, ease_out, flash, pt, rays, ring};
-use super::{Fx, GOOD};
+use super::{Fx, GOOD, HEX_SIZE};
 use crate::noise::js_round;
 use crate::pieces::ink::atlas::{INK, INK2, RED, VELLUM};
 
@@ -295,7 +295,9 @@ impl Fx<'_> {
         let (side, up) = if self.far {
             (0.0, r * 1.1)
         } else {
-            (away * r * 0.9, r * AIR_HEIGHT + r * 1.45)
+            // And above them both: a Fighter on the striker's upper flank flies over the meeting.
+            let over = (fighter_rise(x) + 0.65 + size / r).max(1.45);
+            (away * r * 0.9, r * (AIR_HEIGHT + over))
         };
         let c = pt(c.x + side, c.y - up - (1.0 - shown) * 5.0);
         let caption = intercept_caption(x);
@@ -327,4 +329,10 @@ impl Fx<'_> {
         let c = pt(c.x, c.y + sub * 1.15);
         self.display(&caption, sub, ink, c, alpha * told);
     }
+}
+
+/// How far above the meeting the Fighter flies while it is on the striker's tail (hexes).
+fn fighter_rise(x: &Intercept) -> f64 {
+    let up = |t: f64| intercept_poses(x, t).1.map_or(0.0, |f| x.meet.y - f.y) / HEX_SIZE;
+    up(x.t_meet).max(up(x.t_out)).max(0.0)
 }
