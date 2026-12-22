@@ -209,26 +209,27 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     await expect(card).toBeVisible();
     await picture(page, 'wonder-1-build');
     const ring = page.getByTestId('advisor-ring');
-    const box = async () => JSON.stringify(await ring.boundingBox());
+    /** The ring's centre: it pulses in place, so only its centre stands still. */
+    const centre = async () => { const r = await ring.boundingBox(); return r && { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; };
     const placing = () => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().place?.building ?? null);
-    /** Where the walk is: the step's words, and whether a tile is being chosen. */
-    const step = async () => `${await placing()} ${await card.innerText()}`;
-    /** Press the ring once it has stopped moving, so the next step's ring is never pressed where the last one was. */
+    /** Press the ring once it has stopped moving, and say where it was. */
     const press = async () => {
-      await expect(ring).toBeVisible();
+      let at: Awaited<ReturnType<typeof centre>> = null;
       await expect.poll(async () => {
-        const before = await box();
-        await page.waitForTimeout(150);
-        return before !== 'null' && before === await box();
+        at = await centre();
+        await page.waitForTimeout(200);
+        return at && JSON.stringify(at) === JSON.stringify(await centre());
       }, { message: 'the ring stands still' }).toBe(true);
-      const r = (await ring.boundingBox())!;
-      await (phone ? page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2) : page.mouse.click(r.x + r.width / 2, r.y + r.height / 2));
+      const { x, y } = at!;
+      await (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+      return { x, y };
     };
     // The build may sit behind its card or list first: the ring says what to press each time.
     for (let i = 0; i < 4 && await placing() !== building; i++) {
-      const [words, at] = [await step(), await box()];
-      await press();
-      await expect.poll(async () => await step() !== words || await box() !== at, { message: 'the press moved the walk on' }).toBe(true);
+      const words = await card.innerText();
+      const at = await press();
+      await expect.poll(async () => await placing() === building || await card.innerText() !== words || JSON.stringify(await centre()) !== JSON.stringify(at),
+        { message: 'the press moved the walk on' }).toBe(true);
     }
     expect(await placing()).toBe(building);
     await expect(card).toContainText(phone ? 'Tap the marked tile.' : 'Click the marked tile.');
