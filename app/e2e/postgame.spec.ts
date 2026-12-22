@@ -101,8 +101,8 @@ for (const size of SIZES) {
           await fits(page, size);
         }
         await page.locator('[role="tab"][data-tab="growth"]').click();
-        await page.getByRole('radio', { name: /Military/ }).click();
-        await snap(page, `${f}-report-growth-military`, size);
+        await page.getByRole('radio', { name: 'Army points' }).click();
+        await snap(page, `${f}-report-growth-army`, size);
         // Closed to look at the map, the turn dock's primary reopens the report.
         await page.getByRole('button', { name: 'Keep looking at the map' }).click();
         await expect(page.locator('dialog.gameover')).toHaveCount(0);

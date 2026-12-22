@@ -38,14 +38,15 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await mkdir(`${out}${size.width}`, { recursive: true });
     await page.mouse.move(0, 0);
     await page.screenshot({ path: `${out}${size.width}/classical-rush.png` });
-    // Two eras ahead: Shift+click appends every Ancient technology still missing and the path, cheapest first.
+    // Two eras ahead: Shift+click appends every Ancient technology still missing and the path (Mathematics needs Iron
+    // Working), cheapest first.
     await expect(node('Education')).toHaveAttribute('data-state', 'locked');
     await node('Education').click({ modifiers: ['Shift'] });
-    await expectPlan(['Writing', 'Philosophy', 'Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Sailing', 'Mathematics', 'Education']);
+    await expectPlan(['Writing', 'Philosophy', 'Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Sailing', 'IronWorking', 'Mathematics', 'Education']);
     await page.screenshot({ path: `${out}${size.width}/medieval-foundation.png` });
     await node('Writing').click();
     await research.getByRole('button', { name: 'Remove Writing from the queue' }).click();
-    await expectPlan(['Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Sailing']);
+    await expectPlan(['Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Sailing', 'IronWorking']);
     await page.keyboard.press('Escape');
     await expect(research).toBeHidden();
   });

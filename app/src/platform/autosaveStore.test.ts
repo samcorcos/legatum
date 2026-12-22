@@ -185,3 +185,11 @@ it('keeps orders in the old storage when there is no database, and rejects when 
   local.failWrites = true;
   await expect(writePendingOrders({ campaign: 'game-a', turn: 5, text: '[[3]]' })).rejects.toThrow();
 });
+
+it('drops the later turns with the write itself, before anything is pruned', async () => {
+  for (const turn of [1, 2, 3, 4, 5, 6]) await writeAutosave(draft(turn));
+  const getAll = vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(() => { throw new Error('closed'); });
+  await writeAutosave(draft(3)); // The tab closes before prune.
+  getAll.mockRestore();
+  expect((await listCampaignTurns('game-a')).map((r) => r.turn)).toEqual([3, 2, 1]);
+});

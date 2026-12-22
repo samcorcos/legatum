@@ -239,10 +239,10 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 5, economy: 1, complexity: 3 },
     pairs: [
       { strength: 'Your military units start at level 1, level up faster and can reach level 6.', strengthDetail: `Your military units start at level 1, gain experience 50% faster and can reach level 6, Spartan Veteran. Each level adds ${RULES.promotion.strengthPercent}% to a unit’s strength.`, strengthIcon: 'unit-spartanhoplite' },
-      { strength: 'Kills heal your melee units, and capturing a city fully heals nearby melee units.', strengthDetail: 'Destroying an enemy unit restores up to 100 health, shared among surviving melee units that hit it. Capturing a city fully heals melee units within 2 tiles.', strengthIcon: 'mark-heal' },
+      { strength: 'Capturing a city fully heals nearby melee units.', strengthDetail: 'Capturing a city fully heals your melee units within 2 tiles.', strengthIcon: 'mark-heal' },
       { price: 'Settlers and non-military buildings cost 50% more Production.', priceDetail: 'Settlers and non-military buildings cost 50% more Production. Walls, Walls upgrades and the Agoge cost the normal price.', priceIcon: 'unit-settler' },
     ],
-    counteredBy: 'Hold behind Walls and deny them kills, so their wounded infantry stay wounded.',
+    counteredBy: 'Hold behind Walls and protect your cities, so their wounded infantry cannot heal on capture.',
   },
   Athens: {
     tier: 'starter',
