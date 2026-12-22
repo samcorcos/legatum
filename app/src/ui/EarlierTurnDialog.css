@@ -9,4 +9,4 @@
 .earlier-turn-name { font-weight: 600; color: var(--ink); }
 dialog.earlier-turn .earlier-turn-when { color: var(--label-color); font-size: 13px; text-align: right; }
 .earlier-turn-problem { color: var(--bad); }
-.earlier-turn-forecast { margin: 12px 0 0; }
+dialog.earlier-turn .earlier-turn-forecast { margin: 12px 0 0; }
