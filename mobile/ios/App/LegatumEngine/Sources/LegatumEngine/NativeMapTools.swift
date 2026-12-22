@@ -548,7 +548,7 @@ struct WorldMapKey: View {
                     }
                     if approach {
                         item("Army closing") {
-                            Circle().stroke(AlarmInk.approach, style: StrokeStyle(lineWidth: 2.4, dash: [3, 2]))
+                            Circle().stroke(AlarmInk.approach, style: StrokeStyle(lineWidth: 2.4, dash: [3.14, 2.1]))
                                 .frame(width: 10, height: 10).overlay(keyline)
                         }
                     }
