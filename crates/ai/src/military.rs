@@ -4731,7 +4731,8 @@ impl Planner<'_> {
         if self.takes_no_cities() {
             return;
         }
-        let undefended = self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
+        let short_of_defenders = |(i, c): &(usize, &CityView)| {
+            let i = *i;
             if self.rush_ignores_home_barbarians(i) {
                 return false;
             }
@@ -4744,10 +4745,31 @@ impl Planner<'_> {
                 .map(|u| defense_power(self.view(), u).max(attack_power(self.view(), u)))
                 .sum();
             self.ctx.threat[i] > city_power(self.view(), c) / 2 + reserved
-        });
-        if undefended {
+        };
+        let short: Vec<Hex> = self
+            .ctx
+            .own_cities
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(short_of_defenders)
+            .map(|(_, c)| c.pos)
+            .collect();
+        // Gene `campaign_past_threat`: only the units a short city could use wait for it.
+        let keep = self.decisions.campaign_past_threat;
+        if !short.is_empty() && (keep == 0 || self.difficulty != legatum_core::AiDifficulty::Hard) {
             return;
         }
+        let spared: Vec<&UnitView> = army
+            .iter()
+            .copied()
+            .filter(|u| {
+                !short
+                    .iter()
+                    .any(|c| u.pos.distance(*c) <= keep && self.ctx.reachable(u.pos, *c))
+            })
+            .collect();
+        let army = spared.as_slice();
         let free: Vec<&UnitView> = self
             .free(army)
             .into_iter()
