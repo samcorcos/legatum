@@ -113,7 +113,7 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     // The plate and the city tray say it in the key's words, and the plate shows the city's whole name.
-    const plate = page.getByTestId('mobile-alarm'), said = plate.locator('span').first();
+    const plate = page.getByTestId('mobile-alarm'), said = plate.locator('.m-alarm-text');
     await expect(said).toHaveText(kind === 'attack' ? 'Waypost Seven under attack' : 'Army closing on Waypost Seven');
     expect(await said.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
     await plate.tap();

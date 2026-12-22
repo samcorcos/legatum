@@ -80,7 +80,7 @@ Strategic resources are coins down the left edge under the treasury, one per res
 
 ### Victory hold and alarms [`hud-hold`]
 - A live hold turns the race pill accent red: the holder's seal and `wins in 6 turns`. The Next plaque's first stop becomes the hold alarm.
-- An alarm (city under attack, city about to be bought) is one red chip under the top row, one line, and it goes to the place. It is never a card. It is also the first row of This turn.
+- An alarm (city under attack, army closing on a city, city about to be bought) is one red chip under the top row, one line, and it goes to the place. It is never a card. It is also the first row of This turn.
 
 ### Command cluster [`hud`, `hud-end`]
 - **Turn medallion** (bottom left): the turn number, with the count of pending decisions as an accent badge. Tap: This turn sheet.

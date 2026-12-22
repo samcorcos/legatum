@@ -185,7 +185,7 @@ function Alarm() {
   return (
     <button type="button" className="m-fl m-alarm" data-testid="mobile-alarm" onClick={() => { useGame.getState().select({ kind: 'city', id: first.cityId }, true); feel.select(); }}>
       <Icon name="ui-alert" size={15} />
-      <span>{first.kind === 'attack' ? `${first.name} under attack` : `Army closing on ${first.name}`}</span>
+      <span className="m-alarm-text">{first.kind === 'attack' ? `${first.name} under attack` : `Army closing on ${first.name}`}</span>
       {more > 0 && <span className="m-alarm-more">· +{more}</span>}
     </button>
   );
