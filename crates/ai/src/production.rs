@@ -2177,7 +2177,30 @@ impl Planner<'_> {
         } else {
             wanted
         };
-        wanted + self.wary_guard()
+        wanted + self.wary_guard() + self.war_field_army()
+    }
+
+    /// Gene `war_field_army`: units wanted on top of the quota for each enemy team at War that
+    /// has a known city within marching reach (6 tiles) of ours, so each front can have an army.
+    fn war_field_army(&self) -> i32 {
+        let per_team = self.decisions.war_field_army;
+        if per_team == 0 || self.difficulty != legatum_core::AiDifficulty::Hard {
+            return 0;
+        }
+        let v = self.view();
+        let fronts: std::collections::BTreeSet<_> = v
+            .cities
+            .iter()
+            .filter(|c| !c.owner.is_barbarian() && v.at_war(v.me, c.owner))
+            .filter(|c| {
+                self.ctx
+                    .own_cities
+                    .iter()
+                    .any(|o| o.pos.distance(c.pos) <= 6)
+            })
+            .map(|c| v.team_of(c.owner))
+            .collect();
+        per_team * fronts.len() as i32
     }
 
     /// Gene `swiss_playbook` 1+: a Hard Swiss city's Alpine Redoubt is its garrison (the
