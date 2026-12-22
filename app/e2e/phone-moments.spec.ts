@@ -257,5 +257,8 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     }
     await report.getByRole('button', { name: 'Back to the result' }).tap();
     await expect(plate).toBeVisible();
+    // The map names the same turn.
+    await plate.getByTestId('end-map').tap();
+    await expect(page.getByTestId('turn-number')).toHaveText(endTurn!.replace('Turn ', ''));
   });
 });
