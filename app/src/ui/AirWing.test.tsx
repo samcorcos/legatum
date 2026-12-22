@@ -172,7 +172,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     render(undefined, 901);
     const fighter = card(901);
     expect(fighter.getAttribute('data-air-state')).toBe('ready');
-    expect(fighter.textContent).toMatch(/Ready: \d+ targets? within 5 tiles/);
+    expect(fighter.textContent).toMatch(/\d+ targets? within 5 tiles/);
     expect(fighter.textContent).toContain('stay on guard to intercept');
     expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Strike…S', 'Recon…A', 'Stay on guardF', 'HealH', 'Rebase…R', 'Disband']);
     // Staying on guard answers it for this turn.
@@ -310,13 +310,13 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
   it('a Bomber with targets is ready: Strike is the primary, Wait sets it aside for the turn', () => {
     render();
     const bomber = card(900);
-    expect(bomber.textContent).toMatch(/Ready: \d+ targets? within 8 tiles/);
+    expect(bomber.textContent).toMatch(/\d+ targets? within 8 tiles/);
     expect(button(/^Strike/, bomber).classList.contains('primary')).toBe(true);
     // Hold and Skip end in the same order when a target is in reach, so the Bomber's card shows only Skip.
     expect([...bomber.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Strike…S', 'Recon…A', 'Skip this turnSpace', 'Rebase…R', 'Disband']);
     act(() => button(/^Skip this turn/, bomber).click());
     expect(card(900).getAttribute('data-air-state')).toBe('idle');
-    expect(card(900).textContent).toContain('Holding this turn');
+    expect(card(900).textContent).toContain('Waiting this turn');
     // The answer stays on the card as the active button, like a fortified unit's Fortify.
     const skip = button(/^Skip this turn/, card(900));
     expect(skip.getAttribute('aria-pressed')).toBe('true');
@@ -358,7 +358,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     const fighter = card(901);
     expect(fighter.getAttribute('data-air-state')).toBe('guard');
     expect(button(/^Strike/, fighter).classList.contains('primary')).toBe(true);
-    expect(fighter.querySelector('.up-hints')?.textContent).toMatch(/not at War with you: declare War to strike/);
+    expect(fighter.querySelector('.up-hints')?.textContent).toMatch(/within reach, but at Peace: declare War to strike/);
     expect(fighter.querySelector('.up-hints')?.textContent).toContain('Stay on guard to intercept enemy air strikes');
     expect(fighter.querySelector('.up-hints')?.textContent).not.toContain('Nothing to strike');
     // While a picker is the decision, nothing is primary but the button that opened it.

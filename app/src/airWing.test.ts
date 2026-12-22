@@ -66,10 +66,10 @@ describe('what an aircraft is doing, in plain words', () => {
   it('a Fighter reaches 5 tiles, a Bomber 8: an enemy at 6 tiles is only the Bomber\'s target', () => {
     const near = wing(5), far = wing(6);
     expect(airState(near.v, near.city, near.fighter, [], undefined)).toMatchObject({ kind: 'ready', targets: 1 });
-    expect(airHeadline(near.fighter, near.city, airState(near.v, near.city, near.fighter, [], undefined))).toBe('Ready: 1 target within 5 tiles');
+    expect(airHeadline(near.fighter, near.city, airState(near.v, near.city, near.fighter, [], undefined))).toBe('1 target within 5 tiles');
     expect(airState(far.v, far.city, far.fighter, [], undefined)).toMatchObject({ kind: 'guard', targets: 0 });
     expect(airState(far.v, far.city, far.bomber, [], undefined)).toMatchObject({ kind: 'ready', targets: 1 });
-    expect(airHeadline(far.bomber, far.city, airState(far.v, far.city, far.bomber, [], undefined))).toBe('Ready: 1 target within 8 tiles');
+    expect(airHeadline(far.bomber, far.city, airState(far.v, far.city, far.bomber, [], undefined))).toBe('1 target within 8 tiles');
     const beyond = wing(9);
     expect(airState(beyond.v, beyond.city, beyond.bomber, [], undefined)).toMatchObject({ kind: 'idle', targets: 0 });
     expect(airHeadline(beyond.bomber, beyond.city, airState(beyond.v, beyond.city, beyond.bomber, [], undefined))).toBe('No targets within 8 tiles');
@@ -86,7 +86,7 @@ describe('what an aircraft is doing, in plain words', () => {
       view.diplomacy = { ...view.diplomacy, legacy: false, relations: [{ a: 0, b: view.players.find((p) => p.id === 2)!.team, state: 'Peace' }] } as PlayerView['diplomacy'];
     });
     expect(airState(v, city, v.aircraft![1], [], undefined)).toMatchObject({ kind: 'idle', targets: 0 });
-    expect(noTargetReason(v, city, 'Bomber')).toMatch(/not at War with you: declare War to strike/);
+    expect(noTargetReason(v, city, 'Bomber')).toMatch(/within reach, but at Peace: declare War to strike/);
   });
 
   it('spared barbarians are in reach but ask for no answer, and the reason says so', () => {
@@ -106,7 +106,7 @@ describe('what an aircraft is doing, in plain words', () => {
     });
     const state = airState(v, city, bomber, [], undefined);
     const headline = airHeadline(bomber, city, state, v);
-    expect(headline).toMatch(/ in range, but you are at Peace$/);
+    expect(headline).toMatch(/ within reach, but at Peace$/);
     expect(headline).not.toMatch(/No targets/);
     // The tray's status line says it in the fewest words, so it fits two lines at 320 (#2131).
     expect(airChoices(v, city, bomber, [], [], undefined).status).toMatch(/^Needs orders · At Peace with [^,]+$/);
@@ -240,7 +240,7 @@ describe('the map', () => {
     const plane = v.aircraft![0];
     const state = airState(v, city, plane, [], undefined);
     expect(state).toEqual({ kind: 'ready', targets: 1 });
-    expect(airHeadline(plane, city, state, v)).toBe('Ready: 1 target visible');
+    expect(airHeadline(plane, city, state, v)).toBe('1 target visible');
     expect(pickerCandidates(v, city, plane, 'strike')).toEqual([{ at: fromOffset(35, 8) }]);
     expect(reconTargets(v, city, 'StealthBomber')).toHaveLength(40 * 16 - 1);
     expect(readyNotice('StealthBomber', city.name).effect).toContain('anywhere on the map');
@@ -420,7 +420,7 @@ describe('a strike on the turn war is declared', () => {
   it('a target at Peace is not strikeable until War is queued, then it is, in the same turn', () => {
     const { v, city, bomber } = peace();
     expect(airState(v, city, bomber, [], undefined)).toMatchObject({ kind: 'idle', targets: 0 });
-    expect(noTargetReason(v, city, 'Bomber')).toMatch(/not at War with you: declare War to strike\. The strike can go in the same turn/);
+    expect(noTargetReason(v, city, 'Bomber')).toMatch(/within reach, but at Peace: declare War to strike\. The strike can go in the same turn/);
     // The picker still offers the tile, marked as needing a declaration.
     const [offered] = pickerCandidates(v, city, bomber, 'strike');
     expect(offered).toMatchObject({ at: fromOffset(10, 8), peaceTeam: v.players.find((p) => p.id === 2)!.team });

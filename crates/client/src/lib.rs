@@ -5,7 +5,9 @@
 //! Each module mirrors the TypeScript it will replace, named in its doc comment; the parity test
 //! `app/src/client.wasm.test.ts` checks the two agree on real saves until each TS copy is gone.
 
+pub mod air;
 pub mod alarms;
+pub mod campaigns;
 pub mod city;
 pub mod coalition;
 pub mod deals;
@@ -27,6 +29,7 @@ pub mod reach;
 pub mod rel;
 pub mod route;
 pub mod savefile;
+pub mod unit_facts;
 pub mod unit_orders;
 
 pub use founding::{FoundBlocker, found_city_blocker};

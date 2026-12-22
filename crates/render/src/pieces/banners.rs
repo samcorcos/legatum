@@ -731,3 +731,45 @@ pub fn paint_name(art: &PieceArt, name: &str, dpr: f64) -> Pen {
     }
     pen
 }
+
+/// An own city's air wing on its banner's edge (`render.ts`, after the banners): the seat's colour on the rim, a
+/// Fighter (or a Bomber when none is based there) and how many aircraft.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct WingLook {
+    /// `mapPlayerColor` of the viewer.
+    pub rim: [u8; 3],
+    pub fighter: bool,
+    pub count: u32,
+}
+
+/// The wing badge, centred at (0, 0): a 12 px paper disc ringed in the seat's colour with the engraved aircraft,
+/// and the count on its own parchment chip below right.
+pub fn paint_wing(art: &PieceArt, look: &WingLook, dpr: f64) -> Pen {
+    let mut pen = Pen::new(-14.0, -14.0, 16.0, 16.0, dpr);
+    pen.fill(ink::circle(0.0, 0.0, 12.0), A::PAPER);
+    pen.stroke(ink::circle(0.0, 0.0, 12.0), rgb(look.rim), 1.5);
+    let icon = if look.fighter {
+        "unit-fighter"
+    } else {
+        "unit-bomber"
+    };
+    if let Some(ic) = art.tinted(icon, A::INK, (15.0 * dpr).ceil()) {
+        pen.image(&ic, -9.5, -7.5, 15.0, 15.0, 1.0);
+    }
+    pen.fill(ink::circle(9.0, 9.0, 6.0), A::PAPER);
+    pen.stroke(ink::circle(9.0, 9.0, 6.0), A::INK, 1.0);
+    if let Some(f) = &art.faces {
+        pen.text(
+            &f.sans,
+            &look.count.to_string(),
+            9.0,
+            9.5,
+            9.0,
+            Align::Center,
+            Baseline::Middle,
+            A::INK,
+            None,
+        );
+    }
+    pen
+}

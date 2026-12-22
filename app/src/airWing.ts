@@ -142,15 +142,15 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   }
   if (isFighter(plane.kind)) {
     if (state.kind === 'ordered') return state.order.type === 'AirStrike' ? 'Striking this turn, so it will not intercept' : state.order.type === 'AirRecon' ? 'Scouting this turn; it still guards' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn, so it will not intercept';
-    if (state.kind === 'ready') return `Ready: ${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
+    if (state.kind === 'ready') return `${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
     return state.kind === 'guard' && state.asleep ? `Waiting on guard: covers ${guardRange(plane.kind)} tiles around ${name}` : `On guard: covers ${guardRange(plane.kind)} tiles around ${name}`;
   }
   if (state.kind === 'ordered') return state.order.type === 'AirStrike' ? 'Striking this turn' : state.order.type === 'AirRecon' ? 'Scouting this turn' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn';
-  if (state.kind === 'ready') return unlimited ? `Ready: ${plural(state.targets, 'target')} visible` : `Ready: ${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
+  if (state.kind === 'ready') return unlimited ? `${plural(state.targets, 'target')} visible` : `${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
   if (state.kind === 'idle' && state.asleep) return unlimited ? 'Waiting: wakes when an enemy is visible' : 'Waiting: wakes when an enemy is within reach';
-  if (state.kind === 'idle' && state.held) return 'Holding this turn';
+  if (state.kind === 'idle' && state.held) return 'Waiting this turn';
   // The target list below the headline must never contradict it: at Peace the empire is in range, it just is not a target yet.
-  if (state.kind === 'idle' && state.peaceful.length) return `${peacefulNames(view, state.peaceful)} in range, but you are at Peace`;
+  if (state.kind === 'idle' && state.peaceful.length) return `${peacefulNames(view, state.peaceful)} within reach, but at Peace`;
   return unlimited ? 'No visible targets on the map' : `No targets within ${strikeRange(plane.kind)} tiles`;
 }
 
@@ -172,7 +172,7 @@ export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind,
   const { hostile, peaceful } = spotsIn(view, city, effectiveRange(kind), orders);
   if (peaceful.length) {
     const names = [...new Set(peaceful.map((s) => ownerName(view, s.owner)))];
-    return `${names.join(' and ')} ${names.length === 1 && !/s$/.test(names[0]) ? 'is' : 'are'} in range but not at War with you: declare War to strike. The strike can go in the same turn.`;
+    return `${names.join(' and ')} ${names.length === 1 && !/s$/.test(names[0]) ? 'is' : 'are'} within reach, but at Peace: declare War to strike. The strike can go in the same turn.`;
   }
   // Spared barbarians are in reach but never attack you, so the card asks for no answer over them (`airState`).
   if (hostile.length && barbariansSpareMe(view) && hostile.every((s) => isBarbarian(s.owner))) {

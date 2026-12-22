@@ -39,7 +39,7 @@ export function stageLine(c: Campaign): string {
 }
 
 /** The city's Walls in a few words, for the offer. */
-export const wallsWords = (city: CityView): string => (city.walls && !city.walls_breached ? `Walls level ${city.walls_level ?? 1}` : 'No Walls');
+export const wallsWords = (city: CityView): string => (city.walls_breached ? 'Walls broken' : !city.walls ? 'No Walls' : `Walls level ${city.walls_level ?? 1}`);
 
 /** The nearest known city within `range` tiles, if any. */
 function nearestCity(view: PlayerView, at: { q: number; r: number }, range: number): CityView | null {

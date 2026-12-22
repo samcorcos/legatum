@@ -39,9 +39,38 @@ pub struct Marks {
     pub route: Option<Route>,
     /// The other units' pending moves and attacks.
     pub pending: Vec<PendingLine>,
+    /// The open aircraft's base: its range rings and, while it aims, the tiles it can pick.
+    #[serde(default)]
+    pub air: Option<AirMarks>,
+    /// The target cities of your running campaigns: a ring in attack ink on each (a tap selects the campaign).
+    #[serde(default)]
+    pub campaigns: Vec<Hex>,
     /// The Settle lens: one per scored site, in tile order (row by row), as `buildLensTiles` lists them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settle: Vec<SettleMark>,
+}
+
+/// A base's range rings and an aim's candidates (`app/src/map/airOverlay.ts`, `AirOverlay`).
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct AirMarks {
+    pub center: Hex,
+    /// Widest first.
+    pub rings: Vec<AirRingMark>,
+    /// The tiles the aim can pick: strike targets or recon tiles.
+    pub candidates: Vec<Hex>,
+    /// The tapped candidate: heavy and washed.
+    pub hot: Option<Hex>,
+    /// A strike: candidates in attack ink; otherwise in the seat's colour.
+    pub attack: bool,
+    /// The seat's colour, for the strike rings.
+    pub colour: Rgba,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AirRingMark {
+    pub radius: i32,
+    /// A Fighter's ring (it guards as far as it strikes): dashed, in the neutral guard ink. A Bomber's is solid.
+    pub guard: bool,
 }
 
 /// A scored city site under the Settle lens (`LensTile` in `app/src/map/lenses.ts`).
@@ -99,6 +128,9 @@ pub mod inks {
     pub const REACH_EDGE: Ink = Ink::hex(0x2b2419);
     pub const SELECT_INK: Ink = Ink::hex(0xffffff);
     pub const SELECT_HALO: Ink = Ink::hex(0x0b1924);
+    /// `GUARD_INK` in `airOverlay.ts`: defence and offence never share a colour.
+    pub const GUARD: Ink = Ink::hex(0x5b503f);
+    pub const RING_UNDER: Ink = Ink::rgba(255, 250, 240, 0.55);
 }
 
 /// The Settle lens's washes (`ATLAS.lens` in `app/src/map/style.ts`, the same as the `--settle-*` tokens).
@@ -229,6 +261,84 @@ impl Overlay {
                     Some(&[1.5 * k, 3.0 * k]),
                     true,
                 );
+            }
+        }
+
+        // Aircraft: the open base's range rings (a vellum stroke under each), then the aim's candidates.
+        if let Some(air) = &marks.air {
+            for ring in &air.rings {
+                let tiles: Vec<Hex> = hexes_within(air.center, ring.radius);
+                let ink: Rgba = if ring.guard {
+                    rgba(inks::GUARD.alpha(0.95))
+                } else {
+                    [air.colour[0], air.colour[1], air.colour[2], 242]
+                };
+                let dash: Option<[f32; 2]> = ring.guard.then_some([7.0 * k, 5.0 * k]);
+                for line in boundary(&tiles) {
+                    stroke(&mut m, &line, 5.0 * k, rgba(inks::RING_UNDER), None, true);
+                    stroke(
+                        &mut m,
+                        &line,
+                        2.6 * k,
+                        ink,
+                        dash.as_ref().map(|d| &d[..]),
+                        true,
+                    );
+                }
+            }
+            let ink = if air.attack {
+                rgba(inks::ATTACK)
+            } else {
+                [air.colour[0], air.colour[1], air.colour[2], 255]
+            };
+            for &h in &air.candidates {
+                let c = geom::hex_center(h);
+                let hot = air.hot == Some(h);
+                let mut ring = hex_corners(c, HEX_SIZE * 0.88).to_vec();
+                ring.push(ring[0]);
+                if hot {
+                    m.polygon(
+                        &hex_corners(c, HEX_SIZE * 0.88),
+                        [ink[0], ink[1], ink[2], 41],
+                    );
+                    stroke(&mut m, &ring, 4.5 * k, ink, None, true);
+                } else {
+                    let faint = [ink[0], ink[1], ink[2], 217];
+                    stroke(
+                        &mut m,
+                        &ring,
+                        2.4 * k,
+                        faint,
+                        Some(&[3.0 * k, 3.0 * k]),
+                        false,
+                    );
+                }
+            }
+        }
+
+        // Each running campaign's target: round rings in attack ink on a pale under-stroke, so it never reads as the
+        // hexagonal strike and attack marks (a native mark with no web counterpart; plans/native-client.md). Zoomed
+        // in, two rings around the city; zoomed out, where the city is a seal with its name beside it, one ring
+        // hugging the seal, so it stays clear of the name (the pieces draw over the overlay). Heavy enough to read on
+        // a red seat's territory.
+        let far = hex_px < crate::pieces::layout::FAR_HEX_PX;
+        for &c in &marks.campaigns {
+            let [x, y] = geom::hex_center(c);
+            let (centre, radii) = if far {
+                let r = crate::pieces::layout::seal_radius(hex_px) as f32 + 2.5;
+                ([x, y - HEX_SIZE * 0.1], vec![r * k])
+            } else {
+                ([x, y], vec![HEX_SIZE * 0.98, HEX_SIZE * 0.8])
+            };
+            for r in radii {
+                let ring: Vec<[f32; 2]> = (0..=48)
+                    .map(|i| {
+                        let a = i as f32 / 48.0 * std::f32::consts::TAU;
+                        [centre[0] + r * a.cos(), centre[1] + r * a.sin()]
+                    })
+                    .collect();
+                stroke(&mut m, &ring, 5.0 * k, rgba(inks::RING_UNDER), None, true);
+                stroke(&mut m, &ring, 2.6 * k, rgba(inks::ATTACK), None, true);
             }
         }
 
@@ -573,6 +683,17 @@ fn hex_corners(c: [f32; 2], r: f32) -> [[f32; 2]; 6] {
     })
 }
 
+/// The tiles within `radius` of `center` (`within` in `app/src/hex.ts`).
+fn hexes_within(center: Hex, radius: i32) -> Vec<Hex> {
+    let mut out = Vec::new();
+    for dq in -radius..=radius {
+        for dr in (-radius).max(-dq - radius)..=radius.min(-dq + radius) {
+            out.push(Hex::new(center.q + dq, center.r + dr));
+        }
+    }
+    out
+}
+
 /// Offset-coordinate neighbour across edge `e` (between corners `e` and `e + 1`: E, SE, SW, W, NW, NE), as
 /// `neighborIndex` in `app/src/map/grid.ts`.
 fn neighbour(h: Hex, e: usize) -> (i32, i32) {
@@ -905,6 +1026,71 @@ fn paint_selection(hex_px: f64, dpr: f64) -> Painted {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A base's rings, an aim's candidates and a campaign's rings all draw into the mesh, more for more of them.
+    #[test]
+    fn air_marks_draw_rings_candidates_and_campaign_rings() {
+        let mut o = Overlay::new(None, 2.0);
+        let (marked, _) = o.build(2.0);
+        let base = Hex::from_offset(8, 8);
+        let ring = |radius, guard| AirRingMark { radius, guard };
+        let air = AirMarks {
+            center: base,
+            rings: vec![ring(8, false), ring(5, true)],
+            candidates: vec![Hex::from_offset(10, 8), Hex::from_offset(12, 9)],
+            hot: Some(Hex::from_offset(10, 8)),
+            attack: true,
+            colour: [10, 20, 30, 255],
+        };
+        o.set(Marks {
+            air: Some(air.clone()),
+            ..Marks::default()
+        });
+        let (ringed, _) = o.build(2.0);
+        assert!(ringed.vertices.len() > marked.vertices.len());
+        // A running campaign rings its target city.
+        o.set(Marks {
+            air: Some(air.clone()),
+            campaigns: vec![Hex::from_offset(14, 8)],
+            ..Marks::default()
+        });
+        let (campaign, _) = o.build(2.0);
+        assert!(campaign.vertices.len() > ringed.vertices.len());
+        // The rings are the edge of every tile within their radius: one closed loop each.
+        assert_eq!(boundary(&hexes_within(base, 4)).len(), 1);
+        assert_eq!(hexes_within(base, 4).len(), 61);
+    }
+
+    /// Zoomed out, a campaign's ring hugs the city's seal (the name prints right beside the seal), so it reaches no
+    /// further from the seal's centre than the seal and its ring; zoomed in, its two rings circle the hex.
+    #[test]
+    fn a_campaign_ring_hugs_the_seal_when_zoomed_out() {
+        let target = Hex::from_offset(14, 8);
+        let [x, y] = geom::hex_center(target);
+        let reach = |o: &mut Overlay, zoom: f32, cy: f32| {
+            o.set(Marks {
+                campaigns: vec![target],
+                ..Marks::default()
+            });
+            let (mesh, _) = o.build(zoom);
+            mesh.vertices
+                .iter()
+                .map(|v| ((v.pos[0] - x).powi(2) + (v.pos[1] - cy).powi(2)).sqrt())
+                .fold(0.0f32, f32::max)
+        };
+        // dpr 2, zoom 0.6: a hex is 8.1 CSS px, far under the far zoom's 22.
+        let mut o = Overlay::new(None, 2.0);
+        let far = reach(&mut o, 0.6, y - HEX_SIZE * 0.1);
+        let k = (2.0 / 0.6) as f32;
+        let seal = crate::pieces::layout::seal_radius(HEX_SIZE as f64 * 0.6 / 2.0) as f32;
+        assert!(far <= (seal + 2.5 + 2.6) * k, "far ring reaches {far}");
+        assert!(far > seal * k);
+        let near = reach(&mut Overlay::new(None, 2.0), 2.0, y);
+        assert!(
+            near > HEX_SIZE * 0.98 && near < HEX_SIZE * 1.1,
+            "near ring reaches {near}"
+        );
+    }
 
     #[test]
     fn dashes_split_a_line_into_its_pieces() {

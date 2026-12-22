@@ -49,8 +49,22 @@ enum Request {
         city: CityId,
     },
     ResearchRows,
+    /// Air targets around each own city at each range (`legatum_client::air::spots_in`):
+    /// `[{city, range, hostile, peaceful}]`.
+    AirSpots {
+        #[serde(default)]
+        orders: Vec<Order>,
+        ranges: Vec<i32>,
+    },
+    /// The seat's campaigns as they stand with `orders`: `[{city, members, label}]`.
+    Campaigns {
+        #[serde(default)]
+        orders: Vec<Order>,
+    },
     /// The race, best first: `[{team, rank, unmet, ...}]` (`legatum_client::diplomacy::race`).
     Race,
+    /// What the unit page says about every unit in sight, with what its upgrade gains and costs step by step.
+    UnitFacts,
     /// The deal table's figures for terms offered to `team` (`legatum_client::deals`).
     DealTerms {
         team: TeamId,
@@ -150,7 +164,44 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             json!(legatum_client::pickers::production_rows(&view, city))
         }
         Request::ResearchRows => json!(legatum_client::pickers::research_rows(&view)),
+        Request::AirSpots { orders, ranges } => json!(
+            view.cities
+                .iter()
+                .filter(|c| c.owner == view.me)
+                .flat_map(|c| ranges.iter().map(move |r| (c, *r)))
+                .map(|(c, r)| {
+                    let (hostile, peaceful) =
+                        legatum_client::air::spots_in(&view, c.pos, Some(r), &orders);
+                    json!({ "city": c.id, "range": r, "hostile": hostile, "peaceful": peaceful })
+                })
+                .collect::<Vec<_>>()
+        ),
+        Request::Campaigns { orders } => json!(
+            legatum_client::campaigns::campaigns_of(&view, &orders)
+                .iter()
+                .map(|c| json!({
+                    "city": c.city,
+                    "members": c.members.iter().map(|u| u.id).collect::<Vec<_>>(),
+                    "label": c.label(),
+                }))
+                .collect::<Vec<_>>()
+        ),
         Request::Race => json!(legatum_client::diplomacy::race(&view)),
+        Request::UnitFacts => Value::Object(
+            view.units
+                .iter()
+                .map(|u| {
+                    (
+                        u.id.0.to_string(),
+                        json!({
+                            "facts": legatum_client::unit_facts::unit_facts(&view, u),
+                            "gain": u.upgrade_to.map(|to| legatum_client::unit_facts::upgrade_gain(&view, u, to)),
+                            "steps": legatum_client::unit_facts::upgrade_steps(&view, u),
+                        }),
+                    )
+                })
+                .collect(),
+        ),
         Request::DealTerms {
             team,
             orders,

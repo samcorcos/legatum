@@ -190,7 +190,7 @@ it('Load Game asks before a chosen file replaces a saved game, and loads at once
   expect(useGame.getState().screen).toBe('game');
 });
 
-it('preserves local autosaves and falls back to local Continue when a cloud download fails', async () => {
+it('offers the same synced game after a failed download, then the local save after a second one', async () => {
   const client = new FixtureClient();
   await client.newGame(coopVsAiSetup('42', [{ name: 'Sam', faction: 'Rome' }]));
   const localSave = saveFile(client, [client.view(0)]);
@@ -242,15 +242,99 @@ it('preserves local autosaves and falls back to local Continue when a cloud down
     expect(cloudBtn?.textContent).toContain('Turn 9 ');
     await press(cloudBtn!);
 
-    // Cloud entry failed -> local autosave is untouched and Continue falls back to the local Rome save.
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not download');
+    // The message says to try again, so Continue still names the same game.
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('try again');
+    const again = host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement;
+    expect(again.textContent).toContain('Turn 9 ');
+    expect(again.classList.contains('primary')).toBe(true);
+    await press(again);
+
+    // Failed twice: the local autosave is untouched and Continue opens it, never a different synced game.
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Continue opens this device\'s save');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('still in your account');
     expect(host.querySelector('[data-testid="continue-cloud"]')).toBeNull();
     const fallbackBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Continue'))!;
     expect(fallbackBtn.textContent).toContain('Rome');
     const localAfter = await listAutosaves();
     expect(localAfter.map((r) => r.campaign)).toEqual(['local-camp']);
+
+    // Multiplayer and back starts afresh: no notice left over to contradict Continue.
+    await act(async () => useGame.setState({ online: { relay: 'http://relay.test', build: 'test', rules_version: 0, protocol: 0 } }));
+    const named = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(name))!;
+    await press(named('Multiplayer'));
+    expect(host.textContent).not.toContain('Could not download');
+    await press(named('← Back'));
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector('[data-testid="continue-cloud"]')?.classList.contains('primary')).toBe(true);
   } finally {
     globalThis.fetch = origFetch;
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+  }
+});
+
+it('says an expired sign-in signed you out, and offers the same synced game after signing in again', async () => {
+  const signIn = () => {
+    localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }));
+    resetAccountStateForTest();
+  };
+  setAccountsUrlForTest('https://accounts.playlegatum.com');
+  signIn();
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (String(input).endsWith('/v1/saves')
+    ? Response.json({ saves: [{ campaignId: 'expired-camp', turn: 9, savedAt: '2026-12-13T12:00:00.000Z', label: 'Sam', faction: 'Athens', rulesVersion: 148, sizeBytes: 512, updatedAt: 1797163200000 }] })
+    : new Response('expired', { status: 401 }))));
+  try {
+    await show(<TitleScreen />);
+    const cloud = () => host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement | null;
+    await press(cloud()!);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('You were signed out. Sign in again to open your synced games.');
+    expect(cloud()).toBeNull();
+    act(signIn);
+    await wait(50);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(cloud()?.textContent).toContain('Turn 9 ');
+  } finally {
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+  }
+});
+
+it.each([
+  ['a failed download keeps the same synced game when this device has no save', new Response('unavailable', { status: 503 }), 'Turn 9 ', false],
+  ['a failed download keeps the same synced game when this device has only an older version\'s save', new Response('unavailable', { status: 503 }), 'Turn 9 ', true],
+  ['a synced save that cannot be read gives way to the next synced game', new Response('not a save'), 'Turn 30 ', false],
+])('%s', async (_name, download, offered, olderSave) => {
+  if (olderSave) {
+    const client = new FixtureClient();
+    await client.newGame(coopVsAiSetup('42', [{ name: 'Sam', faction: 'Rome' }]));
+    const save = saveFile(client, [client.view(0)]);
+    const game = JSON.stringify({ ...JSON.parse(save.game), save_version: 1 });
+    await writeAutosave({ campaign: 'older-rules', turn: 1, savedAt: '2026-12-13T08:00:00.000Z', label: 'Sam', faction: 'Rome', text: JSON.stringify({ ...save, game }) });
+  }
+  localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }));
+  setAccountsUrlForTest('https://accounts.playlegatum.com');
+  resetAccountStateForTest();
+  const save = { label: 'Sam', rulesVersion: 148, sizeBytes: 512 };
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (String(input).endsWith('/v1/saves')
+    ? Response.json({ saves: [
+        { ...save, campaignId: 'older', turn: 30, savedAt: '2026-12-13T09:00:00.000Z', faction: 'Egypt', updatedAt: 1797163300000 },
+        { ...save, campaignId: `newer-${offered}-${olderSave}`, turn: 9, savedAt: '2026-12-13T12:00:00.000Z', faction: 'Athens', updatedAt: 1797163200000 },
+      ] })
+    : download.clone())));
+  try {
+    await show(<TitleScreen />);
+    const cloud = () => host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement;
+    for (let i = 0; i < 3; i++) if (i === 0 || download.status === 503) await press(cloud());
+    expect(cloud().textContent).toContain(offered);
+    if (download.status === 503) expect(host.querySelector('[role="alert"]')?.textContent).toContain('try again');
+    // The older save really is on this device, and really cannot be continued.
+    if (olderSave) {
+      act(() => localStorage.removeItem('legatum.account.v1'));
+      resetAccountStateForTest();
+      await wait(50);
+      expect(host.textContent).toContain('Saved game (older version)');
+    }
+  } finally {
     setAccountsUrlForTest(null);
     resetAccountStateForTest();
   }

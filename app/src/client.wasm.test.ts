@@ -8,10 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WasmClient } from './wasmClient';
 import { reachTiles } from './map/reach';
-import { planTurns, previewRoute } from './path';
+import { comingTurnMoves, moveBonusSource, planTurns, previewRoute } from './path';
 import { pointerIntent } from './map/intent';
 import { nextUnitNeedingOrders, unitsNeedingOrders } from './orders';
 import { pendingDecisions } from './turnFlow';
+import { spotsIn } from './airWing';
+import { campaignsOf, phaseLabel } from './campaigns';
 import { incomingOffers } from './diplomacy';
 import { unmetTeam } from './empires';
 import { buildTracks } from './vp';
@@ -24,7 +26,14 @@ import { coalitionMove } from './warPrompt';
 import { buildVpModel } from './vpModel';
 import { ledgerEmpires, ledgerRows } from './mobile/pages/race/raceRows';
 import { distance, hexAt, tileIndex } from './hex';
-import type { DealSuggestion, Hex, Order, PlayerView, ResourceTerm, TreatyKind, UnitView } from './types';
+import { recordLine } from './battleRecord';
+import { ARTILLERY_HEADLINE, builtInSiege, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted } from './data';
+import { canEnter } from './diplomacy';
+import { classWords, rankLine, statTiles } from './mobile/pages/unitFacts';
+import { strengthBonus } from './promotion';
+import { upgradeGain, upgradeStepBreakdown } from './ui/UnitImprovements';
+import { classRule, siegeNote } from './unitNotes';
+import type { DealSuggestion, Faction, Hex, Order, PlayerView, ResourceTerm, TreatyKind, UnitKind, UnitView } from './types';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
 const available = existsSync(fileURLToPath(pkg));
@@ -161,6 +170,39 @@ let coalitionMoves = 0;
 
 type RustRoute = { path: Hex[] | null; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; risk: { hex: Hex; unit: number; stays: boolean; detour?: boolean; reserved?: boolean; persistent?: boolean; destination?: boolean } | null; crossed: Hex[] };
 
+type RustTile = { key: string; value: string; word: string; tip: string; bad: boolean; parts: { label: string; amount: number }[] };
+type RustFacts = { facts: { tiles: RustTile[]; class_words: string; class_rule: { name: string; rule: string } | null; rank: string | null; next: string | null; record: string | null; notes: string[] };
+  gain: string | null; steps: { label: string; amount: number }[] };
+
+/** The web unit page's words about `u` (UnitPage.tsx, unitCardModel.ts), as the native page's `unit_facts` returns them. */
+function webFacts(view: PlayerView, u: UnitView) {
+  const faction = view.players.find((p) => p.id === u.owner)?.faction as Faction;
+  const kind = u.kind as UnitKind;
+  const level = u.level ?? 0;
+  const mine = u.owner === view.me;
+  const tile = view.tiles[tileIndex(u.pos, view.width, view.height)];
+  const notes: string[] = [];
+  if (isHorseMounted(kind)) notes.push(HARRYING_HEADLINE);
+  if (u.siege || builtInSiege(kind)) notes.push(siegeNote(view, u));
+  if (firesIndirect(kind)) notes.push(ARTILLERY_HEADLINE);
+  if (mine && tile?.terrain === 'Coast') notes.push('Embarked on Coast: no terrain defence or fortification bonus.');
+  if (mine && !canEnter(view, kind, tile?.owner ?? null)) notes.push('Closed foreign territory: no attacks, healing or fortification. Every move must bring it closer to an exit.');
+  if (mine && u.military && u.fortify > 0) notes.push(`Resting defence +${u.fortify}.`);
+  const price = u.upgrade_breakdown;
+  return {
+    tiles: statTiles(u, { moves: comingTurnMoves(view, u), moveBonus: moveBonusSource(view, u), fullStrength: u.strength + strengthBonus(u.strength, level), idleLoss: u.unsupplied ? u.unsupplied_loss ?? 0 : 0, level, mine, woundsIgnored: ignoresWounds(faction, kind) })
+      .map((t) => ({ key: t.key, value: t.value, word: t.word, tip: t.tip, bad: !!t.bad })),
+    class_words: classWords(kind, u.military),
+    class_rule: u.military ? classRule(kind) : null,
+    ...rankLine(u, faction),
+    record: recordLine(u.record),
+    notes,
+    gain: u.upgrade_to ? upgradeGain(u, faction, u.upgrade_to) : null,
+    steps: u.upgrade_to && price && price.total > 0
+      ? upgradeStepBreakdown(price, kind, u.upgrade_steps?.length ? u.upgrade_steps : [u.upgrade_to], faction).parts.map(([label, amount]) => ({ label, amount })) : [],
+  };
+}
+
 describe.skipIf(!available)('the Rust client agrees with the TypeScript on real saves', () => {
   beforeAll(async () => {
     const path = './wasm-pkg/legatum.js';
@@ -249,6 +291,21 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         const tsDecisions = pendingDecisions(view, []).filter((d) => d.kind === 'unit' || d.kind === 'city' || d.kind === 'research');
         expect(rustDecisions.filter((d) => d.kind === 'unit').map((d) => d.id)).toEqual(tsDecisions.filter((d) => d.kind === 'unit' && !d.released).map((d) => 'id' in d && d.id));
         expect(rustDecisions.some((d) => d.kind === 'research')).toBe(tsDecisions.some((d) => d.kind === 'research'));
+        // Air targets around each own city (the air wing's target list), and the campaigns.
+        type RustSpot = { at: Hex; name: string; owner: number; city: boolean; camp: boolean; surprise: boolean };
+        const ranges = [3, 8];
+        const spots = call<{ city: number; range: number; hostile: RustSpot[]; peaceful: RustSpot[] }[]>(view, { m: 'air_spots', orders: [], ranges });
+        const strip = (s: { at: Hex; name: string; owner: number; city: boolean }) => ({ at: s.at, name: s.name, owner: s.owner, city: s.city });
+        spots.forEach((r) => {
+          const city = view.cities.find((c) => c.id === r.city)!;
+          const ts = spotsIn(view, city, r.range, []);
+          const label = `air targets within ${r.range} of ${city.name} (player ${view.me})`;
+          expect(r.hostile.map(strip), label).toEqual(ts.hostile.map(strip));
+          expect(r.peaceful.map(strip), label).toEqual(ts.peaceful.map(strip));
+        });
+        expect(spots.length).toBe(view.cities.filter((c) => c.owner === view.me).length * ranges.length);
+        expect(call<{ city: number; members: number[]; label: string }[]>(view, { m: 'campaigns', orders: [] }))
+          .toEqual(campaignsOf(view, []).map((c) => ({ city: c.city, members: c.members.map((u) => u.id), label: phaseLabel(c) })));
         // Offers and calls to answer, by id: with nothing queued, and with a War on each offer's sender queued
         // (it settles the offer: playtest 8.9.2).
         const diplomacyIds = (ds: { kind: string; id?: number }[]) => ds.filter((d) => d.kind === 'diplomacy').map((d) => d.id);
@@ -258,17 +315,41 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
           expect(diplomacyIds(call(view, { m: 'pending_decisions', orders: war })), `offer ${p.id} with War on its sender`)
             .toEqual(diplomacyIds(pendingDecisions(view, war) as { kind: string; id?: number }[]));
         }
-        // The race: the same teams in the same order and ranks, and the same empires hidden as not met.
+        // The race: the same teams in the same order and ranks, the same empires hidden as not met, and the same
+        // people's painting on each row (RacePage.tsx: the row's first member, none for an unmet empire).
         if (!view.players.some((p) => p.score?.length)) {
-          const race = call<{ team: number; rank: number; unmet: boolean }[]>(view, { m: 'race' });
+          const race = call<{ team: number; rank: number; unmet: boolean; face: string | null }[]>(view, { m: 'race' });
           const tracks = buildTracks(view, { aliveOnly: true });
           expect(race.map((r) => [r.team, r.rank]), 'race order').toEqual(tracks.map((t) => [t.team, t.rank]));
           expect(race.map((r) => r.unmet), 'unmet empires').toEqual(tracks.map((t) => unmetTeam(view, t.team)));
+          const faces = new Map(buildVpModel(view).rows.map((r) => [r.team, r.unmet ? null : r.members[0]!.faction]));
+          expect(race.map((r) => r.face), 'faces').toEqual(tracks.map((t) => faces.get(t.team)));
         }
         units += own.length;
       }
       expect(units).toBeGreaterThan(0);
       expect(routes).toBeGreaterThan(0);
+    }, 300_000);
+
+    it(`${save.name}: the unit page's words match`, () => {
+      let compared = 0;
+      for (const view of views(save.text)) {
+        const rust = call<Record<string, RustFacts>>(view, { m: 'unit_facts' });
+        for (const u of view.units) {
+          // Barbarians and aircraft have no unit page of this kind.
+          if (!view.players.some((p) => p.id === u.owner)) continue;
+          const { facts, gain, steps } = rust[u.id];
+          const label = `${u.kind} #${u.id} seen by player ${view.me}`;
+          expect({ ...facts, gain, steps, tiles: facts.tiles.map(({ parts: _parts, ...t }) => t) }, label)
+            .toEqual(webFacts(view, u));
+          // No hidden math: the parts of a figure add up to it.
+          for (const t of facts.tiles) {
+            if (t.parts.length) expect(t.parts.reduce((sum, p) => sum + p.amount, 0), `${label}: ${t.key}`).toBe(Number(t.value));
+          }
+          compared++;
+        }
+      }
+      expect(compared).toBeGreaterThan(0);
     }, 300_000);
 
     it(`${save.name}: the deal table, the coalition and the Score ledger match`, () => {
