@@ -235,6 +235,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     // The winner stands first, even on a tie with you.
     await expect(plate.locator('.m-podium li.first small')).toHaveText(f === 'swiss-win' ? 'You' : 'Celts');
     const podium = await plate.locator('.m-podium li').evaluateAll((lis) => lis.map((li) => [li.querySelector('small')!.textContent!.replace(/\u00a0/g, ' '), li.querySelector('b')!.textContent]));
+    const endTurn = (await plate.locator('.m-plate-kick').textContent())!.match(/^Turn \d+/)?.[0];
     await plate.getByTestId('end-report').tap();
     const report = page.getByTestId('game-report');
     await expect(report).toBeVisible();
@@ -243,9 +244,16 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     for (const [name, vp] of podium) expect(standings[name!], `${name} VP`).toBe(vp);
     for (const part of ['summary', 'time', 'battles']) {
       await report.locator(`[data-part="${part}"]`).tap();
+      expect(await report.locator('.m-gr-body').evaluate((el) => el.scrollTop), 'a new part starts at its top').toBe(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
       expect(await filled(page)).toBe(1);
       await page.screenshot({ path: path.join(out, `report-${part}-${f}-${size.width}x${size.height}.png`) });
+      // The game ends on one turn: the plate's and the charts'.
+      if (part === 'time') await expect(report.getByTestId('report-chart').locator('figcaption span').last()).toHaveText(endTurn!);
+      if (part === 'summary') {
+        await report.getByTestId('report-story').locator('li').last().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(out, `report-story-${f}-${size.width}x${size.height}.png`) });
+      }
     }
     await report.getByRole('button', { name: 'Back to the result' }).tap();
     await expect(plate).toBeVisible();

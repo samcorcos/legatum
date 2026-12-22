@@ -104,7 +104,8 @@ struct GameReportPage: View {
 
     var body: some View {
         // Back leads to the result the report was opened from.
-        PageFrame(title: "Game report", pinned: AnyView(segments), onBack: { game.send(["m": "show_end"]) }) {
+        PageFrame(title: "Game report", pinned: AnyView(segments), part: part.rawValue,
+                  onBack: { game.send(["m": "show_end"]) }) {
             switch part {
             case .summary: summary
             case .time: GameReportOverTime(measures: report.measures)

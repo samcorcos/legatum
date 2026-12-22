@@ -33,7 +33,8 @@ export function GameReportPage({ view, pg, leave, onBack, onTitle, onMap }: { vi
     <div className="m-seg" role="tablist">
       {PARTS.map((p) => <button key={p.id} type="button" role="tab" aria-selected={part === p.id} className={part === p.id ? 'on' : undefined} data-part={p.id} onClick={() => { feel.select(); setPart(p.id); }}>{p.label}</button>)}
     </div>
-    <div className="m-gr-body" role="tabpanel" aria-label={PARTS.find((p) => p.id === part)!.label}>
+    {/* A new part starts at its top. */}
+    <div key={part} className="m-gr-body" role="tabpanel" aria-label={PARTS.find((p) => p.id === part)!.label}>
       {part === 'summary' ? <Summary pg={pg} /> : part === 'time' ? <OverTime pg={pg} view={view} /> : <Battles pg={pg} />}
     </div>
     <footer className="m-gr-dock">
