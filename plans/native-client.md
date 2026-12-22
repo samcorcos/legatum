@@ -186,6 +186,10 @@ letterboxed, with Skip; a film that fails ends at once, and live feedback stops 
 unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
 Read more, the Game report and One more turn.
 
+In progress (#2369): the game report (`crates/client/src/postgame.rs`, `NativeGameReport.swift`), the web phone's Game
+report as a native page behind the end plate: Summary (final standings, your story), Over time (one measure at a time,
+a line per empire) and Battles (wars, cities taken and lost).
+
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
 orders and More. Found city (for a founder) or Ranged Attack (with a target in reach) is the first orb, filled; then
