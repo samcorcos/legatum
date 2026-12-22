@@ -25,15 +25,16 @@ impl Planner<'_> {
             .iter()
             .find(|p| p.id == self.ctx.me)
             .map(|p| p.team);
-        let founder_team = city.original_capital_of.and_then(|f| {
+        let founder = self.prize_founder(city);
+        let founder_team = founder.and_then(|f| {
             self.view()
                 .players
                 .iter()
                 .find(|p| p.id == f)
                 .map(|p| p.team)
         });
-        if !city.original_capital
-            || city.original_capital_of == Some(self.ctx.me)
+        if founder.is_none()
+            || founder == Some(self.ctx.me)
             || (my_team.is_some() && founder_team == my_team)
             || city.owner == self.ctx.me
             || self.view().players.iter().any(|p| {
@@ -47,6 +48,19 @@ impl Planner<'_> {
             0
         } else {
             1
+        }
+    }
+
+    /// The empire whose loss makes `city` worth 1 VP to a holder on another team: the founder of an
+    /// original capital, or of any city when every city scores (`RuleExperiments::city_vp`; mirrors
+    /// `legatum_core::scoring::capitals_held`).
+    pub(crate) fn prize_founder(&self, city: &CityView) -> Option<legatum_core::PlayerId> {
+        if city.original_capital {
+            city.original_capital_of
+        } else if self.view().rule_experiments.city_vp && !self.sacks_city(city) {
+            city.founder.filter(|f| !f.is_barbarian())
+        } else {
+            None
         }
     }
 

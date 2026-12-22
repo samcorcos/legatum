@@ -230,7 +230,12 @@ impl WinFacts {
         let runway = crate::funding::runway_of(e.gold, e.gold_per_turn.total);
         let runway_short =
             runway.map_or(0, |r| (floor - r.min(floor as u32) as i32) * 1000 / floor);
-        let expected = legatum_core::data::EXPECTED_GAME_TURNS.max(1) as i64;
+        // A Blitz game is late long before a standard game's expected length: VP weigh in on its
+        // own clock.
+        let expected = match view.turn_limit {
+            Some(limit) if view.rule_experiments.city_vp => limit.max(1) as i64,
+            _ => legatum_core::data::EXPECTED_GAME_TURNS.max(1) as i64,
+        };
         let own_progress = teams
             .iter()
             .find(|t| t.team == view.team)
@@ -253,7 +258,7 @@ impl WinFacts {
             teams,
             runway_short,
             vp_unit: 1,
-            hold_turns: legatum_core::data::VP_HOLD_TURNS as i32,
+            hold_turns: view.rule_experiments.vp_hold_turns() as i32,
             relative: [100; 3],
             race_rivals: [leader, closest],
             race_gene: 0,

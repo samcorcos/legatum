@@ -227,7 +227,12 @@ fn shuffle_factions(factions: &mut [legatum_core::Faction], seed: u64, stream: u
 fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
     let mut setup = GameSetup::all_ai(seed);
     setup.players.truncate(opts.lobby.players);
-    (setup.width, setup.height) = opts.lobby.map_size.dimensions();
+    (setup.width, setup.height) = match opts.lobby.map_size {
+        crate::lobby::MapSize::Small if opts.rule_experiments.city_vp => {
+            legatum_core::blitz::SMALL_MAP
+        }
+        size => size.dimensions(),
+    };
     let mut factions = opts.lobby.factions.unwrap_or_else(|| {
         if opts.lobby.all_factions {
             // One cyclic window of eight per eight games, turned one seat per game. Every

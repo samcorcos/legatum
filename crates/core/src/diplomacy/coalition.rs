@@ -144,7 +144,7 @@ fn state_target(state: &GameState) -> Option<(Candidate, Candidate)> {
                     state
                         .vp_holds
                         .get(&t)
-                        .map(|held| crate::data::VP_HOLD_TURNS.saturating_sub(*held)),
+                        .map(|held| state.setup.rule_experiments.vp_hold_turns().saturating_sub(*held)),
                 )
             }),
     )

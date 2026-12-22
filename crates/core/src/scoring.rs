@@ -195,16 +195,25 @@ pub const GREAT_WORK_VP: u32 = 1;
 pub const CAPITAL_VP: u32 = 1;
 
 /// The rival original capitals `p` holds now, by city id, with their names. Each is worth
-/// `CAPITAL_VP` while `p` holds it: an original capital founded by an empire of another team.
+/// `CAPITAL_VP` while `p` holds it: an original capital founded by an empire of another team, or
+/// any city such an empire founded under `RuleExperiments::city_vp`.
 /// Retaken by anyone or razed, the point is gone the same turn.
 pub fn capitals_held(state: &GameState, p: PlayerId) -> Vec<(CityId, String)> {
-    let team = state.team_of(p);
     state
         .cities
         .values()
-        .filter(|c| c.owner == p && c.original_capital && state.team_of(c.founder) != team)
+        .filter(|c| c.owner == p && is_prize(state, c))
         .map(|c| (c.id, c.name.clone()))
         .collect()
+}
+
+/// Whether holding `c` scores for its owner: another team's empire founded it, and it is an original
+/// capital or every city scores (`RuleExperiments::city_vp`).
+fn is_prize(state: &GameState, c: &crate::state::City) -> bool {
+    (c.original_capital || state.setup.rule_experiments.city_vp)
+        && !c.owner.is_barbarian()
+        && !c.founder.is_barbarian()
+        && state.team_of(c.founder) != state.team_of(c.owner)
 }
 
 /// Who holds each rival original capital that scores now: city id to (holder, city name).
@@ -213,11 +222,7 @@ pub(crate) fn capital_holders(state: &GameState) -> BTreeMap<CityId, (PlayerId, 
     state
         .cities
         .values()
-        .filter(|c| {
-            c.original_capital
-                && !c.owner.is_barbarian()
-                && state.team_of(c.founder) != state.team_of(c.owner)
-        })
+        .filter(|c| is_prize(state, c))
         .map(|c| (c.id, (c.owner, c.name.clone())))
         .collect()
 }
@@ -543,7 +548,7 @@ fn update_vp_holds(
     alive: &[TeamId],
     events: &mut Vec<Event>,
 ) -> Vec<TeamId> {
-    let needed = crate::data::VP_HOLD_TURNS;
+    let needed = state.setup.rule_experiments.vp_hold_turns();
     let mut complete = Vec::new();
     for team in state.teams() {
         let vp = team_vp(state, team);
@@ -552,12 +557,15 @@ fn update_vp_holds(
         match (state.vp_holds.get(&team).copied(), at_target) {
             (None, true) => {
                 state.vp_holds.insert(team, 1);
-                events.push(Event::VictoryHoldStarted {
-                    team,
-                    vp,
-                    target,
-                    turns_needed: needed,
-                });
+                // A hold of one turn is already won: there is no countdown to announce.
+                if needed > 1 {
+                    events.push(Event::VictoryHoldStarted {
+                        team,
+                        vp,
+                        target,
+                        turns_needed: needed,
+                    });
+                }
             }
             (Some(held), true) => {
                 state.vp_holds.insert(team, held + 1);
@@ -609,7 +617,7 @@ pub fn holds_own_capital(state: &GameState, team: TeamId) -> bool {
 /// Last team standing; else the only team that still holds an original capital of its own; else a
 /// team that has held its VP target for `data::VP_HOLD_TURNS`
 /// turn ends (several complete the same turn: highest VP, then population, exact tie = draw);
-/// else at the turn limit the highest VP (exact tie = draw), or in a `score_victory` game the highest score (then VP, then population; exact tie = draw).
+/// else at the turn limit the highest VP (exact tie = draw), or in a `score_victory` game the highest score (in a `city_vp` game the highest VP, then score) (then VP, then population; exact tie = draw).
 fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
     let all_teams = state.teams();
     let alive: Vec<TeamId> = all_teams
@@ -672,12 +680,11 @@ fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
             );
             finish(state, None, reason, events);
         } else {
-            let reason = format!(
-                "{} held {vp} of {} VP for {} turns",
-                team_label(state, team),
-                team_target(state, team),
-                crate::data::VP_HOLD_TURNS
-            );
+            let (label, target) = (team_label(state, team), team_target(state, team));
+            let reason = match state.setup.rule_experiments.vp_hold_turns() {
+                1 => format!("{label} reached {vp} of {target} VP"),
+                turns => format!("{label} held {vp} of {target} VP for {turns} turns"),
+            };
             finish(state, Some(team), reason, events);
         }
         return;
@@ -691,7 +698,36 @@ fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
             .unwrap_or(crate::data::DEFAULT_TURN_LIMIT)
         && let Some(&(team, vp, _)) = ranked.first()
     {
-        if state.setup.rule_experiments.score_victory {
+        let rules = state.setup.rule_experiments;
+        if rules.city_vp {
+            // VP first; the score, then population, only breaks a tie.
+            let mut order: Vec<(TeamId, u32, u32, i32)> = ranked
+                .iter()
+                .map(|&(t, vp, pop)| (t, vp, team_score(state, t), pop))
+                .collect();
+            order.sort_by(|a, b| (b.1, b.2, b.3).cmp(&(a.1, a.2, a.3)).then(a.0.cmp(&b.0)));
+            let (team, vp, score, pop) = order[0];
+            let next = order.get(1).copied();
+            let label = team_label(state, team);
+            match next {
+                Some((_, v, s, p)) if (v, s, p) == (vp, score, pop) => {
+                    let reason =
+                        format!("Draw at the turn limit: tied on {vp} VP and a score of {score}");
+                    finish(state, None, reason, events);
+                }
+                Some((_, v, ..)) if v == vp => {
+                    let reason =
+                        format!("{label} wins the tie on {vp} VP with a score of {score}");
+                    finish(state, Some(team), reason, events);
+                }
+                _ => {
+                    let reason = format!("{label} has the most VP ({vp}) at the turn limit");
+                    finish(state, Some(team), reason, events);
+                }
+            }
+            return;
+        }
+        if rules.score_victory {
             // (team, score, vp, population): the higher score wins, then VP, then population.
             let mut scores: Vec<(TeamId, u32, u32, i32)> = ranked
                 .iter()

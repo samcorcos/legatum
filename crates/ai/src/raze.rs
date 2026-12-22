@@ -51,9 +51,9 @@ impl Planner<'_> {
     /// the point is held, so whoever takes it next scores it; original capitals cannot be razed
     /// since rules 160, #2044).
     pub(crate) fn rival_capital_vp(&self, city: &CityView) -> i32 {
-        if !city.original_capital {
+        let Some(founder) = self.prize_founder(city) else {
             return 0;
-        }
+        };
         let me = self.ctx.me;
         let my_team = self
             .view()
@@ -61,7 +61,7 @@ impl Planner<'_> {
             .iter()
             .find(|p| p.id == me)
             .map(|p| p.team);
-        let founder_team = city.original_capital_of.and_then(|f| {
+        let founder_team = Some(founder).and_then(|f| {
             self.view()
                 .players
                 .iter()
@@ -73,7 +73,7 @@ impl Planner<'_> {
                 && p.id != me
                 && Some(p.team) != my_team
                 && Some(p.team) != founder_team
-                && city.original_capital_of != Some(p.id)
+                && founder != p.id
         });
         i32::from(open)
     }
@@ -84,11 +84,8 @@ impl Planner<'_> {
         let v = self.view();
         let team_of = |p| v.players.iter().find(|q| q.id == p).map(|q| q.team);
         i32::from(
-            city.original_capital
-                && city.owner == self.ctx.me
-                && city
-                    .original_capital_of
-                    .is_some_and(|f| team_of(f) != team_of(self.ctx.me)),
+            city.owner == self.ctx.me
+                && self.prize_founder(city).is_some_and(|f| team_of(f) != team_of(self.ctx.me)),
         )
     }
 

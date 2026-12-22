@@ -1411,6 +1411,26 @@ pub fn explore_ruin(state: &mut GameState, unit: UnitId, events: &mut Vec<Event>
         Some(t) if t.ruin => t.ruin = false,
         _ => return,
     }
+    // Blitz: a ruin on a legal site becomes your city instead of paying a reward.
+    let rules = state.setup.rule_experiments;
+    if rules.villages {
+        let gap = rules.min_city_gap(state.player(owner).faction);
+        let legal = state.map.get(pos).is_some_and(|t| {
+            t.wonder.is_none()
+                && crate::settlement::legal_site(
+                    owner,
+                    gap,
+                    t.terrain,
+                    t.owner,
+                    pos,
+                    state.cities.values().map(|c| c.pos),
+                )
+        });
+        if legal {
+            super::cities::found_city_at(state, owner, pos, false, false, events);
+            return;
+        }
+    }
     // The reward is fixed per ruin at map generation: it depends only on the game seed and the
     // ruin's tile, never on the turn or on which unit steps in (rules 103). It stays hidden.
     let roll = ruin_roll(state.setup.seed, pos);

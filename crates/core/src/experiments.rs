@@ -400,6 +400,25 @@ pub struct RuleExperiments {
     /// (`scoring::score_parts`). A Blitz game sets it (`blitz::apply`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub score_victory: bool,
+    /// Every city of another team's that you hold is worth 1 VP, not only original capitals
+    /// (`scoring::prize_holder`), reaching the VP target wins that turn, and at the turn limit VP
+    /// come first and the score only breaks ties. A Blitz game sets it (`blitz::apply`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub city_vp: bool,
+    /// A unit that walks into a ruin on a legal city site founds a city there
+    /// (`rules::units::explore_ruin`), and the map has more ruins (`mapgen`). Blitz sets it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub villages: bool,
+    /// Everything a city builds costs this percent of its Production price. Blitz sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub production_percent: Option<u16>,
+    /// A city needs this percent of the usual Food to grow. Blitz sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub growth_percent: Option<u16>,
+    /// A World Age begins every this many turns, whatever the empires have researched, instead of
+    /// when the first empire enters the era. Blitz sets it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub age_turns: Option<u16>,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -585,6 +604,8 @@ impl RuleExperiments {
             "hard-v2-ai" => self.hard_v2_ai = true,
             "start-met" => self.start_met = true,
             "score-victory" => self.score_victory = true,
+            "city-vp" => self.city_vp = true,
+            "villages" => self.villages = true,
             _ => {
                 let (name, value) = flag
                     .split_once('=')
@@ -599,6 +620,9 @@ impl RuleExperiments {
                     ("decadence-slope", 0..=1000) => {
                         self.decadence_slope = (value != DEFAULT_DECADENCE_SLOPE).then_some(value)
                     }
+                    ("production-percent", 1..=100) => self.production_percent = Some(value),
+                    ("growth-percent", 1..=100) => self.growth_percent = Some(value),
+                    ("age-turns", 1..=500) => self.age_turns = Some(value),
                     ("vp-target", 1..=60) => self.vp_target = Some(value as u8),
                     ("objective-scale", 50..=1000) => {
                         self.objective_scale = (value != DEFAULT_OBJECTIVE_SCALE).then_some(value)
@@ -641,7 +665,7 @@ impl RuleExperiments {
     /// Great Works keep their standard prices. Optional overrides replace base drawbacks.
     pub fn base_production_cost(self, faction: crate::Faction, item: crate::ProductionItem) -> i32 {
         use crate::ProductionItem;
-        match item {
+        self.scaled_production(match item {
             ProductionItem::Unit { unit } => self.unit_stats_for(faction, unit).cost,
             ProductionItem::Project { .. } => 0,
             ProductionItem::Improvement { improvement, .. } => {
@@ -657,11 +681,37 @@ impl RuleExperiments {
             ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
                 self.building_stats_for(faction, building).cost
             }
+        })
+    }
+
+    /// A Production price under `production_percent`; never below 1 for something that costs.
+    pub fn scaled_production(self, cost: i32) -> i32 {
+        match self.production_percent {
+            Some(p) if cost > 0 => (cost * i32::from(p) / 100).max(1),
+            _ => cost,
+        }
+    }
+
+    /// Food a city of `population` needs to grow, under `growth_percent`.
+    pub fn growth_threshold(self, population: i32) -> i32 {
+        let base = crate::data::growth_threshold(population);
+        self.growth_percent
+            .map_or(base, |p| (base * i32::from(p) / 100).max(1))
+    }
+
+    /// Turn ends a team must stay at its VP target to win: 1 (it wins at once) under `city_vp`.
+    pub fn vp_hold_turns(self) -> u32 {
+        if self.city_vp {
+            1
+        } else {
+            crate::data::VP_HOLD_TURNS
         }
     }
 
     pub fn settler_cost_step(self) -> i32 {
-        crate::data::SETTLER_COST_STEP + if self.settler_escalation { 100 } else { 0 }
+        self.scaled_production(
+            crate::data::SETTLER_COST_STEP + if self.settler_escalation { 100 } else { 0 },
+        )
     }
 
     /// City upkeep for an empire of `cities` cities: each costs

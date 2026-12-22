@@ -1245,6 +1245,11 @@ impl GameState {
         if !self.finished {
             return Some("the game is not finished");
         }
+        // Blitz is short: any living human may play on, whoever won.
+        if self.setup.blitz {
+            let living = self.players.iter().any(|p| p.is_human && p.alive);
+            return (!living).then_some("no living human is left to play on");
+        }
         let Some(winner) = self.winner else {
             return Some("only a living victor can continue after victory");
         };
