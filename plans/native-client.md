@@ -272,7 +272,7 @@ As built (2026-12-21): the lists of your cities and your units (`crates/client/s
 `app/src/client.wasm.test.ts`; `crates/native/src/lists.rs`, `NativeLists.swift`), the web phone's Cities and Army list
 as two pages, opened by Cities and Army in the game menu. Both keep the web's Needs you order, with this turn's decisions
 ahead of the rest, and the army counts them ("4 need orders") where the web counts idle units. A city's row is its
-name, what it makes with its turns (red when it needs you, "Great Library lost to Sparta" included) and its Production, and opens the
+name, what it makes with its turns (red when it needs you, "Library of Alexandria lost to Sparta" included) and its Production, and opens the
 city's page; a unit's is its name, its status and place, and its health, and selects it on the map. The dock answers the
 top row when it is a decision (Choose production, Give orders), with the accent outline on it, else Back to the map. Not
 yet: the web's other sorts, a city's other numbers (they are on its page), the upgrades (the "1 can upgrade" count, the

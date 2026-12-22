@@ -183,7 +183,7 @@ mod tests {
         let row = &page.rows[0];
         assert_eq!(
             (row.name.as_str(), row.doing.as_str(), row.turns),
-            ("Kyoto", "Great Library lost to Germany", None)
+            ("Kyoto", "Library of Alexandria lost to Germany", None)
         );
         assert!(row.bad && row.waits);
         assert_eq!(page.next, Some(row.id));
