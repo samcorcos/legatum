@@ -27,7 +27,7 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     // The card stays over the map; the top-right ribbon and bottom-right turn dock are soft edges,
     // covered only when the card would otherwise hide the selected unit, a panel, or its route.
     const parentRect = parent.getBoundingClientRect();
-    const soft = [...document.querySelectorAll<HTMLElement>('.leader-ribbon, .lr-popover, .turn-action-dock')]
+    const boxes = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)]
       .filter((node) => node.offsetWidth > 0 && node.offsetHeight > 0)
       .map((node) => {
         const r = node.getBoundingClientRect();
@@ -38,8 +38,9 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
           bottom: r.bottom - parentRect.top + 4,
         };
       });
+    const soft = boxes('.leader-ribbon, .lr-popover, .turn-action-dock');
     const area = { left: 0, top: 56, right: parent.clientWidth, bottom: parent.clientHeight };
-    const next = placeCard(anchor, { width: el.offsetWidth, height: el.offsetHeight }, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners });
+    const next = placeCard(anchor, { width: el.offsetWidth, height: el.offsetHeight }, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners, controls: boxes('.unit-panel') });
     setPos((p) => (p && p.left === next.left && p.top === next.top ? p : next));
   });
   // No anchor: the card is laid out inline (inside the touch action card).

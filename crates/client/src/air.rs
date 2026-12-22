@@ -317,7 +317,7 @@ fn ordered_strike_defence(
     } else if air_defence_spent(view, orders, plane.id, target) {
         " · Air Defence stops your other strike"
     } else if teammate_may_meet_defence(view, plane, target) {
-        " · Air Defence may stop the strike"
+        " · Air Defence may stop it"
     } else {
         " · Air Defence stops the strike"
     }
@@ -878,7 +878,7 @@ mod tests {
         let stops = " · Air Defence stops the strike";
         assert_eq!(
             says(first, UnitKind::Bomber, home),
-            " · Air Defence may stop the strike"
+            " · Air Defence may stop it"
         );
         assert_eq!(says(later, UnitKind::Bomber, home), stops);
         assert_eq!(says(first, UnitKind::StealthBomber, home), stops);

@@ -136,7 +136,7 @@ describe('what an aircraft is doing, in plain words', () => {
       v.aircraft = [...v.aircraft!.filter((a) => a.owner === 0), { id, owner: 1, kind, city: from.id, hp: 100 }];
       return says(bomber, [at(51)]);
     };
-    expect(withMate(49, 'Bomber')).toBe('Striking this turn · Air Defence may stop the strike');
+    expect(withMate(49, 'Bomber')).toBe('Striking this turn · Air Defence may stop it');
     expect(airChoices(v, city, bomber, [at(51)], [], undefined).stopped).toBe(true);
     expect(says(bomber, [at(51), at(50)])).toBe('Striking this turn · Air Defence stops your other strike');
     const stops = 'Striking this turn · Air Defence stops the strike';

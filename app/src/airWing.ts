@@ -307,7 +307,7 @@ function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane:
   if (airDefenceSpent(view, orders, plane.id, target)) return 'other';
   return teammateMayMeetDefence(view, plane, target) ? 'may' : 'stopped';
 }
-const ORDERED_STRIKE = { stopped: ' · Air Defence stops the strike', may: ' · Air Defence may stop the strike', other: ' · Air Defence stops your other strike', none: '' };
+const ORDERED_STRIKE = { stopped: ' · Air Defence stops the strike', may: ' · Air Defence may stop it', other: ' · Air Defence stops your other strike', none: '' };
 
 /** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
 export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
