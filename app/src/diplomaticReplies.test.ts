@@ -12,7 +12,7 @@ it('gives the heaviest part of the score that points the way the AI answered', (
 });
 
 it('blames the base score only when nothing else counted against the offer', () => {
-  expect(replyReason(reply(false, -16, 'Base score: -10', 'Upkeep cost: -6'))).toBe('The upkeep cost them too much.');
+  expect(replyReason(reply(false, -16, 'Base score: -10', 'Upkeep cost: -6'))).toBe('An Alliance would cost them too much Gold.');
   expect(replyReason(reply(false, -10, 'Base score: -10'))).toBe('They saw too little to gain.');
 });
 
@@ -23,12 +23,13 @@ it('puts a flat refusal before the score', () => {
 it('says nothing it cannot back', () => {
   expect(replyReason({ accepted: false, proposal: {} })).toBeNull();
   expect(replyReason(reply(false, 12, 'Base score: -10', 'Shared enemy: +25'))).toBeNull();
+  expect(replyReason(reply(false, -96, 'Base score: -10', 'Upkeep cost: -6', 'Other factors: -80'))).toBeNull();
 });
 
 it('has a line for every part of the score the AI can save', () => {
   const rust = readFileSync(new URL('../../crates/ai/src/diplomacy.rs', import.meta.url), 'utf8');
   const start = rust.indexOf('("Base score", -10)');
   const block = rust.slice(start, rust.indexOf('];', start));
-  const labels = [...block.matchAll(/\(\s*"([^"]+)",/g), ...rust.matchAll(/details\.terms\.push\(\("([^"]+)",/g)].map((m) => m[1]);
+  const labels = [...block.matchAll(/\(\s*"([^"]+)",/g), ...rust.matchAll(/details\s*\.terms\s*\.push\(\(\s*"([^"]+)",/g)].map((m) => m[1]);
   expect([...new Set(labels)].sort()).toEqual(Object.keys(SCORE_LINES).sort());
 });
