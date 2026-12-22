@@ -12,7 +12,7 @@ Units, combat, the technology tree and faction rules are unchanged, except facti
 
 **Why.** In the first Blitz 40% of turns landed nothing, the 3 free Settlers were the whole expansion phase, and the score paid for sitting still: an empire that attacked won no more often than one that did not (`docs/learnings/2026-12/21-blitz-why-not-fun.md`). A tester beat Hard easily and would not replay it, partly because the game stopped at the last turn.
 
-**Changed while building it (Claude's judgment, for the maintainer to confirm).**
+**Changed while building it.** The maintainer confirmed the first two on 2026-12-22 ("Keep both changes"); the other two are Claude's judgment.
 
 - **The target is 4 VP, not about 6.** In 400 Hard games with a target of 6 nobody reached it: the best empire ended on about 2 VP and never passed 4.
 - **Faction goals are off.** Athens and the Celts met theirs in nearly every game and won 72% and 67%, while nine factions met theirs in 2% of games or fewer. With goals off they win 21% and 23%.
