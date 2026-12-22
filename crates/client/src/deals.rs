@@ -171,22 +171,22 @@ pub fn offer_gpt_forecast(view: &PlayerView, gpt: i32, orders: &[Order]) -> Opti
     }
     let turns = GPT_DEAL_TURNS as i32;
     let cap = free_gpt(view, orders);
-    let none = "You have no spare Gold income to promise.";
-    let spare = if cap == 0 {
-        none.to_string()
+    // Over what we can spare, only the error says so.
+    let spare = if g > cap {
+        String::new()
     } else {
-        format!("You have {cap} Gold a turn to spare.")
+        format!(" You have {cap} Gold a turn to spare.")
     };
     if g > 0 {
         return Some(Forecast {
             tone: "cost",
             text: format!(
-                "You pay {g} Gold a turn for {turns} turns ({} total). {spare}",
+                "You pay {g} Gold a turn for {turns} turns ({} total).{spare}",
                 thousands(g * turns)
             ),
             error: (g > cap).then(|| {
                 if cap == 0 {
-                    none.to_string()
+                    "You have no spare Gold income to promise.".to_string()
                 } else {
                     format!("You have {cap} Gold a turn to spare, so offer at most {cap}.")
                 }

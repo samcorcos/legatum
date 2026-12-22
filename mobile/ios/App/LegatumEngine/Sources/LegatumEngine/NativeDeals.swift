@@ -255,6 +255,8 @@ struct DealPageView: View {
     let page: DealPage
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
+    /// When What would it take? was tapped: Offer deal lands under that finger, so it ignores taps for 0.4 s.
+    @State private var takenAt = Date.distantPast
 
     var body: some View {
         PageFrame(title: page.title, dismiss: .back, onBack: { game.closeDeal() }) {
@@ -439,7 +441,10 @@ struct DealPageView: View {
             HStack(spacing: 8) {
                 if page.ask {
                     offerButton
-                    Button { game.dealTakeIt() } label: { DealDockLabel(text: "What would it take?") }
+                    Button {
+                        takenAt = Date()
+                        game.dealTakeIt()
+                    } label: { DealDockLabel(text: "What would it take?") }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                 } else {
                     offerButton
@@ -450,7 +455,10 @@ struct DealPageView: View {
 
     private var offerButton: some View {
         let filled = page.offerFilled && !page.ask
-        return Button { game.offerDeal() } label: {
+        return Button {
+            guard Date().timeIntervalSince(takenAt) > 0.4 else { return }
+            game.offerDeal()
+        } label: {
             if filled { DealDockLabel(text: "Offer deal") } else { Text("Offer deal") }
         }
         .buttonStyle(AtlasButtonStyle(filled: filled))
@@ -466,6 +474,8 @@ struct DealPageView: View {
 /// the pact, what the move brings, why it can't be made, and the queued pledge with ×.
 struct CoalitionSection: View {
     let call: CoalitionCall
+    /// Declare War is armed: the dock says when the War starts, so the section doesn't.
+    let armed: Bool
     @ObservedObject var game: NativeGame
 
     var body: some View {
@@ -477,7 +487,7 @@ struct CoalitionSection: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(call.line)
             if let pact = call.pact { DealNote(text: pact) }
-            ForEach(call.rule, id: \.self) { DealNote(text: $0) }
+            ForEach(call.rule.filter { !armed || $0 != call.armed }, id: \.self) { DealNote(text: $0) }
             if let why = call.why { DealNote(text: why) }
             ForEach(Array(call.queued.enumerated()), id: \.offset) { _, part in
                 QueuedTrace(text: part.name, detail: part.when) {
@@ -604,7 +614,7 @@ struct LedgerPageView: View {
                 Text(hold).font(Atlas.title(14)).foregroundColor(Atlas.accent)
             }
             if let gold = page.gold {
-                DealNote(text: "Gold: \(gold)")
+                DealNote(text: "\(gold.formatted(.number.locale(Locale(identifier: "en_US")))) Gold in the treasury")
             }
             VStack(spacing: 0) {
                 if page.lines.isEmpty {

@@ -197,7 +197,7 @@ Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Lin
 relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
 taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
 link (the web's link needs the site's address and build id, which the app does not carry), map pings, deal quotes,
-the observer's perspective, hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer row is blocked: "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, that sends the plan again and clears Ready, so the player taps Ready again; the notice says why). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
+the observer's perspective, hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer row is blocked: "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, a refused order you queued sends the plan again and clears Ready, so the player taps Ready again; the notice says why. A refused build or step the game added at Ready leaves Ready standing: the host skips that order when the turn ends). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. Game moments come from the host's turn events, as a local turn's do; a game that ended while the phone was away opens on its end, Final standings works without a connection, and the plates say Leave game, which asks a host before it closes the game for everyone. A turn that resolved while the phone was away shows no moments, only the game's end. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
 leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
 
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
@@ -205,10 +205,10 @@ resolved turn's events and queues them, one on screen at a time over everything:
 era's film, Choose research when nothing is queued), a new Age's score check (your VP as the target's boxes, where
 you stand, the Age card, its price on the filled button when it can be paid now, then a row in the queued strip
 with a × until the turn ends), a world wonder you built (its film), a wonder race
-lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, your empire's
-fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
+lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, any team reaching
+its victory target (the web alarm's words, See the race), your empire's fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
 plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
-the quiet one beside it; the end and your fall offer View the map, with Back to title as the quiet button, and
+the quiet one beside it; the end and your fall offer View the map, with Back to title (Leave game online) as the quiet button, and
 Final standings (the filled turn button once the game is over) shows the end again, without its
 film or haptic. Films play once a session,
 letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
@@ -283,6 +283,44 @@ and nobody has listened to it; the above is what the code is written to do (the 
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.
 - Exit: the TypeScript map (`app/src/map/`) is deleted, the UI reviewer passes, frame times no worse than today.
+
+### First step: the painted map behind `?rustmap=1` (issue 2375)
+
+As built:
+
+- `crates/painted-map-web` puts `crates/render` on an `OffscreenCanvas` with WebGPU, or WebGL2 where there is none
+  (`?rustmap=webgl2` forces it). `app/src/rustmap/` runs it in a worker in place of `MapCanvas`: it draws the seat's
+  filtered `PlayerView`, follows new views, pans and zooms. A new seat, game or observer perspective gets a new
+  worker, so nothing painted for one player can show to the next. If it cannot run, the ordinary map comes back: its
+  program files do not arrive, its worker goes silent for 20 seconds before the first whole picture, the canvas keeps
+  refusing frames, or the browser takes the graphics device away. (While the program itself downloads, the limit is two
+  minutes.)
+- `scripts/build-rustmap.sh` makes the package (`app/src/rustmap-pkg`, git-ignored). It is opt-in: CI and the deploy
+  do not build it, and without it the flag shows the ordinary map. Without the flag the page downloads nothing of it
+  (`app/e2e/turn-flow.spec.ts`), and Lockdown Mode keeps the TypeScript map.
+- In `crates/render`, art is read through `files.rs` and background painting goes through `work.rs`. Natively both are
+  the disk and the threads they were. In the browser the worker supplies the files, decoded as they are first painted,
+  and paints waiting chunks between frames.
+- Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
+  is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
+  valid frame times yet.
+
+Not yet:
+
+- Selection, reach, orders, animation and every other map input. The minimap, the lens buttons, the compass rose and
+  the advisor's ring on a tile are not shown.
+- City banners do not fade over a unit behind them (`bannerUnitOverlapAlpha`). Port this before players get this map.
+- What the native map also lacks: the natural wonders' badges (their only mark zoomed out) and their "+25%" labels,
+  the dashed red hex around a barbarian camp and the edge vignette (all three are #2443), and the marks listed as
+  still to port under Phase 1c (a city under attack shows no alarm).
+- Names and resource medallions are painted into the chunks, so between two chunk levels they shrink a little (at zoom
+  1.8 a medallion is three quarters of the TypeScript map's size). The TypeScript map keeps their size at every zoom.
+- The opening view is centred on the whole window; the TypeScript map allows for the panels around it.
+- Painting on a second worker: a chunk painted while the map moves holds up that frame.
+- Building it in CI and the deploy, with its crates in the third-party notices.
+- One browser adapter: `crates/map-web` (`?map3d=1`, #2399) opens its own WebGPU canvas for the 3D terrain. The two
+  stay apart while both are tests: that one draws on the page's thread under the TypeScript map, this one in a worker
+  in its place. Whoever makes either of them the map players get folds the two together.
 
 ## Later
 
