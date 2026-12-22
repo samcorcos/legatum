@@ -145,7 +145,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       { strength: `Tambos replaces Roadworks (${RULES.tambosCost} Production, ${RULES.tambosRange}/${RULES.railwaysTambosRange} tile range, +1 Food, +${RULES.tambosHealBonus} health heal).`, strengthIcon: 'building-roadworks', onCard: true },
       specialRow('Inca', 'unit-archer'),
     ],
-    counteredBy: `Raid undefended cities: the Inca can’t buy defenders. Force army builds or take Food cities to keep them under ${RULES.incaGranariesNetFood} surplus Food a turn.`,
+    counteredBy: 'Raid their cities: the Inca can’t buy defenders. Make them raise armies, or take their Food cities.',
   },
   Aztecs: {
     tier: 'starter',
