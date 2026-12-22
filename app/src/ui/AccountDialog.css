@@ -151,6 +151,15 @@
   gap: 6px;
 }
 
+.account-save-remove {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--ink);
+}
+
 .account-danger-box {
   margin: 10px 0 0;
   padding: 10px 12px;

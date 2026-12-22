@@ -251,6 +251,7 @@ it('offers the same synced game after a failed download, then the local save aft
 
     // Failed twice: the local autosave is untouched and Continue opens it, never a different synced game.
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('saved on this device instead');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('still in your account');
     expect(host.querySelector('[data-testid="continue-cloud"]')).toBeNull();
     const fallbackBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Continue'))!;
     expect(fallbackBtn.textContent).toContain('Rome');
@@ -267,6 +268,32 @@ it('offers the same synced game after a failed download, then the local save aft
     expect(host.querySelector('[data-testid="continue-cloud"]')?.classList.contains('primary')).toBe(true);
   } finally {
     globalThis.fetch = origFetch;
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+  }
+});
+
+it('says an expired sign-in signed you out, and offers the same synced game after signing in again', async () => {
+  const signIn = () => {
+    localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }));
+    resetAccountStateForTest();
+  };
+  setAccountsUrlForTest('https://accounts.playlegatum.com');
+  signIn();
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (String(input).endsWith('/v1/saves')
+    ? Response.json({ saves: [{ campaignId: 'expired-camp', turn: 9, savedAt: '2026-12-13T12:00:00.000Z', label: 'Sam', faction: 'Athens', rulesVersion: 148, sizeBytes: 512, updatedAt: 1797163200000 }] })
+    : new Response('expired', { status: 401 }))));
+  try {
+    await show(<TitleScreen />);
+    const cloud = () => host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement | null;
+    await press(cloud()!);
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('You were signed out. Sign in again to open your synced games.');
+    expect(cloud()).toBeNull();
+    act(signIn);
+    await wait(50);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(cloud()?.textContent).toContain('Turn 9 ');
+  } finally {
     setAccountsUrlForTest(null);
     resetAccountStateForTest();
   }
