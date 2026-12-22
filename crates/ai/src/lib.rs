@@ -190,6 +190,12 @@ pub struct OpponentMemory {
     pub threat_log: Vec<threat::ThreatEvent>,
     #[serde(default)]
     pub campaigns: campaign::CampaignMemory,
+    /// The committed win plan (absent in older saves, which start it afresh).
+    #[serde(default)]
+    pub(crate) win_plan: search::win_plan::WinPlanMemory,
+    /// Where our air strikes met enemy Fighters (absent in older saves).
+    #[serde(default)]
+    pub(crate) air: air::AirMemory,
 }
 
 pub trait Brain: Send {

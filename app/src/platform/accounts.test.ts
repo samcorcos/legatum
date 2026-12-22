@@ -1067,4 +1067,108 @@ describe('platform/accounts', () => {
       Object.defineProperty(globalThis, 'indexedDB', { value: origIdb, configurable: true, writable: true });
     }
   });
+
+  describe('going back a turn', () => {
+    const campaign = 'camp-back';
+    const account = { id: 'acc-A', email: 'a@example.com' };
+    const originalIdb = globalThis.indexedDB;
+    const at = (minute: number) => `2026-12-13T12:${String(minute).padStart(2, '0')}:00.000Z`;
+    const turnDraft = (turn: number, minute: number) => ({
+      campaign, turn, savedAt: at(minute), label: 'A', faction: 'Rome', text: JSON.stringify({ version: 1, turn, savedAt: at(minute), game: '{}' }),
+    });
+    type Server = { save: { campaignId: string; revision: number; turn: number; savedAt: string } | null; puts: { turn: number; rewind: boolean; base: number | null; status: number }[] };
+
+    /** The upload rules of infra/accounts `handlePutSave`, for one campaign. */
+    const serve = (): Server => {
+      const server: Server = { save: null, puts: [] };
+      vi.stubGlobal('CompressionStream', undefined); // Plain bodies, so the stub can read them.
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith('/v1/auth/verify-code')) return Response.json({ token: 'a'.repeat(64), account });
+        if (init?.method !== 'PUT') return Response.json({ saves: server.save ? [server.save] : [] });
+        const h = init.headers as Record<string, string>;
+        const { turn, savedAt } = JSON.parse(String(init.body)) as { turn: number; savedAt: string };
+        const rewind = h['X-Save-Rewind'] === '1';
+        const base = h['X-Save-Base-Revision'] ? Number(h['X-Save-Base-Revision']) : null;
+        const old = server.save;
+        const reason = !old ? null
+          : base !== null ? (base !== old.revision ? 'conflict' : !rewind && turn < old.turn ? 'stale' : null)
+            : Date.parse(savedAt) < Date.parse(old.savedAt) || (!rewind && turn < old.turn) ? 'stale' : null;
+        server.puts.push({ turn, rewind, base, status: reason ? 409 : 200 });
+        if (reason) return Response.json({ reason, save: old }, { status: 409 });
+        server.save = { campaignId: campaign, revision: (old?.revision ?? 0) + 1, turn, savedAt };
+        return Response.json({ save: server.save });
+      }) as unknown as typeof fetch;
+      return server;
+    };
+    const signIn = async () => {
+      expect((await verifySignInCode(account.email, '123456')).ok).toBe(true);
+      await vi.waitFor(() => expect(['synced', 'offline']).toContain(getAccountSnapshot().syncState));
+    };
+    const play = async (turn: number, minute: number, rewind = false) => {
+      await writeAutosave(turnDraft(turn, minute));
+      return uploadCloudSave(turnDraft(turn, minute), { rewind });
+    };
+
+    beforeEach(() => {
+      vi.stubGlobal('indexedDB', new IDBFactory());
+      resetAutosaveStoreForTests();
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      Object.defineProperty(globalThis, 'indexedDB', { value: originalIdb, configurable: true, writable: true });
+    });
+
+    for (const [name, first] of [['only turn 50 was synced', 50], ['every turn from 38 was synced', 38]] as const) {
+      for (const reload of [false, true]) {
+        it(`signed out${reload ? ', then reloading' : ''}, is sent as a rewind after sign-in when ${name}`, async () => {
+          const server = serve();
+          await signIn();
+          setCampaignOwner(campaign, account.id);
+          for (let t = first; t <= 50; t++) expect(await play(t, t - 38)).toBe(true);
+          const synced = server.save!.revision;
+
+          await signOut();
+          server.puts.length = 0;
+          await play(40, 20, true);
+          if (reload) resetAccountStateForTest();
+          for (let t = 41; t <= 45; t++) await play(t, t - 20);
+          expect(server.puts).toEqual([]);
+
+          await signIn();
+          expect(server.puts).toEqual([{ turn: 45, rewind: true, base: synced, status: 200 }]);
+          expect(server.save!.turn).toBe(45);
+          expect(getAccountSnapshot().syncState).toBe('synced');
+        });
+      }
+    }
+
+    it('from the title after a reload, goes back from the newest synced turn', async () => {
+      const server = serve();
+      await signIn();
+      setCampaignOwner(campaign, account.id);
+      for (let t = 38; t <= 50; t++) await play(t, t - 38);
+      resetAccountStateForTest();
+      expect(await play(40, 20, true)).toBe(true);
+      expect(server.save!.turn).toBe(40);
+    });
+
+    it('notes no ordinary turn while signed out', async () => {
+      serve();
+      setCampaignOwner(campaign, account.id);
+      await play(12, 12);
+      expect(globalThis.localStorage.getItem('legatum.pendingSync.v1')).toBeNull();
+    });
+
+    it('keeps a turn pending when the server holds a later one', async () => {
+      const server = serve();
+      await signIn();
+      setCampaignOwner(campaign, account.id);
+      server.save = { campaignId: campaign, revision: 7, turn: 50, savedAt: at(1) };
+      expect(await play(45, 20)).toBe(false);
+      expect(getAccountSnapshot().pendingCount).toBe(1);
+      expect(getAccountSnapshot().syncState).toBe('offline');
+      expect(server.save.turn).toBe(50);
+    });
+  });
 });

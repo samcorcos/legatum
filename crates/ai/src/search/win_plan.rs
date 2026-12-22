@@ -32,7 +32,7 @@ use legatum_core::{
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Explicit strategic victory posture committed across turns with hysteresis.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WinPosture {
     /// Early/mid-game empire growth: maximize compounding yields and expansion.
     #[default]
@@ -46,7 +46,7 @@ pub enum WinPosture {
 }
 
 /// Per-seat persistent commitment memory for Layer 1 (idempotent on same-turn replans).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WinPlanMemory {
     pub posture: WinPosture,
     pub committed_turn: u32,

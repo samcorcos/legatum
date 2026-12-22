@@ -41,7 +41,7 @@ describe('what an aircraft is doing, in plain words', () => {
     const { v, city, fighter } = wing();
     const state = airState(v, city, fighter, [], undefined);
     expect(state).toMatchObject({ kind: 'guard', targets: 0, held: false });
-    expect(airHeadline(fighter, city, state)).toBe('On guard: covers 4 tiles around Bern');
+    expect(airHeadline(fighter, city, state)).toBe('On guard: covers 5 tiles around Bern');
     // Unanswered it is a decision (like any idle unit); "stay on guard" moves it to This Turn.
     expect(fightersOnGuard(v, [], undefined)).toEqual([]);
     expect(aircraftNeedingOrders(v, [], undefined).map((a) => [a.plane.id, a.targets])).toEqual([[50, 0], [51, 0]]);
@@ -221,8 +221,7 @@ describe('the map', () => {
     v.aircraft![0].kind = 'StealthBomber';
     v.aircraft![1].kind = 'StealthFighter';
     expect(airOverlayFor(v, city.id, { plane: null, what: null, hover: null })!.rings.map((r) => [r.radius, r.label])).toEqual([
-      [7, 'Stealth Fighter strikes 7 tiles'],
-      [5, 'Stealth Fighter guards 5 tiles'],
+      [7, 'Stealth Fighter guards and strikes 7 tiles'],
     ]);
   });
 
@@ -242,11 +241,11 @@ describe('the map', () => {
     expect(reconTargets(v, city, 'StealthBomber')).toHaveLength(40 * 16 - 1);
     expect(readyNotice('StealthBomber', city.name).effect).toContain('anywhere on the map');
   });
-  it('rings what the city\'s aircraft cover: the Bomber 8, the Fighter\'s guard 4 and strike 5', () => {
+  it('rings what the city\'s aircraft cover: the Bomber 8, the Fighter\'s guard and strike 5', () => {
     const { v, city } = wing(2);
     const overlay = airOverlayFor(v, city.id, { plane: null, what: null, hover: null })!;
-    expect(overlay.rings.map((r) => [r.radius, r.line])).toEqual([[8, 'solid'], [5, 'dotted'], [4, 'dashed']]);
-    expect(overlay.rings.map((r) => r.label)).toEqual(['Bomber strikes 8 tiles', 'Fighter strikes 5 tiles', 'Fighter guards 4 tiles']);
+    expect(overlay.rings.map((r) => [r.radius, r.line])).toEqual([[8, 'solid'], [5, 'dashed']]);
+    expect(overlay.rings.map((r) => r.label)).toEqual(['Bomber strikes 8 tiles', 'Fighter guards and strikes 5 tiles']);
     expect(overlay.pickKind).toBeNull();
     // Only a Bomber in the hangar: one ring.
     v.aircraft = v.aircraft!.filter((a) => a.kind === 'Bomber');
@@ -322,8 +321,8 @@ describe('the map', () => {
 
 describe('the moment an aircraft is ready', () => {
   it('states the job in one plain line', () => {
-    expect(readyNotice('Fighter', 'Bern')).toMatchObject({ kicker: 'Aircraft ready · Bern', title: 'Fighter ready', effect: 'On guard it intercepts enemy air strikes within 4 tiles of its city, except a Stealth Bomber’s: the strike fails and the two aircraft trade damage. Order it to strike enemies within 5 tiles instead; that uses its turn.' });
-    expect(readyNotice('Bomber', 'Bern')).toMatchObject({ kicker: 'Aircraft ready · Bern', title: 'Bomber ready', effect: "Order it to strike enemies within 8 tiles of Bern each turn. Its targets can't hit back, and it gets +24 against city health. A Fighter on guard or an Air Defence can intercept the strike." });
+    expect(readyNotice('Fighter', 'Bern')).toMatchObject({ kicker: 'Aircraft ready · Bern', title: 'Fighter ready', effect: 'On guard it intercepts enemy air strikes within 5 tiles of its city, except a Stealth Bomber’s: the strike fails and the two aircraft trade damage. Order it to strike enemies within 5 tiles instead; that uses its turn.' });
+    expect(readyNotice('Bomber', 'Bern')).toMatchObject({ kicker: 'Aircraft ready · Bern', title: 'Bomber ready', effect: "Order it to strike enemies within 8 tiles of Bern each turn. Its targets can't hit back, and it gets +28 against city health. A Fighter on guard or an Air Defence can intercept the strike." });
   });
 
   it('completing one is a card for you, with its art; ground units still get none', () => {
@@ -368,7 +367,7 @@ describe('the turn report', () => {
   it('a finished aircraft carries its job on the report line', () => {
     const { v, city } = wing();
     const line = formatEvent({ type: 'ProductionCompleted', city: city.id, owner: 0, item: { kind: 'Unit', unit: 'Fighter' } }, contextFromViews(v, v));
-    expect(line.details[0]).toContain('intercepts enemy air strikes within 4 tiles');
+    expect(line.details[0]).toContain('intercepts enemy air strikes within 5 tiles');
   });
 });
 

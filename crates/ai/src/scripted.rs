@@ -74,6 +74,57 @@ pub struct ScriptedBrain {
 }
 
 #[cfg(test)]
+mod saved_memory_tests {
+    use super::*;
+    use crate::fixture::{ME, ViewBuilder, off};
+    use crate::search::win_plan::WinPosture;
+    use legatum_core::UnitKind;
+
+    fn hard() -> ScriptedBrain {
+        ScriptedBrain::with_difficulty(Faction::India, 1, ME, AiDifficulty::Hard)
+    }
+
+    /// Issue 2410: a Bomber that came back damaged keeps its warning, and the win plan its
+    /// commitment, through a save. A save from before these fields loads with neither.
+    #[test]
+    fn a_save_keeps_the_win_plan_and_where_our_bombers_were_intercepted() {
+        let target = off(9, 4);
+        let mut view = ViewBuilder::new(20, 10)
+            .faction(Faction::India)
+            .city(1, ME, off(4, 4), 3)
+            .aircraft(30, UnitKind::Bomber, 1)
+            .build();
+        let mut brain = hard();
+        brain.win_plan.posture = WinPosture::VpHoldDefense;
+        brain.win_plan.committed_turn = view.turn;
+        brain.remember_strikes(
+            &view,
+            &[Order::AirStrike {
+                plane: UnitId(30),
+                target,
+            }],
+        );
+        let saved = serde_json::to_value(brain.opponent_memory().unwrap()).unwrap();
+        view.turn += 1;
+        view.aircraft[0].hp = 40;
+
+        let mut loaded = hard();
+        loaded.restore_opponent_memory(serde_json::from_value(saved.clone()).unwrap());
+        assert_eq!(loaded.win_plan, brain.win_plan);
+        assert_eq!(loaded.front_policy(&view).avoid, vec![target]);
+
+        let mut older = saved;
+        for field in ["win_plan", "air"] {
+            assert!(older.as_object_mut().unwrap().remove(field).is_some());
+        }
+        let mut loaded = hard();
+        loaded.restore_opponent_memory(serde_json::from_value(older).unwrap());
+        assert_eq!(loaded.win_plan, Default::default());
+        assert!(loaded.front_policy(&view).avoid.is_empty());
+    }
+}
+
+#[cfg(test)]
 mod sparta_war_policy_tests {
     use super::*;
 
@@ -1272,6 +1323,8 @@ impl ScriptedBrain {
     /// The air genes of issue 2205, Hard only.
     fn front_policy(&self, view: &PlayerView) -> crate::air::FrontPolicy {
         let hard = self.difficulty == AiDifficulty::Hard;
+        // The Fighter guard (basing, holding, upgrading) runs on Normal too; Easy stays without.
+        let guards = self.difficulty != AiDifficulty::Easy;
         let avoid = if hard && self.decisions.bomber_avoid_cover > 0 {
             let mut memory = self.air_memory.lock().expect("air memory");
             memory.observe(view);
@@ -1282,13 +1335,13 @@ impl ScriptedBrain {
         crate::air::FrontPolicy {
             avoid,
             by_era: self.decisions.air_front_era.clamp(0, 2) as u8,
-            rebase: hard && self.decisions.air_front_rebase != 0,
-            hold: if hard {
+            rebase: guards && self.decisions.air_front_rebase != 0,
+            hold: if guards {
                 self.decisions.air_front_hold.clamp(0, 2) as u8
             } else {
                 0
             },
-            upgrade: hard && self.decisions.air_guard_upgrade != 0,
+            upgrade: guards && self.decisions.air_guard_upgrade != 0,
             bomber_split: hard && (self.decisions.air_offense_v2 & 1) != 0,
         }
     }
@@ -1606,6 +1659,8 @@ impl Brain for ScriptedBrain {
             switches: self.strategy_switches.clone(),
             threat_log: self.threat_log.clone(),
             campaigns: self.campaigns.clone(),
+            win_plan: self.win_plan,
+            air: self.air_memory.lock().expect("air memory").clone(),
         })
     }
     fn restore_opponent_memory(&mut self, memory: crate::OpponentMemory) {
@@ -1614,6 +1669,8 @@ impl Brain for ScriptedBrain {
         self.strategy_switches = memory.switches;
         self.threat_log = memory.threat_log;
         self.campaigns = memory.campaigns;
+        self.win_plan = memory.win_plan;
+        self.air_memory = std::sync::Mutex::new(memory.air);
         self.planning_campaigns = None;
     }
 
@@ -2274,7 +2331,7 @@ impl<'a> Planner<'a> {
     /// `air_guard_upgrade`: the Gold our Biplanes need to become Fighters, held back from other
     /// spending while enemy aircraft are known.
     fn air_guard_upgrade_gold(&self) -> i32 {
-        if self.decisions.air_guard_upgrade == 0 || self.difficulty != AiDifficulty::Hard {
+        if self.decisions.air_guard_upgrade == 0 || self.difficulty == AiDifficulty::Easy {
             return 0;
         }
         *self.air_guard_savings.get_or_init(|| {
