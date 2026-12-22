@@ -310,6 +310,21 @@ describe('AccountDialog', () => {
     expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 9 on this device');
   });
 
+  it('keeps the Sync button when syncing a game here fails', async () => {
+    signIn();
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    await writeAutosave({ campaign: 'camp-local', turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' });
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => init?.method === 'PUT'
+      ? new Response(null, { status: 503 }) : Response.json({ saves: [] })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="import-local-save"] button')!.click());
+    await flush();
+    expect(host.textContent).toContain('Could not sync this game right now');
+    expect(host.querySelector('[data-testid="import-local-save"] button')).not.toBeNull();
+  });
+
   it('asks about deleting the account on the safe choice, and drops the question when a refresh signs out', async () => {
     signIn();
     let status = 200;

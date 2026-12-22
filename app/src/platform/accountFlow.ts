@@ -95,12 +95,16 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
       return;
     }
     void refreshCloudSaves();
+    let live = true;
+    void findImportableLocalSave().then((found) => { if (live) setImportable(found); });
+    return () => { live = false; };
   }, [session?.account.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Looked for again each time syncing settles: an upload can learn that this device's game was removed from the account.
+  // Looked for again once syncing succeeds: an upload can learn that this device's game was removed from the account.
+  // Never while it fails, so a game whose Sync failed keeps its button.
   const synced = account.syncState === 'synced';
   useEffect(() => {
-    if (!session) return;
+    if (!session || !synced) return;
     let live = true;
     void findImportableLocalSave().then((found) => { if (live) setImportable(found); });
     return () => { live = false; };
