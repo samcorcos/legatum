@@ -841,6 +841,7 @@ it('in a Blitz score game, the report legend lists final scores in score order a
     finished: true,
     winner: scoredPlayers[0]!.team,
     players: scoredPlayers,
+    history: { ...base.history!, chronicle: [{ kind: 'Won' as const, turn: 40, team: scoredPlayers[0]!.team, reason: 'You has the highest score (1200) at the turn limit' }] },
   };
   act(() => useGame.setState({ views: [blitzView], outcomeDismissed: false, outcomeStage: 'report' }));
   const report = host.querySelector('[data-testid="postgame-report"]')!;
@@ -848,4 +849,10 @@ it('in a Blitz score game, the report legend lists final scores in score order a
   expect(values.slice(0, 3)).toEqual(['1,200', '800', '500']);
   expect(report.textContent).not.toContain('Target 10 VP');
   expect(report.querySelector('.pg-note')!.textContent).toContain('Decided on score');
+
+  // The same game won early on a VP hold: the target it was won on shows, and the note does not credit the score.
+  const held = { ...blitzView, history: { ...blitzView.history, chronicle: [{ ...blitzView.history.chronicle[0]!, reason: 'You held 10 of 10 VP for 10 turns' }] } };
+  act(() => useGame.setState({ views: [held] }));
+  expect(report.textContent).toContain('Target 10 VP');
+  expect(report.querySelector('.pg-note')!.textContent).toMatch(/^Final scores are listed on the right\./);
 });

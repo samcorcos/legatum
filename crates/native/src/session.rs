@@ -264,6 +264,8 @@ pub struct Snapshot {
     pub unit_orders: unit_orders::UnitOrderSnapshot,
     /// Buying, automation, the faction goal, research extras and Buy a city (`economy.rs`).
     pub economy: economy::EconomySnapshot,
+    /// What the music is for: War or Peace, your people, your era.
+    pub music: legatum_client::music::MusicChoice,
 }
 
 #[derive(Debug, Serialize)]
@@ -1878,6 +1880,7 @@ impl ClientSession {
             },
             unit_orders: self.unit_order_snapshot(),
             economy: self.economy_snapshot(),
+            music: legatum_client::music::music_for_view(view),
         })
     }
 
