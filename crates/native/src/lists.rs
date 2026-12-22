@@ -32,7 +32,8 @@ pub struct ArmyPage {
 
 pub fn cities_page(view: &PlayerView, plan: &Plan) -> CitiesPage {
     let mut rows = city_list(view, plan, &pending_decisions(view, &plan.orders));
-    // A lost wonder race stops the city until you choose again, whatever its queue holds: say why it asks.
+    // A lost wonder race asks you to choose this turn, even with a queue waiting (it resumes at the city's next
+    // production): say why the city asks.
     for row in rows.iter_mut().filter(|r| r.waits) {
         let city = view.cities.iter().find(|c| c.id == row.id);
         let lost = city.and_then(|c| c.detail.as_ref()?.wonder_lost.as_ref());
