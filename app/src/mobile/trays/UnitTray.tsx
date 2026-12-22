@@ -9,6 +9,7 @@ import type { PlayerView, UnitKind, UnitView } from '../../types';
 import { unitCardUrl } from '../../unitArt';
 import { Amounts } from '../../ui/Amounts';
 import { Icon, Tip } from '../../ui/index';
+import { MAX_MOVE_PIPS, MovePips } from '../../ui/MovePips';
 import { occupationLead } from '../../ui/forecastWarnings';
 import { useUnitCard } from '../../ui/unitCardModel';
 import { bankruptcyTarget, splitOrbs, unitOrbs, type Orb } from './unitOrbs';
@@ -45,8 +46,8 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
         <span className={`m-meter${unit.hp < 35 ? ' low' : unit.hp < 70 ? ' mid' : ''}`} role="img" aria-label={`Health ${unit.hp}`}><i style={{ width: `${unit.hp}%` }} /></span><b>{unit.hp}</b>
       </Tip>
       <Tip className="m-st" content={movesTip(m.moves, unit.max_moves, m.moveBonus)} summary={`${m.moves} moves`}>
-        {unit.max_moves <= 6
-          ? <span className="m-pips" role="img" aria-label={`${m.moves} moves`}>{Array.from({ length: Math.max(unit.max_moves, m.moves) }, (_, i) => <i key={i} className={i < m.moves ? '' : 'o'} />)}</span>
+        {unit.max_moves <= 6 && m.moves <= MAX_MOVE_PIPS
+          ? <MovePips moves={m.moves} max={unit.max_moves} bonus={m.moveBonus} />
           : <><Icon name="mark-move" size={14} /><b>{m.moves}</b></>}
       </Tip>
       {unit.military && strength > 0 && <Tip className="m-st" content={`Strength ${strength} in attack and defence.${m.idleLoss ? ` No ${unit.unsupplied} supply, so it fights weaker (${m.fullStrength} with it).` : ''}`} summary={`Strength ${strength}`}>

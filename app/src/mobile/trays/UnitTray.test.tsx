@@ -44,3 +44,11 @@ it("a busy unit's tray keeps Fortify and Skip turn; a blocked order is no orb on
   expect(orbs(document.querySelector('[data-testid="unit-more-orders"]')!)).toEqual(['move', 'explore']);
   expect(document.querySelector('[data-testid="unit-rules"]')?.textContent).toMatch(/Siege: \w/);
 });
+
+it('draws a bonus move in gilt, apart from the ink moves of the allowance', () => {
+  const { unit, v } = busy();
+  const tiles = v.tiles.map((t) => (t.pos.q === unit.pos.q && t.pos.r === unit.pos.r ? { ...t, terrain: 'Coast' as const } : t));
+  render(<UnitTray unit={{ ...unit, max_moves: 2, moves_left: 3 }} view={{ ...v, tiles }} onMore={() => {}} />);
+  expect(document.querySelectorAll('.move-pips i.on')).toHaveLength(2);
+  expect(document.querySelectorAll('.move-pips i.bonus').length).toBeGreaterThan(0);
+});
