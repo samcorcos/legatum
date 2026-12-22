@@ -257,8 +257,9 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     }
     await report.getByRole('button', { name: 'Back to the result' }).tap();
     await expect(plate).toBeVisible();
-    // The map names the same turn.
+    // The map names the same turn. The won game's save has a unit selected, whose tray stands over the turn button.
     await plate.getByTestId('end-map').tap();
+    if (f === 'swiss-win') await page.getByRole('button', { name: 'Close Field Cannon' }).tap();
     await expect(page.getByTestId('turn-number')).toHaveText(endTurn!.replace('Turn ', ''));
   });
 });
