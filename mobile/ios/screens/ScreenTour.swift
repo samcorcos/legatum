@@ -1,3 +1,4 @@
+import Metal
 import SwiftUI
 import UIKit
 
@@ -81,6 +82,7 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
 
         // What the app, the engine and a panic say goes to the page's log.
         freopen(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("log").path, "a", stderr)
+        Self.refuseCommandBuffers()
         Self.log("launched")
         let game = NativeGame(onClassic: { reason in Self.finish(failed: reason ?? "It left for the classic screens.") })
         let window = UIWindow(windowScene: scene)
@@ -90,6 +92,16 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
         window.makeKeyAndVisible()
         self.window = window
         Task { @MainActor in await Self.show(page, in: game) }
+    }
+
+    /// wgpu tries out Metal's indirect command buffers when it opens a device, and takes nil for "this device has none".
+    /// The Simulator's Metal ends the app at that call instead, so here it answers nil.
+    private static func refuseCommandBuffers() {
+        guard let device = MTLCreateSystemDefaultDevice(), let type = object_getClass(device),
+              let method = class_getInstanceMethod(
+                  type, NSSelectorFromString("newIndirectCommandBufferWithDescriptor:maxCommandCount:options:")) else { return }
+        let none: @convention(block) (AnyObject, AnyObject, UInt, UInt) -> AnyObject? = { _, _, _, _ in nil }
+        method_setImplementation(method, imp_implementationWithBlock(none))
     }
 
     /// A line in the page's log (run.sh), with the seconds since the app started.

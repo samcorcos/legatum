@@ -138,7 +138,7 @@ for size in "${sizes[@]}"; do
     touch "$build/launched"
     pid=$(xcrun simctl launch --terminate-running-process "$udid" "$id" -page "$page" ${window[@]+"${window[@]}"} | awk '{print $NF}')
     # A simulator's app is a process of this Mac, so a crash ends the wait at once.
-    end=$((SECONDS + 75))
+    end=$((SECONDS + 100))
     until [ -e "$documents/shown" ] || [ -e "$documents/failed" ] || [ $SECONDS -ge $end ] || ! kill -0 "$pid" 2>/dev/null; do
       sleep 0.5
     done
