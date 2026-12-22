@@ -55,7 +55,8 @@ fn replay(path: &std::path::Path) -> Result<Game, String> {
             }
         }
         for (player, list) in &t.orders {
-            // The Air Defence meets the lowest aircraft id (other empires' strikes not counted).
+            // The Air Defence meets the lowest aircraft id (other empires' strikes
+            // and Wars declared this turn not counted).
             let mut at: BTreeMap<_, u32> = BTreeMap::new();
             for o in list {
                 if let Order::AirStrike { plane, target } = o

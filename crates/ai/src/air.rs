@@ -83,8 +83,15 @@ impl AirMemory {
         let mut met: BTreeMap<legatum_core::Hex, legatum_core::UnitId> = BTreeMap::new();
         for order in orders {
             if let Order::AirStrike { plane, target } = order
-                && forecast_attack_mode(view, *plane, *target, AttackMode::Ranged)
-                    .is_some_and(|f| f.air_defence.is_some())
+                // Not the forecast: `view` is still at Peace with a War declared this turn.
+                && view
+                    .aircraft
+                    .iter()
+                    .any(|a| a.id == *plane && a.kind != UnitKind::StealthBomber)
+                && view
+                    .cities
+                    .iter()
+                    .any(|c| c.pos == *target && c.has_air_defence)
             {
                 let first = met.entry(*target).or_insert(*plane);
                 *first = (*first).min(*plane);
@@ -1390,6 +1397,25 @@ mod tests {
         // The drawn strike is not remembered as a Fighter's work; the one that landed is watched.
         let mut memory = AirMemory::default();
         memory.record(&v, &orders);
+        let (_, kept) = memory.strikes.unwrap();
+        assert_eq!(kept.iter().map(|s| s.0.0).collect::<Vec<_>>(), [31]);
+        // The same on the turn War is declared, when the view is still at Peace.
+        let mut peace = v.clone();
+        peace.diplomacy.legacy = false;
+        peace.diplomacy.relations = vec![Relation {
+            a: peace.team,
+            b: peace.team_of(RIVAL),
+            state: RelationState::Peace,
+            effective_turn: 1,
+            guarantee_until: 0,
+            version: 0,
+            security: None,
+            war_id: None,
+            declarers: vec![],
+        }];
+        assert!(!peace.at_war(ME, RIVAL));
+        let mut memory = AirMemory::default();
+        memory.record(&peace, &orders);
         let (_, kept) = memory.strikes.unwrap();
         assert_eq!(kept.iter().map(|s| s.0.0).collect::<Vec<_>>(), [31]);
         // A Stealth Bomber gains nothing from it, and a badly hurt Bomber will not follow.
