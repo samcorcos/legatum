@@ -681,6 +681,20 @@ fn a_roman_melee_unit_keeps_fortify_beside_found_city() {
     assert_eq!(action(&snap, "sleep")["on"], true);
 }
 
+/// A wounded Roman soldier cannot found: the orders it can give keep their places and the dashed Found city goes to More.
+#[test]
+fn a_blocked_found_city_never_takes_a_roman_soldiers_other_orders() {
+    let mut soldier = UnitId(0);
+    let mut s = staged(false, |state| {
+        state.player_mut(ME).faction = Faction::Rome;
+        soldier = spawn_unit(state, ME, UnitKind::Spearman, at(8, 8));
+        state.units.get_mut(&soldier).unwrap().hp = 50;
+    });
+    let snap = select(&mut s, soldier);
+    assert_eq!(keys(&snap, "actions"), ["heal", "explore", "sleep", "skip"]);
+    assert!(keys(&snap, "more").contains(&"found".to_string()));
+}
+
 /// Orders the map does not draw keep a row over the turn button once their unit is put down: a tap selects the unit,
 /// and the × takes the order back whatever is selected.
 #[test]

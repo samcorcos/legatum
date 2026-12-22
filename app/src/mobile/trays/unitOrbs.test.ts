@@ -65,7 +65,10 @@ describe('unitOrbs', () => {
   it('keeps Fortify beside Found city for a Roman melee unit, and gives a Settler no idle orb but Skip turn (#2431)', () => {
     const founder = card({ canFound: true, foundLabel: 'Found city', foundBlocked: 'Needs a promotion.' });
     const soldier = { ...unit, pillage: null, siege_offer: null } as unknown as UnitView;
-    expect(splitOrbs(unitOrbs(founder, soldier, view)).shown.map((o) => o.label)).toEqual(['Heal', 'Found city', 'Fortify', 'Skip turn']);
+    const shown = (c: typeof founder) => splitOrbs(unitOrbs(c, soldier, view)).shown.map((o) => o.label);
+    expect(shown(card({ canFound: true, foundLabel: 'Found city', foundBlocked: null, healOffered: false }))).toEqual(['Found city', 'Explore', 'Fortify', 'Skip turn']);
+    // Blocked, it comes after every order the soldier can do now.
+    expect(shown(founder)).toEqual(['Heal', 'Explore', 'Fortify', 'Skip turn']);
     const settler = { ...soldier, kind: 'Settler', military: false } as unknown as UnitView;
     expect(unitOrbs(founder, settler, view).map((o) => o.key)).not.toContain('rest');
   });
