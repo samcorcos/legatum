@@ -1115,7 +1115,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         : e.reason.startsWith('They signed an Alliance') ? 'the Alliance includes them.' : 'an empire fell.';
       const text = closed && ours ? why : `Open Borders ${between(e.a, e.b)} end: ${why}`;
       return diplomacyLine(text, { weight: 2, treaty: 'OpenBorders',
-        ...(ours && closed ? { details: ['Units already inside may stay, but cannot heal or fortify there.'] } : {}) });
+        ...(ours && closed ? { details: ['Units already inside may stay, but cannot attack, heal or fortify there.'] } : {}) });
     }
     case 'TreatyEnded': {
       // "<team> left the Alliance": named from the viewer's side. An ally leaving you is bad news.

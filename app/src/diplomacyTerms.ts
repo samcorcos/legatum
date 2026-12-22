@@ -114,7 +114,7 @@ export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[
       return o.kind === 'Alliance' ? [...warLines(action, view, false), ...allianceCosts(action, view)]
         : [...agreeLines(action, view), { tone: 'note', text: `If accepted, Peace starts the turn after, guaranteed for ${TREATY_TERMS.guaranteeTurns} turns. Borders close.` }];
     case 'BreakTreaty':
-      if (o.agreement === 'OpenBorders') return [{ tone: 'note', text: 'No betrayal. Units inside may stay, but cannot heal or fortify there.' }];
+      if (o.agreement === 'OpenBorders') return [{ tone: 'note', text: 'No betrayal. Units inside may stay, but cannot attack, heal or fortify there.' }];
       // Leaving at no cost is said once, in the Alliance's own lines above (allianceLines).
       return [...betrayalLines(action, view),
         { tone: 'note', text: `The Alliance ends turn ${action.effective_turn}: no more shared sight or open borders` }];

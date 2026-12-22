@@ -413,6 +413,14 @@ function avoidBoxes(trigger: HTMLElement | null, near = false): Box[] {
   return boxes;
 }
 
+/** Over a phone's map, where a tip may go: under the top row, and above its own tray or the turn button. A sheet covers the turn button. */
+function phoneBand(trigger: HTMLElement | null): { top: number; bottom: number } | null {
+  const row = document.querySelector('.m-top');
+  if (!trigger || !row || trigger.closest('dialog')) return null;
+  const floor = trigger.closest('.m-tray') ?? (trigger.closest('.m-sheet') ? null : document.querySelector('.m-turn'));
+  return { top: row.getBoundingClientRect().bottom, bottom: floor?.getBoundingClientRect().top || window.innerHeight };
+}
+
 function Bubble({ id, rect, trigger, placement, children, mode, onClose, near }: {
   id: string;
   rect: DOMRect | null;
@@ -429,14 +437,15 @@ function Bubble({ id, rect, trigger, placement, children, mode, onClose, near }:
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !rect) { setPos(null); return; }
-    const tray = trigger.current?.closest('.m-tray'), row = tray && document.querySelector('.m-top');
-    // A phone tray's tip fits between the top row and the tray, and a long one scrolls inside. On a screen too short for that it keeps its own height.
-    const room = tray && row ? tray.getBoundingClientRect().top - row.getBoundingClientRect().bottom - 16 : 0;
-    el.style.maxHeight = room >= 120 ? `${room}px` : '';
+    // A phone tip fits its band, above or below what was tapped, and a long one scrolls inside. With too little room for that it keeps its own height.
+    const band = phoneBand(trigger.current);
+    const room = band ? Math.max(Math.min(rect.top, band.bottom) - band.top, band.bottom - Math.max(rect.bottom, band.top)) - 16 : 0;
+    const fits = band && room >= 120 ? band : null;
+    el.style.maxHeight = fits ? `${room}px` : '';
     const b = el.getBoundingClientRect();
     const bar = document.querySelector('.topbar');
-    const top = bar && !bar.contains(trigger.current) ? bar.getBoundingClientRect().bottom : 0;
-    setPos(placeBubble(rect, b, placement, { width: window.innerWidth, height: window.innerHeight, top }, avoidBoxes(trigger.current, near)));
+    const top = fits?.top ?? (bar && !bar.contains(trigger.current) ? bar.getBoundingClientRect().bottom : 0);
+    setPos(placeBubble(rect, b, placement, { width: window.innerWidth, height: fits?.bottom ?? window.innerHeight, top }, avoidBoxes(trigger.current, near)));
   }, [rect, placement, mode, children]);
   return (
     <div
