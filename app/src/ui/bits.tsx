@@ -90,9 +90,9 @@ const FOCUS_PICKS = {
 };
 
 /** How the city chooses its next claim: said once per breakdown, not under every yield. An Egyptian city always claims for Food.
- *  A natural wonder or a deposit adds to the tile's score (`cities.rs::claim_score`), so either can win over the focus. */
+ *  A natural wonder or a deposit can win over the focus (`cities.rs::claim_score`); only the Guide says so, to keep this short. */
 export const tileFocusNoteText = (focus: CityYields['focus'], egypt = false) =>
-  `When the city grows, it claims one of the nearest unowned tiles. ${egypt ? 'Egyptian cities pick mostly for Food, whatever they build' : `Its ${focus} focus ${FOCUS_PICKS[focus]}`}. A natural wonder or an unclaimed strategic deposit can come first.`;
+  `When the city grows, it claims one of the nearest unowned tiles. ${egypt ? 'Egyptian cities pick mostly for Food, whatever they build' : `Its ${focus} focus ${FOCUS_PICKS[focus]}`}.`;
 
 export function TileFocusNote({ yields }: { yields: CityYields }) {
   const egypt = useGame((s) => { const v = s.views?.[s.seat]; return v?.players.find((p) => p.id === v.me)?.faction === 'Egypt'; });

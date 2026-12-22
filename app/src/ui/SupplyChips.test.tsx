@@ -248,7 +248,7 @@ it('the missing alert names who needs it and who holds the deposits you have see
   expect(holdersText(view, 'Niter')).toBe(`One Niter deposit is unclaimed, ${place}. Byzantium and the Celts hold 3 other Niter deposits.`);
   expect(holdersText(eraView(3, [], [{ resource: 'Niter', owner: 2 }]), 'Niter')).toBe('The Celts hold 1 Niter deposit you have seen.');
   expect(holdersText(eraView(3, [], [{ resource: 'Niter', owner: 1 }]), 'Niter')).toBe('Byzantium holds 1 Niter deposit you have seen.');
-  expect(holdersText(eraView(3, [], [{ resource: 'Niter', owner: null }, { resource: 'Niter', owner: null }]), 'Niter')).toMatch(/^2 Niter deposits are unclaimed\. The nearest is .*Astra\.$/);
+  expect(holdersText(eraView(3, [], [{ resource: 'Niter', owner: null }, { resource: 'Niter', owner: null }]), 'Niter')).toMatch(/^2 Niter deposits are unclaimed, the nearest .*Astra\.$/);
   expect(holdersText(eraView(3, [], [{ resource: 'Niter', owner: null }]), 'Niter')).toMatch(/^One Niter deposit is unclaimed, .*Astra\.$/);
   expect(holdersText(eraView(3, []), 'Niter')).toBe('You have seen no Niter deposit yet. Explore for one.');
   expect(listEmpires(['Celts', 'Sparta', 'Mongols'])).toBe('the Celts, Sparta and the Mongols');
