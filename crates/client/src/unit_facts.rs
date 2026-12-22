@@ -83,8 +83,7 @@ pub fn unit_facts(view: &PlayerView, unit: &UnitView) -> UnitFacts {
     }
 }
 
-/// TS `statTiles`, with the parts of each figure beside its tip. One difference: extra moves from starting the turn on a
-/// road or the Coast are in the figure, and named (the web's tile keeps the unit's own moves).
+/// TS `statTiles`, with the parts of each figure beside its tip.
 fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
     let mine = unit.owner == view.me;
     let level = unit.level;
@@ -146,18 +145,26 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
     let start = TurnStart::new(view, unit.owner);
     let extra = start.bonus(unit.pos);
     let moves = unit.max_moves + extra;
-    let from = if start.road(unit.pos) {
-        "Starts on a road"
+    // TS `moveBonusSource`.
+    let from = if !start.road(unit.pos) {
+        "on the coast"
+    } else if start.road_bonus > data::ROAD_MOVES {
+        "on a railway"
     } else {
-        "Starts on the Coast"
+        "on a road"
     };
     tiles.push(StatTile {
         key: "moves",
         value: moves.to_string(),
         word: "moves".into(),
-        tip: format!("{moves} of {moves} moves this turn."),
+        // TS `movesTip`.
+        tip: if extra > 0 {
+            format!("Moves this turn: {moves}, including {extra} from starting {from}.")
+        } else {
+            format!("{moves} of {moves} moves this turn.")
+        },
         bad: false,
-        parts: sourced(unit.max_moves, &[(from.into(), extra)]),
+        parts: sourced(unit.max_moves, &[(format!("Starts {from}"), extra)]),
     });
     let unhurt = data::ignores_wounds_rules(
         view.rule_experiments.faction_rules_off,
@@ -416,7 +423,7 @@ mod tests {
     use super::*;
     use legatum_core::game::{blank_game, spawn_unit};
     use legatum_core::state::Map;
-    use legatum_core::{GameSetup, Hex, PlayerId};
+    use legatum_core::{GameSetup, Hex, PlayerId, TechId};
 
     /// A Spearman of the viewer's, as its view shows it.
     fn spearman() -> (PlayerView, UnitView) {
@@ -468,6 +475,13 @@ mod tests {
         assert_eq!(
             t.parts,
             [part("Spearman", u.max_moves), part("Starts on a road", 1)]
+        );
+        view.research.known.push(TechId::Railways);
+        let t = tile(&unit_facts(&view, &u), "moves");
+        let moves = u.max_moves + 2;
+        assert_eq!(
+            t.tip,
+            format!("Moves this turn: {moves}, including 2 from starting on a railway.")
         );
     }
 

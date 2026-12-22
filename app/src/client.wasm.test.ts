@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WasmClient } from './wasmClient';
 import { reachTiles } from './map/reach';
-import { planTurns, previewRoute } from './path';
+import { comingTurnMoves, moveBonusSource, planTurns, previewRoute } from './path';
 import { pointerIntent } from './map/intent';
 import { nextUnitNeedingOrders, unitsNeedingOrders } from './orders';
 import { pendingDecisions } from './turnFlow';
@@ -88,7 +88,7 @@ function webFacts(view: PlayerView, u: UnitView) {
   if (mine && u.military && u.fortify > 0) notes.push(`Resting defence +${u.fortify}.`);
   const price = u.upgrade_breakdown;
   return {
-    tiles: statTiles(u, { moves: u.max_moves, fullStrength: u.strength + strengthBonus(u.strength, level), idleLoss: u.unsupplied ? u.unsupplied_loss ?? 0 : 0, level, mine, woundsIgnored: ignoresWounds(faction, kind) })
+    tiles: statTiles(u, { moves: comingTurnMoves(view, u), moveBonus: moveBonusSource(view, u), fullStrength: u.strength + strengthBonus(u.strength, level), idleLoss: u.unsupplied ? u.unsupplied_loss ?? 0 : 0, level, mine, woundsIgnored: ignoresWounds(faction, kind) })
       .map((t) => ({ key: t.key, value: t.value, word: t.word, tip: t.tip, bad: !!t.bad })),
     class_words: classWords(kind, u.military),
     class_rule: u.military ? classRule(kind) : null,
@@ -220,12 +220,8 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
           if (!view.players.some((p) => p.id === u.owner)) continue;
           const { facts, gain, steps } = rust[u.id];
           const label = `${u.kind} #${u.id} seen by player ${view.me}`;
-          // Extra moves from a road or the Coast are the native tile's own (unit_facts.rs, `stat_tiles`): the rest must match.
-          const extra = facts.tiles.some((t) => t.key === 'moves' && t.parts.length > 0);
-          const same = (t: { key: string }) => !extra || t.key !== 'moves';
-          const web = webFacts(view, u);
-          expect({ ...facts, gain, steps, tiles: facts.tiles.filter(same).map(({ parts: _parts, ...t }) => t) }, label)
-            .toEqual({ ...web, tiles: web.tiles.filter(same) });
+          expect({ ...facts, gain, steps, tiles: facts.tiles.map(({ parts: _parts, ...t }) => t) }, label)
+            .toEqual(webFacts(view, u));
           // No hidden math: the parts of a figure add up to it.
           for (const t of facts.tiles) {
             if (t.parts.length) expect(t.parts.reduce((sum, p) => sum + p.amount, 0), `${label}: ${t.key}`).toBe(Number(t.value));
