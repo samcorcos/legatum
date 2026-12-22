@@ -106,18 +106,16 @@ fn an_app_bundle_paints_as_the_checkout_does() {
 #[cfg(unix)]
 #[test]
 fn the_screenshot_tour_paints_as_the_checkout_does() {
-    let dir = std::env::temp_dir().join(format!("legatum-tour-art-{}", std::process::id()));
-    let script =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mobile/ios/screens/art.sh");
-    let laid_out = std::process::Command::new(script).arg(&dir).status();
-    let painted = std::panic::catch_unwind(|| {
-        assert!(laid_out.expect("art.sh starts").success(), "art.sh failed");
-        paints_as_the_checkout_does(&dir.join("terrain"));
-    });
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("tour-art");
     let _ = std::fs::remove_dir_all(&dir);
-    if let Err(why) = painted {
-        std::panic::resume_unwind(why);
-    }
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../mobile/ios/screens/art.sh"
+    );
+    let laid_out = std::process::Command::new(script).arg(&dir).status();
+    assert!(laid_out.expect("art.sh starts").success(), "art.sh failed");
+    paints_as_the_checkout_does(&dir.join("terrain"));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 fn paints_as_the_checkout_does(dir: &std::path::Path) {
