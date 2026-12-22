@@ -27,6 +27,9 @@ Signing in and cloud saves for the iPhone app's own screens (`crates/native/src/
   the server had that is missing from a list of fewer than 10 is no longer sent (10 is the server's limit: from a full
   list it may only have been pushed out). A delete that lands between that list and the upload can still be undone; only
   the server can close that (#2441).
+- **The autosaves keep two games, so a third one can delete turns that were never sent.** Reading the list before every
+  upload made it likelier: with no connection, no upload file is written. A game with something unsent is now copied
+  aside once another game is played. A copy at upload time would be too late: the prune comes first, with the autosave.
 - **"Continue" must ask what only this phone has, not which game was played last.** Unsent turns of an older game were
   lost when another game was the newest here and a second device had played the older one on.
 - **The iOS Keychain outlives the app.** Deleting the app leaves the session token, so a reinstall would come up signed

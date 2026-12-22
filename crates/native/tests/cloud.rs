@@ -34,6 +34,12 @@ impl Server {
                "label": "Player", "faction": s.faction, "updatedAt": 1})
     }
 
+    fn list(&self) -> String {
+        let mut saves: Vec<Value> = self.saves.keys().map(|c| self.summary(c)).collect();
+        saves.sort_by_key(|s| std::cmp::Reverse(s["savedAt"].to_string()));
+        json!({"saves": saves}).to_string()
+    }
+
     fn put(&mut self, request: &Value) -> (u16, String) {
         let campaign = request["path"]
             .as_str()
@@ -175,10 +181,31 @@ impl Phone {
             (&request["path"], &request["auth"]),
             (&json!("/v1/saves"), &json!(true))
         );
-        let mut saves: Vec<Value> = server.saves.keys().map(|c| server.summary(c)).collect();
-        saves.sort_by_key(|s| std::cmp::Reverse(s["savedAt"].to_string()));
-        let body = json!({"saves": saves}).to_string();
+        self.ok(json!({"m": "listed", "status": 200, "body": server.list()}));
+    }
+
+    /// The player opened a listed game: downloaded, then opened or not.
+    fn opened(&mut self, campaign: &str, ok: bool) {
+        self.ok(json!({"m": "download", "campaign": campaign}));
+        self.ok(json!({"m": "downloaded", "status": 200}));
+        self.ok(json!({"m": "opened", "campaign": campaign, "ok": ok}));
+    }
+
+    /// The list as it is read before every upload: refused games stay held.
+    fn list_and_push(&mut self, server: &mut Server) -> usize {
+        self.ok(json!({"m": "list", "keep_held": true}));
+        let body = server.list();
         self.ok(json!({"m": "listed", "status": 200, "body": body}));
+        self.push(server)
+    }
+
+    /// Keep the game with no connection: nothing is even tried.
+    fn keep_offline(&mut self, s: &mut ClientSession, ms: i64) {
+        s.autosave(&self.saves(), ms).unwrap();
+        let note = serde_json::from_str(&s.cloud_note()).unwrap();
+        self.ok(note);
+        self.ok(json!({"m": "list", "keep_held": true}));
+        self.ok(json!({"m": "listed", "status": 0, "body": ""}));
     }
 
     fn page(&mut self) -> Value {
@@ -465,7 +492,7 @@ fn a_refused_turn_is_never_called_synced() {
     two.sign_in("acc-1");
     two.list(&server);
     let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
-    two.ok(json!({"m": "opened", "campaign": campaign, "ok": true}));
+    two.opened(&campaign, true);
     for ms in [2_000, 9_000] {
         end_turn(&mut t);
         two.keep(&mut t, ms, &mut server);
@@ -520,7 +547,7 @@ fn a_synced_game_opens_on_another_phone_and_two_lines_of_play_never_overwrite() 
     two.ok(json!({"m": "downloaded", "status": 200}));
     let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
     assert_eq!(t.campaign(), campaign);
-    two.ok(json!({"m": "opened", "campaign": campaign, "ok": true}));
+    two.opened(&campaign, true);
     two.keep(&mut t, 2_000, &mut server);
     end_turn(&mut t);
     two.keep(&mut t, 3_000, &mut server);
@@ -554,7 +581,7 @@ fn a_synced_game_opens_on_another_phone_and_two_lines_of_play_never_overwrite() 
     );
     // Opening the synced copy settles it.
     let mut u = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
-    one.ok(json!({"m": "opened", "campaign": campaign, "ok": true}));
+    one.opened(&campaign, true);
     one.keep(&mut u, 6_000, &mut server);
     assert_eq!(
         (
@@ -601,7 +628,7 @@ fn a_downloaded_save_is_checked_like_a_chosen_file() {
     let mut fresh = Phone::new("untrusted-2");
     fresh.sign_in("acc-1");
     fresh.list(&server);
-    fresh.ok(json!({"m": "opened", "campaign": s.campaign(), "ok": false}));
+    fresh.opened(s.campaign(), false);
     assert_eq!(fresh.page()["offer"], Value::Null);
     server.saves.get_mut(s.campaign()).unwrap().faction = "Rome & Egypt".into();
     server.saves.get_mut(s.campaign()).unwrap().revision = 9;
@@ -830,7 +857,7 @@ fn continue_never_drops_turns_only_this_phone_has() {
     two.sign_in("acc-1");
     two.list(&server);
     let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
-    two.ok(json!({"m": "opened", "campaign": campaign, "ok": true}));
+    two.opened(&campaign, true);
     end_turn(&mut t);
     two.keep(&mut t, 2_000, &mut server);
     // This phone's X goes on to turn 4, refused; then Y is played.
@@ -953,6 +980,111 @@ fn a_list_that_fails_removes_nothing() {
     assert_eq!(phone.page()["status"], "Synced");
 }
 
+/// The server refused this phone's turns; the player removes the synced copy and presses Sync: it goes at once.
+#[test]
+fn sync_goes_at_once_after_removing_the_copy_that_was_in_the_way() {
+    let mut server = Server::default();
+    let (mut one, mut two) = (Phone::new("in-the-way-1"), Phone::new("in-the-way-2"));
+    one.sign_in("acc-1");
+    let mut s = game();
+    one.keep(&mut s, 1_000, &mut server);
+    let campaign = s.campaign().to_string();
+    two.sign_in("acc-1");
+    two.list(&server);
+    let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
+    two.opened(&campaign, true);
+    end_turn(&mut t);
+    two.keep(&mut t, 2_000, &mut server);
+    end_turn(&mut s);
+    one.keep(&mut s, 3_000, &mut server);
+    assert_eq!(one.page()["status"], "1 game not synced");
+    server.saves.remove(&campaign);
+    one.ok(json!({"m": "removed", "campaign": campaign, "status": 200}));
+    one.ok(json!({"m": "sync_local"}));
+    assert_eq!(one.list_and_push(&mut server), 1);
+    one.ok(json!({"m": "local_synced", "campaign": campaign}));
+    assert_eq!(server.saves[&campaign].text, s.save(3_000).unwrap());
+}
+
+/// A list read while a downloaded game is opening names a later turn from another phone: this phone goes on from what
+/// it downloaded, so its next turn is refused and never replaces that one.
+#[test]
+fn an_opened_game_goes_on_from_the_revision_downloaded() {
+    let mut server = Server::default();
+    let (mut one, mut two) = (Phone::new("later-1"), Phone::new("later-2"));
+    one.sign_in("acc-1");
+    let mut s = game();
+    one.keep(&mut s, 1_000, &mut server);
+    let campaign = s.campaign().to_string();
+    two.sign_in("acc-1");
+    two.list(&server);
+    two.ok(json!({"m": "download", "campaign": campaign}));
+    let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
+    end_turn(&mut s);
+    one.keep(&mut s, 2_000, &mut server);
+    two.list(&server);
+    two.ok(json!({"m": "opened", "campaign": campaign, "ok": true}));
+    for ms in [3_000, 4_000] {
+        end_turn(&mut t);
+        two.keep(&mut t, ms, &mut server);
+    }
+    assert_eq!(server.saves[&campaign].text, s.save(2_000).unwrap());
+    assert_eq!(two.page()["status"], "1 game not synced");
+}
+
+/// The autosaves keep two games. A third game, new or opened from the synced list, does not lose the turns the first
+/// has not sent: with no connection, or refused by the server.
+#[test]
+fn a_third_game_does_not_lose_unsent_turns() {
+    for from_the_list in [false, true] {
+        let mut server = Server::default();
+        let (mut one, mut two) = (Phone::new("third-1"), Phone::new("third-2"));
+        two.sign_in("acc-1");
+        let mut z = game();
+        two.keep(&mut z, 500, &mut server);
+        one.sign_in("acc-1");
+        let mut x = game();
+        one.keep(&mut x, 1_000, &mut server);
+        end_turn(&mut x);
+        one.keep_offline(&mut x, 2_000);
+        let mut y = game();
+        one.keep_offline(&mut y, 3_000);
+        let mut third = if from_the_list {
+            one.list(&server);
+            let id = z.campaign();
+            one.opened(id, true);
+            ClientSession::open_synced(&server.saves[id].text, id).unwrap()
+        } else {
+            game()
+        };
+        one.keep_offline(&mut third, 4_000);
+        assert!(legatum_native::saves::game_turns(&one.saves(), x.campaign()).is_empty());
+        one.restart("acc-1");
+        assert_eq!(one.page()["status"], "3 games not synced");
+        assert_eq!(one.list_and_push(&mut server), 3);
+        assert_eq!(server.saves[x.campaign()].text, x.save(2_000).unwrap());
+        assert_eq!(server.saves[y.campaign()].turn, 1);
+        assert_eq!(one.page()["status"], "Synced");
+        assert!(!one.root.join("Cloud/Unsent").join(x.campaign()).exists());
+    }
+
+    // Refused: still there to be seen, and tried again after each list.
+    let (mut phone, mut server) = (Phone::new("third-refused"), Server::default());
+    phone.sign_in("acc-1");
+    let mut x = game();
+    phone.keep(&mut x, 1_000, &mut server);
+    server.saves.get_mut(x.campaign()).unwrap().revision = 7;
+    end_turn(&mut x);
+    phone.keep(&mut x, 2_000, &mut server);
+    for ms in [3_000, 4_000] {
+        phone.keep(&mut game(), ms, &mut server);
+    }
+    phone.list(&server);
+    phone.push(&mut server);
+    assert_eq!(phone.page()["status"], "1 game not synced");
+    assert_eq!(server.saves[x.campaign()].turn, 1);
+}
+
 /// The Account page says what opening a synced game costs whenever turns here were never synced.
 #[test]
 fn opening_a_later_synced_turn_warns_about_unsynced_ones() {
@@ -965,7 +1097,7 @@ fn opening_a_later_synced_turn_warns_about_unsynced_ones() {
     two.sign_in("acc-1");
     two.list(&server);
     let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
-    two.ok(json!({"m": "opened", "campaign": campaign, "ok": true}));
+    two.opened(&campaign, true);
     for ms in [2_000, 3_000, 4_000] {
         end_turn(&mut t);
         two.keep(&mut t, ms, &mut server);

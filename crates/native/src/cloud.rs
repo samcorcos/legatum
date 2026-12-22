@@ -13,6 +13,9 @@
 //! exact bytes are sent again, which the server recognises, so a lost answer is never mistaken for a newer save from
 //! another device. (The web keeps the sent turn's hash instead, because its older turns may be gone.)
 //!
+//! A game with something unsent also has its newest turn copied to `Unsent/<campaign>` once another game is played,
+//! because the autosaves keep only two games.
+//!
 //! One thread at a time: the app calls this from one serial queue.
 
 use crate::saves::{self, SaveMeta};
@@ -32,7 +35,8 @@ const MAX_GAMES: usize = 200;
 /// The server's limits (`MAX_GZIP_SAVE_BYTES`, `MAX_JSON_SAVE_BYTES`): it takes and gives nothing bigger.
 const MAX_GZIP_SAVE_BYTES: usize = 4 << 20;
 const MAX_SAVE_BYTES: usize = 16 << 20;
-/// The games the server keeps for an account (`MAX_CLOUD_SAVES`): the oldest go first.
+/// The games the server keeps for an account: the oldest go first. Must match `MAX_CLOUD_SAVES` in
+/// `infra/accounts/src/index.ts` (10 unless set), or `drop_deleted` takes a game pushed out for one removed.
 const SERVER_KEEPS: usize = 10;
 /// The most bytes read of any answer but a save.
 const MAX_REPLY_BYTES: usize = 256 << 10;
@@ -297,6 +301,8 @@ pub struct Cloud {
     listed: bool,
     /// The last exchange failed.
     offline: bool,
+    /// The game being downloaded, and the revision it was listed at then: a list read since may name a later one.
+    downloading: Option<(String, Option<u64>)>,
     /// The account whose session ended while it was not known whether it was deleted.
     doubted: Option<Account>,
     /// Games not to try again until the next list or the next turn: the server refused them, or they cannot be sent.
@@ -344,6 +350,7 @@ impl Cloud {
             list: Vec::new(),
             listed: false,
             offline: false,
+            downloading: None,
             doubted: None,
             held: BTreeSet::new(),
             failed: BTreeSet::new(),
@@ -353,7 +360,7 @@ impl Cloud {
     fn write(&mut self) -> Result<(), String> {
         let excess = self.ledger.games.len().saturating_sub(MAX_GAMES);
         for game in self.ledger.games.drain(..excess).collect::<Vec<_>>() {
-            self.drop_sending(&game.campaign);
+            self.drop_files(&game.campaign);
         }
         fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let text = serde_json::to_string(&self.ledger).map_err(|e| e.to_string())?;
@@ -368,6 +375,33 @@ impl Cloud {
         let _ = fs::remove_file(self.sending_file(campaign));
     }
 
+    /// Nothing of the game is to be sent any more.
+    fn drop_files(&self, campaign: &str) {
+        self.drop_sending(campaign);
+        let _ = fs::remove_dir_all(self.unsent_dir(campaign));
+    }
+
+    fn unsent_dir(&self, campaign: &str) -> PathBuf {
+        self.dir.join("Unsent").join(campaign)
+    }
+
+    /// The autosaves keep the last two games only. Copy the newest turn of every other game that has something to
+    /// send, while it is still there, so that a third game does not lose it.
+    fn keep_unsent(&self, playing: &str) {
+        let others = self.ledger.games.iter().filter(|g| g.campaign != playing);
+        for campaign in others.filter(|g| g.unsent()).map(|g| &g.campaign) {
+            let copies = self.unsent_dir(campaign);
+            let kept = saves::game_turns(&self.saves, campaign).into_iter().next();
+            let Some(kept) = kept else { continue };
+            if saves::game_turns(&copies, campaign).first() == Some(&kept) {
+                continue;
+            }
+            if let Ok(text) = saves::read(&self.saves, &kept) {
+                let _ = saves::keep(&copies, &kept, &text);
+            }
+        }
+    }
+
     fn set_account(&mut self, account: Option<Account>) {
         self.account = account;
         self.list.clear();
@@ -375,6 +409,7 @@ impl Cloud {
         self.offline = false;
         self.held.clear();
         self.failed.clear();
+        self.downloading = None;
     }
 
     fn account_id(&self) -> Result<&str, String> {
@@ -415,9 +450,18 @@ impl Cloud {
         Ok(self.mine(campaign))
     }
 
-    /// This phone's newest turn of a game.
+    /// This phone's newest turn of a game, and the folder it is in: the autosaves, else the copy of what is unsent.
+    fn newest_save(&self, campaign: &str) -> Option<(PathBuf, SaveMeta)> {
+        [self.saves.clone(), self.unsent_dir(campaign)]
+            .into_iter()
+            .find_map(|dir| {
+                let newest = saves::game_turns(&dir, campaign).into_iter().next()?;
+                Some((dir, newest))
+            })
+    }
+
     fn newest_turn(&self, campaign: &str) -> Option<SaveMeta> {
-        saves::game_turns(&self.saves, campaign).into_iter().next()
+        self.newest_save(campaign).map(|(_, meta)| meta)
     }
 
     /// Put a save the server confirmed at the head of the list.
@@ -461,7 +505,7 @@ impl Cloud {
     /// a phone that cannot write only keeps the ids.
     fn forget_account(&mut self, id: &str) {
         for game in self.ledger.games.iter().filter(|g| g.account == id) {
-            self.drop_sending(&game.campaign);
+            self.drop_files(&game.campaign);
         }
         self.ledger.games.retain(|g| g.account != id);
         if self.ledger.deleting.as_deref() == Some(id) {
@@ -565,6 +609,8 @@ impl Cloud {
             Request::Mark { campaign, note } => self.mark(&campaign, note),
             Request::SyncLocal => {
                 let local = self.local_to_sync().ok_or(SYNC_FAILED)?;
+                // The player asks, so one the server refused before goes at once.
+                self.held.remove(&local.campaign);
                 let game = self.claim(&local.campaign)?.ok_or(SYNC_FAILED)?;
                 game.pending = Some(Pending::default());
                 self.write().map_err(|_| SYNC_FAILED.to_string())?;
@@ -580,6 +626,7 @@ impl Cloud {
                 self.account_id()?;
                 let save = self.list.iter().find(|s| s.campaign == campaign);
                 let save = save.ok_or(DOWNLOAD_FAILED)?;
+                self.downloading = Some((campaign, save.revision));
                 let mut request = http("GET", format!("/v1/saves/{}", save.campaign), true);
                 request.max_bytes = MAX_SAVE_BYTES;
                 value(request)
@@ -603,7 +650,7 @@ impl Cloud {
                     // The game on this phone stays, and is no account's: it is not synced again unasked.
                     if self.mine(&campaign).is_some() {
                         self.ledger.games.retain(|g| g.campaign != campaign);
-                        self.drop_sending(&campaign);
+                        self.drop_files(&campaign);
                     }
                     self.list.retain(|s| s.campaign != campaign);
                     // The server has done it, whether or not this can be written.
@@ -684,7 +731,7 @@ impl Cloud {
             return;
         }
         for campaign in &gone {
-            self.drop_sending(campaign);
+            self.drop_files(campaign);
         }
         self.ledger.games.retain(|g| !gone.contains(&g.campaign));
         let _ = self.write();
@@ -696,6 +743,7 @@ impl Cloud {
         if !account::is_id(campaign) {
             return Ok(json!({}));
         }
+        self.keep_unsent(campaign);
         if note == Note::New && self.account.is_some() {
             self.claim(campaign)?;
         }
@@ -757,10 +805,10 @@ impl Cloud {
 
     /// Write a game's newest kept turn to its `.sending` file. False if there is none, or it cannot be sent.
     fn prepare(&mut self, campaign: &str, rewind: bool) -> Result<bool, String> {
-        let kept = self.newest_turn(campaign);
+        let kept = self.newest_save(campaign);
         // Unreadable, or bigger than the server takes: it stays unsent, and visible as such.
         let stuck = kept.is_some();
-        let packed = match kept.and_then(|m| Some((saves::read(&self.saves, &m).ok()?, m))) {
+        let packed = match kept.and_then(|(dir, m)| Some((saves::read(&dir, &m).ok()?, m))) {
             Some((text, meta)) if text.len() <= MAX_SAVE_BYTES => {
                 Some((gzip(&text)?, meta)).filter(|(bytes, _)| bytes.len() <= MAX_GZIP_SAVE_BYTES)
             }
@@ -826,10 +874,15 @@ impl Cloud {
                 return Ok(json!({ "stop": true }));
             }
         };
+        let mut more = false;
         if let Some(game) = self.mine(campaign) {
             game.sending = None;
+            more = game.unsent();
         }
         self.drop_sending(campaign);
+        if !more {
+            self.drop_files(campaign);
+        }
         self.write()?;
         if settled {
             self.offline = false;
@@ -842,11 +895,8 @@ impl Cloud {
 
     /// A downloaded game was opened (`legatum_client_open_synced`): this phone's copy now goes on from the server's.
     fn opened(&mut self, campaign: &str, ok: bool) -> Result<Value, String> {
-        let revision = self
-            .list
-            .iter()
-            .find(|s| s.campaign == campaign)
-            .and_then(|s| s.revision);
+        let asked = self.downloading.take().filter(|(c, _)| c == campaign);
+        let revision = asked.and_then(|(_, revision)| revision);
         if !ok {
             self.failed.insert((campaign.into(), revision));
             return Ok(json!({}));
@@ -861,7 +911,7 @@ impl Cloud {
             sending: None,
         });
         self.held.remove(campaign);
-        self.drop_sending(campaign);
+        self.drop_files(campaign);
         self.write()?;
         Ok(json!({}))
     }
