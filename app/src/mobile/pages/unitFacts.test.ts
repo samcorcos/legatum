@@ -6,13 +6,13 @@ const base = { hp: 100, max_moves: 2, military: true, strength: 30, ranged: 0, r
 
 describe('statTiles', () => {
   it('gives each stat an icon, a figure and one word, in a fixed order, and only where it applies', () => {
-    const tiles = statTiles({ ...base, ranged: 40, range: 2 }, { moves: 1, fullStrength: 33, idleLoss: 0, level: 1, mine: true });
+    const tiles = statTiles({ ...base, ranged: 40, range: 2 }, { moves: 2, fullStrength: 33, idleLoss: 0, level: 1, mine: true });
     expect(tiles.map((t) => [t.key, t.value, t.word])).toEqual([
-      ['strength', '33', 'strength'], ['ranged', '44', 'range 2'], ['moves', '1/2', 'moves'], ['health', '100', 'health'], ['sight', '2', 'sight']]);
+      ['strength', '33', 'strength'], ['ranged', '44', 'range 2'], ['moves', '2', 'moves'], ['health', '100', 'health'], ['sight', '2', 'sight']]);
     expect(tiles.every((t) => t.icon && t.tip)).toBe(true);
     // A level bonus is the real number, never a share of the total.
     expect(tiles[0]!.tip).toBe(`Strength 33 in attack and defence: +${strengthBonus(30, 1)} from level 1.`);
-    expect(tiles.at(-1)!.tip).toBe('Sees 2 tiles (Hills add 1).');
+    expect(tiles.at(-1)!.tip).toBe('Sees 2 tiles. Hills add 1.');
     // A civilian has no strength tile; a rival's unit shows no sight.
     expect(statTiles({ ...base, military: false, strength: 0 }, { moves: 2, fullStrength: 0, idleLoss: 0, level: 0, mine: false }).map((t) => t.key)).toEqual(['moves', 'health']);
   });
@@ -20,8 +20,13 @@ describe('statTiles', () => {
   it('counts the extra moves of a unit starting on a road, and names them', () => {
     const moves = (n: number, moveBonus: 'road' | null) => statTiles(base, { moves: n, moveBonus, fullStrength: 30, idleLoss: 0, level: 0, mine: true }).find((t) => t.key === 'moves')!;
     expect(moves(3, 'road')).toMatchObject({ value: '3', tip: 'Moves this turn: 3, including 1 from starting on a road.' });
-    expect(moves(2, null)).toMatchObject({ value: '2', tip: '2 of 2 moves this turn.' });
-    expect(moves(1, null)).toMatchObject({ value: '1/2', tip: '1 of 2 moves this turn.' });
+    expect(moves(2, null)).toMatchObject({ value: '2', tip: 'Moves this turn: 2.' });
+  });
+
+  it('says when the sight figure already counts the Hills under the unit', () => {
+    const tip = (onHills: boolean, sight: number) => statTiles({ ...base, sight }, { moves: 2, fullStrength: 30, idleLoss: 0, level: 0, mine: true, onHills }).at(-1)!.tip;
+    expect(tip(true, 3)).toBe('Sees 3 tiles, counting 1 for Hills.');
+    expect(tip(false, 2)).toBe('Sees 2 tiles. Hills add 1.');
   });
 
   it('shows strength short of supply in red, and a badly hurt unit in red', () => {

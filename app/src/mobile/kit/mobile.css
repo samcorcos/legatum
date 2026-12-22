@@ -361,6 +361,7 @@ div.m-row { cursor: default; }
 .m-hangar > li.on .m-row-art { box-shadow: 0 0 0 2px var(--ink); }
 .m-hangar > li:first-child .m-plane { padding-right: 34px; }
 .m-plane { min-height: 52px; }
+.m-plane .m-row-text small.m-neg { color: var(--bad); }
 .m-plane .m-row-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-plane .m-row-text small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* A narrow tray (320) leaves the status column about 100 px: three lines, so "At Peace with Byzantium and Sparta" fits (#2131). */

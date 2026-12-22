@@ -175,12 +175,17 @@ impl BombardForecast {
 /// What an Air Defence does to one air strike on its city: it takes a Fighter's place in the duel
 /// (`rules::air::AIR_DEFENCE_INTERCEPTOR`), so the strike does not land and the aircraft takes
 /// the duel's damage. The Air Defence itself takes none.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AirDefenceForecast {
     /// The interceptor's strength (a Jet Fighter's, standing in the city).
     pub interceptor_strength: i32,
     /// The striking aircraft's strength in the duel.
     pub striker_strength: i32,
+    /// What each strength is made of. Left out by an online host on an older build.
+    #[serde(default)]
+    pub interceptor_parts: Vec<(String, i32)>,
+    #[serde(default)]
+    pub striker_parts: Vec<(String, i32)>,
     /// Average damage the duel does to the striking aircraft.
     pub expected_damage_to_attacker: i32,
     /// Chance (0-100) the duel destroys the striking aircraft.
@@ -665,6 +670,8 @@ fn air_defence_forecast(
     Some(AirDefenceForecast {
         interceptor_strength: defender.total,
         striker_strength: striker.total,
+        interceptor_parts: defender.parts,
+        striker_parts: striker.parts,
         expected_damage_to_attacker: odds.exp_to_atk,
         loss_chance: odds.loss,
     })

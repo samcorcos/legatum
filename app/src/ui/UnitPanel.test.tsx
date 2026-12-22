@@ -720,7 +720,7 @@ it('shows inline A/B veteran promotion picker and queues PromoteUnit', async () 
   expect(picker?.textContent).not.toContain('+20 health');
   const choiceB = container.querySelector<HTMLButtonElement>('[data-testid="promote-choice-Breacher"]')!;
   expect(choiceB.textContent).toContain('Breacher');
-  expect(choiceB.textContent).toContain('+20% attack vs cities');
+  expect(choiceB.textContent).toContain('+20% attack against cities');
 
   act(() => choiceB.click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'PromoteUnit', unit: unit.id, perk: 'Breacher' });

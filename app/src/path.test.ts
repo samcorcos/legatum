@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { comingTurnMoves, findPath, moveBonusSource, chariotTerrainNote, ignoresRoughTerrain, isChariotArcher, isWarakaq, pathTurns, planTurns, previewPath, previewRoute, roadBonusNote, roadBonusText, type CostFn } from './path';
-import { movesTip } from './moveWords';
+import { movesSentence } from './moveWords';
 import { chariotStepCost } from './data';
 import { fromOffset, distance, tileIndex } from './hex';
 import type { Order, PlayerView, Terrain, TileView, UnitView } from './types';
@@ -213,7 +213,7 @@ describe('the road bonus is said where the route is previewed (Railways, hidden 
     // Two rivals live; `known_by` is how many of them know Railways.
     const view = (knownBy: number) => ({ ...corridor(['Railways']), players: [0, 1, 2].map((id) => ({ id, team: id, alive: true })),
       research: { known: ['Railways'], catalog: [{ tech: 'Railways', known_by: knownBy }] } }) as unknown as PlayerView;
-    const says = (v: PlayerView, u = rival) => movesTip(comingTurnMoves(v, u), u.max_moves, moveBonusSource(v, u));
+    const says = (v: PlayerView, u = rival) => movesSentence(comingTurnMoves(v, u), u.max_moves, moveBonusSource(v, u));
     expect(says(view(0))).toBe('Moves this turn: 3, including 1 from starting on a road.');
     expect(says(view(1))).toBe('Moves this turn: 3, or 4 if its empire knows Railways.');
     expect(says(view(2))).toBe('Moves this turn: 4, including 2 from starting on a railway.');

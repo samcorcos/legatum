@@ -119,6 +119,11 @@ describe('a War declared this turn (#2099)', () => {
     expect(stopped(8, [])).toBe(true);
     expect(stopped(8, [strike(7)])).toBe(false);
     expect(warForecast(client, v, [strike(7)]).forecast(8, city, 'Ranged')?.expected_damage_to_defender).toBe(30);
+    expect(warForecast(client, v, [strike(7)]).forecast(8, city, 'Ranged')?.air_defence_spent).toBe(true);
+    // A stopped strike does nothing to a fallen city's people, whatever the core says one that lands would do.
+    const fallen = { forecast: vi.fn(() => ({ ...hit(0), air_defence: duel, bombard: { population: 3, population_lost: 1, destroys: false, camp: false } })) };
+    expect(warForecast(fallen, v, []).forecast(8, city, 'Ranged')?.bombard).toBeUndefined();
+    expect(warForecast(fallen, v, [strike(7)]).forecast(8, city, 'Ranged')?.bombard?.population_lost).toBe(1);
     expect([stopped(7, [strike(8), strike(7)]), stopped(8, [strike(8), strike(7)])]).toEqual([true, false]);
     // These don't use the Air Defence up: its own strike, one elsewhere, a Stealth Bomber's, a rival's, a refused one.
     expect(stopped(8, [strike(8)])).toBe(true);

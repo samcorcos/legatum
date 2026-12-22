@@ -141,6 +141,8 @@ pub struct AimedStrike {
     pub defender_hp_after: i32,
     /// An Air Defence meets it: what the duel does to the aircraft, once its forecast is in.
     pub intercept: Option<String>,
+    /// Why it lands on a city with an Air Defence, once its forecast is in.
+    pub note: Option<String>,
     /// The forecast is in and nothing hits back. False while it is not known.
     pub safe: bool,
 }
@@ -608,7 +610,7 @@ impl ClientSession {
                     name: self.plane_name(a),
                     hp: a.hp,
                     free: !matches!(s, AirState::Ordered { .. }),
-                    status: air_headline(view, a, city, &s),
+                    status: air_headline(view, a, city, &s, orders),
                 }
             })
             .collect();
@@ -619,7 +621,7 @@ impl ClientSession {
             city_name: city.name.clone(),
             hp: plane.hp,
             fighter,
-            status: air_headline(view, plane, city, &state),
+            status: air_headline(view, plane, city, &state, orders),
             reach,
             unsupplied: plane
                 .unsupplied
@@ -800,6 +802,16 @@ impl ClientSession {
                 defender_hp_after: landed.map_or(0, |f| {
                     (f.defender_hp - f.expected_damage_to_defender).max(0)
                 }),
+                note: (landed.is_some()
+                    && plane.kind != UnitKind::StealthBomber
+                    && target_city.is_some_and(|c| c.has_air_defence)
+                    && legatum_client::air::air_defence_spent(
+                        &self.view,
+                        &self.plan.orders,
+                        plane.id,
+                        at,
+                    ))
+                .then(|| "Air Defence stops your other strike".to_string()),
                 safe: landed.is_some(),
                 intercept: f.as_ref().and_then(|f| f.air_defence.as_ref()).map(|d| {
                     if d.loss_chance >= 100 {
@@ -989,7 +1001,7 @@ impl ClientSession {
                     city: city.id,
                     name: self.plane_name(a),
                     hp: a.hp,
-                    status: air_headline(view, a, city, &state),
+                    status: air_headline(view, a, city, &state, &self.plan.orders),
                 })
             })
             .collect();
@@ -1367,11 +1379,35 @@ mod tests {
         assert_eq!(row(&mut w, second), STOPPED, "alone, it meets it too");
 
         let strike = |plane: UnitId| json!({"m": "air_strike", "plane": plane.0, "target": city});
+        let status = |w: &mut World, plane: UnitId| {
+            let open = json!({"m": "open_air", "plane": plane.0});
+            call(&mut w.session, open).air_page.unwrap().status
+        };
+        let aim = |w: &mut World, plane: UnitId| {
+            call(
+                &mut w.session,
+                json!({"m": "aim_air", "plane": plane.0, "aim": "strike"}),
+            );
+            let snap = call(&mut w.session, json!({"m": "tap", "hex": city}));
+            let target = snap.air_aim.unwrap().target.expect("the aimed strike");
+            (target.intercept.is_some(), target.note)
+        };
+        const MEETS_OTHER: &str = "Air Defence stops your other strike";
         call(&mut w.session, strike(second));
         assert_eq!(row(&mut w, first), STOPPED, "the lower id still meets it");
+        assert!(status(&mut w, second).ends_with(" · Air Defence stops the strike"));
+        assert_eq!(aim(&mut w, first), (true, None));
         call(&mut w.session, strike(first));
         assert_eq!(row(&mut w, first), STOPPED);
         assert_ne!(row(&mut w, second), STOPPED, "the other one passes");
+        // The order already given says so too, so it isn't taken back for nothing.
+        assert!(status(&mut w, first).ends_with(" · Air Defence stops the strike"));
+        assert!(status(&mut w, second).ends_with(MEETS_OTHER));
+        call(
+            &mut w.session,
+            json!({"m": "cancel_air_order", "plane": second.0}),
+        );
+        assert_eq!(aim(&mut w, second), (false, Some(MEETS_OTHER.to_string())));
     }
 
     /// Research opened over an aim hides the aim's forecast: a tap on the map only puts it away.

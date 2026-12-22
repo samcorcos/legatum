@@ -8,7 +8,7 @@ export type MoveBonus = 'road' | 'railway' | 'maybeRailway' | 'coast' | null;
 
 /** "from starting on a road" and the like: the source of the bonus moves, in words. */
 export function bonusWords(bonus: Exclude<MoveBonus, null>): string {
-  return bonus === 'coast' ? 'from starting on the coast' : `from starting on a ${bonus === 'maybeRailway' ? 'road' : bonus}`;
+  return bonus === 'coast' ? 'from starting on the Coast' : `from starting on a ${bonus === 'maybeRailway' ? 'road' : bonus}`;
 }
 
 /** "1 move", "3 moves". */
@@ -19,9 +19,4 @@ export function movesSentence(moves: number, max: number, bonus: MoveBonus): str
   if (bonus === 'maybeRailway') return `Moves this turn: ${moves}, or ${moves + RAILWAY_MOVES - ROAD_MOVES} if its empire knows Railways.`;
   const extra = Math.max(0, moves - max);
   return extra && bonus ? `Moves this turn: ${moves}, including ${extra} ${bonusWords(bonus)}.` : `Moves this turn: ${moves}.`;
-}
-
-/** The phone's moves tip: "1 of 2 moves this turn.", or the sentence naming the bonus when a unit has more than its own moves. */
-export function movesTip(moves: number, max: number, bonus: MoveBonus): string {
-  return moves > max ? movesSentence(moves, max, bonus) : `${moves} of ${max} moves this turn.`;
 }

@@ -351,7 +351,12 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
         ? 'Until your share is known, this card shows this attack alone.'
         : sharedCounter >= fullCounter ? `You lose ${Math.min(sharedCounter, f.attacker_hp)} health to it.`
         : `You lose ${Math.min(sharedCounter, f.attacker_hp)} health, not ${fullCounter}.`}`;
+  // The two strengths that fight: a strike an Air Defence stops is its duel with the Air Defence, never with the target.
+  const strengths = intercept
+    ? { you: { total: intercept.striker_strength, parts: intercept.striker_parts ?? [] }, them: { total: intercept.interceptor_strength, parts: intercept.interceptor_parts ?? [] } }
+    : { you: f.attacker_strength, them: f.defender_strength };
   return {
+    strengths, intercepted: !!intercept,
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
     preContactDamage,
     combinedReply: combinedMe?.damage_to_attacker ?? 0,
@@ -516,6 +521,9 @@ export interface StripSide {
   name: string; hp: number; after: number; max: number; lost: boolean; walls: { hp: number; after: number; max: number } | null;
 }
 
+/** Why a strike lands on a city whose Air Defence stops one strike a turn. */
+export const AIR_DEFENCE_SPENT = 'Air Defence stops your other strike, not this one.';
+
 /** The phone's forecast strip, from the same model as the desktop card: the outcome in words, both sides as numbers on
  * health bars, the strengths for "Why?", and the one order the strip gives. */
 export interface ForecastStrip {
@@ -544,13 +552,15 @@ export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastMo
   const home = m.city && m.home
     ? m.win >= 100 && /capture/.test(m.winLabel) ? 'It keeps its full population (you founded it).' : m.homeLine
     : null;
+  // Why a strike on a defended city fails or gets through. A stopped one the aircraft survives has it as its title.
+  const airDefence = f.air_defence_spent ? AIR_DEFENCE_SPENT : m.intercepted && lost ? m.headline.detail : null;
   const cityHeld = !!m.city && !(m.defUnit && m.defUnit.military);
   const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
   return {
-    mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: sack ?? home, verb,
+    mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: airDefence ?? sack ?? home, verb,
     you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null },
     // A unit the attack destroys is lost; a city keeps its tile at 0 health (or is captured: the title says which).
     them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !cityHeld && m.win >= 100, walls },
-    strength: [f.attacker_strength.total, f.defender_strength.total],
+    strength: [m.strengths.you.total, m.strengths.them.total],
   };
 }

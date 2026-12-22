@@ -1599,6 +1599,10 @@ mod tests {
         let duel = f.air_defence.expect("the forecast shows the Air Defence");
         assert!(duel.expected_damage_to_attacker > 0);
         assert!(duel.interceptor_strength > 0 && duel.striker_strength > 0);
+        // Each strength comes with the parts it is made of.
+        let sum = |parts: &[(String, i32)]| parts.iter().map(|p| p.1).sum::<i32>();
+        assert_eq!(sum(&duel.interceptor_parts), duel.interceptor_strength);
+        assert_eq!(sum(&duel.striker_parts), duel.striker_strength);
         assert!(forecast(&s, stealth).air_defence.is_none());
     }
 
