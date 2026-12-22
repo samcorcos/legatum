@@ -180,4 +180,4 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 
 **One word for a refused offer (UI review of #2451, 2026-12-22):** an offer is "declined" everywhere (rows, replies, alarms, turn report), never "rejected". A name in a score table must not read as a past event ("Giving up attacks on you", not "They couldn't attack you").
 
-**An aircraft has no moves (2026-12-22, #2415):** it flies from its hangar and never moves on the map, so a card, tooltip or stat row gives its strength and range, never the engine's "1 move".
+**An aircraft has no moves (2026-12-22, #2415):** it flies from its hangar and never moves on the map, so a card, tooltip or stat row gives its strength and range, never the engine's "1 move". A Stealth Bomber strikes anywhere on the map: say so ("strikes anywhere on the map", or "Map" where a figure goes), never the engine's range of 20 (`data.ts::hasUnlimitedAirRange`).

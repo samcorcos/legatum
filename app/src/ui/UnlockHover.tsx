@@ -160,7 +160,7 @@ export function UnitFigure({ kind, faction, size }: { kind: UnitHover['kind']; f
 }
 
 function StatRow({ s }: { s: HoverStat }) {
-  const fmt = (n: number) => <>{n}</>;
+  const fmt = (n: HoverStat['value']) => <>{n}</>;
   return <div className="uc-stat" data-stat={s.id}>
     <dt>{s.label}</dt>
     <dd>
