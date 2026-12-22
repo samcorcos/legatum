@@ -85,7 +85,6 @@ div.m-vr-row { cursor: default; }
 .m-vr-price.muted { font-weight: 600; font-size: 13px; color: var(--ink-2); }
 .m-vr-free { flex: none; font-weight: 700; color: var(--ink-2); }
 .m-vr-coin { margin-left: 2px; vertical-align: -2px; }
-.m-vr-ask { flex: none; font-weight: 600; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .m-vr-fold .m-row-line { color: var(--ink-2); }
 
 /* An empire's page: its painting fades into the paper; the back medallion floats on it. */

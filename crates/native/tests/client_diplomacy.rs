@@ -55,8 +55,10 @@ fn a_new_game_shows_the_race_with_every_rival_unknown() {
     let you = rows.iter().find(|r| r["you"] == true).unwrap();
     assert_eq!(you["name"], "You");
     assert!(you["rank"].is_null(), "no rank while every VP is 0");
+    assert_eq!(you["faction"], "Rome", "your own painting");
     let fold = rows.iter().find(|r| r["kind"] == "fold").unwrap();
     assert_eq!(fold["count"], 5);
+    assert!(fold["faction"].is_null(), "an unknown empire has no face");
 
     // An unknown empire has no page.
     let s = call(&mut session, json!({ "m": "open_empire", "team": 1 }));
@@ -84,6 +86,7 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
     let page = &s["empire"];
     assert_eq!(page["team"], SWITZERLAND, "{page}");
     assert_eq!(page["name"], "Switzerland");
+    assert_eq!(page["faction"], "Switzerland");
     let card = &page["answers"][0];
     assert_eq!(card["id"], OFFER);
     assert_eq!(card["title"], "Switzerland offers Alliance");
@@ -102,6 +105,7 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
     assert_eq!(row["waiting"], true);
     assert_eq!(row["opens"], true);
     assert_eq!(row["relation"], "Peace");
+    assert_eq!(row["faction"], "Switzerland");
 
     // Declining it is queued and settles the decision; cancelling brings it back.
     call(
@@ -197,10 +201,11 @@ fn a_met_rival_takes_offers_gifts_and_war_through_its_page() {
     let s = call(&mut session, json!({ "m": "open_rivals" }));
     let rows = s["rivals"]["rows"].as_array().unwrap().clone();
     assert!(rows.iter().any(|r| r["you"] == true));
-    // Every unknown empire shows only its VP: no name, no relation, no page.
+    // Every unknown empire shows only its VP: no name, no face, no relation, no page.
     for r in rows.iter().filter(|r| r["unmet"] == true) {
         assert_eq!(r["name"], "Unknown");
         assert!(r["relation"].is_null() && r["opens"] == false);
+        assert!(r["faction"].is_null(), "{r}");
     }
     // A met rival at Peace.
     let rival = rows

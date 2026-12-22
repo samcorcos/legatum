@@ -14,7 +14,9 @@ use legatum_core::view::{CityView, PlayerView};
 
 use super::Seats;
 use super::art::{PieceArt, faction_slug, unit_icon};
-use super::banners::{self, BannerLook, Bar, MAX_WALL_UPGRADES, Meter, Mood, SealLook, Spec, Star};
+use super::banners::{
+    self, BannerLook, Bar, MAX_WALL_UPGRADES, Meter, Mood, SealLook, Spec, Star, WingLook,
+};
 use super::units::{self, Badge, PIP_HALF, PipLook, UnitLook};
 use crate::noise::js_round;
 use crate::terrain::towns::{CityArt, city_tier};
@@ -50,6 +52,7 @@ pub enum Piece {
     Banner(BannerLook),
     Seal(SealLook),
     Name(String),
+    Wing(WingLook),
 }
 
 /// A piece placed on screen: its anchor in CSS px from the viewport's top-left, and its opacity.
@@ -584,10 +587,10 @@ pub fn layout(
             });
         }
     }
-    for b in banners {
-        if let Some(look) = b.look {
+    for b in &banners {
+        if let Some(look) = &b.look {
             out.push(Placed {
-                piece: Piece::Banner(look),
+                piece: Piece::Banner(look.clone()),
                 x: b.x,
                 y: b.y,
                 alpha: b.alpha,
@@ -595,7 +598,46 @@ pub fn layout(
             });
         }
     }
+    wings_into(&mut out, view, seats, &banners);
     out
+}
+
+/// Air-wing furniture on the banner edge, after the banners (`render.ts`, `ownAirByCity`): each own city with
+/// aircraft gets its wing badge on the banner's right end, left of an original capital's seal.
+fn wings_into(out: &mut Vec<Placed>, view: &PlayerView, seats: &Seats, banners: &[BannerItem]) {
+    let mut by_city: HashMap<legatum_core::types::CityId, (u32, bool)> = HashMap::new();
+    for a in view.aircraft.iter().filter(|a| a.owner == view.me) {
+        let e = by_city.entry(a.city).or_default();
+        e.0 += 1;
+        e.1 |= legatum_core::data::is_fighter(a.kind);
+    }
+    if by_city.is_empty() {
+        return;
+    }
+    let rim = seats.color(view.me).rgb;
+    for b in banners {
+        let Some(&(count, fighter)) = by_city.get(&b.city.id) else {
+            continue;
+        };
+        let (cx, cy, cw, _) = b.cover;
+        let seal = match &b.look {
+            Some(look) if look.spec.capital.is_some() => {
+                2.0 * banners::capital_seal_radius(look.fs2 as f64 / 2.0) + 2.0
+            }
+            _ => 0.0,
+        };
+        out.push(Placed {
+            piece: Piece::Wing(WingLook {
+                rim,
+                fighter,
+                count,
+            }),
+            x: cx + cw - 2.0 - seal,
+            y: cy - 4.0,
+            alpha: 1.0,
+            snap_css: false,
+        });
+    }
 }
 
 /// `placeFarNames`: each name right of its seal, else left, below or above, where it prints over no other seal or
