@@ -4,7 +4,6 @@
 // (class `paper-grain`). New screens compose these instead of inventing their own treatments.
 import type { CSSProperties, ReactNode } from 'react';
 import { buildingStatsFor, costInFactionYield, costYield, effectiveUnitCost, itemIcon, unitStatsFor } from '../data';
-import { isAircraft } from '../airText';
 import { diffText, diffWas, pieceComparison, sameText, addsText, type DiffId, type PieceComparison, type Tone } from '../pieceCompare';
 import { itemArtUrl } from '../unlockArt';
 import { Crest, FactionSeal, Star, leaderPortraitUrl } from '../brand/ornaments';
@@ -164,7 +163,7 @@ function pieceStats(item: ProductionItem, faction: Faction): PieceStat[] {
     const u = unitStatsFor(faction, item.unit);
     const stats: PieceStat[] = [
       { id: 'cost', ...costStat(faction, effectiveUnitCost(faction, item.unit)) },
-      ...(isAircraft(item.unit) ? [] : [{ id: 'moves', icon: 'mark-move', value: String(u.moves), label: u.moves === 1 ? 'move' : 'moves' } as const]),
+      { id: 'moves', icon: 'mark-move', value: String(u.moves), label: u.moves === 1 ? 'move' : 'moves' },
       { id: 'strength', icon: 'unit-spearman', value: String(u.strength), label: 'strength' },
     ];
     if (u.ranged) stats.push({ id: 'ranged', icon: 'unit-archer', value: String(u.ranged), label: `ranged · range ${u.range}` });
