@@ -354,6 +354,13 @@ function claimRuleText(): string {
   return document.querySelector('[data-testid="claim-rule"]')!.textContent ?? '';
 }
 
+it('says something when the growth bar is hovered, not an empty bubble', async () => {
+  await renderCity();
+  const bar = container.querySelector<HTMLElement>('[data-testid="city-growth"]')!.closest<HTMLElement>('.tip-trigger')!;
+  const hint = document.getElementById(bar.getAttribute('aria-describedby')!)!;
+  expect(hint.textContent).toMatch(/^Grows at \d+.*Each growth claims one more tile\.$/);
+});
+
 it('shows the next claim on the territory bar, and automatic priorities without focus controls', async () => {
   const { city } = await renderCity();
   expect(claimRuleText()).toMatch(/^Ring [1-3]\. .*Claims the nearest ring first, then the best tile for your focus \(Balanced, no active build\)/);

@@ -490,6 +490,14 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
     : growth?.state === 'growing' ? `${growth.turns} turn${growth.turns === 1 ? '' : 's'}`
     : growth?.state === 'shortage' ? 'Short of Food' : 'Not growing';
   const growthDecadence = d.growth_breakdown?.parts.find(([label]) => isDecadenceLine(label));
+  // Why the city isn't growing, or null while it grows: the breakdown's note and the bar's hover line.
+  const growthHeld = effectiveRazing && d.resistance === 0 ? `Growth is paused while ${city.name} is being razed.`
+    : growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}. Build a Farm or a Granary to add Food.`
+    : growth?.state === 'resisting' ? `No growth during resistance (${d.resistance} turns).`
+    : tombStopped ? TOMB_CITY_NOTE
+    : tributeHolds ? `Until the Tribute is paid, ${city.name} doesn't grow. Any surplus Food goes to the Tribute.`
+    : egyptBuilding ? `While ${city.name} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.`
+    : null;
   const growthTip = (
     <div className="bd">
       <div className="bd-title">Growth</div>
@@ -501,15 +509,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
       {tributeTaking && <div className="bd-row"><span>Goes to the Tribute</span><span className="neg">−{surplus} Food</span></div>}
       {tributeTaking && <div className="bd-row bd-total"><span>Left to grow</span><span>0</span></div>}
       <div className="bd-row"><span>Stored</span><span><Amount n={`${d.food_stored}/${d.growth_threshold}`} unit="Food" /></span></div>
-      <div className="bd-note"><Amounts text={
-        effectiveRazing && d.resistance === 0 ? `Growth is paused while ${city.name} is being razed.`
-          : growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}. Build a Farm or a Granary to add Food.`
-          : growth?.state === 'resisting' ? `No growth during resistance (${d.resistance} turns).`
-          : tombStopped ? TOMB_CITY_NOTE
-          : tributeHolds ? `Until the Tribute is paid, ${city.name} doesn't grow. Any surplus Food goes to the Tribute.`
-          : egyptBuilding ? `While ${city.name} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.`
-          : `Grows at ${d.growth_threshold} Food. The first growth costs ${FIRST_GROWTH} Food. After that, each growth costs ${GROWTH_BASE} Food plus ${GROWTH_PER_POP} for every population above 1. Leftover Food carries over, and a city grows at most 1 population a turn. Each growth claims one more tile.`
-      } /></div>
+      <div className="bd-note"><Amounts text={growthHeld ?? `Grows at ${d.growth_threshold} Food. The first growth costs ${FIRST_GROWTH} Food. After that, each growth costs ${GROWTH_BASE} Food plus ${GROWTH_PER_POP} for every population above 1. Leftover Food carries over, and a city grows at most 1 population a turn. Each growth claims one more tile.`} /></div>
       {unlockItems.map((item) => <div className="bd-note" key={itemKey(item)}>{unlockReason(item, itemName(item, owner?.faction), city.population + 1)}</div>)}
       {d.growth_breakdown && <BreakdownTable b={d.growth_breakdown} title="Growth threshold" unit="Food" />}
       {growthDecadence && <OwnDecadenceNote fallback={decadenceLinePercent(growthDecadence[0])} />}
@@ -1204,7 +1204,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
       <div className="cp-progress" data-testid="city-progress">
         <div className="cp-progress-cell cp-territory-bar" onPointerEnter={() => setClaimHover(true)} onPointerLeave={() => setClaimHover(false)}
           onFocus={() => setClaimHover(true)} onBlur={() => setClaimHover(false)}>
-          <Tip as="div" content={growthTip}>
+          <Tip as="div" content={growthTip} summary={growthHeld ?? (growth?.state === 'growing' ? `Grows at ${d.growth_threshold} Food. Each growth claims one more tile.` : 'A city grows when it has Food left after its people eat.')}>
             <ProgressBar testId="city-growth" label={growthLabel} name={growthLabelText} color={YIELD_COLORS.food}
               value={d.food_stored} max={d.growth_threshold} amount={`${d.food_stored}/${d.growth_threshold}`} foot={claimFoot ?? <span />}
               turns={growthTurns} tone={growth?.state === 'starving' ? 'bad' : growth?.state === 'growing' ? 'neutral' : 'paused'} />
