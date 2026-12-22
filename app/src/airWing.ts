@@ -135,17 +135,20 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   const name = city.name;
   const unlimited = hasUnlimitedAirRange(plane.kind);
   if (state.kind === 'ordered' && state.order.type === 'DisbandUnit') return 'Disbands at turn end';
+  if (state.kind === 'ordered' && state.order.type === 'AirStrike') {
+    return `Striking this turn${isFighter(plane.kind) ? ', so it will not intercept' : ''}${view ? orderedStrikeDefence(view, orders, plane, state.order.target) : ''}`;
+  }
   if ((state.kind === 'guard' || state.kind === 'idle') && state.healing) {
     const turns = airTurnsToHeal(plane, orders);
     const full = turns ? `: full in ${plural(turns, 'turn')}` : '';
     return isFighter(plane.kind) ? `Healing on guard${full}` : `Healing${full}`;
   }
   if (isFighter(plane.kind)) {
-    if (state.kind === 'ordered') return state.order.type === 'AirStrike' ? 'Striking this turn, so it will not intercept' : state.order.type === 'AirRecon' ? 'Scouting this turn; it still guards' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn, so it will not intercept';
+    if (state.kind === 'ordered') return state.order.type === 'AirRecon' ? 'Scouting this turn; it still guards' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn, so it will not intercept';
     if (state.kind === 'ready') return `${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
     return state.kind === 'guard' && state.asleep ? `Waiting on guard: covers ${guardRange(plane.kind)} tiles around ${name}` : `On guard: covers ${guardRange(plane.kind)} tiles around ${name}`;
   }
-  if (state.kind === 'ordered') return state.order.type === 'AirStrike' ? 'Striking this turn' : state.order.type === 'AirRecon' ? 'Scouting this turn' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn';
+  if (state.kind === 'ordered') return state.order.type === 'AirRecon' ? 'Scouting this turn' : state.order.type === 'UpgradeAircraft' ? 'Upgrading this turn' : 'Rebasing this turn';
   if (state.kind === 'ready') return unlimited ? `${plural(state.targets, 'target')} visible` : `${plural(state.targets, 'target')} within ${strikeRange(plane.kind)} tiles`;
   if (state.kind === 'idle' && state.asleep) return unlimited ? 'Waiting: wakes when an enemy is visible' : 'Waiting: wakes when an enemy is within reach';
   if (state.kind === 'idle' && state.held) return 'Waiting this turn';
@@ -285,6 +288,13 @@ export function airDefenceSpent(view: PlayerView, orders: readonly Order[], plan
     && view.aircraft?.some((a) => a.id === o.plane && a.owner === view.me && a.kind !== 'StealthBomber'));
 }
 
+/** What an Air Defence does to a strike you ordered, after "Striking this turn" on its aircraft: the forecast is gone
+ * once the order is given, and another strike can change the answer. Empty when no Air Defence is in play. */
+function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane: AircraftView, target: Hex): string {
+  if (plane.kind === 'StealthBomber' || !view.cities.some((c) => hexEq(c.pos, target) && c.has_air_defence)) return '';
+  return airDefenceSpent(view, orders, plane.id, target) ? ' · Air Defence meets your other strike' : ' · Air Defence stops it';
+}
+
 /** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
 export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
 
@@ -339,7 +349,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const refused = orders.find((o, i) => airOrderPlane(o) === plane.id && errors.some((e) => e.index === i));
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
     : refused ? describeOrder(refused, view).replace(/^[^:]*: /, '').replace(/^./, (c) => c.toUpperCase()) : '';
-  const headline = airHeadline(plane, city, state, view, orders);
+  const headline = airHeadline(plane, city, state, view, accepted);
   const range = strikeRange(plane.kind);
   const status = observer
     ? (fighter ? `Based in ${city.name} · guards ${guardRange(plane.kind)} tiles` : `Based in ${city.name}`)

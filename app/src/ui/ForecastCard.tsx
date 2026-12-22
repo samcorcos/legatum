@@ -249,7 +249,7 @@ export function ForecastCard({
           owner="You"
           era={unit.military ? unitEra(unit.kind as UnitKind) : undefined}
           color={playerColor(unit.owner)}
-          strength={f.attacker_strength.total}
+          strength={m.strengths.you.total}
           hp={f.attacker_hp}
           max={100}
           after={m.hpAfter}
@@ -265,7 +265,8 @@ export function ForecastCard({
           owner={m.ownerName}
           era={m.defUnit?.military ? unitEra(m.defUnit.kind as UnitKind) : undefined}
           color={playerColor(m.defOwner)}
-          strength={f.defender_strength.total}
+          strength={m.strengths.them.total}
+          strengthLabel={m.intercepted ? 'Air Defence' : undefined}
           hp={f.defender_hp}
           max={m.defMax}
           after={m.defAfter}
@@ -285,6 +286,7 @@ export function ForecastCard({
       {n.spill && <div className={n.spill.tone === 'bad' ? 'forecast-risk bad' : 'forecast-shield'} data-testid="forecast-spill">{n.spill.text}</div>}
       {n.walls && <div className={`forecast-shield forecast-walls${n.walls.tone === 'good' ? ' good' : ''}`} data-testid="forecast-walls">{n.walls.text}</div>}
       {n['city-heal'] && <div className="forecast-foot forecast-note" data-testid="forecast-city-heal">{n['city-heal'].text}</div>}
+      {n['air-defence'] && <div className="forecast-shield good" data-testid="forecast-air-defence">{n['air-defence'].text}</div>}
       {n.counter && <div className="forecast-foot forecast-counter" data-testid="forecast-counter-split">{n.counter.text}</div>}
       {/* The city's shot changes the outcome, so it is a red risk row up top, never a footnote. */}
       {n['city-fire'] && <div className="forecast-risk bad forecast-city-fire" data-testid="forecast-city-fire" role="alert">
@@ -295,8 +297,8 @@ export function ForecastCard({
       {n.risk && <div className="forecast-risk bad" role="alert">{n.risk.text}</div>}
       <FortifyLine m={m} />
       <div className="forecast-bd">
-        <BreakdownTable b={f.attacker_strength} title="Your strength" />
-        <BreakdownTable b={f.defender_strength} title="Their strength" />
+        <BreakdownTable b={m.strengths.you} title="Your strength" />
+        <BreakdownTable b={m.strengths.them} title={m.intercepted ? 'Air Defence strength' : 'Their strength'} />
       </div>
       {n.sack && <div className="forecast-foot" data-testid="forecast-sack">{n.sack.text}</div>}
       {fire && strike && <details className="forecast-foot forecast-strike"><summary>How city fire works</summary><span className="forecast-strike-math">{rule('city-fire-how')}</span></details>}
@@ -393,6 +395,7 @@ function Side({
   owner,
   color,
   strength,
+  strengthLabel = 'Strength',
   hp,
   max,
   after,
@@ -411,6 +414,8 @@ function Side({
   owner: string;
   color: string;
   strength: number;
+  /** Whose strength it is, when it is not this side's own (an Air Defence fights for its city). */
+  strengthLabel?: string;
   hp: number;
   max: number;
   after: number;
@@ -436,7 +441,7 @@ function Side({
         <RankMark level={level ?? 0} faction={faction} compact />{name}
       </div>
       <div className="fside-owner">{owner}{era !== undefined && <> <EraTab era={era} /></>}</div>
-      <div className="fside-str">{right ? <><span className="fside-str-label">Strength</span>{strength}</> : <>{strength}<span className="fside-str-label">Strength</span></>}</div>
+      <div className="fside-str">{right ? <><span className="fside-str-label">{strengthLabel}</span>{strength}</> : <>{strength}<span className="fside-str-label">{strengthLabel}</span></>}</div>
       {walls && <>
         {/* The Walls take the hit first, so their stone bar and before → after come above health (UI review, PR 212). */}
         <div className="hpbar fside-walls-bar">

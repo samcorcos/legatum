@@ -7,7 +7,7 @@
 import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
 import { attacksInMelee, itemName, RULES, unitClass, unitIconName } from './data';
 import {
-  assaultText, capturedNow, capturePointFor, combinedSummary, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
+  AIR_DEFENCE_SPENT, assaultText, capturedNow, capturePointFor, combinedSummary, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
 } from './forecastModel';
 import { goalCityCaptureLine, goalCityCaptures, GOAL_CITY_ICON } from './goalCities';
 import { distance } from './hex';
@@ -38,7 +38,7 @@ export interface ForecastWhy {
   detail: string | null;
   detailTone: 'good' | 'bad' | 'even';
   /** Strength on each side, total and terms. Null when no fight is forecast (a later attack, a bombardment). */
-  strength: { you: { total: number; terms: WhyTerm[] }; them: { total: number; terms: WhyTerm[] } } | null;
+  strength: { you: { total: number; terms: WhyTerm[] }; them: { who: string; total: number; terms: WhyTerm[] } } | null;
   health: WhyHealth[];
   /** Whether the city is captured this turn, under Health (the whole-fight result when only this attack hits it). */
   result: { text: string; tone: 'good' | 'bad' | 'plain' } | null;
@@ -100,6 +100,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt, cityWalls) : null;
   if (walls) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
   if (city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
+  if (f.air_defence_spent) note('air-defence', AIR_DEFENCE_SPENT, 'good', 'unit-bomber');
   note('counter', m.counterText, 'plain', 'fortify');
   if (m.fire && city && m.strike) note('city-fire', `City fire: ${city.name} ${f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −${m.fire.fire} health to your ${m.unitLabel}${m.strike.deadly ? ', which destroys it' : ''}.`, 'bad', 'city');
   if (m.strike && !m.fire) note('city-fire-elsewhere', m.elsewhereText ?? m.strike.text, 'plain', 'city');
@@ -188,7 +189,7 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
 
   return {
     title: m.headline.title, tone: m.tone, detail: `${tradeMark(m.headline.tradeTone)}${m.headline.detail}`, detailTone: m.headline.tradeTone,
-    strength: { you: { total: f.attacker_strength.total, terms: terms(f.attacker_strength, unit.kind as UnitKind, faction) }, them: { total: f.defender_strength.total, terms: terms(f.defender_strength, cityHeld ? null : (m.defUnit?.kind as UnitKind | undefined) ?? null, defFaction) } },
+    strength: { you: { total: m.strengths.you.total, terms: terms(m.strengths.you, unit.kind as UnitKind, faction) }, them: { who: m.intercepted ? 'Air Defence' : 'Their', total: m.strengths.them.total, terms: terms(m.strengths.them, cityHeld ? null : (m.defUnit?.kind as UnitKind | undefined) ?? null, defFaction) } },
     health, result, blocks, notes, rules,
   };
 }

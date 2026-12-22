@@ -287,8 +287,34 @@ pub fn target_words(view: &PlayerView, at: Hex) -> String {
     "a tile".into()
 }
 
+/// TS `orderedStrikeDefence`: what an Air Defence does to a strike you ordered, after "Striking Surat this turn".
+fn ordered_strike_defence(
+    view: &PlayerView,
+    orders: &[Order],
+    plane: &AircraftView,
+    target: Hex,
+) -> &'static str {
+    let defended = view
+        .cities
+        .iter()
+        .any(|c| c.pos == target && c.has_air_defence);
+    if plane.kind == UnitKind::StealthBomber || !defended {
+        ""
+    } else if air_defence_spent(view, orders, plane.id, target) {
+        " · Air Defence meets your other strike"
+    } else {
+        " · Air Defence stops it"
+    }
+}
+
 /// The order's present-tense line, naming its target: "Striking Surat this turn", "Moving to Bern this turn".
-fn ordered_line(view: &PlayerView, order: &Order, fighter: bool) -> String {
+fn ordered_line(
+    view: &PlayerView,
+    orders: &[Order],
+    plane: &AircraftView,
+    order: &Order,
+    fighter: bool,
+) -> String {
     let cut = if fighter {
         ", so it will not intercept"
     } else {
@@ -296,7 +322,11 @@ fn ordered_line(view: &PlayerView, order: &Order, fighter: bool) -> String {
     };
     match order {
         Order::AirStrike { target, .. } => {
-            format!("Striking {} this turn{cut}", target_words(view, *target))
+            format!(
+                "Striking {} this turn{cut}{}",
+                target_words(view, *target),
+                ordered_strike_defence(view, orders, plane, *target)
+            )
         }
         Order::AirRecon { .. } if fighter => "Scouting this turn; it still guards".into(),
         Order::AirRecon { .. } => "Scouting this turn".into(),
@@ -320,12 +350,13 @@ pub fn air_headline(
     plane: &AircraftView,
     city: &CityView,
     state: &AirState,
+    orders: &[Order],
 ) -> String {
     let unlimited = has_unlimited_air_range(plane.kind);
     let range = strike_range(plane.kind);
     let fighter = is_fighter(plane.kind);
     if let AirState::Ordered { order } = state {
-        return ordered_line(view, order, fighter);
+        return ordered_line(view, orders, plane, order, fighter);
     }
     if fighter {
         return match state {

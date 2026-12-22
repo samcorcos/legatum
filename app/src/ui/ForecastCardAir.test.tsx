@@ -6,6 +6,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ForecastCard, ForecastSummary } from './ForecastCard';
 import { strikeOutcome } from './AirWing';
+import { forecastModel, forecastStrip } from '../forecastModel';
+import { forecastWhy } from '../forecastWhy';
 import { useGame } from '../store';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
 import type { BattleForecast } from '../types';
@@ -46,6 +48,35 @@ describe('an air strike on a walled city', () => {
     render(<ForecastCard forecast={met} ranged view={v} unit={bomber} target={city.pos} />);
     expect(container.textContent).not.toContain('This hit breaks it');
     expect(container.querySelector('[data-testid="forecast-walls"]')).toBeNull();
+  });
+
+  it('a stopped strike shows the strengths of its duel with the Air Defence, on the card, the strip and Why? (#2519)', async () => {
+    const v = await arenaView('Mongols');
+    const bomber = addUnit(v, 0, 'Bomber', at(6, 5));
+    const city = addCity(v, 2, 'Nicaea', at(8, 5));
+    const met: BattleForecast = { ...strike, air_defence: {
+      interceptor_strength: 84, striker_strength: 43, expected_damage_to_attacker: 100, loss_chance: 100,
+      interceptor_parts: [['Jet Fighter', 84]], striker_parts: [['Bomber', 40], ['Level 1', 3]],
+    } };
+    render(<ForecastCard forecast={met} ranged view={v} unit={bomber} target={city.pos} />);
+    expect([...container.querySelectorAll('.fside-str')].map((e) => e.textContent)).toEqual(['43Strength', 'Air Defence84']);
+    expect(container.querySelector('.forecast-bd')?.textContent).toContain('Air Defence strength');
+    expect(container.querySelector('.forecast-bd')?.textContent).toContain('Level 1');
+    const m = forecastModel(met, true, v, bomber, city.pos, []);
+    const strip = forecastStrip(met, m, { ranged: true, air: true });
+    expect([strip.strength, strip.line]).toEqual([[43, 84], 'Air Defence stops the strike: Nicaea takes no damage.']);
+    expect(forecastWhy(met, m, v, bomber, city.pos, { ranged: true }).strength).toMatchObject({ you: { total: 43 }, them: { who: 'Air Defence', total: 84 } });
+  });
+
+  it('a strike that passes because the Air Defence meets another says so, with its own strengths', async () => {
+    const v = await arenaView('Mongols');
+    const bomber = addUnit(v, 0, 'Bomber', at(6, 5));
+    const city = addCity(v, 2, 'Nicaea', at(8, 5));
+    const passes: BattleForecast = { ...strike, air_defence_spent: true };
+    render(<ForecastCard forecast={passes} ranged view={v} unit={bomber} target={city.pos} />);
+    expect(container.querySelector('[data-testid="forecast-air-defence"]')?.textContent).toBe('Air Defence meets your other strike.');
+    const m = forecastModel(passes, true, v, bomber, city.pos, []);
+    expect(forecastStrip(passes, m, { ranged: true, air: true })).toMatchObject({ strength: [40, 30], line: 'Air Defence meets your other strike.' });
   });
 
   it('lists the Walls apart from the city health in the target picker, and names a certain result as the card does', () => {

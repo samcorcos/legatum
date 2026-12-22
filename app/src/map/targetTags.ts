@@ -37,7 +37,10 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
     view: withQueuedWars(view, wars),
     forecast: (unit, at, mode, pending) => {
       const f = wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending);
-      return f?.air_defence && airDefenceSpent(view, accepted, unit, at) ? { ...f, air_defence: undefined } : f;
+      if (!f?.air_defence) return f;
+      if (airDefenceSpent(view, accepted, unit, at)) return { ...f, air_defence: undefined, air_defence_spent: true };
+      // The core still says what a strike that lands would do to a fallen city's people: a stopped one does nothing.
+      return { ...f, bombard: undefined, spill: undefined };
     },
     assault,
   };
