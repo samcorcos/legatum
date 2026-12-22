@@ -43,6 +43,8 @@ struct Snapshot: Decodable {
     /// The open list of your cities, or of your units (NativeLists.swift).
     let citiesPage: CitiesPage?
     let armyPage: ArmyPage?
+    /// An online game's seats and Ready (OnlineGame.swift); nil in a game on this phone alone.
+    let online: OnlineTurnStatus?
     /// The game moment on screen, over everything (NativeMoments.swift), and how many wait behind it.
     let moment: MomentInfo?
     let momentsWaiting: Int?
