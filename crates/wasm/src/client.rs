@@ -60,6 +60,8 @@ enum Request {
         skip_at: Option<f64>,
         times: Vec<f64>,
     },
+    /// What the music is for (`legatum_client::music::music_for_view`).
+    Music,
 }
 
 /// Answer one request about `view` as JSON.
@@ -140,6 +142,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             skip_at,
             &times,
         ),
+        Request::Music => json!(legatum_client::music::music_for_view(&view)),
     };
     Ok(answer.to_string())
 }
