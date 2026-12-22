@@ -1410,6 +1410,11 @@ fn veterans_online() -> (World, UnitId, UnitId, UnitId) {
         let settler = spawn_unit(state, GUEST, UnitKind::Settler, Hex::from_offset(4, 6));
         let home =
             legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        // The host's seat and a rival live on, so the game goes on after the turn.
+        for (owner, col) in [(PlayerId(0), 12), (FOE, 19)] {
+            let settler = spawn_unit(state, owner, UnitKind::Settler, Hex::from_offset(col, 10));
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        }
         vet = spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(5, 6));
         let u = state.units.get_mut(&vet).unwrap();
         u.xp = 100;
@@ -1471,21 +1476,28 @@ fn a_guest_names_a_veteran_promotes_an_aircraft_and_disbands_another() {
     for kind in ["RenameUnit", "PromoteUnit", "DisbandUnit"] {
         assert!(orders.contains(kind), "{kind} in {orders}");
     }
-    // Each has its row over the turn button (two rows, then a fold that counts the rest).
-    let strip = w.play(1, json!({ "m": "deselect" }))["economy"]["strip"].clone();
-    let queued: u64 = strip
+    // Each has its row in the list of queued orders, with its ×.
+    w.play(1, json!({ "m": "deselect" }));
+    let rows = w.play(1, json!({ "m": "open_queued" }))["economy"]["queued"]["rows"].clone();
+    let lines: Vec<&str> = rows
         .as_array()
         .unwrap()
         .iter()
-        .filter(|r| r["queued"] == true)
-        .map(|r| r["orders"].as_u64().unwrap())
-        .sum();
-    assert_eq!(queued, 3, "{strip}");
+        .map(|r| r["line"].as_str().unwrap_or(""))
+        .collect();
+    assert!(
+        lines.contains(&"Named “The Iron Wall” at turn end"),
+        "{rows}"
+    );
+    assert!(lines.contains(&"Disbands at turn end"), "{rows}");
+    assert!(lines.iter().any(|l| l.starts_with("Takes ")), "{rows}");
+    w.play(1, json!({ "m": "close_page" }));
 
     w.play(1, json!({ "m": "end_turn" }));
     w.play(0, json!({ "m": "end_turn" }));
     assert_eq!(w.turn(1), 2);
     let snap = w.snapshot(1);
+    assert_eq!(snap["finished"], false);
     let planes = snap["aircraft"].as_array().unwrap();
     assert_eq!(planes.len(), 1, "the Bomber is disbanded: {planes:?}");
     let page = w.play(1, json!({ "m": "open_air", "plane": fighter.0 }))["air_page"].clone();
