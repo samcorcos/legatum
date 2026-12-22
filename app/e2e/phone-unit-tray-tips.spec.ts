@@ -99,6 +99,19 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
     const under = (await slip.boundingBox())!;
     expect(under.y + under.height, 'the slip ends above the open tray').toBeLessThanOrEqual((await city.boundingBox())!.y);
     await slip.getByRole('button', { name: 'Close breakdown' }).tap();
+    // A build's own tray is taller: every coin's slip still fits between the top row and it, clear of its coin.
+    await city.locator('.m-bcard').first().tap();
+    const build = page.getByTestId('build-detail'), coins = page.locator('.m-coin');
+    await expect(build).toBeVisible();
+    for (let i = 0; i < await coins.count(); i++) {
+      await coins.nth(i).tap();
+      await expect(slip).toHaveCount(1);
+      await page.screenshot({ path: info.outputPath(`build-coin-${i}-${size.width}.png`) });
+      const s = (await slip.boundingBox())!, own = (await coins.nth(i).boundingBox())!;
+      expect(s.y + s.height, `coin ${i}: the slip ends above the build tray`).toBeLessThanOrEqual((await build.boundingBox())!.y);
+      expect(s.y >= own.y + own.height || s.y + s.height <= own.y || s.x + s.width <= own.x || s.x >= own.x + own.width, `coin ${i}: the slip leaves its coin clear`).toBe(true);
+      await slip.getByRole('button', { name: 'Close breakdown' }).tap();
+    }
     // With nothing selected, the treasury's slip ends above the turn button.
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const turn = page.locator('.m-turn');
@@ -114,5 +127,15 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
     await page.locator('.m-treasury').tap();
     await expect(slip).toHaveCount(1);
     expect(await slip.evaluate((el) => el.scrollTop), 'a slip opens at its top').toBe(0);
+    await slip.getByRole('button', { name: 'Close breakdown' }).tap();
+    // Over the open This turn sheet it leaves the sheet's button clear.
+    await turn.tap();
+    const foot = page.locator('.m-sheet-foot');
+    await expect(foot).toBeVisible();
+    await page.locator('.m-treasury').tap();
+    await expect(slip).toHaveCount(1);
+    await page.screenshot({ path: info.outputPath(`sheet-treasury-${size.width}.png`) });
+    const over = (await slip.boundingBox())!;
+    expect(over.y + over.height, "the slip ends above the sheet's button").toBeLessThanOrEqual((await foot.boundingBox())!.y);
   });
 });
