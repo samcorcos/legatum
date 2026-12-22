@@ -427,7 +427,7 @@ struct RivalsPageView: View {
     }
 }
 
-/// A met rival's page: where you stand, offers to answer, what you can offer, Give Gold, endings, and Declare War
+/// A met rival's page: offers to answer, where you stand, what you can offer, Give Gold, endings, and Declare War
 /// last. Its one leave control goes back to the race; the dock holds Decline and a filled Accept when an offer
 /// waits, else a filled "Back to the map".
 struct EmpirePageView: View {
@@ -442,9 +442,11 @@ struct EmpirePageView: View {
         PageFrame(title: page.name, kicker: kicker, dismiss: .back, onBack: { game.openRivals() }) {
             PeopleBanner(faction: page.faction, fades: true)
                 .padding([.horizontal, .top], -16)
+                // The next line sits in the painting's fade, so the first screen at 320 pt ends inside a card.
+                .padding(.bottom, page.answers.isEmpty ? -28 : -10)
+            if !page.answers.isEmpty { answers }
             standingView
             figures
-            if !page.answers.isEmpty { answers }
             ForEach(page.sent, id: \.self) { line in
                 Text(line).font(Atlas.body(14)).foregroundColor(Atlas.muted)
             }
@@ -501,7 +503,7 @@ struct EmpirePageView: View {
             figure("\(page.stats.cities)", page.stats.cities == 1 ? "City" : "Cities", colour: Atlas.ink)
             figure("+\(thousands(page.stats.science))", "Science", colour: Atlas.science)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
         .overlay(Rectangle().fill(Atlas.rule.opacity(0.6)).frame(height: 1), alignment: .top)
         .overlay(Rectangle().fill(Atlas.rule.opacity(0.6)).frame(height: 1), alignment: .bottom)
     }

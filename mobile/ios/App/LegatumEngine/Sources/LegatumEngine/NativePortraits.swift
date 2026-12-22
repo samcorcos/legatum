@@ -103,9 +103,9 @@ struct PeoplePortrait: View {
     }
 }
 
-/// The top half of a people's painting as a strip over the card or page that names them; `fades` melts its edges into
-/// the page. Its height follows the painting's width, never the screen's height, so every phone shows the same half:
-/// both faces down to the chin (the lowest, in Russia's painting, is 45% down).
+/// The top half of a people's painting as a strip over the card or page that names them; `fades` melts its foot
+/// into the page, and its sides melt wherever the card or page is wider. Its height follows the painting's width, never
+/// the screen's height, so every phone shows the same half: both faces down to the chin (the lowest, in Russia's painting, is 45% down).
 struct PeopleBanner: View {
     let faction: String?
     var fades = false
@@ -130,11 +130,11 @@ struct PeopleBanner: View {
                     .background(Atlas.rule.opacity(fades ? 0 : 0.4))
                     .mask(GeometryReader { geo in
                         // Only a painting narrower than its page has side edges to melt.
-                        let side: Color = fades && geo.size.width > widest ? .clear : .black
+                        let side: Color = geo.size.width > widest ? .clear : .black
                         LinearGradient(stops: [.init(color: side, location: 0), .init(color: .black, location: 0.1),
                                                .init(color: .black, location: 0.9), .init(color: side, location: 1)],
                                        startPoint: .leading, endPoint: .trailing)
-                            .frame(width: fades ? min(geo.size.width, widest) : geo.size.width)
+                            .frame(width: min(geo.size.width, widest))
                             .frame(maxWidth: .infinity)
                     })
             }

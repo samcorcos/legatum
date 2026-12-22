@@ -232,7 +232,8 @@ under the name ("2nd · War"). The pictures are the repository's 512 px painting
 `crates/native/tests/people_art.rs` fails when a people has no painting or emblem in the app. The web's phone rows show
 paintings, never emblems, so these rows have none. Not yet: portraits on the online seats and the end podium (those lanes'
 views can use `PeoplePortrait`), the web's emblem on the race chip, and the web's portraits on the game menu, the faction
-goal's plate and the free technologies page.
+goal's plate and the free technologies page, and the web's short identity line ("Alpine stewards of coin") under each name in the
+people picker: those lines are only in `app/src/factionSheets.ts` today.
 
 As built (2026-12-21): the music (`crates/client/src/music.rs`, `NativeSound.swift`; parity with `feel/sound.ts` in
 `app/src/music.wasm.test.ts`). The snapshot says what the music is for (War or Peace, your people, your era), and Rust

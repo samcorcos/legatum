@@ -291,7 +291,7 @@ struct SetupView: View {
 }
 
 /// Opponents: the Teams switch, then one row per empire with its people and, with Teams on, its team.
-private struct OpponentsView: View {
+struct OpponentsView: View {
     @ObservedObject var game: NativeGame
     @ObservedObject var setup: NativeSetup
     @Binding var picking: Int?
@@ -356,10 +356,15 @@ private struct OpponentsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(slot.faction == "Random" ? "Random people" : game.name(of: slot.faction))
                             .font(Atlas.body(17).weight(.semibold)).foregroundColor(Atlas.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Text(i == 0 ? "You" : "Opponent \(i)").font(Atlas.body(13)).foregroundColor(Atlas.muted)
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundColor(Atlas.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    // At 320 pt the name needs this room beside the team button.
+                    if !setup.teamsOn {
+                        Image(systemName: "chevron.right").foregroundColor(Atlas.muted)
+                    }
                 }
                 .contentShape(Rectangle())
             }
@@ -389,6 +394,7 @@ private struct OpponentsView: View {
             }
         }
         .padding(.horizontal, 16)
+        .padding(.vertical, 8)
         .frame(minHeight: 60)
     }
 }
