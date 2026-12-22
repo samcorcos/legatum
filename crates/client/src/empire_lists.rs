@@ -256,6 +256,24 @@ fn doing(
     }
 }
 
+/// A name as the web's `localeCompare` ranks it: no case, and an accented letter with its plain one ("Königsberg"
+/// before "Kyoto"). The letters are the ones the game's names use, and their neighbours.
+fn by_name(name: &str) -> String {
+    name.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'à'..='å' | 'ā' => 'a',
+            'ç' => 'c',
+            'è'..='ë' | 'ē' => 'e',
+            'ì'..='ï' | 'ī' => 'i',
+            'ñ' => 'n',
+            'ò'..='ö' | 'ō' => 'o',
+            'ù'..='ü' | 'ū' => 'u',
+            c => c,
+        })
+        .collect()
+}
+
 /// Every city of yours: those that need you first, then the soonest done, then by name.
 pub fn city_list(view: &PlayerView, plan: &Plan, decisions: &[Decision]) -> Vec<CityRow> {
     let faction = view.faction_of(view.me);
@@ -288,7 +306,7 @@ pub fn city_list(view: &PlayerView, plan: &Plan, decisions: &[Decision]) -> Vec<
             })
         })
         .collect();
-    rows.sort_by_cached_key(|r| (!r.bad, r.turns.unwrap_or(i32::MAX), r.name.to_lowercase()));
+    rows.sort_by_cached_key(|r| (!r.bad, r.turns.unwrap_or(i32::MAX), by_name(&r.name)));
     rows
 }
 
@@ -348,13 +366,19 @@ pub fn army_list(view: &PlayerView, orders: &[Order], decisions: &[Decision]) ->
                 .any(|d| matches!(d, Decision::Unit { id, .. } if *id == u.id)),
         })
         .collect();
-    rows.sort_by_cached_key(|r| (r.status != "Idle", r.name.to_lowercase(), r.id));
+    rows.sort_by_cached_key(|r| (r.status != "Idle", by_name(&r.name), r.id));
     rows
 }
 
 #[cfg(test)]
 mod tests {
-    use super::short_why;
+    use super::{by_name, short_why};
+
+    #[test]
+    fn an_accented_name_sorts_with_its_plain_letters() {
+        assert!(by_name("Königsberg") < by_name("Kyoto"));
+        assert!(by_name("Zürich") < by_name("Zutphen"));
+    }
 
     #[test]
     fn a_long_reason_becomes_a_few_words() {

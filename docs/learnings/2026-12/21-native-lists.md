@@ -9,3 +9,5 @@
   (`p894-rects-t36`: "8 idle", nine waiting). The web's order put that Hoplite last, so once the idle ones had orders the
   button would have pointed at a row off the screen. The pages therefore sort, count and outline by the session's
   decisions (`crates/native/src/lists.rs`), over the web's order.
+- Rust's `to_lowercase` order is not `localeCompare`: "Königsberg" sorted after "Kyoto". No playtest save had such a pair;
+  the made one (`lists-long.current.legatum`) did, and the parity test failed on it. Fold accents before sorting names.
