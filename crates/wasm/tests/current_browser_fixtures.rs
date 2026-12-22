@@ -52,6 +52,10 @@ fn current_browser_saves_load() {
             "postgame-swiss",
             include_str!("fixtures/saves/postgame-swiss-win-t203.current.legatum"),
         ),
+        (
+            "postgame-team",
+            include_str!("fixtures/saves/postgame-team-win-t302.current.legatum"),
+        ),
     ] {
         let wrapper: serde_json::Value = serde_json::from_str(text).unwrap();
         if let Err(error) = Game::from_save_json(wrapper["game"].as_str().unwrap()) {

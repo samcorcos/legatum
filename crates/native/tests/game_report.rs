@@ -8,12 +8,16 @@ use serde_json::json;
 const SWISS_WIN: &str =
     include_str!("../../wasm/tests/fixtures/saves/postgame-swiss-win-t203.current.legatum");
 
+/// Two teams of two; yours held 20 of 20 VP.
+const TEAM_WIN: &str =
+    include_str!("../../wasm/tests/fixtures/saves/postgame-team-win-t302.current.legatum");
+
 fn call(s: &mut ClientSession, request: serde_json::Value) -> Snapshot {
     s.call(&request.to_string()).expect("the session answers")
 }
 
-fn open() -> (ClientSession, GameReport) {
-    let mut s = ClientSession::open_file(SWISS_WIN).unwrap();
+fn open(save: &str) -> (ClientSession, GameReport) {
+    let mut s = ClientSession::open_file(save).unwrap();
     let snap = call(&mut s, json!({ "m": "snapshot" }));
     let end = snap.moment.expect("a finished game opens on its end");
     assert_eq!(
@@ -28,7 +32,7 @@ fn open() -> (ClientSession, GameReport) {
 
 #[test]
 fn the_end_opens_the_report_and_back_returns_to_it() {
-    let (mut s, _) = open();
+    let (mut s, _) = open(SWISS_WIN);
     let snap = call(&mut s, json!({ "m": "show_end" }));
     assert!(snap.game_report.is_none());
     assert_eq!(snap.moment.map(|m| m.kind), Some("victory"));
@@ -40,7 +44,7 @@ fn the_end_opens_the_report_and_back_returns_to_it() {
 
 #[test]
 fn the_report_holds_the_standings_the_lines_and_the_battles() {
-    let (_, report) = open();
+    let (_, report) = open(SWISS_WIN);
     let first = &report.standings[0];
     assert_eq!(
         (first.name.as_str(), first.fate.as_deref(), first.mine),
@@ -98,4 +102,20 @@ fn the_report_holds_the_standings_the_lines_and_the_battles() {
         report.measures[5].spoken,
         "Gold, turns 1 to 202. You ended with 1,607. You had the most: 1,884, on turn 185."
     );
+}
+
+#[test]
+fn a_team_win_gives_the_teams_total_and_draws_no_target() {
+    let (_, report) = open(TEAM_WIN);
+    assert_eq!(report.team_total.as_deref(), Some("Your team: 20 VP"));
+    let won: Vec<_> = report
+        .standings
+        .iter()
+        .filter(|s| s.fate.as_deref() == Some("Won the game"))
+        .map(|s| (s.name.as_str(), s.value.as_str(), s.mine))
+        .collect();
+    assert_eq!(won, [("Mongols", "13 VP", true), ("You", "7 VP", true)]);
+    let vp = &report.measures[0];
+    assert_eq!((vp.target, vp.high), (None, 13));
+    assert!(!vp.spoken.contains("target"), "{}", vp.spoken);
 }

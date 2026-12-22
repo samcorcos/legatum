@@ -1,6 +1,8 @@
 import UIKit
 
 // The end of a game and its report for the screenshot tour (Pages.swift says what each line holds).
+/// Two teams of two; yours held 20 of 20 VP.
+private let teamGame = "postgame-team-win-t302.current.legatum"
 private let finishedGame = "postgame-swiss-win-t203.current.legatum"
 
 /// `picked`: the empire whose line is picked out, by its pattern's number. `scrolled`: down to the page's end.
@@ -45,5 +47,9 @@ let gameReportPages: [TourPage] = [
     TourPage("game-report-picked", save: finishedGame, open: { await openGameReport($0, on: .time, picked: 2) },
              shown: { $0.snapshot?.gameReport != nil && $0.snapshot?.moment == nil }),
     TourPage("game-report-battles-end", save: finishedGame, open: { await openGameReport($0, on: .battles, scrolled: true) },
+             shown: { $0.snapshot?.gameReport != nil && $0.snapshot?.moment == nil }),
+    TourPage("game-report-team", save: teamGame, open: { await openGameReport($0, on: .summary) },
+             shown: { $0.snapshot?.gameReport != nil && $0.snapshot?.moment == nil }),
+    TourPage("game-report-team-time", save: teamGame, open: { await openGameReport($0, on: .time) },
              shown: { $0.snapshot?.gameReport != nil && $0.snapshot?.moment == nil }),
 ]
