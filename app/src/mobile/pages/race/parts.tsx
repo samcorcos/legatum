@@ -3,8 +3,10 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { leaderPortraitUrl } from '../../../brand/ornaments';
 import { feel } from '../../../feel';
+import type { TradeRow } from '../../../quickTrade';
 import type { Faction, TreatyKind } from '../../../types';
 import { Icon } from '../../../ui/index';
+import { priceTag } from './raceRows';
 
 export { useJustQueued } from '../../../useJustQueued';
 
@@ -71,4 +73,11 @@ export function QueuedLine({ name, children, onCancel, testId, focus = false }: 
 export function GoldDelta({ n, suffix }: { n: number; suffix?: string }) {
   if (n === 0) return <span className="m-vr-free">Free</span>;
   return <b className={n > 0 ? 'm-pos' : 'm-neg'}>{n > 0 ? '+' : '−'}{Math.abs(n).toLocaleString('en-US')}<Icon name="yield-gold" size={13} className="m-vr-coin" /><span className="sr-only"> Gold</span>{suffix}</b>;
+}
+
+/** A Quick deals row's price from your side: signed Gold, "a turn" when all it costs is upkeep, else a word. */
+export function DealPrice({ r }: { r: TradeRow }) {
+  const tag = priceTag(r);
+  if (tag.gold !== undefined) return <GoldDelta n={tag.gold} suffix={tag.perTurn ? ' a turn' : undefined} />;
+  return <span className={`m-vr-price ${tag.tone}`}>{tag.text}</span>;
 }

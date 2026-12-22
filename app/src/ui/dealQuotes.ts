@@ -117,9 +117,11 @@ export const acceptsAt = (quote: DealSuggestion, gold: number): boolean =>
 /** A price in a few words, from the player's side, and its tone. */
 export function priceSummary(row: TradeRow): { tone: 'gain' | 'cost' | 'free' | 'muted'; headline: string; detail?: string } {
   if (row.status === 'willing' && row.gold !== null) {
-    if (row.gold < 0) return { tone: 'gain', headline: `+${-row.gold} Gold`, detail: 'They pay you' };
+    const then = row.upkeep ? `. Upkeep ${row.upkeep} Gold a turn` : '';
+    if (row.gold < 0) return { tone: 'gain', headline: `+${-row.gold} Gold`, detail: `They pay you${then}` };
+    if (row.gold === 0 && row.upkeep) return { tone: 'cost', headline: `−${row.upkeep} Gold a turn`, detail: 'Upkeep while allied' };
     if (row.gold === 0) return { tone: 'free', headline: 'Free', detail: 'No Gold either way' };
-    return { tone: 'cost', headline: `−${row.gold} Gold`, detail: 'You pay' };
+    return { tone: 'cost', headline: `−${row.gold} Gold`, detail: `You pay${then}` };
   }
   if (row.status === 'queued') return { tone: 'muted', headline: 'Offer queued', detail: 'Sent when you end the turn' };
   if (row.status === 'unaffordable' && row.gold !== null) return { tone: 'muted', headline: `−${row.gold} Gold`, detail: row.reason ?? 'Not enough Gold' };

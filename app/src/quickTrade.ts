@@ -2,6 +2,7 @@
 // (`client.suggestDealGold`) for Buy (lowest cost first) and Sell (highest Gold offer first).
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
 import type { GameClient } from './client';
+import { isNoGoldPlayer } from './data';
 import { bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, spareSupplyOf, theirExportableResource } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { empireMembers, empireTitle, isTeamAlive } from './empires';
@@ -49,6 +50,8 @@ export interface TradeRow {
   canOpenDeal: boolean;
   replaces: string | null;
   joinWar: string | null;
+  /** Gold a turn you would pay while it lasts (an Alliance's upkeep); absent when there is none. */
+  upkeep?: number;
 }
 
 /**
@@ -251,6 +254,7 @@ export function buildQuickTradeRows(
       canOpenDeal: !view.finished,
       replaces: view.finished ? null : replacesText(view, orders, action.order),
       joinWar: joinWarText(action, view),
+      upkeep: action.upkeep && !isNoGoldPlayer(view) ? action.upkeep : undefined,
     };
     const aiTarget = aiDealTarget(view, team);
 

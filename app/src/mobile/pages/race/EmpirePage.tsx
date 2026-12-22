@@ -22,8 +22,8 @@ import { buildVpModel } from '../../../vpModel';
 import { useTradeRows } from '../../../ui/dealQuotes';
 import { Icon } from '../../../ui/index';
 import { openDeal } from './RacePage';
-import { GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
-import { priceTag, rankWord } from './raceRows';
+import { DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
+import { dealNote, rankWord } from './raceRows';
 
 const shortNumber = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US'));
 
@@ -155,13 +155,13 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           <h2 className="m-vr-sec">{name} would agree to</h2>
           <ul className="m-rows">
             {agree.map(([k, r]) => {
-              const tag = priceTag(r);
+              const note = dealNote(r);
               return <li key={k}>
                 <button type="button" className="m-row" data-testid={`empire-deal-${k}`} onClick={() => openDeal(team, k, r.status === 'willing' ? r.gold : null)}>
                   <span className="m-row-art m-emblem"><TreatyMark kind={k} size={24} /></span>
                   <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(k)}</b></span>
-                    {r.joinWar ? <small>{r.joinWar}</small> : r.status === 'human' ? <small>Make a deal to ask</small> : null}</span>
-                  {tag.tone === 'gain' || tag.tone === 'cost' ? <GoldDelta n={-(r.gold ?? 0)} /> : <span className={`m-vr-price ${tag.tone}`}>{tag.text}</span>}
+                    {note && <small>{note}</small>}</span>
+                  <DealPrice r={r} />
                   <Icon name="ui-chevron-down" size={14} className="m-chev" />
                 </button>
               </li>;
