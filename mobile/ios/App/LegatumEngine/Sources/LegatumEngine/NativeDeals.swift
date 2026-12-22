@@ -29,11 +29,13 @@ struct DealPage: Decodable {
     let verdict: DealVerdict?
     /// They want more: What would it take? is the filled button, Offer deal quiet beside it.
     let ask: Bool
+    /// They would accept less than you offer (or pay you): a quiet Use their price beside Offer deal.
+    let usePrice: Bool
     let offerEnabled: Bool
     let offerFilled: Bool
     /// Why Offer deal is quiet or greyed.
     let offerWhy: String?
-    /// "Starts turn 34 if accepted."
+    /// "Can start on turn 34."
     let when: String?
     let whenFull: String?
 }
@@ -255,8 +257,11 @@ struct DealPageView: View {
     let page: DealPage
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
-    /// When What would it take? was tapped: Offer deal lands under that finger, so it ignores taps for 0.4 s.
+    /// When What would it take? or Use their price was tapped: Offer deal lands under that finger, so it ignores taps
+    /// for 0.4 s.
     @State private var takenAt = Date.distantPast
+    /// The tapped button goes away, so VoiceOver moves to Offer deal.
+    @AccessibilityFocusState private var offerFocused: Bool
 
     var body: some View {
         PageFrame(title: page.title, dismiss: .back, onBack: { game.closeDeal() }) {
@@ -447,8 +452,18 @@ struct DealPageView: View {
                     } label: { DealDockLabel(text: "What would it take?") }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                 } else {
+                    if page.usePrice {
+                        Button("Use their price") {
+                            takenAt = Date()
+                            game.dealTakeIt()
+                        }
+                        .buttonStyle(AtlasButtonStyle())
+                    }
                     offerButton
                 }
+            }
+            .onChange(of: page.ask || page.usePrice) { offered in
+                if !offered, Date().timeIntervalSince(takenAt) < 1 { offerFocused = true }
             }
         }
     }
@@ -463,6 +478,7 @@ struct DealPageView: View {
         }
         .buttonStyle(AtlasButtonStyle(filled: filled))
         .disabled(!page.offerEnabled)
+        .accessibilityFocused($offerFocused)
         .accessibilityValue(page.offerWhy ?? "")
         .accessibilityHint(page.whenFull ?? "")
     }

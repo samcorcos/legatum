@@ -104,7 +104,7 @@ pub struct KindChip {
 pub struct Term {
     /// "gold", "gpt", or the resource ("Iron").
     pub key: String,
-    /// "Gold", "Gold a turn, 30 turns", "Iron, 30 turns".
+    /// "Gold", "Gold a turn" (its forecast says for how long), "Iron, 30 turns".
     pub unit: String,
     pub value: i32,
     pub max: i32,
@@ -160,6 +160,9 @@ pub struct DealPage {
     /// They want more: What would it take? is the filled button, with a quiet Offer deal beside it. Else it is not
     /// shown at all.
     pub ask: bool,
+    /// They would accept, and for less than you put on the table (or would pay you): a quiet Use their price beside
+    /// Offer deal sets the Gold to their price.
+    pub use_price: bool,
     /// Offer deal can be tapped (the terms can be sent).
     pub offer_enabled: bool,
     /// Offer deal is the filled button: not when they want more, nor when the offer is doomed (they refuse at any
@@ -167,7 +170,7 @@ pub struct DealPage {
     pub offer_filled: bool,
     /// Why Offer deal is quiet or greyed (VoiceOver's value).
     pub offer_why: Option<String>,
-    /// "Starts turn 34 if accepted.", above the buttons; none when the terms can't be sent or the offer is doomed.
+    /// "Can start on turn 34.", above the buttons; none when the terms can't be sent or the offer is doomed.
     pub when: Option<String>,
     /// The whole sentence, for VoiceOver: "Sent when you end the turn; the Spartans answer within 3 turns. …". None when
     /// the terms can't be sent.
@@ -352,10 +355,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
             && a.upkeep > 0
             && uses_gold(view)
         {
-            explain.push(format!(
-                "Upkeep {} Gold a turn, free while either of you fights an empire close to winning.",
-                a.upkeep
-            ));
+            explain.push(format!("Upkeep {} Gold a turn.", a.upkeep));
         }
     }
     let replaces = action
@@ -405,6 +405,10 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         .filter(|_| !(at_war && !why_lines.is_empty() && d.kind != Some(TreatyKind::Peace)));
     let offer_enabled = blocked.is_none();
     let ask = view.diplomacy.deals && more;
+    let use_price = view.diplomacy.deals
+        && gold_both
+        && engine_blocked.is_none()
+        && price.is_some_and(|p| deals::clamp_gold(p) < d.gold);
     let when = action.as_ref().filter(|_| offer_enabled);
     DealPage {
         team,
@@ -440,12 +444,13 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         },
         verdict,
         ask,
+        use_price,
         offer_filled: offer_enabled && !ask && !doomed,
         offer_enabled,
-        when: when.filter(|_| !doomed).map(|a| format!("Starts turn {} if accepted.", a.effective_turn)),
+        when: when.filter(|_| !doomed).map(|a| format!("Can start on turn {}.", a.effective_turn)),
         when_full: when.map(|a| {
             format!(
-                "Sent when you end the turn; {name} answer within 3 turns. If they accept, it starts on turn {}.",
+                "Sent when you end the turn; {name} answer within 3 turns. If they accept, it can start on turn {}.",
                 a.effective_turn
             )
         }),
@@ -477,7 +482,6 @@ fn sides(
     gold_both: bool,
     forecasts: &Forecasts,
 ) -> (Side, Side) {
-    let turns = legatum_client::deals::GPT_DEAL_TURNS;
     let lease = legatum_client::deals::RESOURCE_DEAL_TURNS;
     let free = free_gold(view, rest);
     let free_gpt = deals::free_gpt(view, rest);
@@ -504,7 +508,7 @@ fn sides(
         if gpt > 0 && gpt_here {
             terms.push(Term {
                 key: "gpt".into(),
-                unit: format!("Gold a turn, {turns} turns"),
+                unit: "Gold a turn".into(),
                 value: gpt,
                 max: MAX_DEAL_GPT,
                 step: DEAL_GPT_STEP,
@@ -655,7 +659,7 @@ pub struct CoalitionDock {
     pub queued: Vec<QueuedPart>,
 }
 
-/// "2 VP from a Swiss win", "The Swiss have enough VP to win", "The Swiss lead by 3 VP": the headline, short.
+/// "2 VP from a Swiss win", "The Swiss win if they keep their VP", "The Swiss lead by 3 VP": the headline, short.
 pub fn coalition_headline(view: &PlayerView, r: &coalition::RivalWin) -> String {
     let unmet = legatum_client::diplomacy::unmet_team(view, r.team);
     if r.left > coalition::NEAR_VP {
@@ -671,10 +675,10 @@ pub fn coalition_headline(view: &PlayerView, r: &coalition::RivalWin) -> String 
     }
     if r.left == 0 {
         return if unmet {
-            "An unknown empire has enough VP to win".into()
+            "An unknown empire wins if it keeps its VP".into()
         } else {
             format!(
-                "{} have enough VP to win",
+                "{} win if they keep their VP",
                 coalition::capitalised(&coalition::head_name(view, r.team))
             )
         };
@@ -883,7 +887,7 @@ mod tests {
     }
 
     #[test]
-    fn a_rival_at_the_target_has_enough_vp_to_win() {
+    fn a_rival_at_the_target_wins_if_they_keep_their_vp() {
         let mut v = view();
         let standings: Vec<_> = v
             .standings
@@ -895,7 +899,7 @@ mod tests {
             .collect();
         v.standings = standings.into();
         let dock = coalition_dock(&v, &[]).unwrap();
-        assert_eq!(dock.headline, "The Swiss have enough VP to win");
+        assert_eq!(dock.headline, "The Swiss win if they keep their VP");
         assert_eq!(dock.line, "The Swiss have 10 VP and are holding it.");
     }
 
