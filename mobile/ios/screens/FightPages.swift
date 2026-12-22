@@ -13,6 +13,11 @@ let fightPages: [TourPage] = [
              shown: { FightStop.caught && !$0.fighting }),
 ]
 
+/// The map's paintings load first, slowly on a CI machine. Before they are in no fight plays, and these pages fail.
+private func paintings() async {
+    try? await Task.sleep(nanoseconds: 60_000_000_000)
+}
+
 /// Ends the turn and stops the map's drawing `left` seconds before the end of its fights, so the picture can be taken at
 /// any time after. The figures come from the turn's timeline (crates/client/src/combat_fx): a change to its timings or to
 /// the rules may move them, and the pictures show it.
@@ -21,8 +26,7 @@ private enum FightStop {
     static var caught = false
 
     static func run(in game: NativeGame, left: Double) async {
-        // The map's paintings load first, slowly on a CI machine. Before they are in no fight plays, and `caught` says so.
-        try? await Task.sleep(nanoseconds: 60_000_000_000)
+        await paintings()
         guard let turn = game.snapshot?.turn else { return }
         game.endTurn()
         await game.wait { !game.busy && (game.snapshot?.turn ?? 0) > turn }
@@ -55,6 +59,7 @@ private enum FightCut {
     static var passed = false
 
     static func run(in game: NativeGame) async {
+        await paintings()
         for _ in 0..<5 where game.snapshot?.moment == nil {
             guard let turn = game.snapshot?.turn else { return }
             game.endTurn()
