@@ -21,8 +21,10 @@ use super::determinize;
 use super::{PlanKind, SearchConfig, SearchEvent, SearchOption};
 use crate::ScriptedBrain;
 use legatum_core::data;
+use legatum_core::flat_map::FlatMap;
 use legatum_core::forecast::{AttackMode, forecast_attack_mode, ranged_shot_clear};
 use legatum_core::game::blank_game;
+use legatum_core::kind_set::KindSet;
 use legatum_core::rng::Rng;
 use legatum_core::rules::units::order_unit;
 use legatum_core::rules::{is_military, resolve_tactical_turn};
@@ -286,7 +288,7 @@ impl ViewArena {
         let is_combatant = |owner: PlayerId| owner == me || is_hostile(owner);
 
         // Cities inside the window belonging to me or at-war enemies.
-        let mut cities = BTreeMap::new();
+        let mut cities = FlatMap::new();
         for c in &view.cities {
             if is_combatant(c.owner) && inside(c.pos) {
                 let mut city = determinize::city_from_view(c, view.turn, me);
@@ -351,7 +353,7 @@ impl ViewArena {
 
         let mut s = blank_game(&setup, map);
         s.turn = view.turn;
-        let my_techs: BTreeSet<_> = view.research.known.iter().copied().collect();
+        let my_techs: KindSet<_> = view.research.known.iter().copied().collect();
         let tiles_len = s.map.len();
         for p in &view.players {
             let player = s.player_mut(p.id);

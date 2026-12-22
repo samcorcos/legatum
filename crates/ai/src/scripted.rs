@@ -1755,7 +1755,7 @@ pub(crate) struct Planner<'a> {
     /// This turn's Yam Relay Station decision (`goal_hall.rs`).
     pub(crate) hall_plan: std::cell::OnceCell<crate::goal_hall::HallPlan>,
     /// Technologies the pending faction goal's buildings need (`goal_techs`).
-    pub goal_techs: std::cell::OnceCell<std::collections::BTreeSet<legatum_core::TechId>>,
+    pub goal_techs: std::cell::OnceCell<legatum_core::kind_set::KindSet<legatum_core::TechId>>,
     pub strike_plan: std::cell::OnceCell<Option<crate::opportunity::Strike>>,
     pub opening: Option<crate::openings::OpeningPlan<'a>>,
     pub primitives: Option<crate::openings::PrimitivePlan<'a>>,

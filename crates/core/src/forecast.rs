@@ -19,6 +19,7 @@ use crate::combat;
 use crate::data;
 use crate::experiments::FactionRule;
 use crate::hex::Hex;
+use crate::kind_set::KindSet;
 use crate::los;
 use crate::types::*;
 use crate::view::PlayerView;
@@ -1342,7 +1343,7 @@ pub fn split_counterattack_loss(
 /// The siege tier of the viewer's unit `u` (0 when it has no Siege): the view-side twin of
 /// `rules::battle::siege_cover` (`data::siege_cover`), from the viewer's own technologies.
 pub fn siege_cover(view: &PlayerView, u: &crate::view::UnitView) -> u8 {
-    let techs: std::collections::BTreeSet<TechId> = view.research.known.iter().copied().collect();
+    let techs: KindSet<TechId> = view.research.known.iter().copied().collect();
     crate::data::siege_cover(u.kind, u.siege.then_some(&techs))
 }
 

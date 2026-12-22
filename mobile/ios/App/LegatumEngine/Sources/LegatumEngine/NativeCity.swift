@@ -180,6 +180,7 @@ struct CityPageView: View {
                         .frame(minWidth: 132)
                 }
                 .buttonStyle(AtlasButtonStyle(filled: true))
+                .advisorRing(game.ringed == "changeProduction")
                 .disabled(game.busy || snapshot.finished)
             }
         }
@@ -187,17 +188,19 @@ struct CityPageView: View {
 
     /// The production picker as a page of its own: back returns to the city, a choice builds and returns.
     private func choose(_ picker: PickerSnapshot) -> some View {
-        PageFrame(title: "Choose what \(page.name) builds", onBack: { game.closePicker() }) {
-            if let notice {
-                Text(notice)
-                    .font(Atlas.body(14))
-                    .foregroundColor(Atlas.bad)
-                    .fixedSize(horizontal: false, vertical: true)
+        AdvisedRowReveal(game: game) {
+            PageFrame(title: "Choose what \(page.name) builds", onBack: { game.closePicker() }) {
+                if let notice {
+                    Text(notice)
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.bad)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                PickerList(picker: picker, game: game)
+                    .rowGroup()
+            } dock: {
+                EmptyView()
             }
-            PickerList(picker: picker, game: game)
-                .rowGroup()
-        } dock: {
-            EmptyView()
         }
     }
 

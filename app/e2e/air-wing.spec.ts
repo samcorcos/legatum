@@ -94,14 +94,14 @@ const plane = (page: Page, id: number) => page.locator(`[data-plane="${id}"]`);
 
 /**
  * The rival's Peace offer, refused as a player does: an incoming offer opens full-screen peace talks once, and
- * afterwards the call to action ("Respond to offer") brings it back. Return cycles the whole decision list, so it
+ * afterwards the call to action ("Answer offer") brings it back. Return cycles the whole decision list, so it
  * may reach a unit first. True when an offer was refused.
  */
 async function refuseOffer(page: Page) {
   const talks = page.getByTestId('peace-talks');
   if (!await talks.isVisible()) {
     const cta = page.locator('.seatbar .cta').first();
-    if (!(await cta.innerText()).includes('Respond to offer')) return false;
+    if (!(await cta.innerText()).includes('Answer offer')) return false;
     await cta.click();
   }
   // The call to action opens the talks or the Diplomacy inbox, where the same choice is "Decline".

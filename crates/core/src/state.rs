@@ -1,6 +1,8 @@
 use crate::bitset::BitSet;
 use crate::data;
+use crate::flat_map::FlatMap;
 use crate::hex::Hex;
+use crate::kind_set::KindSet;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -625,7 +627,7 @@ pub struct City {
     pub last_purchase_turn: Option<u32>,
     #[serde(default)]
     pub bought: Option<ProductionPurchase>,
-    pub buildings: BTreeSet<BuildingKind>,
+    pub buildings: KindSet<BuildingKind>,
     /// Completed Walls level, 0 when unwalled. Scales automatically with the owner's era.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
     pub walls_level: u8,
@@ -1024,7 +1026,7 @@ pub struct Player {
     /// out it picks what comes next (`rules::cities::follow_research_goal`); cleared once known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub research_goal: Option<TechId>,
-    pub techs: BTreeSet<TechId>,
+    pub techs: KindSet<TechId>,
     /// Tiles this player has ever seen (index = map index).
     pub explored: BitSet,
     /// Last visible observation by map index; None for tiles never observed.
@@ -1124,8 +1126,8 @@ pub struct Player {
     pub free_techs_captured: Option<CityId>,
     /// When non-empty, `Action::ChooseFreeTechs` may only pick from this set (technologies Athens
     /// knew when its city was captured). Empty means unrestricted (e.g. Share the Learning).
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub free_techs_pool: BTreeSet<TechId>,
+    #[serde(default, skip_serializing_if = "KindSet::is_empty")]
+    pub free_techs_pool: KindSet<TechId>,
     /// Sparta goal, Honour the Fallen: veterans retired in Agoge cities so far
     /// (`Action::RetireVeteran`). Progress is kept; the goal is done at
     /// `goals::SPARTA_RETIRE_COUNT`.
@@ -1187,8 +1189,8 @@ pub struct GameState {
     pub turn: u32,
     pub map: Map,
     pub players: Vec<Player>,
-    pub units: BTreeMap<UnitId, Unit>,
-    pub cities: BTreeMap<CityId, City>,
+    pub units: FlatMap<UnitId, Unit>,
+    pub cities: FlatMap<CityId, City>,
     pub next_unit_id: u32,
     pub next_city_id: u32,
     /// Set when the game ends; `finished` with no winner is a draw.
@@ -1346,7 +1348,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     researching: None,
     research_queue: Vec::new(),
     research_goal: None,
-    techs: BTreeSet::new(),
+    techs: KindSet::new(),
     explored: BitSet::new(0),
     tile_memory: Vec::new(),
     observed_threats: Vec::new(),
@@ -1375,7 +1377,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     free_techs_pending: 0,
     free_techs_from: None,
     free_techs_captured: None,
-    free_techs_pool: BTreeSet::new(),
+    free_techs_pool: KindSet::new(),
     veterans_retired: 0,
     sakoku_turns: None,
     goal_rule: None,

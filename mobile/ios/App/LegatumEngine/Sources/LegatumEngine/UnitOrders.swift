@@ -108,6 +108,7 @@ struct UnitOrderButtons: View {
 
     var body: some View {
         let actions = unit.actions ?? []
+        let more = unit.more ?? []
         HStack(alignment: .top, spacing: 0) {
             ForEach(actions, id: \.key) { action in
                 button(action)
@@ -119,6 +120,8 @@ struct UnitOrderButtons: View {
                 UnitOrderOrb(key: "more", label: "More", sub: nil, why: nil, on: false, primary: false, column: column)
             }
             .buttonStyle(UnitOrderOrbStyle())
+            // The advisor's step is under More ("Tap More, then Explore."): More carries its ring.
+            .advisorRing(more.contains { $0.key == game.ringed }, corner: 16)
             .disabled(game.busy)
             .accessibilityLabel("More: \(unit.name) details and orders")
             Spacer(minLength: 0)
@@ -139,6 +142,8 @@ struct UnitOrderButtons: View {
                          primary: action.primary, column: column)
         }
         .buttonStyle(UnitOrderOrbStyle())
+        // The advisor rings the orb its step names (`found`, `sleep`, `explore`).
+        .advisorRing(game.ringed == action.key, corner: 16)
         .disabled(action.why != nil || game.busy)
         .accessibilityLabel([action.label, action.sub].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(action.on ? "Ordered" : action.why ?? "")

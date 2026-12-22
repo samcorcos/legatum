@@ -87,7 +87,7 @@ export function forecastHeadline(p: {
       ? `You take more damage: you lose ${p.youLose} health, ${theirs}.`
       : `You deal more damage: ${theirs}; you lose ${p.youLose > 0 ? p.youLose : 'no'} health.`
     : p.youLose <= 0
-    ? `You deal more damage: ${target} loses ${p.theyLose} health, you none.`
+    ? `You deal more damage: ${target} loses ${p.theyLose} health; you lose no health.`
     : p.youLose > p.theyLose
       ? `You take more damage: you lose ${p.youLose} health, ${target} ${p.theyLose}.`
       : p.theyLose > p.youLose
@@ -264,10 +264,10 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
         : `This attack deals ${dealt} damage.`
       : combinedRawPotential
         ? youLose <= 0
-          ? `This attack deals up to ${dealt} damage (raw potential), you none.`
+          ? `This attack deals up to ${dealt} damage (raw potential); you lose no health.`
           : `This attack deals up to ${dealt} damage (raw potential); you lose ${youLose} health.`
         : youLose <= 0
-          ? `This attack deals ${dealt} damage, you none.`
+          ? `This attack deals ${dealt} damage; you lose no health.`
           : `This attack deals ${dealt} damage; you lose ${youLose} health.`
     : null;
   // The city's Walls and health bars pool every attack queued on it this turn: the words say so (#2114 review).

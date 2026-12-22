@@ -21,7 +21,7 @@ async function refuseOffer(page: Page) {
   const talks = page.getByTestId('peace-talks');
   if (!await talks.isVisible()) {
     const cta = page.locator('.seatbar .cta').first();
-    if (!(await cta.innerText()).includes('Respond to offer')) return false;
+    if (!(await cta.innerText()).includes('Answer offer')) return false;
     await cta.click();
   }
   await talks.getByRole('button', { name: 'Refuse, fight on' }).or(page.getByRole('button', { name: /^Decline/ })).first().click();
