@@ -2859,7 +2859,7 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         Event::ProposalRejected {
             proposal,
             effective_turn,
-        } => answered(ctx, proposal, "rejected", *effective_turn),
+        } => answered(ctx, proposal, "declined", *effective_turn),
         Event::ProposalWithdrawn {
             proposal,
             effective_turn,

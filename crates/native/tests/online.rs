@@ -799,24 +799,29 @@ fn a_guests_report_matches_the_same_seat_in_a_local_game() {
     assert!(told.contains("was attacked: "), "{told}");
 }
 
+/// The guest's city with improved Iron, Iron Working and no Gold, and its Spearman beside it: Upgrade can be queued on
+/// the phone, and the host refuses it.
+fn no_gold_to_upgrade(state: &mut GameState) -> UnitId {
+    let pos = Hex::from_offset(4, 4);
+    let settler = spawn_unit(state, GUEST, UnitKind::Settler, pos);
+    legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+    let spear = spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(5, 4));
+    let mine = state.map.get_mut(pos.neighbors()[3]).unwrap();
+    mine.resource = Some(legatum_core::resources::Resource::Iron);
+    mine.improved = true;
+    let p = state.player_mut(GUEST);
+    p.techs.extend([
+        legatum_core::TechId::Mathematics,
+        legatum_core::TechId::IronWorking,
+    ]);
+    p.gold = 0;
+    spear
+}
+
 #[test]
 fn an_order_the_host_refuses_leaves_the_guests_plan() {
     let mut spear = UnitId(0);
-    let mut w = staged_online(false, |state| {
-        let pos = Hex::from_offset(4, 4);
-        let settler = spawn_unit(state, GUEST, UnitKind::Settler, pos);
-        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
-        spear = spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(5, 4));
-        let mine = state.map.get_mut(pos.neighbors()[3]).unwrap();
-        mine.resource = Some(legatum_core::resources::Resource::Iron);
-        mine.improved = true;
-        let p = state.player_mut(GUEST);
-        p.techs.extend([
-            legatum_core::TechId::Mathematics,
-            legatum_core::TechId::IronWorking,
-        ]);
-        p.gold = 0;
-    });
+    let mut w = staged_online(false, |state| spear = no_gold_to_upgrade(state));
     w.play(1, json!({ "m": "select_unit", "unit": spear.0 }));
     // The phone cannot check the Gold itself: the order goes, the host refuses it, and it leaves the plan.
     let snap = w.play(1, json!({ "m": "unit_order", "do": "upgrade" }));
@@ -835,6 +840,73 @@ fn an_order_the_host_refuses_leaves_the_guests_plan() {
     // The plan without it goes back to the host, which takes it.
     w.call(1, json!({ "m": "pump" }));
     assert!(w.snapshot(1)["orders"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn both_phones_show_the_end_of_an_online_game() {
+    let mut w = staged_online(false, |state| {
+        spawn_unit(
+            state,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(4, 4),
+        );
+        spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(6, 6));
+        spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(12, 6));
+        state.setup.turn_limit = Some(state.turn + 1);
+    });
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    for phone in [0, 1] {
+        // The turn's moments come from the host's events, as they do in a game on one phone.
+        let snap = w.snapshot(phone);
+        assert_eq!(snap["finished"], true, "{snap}");
+        let mut snap = snap;
+        while !["victory", "defeat", "draw"].contains(&snap["moment"]["kind"].as_str().unwrap()) {
+            snap = w.play(phone, json!({ "m": "dismiss_moment" }));
+        }
+        assert_eq!(snap["moment"]["later"], "Leave game");
+        assert!(snap["selected"].is_null(), "{}", snap["selected"]);
+        let snap = w.play(phone, json!({ "m": "dismiss_moment" }));
+        assert!(snap["moment"].is_null(), "{}", snap["moment"]);
+        // Final standings shows it again, with no word from the host.
+        let snap = w.play(phone, json!({ "m": "show_end" }));
+        assert_eq!(snap["moment"]["replay"], true, "{}", snap["moment"]);
+    }
+}
+
+#[test]
+fn an_answer_lost_in_a_drop_never_pairs_with_the_next_orders() {
+    let (mut spear, mut other) = (UnitId(0), UnitId(0));
+    let mut w = staged_online(false, |state| {
+        spear = no_gold_to_upgrade(state);
+        other = spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(6, 6));
+    });
+    // A valid order goes to the host, and the network drops before the answer comes back.
+    let session = w.phones[1].online.session().expect("a game on screen");
+    for request in [
+        json!({ "m": "select_unit", "unit": other.0 }),
+        json!({ "m": "unit_order", "do": "disband" }),
+    ] {
+        session.call(&request.to_string()).unwrap();
+    }
+    let now = w.now;
+    w.phones[1].call(r#"{"m":"pump"}"#, now);
+    let conn = w.phones[1].socket.clone().expect("a socket").2;
+    let sent = w.phones[1].online.take_out().expect("the orders");
+    w.send_to_host(wire::encode_frame(conn, KIND_DATA, &sent));
+    w.lose_network(1);
+    // Offline, an order the host will refuse joins the plan.
+    let kept = w.snapshot(1)["orders"].clone();
+    assert_eq!(kept.as_array().unwrap().len(), 1, "{kept}");
+    w.play(1, json!({ "m": "select_unit", "unit": spear.0 }));
+    w.play(1, json!({ "m": "unit_order", "do": "upgrade" }));
+    assert_eq!(w.snapshot(1)["orders"].as_array().unwrap().len(), 2);
+    // Back again, the host's refusal is matched with the new list: only the refused order leaves.
+    w.wait(3000.0);
+    let snap = w.snapshot(1);
+    assert_eq!(snap["online"]["connection"], "open", "{}", snap["online"]);
+    assert_eq!(snap["orders"], kept, "the valid order stays");
 }
 
 #[test]

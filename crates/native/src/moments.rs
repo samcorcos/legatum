@@ -1,8 +1,8 @@
 //! The native screens' game moments (`plans/native-client.md` Phase 2b): the big events the web game shows as
 //! held plates or films (`app/src/mobile/moments/`, `app/src/celebrate/moments.ts`), found here from a resolved
 //! turn's events so they are testable on Linux. Your own new era, a new Age's score check, a world wonder you
-//! finished or lost (built first elsewhere, or taken with its city), a city you lost, your empire's fall, and the
-//! end of the game. The session queues them; the screens show the first, and its filled button puts it away.
+//! finished or lost (built first elsewhere, or taken with its city), a city you lost, any team reaching its victory
+//! target, your empire's fall, and the end of the game. The session queues them; the screens show the first, and its filled button puts it away.
 //!
 //! Each plate is a kicker, a title and at most three lines, in the web plates' words, with the era painting and a
 //! film when the web has one. Smaller events (a city founded, a technology) stay in the turn report.
@@ -22,7 +22,7 @@ use std::sync::OnceLock;
 pub struct Moment {
     /// Its place in the session's queue (set when queued): a new id is a new moment.
     pub id: u32,
-    /// "era", "age", "wonder", "wonder_lost", "city_lost", "fallen", "victory", "defeat" or "draw".
+    /// "era", "age", "wonder", "wonder_lost", "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
     pub kind: &'static str,
     pub kicker: String,
     pub title: String,
@@ -45,7 +45,8 @@ pub struct Moment {
     /// The filled button's words.
     pub primary: String,
     /// What the filled button does after putting the moment away: "research" opens the research picker,
-    /// "production" the city's production picker, "pay" pays the Age's card this turn, "title" leaves the game.
+    /// "production" the city's production picker, "race" the victory race, "pay" pays the Age's card this turn,
+    /// "title" leaves the game.
     /// None: just put it away.
     pub action: Option<&'static str>,
     /// The city `action` "production" is for.
@@ -456,7 +457,10 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
             .collect()
     };
     let faction = after.faction_of(me);
+    let alive = after.players.iter().any(|p| p.id == me && p.alive);
     let mut out = Vec::new();
+    // Shown after the rest, so nothing waiting covers the race page that See the race opens.
+    let mut holds = Vec::new();
     for (i, e) in events.iter().enumerate() {
         match e {
             Event::EraEntered { player, era, first } if *player == me => {
@@ -726,6 +730,15 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                 m.at = city_pos(*capital);
                 out.push(m);
             }
+            // Public: every living player is told that a team can now win (`alarms.ts` `victoryHold`).
+            Event::VictoryHoldStarted {
+                team,
+                target,
+                turns_needed,
+                ..
+            } if !after.finished && alive => {
+                holds.push(hold_moment(before, after, *team, *target, *turns_needed));
+            }
             Event::PlayerEliminated { player, .. } if *player == me && !after.finished => {
                 let mut m = Moment::new(
                     "fallen",
@@ -755,6 +768,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
             _ => {}
         }
     }
+    out.append(&mut holds);
     if after.finished && !before.finished {
         let won = events.iter().find_map(|e| match e {
             Event::GameWon { reason, .. } => Some(reason.as_str()),
@@ -763,6 +777,100 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
         out.push(end_moment(after, won));
     }
     out
+}
+
+/// A team reached its victory target and must now hold it (`alarms.ts` `holdAlarm`): the web phone alarm's words, from
+/// the viewer's side.
+fn hold_moment(
+    before: &PlayerView,
+    after: &PlayerView,
+    team: TeamId,
+    target: u32,
+    needed: u32,
+) -> Moment {
+    use legatum_core::diplomacy::RelationState;
+    let turns = if needed == 1 {
+        "1 turn".to_string()
+    } else {
+        format!("{needed} turns")
+    };
+    let allied = |view: &PlayerView| {
+        view.diplomacy.relations.iter().any(|r| {
+            r.state == RelationState::Alliance
+                && ((r.a == view.team && r.b == team) || (r.b == view.team && r.a == team))
+        })
+    };
+    // One empire by its adjective ("The Roman empire has"): a people's name never takes a singular verb.
+    let members: Vec<_> = after.players.iter().filter(|p| p.team == team).collect();
+    let many = members.len() > 1 && !unmet(after, team);
+    let name = match members.as_slice() {
+        [p] if !unmet(after, team) => {
+            let empire = format!(
+                "the {} empire",
+                legatum_core::data::faction_adjective(p.faction)
+            );
+            // Two empires of one people: the player's name tells them apart, as in `team_label`.
+            if after
+                .players
+                .iter()
+                .any(|q| q.id != p.id && q.faction == p.faction)
+            {
+                format!("{empire} ({})", p.name)
+            } else {
+                empire
+            }
+        }
+        _ => team_label(after, team),
+    };
+    let have = if many { "have" } else { "has" };
+    let (kicker, title, tone, lines) = if team == after.team {
+        let you = you(after);
+        (
+            "You near victory",
+            format!(
+                "{you} {} {target} VP",
+                if you == "You" { "have" } else { "has" }
+            ),
+            "good",
+            [
+                format!("Hold it for {turns} to win; every rival will now come for you."),
+                format!("Stay at {target} VP or more: below it, the count restarts."),
+            ],
+        )
+    } else if allied(before) || allied(after) {
+        (
+            "An ally nears victory",
+            format!(
+                "{}, your {}, {have} {target} VP",
+                cap(&name),
+                if many { "allies" } else { "ally" }
+            ),
+            "neutral",
+            [
+                format!(
+                    "They must hold it for {turns}. If they do, they win alone: an Alliance does not share victory."
+                ),
+                format!("If they drop below {target} VP, the count restarts."),
+            ],
+        )
+    } else {
+        (
+            "A rival nears victory",
+            format!("{} {have} {target} VP", cap(&name)),
+            "bad",
+            [
+                format!("They must hold it for {turns} unless someone stops them."),
+                format!("Push their VP below {target} and the count restarts."),
+            ],
+        )
+    };
+    let mut m = Moment::new("hold", kicker.into(), title, tone);
+    m.lines = lines.into();
+    m.art = Some(era_art(world_era(after)));
+    m.primary = "See the race".into();
+    m.action = Some("race");
+    m.later = Some("Continue");
+    m
 }
 
 /// Your own entry into a new era (`EraPlate`): what it brings, and how far the next era is. `era` is 1-based.
@@ -1305,6 +1413,86 @@ mod tests {
         );
         assert_eq!((m.primary.as_str(), m.action), ("Continue", None));
         assert_eq!(m.lines.len(), 2, "no Choose what it builds next: {m:?}");
+    }
+
+    /// Any team reaching its victory target is told to every player, from their own side, and leads to the race; not
+    /// once the game is over.
+    #[test]
+    fn a_team_at_its_victory_target_is_a_moment() {
+        use legatum_core::diplomacy::RelationState;
+        let (mut view, _, rival) = views();
+        let rival_team = view.players.iter().find(|p| p.id == rival).unwrap().team;
+        let start = |team| Event::VictoryHoldStarted {
+            team,
+            vp: 11,
+            target: 10,
+            turns_needed: 10,
+        };
+        let one = |view: &PlayerView, team| {
+            let mut out = moments(view, view, &[start(team)]);
+            assert_eq!(out.len(), 1);
+            out.remove(0)
+        };
+
+        assert_eq!(one(&view, rival_team).title, "Rome & Byzantium have 10 VP");
+        // Rome alone from here on.
+        for p in &mut view.players {
+            if p.team == rival_team && p.id != rival {
+                p.team = legatum_core::TeamId(99);
+            }
+        }
+        let m = one(&view, rival_team);
+        assert_eq!((m.kind, m.tone, m.action), ("hold", "bad", Some("race")));
+        assert_eq!(m.kicker, "A rival nears victory");
+        assert_eq!(m.title, "The Roman empire has 10 VP");
+        assert_eq!(
+            m.lines,
+            [
+                "They must hold it for 10 turns unless someone stops them.",
+                "Push their VP below 10 and the count restarts."
+            ]
+        );
+
+        let m = one(&view, view.team);
+        assert_eq!((m.tone, m.title.as_str()), ("good", "You have 10 VP"));
+
+        let mut hidden = view.clone();
+        hidden.diplomacy.met.clear();
+        hidden.diplomacy.relations.clear();
+        assert_eq!(
+            one(&hidden, rival_team).title,
+            "An unknown empire has 10 VP"
+        );
+
+        let mut ally = view.clone();
+        for r in &mut ally.diplomacy.relations {
+            r.state = RelationState::Alliance;
+        }
+        assert!(!ally.diplomacy.relations.is_empty());
+        let m = one(&ally, rival_team);
+        assert_eq!(
+            (m.tone, m.title.as_str()),
+            ("neutral", "The Roman empire, your ally, has 10 VP")
+        );
+
+        // Shown after the turn's other moments; never to a player whose empire has fallen.
+        let age = Event::AgeBegan {
+            era: 2,
+            first: rival,
+        };
+        let out = moments(&view, &view, &[start(rival_team), age]);
+        assert_eq!(
+            out.iter().map(|m| m.kind).collect::<Vec<_>>(),
+            ["age", "hold"]
+        );
+        let mut fallen = view.clone();
+        for p in &mut fallen.players {
+            p.alive = p.id != fallen.me;
+        }
+        assert!(moments(&view, &fallen, &[start(rival_team)]).is_empty());
+
+        view.finished = true;
+        assert!(moments(&view, &view, &[start(rival_team)]).is_empty());
     }
 
     /// A city taken from you is a sober plate; a capital point you held goes with it; your rival's capture of

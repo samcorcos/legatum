@@ -1011,21 +1011,24 @@ impl ReliefCache {
         let missing: Vec<usize> = (0..wanted.len())
             .filter(|&k| !self.patches.contains_key(&wanted[k].0))
             .collect();
-        let threads = std::thread::available_parallelism()
-            .map_or(1, |n| n.get())
-            .min(missing.len().max(1));
+        let build = |k: usize| (k, build_relief_patch(w, h, terrain_at, wanted[k].1.clone()));
+        // The browser's WebAssembly cannot start threads.
+        #[cfg(target_arch = "wasm32")]
+        let built: Vec<(usize, ReliefPatch)> = missing.iter().map(|&k| build(k)).collect();
+        #[cfg(not(target_arch = "wasm32"))]
         let built: Vec<(usize, ReliefPatch)> = std::thread::scope(|scope| {
+            let threads = std::thread::available_parallelism()
+                .map_or(1, |n| n.get())
+                .min(missing.len().max(1));
             let jobs: Vec<_> = (0..threads)
                 .map(|t| {
-                    let (wanted, missing) = (&wanted, &missing);
+                    let (build, missing) = (&build, &missing);
                     scope.spawn(move || {
                         missing
                             .iter()
                             .skip(t)
                             .step_by(threads)
-                            .map(|&k| {
-                                (k, build_relief_patch(w, h, terrain_at, wanted[k].1.clone()))
-                            })
+                            .map(|&k| build(k))
                             .collect::<Vec<_>>()
                     })
                 })
