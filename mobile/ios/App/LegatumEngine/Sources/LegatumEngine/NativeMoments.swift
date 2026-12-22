@@ -79,11 +79,21 @@ extension NativeGame {
         case "title":
             backToTitle()
         case "pay":
+            momentToMap()
             send(["m": "dismiss_moment", "act": true])
         default:
+            momentToMap()
             Feel.select()
             send(["m": "dismiss_moment", "act": true])
         }
+    }
+
+    /// An online turn can resolve under Players or Settings, which the session does not close: they go away, so the
+    /// map or the picker the button leads to shows.
+    private func momentToMap() {
+        closeOnlineSeats()
+        sidePage = nil
+        sideProblem = nil
     }
 
     /// The quiet button: leave for the title, or only put the moment away.
@@ -98,6 +108,7 @@ extension NativeGame {
 
     /// Put the moment away and glide the map to where it happened.
     func momentShow(_ at: HexPos) {
+        momentToMap()
         Feel.select()
         send(["m": "dismiss_moment"])
         focus(at)

@@ -239,3 +239,15 @@ test('dismissInterstitials drains consecutive meetings and era/score-to-meeting 
     'meeting-takeover:egypt',
   ]);
 });
+
+test('a game without ?rustmap=1 downloads nothing of the Rust map', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname));
+  await page.reload();
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await expect(page.locator('.map-wrap canvas[data-game-map]')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(asked.length).toBeGreaterThan(20);
+  expect(asked.filter((path) => /rust-?map/i.test(path))).toEqual([]);
+});

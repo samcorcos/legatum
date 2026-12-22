@@ -12,6 +12,7 @@ use legatum_core::types::{Faction, UnitKind};
 use tiny_skia::{Pixmap, Transform};
 
 use super::ink::{Face, Faces, Ink};
+use crate::files;
 use crate::terrain::overlay::sfnt_from_woff;
 use crate::terrain::sprite::Sprite;
 
@@ -37,16 +38,10 @@ pub struct PieceArt {
 }
 
 fn svgs(dir: &Path) -> Vec<(String, PathBuf)> {
-    std::fs::read_dir(dir)
-        .map(|rd| {
-            rd.flatten()
-                .filter_map(|e| {
-                    let name = e.file_name().to_string_lossy().into_owned();
-                    Some((name.strip_suffix(".svg")?.to_string(), e.path()))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+    files::list(dir)
+        .into_iter()
+        .filter_map(|(name, path)| Some((name.strip_suffix(".svg")?.to_string(), path)))
+        .collect()
 }
 
 /// Render an SVG at `size` device px square.
@@ -65,21 +60,18 @@ impl PieceArt {
     /// them out. The faces: `<terrain>/fonts` (`app/public/terrain/fonts`, so the checkout and every build alike).
     pub fn locate(terrain: &Path) -> PieceArt {
         let repo = terrain.join("../../src/assets");
-        let base = if repo.join("units").is_dir() {
+        let base = if files::is_dir(&repo.join("units")) {
             repo
         } else {
             terrain.to_path_buf()
         };
         let mut miniatures = HashMap::new();
         let mut roundels = HashMap::new();
-        if let Ok(rd) = std::fs::read_dir(base.join("units")) {
-            for e in rd.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if let Some(slug) = name.strip_suffix("-256.png") {
-                    miniatures.insert(slug.to_string(), (e.path(), OnceLock::new()));
-                } else if let Some(slug) = name.strip_suffix("-roundel.svg") {
-                    roundels.insert(slug.to_string(), e.path());
-                }
+        for (name, path) in files::list(&base.join("units")) {
+            if let Some(slug) = name.strip_suffix("-256.png") {
+                miniatures.insert(slug.to_string(), (path, OnceLock::new()));
+            } else if let Some(slug) = name.strip_suffix("-roundel.svg") {
+                roundels.insert(slug.to_string(), path);
             }
         }
         let mut icons: HashMap<String, PathBuf> = svgs(&base.join("icons")).into_iter().collect();
@@ -90,7 +82,7 @@ impl PieceArt {
             }
         }
         let find = |file: &str| -> Option<FontVec> {
-            let bytes = std::fs::read(terrain.join("fonts").join(file)).ok()?;
+            let bytes = files::read(&terrain.join("fonts").join(file)).ok()?;
             FontVec::try_from_vec(sfnt_from_woff(&bytes)?).ok()
         };
         let faces = (|| {
@@ -117,7 +109,7 @@ impl PieceArt {
     pub fn miniature(&self, slug: &str) -> Option<Arc<Sprite>> {
         let (path, cell) = self.miniatures.get(slug)?;
         cell.get_or_init(|| {
-            let img = image::open(path).ok()?.to_rgba8();
+            let img = files::image(path).ok()?.to_rgba8();
             let (w, h) = img.dimensions();
             Some(Arc::new(Sprite::from_straight(
                 w as usize,
@@ -136,7 +128,7 @@ impl PieceArt {
             return v.clone();
         }
         let made = self.icons.get(name).and_then(|path| {
-            let pm = rasterise(&std::fs::read(path).ok()?, size)?;
+            let pm = rasterise(&files::read(path).ok()?, size)?;
             let mut px = Vec::with_capacity(pm.data().len());
             for p in pm.data().as_chunks::<4>().0 {
                 let a = (p[3] as f32 * ink.a).round() as u8;
@@ -159,7 +151,7 @@ impl PieceArt {
             return v.clone();
         }
         let made = self.roundels.get(slug).and_then(|path| {
-            let src = std::fs::read_to_string(path).ok()?;
+            let src = String::from_utf8(files::read(path).ok()?).ok()?;
             let hex = format!("#{:02x}{:02x}{:02x}", ink.rgb[0], ink.rgb[1], ink.rgb[2]);
             let pm = rasterise(src.replace("currentColor", &hex).as_bytes(), size)?;
             let mut img = crate::terrain::raster::Image::new(size as usize, size as usize);
