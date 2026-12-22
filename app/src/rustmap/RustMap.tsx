@@ -39,14 +39,26 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
     const pixels = () => ({ width: Math.max(1, Math.round(box.clientWidth * dpr)), height: Math.max(1, Math.round(box.clientHeight * dpr)) });
     Object.assign(canvas, pixels());
     box.append(canvas);
-    const worker = new Worker(new URL('./rustmap.worker.ts', import.meta.url), { type: 'module' });
-    const post = (m: ToMap, move: Transferable[] = []) => worker.postMessage(m, move);
     let stuck: ReturnType<typeof setTimeout> | undefined;
     const fail = (why: unknown) => {
       clearTimeout(stuck);
       console.warn('The Rust map stopped:', why);
       onFail();
     };
+    // A browser may refuse the worker or the canvas at once. Nothing else is set up yet, so these two are all there is to undo.
+    let started: Worker | undefined;
+    try {
+      started = new Worker(new URL('./rustmap.worker.ts', import.meta.url), { type: 'module' });
+      const offscreen = canvas.transferControlToOffscreen();
+      started.postMessage({ type: 'start', canvas: offscreen, root: document.baseURI, dpr, webgl } satisfies ToMap, [offscreen]);
+    } catch (why) {
+      started?.terminate();
+      canvas.remove();
+      fail(why);
+      return;
+    }
+    const worker = started;
+    const post = (m: ToMap) => worker.postMessage(m);
     const stats = { backend: '', frames: 0, settled: false, drawMs: 0 };
     let [pictured, patience] = [false, STUCK_MS];
     const heard = () => {
@@ -72,8 +84,6 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
         stats.drawMs += data.ms;
       }
     };
-    const offscreen = canvas.transferControlToOffscreen();
-    post({ type: 'start', canvas: offscreen, root: document.baseURI, dpr, webgl }, [offscreen]);
     send.current = post;
     look.current = () => {
       if (seen.current) clampCamera(camera.current, worldBounds(seen.current), { w: box.clientWidth, h: box.clientHeight });

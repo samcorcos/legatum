@@ -105,6 +105,23 @@ it('gives up when the worker says so or crashes, and a crash stays off the crash
   expect(crash.defaultPrevented).toBe(true);
 });
 
+it.each([
+  ['worker', () => vi.stubGlobal('Worker', class { constructor() { throw new DOMException('no workers here', 'SecurityError'); } })],
+  ['canvas transfer', () => { (HTMLCanvasElement.prototype as { transferControlToOffscreen?: unknown }).transferControlToOffscreen = () => { throw new Error('no transfer'); }; }],
+  ['first message', () => vi.spyOn(FakeWorker.prototype, 'postMessage').mockImplementation(() => { throw new Error('not cloned'); })],
+])('puts the ordinary map back, and leaves nothing behind, when the browser refuses the %s', (what, refuse) => {
+  FakeWorker.last = undefined as never;
+  refuse();
+  show();
+  expect(onFail).toHaveBeenCalledOnce();
+  expect(document.querySelector('canvas')).toBeNull();
+  if (what === 'worker') expect(FakeWorker.last).toBeUndefined();
+  else expect(FakeWorker.last.terminate).toHaveBeenCalledOnce();
+  document.dispatchEvent(new Event('visibilitychange'));
+  vi.advanceTimersByTime(300_000);
+  expect(onFail).toHaveBeenCalledOnce();
+});
+
 it('keeps the camera on the world', () => {
   show();
   const { camera, redraw } = (window as unknown as { legatumRustMap: { camera: { x: number; y: number }; redraw(): void } }).legatumRustMap;
