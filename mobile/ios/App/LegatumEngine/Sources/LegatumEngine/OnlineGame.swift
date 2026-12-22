@@ -214,7 +214,8 @@ final class OnlineSide: NSObject, URLSessionWebSocketDelegate {
         let text = String(cString: answer)
         legatum_engine_free(answer)
         guard case .success(let view) = SnapshotDecoder.decode(OnlineView.self, from: text) else {
-            NSLog("Online: %@", text)
+            // Never log the answer: it holds the seat's reconnect token and the invite code.
+            NSLog("Online: the engine's answer could not be read")
             return
         }
         flush()
