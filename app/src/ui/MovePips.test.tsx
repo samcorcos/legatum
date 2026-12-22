@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
-import { MovePips, MAX_MOVE_PIPS, movesSentence } from './MovePips';
+import { movesSentence } from '../moveWords';
+import { MovePips, MAX_MOVE_PIPS } from './MovePips';
 
 describe('MovePips', () => {
   it('draws one filled pip per move of the allowance', () => {

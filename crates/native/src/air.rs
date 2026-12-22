@@ -1306,6 +1306,18 @@ mod tests {
                 to: Some(UnitKind::Bomber)
             }]
         );
+        // The upgrade has no mark on the map: it is a row in the queued strip, with its cancel.
+        let row = snap
+            .economy
+            .strip
+            .iter()
+            .find(|r| r.title.starts_with("Biplane in "))
+            .expect("the upgrade's row in the queued strip");
+        assert_eq!(row.line.as_deref(), Some("Upgrades to Bomber at turn end"));
+        assert_eq!(
+            row.cancel_label.as_deref(),
+            Some("Cancel upgrading the Biplane")
+        );
         call(
             &mut w.session,
             json!({"m": "cancel_air_order", "plane": w.biplane.0}),

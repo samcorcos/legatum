@@ -171,6 +171,21 @@ uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech
 name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
 iPhone app played (on either screens) were named `native-...` and never uploaded.
 
+As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
+resolved turn's events and queues them, one on screen at a time over everything: your new era (what it brings, the
+era's film, Choose research when nothing is queued), a new Age's score check (your VP as the target's boxes, where
+you stand, the Age card, its price on the filled button when it can be paid now, then a row in the queued strip
+with a × until the turn ends), a world wonder you built (its film), a wonder race
+lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, your empire's
+fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
+plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
+the quiet one beside it; the end and your fall offer View the map, with Back to title as the quiet button, and
+Final standings (the filled turn button once the game is over) shows the end again, without its
+film or haptic. Films play once a session,
+letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
+unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
+Read more, the Game report and One more turn.
+
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
 orders and More. Found city (for a founder) or Ranged Attack (with a target in reach) is the first orb, filled; then
@@ -206,7 +221,7 @@ plate with what it gains and costs and the one filled button; ordered, the row s
 technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
 research goal (a later era's technology, its own list) and, once every technology is known, the Science
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
-build (the web's catalogue Buy), the turn report's lines for purchases, and the Age card payment (the moments lane).
+build (the web's catalogue Buy) and the turn report's lines for purchases; the Age card payment is the moments lane's.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is

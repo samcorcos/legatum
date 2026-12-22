@@ -60,6 +60,8 @@ enum Atlas {
     static let good = Color(red: 0x3D / 255, green: 0x64 / 255, blue: 0x27 / 255)
     static let bad = Color(red: 0xA3 / 255, green: 0x39 / 255, blue: 0x2A / 255)
     static let gold = Color(red: 0x80 / 255, green: 0x62 / 255, blue: 0x0D / 255)
+    /// VP, gold as everywhere in the game (web `--y-gold`).
+    static let vp = gold
     static let science = Color(red: 0x23 / 255, green: 0x6B / 255, blue: 0x92 / 255)
     /// Food (the web's `--y-food`).
     static let food = Color(red: 0x4E / 255, green: 0x76 / 255, blue: 0x2E / 255)

@@ -41,3 +41,12 @@
   badge moved 24 px left, and a 48 px crop picked up a corner of land the web had not finished painting (worst block
   13 against a bound of 12) while the badge itself matched within 5. The crop is now 32 px wide, on the badge's right
   half, chip and the seal's edge; widen it again once `web-map.cjs` waits for the land.
+- **Scratch scripts in a shared scratchpad collide across sessions.** A merge-resolution helper at a generic path
+  (`res.py`) was overwritten by another session's script of the same name between two calls, and its different
+  logic silently mis-resolved three files. Keep helpers in a lane-unique folder and check what a helper did with
+  `git diff` before committing a merge.
+- **Master's rules can change what a native screen shows without touching native code.** Rules 164 (#2312) made a
+  Fighter guard as far as it strikes, and the web drew one ring for both; the native `air_rings`, a port, still drew
+  two. After merging a rules bump, diff the web's port sources (`airOverlay.ts`, `airWing.ts`) against master
+  rather than only rerunning the native tests, and refresh any lane-added `.current.` fixture
+  (`tools/sim/refresh-save-version-fixtures.py`).

@@ -37,7 +37,7 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
 
   const art = unitCardUrl(unit.kind as UnitKind, m.madeBy);
   const name = m.veteranName ?? m.fromLabel;
-  const tiles = statTiles(unit, { moves: m.moves, fullStrength: m.fullStrength, idleLoss: m.idleLoss, level: m.level, mine: m.mine, woundsIgnored: ignoresWounds(m.owner?.faction, unit.kind) });
+  const tiles = statTiles(unit, { moves: m.moves, moveBonus: m.moveBonus, fullStrength: m.fullStrength, idleLoss: m.idleLoss, level: m.level, mine: m.mine, woundsIgnored: ignoresWounds(m.owner?.faction, unit.kind) });
   const { rank, next } = rankLine(unit, m.owner?.faction);
   const perks = unit.promotions ?? [];
   const move = moveOrb(m, unit);

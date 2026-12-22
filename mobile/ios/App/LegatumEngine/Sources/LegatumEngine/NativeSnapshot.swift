@@ -44,6 +44,9 @@ struct Snapshot: Decodable {
     let campaign: CampaignCard?
     let campaignOffer: CampaignOffer?
     let campaigns: [CampaignRow]?
+    /// The game moment on screen, over everything (NativeMoments.swift), and how many wait behind it.
+    let moment: MomentInfo?
+    let momentsWaiting: Int?
     /// Declare War on an empire at Peace, asked when a unit attacks it (UnitOrders.swift).
     let warPrompt: UnitOrderWarPrompt?
     /// The open city page's raze toggle, for a city you captured (UnitOrders.swift).
