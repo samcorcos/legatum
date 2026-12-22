@@ -19,4 +19,14 @@ Legatum is a static web app (served by Cloudflare Pages) with the Rust engine co
 
 On your computer, the game keeps data only in your browser: autosaves, game histories and, if you sign in, your sign-in (IndexedDB and local storage), and the files you choose to download (saves and exported game histories). Clearing site data removes them. Nothing is written elsewhere on your computer. If you sign in, synced saves are also stored on the server until you delete them or your account; later turns overwrite them, and only the 10 most recently synced games are kept.
 
+## Data kept on your iPhone
+
+The iPhone app has two sets of screens. The classic screens are the website inside the app, and keep what a browser keeps, sign-in included, in the app's own web storage. The new game screens (`mobile/ios/`) keep:
+
+- **Your sign-in, in the iOS Keychain:** the session token, your account id and your email address. It can be read only while the phone is unlocked, never syncs to iCloud Keychain, and does not work from a backup restored to another phone. Signing out, deleting your account, or the server ending the session removes it. Deleting the app does not, but the next install clears it when the new screens first start.
+- **Files in the app's own folder:** autosaves, game records waiting to be uploaded, the random upload key of each game, and which games are synced to which account id, with any synced save still being sent. A waiting record is deleted once the server has it or refuses it for good.
+- **App preferences:** your online player name and, while you hold a seat in an online game, its room, seat number, name and reconnect token. Anyone with that token can take the seat. It is not the account sign-in.
+
+Phone backups include the files and preferences. Signing out leaves them. Deleting your account also removes the record of which games were synced to it, and leaves the games on the phone. Deleting the app removes them all.
+
 In scope: the relay, upload and accounts Workers' request handling (including sign-in, sessions and one account reaching another's saves), the host's handling of guest messages, and save loading (malformed files must fail cleanly and never overwrite a good save). Out of scope: attacks that need control of the player's browser or machine.
