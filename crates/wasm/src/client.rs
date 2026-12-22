@@ -62,6 +62,8 @@ enum Request {
     },
     /// The race, best first: `[{team, rank, unmet, ...}]` (`legatum_client::diplomacy::race`).
     Race,
+    /// What the music is for (`legatum_client::music::music_for_view`).
+    Music,
 }
 
 /// Answer one request about `view` as JSON.
@@ -150,6 +152,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .collect::<Vec<_>>()
         ),
         Request::Race => json!(legatum_client::diplomacy::race(&view)),
+        Request::Music => json!(legatum_client::music::music_for_view(&view)),
     };
     Ok(answer.to_string())
 }

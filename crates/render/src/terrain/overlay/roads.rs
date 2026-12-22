@@ -37,14 +37,24 @@ fn path(v: &View, o: &Overlays, land: &Land, seen: bool) -> Option<tiny_skia::Pa
                 ((c.0 + n.0) / 2.0, (c.1 + n.1) / 2.0)
             })
             .collect();
-        let start = if city { 0.42 } else { 0.0 };
         if mids.len() == 2 && !city {
             pb.move_to(mids[0].0 as f32, mids[0].1 as f32);
             pb.quad_to(c.0 as f32, c.1 as f32, mids[1].0 as f32, mids[1].1 as f32);
-        } else {
+        } else if city {
             for m in mids {
-                let a = (c.0 + (m.0 - c.0) * start, c.1 + (m.1 - c.1) * start);
+                let a = (c.0 + (m.0 - c.0) * 0.42, c.1 + (m.1 - c.1) * 0.42);
                 pb.move_to(a.0 as f32, a.1 as f32);
+                pb.line_to(m.0 as f32, m.1 as f32);
+            }
+        } else if let Some(first) = mids.first() {
+            // A junction: the first two links are one stroke through the centre, whose round join the others start under.
+            pb.move_to(first.0 as f32, first.1 as f32);
+            pb.line_to(c.0 as f32, c.1 as f32);
+            if let Some(m) = mids.get(1) {
+                pb.line_to(m.0 as f32, m.1 as f32);
+            }
+            for m in mids.iter().skip(2) {
+                pb.move_to(c.0 as f32, c.1 as f32);
                 pb.line_to(m.0 as f32, m.1 as f32);
             }
         }
@@ -71,7 +81,8 @@ pub(super) fn paint(out: &mut Pixmap, v: &View, o: &Overlays, land: &Land) {
             paint.anti_alias = true;
             let stroke = Stroke {
                 width: width as f32,
-                line_cap: LineCap::Round,
+                // Flat ends: a round one inks a ring across the road where a seen piece meets a remembered one.
+                line_cap: LineCap::Butt,
                 line_join: LineJoin::Round,
                 ..Stroke::default()
             };

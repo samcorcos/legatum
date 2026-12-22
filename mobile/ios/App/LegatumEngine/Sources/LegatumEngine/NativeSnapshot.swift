@@ -11,8 +11,8 @@ struct HexPos: Decodable, Equatable {
 
 struct Snapshot: Decodable {
     let turn: Int
-    /// Your people's id ("Switzerland"), for the music.
-    let faction: String?
+    /// What the music is for: War or Peace, your people and your era (NativeSound.swift).
+    let music: MusicChoice?
     let finished: Bool
     let gold: Int
     let goldPerTurn: Int
