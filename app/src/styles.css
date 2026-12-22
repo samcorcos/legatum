@@ -3213,6 +3213,11 @@ dialog.settings-modal {
   font-size: 12px;
   line-height: 1.25;
 }
+/* A wrapped label ("Siege against city health") is one label, not several rows: its lines sit 16 px apart, and a one-line
+   row is as tall as before (#2539). Short windows set their own heights below. */
+@media (min-height: 761px) {
+  .forecast-bd .bd-row:not(.bd-total) { padding: 4px 0; line-height: 16px; }
+}
 /* Short windows: the full card fits beside its hex inside the map (never under the window edge). */
 @media (max-height: 760px) {
   .forecast-head { gap: 2px; padding: 6px 16px 4px; }
@@ -3249,6 +3254,9 @@ dialog.settings-modal {
      under the rows at the card's 12 px, its heading implied by the "Unit: damage" items. */
   .forecast-assault-shares { margin-top: 2px; font-size: 12px; line-height: 1.2; }
   .forecast-assault-shares > .forecast-assault-name { display: none; }
+  /* With long names the seven-attack card was 12 px over at 1000x600: under a list of attacks, the capture line gives way
+     when the headline says the same thing (#2539). */
+  .forecast-assault:has(.forecast-assault-shares) .forecast-assault-capture.repeats-head { display: none; }
   /* Facts about this decision stay (the "N attacks this turn" heading, the "Not needed" item: units wasting their moves); generic
      rules text gives way first (UI review of #2114). The defender's "−N health" gives way too: its "12 → 0" says it. */
   .forecast:has(.forecast-assault-shares) .fside.right .fside-delta { display: none; }
@@ -3297,6 +3305,9 @@ dialog.settings-modal {
   max-height: calc(100% - 72px);
   overflow: hidden;
 }
+/* A Walls bar puts "Alpine Redoubt 100 → 0" in the defender's column, wider than half of the 320 px card: it pushed that whole
+   side against the card's edge (#2539). The card takes the wider measure, as it does for a hold. */
+.forecast:has(.fside-walls-bar) { width: 368px; }
 /* A hold adds a second VP line. Make room for it and keep the strength modifiers visible. */
 .forecast:has([data-testid="forecast-hold"]) { width: 368px; }
 @media (max-height: 760px) {
