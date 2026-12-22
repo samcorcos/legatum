@@ -108,6 +108,7 @@ struct UnitOrderButtons: View {
 
     var body: some View {
         let actions = unit.actions ?? []
+        let more = unit.more ?? []
         HStack(alignment: .top, spacing: 0) {
             ForEach(actions, id: \.key) { action in
                 button(action)
@@ -119,6 +120,8 @@ struct UnitOrderButtons: View {
                 UnitOrderOrb(key: "more", label: "More", sub: nil, why: nil, on: false, primary: false, column: column)
             }
             .buttonStyle(UnitOrderOrbStyle())
+            // The advisor's step is under More ("Tap More, then Explore."): More carries its ring.
+            .advisorRing(more.contains { $0.key == game.ringed }, corner: 16)
             .disabled(game.busy)
             .accessibilityLabel("More: \(unit.name) details and orders")
             Spacer(minLength: 0)
@@ -139,6 +142,8 @@ struct UnitOrderButtons: View {
                          primary: action.primary, column: column)
         }
         .buttonStyle(UnitOrderOrbStyle())
+        // The advisor rings the orb its step names (`found`, `sleep`, `explore`).
+        .advisorRing(game.ringed == action.key, corner: 16)
         .disabled(action.why != nil || game.busy)
         .accessibilityLabel([action.label, action.sub].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(action.on ? "Ordered" : action.why ?? "")
@@ -260,44 +265,8 @@ struct UnitOrderPromotionTray: View {
                 Spacer()
                 CloseButton(label: "Decide later") { game.unitOrder("put_off_promotion") }
             }
-            HStack(alignment: .top, spacing: 8) {
-                ForEach(promotion.choices, id: \.perk) { choice in
-                    let on = picked == choice.perk
-                    Button {
-                        if on {
-                            game.unitOrder("promote", ["perk": choice.perk])
-                        } else {
-                            Feel.select()
-                            picked = choice.perk
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 4) {
-                                if on {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 12, weight: .bold))
-                                }
-                                Text(choice.name)
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .foregroundColor(Atlas.ink)
-                            Text(choice.summary)
-                                .font(Atlas.body(13))
-                                .foregroundColor(Atlas.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Atlas.ink : Atlas.rule, lineWidth: on ? 2 : 1))
-                        .contentShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(UnitOrderOrbStyle())
-                    .accessibilityLabel("\(choice.name): \(choice.summary)")
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
+            PerkCards(choices: promotion.choices, picked: $picked) { perk in
+                game.unitOrder("promote", ["perk": perk])
             }
             .padding(.trailing, 10)
             HStack(alignment: .center, spacing: 8) {
@@ -322,6 +291,54 @@ struct UnitOrderPromotionTray: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .plaque()
         .onChange(of: unit.id) { _ in picked = nil }
+    }
+}
+
+/// Two perk cards side by side (the tray's chooser, the unit page and the air wing page): a tap picks one (a 2 pt ink
+/// outline, never a check mark), a second tap on the picked card takes it (`choose`), as the button that answers them does.
+struct PerkCards: View {
+    let choices: [UnitOrderPerk]
+    @Binding var picked: String?
+    let choose: (String) -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(choices, id: \.perk) { choice in
+                let on = picked == choice.perk
+                Button {
+                    if on {
+                        choose(choice.perk)
+                    } else {
+                        Feel.select()
+                        picked = choice.perk
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        // "Precision Bombing" wraps at 320 pt rather than shrink.
+                        Text(choice.name)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(Atlas.ink)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(choice.summary)
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
+                    // Side by side, both cards take the taller one's height.
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Atlas.ink : Atlas.rule, lineWidth: on ? 2 : 1))
+                    .contentShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(UnitOrderOrbStyle())
+                .accessibilityLabel("\(choice.name): \(choice.summary)")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

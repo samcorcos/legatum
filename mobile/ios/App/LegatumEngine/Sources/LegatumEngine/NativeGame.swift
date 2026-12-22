@@ -15,6 +15,8 @@ final class NativeGame: ObservableObject {
         /// Online games: the list, hosting, the game room (OnlineScreens.swift). The game itself is `.game`.
         case online
         case game
+        /// Watching a game in which every empire is AI (NativeObserver.swift).
+        case watch
     }
 
     @Published private(set) var screen: Screen = .title
@@ -23,8 +25,19 @@ final class NativeGame: ObservableObject {
     /// The New game page's lobby.
     let setup = NativeSetup()
     @Published private(set) var snapshot: Snapshot?
-    /// A turn is resolving, or a game is starting: buttons wait.
-    @Published private(set) var busy = false
+    /// The game being watched, on the observer screen (NativeObserver.swift).
+    @Published private(set) var watch: WatchSnapshot?
+    /// The observer's Seen by page is open.
+    @Published var watchPerspectivesOpen = false
+    /// While the watched game plays: its next turn, asked for when the turn on screen has had its time.
+    private var watchTimer: DispatchWorkItem?
+    /// A turn is resolving, or a game is starting: buttons wait. When it clears, Settings' queued advisor changes
+    /// reach the game (after the answer that cleared it is drawn).
+    @Published private(set) var busy = false {
+        didSet {
+            if !busy { DispatchQueue.main.async { [weak self] in self?.sendSettingsChanges() } }
+        }
+    }
     /// The last resolved turn's lines, shown for a moment.
     @Published private(set) var summary: [SummaryLine] = []
     /// Why starting a game failed, on the title.
@@ -37,6 +50,19 @@ final class NativeGame: ObservableObject {
     @Published private(set) var continueFailed = false
     /// The title is still reading the newest save (at launch, or after the game just left was saved): it waits.
     @Published private(set) var refreshing = true
+    /// How to Play is open (NativeGuide.swift), over the title or the game.
+    @Published var guideOpen = false
+    /// The map tile the advisor rings is in the screen's lower third: its tip line moves under the top bar.
+    @Published private(set) var advisorTileLow = false
+    /// Your people's seal at the head of the advisor's tip line (white; tinted where it is drawn).
+    @Published private(set) var advisorSeal: UIImage?
+    private var advisorSealFaction: String?
+    /// A snapshot is already asked for while the advisor's plan is worked out (`adviseAfter`).
+    var advisorPolling = false
+    /// Settings' advisor changes waiting for a turn to finish resolving (`settingsChange`).
+    private var settingsQueue: [[String: Any]] = []
+    /// Settings' advisor changes the session has not answered yet: snapshots until then carry an older memory.
+    private(set) var settingsOpen = 0
     /// Settings or Load an earlier turn, over the title or the map (`NativeSaveFiles.swift`).
     @Published var sidePage: NativeSidePage?
     /// Why the side page's action failed, said on that page.
@@ -85,6 +111,13 @@ final class NativeGame: ObservableObject {
         engine.onMapFailure = { [weak self] reason in
             DispatchQueue.main.async { self?.onClassic(reason) }
         }
+        engine.onAdvisorLow = { [weak self] low in
+            DispatchQueue.main.async { self?.advisorTileLow = low }
+        }
+        // Settings' Show the advisor and Show every step again reach an open game (they also write the memory the
+        // next game reads).
+        NativeSettingsStore.onAdvisor = { [weak self] on in self?.settingsChange(["m": "advisor_on", "on": on]) }
+        NativeSettingsStore.onAdvisorReset = { [weak self] in self?.settingsChange(["m": "advisor_reset"]) }
         engine.onTurnShown = { [weak self] at in
             DispatchQueue.main.async {
                 self?.timing?.mapShown = at
@@ -145,6 +178,20 @@ final class NativeGame: ObservableObject {
         }
     }
 
+    /// Tell the map which tile the advisor rings (it says when that tile is low on the screen), and draw your
+    /// people's seal once per game.
+    private func trackAdvisor(_ next: Snapshot) {
+        let tile = next.advisor?.step?.target?.hex
+        let engine = self.engine
+        EngineThread.shared.async { engine.advisorTile = tile }
+        guard let faction = next.faction, faction != advisorSealFaction else { return }
+        advisorSealFaction = faction
+        EngineThread.shared.async {
+            let image = engine.seal(faction: faction, px: 66)
+            DispatchQueue.main.async { [weak self] in self?.advisorSeal = image }
+        }
+    }
+
     // MARK: Title
 
     /// Open the New game page with a new map, as your people.
@@ -162,11 +209,15 @@ final class NativeGame: ObservableObject {
         screen = .title
     }
 
-    /// Start the game the New game page describes.
+    /// Start the game the New game page describes: played, or watched when every empire is AI.
     func newGame() {
         guard !busy else { return }
         switch setup.setupJSON() {
         case .success(let json):
+            if setup.page?.watching == true {
+                startWatching(setup: json)
+                return
+            }
             launch { $0.startGame(setup: json) }
         case .failure(let error):
             // The page already says what blocks Start game; anything else is the rules' own reason.
@@ -690,16 +741,62 @@ final class NativeGame: ObservableObject {
         }
     }
 
-    private func apply(_ result: Result<Snapshot, EngineError>, haptic: Bool) {
+    /// The advisor's poll while its plan is worked out (`adviseAfter`): a snapshot drawn with no haptic or sound,
+    /// leaving any problem line as it is.
+    func pollAdvice() {
+        guard !busy, snapshot != nil else { return }
+        let engine = self.engine
+        EngineThread.shared.async {
+            let result = engine.call(["m": "snapshot"])
+            DispatchQueue.main.async { [weak self] in self?.apply(result, haptic: false, keepsProblem: true) }
+        }
+    }
+
+    /// A Settings change for the open game's advisor (`advisor_on`, `advisor_reset`). While a turn resolves it waits
+    /// in a queue, never dropped; until the session has answered it, snapshots do not write the advisor's memory
+    /// back over what Settings stored.
+    func settingsChange(_ request: [String: Any]) {
+        guard snapshot != nil else { return }
+        settingsQueue.append(request)
+        settingsOpen += 1
+        sendSettingsChanges()
+    }
+
+    private func sendSettingsChanges() {
+        guard !settingsQueue.isEmpty else { return }
+        guard snapshot != nil else {
+            settingsOpen -= settingsQueue.count
+            settingsQueue = []
+            return
+        }
+        guard !busy else { return }
+        let requests = settingsQueue
+        settingsQueue = []
+        let engine = self.engine
+        EngineThread.shared.async {
+            let results = requests.map { engine.call($0) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.settingsOpen -= requests.count
+                if let last = results.last { self.apply(last, haptic: false, keepsProblem: true) }
+            }
+        }
+    }
+
+    private func apply(_ result: Result<Snapshot, EngineError>, haptic: Bool, keepsProblem: Bool = false) {
         switch result {
         case .success(let next):
             if haptic { Feel.after(snapshot, next) }
-            problem = nil
+            if !keepsProblem { problem = nil }
             // The last turn resolved under "End the game for everyone?": its words no longer fit.
             if next.finished, case .endGame(over: false)? = onlineAsk { onlineAsk = nil }
             snapshot = next
             showSummary(of: next)
+            adviseAfter(next)
+            trackAdvisor(next)
         case .failure(let error):
+            // A background answer (the advisor's poll, a Settings change) that failed changes nothing on screen.
+            if keepsProblem { return }
             // A request the session could not read is a bug, not a refusal: say so rather than fail silently.
             Feel.invalid()
             problem = error.message
@@ -749,6 +846,10 @@ struct TurnTime {
 final class EngineSide: NSObject {
     /// A game this side made and frees.
     private var ownClient: OpaquePointer?
+    /// A game being watched (crates/native/src/observer.rs), which this side made and frees.
+    private var watcher: OpaquePointer?
+    /// The handle of the watched game's view the map shows: a new perspective is shown again.
+    private var watchMap: UInt32?
     /// An online game's session, which the online object keeps (and may drop): asked for at each use.
     private var lent: (() -> OpaquePointer?)?
     /// Run after each session call of an online game: its orders and Ready go to the host.
@@ -776,6 +877,13 @@ final class EngineSide: NSObject {
     var onTurnShown: ((CFTimeInterval) -> Void)?
     /// Frames the map had presented when the last End turn changed the game; nil once its first frame is out.
     private var turnPresented: UInt64?
+    /// The tile the advisor rings, if any: `tick` says when it is in the lower third of the screen.
+    var advisorTile: HexPos? {
+        didSet { if advisorTile != oldValue { advisorLow = nil } }
+    }
+    private var advisorLow: Bool?
+    var onAdvisorLow: ((Bool) -> Void)?
+    private var layerHeight: Float = 0
 
     // MARK: Engine
 
@@ -799,6 +907,40 @@ final class EngineSide: NSObject {
             return .failure(EngineError(reason))
         }
         return adopt(made)
+    }
+
+    /// Watch the game `setup` (GameSetup JSON with every seat AI) describes.
+    func startWatching(setup: String) -> Result<WatchSnapshot, EngineError> {
+        endGame()
+        var error: UnsafeMutablePointer<CChar>?
+        let created = setup.withCString { legatum_observer_new($0, &error) }
+        guard let made = created else {
+            // The engine's reason names the setup: it goes to the log, and the player gets a plain sentence.
+            if let error {
+                NSLog("Watch: %@", String(cString: error))
+                legatum_engine_free(error)
+            }
+            return .failure(EngineError("The game could not start."))
+        }
+        watcher = made
+        return watchCall(["m": "still", "on": still])
+    }
+
+    /// One request to the watched game; the map shows its view again when the perspective changed.
+    func watchCall(_ request: [String: Any]) -> Result<WatchSnapshot, EngineError> {
+        guard let watcher else { return .failure(EngineError("There is no game open.")) }
+        guard let text = Self.json(request),
+              let answer = text.withCString({ legatum_observer_call(watcher, $0) }) else {
+            return .failure(EngineError("The game stopped working."))
+        }
+        let reply = String(cString: answer)
+        legatum_engine_free(answer)
+        let result = SnapshotDecoder.decode(WatchSnapshot.self, from: reply)
+        if case .success(let watch) = result, watch.map != watchMap {
+            watchMap = watch.map
+            showGame()
+        }
+        return result
     }
 
     /// Continue the newest saved game in `NativeSaves.folder`, at its newest turn that loads.
@@ -907,6 +1049,8 @@ final class EngineSide: NSObject {
         ownClient = made
         // The AI plans its turn on a background thread while the player plans (on by default; asked for anyway).
         _ = call(["m": "plan_ahead", "on": true])
+        // The advisor remembers what this player has learned, across games.
+        _ = call(["m": "advisor_memory", "memory": AdvisorStore.load()])
         showGame()
         // Start with the first unit waiting for orders selected, and the map on it.
         return call(["m": "next_unit"])
@@ -960,6 +1104,9 @@ final class EngineSide: NSObject {
         // An online game's session is the online object's to free.
         if let ownClient { legatum_client_free(ownClient) }
         ownClient = nil
+        if let watcher { legatum_observer_free(watcher) }
+        watcher = nil
+        watchMap = nil
         lent = nil
         afterCall = nil
         selectedUnit = nil
@@ -1036,6 +1183,7 @@ final class EngineSide: NSObject {
     // MARK: Map
 
     func layout(layer: CAMetalLayer, width: UInt32, height: UInt32, scale: CGFloat) {
+        layerHeight = Float(height)
         if let map {
             legatum_map_resize(map, width, height)
             return
@@ -1063,7 +1211,7 @@ final class EngineSide: NSObject {
 
     /// Show the session's game, if there is a map and a game.
     private func showGame() {
-        guard let map, client != nil else { return }
+        guard let map, client != nil || watcher != nil else { return }
         _ = legatum_map_show(map, UInt32(LEGATUM_CLIENT_OWNER))
         if let hex = pendingFocus {
             legatum_map_focus(map, hex.q, hex.r, 0)
@@ -1102,6 +1250,7 @@ final class EngineSide: NSObject {
     /// Reduce Motion: the map shows how the turn's fights ended, with no motion, and its camera jumps.
     func setStill(_ still: Bool) {
         self.still = still
+        if watcher != nil { _ = watchCall(["m": "still", "on": still]) }
         guard let map else { return }
         legatum_map_set_still(map, still ? 1 : 0)
     }
@@ -1112,13 +1261,43 @@ final class EngineSide: NSObject {
     }
 
     @objc private func tick(_ link: CADisplayLink) {
-        guard let map, client != nil, legatum_map_showing(map) != 0 else { return }
+        guard let map, client != nil || watcher != nil, legatum_map_showing(map) != 0 else { return }
         // The readout (frames per second and frame times) is for the test screen; PR 7 measures turn times.
         _ = legatum_map_frame(map, link.timestamp)
         if let before = turnPresented, legatum_map_presented(map) > before {
             turnPresented = nil
             onTurnShown?(link.targetTimestamp)
         }
+        placeAdvisor(map)
+    }
+
+    /// Say when the advisor's tile crosses into the screen's lower third (or there is no tile any more).
+    private func placeAdvisor(_ map: OpaquePointer) {
+        var low = false
+        if let tile = advisorTile, layerHeight > 0 {
+            var x: Float = 0
+            var y: Float = 0
+            guard legatum_map_place(map, tile.q, tile.r, &x, &y) != 0 else { return }
+            low = y > layerHeight * 2 / 3
+        }
+        if low != advisorLow {
+            advisorLow = low
+            onAdvisorLow?(low)
+        }
+    }
+
+    /// Your people's seal as a template image, written once per people and size (`legatum_client_seal`).
+    func seal(faction: String, px: UInt32) -> UIImage? {
+        guard let client, let web = Bundle.main.url(forResource: "public", withExtension: nil) else { return nil }
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("seal-\(faction)-\(px).png")
+        if !FileManager.default.fileExists(atPath: out.path) {
+            let terrain = web.appendingPathComponent("terrain").path
+            let made = terrain.withCString { dir in
+                out.path.withCString { path in legatum_client_seal(client, dir, px, path) }
+            }
+            guard made == 1 else { return nil }
+        }
+        return UIImage(contentsOfFile: out.path)?.withRenderingMode(.alwaysTemplate)
     }
 
     func close() {
@@ -1132,5 +1311,90 @@ final class EngineSide: NSObject {
     static func json(_ object: [String: Any]) -> String? {
         guard let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+}
+
+// MARK: Watching
+
+extension NativeGame {
+    /// Watch the game the New game page describes (every empire AI) on the observer screen.
+    func startWatching(setup json: String) {
+        guard !busy, !refreshing else { return }
+        busy = true
+        problem = nil
+        let engine = self.engine
+        EngineThread.shared.async {
+            let result = engine.startWatching(setup: json)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.busy = false
+                switch result {
+                case .success(let next):
+                    Feel.commit()
+                    self.watchFights(0)
+                    self.snapshot = nil
+                    self.summary = []
+                    self.watchPerspectivesOpen = false
+                    self.watch = next
+                    self.screen = .watch
+                    // The next New game starts from a new map.
+                    self.setup.stale = true
+                    self.scheduleWatchStep(next)
+                case .failure(let error):
+                    self.problem = error.message
+                    Feel.invalid()
+                }
+            }
+        }
+    }
+
+    /// One request to the watched game (play, step, back, speed, perspective); the answer is drawn.
+    func watchSend(_ request: [String: Any]) {
+        guard watch != nil else { return }
+        let engine = self.engine
+        EngineThread.shared.async {
+            let result = engine.watchCall(request)
+            DispatchQueue.main.async { [weak self] in self?.applyWatch(result) }
+        }
+    }
+
+    private func applyWatch(_ result: Result<WatchSnapshot, EngineError>) {
+        guard screen == .watch else { return }
+        switch result {
+        case .success(let next):
+            problem = nil
+            watch = next
+            scheduleWatchStep(next)
+        case .failure(let error):
+            // A request the session could not read is a bug, not a refusal: say so, and stop playing.
+            watchTimer?.cancel()
+            watchTimer = nil
+            Feel.invalid()
+            NSLog("Watch: %@", error.message)
+            problem = "The game stopped working."
+        }
+    }
+
+    /// While playing, ask for the next turn once this one has had its time (the session says how long).
+    private func scheduleWatchStep(_ watch: WatchSnapshot) {
+        watchTimer?.cancel()
+        watchTimer = nil
+        guard watch.playing, let ms = watch.nextInMs else { return }
+        let step = DispatchWorkItem { [weak self] in self?.watchSend(["m": "step"]) }
+        watchTimer = step
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(ms), execute: step)
+    }
+
+    /// Stop watching: the game closes and the title opens.
+    func stopWatching() {
+        Feel.select()
+        watchTimer?.cancel()
+        watchTimer = nil
+        let engine = self.engine
+        EngineThread.shared.async { engine.endGame() }
+        watch = nil
+        watchPerspectivesOpen = false
+        problem = nil
+        screen = .title
     }
 }

@@ -6,7 +6,7 @@ import { endTurn } from '../../gameOutcome';
 import { automatedUnits } from '../../automation';
 import { calendarLabel, effectiveTurnLimit, itemName, showsTurnLimit } from '../../data';
 import { feel } from '../../feel';
-import { contextFromViews, filterLines, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
+import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
 import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
 import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
@@ -30,7 +30,7 @@ import { CampaignRows } from '../campaigns/Campaigns';
 function Art({ row }: { row: Pick<Row, 'unit' | 'icon' | 'alarm'> }) {
   const url = row.unit ? unitCardUrl(row.unit.kind, row.unit.faction as never) : null;
   return url ? <img className="m-row-art" src={url} alt="" width={40} height={40} draggable={false} />
-    : <span className={`m-row-art m-emblem${row.alarm ? ' alarm' : ''}`}><Icon name={row.icon ?? 'mark-move'} size={20} /></span>;
+    : <span className={`m-row-art m-emblem${row.alarm ? ' alarm' : ''}`}><Glyph name={row.icon ?? 'mark-move'} size={20} /></span>;
 }
 
 /** One report line: its emblem, the sentence with each health change coloured from your side, and where. */
@@ -46,7 +46,7 @@ function ReportRowView({ line, icon, place, onGo }: { line: ReportLine; icon: st
         <span className={`m-row-art m-emblem ${line.tone}`}><Glyph name={icon} size={22} /></span>
         <span className="m-row-text">
           <span className="m-row-line">{lineSegments(line).map((p, k) => p.tone ? <b key={k} className={p.tone === 'good' ? 'm-pos' : p.tone === 'bad' ? 'm-neg' : undefined}>{p.text}</b>
-            : p.literal ? <span key={k}>{p.text}</span> : <span key={k}><Amounts text={p.text} /></span>)}</span>
+            : p.literal ? <span key={k}>{p.text}</span> : <span key={k}><Amounts text={keepTurns(p.text)} /></span>)}</span>
           {place && <small>{place}</small>}
         </span>
         {more ? <span className="m-row-more" aria-hidden="true">{open ? '−' : '+'}</span> : goes ? <Icon name="ui-chevron-down" size={14} className="m-chev" /> : null}

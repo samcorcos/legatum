@@ -57,7 +57,7 @@ the two**, and a declined offer never survives the turn. Core takes **one ordina
 decline plus a war toward the same empire is invalid: the war alone settles the offer. The client mirrors this: `queueDiplomacy`
 replaces the order toward that team, except that declining an offer from a team the plan already declares War on, leaves or pays
 tribute to is a no-op (`endsOffers`), and `turnFlow.pendingDecisions` counts an offer as settled by a reply or by such an order
-toward its sender (`offerSettledBy`), so it is no longer "Respond to offer" and its Needs your decision card reads "Ended by your War on X".
+toward its sender (`offerSettledBy`), so it is no longer "Answer offer" and its Needs your decision card reads "Ended by your War on X".
 
 **A closed country (Japan's Sakoku vow, §8):** a closed empire cannot declare war, and no Alliance can be proposed or signed by a team with a closed member or with such a team (`diplomacy::closed_refusal` in `check_order`; the reason reads "X has closed the country (Sakoku): ..."), Peace is unaffected, and `passage_allowed` lets nobody but the closed empire's own team into its land at Peace (no Alliance passage or open road).
 
@@ -238,7 +238,7 @@ says whether it is on.
   table, report lines): `TreatyEmblem kind="OpenBorders"` is Peace's ring with a two-way arrow in place of the star.
   The report says "Open Borders with X begin.", "X closed the borders." (or "Open Borders with X end: War."), "You
   gave Sparta 40 Gold for Open Borders" (a `GoldGiven` right after a `ProposalAccepted` with Gold), and an offer line
-  reads "Peace offer from Sparta · they ask 40 Gold · answer by turn N" ("… to Sparta · they answer by turn N" for one you sent). App passage (`diplomacy.ts::canEnter`, used by routes, reach and the unit card) honours
+  reads "Peace offer from Sparta · they ask 40 Gold · answer by turn N" ("… to Sparta · they answer by turn N" for one you sent, "answer due by turn N" between two other empires). App passage (`diplomacy.ts::canEnter`, used by routes, reach and the unit card) honours
   `open_borders`; cities stay closed. Closing borders ends no pending offer (`endsOffers`), and the same treaty with
   other Gold counts as the same offer (`sameDiplomaticAction`). New local games and online rooms set `deals: true`
   (`lobby.ts`, `staging.ts::configFromLobby`, `StagingConfig::deals` in `crates/wasm/src/host/staging.rs`); a loaded save

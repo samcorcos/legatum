@@ -9,6 +9,7 @@ use crate::economy::{self, PlayerIncome};
 use crate::events::{Event, TileContestRule};
 use crate::game;
 use crate::hex::Hex;
+use crate::kind_set::KindSet;
 use crate::orders::{Order, OrderError};
 use crate::rng;
 use crate::state::{City, GameState, WonderLoss};
@@ -888,7 +889,7 @@ pub fn projected_raze_lost_aircraft_from_view(
         .filter(|a| own_cities.contains(&a.city))
         .map(|a| (a.id, (a.city, a.kind)))
         .collect();
-    let known_techs: BTreeSet<TechId> = view.research.known.iter().copied().collect();
+    let known_techs: KindSet<TechId> = view.research.known.iter().copied().collect();
     let cap = data::air_base_cap(&known_techs);
     let first_rebase = super::air::first_rebase_orders(&prospective);
 
@@ -1668,7 +1669,7 @@ pub(crate) fn found_city_at(
             production_queue_notified: Default::default(),
             wonder_lost: None,
             last_purchase_turn: None,
-            buildings: BTreeSet::new(),
+            buildings: KindSet::new(),
             walls_level: 0,
             walls_upgrades: 0,
             hp: CITY_HP,

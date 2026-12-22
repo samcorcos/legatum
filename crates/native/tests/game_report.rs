@@ -118,7 +118,8 @@ fn the_report_holds_the_standings_the_lines_and_the_battles() {
 #[test]
 fn a_team_win_gives_the_teams_total_and_draws_no_target() {
     let (_, report) = open(TEAM_WIN);
-    assert_eq!(report.team_total.as_deref(), Some("Your team: 20 VP"));
+    let total = report.team_total.unwrap();
+    assert_eq!((&*total.name, &*total.value), ("Your team", "20 VP"));
     let won: Vec<_> = report
         .standings
         .iter()

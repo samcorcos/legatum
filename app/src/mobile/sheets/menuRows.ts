@@ -48,10 +48,11 @@ export function menuRows(c: MenuContext): { rows: MenuRowId[]; more: MoreRowId[]
   return { rows, more };
 }
 
-/** The head's last line: how the game is kept. */
-export function keptLine(kind: MenuContext['kind'], hostHere: boolean, signedIn: boolean, sync: SyncState): string {
+/** The head's last line: how the game is kept. `owned`: the open game is one the signed-in account syncs. */
+export function keptLine(kind: MenuContext['kind'], hostHere: boolean, signedIn: boolean, owned: boolean, sync: SyncState): string {
   if (kind === 'remote') return hostHere ? 'Online · you host it: keep the game open' : 'Online · the host keeps the game';
   if (!signedIn) return 'Saved each turn';
+  if (!owned) return 'Saved each turn · not synced';
   if (sync === 'offline') return 'Saved each turn · offline';
   // "Synced" only once a sync has worked: signed in but idle has synced nothing yet.
   return sync === 'synced' ? 'Saved and synced each turn' : 'Saved each turn';

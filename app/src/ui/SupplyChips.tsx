@@ -47,8 +47,9 @@ export function holdersText(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 
   const place = nearestUnclaimed && placeName(view, nearestUnclaimed);
   const parts: string[] = [];
   if (unclaimed) {
-    const where = place ? unclaimed === 1 ? ` ${place}` : `; the nearest is ${place}` : '';
-    parts.push(unclaimed === 1 ? `One unclaimed ${name} deposit lies${where}.` : `${unclaimed} unclaimed ${name} deposits lie${where}.`);
+    parts.push(unclaimed === 1
+      ? `One ${name} deposit is unclaimed${place ? `, ${place}` : ''}.`
+      : `${unclaimed} ${name} deposits are unclaimed${place ? `, the nearest one ${place}` : ''}.`);
   }
   if (held) parts.push(unclaimed
     ? `${empireHolds(empires)} ${held === 1 ? `another ${name} deposit` : `${held} other ${name} deposits`}.`

@@ -18,6 +18,7 @@
 //! Oil, hangar slots) and every order it adds passes `validate_orders`, so it cannot do anything
 //! a player could not.
 
+use legatum_core::kind_set::KindSet;
 use legatum_core::{
     CityId, GameState, Order, PlayerId, ProductionItem, TechId, UnitId, UnitKind, data, economy,
     eras, resources, validate_orders,
@@ -110,8 +111,8 @@ fn is_true_fighter(kind: UnitKind) -> bool {
 
 /// The unknown technologies `goal` still needs: itself, its direct and indirect prerequisites,
 /// and the earlier-era technologies the foundation rule demands.
-fn needed(known: &BTreeSet<TechId>, goal: TechId) -> BTreeSet<TechId> {
-    let mut needed: BTreeSet<TechId> = BTreeSet::new();
+fn needed(known: &KindSet<TechId>, goal: TechId) -> KindSet<TechId> {
+    let mut needed: KindSet<TechId> = KindSet::new();
     let mut frontier = vec![goal];
     while let Some(t) = frontier.pop() {
         if known.contains(&t) || !needed.insert(t) {
@@ -131,7 +132,7 @@ fn needed(known: &BTreeSet<TechId>, goal: TechId) -> BTreeSet<TechId> {
 }
 
 /// The cheapest technology researchable now that `goal` still needs.
-pub fn next_toward(known: &BTreeSet<TechId>, goal: TechId) -> Option<TechId> {
+pub fn next_toward(known: &KindSet<TechId>, goal: TechId) -> Option<TechId> {
     needed(known, goal)
         .into_iter()
         .filter(|t| eras::researchable_with(known, *t))
@@ -564,7 +565,7 @@ mod tests {
 
     #[test]
     fn next_toward_walks_foundation_then_prerequisites_then_goal() {
-        let mut known: BTreeSet<TechId> = BTreeSet::new();
+        let mut known: KindSet<TechId> = KindSet::new();
         let mut steps = 0;
         while let Some(t) = next_toward(&known, TechId::AirPower) {
             assert!(eras::researchable_with(&known, t), "{t:?} not researchable");
@@ -589,7 +590,7 @@ mod tests {
 
     #[test]
     fn next_toward_is_done_once_the_goal_is_known() {
-        let known: BTreeSet<TechId> = eras::TECHS.iter().map(|d| d.id).collect();
+        let known: KindSet<TechId> = eras::TECHS.iter().map(|d| d.id).collect();
         assert_eq!(next_toward(&known, TechId::AirPower), None);
     }
 }

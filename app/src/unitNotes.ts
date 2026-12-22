@@ -30,11 +30,5 @@ export function lostClassBonus(kind: UnitKind): boolean {
   return (cls === 'Melee' || cls === 'Mounted') && unitEraTier(kind) >= RULES.triangleEndsAtEraTier;
 }
 
-/** A rival's unit in one line for the phone tray: its class word, what it is, and the World War rule where it applies. */
-export function rivalUnitLine(kind: UnitKind, blurb: string): string {
-  const cls = unitClass(kind);
-  return [cls && `${CLASS_NAME[cls]}.`, blurb, lostClassBonus(kind) && NO_CLASS_BONUS].filter(Boolean).join(' ');
-}
-
 /** How far a unit sees. The figure already counts the Hills it stands on, so the line says so. */
 export const sightSentence = (sight: number, onHills: boolean): string => onHills ? `Sees ${sight} tiles, counting 1 for Hills.` : `Sees ${sight} tiles. Hills add 1.`;

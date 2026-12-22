@@ -693,6 +693,19 @@ function clearUncertainWriteIfMatches(campaignId: string, draft: AutosaveDraft):
   }
 }
 
+/** A synced copy is gone from the account: this device's game belongs to no account again, so nothing brings the copy back. */
+function forgetCloudCopy(campaignId: string): void {
+  pendingUploads.delete(campaignId);
+  uncertainWrites.delete(campaignId);
+  clearCampaignOwner(campaignId);
+  clearPendingSyncEntry(campaignId);
+  clearKnownCloudRevision(campaignId);
+  updateSnapshot({
+    cloudSaves: snapshot.cloudSaves.filter((s) => s.campaignId !== campaignId),
+    pendingCount: pendingUploads.size,
+  });
+}
+
 async function performUpload(
   draft: AutosaveDraft,
   rewind: boolean,
@@ -731,6 +744,13 @@ async function performUpload(
     if (resp.status === 409) {
       const data = (await resp.json().catch(() => ({}))) as { reason?: string; save?: CloudSaveSummary };
       if (!isCurrentSession(gen, current.account.id)) return false;
+      if (data.reason === 'deleted') {
+        // Removed from the account on another device. It stays here as an unsynced game;
+        // while it is this device's newest, the Account page offers to sync it.
+        forgetCloudCopy(draft.campaign);
+        updateSnapshot({ syncState: pendingUploads.size > 0 || uncertainWrites.size > 0 ? 'offline' : 'synced' });
+        return false;
+      }
       // A replayed predecessor that is stale is settled: its successor, still pending, goes next.
       // The newest draft is not: the server cannot say whether its later turn holds this device's progress.
       // Never promote conflict metadata to knownCloudRevision until the client actually loads that cloud save.
@@ -1166,16 +1186,7 @@ async function performDelete(campaignId: string, current: AccountSession, gen: n
       return false;
     }
     if (!resp.ok) return false;
-    pendingUploads.delete(campaignId);
-    uncertainWrites.delete(campaignId);
-    // Clear local ownership, pending sync marker, and revision so re-login never recreates a deleted cloud campaign.
-    clearCampaignOwner(campaignId);
-    clearPendingSyncEntry(campaignId);
-    clearKnownCloudRevision(campaignId);
-    updateSnapshot({
-      cloudSaves: snapshot.cloudSaves.filter((s) => s.campaignId !== campaignId),
-      pendingCount: pendingUploads.size,
-    });
+    forgetCloudCopy(campaignId);
     return true;
   } catch {
     return false;

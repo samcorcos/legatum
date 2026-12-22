@@ -1129,16 +1129,20 @@ dialog.settings-modal {
 .supply-tip .supply-show-map { flex: none; font-size: 12px; }
 .supply-tip .supply-totals { color: var(--bad); }
 .supply-tip .supply-used { min-width: 0; }
-.supply-tip .supply-row-idle { font-weight: 600; }
+.supply-tip .supply-row-idle { font-weight: 600; white-space: nowrap; }
 .supply-tip .supply-user > .supply-count { min-width: 24px; text-align: right; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
 .supply-tip .supply-user > .supply-show-cell { flex: none; width: 112px; text-align: right; }
 .supply-tip .supply-user .supply-show-map { font-size: 13px; }
+/* A long name that wraps keeps its lines close, so it reads as one entry: a user, a held build or a deposit. */
+.supply-tip .bd-row:not(.bd-total) { padding-block: 3px; line-height: 18px; }
 /* A phone slip is too narrow for a name beside its link: the link goes under the name. */
 .m-phone .supply-tip .supply-user { flex-wrap: wrap; row-gap: 0; }
 .m-phone .supply-tip .supply-user > .supply-show-cell { width: 100%; text-align: left; }
 .m-phone .supply-tip .supply-user > .supply-show-cell:empty { display: none; }
 /* The tap area is taller than the words: underline the words, not the area. */
-.m-phone .supply-tip .supply-missing-note .supply-show-map { border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
+.m-phone .supply-tip .supply-missing-note { margin-bottom: 6px; }
+/* The negative margins keep that area from opening a gap around the words. */
+.m-phone .supply-tip .supply-missing-note .supply-show-map { position: relative; margin-block: -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
 /* Positioned, so the next row doesn't take the taps on the part it overlaps. */
 .m-phone .supply-tip .supply-user .supply-show-map { position: relative; margin-block: -16px -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
 /* A phone's slip has room for a few lines: the first title says how much is at work, so the users follow it at once. */
@@ -1147,6 +1151,13 @@ dialog.settings-modal {
 .m-phone .supply-tip .bd-title { padding-bottom: 4px; margin-bottom: 0; }
 .m-phone .supply-tip .bd-total { margin-top: 0; min-height: 22px; line-height: 22px; }
 .m-phone .supply-tip .bd-total > span:last-child { line-height: 22px; }
+/* A small phone's slip shows about four users, so the spare comes before them: it never waits behind a scroll. */
+.m-phone .supply-tip { display: flex; flex-direction: column; }
+.m-phone .supply-tip > :is(.bd-title, .supply-short-note) { order: -3; }
+.m-phone .supply-tip > :is(.supply-totals, .bd-total) { order: -2; }
+.m-phone .supply-tip > .bd-total { border-top: 0; }
+.m-phone .supply-tip > .supply-spare-note { order: -1; }
+.m-phone .supply-tip > .supply-used { border-top: 1px solid var(--frame); }
 .supply-tip .supply-held > span:first-child { font-style: italic; color: var(--ink-2); }
 .supply-tip .supply-spare-note { margin-top: 2px; }
 .resource-reason-link { color: var(--bad); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; }
@@ -2486,6 +2497,7 @@ dialog.settings-modal {
   font: italic 400 14px/18px var(--display);
   color: var(--ink-2);
 }
+.tile-focus-note { margin-bottom: 8px; }
 
 /* ---------- Victory race ---------- */
 .game .vp { top: var(--race-top); width: var(--race-width); }
@@ -3120,15 +3132,16 @@ dialog.settings-modal {
 .forecast-shield {
   margin: 0 16px 8px;
   padding-left: 8px;
-  border-left: 3px solid var(--accent);
+  /* A quiet rule: these lines are information. The accent is red here and read as a warning (#2539). */
+  border-left: 3px solid var(--rule-2);
   font-weight: 600;
   font-size: 13px;
   line-height: 1.35;
   color: var(--ink);
 }
-/* A route note (following a friend) is information: plain ink on a quiet rule, never the accent bar. */
 .forecast-shield.good { border-left-color: var(--good); }
-.forecast-shield.route-note { border-left-color: var(--rule-2); font-weight: 400; color: var(--ink-2); }
+/* A route note (following a friend) is lighter still. */
+.forecast-shield.route-note { font-weight: 400; color: var(--ink-2); }
 /* A unit with a bow and a charge (the Keshig): the card is the charge; the shot is this one strip under the head, with its key. */
 .forecast-key { margin-left: 6px; padding: 1px 5px; border: 1px solid var(--frame); border-radius: 3px; background: var(--panel-3); font: 600 10px/1.2 var(--sans); letter-spacing: 0.04em; text-transform: none; color: var(--ink-2); }
 .forecast-alt { padding: 6px 16px 7px; border-bottom: 1px solid var(--rule); font-size: 13px; line-height: 1.3; color: var(--ink); }
@@ -3142,7 +3155,7 @@ dialog.settings-modal {
 .forecast-alt-note { font-size: 12px; color: var(--ink-2); }
 /* The whole fight at a city (core CityAssaultForecast): the city, the garrison under it, your unit, and whether it is captured this turn.
    Each row is a label and its HP before and after; the capture sentence is coloured and also says it in words. */
-.forecast-assault { margin: 0 16px 8px; padding: 6px 8px; border-left: 3px solid var(--accent); background: var(--paper-2, transparent); }
+.forecast-assault { margin: 0 16px 8px; padding: 6px 8px; border-left: 3px solid var(--rule-2); background: var(--paper-2, transparent); }
 .forecast-assault-title { font: 600 12px/1.25 var(--sans); color: var(--ink-2); margin-bottom: 4px; }
 /* A long name beside a long note ("Thessalonica" and "carries −32 to the garrison") does not fit one line: the health drops to the
    next line, right-aligned, and the name is never broken mid-word (#2167). */
@@ -3422,11 +3435,11 @@ dialog.tech-modal::backdrop {
 }
 
 /* ---------- Turn report ---------- */
-.game .report { top: calc(var(--story-top) + var(--report-drop, 0px)); right: var(--story-right); width: min(360px, calc(100% - var(--story-left) - var(--story-right))); max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - 16px); }
+.game .report { top: calc(var(--story-top) + var(--report-drop, 0px)); right: var(--story-right); width: min(360px, calc(100% - var(--story-left) - var(--story-right))); max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--report-foot, 16px)); }
 /* The first card holds the report. Later cards leave it a separate, scrollable space. */
 .game:has(.moment-card) .report {
   top: calc(var(--story-top) + var(--moment-lane-height, 0px) + 8px);
-  max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 24px);
+  max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 8px - var(--report-foot, 16px));
 }
 
 .report {

@@ -10,7 +10,7 @@ function rectsOverlap(a: Box, b: Box): boolean {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
-test('720x600: a spectator\'s bar does not cover the minimap', async ({ browser, baseURL, watchErrors }) => {
+test('720x600: a spectator\'s bar covers neither the minimap nor the turn dock', async ({ browser, baseURL, watchErrors }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 720, height: 600 } });
   watchErrors(context);
   await context.addInitScript(skipPeopleIntro);
@@ -26,6 +26,15 @@ test('720x600: a spectator\'s bar does not cover the minimap', async ({ browser,
     store.setState((s) => ({ spectator: { ...s.spectator, unlocked: true, perspective: 'god' } }));
   });
   await expect(page.getByTestId('spectator-bar')).toBeVisible();
+  await expect.poll(async () => rectsOverlap((await page.locator('.minimap').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
+  expect(rectsOverlap((await page.getByTestId('turn-action-dock').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
+  // At 1000 px an open unit panel moves the minimap right, over the bar's place: the minimap lifts.
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+    s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me)!.id });
+  });
+  await expect(page.locator('.unit-panel')).toBeVisible();
   await expect.poll(async () => rectsOverlap((await page.locator('.minimap').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
   await context.close();
 });
@@ -91,13 +100,17 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
     expect(rectsOverlap(cityBox!, minimapBox!)).toBe(false);
     expect(minimapBox!.y + minimapBox!.height).toBeLessThanOrEqual(barBox!.y);
 
-    // The same in narrower windows, where the bar sits under the minimap, on one row and clear of the window's edge (#2535).
-    for (const width of [860, 720]) {
+    // The same at 1000 px and in narrower windows; up to 980 px the bar sits under the minimap, on one row and clear of the window's edge (#2535).
+    for (const width of [1000, 970, 860, 720]) {
       await page.setViewportSize({ width, height: 600 });
       await expect.poll(async () => {
         const bar = (await page.locator('.observer-bar').boundingBox())!;
         return bar.height < 50 && bar.x >= 12 && bar.x + bar.width <= width - 12;
       }, { message: `${width}: the observer bar is one row, inside the window` }).toBe(true);
+      // Pinned at both ends it cut Rec off at 720 px and left blank paper after it in wider windows.
+      const spare = await page.locator('.observer-bar').evaluate((e) => e.getBoundingClientRect().right - e.lastElementChild!.getBoundingClientRect().right);
+      expect(spare, `${width}: the bar ends just after its last control`).toBeGreaterThan(0);
+      expect(spare, `${width}: the bar ends just after its last control`).toBeLessThan(14);
       await expect.poll(async () => {
         const [city, map, bar] = await Promise.all(['.city-panel', '.minimap', '.observer-bar'].map((q) => page.locator(q).boundingBox()));
         return rectsOverlap(map!, bar!) || rectsOverlap(city!, map!);
@@ -112,7 +125,9 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
       await expect(page.locator('.report')).toBeVisible();
       await expect.poll(async () => rectsOverlap((await page.locator('.report').boundingBox())!, (await page.locator('.observer-bar').boundingBox())!),
         { message: `${width}: a long report is clear of the observer bar` }).toBe(false);
+      await expect(page.locator('.minimap'), `${width}: no strip of minimap shows under the report`).toBeHidden();
       await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ report: null, reportOpen: false }));
+      expect(await page.locator('.lr-track').evaluate((e) => e.scrollWidth - e.clientWidth), `${width}: every portrait is whole`).toBeLessThanOrEqual(0);
     }
     await page.setViewportSize({ width: 1000, height: 600 });
 

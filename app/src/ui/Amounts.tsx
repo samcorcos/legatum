@@ -32,10 +32,16 @@ export function Quantity({ value, unit, plus = false }: { value: number; unit: A
 /** Prose with its amounts turned into number + icon: "Upgrade from Library; +4 Science" and the like. */
 export function Amounts({ text }: { text: string | null | undefined }) {
   const segments = splitAmounts(text);
+  const bracketed = (i: number) => {
+    const s = segments[i], before = segments[i - 1], after = segments[i + 1];
+    return !!s && 'amount' in s && !!before && 'text' in before && before.text.endsWith('(') && !!after && 'text' in after && after.text.startsWith(')');
+  };
   return <>{segments.map((s, i) => {
-    if (!('amount' in s)) return <Fragment key={i}>{s.text}</Fragment>;
     const next = segments[i + 1];
-    return <Amount key={i} {...s.amount} tight={!!next && 'text' in next && /^[;,.:)]/.test(next.text)} />;
+    // "(−2 VP)": the brackets stay on the amount's line, as an inline box may break from the text beside it.
+    if (!('amount' in s)) return <Fragment key={i}>{s.text.slice(bracketed(i - 1) ? 1 : 0, bracketed(i + 1) ? -1 : undefined)}</Fragment>;
+    const amount = <Amount key={i} {...s.amount} tight={!!next && 'text' in next && /^[;,.:)]/.test(next.text)} />;
+    return bracketed(i) ? <span key={i} className="amt-bracket">({amount})</span> : amount;
   })}</>;
 }
 

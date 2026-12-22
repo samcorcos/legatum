@@ -6,12 +6,14 @@
 //! `app/src/client.wasm.test.ts` checks the two agree on real saves until each TS copy is gone.
 
 pub mod account;
+pub mod advisor;
 pub mod air;
 pub mod alarms;
 pub mod campaigns;
 pub mod city;
 pub mod coalition;
 pub mod combat_fx;
+pub mod cycle;
 pub mod deals;
 pub mod diplomacy;
 pub mod doomed;
@@ -24,6 +26,7 @@ pub mod ledger;
 pub mod lens;
 pub mod lobby;
 pub mod music;
+pub mod observer;
 pub mod path;
 pub mod pickers;
 pub mod plan;

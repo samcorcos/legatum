@@ -293,9 +293,15 @@ describe('split counterattack reports', () => {
     ]);
   });
 
+  it('says what brings a lost goal back', () => {
+    const lost = (faction: Faction, player: number) => formatEvents([{ type: 'FactionGoalLost', player, faction, vp: 2 } as Event], context)[0].text;
+    expect(lost('Germany', context.me)).toMatch(/ until you have a Ruhr Foundry in every city again \(at least 4 cities\)$/);
+    expect(lost('Inca', 2)).toMatch(/ until they have a total surplus of 100 Food a turn again$/);
+  });
+
   it('tells an ally whose campaign stalled, and gives only its owner the advice', () => {
     const stalled = (owner: number) => formatEvents([{ type: 'CampaignStalled', owner, city: 4, city_name: 'Gergovia' } as Event], context)[0].text;
-    expect(stalled(context.me)).toBe('Your campaign on Gergovia has stalled: no damage to the city for 2 turns. Send more units, or give orders yourself.');
+    expect(stalled(context.me)).toBe('Your campaign on Gergovia has stalled: no damage to the city for 2 turns. Send more units, bring Siege, or give orders yourself.');
     expect(stalled(2)).toBe("Hollow Crown's campaign on Gergovia has stalled: no damage to the city for 2 turns.");
   });
 
@@ -720,8 +726,8 @@ it('reports the pairwise Peace and the allied war that continues', () => {
 it.each([
   [0, 'Peace offer from Byzantium · answer by turn 88', 'Peace with Byzantium', 'your war with Byzantium', 'Your war with Sparta continues.'],
   [1, 'Peace offer to Mongols · they answer by turn 88', 'Peace with Mongols', 'your war with Mongols', 'Your war with Sparta continues.'],
-  [2, 'Peace offer from Byzantium to Mongols · they answer by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'Your war with Mongols continues.'],
-  [3, 'Peace offer from Byzantium to Mongols · they answer by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'The war between Byzantium and Sparta continues.'],
+  [2, 'Peace offer from Byzantium to Mongols · answer due by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'Your war with Mongols continues.'],
+  [3, 'Peace offer from Byzantium to Mongols · answer due by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'The war between Byzantium and Sparta continues.'],
 ])('Peace report reads from viewer team %i', (viewer, createdText, offerText, warText, continued) => {
   const context: ReportContext = { ...ctx, teamId: viewer, teamPlayers: (team) => [team],
     empireName: (team) => ['Mongols', 'Byzantium', 'Sparta', 'Athens'][team],

@@ -4,7 +4,7 @@ import { loadedWasmModule } from './wasmClient';
 
 export const STOP_REASON = {
   Complete: 'nothing reachable left to explore',
-  Threatened: 'known enemy military threatens this unit',
+  Threatened: 'an enemy unit you can see could attack it',
   Damaged: 'health below 60',
   Blocked: 'the planned route was blocked',
 };

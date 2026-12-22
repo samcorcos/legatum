@@ -1,5 +1,6 @@
 //! Compare the remaining paid commitments for world wonders using only PlayerView.
 use crate::{analysis::Ctx, scripted::Planner};
+use legatum_core::kind_set::KindSet;
 use legatum_core::{BuildingKind, CityId, ProductionItem, TechId, data};
 use std::collections::BTreeSet;
 
@@ -7,14 +8,14 @@ pub(crate) struct WorkPlan {
     pub building: BuildingKind,
     pub host: CityId,
     pub steps: Vec<(CityId, BuildingKind)>,
-    pub research: BTreeSet<TechId>,
+    pub research: KindSet<TechId>,
     pub turns: i32,
 }
 
 /// `tech` and every unknown technology required before it (direct prerequisites and rolling
 /// two-era foundations), added to `missing`.
-pub(crate) fn prerequisites(tech: TechId, known: &[TechId], missing: &mut BTreeSet<TechId>) {
-    let known_set: BTreeSet<TechId> = known.iter().copied().collect();
+pub(crate) fn prerequisites(tech: TechId, known: &[TechId], missing: &mut KindSet<TechId>) {
+    let known_set: KindSet<TechId> = known.iter().copied().collect();
     missing.extend(legatum_core::eras::research_path(&known_set, tech));
 }
 
@@ -22,10 +23,10 @@ pub(crate) fn prerequisites(tech: TechId, known: &[TechId], missing: &mut BTreeS
 /// the active research commitment. Construction can run alongside this schedule.
 pub(crate) fn research_schedule(
     ctx: &Ctx<'_>,
-    required: &BTreeSet<TechId>,
+    required: &KindSet<TechId>,
 ) -> std::collections::BTreeMap<TechId, i32> {
     let r = &ctx.view.research;
-    let mut have: BTreeSet<TechId> = r.known.iter().copied().collect();
+    let mut have: KindSet<TechId> = r.known.iter().copied().collect();
     let mut pending = BTreeSet::new();
     for &t in required {
         pending.extend(legatum_core::eras::research_path(&have, t));
@@ -100,7 +101,7 @@ pub(crate) fn work_plan(ctx: &Ctx<'_>) -> Option<WorkPlan> {
         }
         let requirement = data::great_work_requirement(building);
         let count = requirement.map_or(1, |(_, count)| count);
-        let mut research = BTreeSet::new();
+        let mut research = KindSet::new();
         prerequisites(
             data::item_requires(item)?,
             &view.research.known,
@@ -388,7 +389,7 @@ mod tests {
             .researching(TechId::Irrigation)
             .build();
         v.research.progress = 1000;
-        let mut missing = BTreeSet::new();
+        let mut missing = KindSet::new();
         // Mathematics requires Irrigation, Writing and Iron Working (which needs Bronze Working);
         // the rolling two-era foundation adds nothing for a Classical technology.
         prerequisites(TechId::Mathematics, &[], &mut missing);
@@ -453,7 +454,7 @@ mod tests {
         assert_eq!(plan.steps, vec![(CityId(1), BuildingKind::Factory)]);
         assert_eq!(
             plan.research,
-            BTreeSet::from([
+            KindSet::from([
                 TechId::Industrialization,
                 TechId::Combustion,
                 TechId::ReplaceableParts,

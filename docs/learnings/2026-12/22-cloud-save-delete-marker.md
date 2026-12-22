@@ -8,4 +8,5 @@ Gaps left:
 
 - The marker counts for 90 days. A device that uploads after that brings the save back.
 - A device that sends no base revision looks like a new sync. That happens when its first upload was stored but never acknowledged, or when its revision record for the game was pushed out: the web client keeps 200 per-turn records across all games (`setRecordBaseRevision` in `app/src/platform/accounts.ts`).
-- The web client does not handle `reason: "deleted"` yet. It keeps the turn pending and shows "Offline".
+
+The web client (#2586) and the iPhone app (#2598) both take `reason: "deleted"` as "stop syncing this game and keep the local copy". A client from before those changes keeps the turn pending and retries.

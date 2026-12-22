@@ -5,7 +5,7 @@ use legatum_native::cloud::Cloud;
 use legatum_native::saves::game_turns;
 use legatum_native::session::ClientSession;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -24,6 +24,8 @@ struct Stored {
 #[derive(Default)]
 struct Server {
     saves: BTreeMap<String, Stored>,
+    /// Games removed on another device: an upload that names a revision is refused, and one that names none clears it.
+    deleted: BTreeSet<String>,
     /// How the next uploads end for the phone: no answer, with or without the server having kept them.
     lose: Vec<bool>,
 }
@@ -83,6 +85,12 @@ impl Server {
                 _ => {}
             }
             revision = old.revision + 1;
+        } else if self.deleted.contains(&campaign) {
+            if base.is_some() {
+                let body = json!({"error": "no", "reason": "deleted"});
+                return (409, body.to_string());
+            }
+            self.deleted.remove(&campaign);
         }
         let faction = headers["X-Save-Faction"].as_str().unwrap_or("").to_string();
         self.saves.insert(
@@ -959,6 +967,36 @@ fn a_game_removed_on_another_device_does_not_come_back() {
     assert!(server.saves.contains_key(other.campaign()));
 }
 
+/// The account is at its limit of games, so the list cannot show that one was removed: the server's refusal does.
+#[test]
+fn a_game_the_server_says_was_removed_stops_syncing_until_asked() {
+    let (mut phone, mut server) = (Phone::new("refused-as-removed"), Server::default());
+    phone.sign_in("acc-1");
+    let mut s = game();
+    phone.keep(&mut s, 1_000, &mut server);
+    let campaign = s.campaign().to_string();
+    // Removed after this phone read its list.
+    server.saves.clear();
+    server.deleted.insert(campaign.clone());
+    end_turn(&mut s);
+    phone.keep(&mut s, 2_000, &mut server);
+    assert!(server.saves.is_empty());
+    let page = phone.page();
+    assert_eq!(page["games"].as_array().unwrap().len(), 0);
+    assert_eq!(page["local"][0]["turn"], 2);
+    assert_eq!(page["status"], "1 game not synced");
+    // Neither the next turn nor opening the app again sends it.
+    end_turn(&mut s);
+    phone.keep(&mut s, 3_000, &mut server);
+    phone.restart("acc-1");
+    assert_eq!(phone.push(&mut server), 0);
+    // The player's Sync does, as a new game.
+    phone.ok(json!({"m": "sync_local"}));
+    phone.push(&mut server);
+    assert_eq!(server.saves[&campaign].turn, 3);
+    assert_eq!(phone.page()["status"], "Synced");
+}
+
 /// A list that could not be read says nothing about what was removed: the turn stays unsent and goes up after the next.
 #[test]
 fn a_list_that_fails_removes_nothing() {
@@ -1371,6 +1409,7 @@ fn a_game_with_other_players_is_not_offered_for_syncing() {
         label: "Ada & Ben".into(),
         faction: None,
         humans: None,
+        orders: false,
     };
     legatum_native::saves::keep(&fresh.saves(), &meta, &save.to_string()).unwrap();
     fresh.sign_in("acc-1");
@@ -1695,6 +1734,7 @@ fn the_advice_to_remove_a_synced_game_leaves_a_row_with_sync() {
                     label: "Ada & Ben".into(),
                     faction: None,
                     humans: None,
+                    orders: false,
                 };
                 legatum_native::saves::keep(&two.saves(), &meta, &save.to_string()).unwrap();
             }
@@ -1716,6 +1756,13 @@ fn the_advice_to_remove_a_synced_game_leaves_a_row_with_sync() {
         let keeps = matches!(case, "newest" | "refused");
         let says = if keeps { ADVICE } else { PLAIN };
         assert_eq!(detail(&mut two, &campaign), says, "{case}");
+        // Where it is said, the second tap names what the account loses.
+        let costs =
+            keeps.then_some("Tap × again. The synced game at turn 1 is removed from your account.");
+        let page = two.page();
+        let mut rows = page["games"].as_array().unwrap().iter();
+        let row = rows.find(|g| g["campaign"] == campaign).unwrap();
+        assert_eq!(row["removal"], json!(costs), "{case}");
         assert_eq!(remove(&mut two, &mut server, &campaign), keeps, "{case}");
         if keeps {
             two.ok(json!({"m": "sync_local", "campaign": campaign}));
@@ -1723,4 +1770,53 @@ fn the_advice_to_remove_a_synced_game_leaves_a_row_with_sync() {
             assert_eq!(server.saves[&campaign].turn, 2, "{case}");
         }
     }
+}
+
+/// Orders for a turn not ended yet are only on this phone: the title's Continue never drops them, and the Account page
+/// says so. Leaving the game with none given changes nothing.
+#[test]
+fn continue_never_drops_orders_without_a_word() {
+    let mut server = Server::default();
+    let (mut one, mut two) = (Phone::new("orders-one"), Phone::new("orders-two"));
+    one.sign_in("acc-1");
+    let mut s = game();
+    one.keep(&mut s, 1_000, &mut server);
+    let campaign = s.campaign().to_string();
+    // Another device plays the same game on.
+    two.sign_in("acc-1");
+    two.list(&server);
+    let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
+    two.opened(&campaign, true);
+    end_turn(&mut t);
+    two.keep(&mut t, 5_000, &mut server);
+
+    // The app left the screen with no orders given.
+    s.autosave(&one.saves(), 2_000).unwrap();
+    one.list(&server);
+    let page = one.page();
+    assert_eq!(page["offer"]["turn"], 2);
+    assert_eq!(page["games"][0]["forecast"], Value::Null);
+
+    s.call(r#"{"m":"next_unit"}"#).unwrap();
+    s.call(r#"{"m":"skip"}"#).unwrap();
+    s.autosave(&one.saves(), 3_000).unwrap();
+    let page = one.page();
+    assert_eq!(page["offer"], Value::Null);
+    assert_eq!(
+        page["games"][0]["forecast"],
+        "Opening turn 2 loses the orders you gave here in turn 1."
+    );
+    assert_eq!(page["status"], "Synced");
+
+    // Nor is another game offered in its place: this one would open again without them.
+    let mut other = game();
+    two.keep(&mut other, 8_000, &mut server);
+    one.list(&server);
+    assert_eq!(one.page()["offer"], Value::Null);
+
+    // The orders taken back (or the turn ended): there is nothing to lose.
+    let mut fresh = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
+    one.opened(&campaign, true);
+    one.keep(&mut fresh, 6_000, &mut server);
+    assert_eq!(one.page()["offer"]["campaign"], other.campaign());
 }

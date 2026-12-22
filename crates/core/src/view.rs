@@ -3791,8 +3791,8 @@ fn city_detail(
 pub(crate) mod tests {
     use super::*;
     use crate::game::{blank_game, spawn_unit};
+    use crate::kind_set::KindSet;
     use crate::state::{GameSetup, Map};
-    use std::collections::BTreeSet;
 
     pub(crate) const P0: PlayerId = PlayerId(0);
     pub(crate) const P1: PlayerId = PlayerId(1);
@@ -3846,7 +3846,7 @@ pub(crate) mod tests {
                 production_queue_notified: Default::default(),
                 wonder_lost: None,
                 last_purchase_turn: None,
-                buildings: BTreeSet::new(),
+                buildings: KindSet::new(),
                 walls_level: 0,
                 walls_upgrades: 0,
                 walls_damage: 0,

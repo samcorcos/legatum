@@ -305,6 +305,8 @@ pub struct GameRow {
     pub newest_here: bool,
     /// Why this phone cannot open it.
     pub blocked: Option<&'static str>,
+    /// What its × says once tapped, on a row that tells the player to remove it: the turn the account then loses.
+    pub removal: Option<String>,
 }
 
 /// A game on this phone that the account does not have.
@@ -953,6 +955,14 @@ impl Cloud {
         let Some(sending) = game.sending.clone() else {
             return Ok(json!({}));
         };
+        // Removed on another device: as `drop_deleted`, which a full list or an older one keeps from seeing it.
+        if status == 409 && reply["reason"] == "deleted" {
+            self.offline = false;
+            self.off_server(campaign);
+            self.list.retain(|s| s.campaign != campaign);
+            self.write()?;
+            return Ok(json!({}));
+        }
         let confirmed = save.as_ref().and_then(|s| s.revision);
         let settled = match (status, confirmed) {
             (s, Some(revision)) if ok(s) => {
@@ -1084,14 +1094,19 @@ impl Cloud {
             || game.and_then(|g| g.revision).is_none() && self.newest_turn(campaign).is_some()
     }
 
+    /// Whether this phone keeps orders for a turn of the game that it has not ended.
+    fn orders_here(&self, campaign: &str) -> bool {
+        self.newest_turn(campaign).is_some_and(|m| m.orders)
+    }
+
     /// TS TitleScreen `localTakesOver`: after two failed downloads Continue opens this phone's own game, if it can.
     fn local_takes_over(&self) -> bool {
         self.lost_downloads >= 2 && self.newest_here().is_some()
     }
 
     /// TS TitleScreen `newestCloud`: the synced game Continue opens when it is newer than what this phone keeps.
-    /// Never one that would drop progress only this phone has, or `strands` a game: the Account page says what that costs. The next one that
-    /// costs nothing is taken instead.
+    /// Never one that would drop progress or orders only this phone has, or `strands` a game: the Account page says what
+    /// that costs. The next one that costs nothing is taken instead.
     fn offer(&self) -> Option<Offer> {
         if self.local_takes_over() {
             return None;
@@ -1100,6 +1115,7 @@ impl Cloud {
             !s.has_other_players()
                 && !self.failed.contains(&(s.campaign.clone(), s.revision))
                 && !self.only_here(&s.campaign)
+                && !self.orders_here(&s.campaign)
         })?;
         let newer = match saves::latest(&self.saves) {
             None => true,
@@ -1113,7 +1129,8 @@ impl Cloud {
                     }
                 }
             }
-            Some(local) => top.saved_ms > local.when() && self.strands().is_none(),
+            // The Account page opens the phone's game again as it was synced, so without its orders.
+            Some(local) => top.saved_ms > local.when() && !local.orders && self.strands().is_none(),
         };
         newer.then(|| Offer {
             campaign: top.campaign.clone(),
@@ -1160,19 +1177,16 @@ impl Cloud {
                 let game = self.games().find(|g| g.campaign == s.campaign);
                 game.is_some_and(Game::unsent) || *h > s.turn && self.only_here(&s.campaign)
             });
+            let advised = unsynced.is_some()
+                && (self.refused.contains(&s.campaign) || unclaimed.as_ref() == Some(&s.campaign));
             GameRow {
                 campaign: s.campaign.clone(),
                 name: self.name(s),
                 turn: s.turn,
                 detail: match unsynced {
-                    Some(h)
-                        if self.refused.contains(&s.campaign)
-                            || unclaimed.as_ref() == Some(&s.campaign) =>
-                    {
-                        format!(
-                            "Turn {h} here is not synced. To keep it, remove the synced game, then tap Sync."
-                        )
-                    }
+                    Some(h) if advised => format!(
+                        "Turn {h} here is not synced. To keep it, remove the synced game, then tap Sync."
+                    ),
                     Some(h) => format!("Turn {h} on this phone is not synced."),
                     None => format!(
                         "{} · {}",
@@ -1185,15 +1199,22 @@ impl Cloud {
                     Ordering::Equal => Some(format!(
                         "Turn {h} opens as it was synced. Orders you gave on this phone are lost."
                     )),
-                    Ordering::Less => self.only_here(&s.campaign).then(|| {
-                        format!(
-                            "Turn {h} on this phone is not synced. Opening turn {} replaces it.",
-                            s.turn
-                        )
+                    Ordering::Less if self.only_here(&s.campaign) => Some(format!(
+                        "Turn {h} on this phone is not synced. Opening turn {} replaces it.",
+                        s.turn
+                    )),
+                    Ordering::Less => self.orders_here(&s.campaign).then(|| {
+                        format!("Opening turn {} loses the orders you gave here in turn {h}.", s.turn)
                     }),
                 }),
                 newest_here: newest.as_ref() == Some(&s.campaign),
                 blocked: s.has_other_players().then_some(OTHER_PLAYERS),
+                removal: advised.then(|| {
+                    format!(
+                        "Tap × again. The synced game at turn {} is removed from your account.",
+                        s.turn
+                    )
+                }),
             }
         });
         Page {

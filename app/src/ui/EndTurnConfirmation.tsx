@@ -19,7 +19,7 @@ export function endTurnPrimaryLabel(first: PendingDecision | null | undefined, a
     return away.length ? (away.length === 1 ? `Wait for ${who}` : 'Wait for them') : 'Keep planning';
   }
   switch (first.kind) {
-    case 'diplomacy': return 'Respond to the offer';
+    case 'diplomacy': return first.call ? 'Answer call to arms' : 'Answer offer';
     case 'siege': return 'Go to the city';
     case 'goal': return first.act ?? first.title;
     case 'freeTechs': return first.label;

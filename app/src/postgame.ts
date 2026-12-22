@@ -18,10 +18,10 @@ export const METRICS: Record<Metric, { label: string; short: string; icon: strin
   vp: { label: 'VP', short: 'VP', icon: 'vp', note: 'VP at the end of each turn' },
   cities: { label: 'Cities', short: 'Cities', icon: 'city', note: 'Cities held at the end of each turn' },
   territory: { label: 'Territory', short: 'Tiles', icon: 'improvement-pasture', note: 'Tiles owned at the end of each turn' },
-  population: { label: 'Population', short: 'Population', icon: 'emblem-growth', note: 'Population of all cities' },
+  population: { label: 'Population', short: 'Population', icon: 'title-most-populous', note: 'Population of all cities' },
   production: { label: 'Production', short: 'Production', icon: 'yield-production', note: 'Production made by all cities each turn' },
   science: { label: 'Science', short: 'Science', icon: 'yield-science', note: 'Science produced each turn' },
-  techs: { label: 'Technologies', short: 'Technologies', icon: 'emblem-tech', note: 'Technologies known at the end of each turn' },
+  techs: { label: 'Technologies', short: 'Technologies', icon: 'title-most-advanced', note: 'Technologies known at the end of each turn' },
   gold: { label: 'Gold', short: 'Gold', icon: 'yield-gold', note: 'Gold in the treasury at the end of each turn' },
   army: { label: 'Army points', short: 'Army points', icon: 'title-strongest-army', note: 'Army points at the end of each turn' },
 };
@@ -207,11 +207,12 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   // How a game won by a hold was won: the last hold its winner started is as big as the win.
   const won = chronicle.find((c) => c.kind === 'Won');
   const hold = won?.kind === 'Won' && / VP for \d+ turns?$/.test(won.reason) ? chronicle.findLast((c) => c.kind === 'HoldStarted' && c.team === won.team) : undefined;
+  const markers: Marker[] = [];
   const timeline = chronicle.flatMap((c) => {
     const t = timelineEntry(c, view, nameOf, teamName, neutral);
+    markers.push(...marker(c, t?.text ?? '', view, neutral));
     return t ? [{ ...t, major: MAJOR.has(c.kind) || (c.kind === 'Era' && c.first), size: c === hold ? 0 : sizeOf(c, t.yours, !neutral && c.kind === 'Eliminated' && c.player === view.me) }] : [];
   });
-  const markers = chronicle.flatMap((c) => marker(c, timelineEntry(c, view, nameOf, teamName, neutral)?.text ?? '', view, neutral));
   return {
     firstTurn: h.first_turn, lastTurn, scored, decidedOnScore, empires,
     target: !decidedOnScore && targets.size === 1 && view.standings.every((s) => s.members.length === 1) ? [...targets][0] : null,

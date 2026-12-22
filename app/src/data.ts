@@ -197,15 +197,15 @@ const mountedNote = (era: string) => `Riders of the ${era} era: +${CLASS_BONUS_P
 const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Scout: { summary: 'Explores quickly and finds ruins and rivals', blurb: 'Fast explorer. Finds ruins and rivals.' },
   Settler: { summary: 'Founds a city. Costs 1 population.', blurb: 'Founds a new city. A city needs 2 population to train one, and loses 1 population when it does.' },
-  Spearman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The spear line: holds ground and takes cities. ${MELEE_NOTE}` },
-  Phalangite: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The pike phalanx of the Classical age. ${MELEE_NOTE}` },
-  Pikeman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The pike line of the Medieval age. ${MELEE_NOTE}` },
+  Spearman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The spear line of the Ancient era. ${MELEE_NOTE}` },
+  Phalangite: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The pike phalanx of the Classical era. ${MELEE_NOTE}` },
+  Pikeman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The pike line of the Medieval era. ${MELEE_NOTE}` },
   Musketman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The musket line of the Renaissance. ${MELEE_NOTE}` },
-  Rifleman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The rifle line of the Industrial age. ${MELEE_NOTE}` },
+  Rifleman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The rifle line of the Industrial era. ${MELEE_NOTE}` },
   TrenchInfantry: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The trench line of the Machine Age. ${MELEE_NOTE}` },
   Infantry: { summary: 'World War infantry; takes cities', blurb: 'Stronger than Trench Infantry.' },
   MechanisedInfantry: { summary: `Infantry with ${RULES.mechanisedInfantryMoves} moves, keeping pace with armour; takes cities`, blurb: 'Modern infantry in armoured carriers.' },
-  HunterKiller: { summary: 'Armed autonomous ground robot; takes cities', blurb: 'A four-legged armed autonomous robot on the melee line.' },
+  HunterKiller: { summary: 'Armed autonomous ground robot; takes cities', blurb: 'A four-legged armed autonomous robot.' },
   Archer: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Strikes from 2 tiles away, and the target can't hit back." },
   CompositeArcher: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Classical composite bow. Strikes from 2 tiles away, and the target can't hit back." },
   Crossbowman: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Medieval crossbow line. Strikes from 2 tiles away, and the target can't hit back." },
@@ -544,7 +544,7 @@ export const swissInterestRule = (): string => `Every ${RULES.swissInterestThres
 const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
   Byzantium: { 'u:Pikeman': BYZANTIUM_LEGIONARY },
   Celts: {
-    'u:Phalangite': `Celtic charge infantry of the Classical age. Built to attack, not hold ground. ${MELEE_NOTE}`,
+    'u:Phalangite': `Celtic charge infantry of the Classical era. Built to attack, not hold ground. ${MELEE_NOTE}`,
   },
   Inca: {
     'u:Archer': `Inca slinger. Strikes from ${UNIT_STATS.Archer.range} tiles away, and the target can't hit back.`,
@@ -582,7 +582,7 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
 /** Core `goals::spec`, exported with the rules: every number a goal counts toward comes from here. */
 const goalSpec = (faction: Faction) => RULES.factionGoals[faction];
 const goalVp = (faction: Faction): number => goalSpec(faction).vp;
-const goalTarget = (faction: Faction): number => goalSpec(faction).target;
+export const factionGoalTarget = (faction: Faction): number => goalSpec(faction).target;
 const goalLive = (faction: Faction): boolean => goalSpec(faction).kind === 'Live';
 const goalHeld = (faction: Faction): boolean => goalSpec(faction).kind === 'Held';
 
@@ -639,9 +639,9 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Aztecs: SWARM_GOAL,
   Switzerland: {
     name: 'The Reserve', live: goalLive('Switzerland'), icon: 'yield-gold',
-    rule: () => `Keep ${fmtInt(goalTarget('Switzerland'))} Gold in your treasury`,
-    detail: () => `Keep ${fmtInt(goalTarget('Switzerland'))} Gold in your treasury. You lose the ${goalVp('Switzerland')} VP while it is below that, and regain it once it recovers`,
-    sheet: () => `Keep ${fmtInt(goalTarget('Switzerland'))} Gold in your treasury to hold ${goalVp('Switzerland')} VP`,
+    rule: () => `Keep ${fmtInt(factionGoalTarget('Switzerland'))} Gold in your treasury`,
+    detail: () => `Keep ${fmtInt(factionGoalTarget('Switzerland'))} Gold in your treasury. You lose the ${goalVp('Switzerland')} VP while it is below that, and regain it once it recovers`,
+    sheet: () => `Keep ${fmtInt(factionGoalTarget('Switzerland'))} Gold in your treasury to hold ${goalVp('Switzerland')} VP`,
   },
   India: {
     name: 'The Imperial Diwan', live: goalLive('India'), held: goalHeld('India'), heldItem: 'the Imperial Diwan', icon: 'building-imperialdiwan',
@@ -682,8 +682,8 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   },
   Sparta: {
     name: 'Honour the Veterans', live: goalLive('Sparta'), icon: 'building-agoge', unitAction: 'Retire this veteran',
-    rule: () => `Retire ${goalTarget('Sparta')} veterans in a city with an Agoge`,
-    detail: () => `Promote ${goalTarget('Sparta')} veterans to level ${RULES.spartaRetireLevel} or higher, build an Agoge, and retire them there. Each one leaves your army for good`,
+    rule: () => `Retire ${factionGoalTarget('Sparta')} veterans in a city with an Agoge`,
+    detail: () => `Promote ${factionGoalTarget('Sparta')} veterans to level ${RULES.spartaRetireLevel} or higher, build an Agoge, and retire them there. Each one leaves your army for good`,
   },
   Athens: {
     name: 'Share the Learning', live: goalLive('Athens'), icon: 'building-lyceum', action: 'Share the Learning',
@@ -704,8 +704,8 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   },
   Inca: {
     name: 'The Imperial Granaries', live: goalLive('Inca'), icon: 'yield-food',
-    rule: () => `Hold at least +${RULES.incaGranariesNetFood} net Food surplus per turn across all your cities combined`,
-    detail: () => `Hold at least +${RULES.incaGranariesNetFood} net Food surplus per turn across all owned cities combined (after population and Mit'a army Food upkeep)`,
+    rule: () => `Have a total surplus of ${RULES.incaGranariesNetFood} Food a turn across all your cities`,
+    detail: () => `Have a total surplus of ${RULES.incaGranariesNetFood} Food a turn across all your cities, after feeding your people and army`,
   },
 };
 

@@ -38,6 +38,9 @@ void legatum_map_cover(LegatumMap *map, float top, float foot);
 double legatum_map_fights(LegatumMap *map);
 // The tile under pixel (x, y), in axial coordinates. 1 if it is on the shown map (*q, *r set), else 0.
 int32_t legatum_map_pick(LegatumMap *map, float x, float y, int32_t *q, int32_t *r);
+// Where the centre of the tile at axial (q, r) is drawn, in pixels of the layer (*x, *y; may be off screen). 1 if a
+// map is shown, else 0.
+int32_t legatum_map_place(LegatumMap *map, int32_t q, int32_t r, float *x, float *y);
 // Centre the map on the tile at axial (q, r): eased over a moment if animate, else at once. Asked
 // before the new turn is on screen, it waits until their team's fights have been shown.
 void legatum_map_focus(LegatumMap *map, int32_t q, int32_t r, int32_t animate);
@@ -112,6 +115,9 @@ int32_t legatum_client_add_note(LegatumClient *client, const char *text, int64_t
 int32_t legatum_client_drop_last_note(LegatumClient *client);
 // The last note's text, or NULL if there is none. Free it with legatum_engine_free.
 char *legatum_client_last_note(LegatumClient *client);
+// Write your people's seal as a PNG of px device pixels to out_path (white, its shape in the alpha), from the
+// art beside terrain_dir (the web build's terrain/ folder). 1 if written, else 0.
+int32_t legatum_client_seal(LegatumClient *client, const char *terrain_dir, uint32_t px, const char *out_path);
 // These two touch no game, so any thread may call them. The newest save's record as JSON ({"campaign",
 // "turn","savedAt","label","faction","humans"}), or NULL if there is none; free it with legatum_engine_free.
 char *legatum_saves_latest(const char *dir);
@@ -147,5 +153,17 @@ void legatum_online_free_bytes(uint8_t *bytes, size_t len);
 // legatum_client_call and the other session calls, never legatum_client_free.
 LegatumClient *legatum_online_client(LegatumOnline *online);
 void legatum_online_free(LegatumOnline *online);
+
+// Watching a game in which every empire is AI (crates/native/src/observer.rs): a session with no seat and no orders.
+// Same thread as the engine calls. Its view is shown by legatum_map_show(map, LEGATUM_CLIENT_OWNER); show it again
+// when a snapshot's "map" changes (a new perspective).
+typedef struct LegatumObserver LegatumObserver;
+// Start from GameSetup JSON with no human seat. NULL on failure, with the reason in *error (free it with
+// legatum_engine_free).
+LegatumObserver *legatum_observer_new(const char *setup_json, char **error);
+// One request ({"m":"step"}, {"m":"play","on":true}, {"m":"perspective","who":2}, ...), answered
+// {"ok":true,"v":snapshot} or {"ok":false,"e":message}. Free the answer with legatum_engine_free.
+char *legatum_observer_call(LegatumObserver *observer, const char *request);
+void legatum_observer_free(LegatumObserver *observer);
 
 #endif

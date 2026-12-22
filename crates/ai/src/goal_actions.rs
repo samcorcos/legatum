@@ -1,5 +1,6 @@
 //! One-time goal actions (`Order::Action`) decided from the fogged view alone.
 
+use legatum_core::kind_set::KindSet;
 use legatum_core::orders::Action;
 use legatum_core::{Faction, Order, PlayerView, TechId, UnitId, data};
 
@@ -359,9 +360,8 @@ pub(crate) fn pick_free_techs(
     pending: u8,
     value: impl Fn(TechId) -> i32,
 ) -> Vec<TechId> {
-    let initial_known: std::collections::BTreeSet<TechId> =
-        view.research.known.iter().copied().collect();
-    let allowed: Option<std::collections::BTreeSet<TechId>> = view
+    let initial_known: KindSet<TechId> = view.research.known.iter().copied().collect();
+    let allowed: Option<KindSet<TechId>> = view
         .actions
         .free_techs
         .as_ref()
@@ -855,7 +855,7 @@ mod tests {
         let picks = pick_free_techs(&v, 3, |t| if t == favourite { 1000 } else { 0 });
         assert_eq!(picks.len(), 3);
         assert_eq!(picks[0], favourite);
-        let mut seen: std::collections::BTreeSet<TechId> = known.iter().copied().collect();
+        let mut seen: KindSet<TechId> = known.iter().copied().collect();
         for t in &picks {
             assert_eq!(
                 legatum_core::eras::era_of_tech(*t),
