@@ -643,6 +643,26 @@ fn a_founder_has_found_city_as_its_filled_orb() {
 }
 
 #[test]
+fn a_finished_game_fills_no_order() {
+    let (mut settler, mut archer) = (UnitId(0), UnitId(0));
+    let mut s = staged(true, |state| {
+        city(state, ME, Hex::from_offset(4, 4));
+        settler = spawn_unit(state, ME, UnitKind::Settler, Hex::from_offset(12, 4));
+        archer = spawn_unit(state, ME, UnitKind::Archer, Hex::from_offset(12, 10));
+        spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(14, 10));
+        state.finished = true;
+    });
+    call(&mut s, json!({ "m": "dismiss_moment" }));
+    // The dock's Final standings leads, so no orb is filled.
+    for (unit, key) in [(settler, "found"), (archer, "aim")] {
+        let snap = select(&mut s, unit);
+        let action = action(&snap, key);
+        assert!(action["why"].is_null(), "{action}");
+        assert_eq!(action["primary"], false, "{action}");
+    }
+}
+
+#[test]
 fn a_blocked_founder_says_why_in_short_on_the_orb_and_in_full_above() {
     let mut settler = UnitId(0);
     let mut s = staged(false, |state| {

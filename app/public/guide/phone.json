@@ -962,11 +962,7 @@
     },
     {
      "k": "p",
-     "t": "Spartans train for war under the agoge. Destroying an enemy military unit, Scouts and barbarians included, restores up to 100 health. The surviving Spartan melee units that damaged that unit this turn share it."
-    },
-    {
-     "k": "p",
-     "t": "Capturing a city fully heals Spartan melee units within two tiles. Every Settler and every non-military building costs 50% more Production, except Walls, Walls upgrades and Agoge. Military units trained at the Agoge start one level higher. A Hoplite gains +5 strength next to another Hoplite (the phalanx); it is lost on upgrade."
+     "t": "Spartans train for war under the agoge. Capturing a city fully heals Spartan melee units within two tiles. Every Settler and every non-military building costs 50% more Production, except Walls, Walls upgrades and Agoge. Military units trained at the Agoge start one level higher. A Hoplite gains +5 strength next to another Hoplite (the phalanx); it is lost on upgrade."
     },
     {
      "k": "h",
@@ -1854,7 +1850,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Destroying an enemy unit restores up to 100 health, shared among surviving melee units that hit it. Capturing a city fully heals melee units within 2 tiles."
+     "t": "**Strength:** Capturing a city fully heals your melee units within 2 tiles."
     },
     {
      "k": "p",
