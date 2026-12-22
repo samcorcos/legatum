@@ -45,10 +45,10 @@ describe('deal Gold', () => {
 
   it('forecasts who pays, when, and from which treasury', () => {
     expect(offerGoldForecast(view(120), 0, [])).toBeNull();
-    expect(offerGoldForecast(view(120), 40, [])).toEqual({ tone: 'cost', text: 'You pay 40 Gold when they accept. You have 120 Gold.' });
+    expect(offerGoldForecast(view(120), 40, [])).toEqual({ tone: 'cost', text: 'You pay 40 Gold when they accept.' });
     // Gifts already queued come out of the same treasury.
     expect(offerGoldForecast(view(120), 40, [{ type: 'GiveGold', to: 1, amount: 100 }])).toEqual({
-      tone: 'cost', text: 'You pay 40 Gold when they accept. You have 20 Gold.', error: 'You have 20 Gold, so offer at most 20.' });
+      tone: 'cost', text: 'You pay 40 Gold when they accept.', error: 'You have 20 Gold, so offer at most 20.' });
     // So is Gold promised in another queued offer.
     expect(offerGoldForecast(view(120), 40, [{ type: 'ProposeTreaty', to: 2, kind: 'OpenBorders', gold: 100 }])?.error).toBe('You have 20 Gold, so offer at most 20.');
     expect(freeGold(view(120), [{ type: 'ProposeTreaty', to: 2, kind: 'OpenBorders', gold: -100 }, { type: 'GiveGold', to: 1, amount: 30 }])).toBe(90);

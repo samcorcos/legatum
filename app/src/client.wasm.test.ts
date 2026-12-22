@@ -15,6 +15,14 @@ import { pendingDecisions } from './turnFlow';
 import { incomingOffers } from './diplomacy';
 import { unmetTeam } from './empires';
 import { buildTracks } from './vp';
+import { dealsOn, mutuallyRevealedResources, offerGoldForecast, offerGptForecast, offerResourcesForecast, freeGold, freeGpt } from './deals';
+import { aiDealTargetForTerms, DEAL_KINDS, firstDealKind, proposeAction, unavailableReason } from './quickTrade';
+import { dealVerdict } from './dealDraft';
+import { relationWith, unqueuedTeams } from './diplomacy';
+import { coalitionLine, coalitionTarget } from './rivalWin';
+import { coalitionMove } from './warPrompt';
+import { buildVpModel } from './vpModel';
+import { ledgerEmpires, ledgerRows } from './mobile/pages/race/raceRows';
 import { distance, hexAt, tileIndex } from './hex';
 import { recordLine } from './battleRecord';
 import { ARTILLERY_HEADLINE, builtInSiege, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted } from './data';
@@ -23,7 +31,7 @@ import { classWords, rankLine, statTiles } from './mobile/pages/unitFacts';
 import { strengthBonus } from './promotion';
 import { upgradeGain, upgradeStepBreakdown } from './ui/UnitImprovements';
 import { classRule, siegeNote } from './unitNotes';
-import type { Faction, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
+import type { DealSuggestion, Faction, Hex, Order, PlayerView, ResourceTerm, TreatyKind, UnitKind, UnitView } from './types';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
 const available = existsSync(fileURLToPath(pkg));
@@ -65,6 +73,98 @@ function around(view: PlayerView, at: Hex, radius: number): Hex[] {
   });
   return out;
 }
+
+/** The view with deals on and some spare strategic supply made public, so the deal table has terms to price. */
+function withDeals(view: PlayerView): PlayerView {
+  const spare: Record<number, Record<string, number>> = {};
+  for (const p of view.players) if (p.alive) spare[p.id] = p.id % 2 ? { Iron: 2, Oil: 1 } : { Iron: p.id % 3 };
+  return { ...view, diplomacy: { ...view.diplomacy, deals: true, spare_supply: spare } } as PlayerView;
+}
+
+/** The view with `team` at `vp` of its target: a runaway the coalition's call names. */
+function withVp(view: PlayerView, team: number, vp: number): PlayerView {
+  return { ...view, standings: view.standings.map((s) => (s.team === team ? { ...s, vp } : s)) };
+}
+
+const DEAL_TERMS: [number, number, ResourceTerm[]][] = [
+  [0, 0, []], [40, 0, []], [-30, 5, []], [5000, 0, []], [0, 999, []], [0, -5, [{ resource: 'Iron', amount: 1 }]],
+  [0, 0, [{ resource: 'Oil', amount: -3 }, { resource: 'Iron', amount: 2 }]], [10, 0, [{ resource: 'Iron', amount: -1 }]],
+] as [number, number, ResourceTerm[]][];
+
+const QUOTES: (DealSuggestion | null)[] = [
+  null,
+  { acceptable: true, gold: 20, affordable: true } as DealSuggestion,
+  { acceptable: true, gold: -15, affordable: true } as DealSuggestion,
+  { acceptable: true, gold: 0, affordable: true } as DealSuggestion,
+  { acceptable: false, gold: 0, reason: 'They distrust you.' } as DealSuggestion,
+  { acceptable: false, gold: 0 } as DealSuggestion,
+  { acceptable: false, gold: 0, no_answer: true } as DealSuggestion,
+];
+
+/** The deal table's figures, the coalition's call and the Score ledger against the TS (crates/client: deals,
+ *  coalition, ledger). */
+function compareDiplomacy(view: PlayerView, verdicts: boolean, seen: { coalitions: number; moves: number; revealed: number; lines: number }) {
+  const deal = withDeals(view);
+  expect(dealsOn(deal)).toBe(true);
+  // A wasm call parses the whole view: three met rivals a view keep the test fast, every term set on the first.
+  const rivals = deal.standings.filter((s) => s.team !== deal.team && !unmetTeam(deal, s.team)).slice(0, 3);
+  rivals.forEach((s, n) => {
+    const team = s.team;
+    for (const [gold, gpt, resources] of n === 0 ? DEAL_TERMS : DEAL_TERMS.slice(4, 7)) {
+      const label = `deal with team ${team} at ${gold}/${gpt}/${JSON.stringify(resources)} (player ${deal.me})`;
+      const r = call<Record<string, unknown>>(deal, { m: 'deal_terms', team, gold, gpt, resources });
+      expect(r.gold, label).toEqual(offerGoldForecast(deal, gold, []));
+      expect(r.gpt, label).toEqual(offerGptForecast(deal, gpt, []));
+      expect(r.resources, label).toEqual(offerResourcesForecast(deal, team, resources, []));
+      expect(r.free_gold, label).toEqual(freeGold(deal, []));
+      expect(r.free_gpt, label).toEqual(freeGpt(deal, []));
+      expect(r.revealed, label).toEqual(mutuallyRevealedResources(deal, team, resources));
+      seen.revealed += (r.revealed as unknown[]).length;
+      expect(r.target, label).toEqual(aiDealTargetForTerms(deal, team, resources)?.id ?? null);
+      expect(r.first, label).toEqual(firstDealKind(deal, team));
+      expect(r.kinds, label).toEqual(DEAL_KINDS.map((kind) => {
+        const a = proposeAction(deal, team, kind);
+        return { kind, why: !a || a.blocked_reason ? unavailableReason(deal, team, kind, relationWith(deal, team), a, true) : null };
+      }));
+    }
+    if (!verdicts || n > 0) return;
+    for (const kind of DEAL_KINDS as TreatyKind[]) for (const quote of QUOTES) for (const [gold, gpt, resources] of [DEAL_TERMS[0], DEAL_TERMS[1], DEAL_TERMS[2], DEAL_TERMS[5]]) {
+      const has = resources.length > 0;
+      const ts = dealVerdict(deal, team, kind, gold, gpt, has, quote ? { status: 'done', quote } : { status: 'none', reason: 'human' });
+      expect(call(deal, { m: 'deal_verdict', team, kind, gold, gpt, has_resources: has, quote }), `verdict ${kind} ${JSON.stringify(quote)} at ${gold}/${gpt}`)
+        .toEqual(ts);
+    }
+  });
+  // The coalition: as the save stands, then with each met rival 1 VP from its target and 4 VP ahead.
+  const variants = [view, ...view.standings.filter((s) => s.team !== view.team).slice(0, 2).flatMap((s) => [withVp(view, s.team, Math.max(0, s.target - 1)), withVp(view, s.team, 4)])];
+  for (const v of variants) {
+    const r = call<{ team: number; line: string; allies: number[]; move: { kind: string; label?: string; why?: string } | null } | null>(v, { m: 'coalition', orders: [] });
+    const t = coalitionTarget(v);
+    expect(r?.team ?? null, 'coalition target').toEqual(t?.team ?? null);
+    if (!t || !r) continue;
+    seen.coalitions++;
+    expect(r.line).toEqual(coalitionLine(v, t));
+    const canDeclare = !!t.declare && 'action' in t.declare;
+    const allies = canDeclare ? unqueuedTeams(v, [], t.offers.map((o) => o.team)) : [];
+    expect(r.allies).toEqual(allies);
+    const m = coalitionMove(v, t, allies, []);
+    expect(r.move?.kind ?? null, 'coalition move').toEqual(m?.kind ?? null);
+    if (m) seen.moves++;
+    if (m && m.kind !== 'queued') expect(r.move?.label ?? r.move?.why).toEqual('label' in m ? m.label : 'why' in m ? m.why : undefined);
+  }
+  // The Score ledger: every page and every line.
+  const model = buildVpModel(view);
+  const ledger = call<{ pages: { name: string; lines: unknown[] }[]; unmet: number }>(view, { m: 'ledger' });
+  expect(ledger.pages.map((p) => ({ name: p.name, lines: p.lines })), 'ledger').toEqual(ledgerEmpires(model).map((p) => ({
+    name: p.e.isMe ? 'You' : p.e.name,
+    lines: ledgerRows(model, p.e).map((l) => ({ kind: l.kind, label: l.label, value: l.value, vp: l.vp, ...(l.progress ? { progress: l.progress } : {}) })),
+  })));
+  seen.lines += ledger.pages.reduce((n, p) => n + p.lines.length, 0);
+  expect(ledger.unmet).toEqual(model.empires.filter((e) => e.unmet).length);
+}
+
+/** Coalition moves compared across the saves: some save must have one. */
+let coalitionMoves = 0;
 
 type RustRoute = { path: Hex[] | null; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; risk: { hex: Hex; unit: number; stays: boolean; detour?: boolean; reserved?: boolean; persistent?: boolean; destination?: boolean } | null; crossed: Hex[] };
 
@@ -231,5 +331,17 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
       }
       expect(compared).toBeGreaterThan(0);
     }, 300_000);
+
+    it(`${save.name}: the deal table, the coalition and the Score ledger match`, () => {
+      const seen = { coalitions: 0, moves: 0, revealed: 0, lines: 0 };
+      views(save.text).forEach((view, i) => compareDiplomacy(view, i === 0, seen));
+      // Each save exercises the coalition (a rival moved near its target), resources and the ledger.
+      expect(seen.coalitions, 'coalition targets').toBeGreaterThan(0);
+      expect(seen.revealed, 'revealed resources').toBeGreaterThan(0);
+      expect(seen.lines, 'ledger lines').toBeGreaterThan(0);
+      coalitionMoves += seen.moves;
+    }, 300_000);
   }
+
+  it('compared a coalition move on some save', () => { expect(coalitionMoves).toBeGreaterThan(0); });
 });

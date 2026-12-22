@@ -62,9 +62,13 @@ describe('an offer to a team with an offer queued', () => {
     const queued: Order[] = [{ type: 'ProposeTreaty', to: 2, kind: 'Alliance', gold: 100 }];
     // The deal table forecasts from the orders the new offer leaves standing.
     const v = view(150);
-    const forecast = offerGoldForecast(v, 100, withoutOrdersTo(v, queued, 2))!;
-    expect(forecast.text).toContain('You have 150 Gold');
+    const rest = withoutOrdersTo(v, queued, 2);
+    expect(freeGold(v, rest)).toBe(150);
+    const forecast = offerGoldForecast(v, 100, rest)!;
+    expect(forecast.text).toBe('You pay 100 Gold when they accept.');
     expect(forecast.error).toBeUndefined();
+    // More than is free with the old offer counted would be an error: here it is not.
+    expect(offerGoldForecast(v, 150, rest)!.error).toBeUndefined();
   });
 
   it('a queued gift says what arrives after this turn\'s purchases', () => {

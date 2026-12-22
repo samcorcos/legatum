@@ -13,7 +13,7 @@ export function openDeclareWar(view: PlayerView, team: number) {
 }
 
 /**
- * The empires that Join the coalition offers an Alliance to: those already at War with the rival whom you may ally
+ * The empires that Declare War and join offers an Alliance to: those already at War with the rival whom you may ally
  * with, minus any you already have a diplomacy order toward, so joining never replaces an offer you set yourself.
  */
 export function useCoalitionAllies(view: PlayerView | null, rival: { offers: { team: number }[]; declare?: unknown } | null): number[] {

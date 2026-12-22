@@ -316,7 +316,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     expect(await uncut()).toBe(true);
     // Their price above your free Gold: said in red, and What would it take? is neither filled nor tappable.
     if (await deal.locator('[data-verdict="short"]').count()) {
-      await expect(deal.locator('[data-verdict="short"]')).toContainText(/wants [\d,]+ Gold from you; you have 120\./);
+      await expect(deal.locator('[data-verdict="short"]')).toContainText(/want [\d,]+ Gold from you; you have 120\./);
       await expect(deal.getByTestId('deal-suggest')).toBeDisabled();
       await expect(deal.getByTestId('deal-suggest')).not.toHaveClass(/\bpri\b/);
     }

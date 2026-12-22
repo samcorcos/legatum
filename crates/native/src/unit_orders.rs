@@ -683,6 +683,7 @@ impl ClientSession {
                 open: !self.unit_orders.put_off.contains(&id),
             });
         // The one filled orb comes first: Found city for a founder, Ranged Attack for an archer with a target.
+        let mut found_last = None;
         if is_founder_candidate(view, unit) {
             let founding = matches!(pending, Some(Order::FoundCity { .. }));
             let blocker = (!founding)
@@ -704,7 +705,12 @@ impl ClientSession {
                     legatum_core::goals::spec_in(view.rule_experiments, Faction::Rome).vp
                 ));
             }
-            all.push(found);
+            // A soldier that cannot found here shows it last, so it never takes the place of an order it can do now.
+            if unit.military && found.why.is_some() {
+                found_last = Some(found);
+            } else {
+                all.push(found);
+            }
         }
         if unit.ranged > 0 && !legatum_core::data::attacks_in_melee(unit.kind) && !locked {
             let shooting = matches!(pending, Some(Order::RangedAttack { .. }));
@@ -866,7 +872,8 @@ impl ClientSession {
                     UnitAction::new("stops", if adding { "Done" } else { "Add a stop" }).on(adding),
                 );
             }
-            if !is_founder_candidate(view, unit) {
+            // A Settler founds and never rests; a Roman melee unit can found a city and is still a soldier.
+            if !is_founder_candidate(view, unit) || unit.military {
                 let resting = matches!(
                     pending,
                     Some(Order::SleepUnit {
@@ -884,6 +891,7 @@ impl ClientSession {
                     .on(matches!(pending, Some(Order::SkipUnit { .. }))),
             );
         }
+        all.extend(found_last);
         if !locked {
             // Once ordered it stays in the tray, pressed: a second tap takes it back.
             let disbanding = matches!(pending, Some(Order::DisbandUnit { .. }));

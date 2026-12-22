@@ -1,0 +1,5 @@
+# A cloud delete waits for uploads already on their way
+
+**2026-12-22, issue 2419.** Every upload in `app/src/platform/accounts.ts` runs on one queue (`uploadChain`), but `deleteCloudSave` ran beside it. An upload sent before the delete could settle after it. If it failed, its failure path put the draft back in the pending list. If it succeeded, the server stored the game again. The delete now runs on the same queue. Any new call that writes to the cloud belongs there too.
+
+Opening a cloud save writes an autosave at once. On a device that already synced the game, that autosave uploads. The save's revision therefore has to be set before that write, inside `openSave`, not after `continueAutosave` returns. Otherwise the server answers 409 and the menu shows "Offline". `adoptCloudRevision` sets it and drops the uploads this device had waiting, because replaying one against the old revision is refused every time. It does so again after any upload still on its way, whose failure would bring that replay back.

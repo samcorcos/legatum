@@ -115,7 +115,7 @@ Built in `app/src/mobile/moments/NamePlate.tsx` (2026-12-17, issue 2139): on tur
 ### Unit tray [`unit`]
 156 px. The unit's painted miniature (76 px) breaks the tray's top-left edge. Row 1: the faction's own unit name, ×. Row 2: health meter + number, move pips, strength, battle tally. Row 3: up to five orbs.
 
-Orbs by rule: the first is ink-filled only when it is actionable now (`Promote`, `Ranged Attack` with a target in reach, `Found city` when legal). Idle orders (`Fortify` or `Sleep`, `Skip turn`, `Heal`, `Explore`) stay paper. A blocked orb is dashed with its 2 to 4 word reason under the label (`Needs Iron`) and its slip says the rest. Move has no orb on the tray: the reachable tiles are the control (the Unit page has a Move orb for a player who looks for the word).
+Orbs by rule: the first is ink-filled only when it is actionable now (`Promote`, `Ranged Attack` with a target in reach, `Found city` when legal). Idle orders (`Fortify` or `Sleep`, `Skip turn`, `Heal`, `Explore`) stay paper. A blocked orb is dashed with its 2 to 4 word reason under the label (`Needs Iron`) and its slip says the rest. A Settler has no `Fortify` or `Sleep`. A Roman melee unit, which can also found a city, keeps `Fortify`, and while it cannot found its dashed `Found city` ranks last. Move has no orb on the tray: the reachable tiles are the control (the Unit page has a Move orb for a player who looks for the word).
 
 A unit with orders shows them where the stats were (`Moving to 2 tiles NE of Neuchâtel · 2 turns`) with a `Cancel order` orb.
 
