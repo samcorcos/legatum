@@ -9,7 +9,6 @@ import { growthMetrics, METRICS, seriesOf, type Metric, type PostGame } from '..
 import type { PlayerId, PlayerView } from '../../types';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
-import { isScoreGame, playerScore } from '../../score';
 
 type Part = 'summary' | 'time' | 'battles';
 const PARTS: { id: Part; label: string }[] = [{ id: 'summary', label: 'Summary' }, { id: 'time', label: 'Over time' }, { id: 'battles', label: 'Battles' }];
@@ -37,7 +36,7 @@ export function GameReportPage({ view, pg, leave, onBack, onTitle, onMap }: { vi
       {PARTS.map((p) => <button key={p.id} type="button" role="tab" aria-selected={part === p.id} className={part === p.id ? 'on' : undefined} data-part={p.id} onClick={() => { feel.select(); setPart(p.id); }}>{p.label}</button>)}
     </div>
     <div className="m-gr-body" role="tabpanel" aria-label={PARTS.find((p) => p.id === part)!.label}>
-      {part === 'summary' ? <Summary pg={pg} view={view} /> : part === 'time' ? <OverTime pg={pg} view={view} /> : <Battles pg={pg} />}
+      {part === 'summary' ? <Summary pg={pg} /> : part === 'time' ? <OverTime pg={pg} view={view} /> : <Battles pg={pg} />}
     </div>
     <footer className="m-gr-dock">
       <button type="button" className="m-plate-link" onClick={() => { feel.select(); onMap(); }}>View the map</button>
@@ -46,20 +45,15 @@ export function GameReportPage({ view, pg, leave, onBack, onTitle, onMap }: { vi
   </section>;
 }
 
-function Summary({ pg, view }: { pg: PostGame; view: PlayerView }) {
-  const scored = isScoreGame(view);
-  const vp = new Map(pg.stats.map((r) => [r.empire.id, r.vp]));
-  const scoreMap = new Map(view.players.map((p) => [p.id, playerScore(p)]));
-  const standings = scored
-    ? [...pg.empires].sort((a, b) => Number(b.winner) - Number(a.winner) || Number(b.alive) - Number(a.alive) || (scoreMap.get(b.id) ?? 0) - (scoreMap.get(a.id) ?? 0) || (vp.get(b.id) ?? 0) - (vp.get(a.id) ?? 0))
-    : pg.empires;
+function Summary({ pg }: { pg: PostGame }) {
+  const final = new Map(pg.stats.map((r) => [r.empire.id, pg.scored ? r.score : r.vp]));
   const story = pg.timeline.filter((t) => t.yours || t.major).slice(-STORY);
   return <>
     <ol className="m-gr-rows" aria-label="Final standings" data-testid="report-standings">
-      {standings.map((e) => <li key={e.id} className={`${e.mine ? 'mine' : ''}${e.alive ? '' : ' fallen'}`}>
+      {pg.empires.map((e) => <li key={e.id} className={`${e.mine ? 'mine' : ''}${e.alive ? '' : ' fallen'}`}>
         <Portrait faction={e.faction} size={36} />
         <p><b>{e.label}</b><small>{e.winner ? 'Won the game' : e.fell !== undefined ? `Fell on turn ${e.fell}` : e.alive ? 'Still standing' : 'Fallen'}</small></p>
-        <span className="m-gr-vp"><Icon name="vp" size={16} /><b>{scored ? fmt(scoreMap.get(e.id) ?? 0) : (vp.get(e.id) ?? 0)}</b></span>
+        <span className="m-gr-vp">{pg.scored ? <small>Score</small> : <Icon name="vp" size={16} />}<b>{fmt(final.get(e.id) ?? 0)}</b></span>
       </li>)}
     </ol>
     {story.length > 0 && <>
@@ -80,7 +74,8 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
   const lines = pg.empires.map((e) => ({ e, values: seriesOf(h, metric, e.id) }));
   const W = 360, H = 200, pad = 4;
   const turns = Math.max(1, pg.lastTurn - pg.firstTurn);
-  const max = Math.max(1, ...lines.flatMap((l) => l.values));
+  const target = metric === 'vp' ? pg.target : null;
+  const max = Math.max(1, target ?? 0, ...lines.flatMap((l) => l.values));
   const x = (i: number) => pad + ((W - 2 * pad) * i) / turns;
   const y = (v: number) => H - pad - ((H - 2 * pad) * v) / max;
   const path = (values: number[]) => values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
@@ -95,11 +90,11 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
     <figure className="m-gr-chart" data-testid="report-chart">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${METRICS[metric].label} of every empire over the game`}>
         <line x1={pad} x2={W - pad} y1={H - pad} y2={H - pad} className="axis" />
-        {metric === 'vp' && pg.target ? <line x1={pad} x2={W - pad} y1={y(pg.target)} y2={y(pg.target)} className="target" /> : null}
+        {target ? <line x1={pad} x2={W - pad} y1={y(target)} y2={y(target)} className="target" /> : null}
         {lines.filter((l) => !l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={focus !== null && focus !== l.e.id ? 'dim' : undefined} />)}
         {lines.filter((l) => l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={`mine${focus !== null && focus !== l.e.id ? ' dim' : ''}`} />)}
       </svg>
-      <figcaption><span>Turn {pg.firstTurn}</span><span>{METRICS[metric].note}</span><span>Turn {pg.lastTurn}</span></figcaption>
+      <figcaption><span>Turn {pg.firstTurn}</span><span>{target ? `VP each turn · target ${target}` : METRICS[metric].note}</span><span>Turn {pg.lastTurn}</span></figcaption>
     </figure>
     <ol className="m-gr-rows compact" aria-label="At the end">
       {[...lines].sort((a, b) => final(b.values) - final(a.values)).map((l) => <li key={l.e.id} className={l.e.mine ? 'mine' : undefined}>

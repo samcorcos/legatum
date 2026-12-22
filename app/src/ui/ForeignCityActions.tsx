@@ -42,7 +42,7 @@ export function ForeignCityActions({ city, view, compact = false }: { city: City
     : state === 'Peace' ? `At Peace with ${name}: no attacks or entering their land.`
     : `Allied with ${name}: declaring War on them is a betrayal.`;
   const attackLabel = `${bow ? 'Charge' : 'Attack'} with ${unitName}${atWar || declared ? '' : '…'}`;
-  const shootLabel = `Shoot with ${unitName}${atWar || declared ? '' : '…'}`;
+  const shootLabel = `Ranged Attack with ${unitName}${atWar || declared ? '' : '…'}`;
   const shoot = () => {
     if (!unit) return;
     useGame.getState().select({ kind: 'unit', id: unit.id });

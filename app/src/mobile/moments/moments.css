@@ -205,6 +205,7 @@
 .m-gr-chart line.axis { stroke: var(--rule-2); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .m-gr-chart line.target { stroke: var(--y-gold); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .m-gr-chart figcaption { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-2); }
+.m-gr-chart figcaption span:not(:nth-child(2)) { flex: none; white-space: nowrap; }
 .m-gr-chart figcaption span:nth-child(2) { text-align: center; }
 .m-gr-dock { display: flex; align-items: center; gap: 12px; padding: 10px 0 calc(env(safe-area-inset-bottom, 0px) + 12px); border-top: 1px solid var(--rule); }
 

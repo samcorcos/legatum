@@ -13,6 +13,7 @@ import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
 import { seatRows } from '../onlineSeats';
 import { feel, useCombatFx } from '../feel';
 import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, useGame } from '../store';
+import { useStoryWaits } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
 import { teamName } from '../diplomacy';
@@ -110,7 +111,9 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
   // Pillar 9: one Return on screen. A moment card or an interstitial on screen owns Return, so the
   // turn's call to action steps back and drops its key chip until it closes.
   const { active: moment, deferred: momentDeferred } = useCelebration();
-  const alarmUp = useGame((s) => pendingAlarms(s).length > 0);
+  // An alarm still waiting for your fights is not on screen yet, so the dock keeps Return meanwhile (#2241).
+  const fightsFirst = useStoryWaits();
+  const alarmUp = useGame((s) => pendingAlarms(s).length > 0) && !fightsFirst;
   // The hook runs on every render; the layout flags only gate its result (a flag gating the call crashed at 700 -> 699 px, #1926).
   const welcomeUnseen = useAdvisor((s) => s.enabled && !s.seen.includes('welcome'));
   const advisorWelcome = !touch && welcomeUnseen && views?.[seat]?.turn === 1;
