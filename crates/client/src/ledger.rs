@@ -87,6 +87,8 @@ pub struct LedgerPage {
 /// The ledger: yours first, then the race in rank order, empires not met left out; and how many are not met.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Ledger {
+    /// "Score ledger", or "VP ledger" in a score game.
+    pub title: &'static str,
     pub pages: Vec<LedgerPage>,
     pub unmet: u32,
 }
@@ -481,7 +483,15 @@ pub fn ledger(view: &PlayerView) -> Ledger {
     }
     // Yours first, then the race in rank order.
     pages.sort_by_key(|p| !p.you);
-    Ledger { pages, unmet }
+    Ledger {
+        title: if crate::diplomacy::is_score_game(view) {
+            "VP ledger"
+        } else {
+            "Score ledger"
+        },
+        pages,
+        unmet,
+    }
 }
 
 /// "5 of 4 cities" reads "4 of 4" (TS `cappedGoalLabel`).

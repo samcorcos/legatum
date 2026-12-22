@@ -291,8 +291,17 @@ pub struct EmpirePage {
     pub war: Option<WarRow>,
     /// An agreement can be drafted on the deal table now (the dock's Make a deal).
     pub can_deal: bool,
-    /// A deal queued to them with terms the offer rows don't show (a Trade, Gold a turn, leases), in words.
-    pub deal_queued: Option<String>,
+    /// A deal queued to them with terms the offer rows don't show (a Trade, Gold a turn, leases).
+    pub deal_queued: Option<QueuedDeal>,
+}
+
+/// A queued deal's trace: "Offering Trade" over "40 Gold, 5 Gold a turn ⇄ 2 Iron", the full sentence spoken.
+#[derive(Debug, Serialize)]
+pub struct QueuedDeal {
+    pub text: String,
+    pub detail: Option<String>,
+    /// "Offering Trade: you give 40 Gold; they give 2 Iron for 30 turns".
+    pub spoken: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -339,6 +348,8 @@ pub struct OfferRow {
     pub note: Option<String>,
     /// Offering it replaces the order queued toward them ("Replaces your declaration of War.").
     pub replaces: Option<String>,
+    /// Their price from your side (positive you pay): the deal table opens at it.
+    pub gold: i32,
 }
 
 #[derive(Debug, Serialize)]
@@ -484,6 +495,7 @@ pub fn offer_row(
         } else {
             None
         },
+        gold: 0,
     };
     if let Some(Order::ProposeTreaty { gold, .. }) = orders.iter().find(
         |o| matches!(o, Order::ProposeTreaty { to, kind: k, .. } if *to == team && *k == kind),
@@ -526,7 +538,18 @@ pub fn offer_row(
     if !joins.is_empty() {
         notes.push(format!(
             "Joins you to the war against {}.",
-            names(view, &joins)
+            joins
+                .iter()
+                .fold(Vec::<TeamId>::new(), |mut seen, t| {
+                    if !seen.contains(t) {
+                        seen.push(*t);
+                    }
+                    seen
+                })
+                .iter()
+                .map(|t| legatum_client::coalition::head_name(view, *t))
+                .collect::<Vec<_>>()
+                .join(" and ")
         ));
     }
     if kind == TreatyKind::Alliance && action.upkeep > 0 && uses_gold(view) {
@@ -582,7 +605,9 @@ pub fn offer_row(
             None,
         ));
     }
-    Some((row("willing", Some(price(gold)), note), Some(order(gold))))
+    let mut willing = row("willing", Some(price(gold)), note);
+    willing.gold = gold;
+    Some((willing, Some(order(gold))))
 }
 
 fn relation_lines(view: &PlayerView, team: TeamId) -> Vec<String> {
@@ -935,11 +960,52 @@ pub fn empire_page(
             } if *to == team
                 && (*kind == TreatyKind::Trade || *gold_per_turn != 0 || !resources.is_empty()) =>
             {
-                Some(deal_words(*kind, o))
+                Some(QueuedDeal {
+                    text: format!("Offering {}", treaty_name(*kind)),
+                    detail: deal_terms_short(o),
+                    spoken: deal_words(*kind, o),
+                })
             }
             _ => None,
         }),
     })
+}
+
+/// A queued deal's terms in a few words, yours first: "40 Gold, 5 Gold a turn ⇄ 2 Iron".
+fn deal_terms_short(order: &Order) -> Option<String> {
+    let Order::ProposeTreaty {
+        gold,
+        gold_per_turn,
+        resources,
+        ..
+    } = order
+    else {
+        return None;
+    };
+    let side = |sign: i32| -> String {
+        let mut out = Vec::new();
+        if gold * sign > 0 {
+            out.push(format!("{} Gold", gold_text(gold * sign)));
+        }
+        if gold_per_turn * sign > 0 {
+            out.push(format!("{} Gold a turn", gold_per_turn * sign));
+        }
+        for t in resources.iter().filter(|t| t.amount * sign > 0) {
+            out.push(format!(
+                "{} {}",
+                t.amount * sign,
+                legatum_client::deals::resource_name(t.resource)
+            ));
+        }
+        out.join(", ")
+    };
+    let (give, get) = (side(1), side(-1));
+    match (give.is_empty(), get.is_empty()) {
+        (true, true) => None,
+        (false, true) => Some(format!("You give {give}")),
+        (true, false) => Some(format!("They give {get}")),
+        (false, false) => Some(format!("{give} \u{21c4} {get}")),
+    }
 }
 
 /// A queued deal in the present tense: "Offering Trade: you give 40 Gold; they give 2 Iron for 30 turns".

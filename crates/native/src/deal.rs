@@ -7,9 +7,7 @@ use legatum_client::coalition::{self, Declare, Move, QueuedPart};
 use legatum_client::deals::{
     self, DEAL_GOLD_STEP, DEAL_GPT_STEP, DealQuote, Forecast, QuoteState, Verdict, thousands,
 };
-use legatum_client::diplomacy::{
-    empire_name, free_gold, gift_recipient, relation_with, treaty_name, uses_gold,
-};
+use legatum_client::diplomacy::{free_gold, gift_recipient, relation_with, treaty_name, uses_gold};
 use legatum_core::diplomacy::{
     MAX_DEAL_GOLD, MAX_DEAL_GPT, PEACE_TRUCE_TURNS, RelationState, ResourceTerm, TreatyKind,
 };
@@ -35,7 +33,11 @@ impl Draft {
         Draft {
             team,
             kind: deals::first_deal_kind(view, team, kind),
-            gold: deals::clamp_gold(gold),
+            gold: if gold_both_ways(view, team) {
+                deals::clamp_gold(gold)
+            } else {
+                0
+            },
             gpt: 0,
             resources: Vec::new(),
         }
@@ -85,7 +87,7 @@ impl DealState {
     }
 }
 
-/// An agreement chip.
+/// An agreement chip: a radio choice, greyed with its reason when it can't be offered.
 #[derive(Debug, Serialize)]
 pub struct KindChip {
     /// Sent back as it came ("OpenBorders").
@@ -93,9 +95,11 @@ pub struct KindChip {
     pub name: &'static str,
     pub on: bool,
     pub enabled: bool,
+    /// Why it can't be offered now (VoiceOver's value for a greyed chip).
+    pub why: Option<String>,
 }
 
-/// One term on the table, with its stepper.
+/// One term on the table, with its stepper and what it means, said under it.
 #[derive(Debug, Serialize)]
 pub struct Term {
     /// "gold", "gpt", or the resource ("Iron").
@@ -105,6 +109,8 @@ pub struct Term {
     pub value: i32,
     pub max: i32,
     pub step: i32,
+    /// "You pay 40 Gold when they accept." (its error, if any, is in the dock).
+    pub forecast: Option<Forecast>,
 }
 
 /// A `+` chip that adds a term.
@@ -117,7 +123,7 @@ pub struct AddChip {
     pub start: i32,
 }
 
-/// One side of the table: `You give` or `Sparta gives`.
+/// One side of the table: `You give` or `The Spartans give`.
 #[derive(Debug, Serialize)]
 pub struct Side {
     pub title: String,
@@ -130,7 +136,10 @@ pub struct Side {
 #[derive(Debug, Serialize)]
 pub struct DealPage {
     pub team: TeamId,
+    /// "the Mongols": a people, plural.
     pub name: String,
+    /// "Deal with the Mongols".
+    pub title: String,
     pub kinds: Vec<KindChip>,
     /// Why the greyed agreements can't be offered, once per reason.
     pub why: Vec<String>,
@@ -142,17 +151,26 @@ pub struct DealPage {
     pub explain: Vec<String>,
     /// Offering it replaces the order queued toward them.
     pub replaces: Option<String>,
-    pub forecasts: Vec<Forecast>,
-    /// Their answer at these terms.
-    pub verdict: Option<Verdict>,
-    /// Why the agreement can't be offered at all.
+    /// Why the agreement can't be offered at all, said in the body.
     pub blocked: Option<String>,
-    /// What would it take? fills in their price: shown only when it can.
-    pub can_ask: bool,
-    /// They want more: What would it take? is the call to action, not Offer deal.
-    pub ask_first: bool,
-    /// "Sent when you end the turn; Sparta answers within 3 turns. …"
+    /// The terms that can't be sent so, for the dock (at most two).
+    pub errors: Vec<String>,
+    /// Their answer at these terms, the dock's lead line.
+    pub verdict: Option<Verdict>,
+    /// They want more: What would it take? is the filled button, with a quiet Offer deal beside it. Else it is not
+    /// shown at all.
+    pub ask: bool,
+    /// Offer deal can be tapped (the terms can be sent).
+    pub offer_enabled: bool,
+    /// Offer deal is the filled button: not when they want more, nor when the offer is doomed (they refuse at any
+    /// price, or want more Gold than you have).
+    pub offer_filled: bool,
+    /// Why Offer deal is quiet or greyed (VoiceOver's value).
+    pub offer_why: Option<String>,
+    /// "Starts turn 34 if accepted.", above the buttons.
     pub when: Option<String>,
+    /// The whole sentence, for VoiceOver: "Sent when you end the turn; the Spartans answer within 3 turns. …".
+    pub when_full: Option<String>,
 }
 
 /// The rule of each agreement, its first two sentences (TS `TREATY_DEFINITION` through `firstSentences`).
@@ -171,13 +189,20 @@ fn definition(kind: TreatyKind) -> String {
 pub type AskPrice<'a> =
     dyn FnMut(PlayerId, TreatyKind, i32, &[ResourceTerm]) -> Option<DealQuote> + 'a;
 
+/// Gold can change hands with `team`: both sides use Gold (as a gift needs, TS `canGiftTo`).
+pub fn gold_both_ways(view: &PlayerView, team: TeamId) -> bool {
+    uses_gold(view) && gift_recipient(view, team).is_some()
+}
+
 /// The deal table for the draft. `quote` asks the AI that answers for its price at these terms.
 pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut AskPrice) -> DealPage {
     let team = d.team;
-    let name = empire_name(view, team);
+    let name = coalition::head_name(view, team);
+    let they = coalition::capitalised(&name);
     let rest = deals::without_orders_to(view, orders, team);
     let at_war = relation_with(view, team).is_some_and(|r| r.state == RelationState::War);
     let action = d.kind.and_then(|k| deals::propose_action(view, team, k));
+    let gold_both = gold_both_ways(view, team);
     let gold_f = deals::offer_gold_forecast(view, d.gold, &rest);
     let gpt_f = deals::offer_gpt_forecast(view, d.gpt, &rest);
     let res_f = deals::offer_resources_forecast(view, team, &d.resources, &rest);
@@ -235,9 +260,13 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         QuoteState::Done(q) if priced => Some(q.gold),
         _ => None,
     };
+    let refused = matches!(&state, QuoteState::Done(q) if !q.acceptable || q.no_answer);
     let have = free_gold(view, &rest);
-    let short = price.is_some_and(|p| p > 0 && p > have);
+    // They want Gold, and one side uses none: no Gold can be put on the table to meet it.
+    let no_gold_price = !gold_both && price.is_some_and(|p| p > 0);
+    let short = gold_both && price.is_some_and(|p| p > 0 && p > have);
     let more = !short
+        && !no_gold_price
         && !supply_error
         && matches!(&state, QuoteState::Done(q) if priced && !deals::accepts_at(q, d.gold));
     let blocked = engine_blocked
@@ -256,10 +285,21 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
             tone: "no",
             strong: None,
             text: format!(
-                "{name} wants {} Gold from you; you have {}.",
+                "{they} want {} Gold from you; you have {}.",
                 thousands(price.unwrap_or(0)),
                 thousands(have)
             ),
+        })
+    } else if no_gold_price && engine_blocked.is_none() {
+        let none = if uses_gold(view) {
+            format!("{name} use no Gold")
+        } else {
+            "you use no Gold".to_string()
+        };
+        Some(Verdict {
+            tone: "no",
+            strong: None,
+            text: format!("They want Gold for this; {none}."),
         })
     } else {
         d.kind
@@ -278,6 +318,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
             // Their yes reads only while the offer can go: a forecast error speaks instead.
             .filter(|v| !(v.tone == "yes" && blocked.is_some()))
     };
+    let doomed = short || no_gold_price || (refused && engine_blocked.is_none());
 
     let mut explain = Vec::new();
     if let Some(k) = d.kind {
@@ -333,13 +374,40 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
             })
         });
 
-    let sides = view.diplomacy.deals.then(|| sides(view, &rest, d, &name));
+    let forecasts = Forecasts {
+        gold: gold_f.clone(),
+        gpt: gpt_f.clone(),
+        resources: res_f.clone(),
+    };
+    let sides = view
+        .diplomacy
+        .deals
+        .then(|| sides(view, &rest, d, &they, gold_both, &forecasts));
     let (you_give, they_give) = match sides {
         Some((a, b)) => (Some(a), Some(b)),
         None => (None, None),
     };
+    let mut errors: Vec<String> = Vec::new();
+    for e in [gold_f, gpt_f]
+        .into_iter()
+        .flatten()
+        .chain(res_f)
+        .filter_map(|f| f.error)
+    {
+        if !errors.contains(&e) {
+            errors.push(e);
+        }
+    }
+    errors.truncate(2);
+    let body_blocked = engine_blocked
+        .clone()
+        .filter(|_| !(at_war && !why_lines.is_empty() && d.kind != Some(TreatyKind::Peace)));
+    let offer_enabled = blocked.is_none();
+    let ask = view.diplomacy.deals && more;
+    let when = action.as_ref().filter(|_| engine_blocked.is_none());
     DealPage {
         team,
+        title: format!("Deal with {name}"),
         name: name.clone(),
         kinds: chips
             .iter()
@@ -348,6 +416,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
                 name: treaty_name(c.kind),
                 on: d.kind == Some(c.kind),
                 enabled: c.why.is_none(),
+                why: c.why.clone(),
             })
             .collect(),
         why: why_lines.clone(),
@@ -356,46 +425,67 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         they_give,
         explain,
         replaces,
-        forecasts: [gold_f, gpt_f]
-            .into_iter()
-            .flatten()
-            .chain(res_f)
-            .collect(),
+        blocked: body_blocked,
+        errors,
+        offer_why: if !offer_enabled {
+            blocked.clone()
+        } else if doomed {
+            verdict.as_ref().map(|v| v.text.clone())
+        } else {
+            None
+        },
         verdict,
-        blocked: engine_blocked
-            .clone()
-            .filter(|_| !(at_war && !why_lines.is_empty() && d.kind != Some(TreatyKind::Peace))),
-        can_ask: view.diplomacy.deals && priced && !short,
-        ask_first: more,
-        when: action
-            .as_ref()
-            .filter(|_| engine_blocked.is_none())
-            .map(|a| {
-                format!(
-                    "Sent when you end the turn; {name} answers within 3 turns. If they accept, it starts on turn {}.",
-                    a.effective_turn
-                )
-            }),
+        ask,
+        offer_filled: offer_enabled && !ask && !doomed,
+        offer_enabled,
+        when: when.map(|a| format!("Starts turn {} if accepted.", a.effective_turn)),
+        when_full: when.map(|a| {
+            format!(
+                "Sent when you end the turn; {name} answer within 3 turns. If they accept, it starts on turn {}.",
+                a.effective_turn
+            )
+        }),
     }
 }
 
-/// `You give` and `<empire> gives` (TS `DealPage`'s two `Side`s). Gold terms only on a side that uses Gold.
-fn sides(view: &PlayerView, rest: &[Order], d: &Draft, name: &str) -> (Side, Side) {
+/// The forecasts under the terms: the Gold, the Gold a turn, and one per lease in the draft's order.
+struct Forecasts {
+    gold: Option<Forecast>,
+    gpt: Option<Forecast>,
+    resources: Vec<Forecast>,
+}
+
+/// A forecast as the body shows it under its term: its words, the error left to the dock.
+fn under(f: Option<&Forecast>) -> Option<Forecast> {
+    f.map(|f| Forecast {
+        tone: f.tone,
+        text: f.text.clone(),
+        error: None,
+    })
+}
+
+/// `You give` and `The Spartans give` (TS `DealPage`'s two `Side`s). Gold terms only when both sides use Gold.
+fn sides(
+    view: &PlayerView,
+    rest: &[Order],
+    d: &Draft,
+    they: &str,
+    gold_both: bool,
+    forecasts: &Forecasts,
+) -> (Side, Side) {
     let turns = legatum_client::deals::GPT_DEAL_TURNS;
     let lease = legatum_client::deals::RESOURCE_DEAL_TURNS;
     let free = free_gold(view, rest);
     let free_gpt = deals::free_gpt(view, rest);
     let revealed = deals::mutually_revealed_resources(view, d.team, &d.resources);
     let in_deal = |r: Resource| d.resources.iter().any(|t| t.resource == r);
-    let mine_gold = uses_gold(view);
-    let theirs_gold = gift_recipient(view, d.team).is_some();
     let side = |mine: bool| -> Side {
         let sign = if mine { 1 } else { -1 };
         let gold = (d.gold * sign).max(0);
         let gpt = (d.gpt * sign).max(0);
         // A term sits on one side: Gold you ask for can't be added to what you give.
-        let gold_here = d.gold * sign >= 0 && (if mine { mine_gold } else { theirs_gold });
-        let gpt_here = d.gpt * sign >= 0 && (if mine { mine_gold } else { theirs_gold });
+        let gold_here = d.gold * sign >= 0 && gold_both;
+        let gpt_here = d.gpt * sign >= 0 && gold_both;
         let mut terms = Vec::new();
         if gold > 0 && gold_here {
             terms.push(Term {
@@ -404,6 +494,7 @@ fn sides(view: &PlayerView, rest: &[Order], d: &Draft, name: &str) -> (Side, Sid
                 value: gold,
                 max: MAX_DEAL_GOLD,
                 step: DEAL_GOLD_STEP,
+                forecast: under(forecasts.gold.as_ref()),
             });
         }
         if gpt > 0 && gpt_here {
@@ -413,9 +504,13 @@ fn sides(view: &PlayerView, rest: &[Order], d: &Draft, name: &str) -> (Side, Sid
                 value: gpt,
                 max: MAX_DEAL_GPT,
                 step: DEAL_GPT_STEP,
+                forecast: under(forecasts.gpt.as_ref()),
             });
         }
-        for t in d.resources.iter().filter(|t| t.amount * sign > 0) {
+        for (i, t) in d.resources.iter().enumerate() {
+            if t.amount * sign <= 0 {
+                continue;
+            }
             let others: Vec<ResourceTerm> = d
                 .resources
                 .iter()
@@ -434,6 +529,7 @@ fn sides(view: &PlayerView, rest: &[Order], d: &Draft, name: &str) -> (Side, Sid
                 value: n,
                 max: n.max(spare).max(1),
                 step: 1,
+                forecast: under(forecasts.resources.get(i)),
             });
         }
         let mut add = Vec::new();
@@ -469,10 +565,10 @@ fn sides(view: &PlayerView, rest: &[Order], d: &Draft, name: &str) -> (Side, Sid
             title: if mine {
                 "You give".into()
             } else {
-                format!("{name} gives")
+                format!("{they} give")
             },
             terms,
-            note: (mine && mine_gold).then(|| {
+            note: (mine && gold_both).then(|| {
                 format!(
                     "You have {} Gold to spend{}",
                     thousands(free),
@@ -528,25 +624,69 @@ pub fn offer_order(view: &PlayerView, orders: &[Order], d: &Draft) -> Result<Ord
     }
 }
 
-/// The coalition's call on the Rivals page's dock (TS `RaceDock`).
+/// The coalition's call on the Rivals page (TS `RaceDock`): the headline, pact and rule sit in a "Coalition" section
+/// at the top of the body; the dock keeps only the button, and the red War note while it is armed.
 #[derive(Debug, Serialize)]
 pub struct CoalitionDock {
     pub team: TeamId,
-    /// "The Swiss lead the race by 3 VP."
+    /// "2 VP from a Swiss win", "The Swiss lead by 3 VP".
+    pub headline: String,
+    /// The whole sentence, for VoiceOver: "The Swiss are 2 VP from winning."
     pub line: String,
     /// Who has joined and how close it is to War.
     pub pact: Option<String>,
     /// "queued", "pledge", "declare" or "blocked".
     pub kind: &'static str,
-    /// The button's verb ("Join the coalition", "Declare War", "Declare War and offer an Alliance").
+    /// The button's verb ("Join the coalition", "Declare War", "Declare War and join").
     pub label: Option<String>,
     /// What the button does, for VoiceOver ("Declare War on the Swiss").
     pub spoken: Option<String>,
-    /// What declaring brings, said before the tap.
-    pub notes: Vec<String>,
+    /// What the move brings, said in the section before the tap.
+    pub rule: Vec<String>,
+    /// The dock's red line while Declare War is armed: "War starts when you end the turn."
+    pub armed: Option<String>,
     pub why: Option<String>,
-    /// The queued orders, each with ×.
+    /// The queued pledge, with ×. A queued War or Alliance keeps its trace on the empire's row, not here: one order,
+    /// one trace a screen.
     pub queued: Vec<QueuedPart>,
+}
+
+/// "2 VP from a Swiss win", "Holding for a Swiss win", "The Swiss lead by 3 VP": the headline, short.
+pub fn coalition_headline(view: &PlayerView, r: &coalition::RivalWin) -> String {
+    let unmet = legatum_client::diplomacy::unmet_team(view, r.team);
+    if r.left > coalition::NEAR_VP {
+        return if unmet {
+            format!("An unknown empire leads by {} VP", r.lead)
+        } else {
+            format!(
+                "{} lead by {} VP",
+                coalition::capitalised(&coalition::head_name(view, r.team)),
+                r.lead
+            )
+        };
+    }
+    let win = if unmet {
+        "an unknown empire\u{2019}s win".to_string()
+    } else {
+        let adjective = view
+            .players
+            .iter()
+            .find(|p| p.team == r.team)
+            .map_or("rival", |p| {
+                legatum_core::data::faction_adjective(p.faction)
+            });
+        let article = if adjective.starts_with(['A', 'E', 'I', 'O', 'U']) {
+            "an"
+        } else {
+            "a"
+        };
+        format!("{article} {adjective} win")
+    };
+    if r.left == 0 {
+        format!("Holding for {win}")
+    } else {
+        format!("{} VP from {win}", r.left)
+    }
 }
 
 pub fn coalition_dock(view: &PlayerView, orders: &[Order]) -> Option<CoalitionDock> {
@@ -559,32 +699,29 @@ pub fn coalition_dock(view: &PlayerView, orders: &[Order]) -> Option<CoalitionDo
     let people = coalition::head_name_if_met(view, rival.team);
     let mut dock = CoalitionDock {
         team: rival.team,
+        headline: coalition_headline(view, &rival),
         line: coalition::coalition_line(view, &rival),
         pact: coalition::pact_against(view, rival.team).and_then(|p| coalition::pact_line(view, p)),
         kind: "blocked",
         label: None,
         spoken: None,
-        notes: Vec::new(),
+        rule: Vec::new(),
+        armed: None,
         why: None,
         queued: Vec::new(),
     };
     match mv {
         Move::Queued { lines } => {
             dock.kind = "queued";
-            dock.queued = lines;
+            dock.queued = lines.into_iter().filter(|l| l.cancel == "pledge").collect();
         }
         Move::Pledge { label } => {
             dock.kind = "pledge";
             dock.spoken = Some(format!("Join the coalition against {people}"));
             dock.label = Some(label);
             // The Join button's rule (TS `pactRule`).
-            let have = if people.starts_with("a ") || people.starts_with("an ") {
-                "has"
-            } else {
-                "have"
-            };
-            dock.notes.push(format!(
-                "Free. Members declare War on {people} together once they have as many army points near {people} as {people} {have}."
+            dock.rule.push(format!(
+                "Free. The coalition declares War together once its armies near {people} match theirs."
             ));
         }
         Move::Declare { label } => {
@@ -601,20 +738,22 @@ pub fn coalition_dock(view: &PlayerView, orders: &[Order]) -> Option<CoalitionDo
                 label
             });
             if let Some(Declare::Action(a)) = &rival.declare {
-                dock.notes.push(if a.effective_turn > view.turn + 1 {
+                let starts = if a.effective_turn > view.turn + 1 {
                     format!("War starts on turn {}.", a.effective_turn)
                 } else {
                     "War starts when you end the turn.".into()
-                });
+                };
+                dock.rule.push(starts.clone());
+                dock.armed = Some(starts);
             }
             for t in &allies {
-                dock.notes.push(format!(
+                dock.rule.push(format!(
                     "Offers an Alliance to {}.",
                     coalition::head_name_if_met(view, *t)
                 ));
             }
             if coalition::pledges_with_war(view, rival.team, &allies, orders) {
-                dock.notes.push("You join the coalition next turn.".into());
+                dock.rule.push("You join the coalition next turn.".into());
             }
         }
         Move::Blocked { why } => dock.why = Some(why),
@@ -694,6 +833,7 @@ mod tests {
         let v = view();
         let dock = coalition_dock(&v, &[]).expect("the Swiss are 2 VP from winning");
         assert_eq!(dock.line, "The Swiss are 2 VP from winning.");
+        assert_eq!(dock.headline, "2 VP from a Swiss win");
         assert_eq!(dock.kind, "pledge");
         assert_eq!(dock.label.as_deref(), Some("Join the coalition"));
         assert!(
@@ -725,7 +865,9 @@ mod tests {
         let rival = coalition::coalition_target(&v).unwrap();
         let mut orders = coalition::join_orders(&v, &[], &rival, &[]).unwrap();
         let dock = coalition_dock(&v, &orders).unwrap();
-        assert_eq!(dock.queued[0].name, "Declaring War on Switzerland");
+        // The War's trace is on the Swiss row, not in the coalition's section: one order, one trace a screen.
+        assert!(dock.queued.is_empty());
+        assert!(orders.iter().any(|o| matches!(o, Order::DeclareWar { .. })));
         cancel_part(&mut orders, "war", TeamId(1));
         assert!(orders.is_empty());
     }

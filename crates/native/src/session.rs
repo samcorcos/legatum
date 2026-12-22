@@ -1185,7 +1185,7 @@ impl ClientSession {
                 let page = self.deal_page();
                 let price = page
                     .as_ref()
-                    .filter(|p| p.can_ask)
+                    .filter(|p| p.ask)
                     .and_then(|_| self.deal_price());
                 match (price, self.deal.borrow_mut().draft.as_mut()) {
                     (Some(gold), Some(d)) => d.gold = legatum_client::deals::clamp_gold(gold),

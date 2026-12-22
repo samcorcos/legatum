@@ -81,10 +81,7 @@ fn gold_and_gold_a_turn_forecasts_say_who_pays_and_what_is_left() {
     v.economy.gold = 120;
     v.economy.gold_per_turn.total = 4;
     let f = offer_gold_forecast(&v, 40, &[]).unwrap();
-    assert_eq!(
-        f.text,
-        "You pay 40 Gold when they accept. You have 120 Gold."
-    );
+    assert_eq!(f.text, "You pay 40 Gold when they accept.");
     assert!(f.error.is_none());
     let f = offer_gold_forecast(&v, 200, &[]).unwrap();
     assert_eq!(
@@ -133,7 +130,7 @@ fn the_table_offers_trade_at_peace_and_the_verdict_reads_the_price() {
     let more = deal_verdict(&v, TeamId(1), TreatyKind::OpenBorders, 0, 0, false, &q(20)).unwrap();
     assert_eq!(
         (more.tone, more.strong.as_deref()),
-        ("no", Some("Switzerland wants more."))
+        ("no", Some("The Swiss want more."))
     );
     assert_eq!(more.text, "They accept if you pay 20 Gold.");
     let yes = deal_verdict(&v, TeamId(1), TreatyKind::OpenBorders, 20, 0, false, &q(20)).unwrap();
@@ -151,8 +148,29 @@ fn the_table_offers_trade_at_peace_and_the_verdict_reads_the_price() {
     .unwrap();
     assert_eq!(
         human.text,
-        "Switzerland is a player: they answer for themselves."
+        "The Swiss answer for themselves: a player leads them."
     );
+    // A refusal leads with what they won't do, and gives the engine's reason when it has one.
+    let refused = QuoteState::Done(DealQuote {
+        acceptable: false,
+        reason: Some("You lead the victory race.".into()),
+        ..Default::default()
+    });
+    let no = deal_verdict(
+        &v,
+        TeamId(1),
+        TreatyKind::OpenBorders,
+        0,
+        0,
+        false,
+        &refused,
+    )
+    .unwrap();
+    assert_eq!(
+        no.strong.as_deref(),
+        Some("The Swiss won\u{2019}t agree to Open Borders at any price right now.")
+    );
+    assert_eq!(no.text, "You lead the victory race.");
     let order = Order::ProposeTreaty {
         to: TeamId(1),
         kind: TreatyKind::Trade,
@@ -210,7 +228,7 @@ fn a_runaway_leader_is_named_and_the_move_against_it_is_war() {
     let Some(Move::Queued { lines }) = coalition_move(&v, &r, &allies, &orders) else {
         panic!("the War is queued");
     };
-    assert_eq!(lines[0].name, "Declaring War on Switzerland");
+    assert_eq!(lines[0].name, "Declaring War on the Swiss");
 }
 
 #[test]
@@ -245,8 +263,9 @@ fn joining_offers_an_alliance_to_its_enemies_and_pledges_to_the_pact() {
     assert_eq!(
         coalition_move(&v, &r, &allies, &[]),
         Some(Move::Declare {
-            label: "Join the coalition".into()
-        })
+            label: "Declare War and join".into()
+        }),
+        "a move that declares War names War"
     );
     assert_eq!(
         pact_line(&v, v.diplomacy.pact.as_ref().unwrap()).unwrap(),

@@ -21,7 +21,7 @@ import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, Resource,
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
-import { coalitionLine, coalitionTarget, joinButtonLabel } from '../rivalWin';
+import { coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel } from '../rivalWin';
 import { ERA_COUNT, RULES, eraName } from '../data';
 import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCardState } from '../celebrate/ageCardText';
 import { availableWords, pointsAvailable, recommendedCard, turnsToScore, vpWords } from '../pointsAvailable';
@@ -766,9 +766,9 @@ function allyTip(v: PlayerView, touch: boolean, phone: boolean, orders: readonly
     && (plan ?? []).some((o) => o.type === 'DeclareWar' && o.against === coalition.team)
     && (plan ?? []).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && coalition.offers.some((x) => x.team === o.to))
     && !talking(v, orders, coalition.team)) {
-    // Name the button the strip really shows (`joinButtonLabel`): Join the coalition only when the click adds you to the pact.
+    // Name the button the strip really shows (`joinButtonLabel`): Declare War and join only when the click adds you to the pact.
     const label = joinButtonLabel(v, coalition.team, unqueuedTeams(v, [...orders], coalition.offers.map((o) => o.team)), orders);
-    const joins = label === 'Join the coalition';
+    const joins = label === DECLARE_AND_JOIN;
     return { key: `ally:coalition:${coalition.team}`, kind: 'ally', title: joins ? `Join the coalition against ${headNameIfMet(v, coalition.team)}` : `Declare War on ${headNameIfMet(v, coalition.team)} with allies`,
       why: `${coalitionLine(v, coalition)} ${joins ? 'Joining' : 'This'} declares War on them and offers an Alliance to everyone already fighting them.`,
       steps: [{ instruction: phone ? `Open the Victory race, then ${click(touch).toLowerCase()} ${label}.` : `${click(touch)} ${label} under their row in the Victory race.`, target: { kind: 'control', name: 'coalition' } }] };

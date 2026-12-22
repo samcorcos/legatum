@@ -5,7 +5,7 @@ import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPro
 export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
 import { queueDiplomacy } from '../diplomacy';
 import { empireTitle, headNameIfMet } from '../empires';
-import { allianceCost, atWarLine, coalitionLine, joinButtonLabel, pactAgainst, pactBreakdown, pactLine, pactReachRule, pactRule, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
+import { allianceCost, atWarLine, coalitionLine, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst, pactBreakdown, pactLine, pactReachRule, pactRule, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { BreakdownTable, Icon } from './bits';
 import { Amounts } from './Amounts';
@@ -89,10 +89,10 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const pactText = pact ? pactLine(view, pact) : null;
   const joinBlocked = pact && !member && !pledge ? pact.join_blocked : null;
   const pledgeOffered = canPledge && !pledge;
-  // On the ally path the button says Join the coalition only when it really adds you; a member, or one already pledged
+  // On the ally path the button says Declare War and join only when it really adds you; a member, or one already pledged
   // or blocked from joining, sees what it does: declare War and offer the Alliances.
   const declareLabel = joinButtonLabel(view, rival.team, allies, orders);
-  const joins = declareLabel === 'Join the coalition';
+  const joins = declareLabel === DECLARE_AND_JOIN;
   const pledged = !!(pledge && pledge.type === 'Coalition' && pledge.join);
   const quietDeclare = pledgeOffered || pledged || (!allies.length && member);
   const reason = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;

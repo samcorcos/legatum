@@ -522,7 +522,7 @@ describe('feature discovery', () => {
     view.diplomacy.pact = pact;
     const advice = discoverySuggestion(ctx, seen, [], {});
     expect(advice).toMatchObject({ id: 'coalition', acknowledge: true, steps: [{ target: { kind: 'control', name: 'coalition' } }] });
-    expect(advice!.steps[0].instruction).toBe('Click Join the coalition under their row in the Victory race.');
+    expect(advice!.steps[0].instruction).toBe('Click Declare War and join under their row in the Victory race.');
     // Not when the lead is under 3 VP, nor once seen, nor once joined.
     view.standings = view.standings.map((x) => ({ ...x, vp: x.team === leader ? 4 : 2 }));
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');

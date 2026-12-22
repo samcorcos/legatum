@@ -9,7 +9,7 @@
 //! The parity test `app/src/client.wasm.test.ts` checks the target, the line and the move against the TS.
 
 use crate::diplomacy::{
-    Slot, diplomacy_slot, empire_name, queue_diplomacy, relation_with, unmet_team, war_declaration,
+    Slot, diplomacy_slot, queue_diplomacy, relation_with, unmet_team, war_declaration,
 };
 use legatum_core::diplomacy::pact::PactView;
 use legatum_core::diplomacy::{DiplomaticAction, RelationState, TreatyKind};
@@ -68,7 +68,8 @@ pub fn head_name_if_met(view: &PlayerView, team: TeamId) -> String {
     }
 }
 
-fn capitalised(s: &str) -> String {
+/// "the Swiss" to start a sentence: "The Swiss".
+pub fn capitalised(s: &str) -> String {
     s.strip_prefix("the ")
         .map_or_else(|| s.to_string(), |rest| format!("The {rest}"))
 }
@@ -309,7 +310,11 @@ pub fn ally_war_label(view: &PlayerView, team: TeamId, allies: usize) -> &'stati
     }
 }
 
-/// The declare button's words (TS `joinButtonLabel`).
+/// The declare button's words when it also adds you to the pact: it declares War, so it says so first
+/// (TS `DECLARE_AND_JOIN`).
+pub const DECLARE_AND_JOIN: &str = "Declare War and join";
+
+/// The declare button's words (TS `joinButtonLabel`): a move that declares War starts "Declare War".
 pub fn join_button_label(
     view: &PlayerView,
     team: TeamId,
@@ -320,7 +325,7 @@ pub fn join_button_label(
         return format!("Declare War on {}", head_name_if_met(view, team));
     }
     if pledges_with_war(view, team, allies, orders) {
-        return "Join the coalition".into();
+        return DECLARE_AND_JOIN.into();
     }
     ally_war_label(view, team, allies.len()).into()
 }
@@ -371,10 +376,10 @@ pub fn coalition_move(
                 _ => None,
             };
             lines.push(QueuedPart {
-                name: format!("Declaring War on {}", empire_name(view, rival.team)),
+                name: format!("Declaring War on {people}"),
                 when: match war_turn {
                     Some(t) if t != view.turn => format!("starts turn {t}"),
-                    _ => "starts this turn".into(),
+                    _ => "starts when you end the turn".into(),
                 },
                 cancel: "war",
                 team: rival.team,

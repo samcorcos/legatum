@@ -27,7 +27,7 @@ struct RaceFigure: Decodable {
 struct RivalsPage: Decodable {
     let scoreGame: Bool
     let rows: [RivalRow]
-    /// The coalition's call against a runaway leader, in the dock (NativeDeals.swift).
+    /// The coalition's call against a runaway leader: a section at the top and the dock's button (NativeDeals.swift).
     let coalition: CoalitionCall?
     /// What your own row opens: "Score ledger".
     let ledger: String?
@@ -75,11 +75,18 @@ struct EmpirePage: Decodable {
     let war: WarRow?
     /// An agreement can be drafted on the deal table now: the dock's Make a deal.
     let canDeal: Bool?
-    /// A deal queued to them that the offer rows don't show, in the present tense ("Offering Trade: …").
-    let dealQueued: String?
+    /// A deal queued to them that the offer rows don't show: "Offering Trade" over its terms.
+    let dealQueued: QueuedDeal?
 
     /// The first offer or call still to answer: the page's foot answers it.
     var waiting: AnswerCard? { answers.first { $0.answered == nil } }
+}
+
+/// A queued deal's trace (`QueuedDeal`): short, with the whole sentence spoken.
+struct QueuedDeal: Decodable {
+    let text: String
+    let detail: String?
+    let spoken: String
 }
 
 struct EmpireStats: Decodable {
@@ -113,6 +120,8 @@ struct OfferRow: Decodable {
     let tone: String?
     let note: String?
     let replaces: String?
+    /// Their price from your side: the deal table opens at it.
+    let gold: Int?
 
     var canOffer: Bool { state == "willing" || state == "ask" }
 }
@@ -313,7 +322,7 @@ struct RivalsLayer: View {
         if let deal = snapshot.deal {
             DealPageView(page: deal, snapshot: snapshot, game: game)
         } else if let ledger = snapshot.ledger {
-            LedgerPageView(ledger: ledger, title: snapshot.rivals?.ledger ?? "Score ledger", game: game)
+            LedgerPageView(ledger: ledger, game: game)
         } else if let empire = snapshot.empire {
             EmpirePageView(page: empire, snapshot: snapshot, game: game)
         } else if let rivals = snapshot.rivals {
@@ -336,6 +345,9 @@ struct RivalsPageView: View {
 
     var body: some View {
         PageFrame(title: "Victory race", dismiss: .close, onBack: { game.closeRivals() }) {
+            if let call = page.coalition {
+                CoalitionSection(call: call, game: game)
+            }
             VStack(spacing: 0) {
                 ForEach(Array(page.rows.enumerated()), id: \.offset) { index, row in
                     if index > 0 { RowSeparator() }
@@ -345,8 +357,9 @@ struct RivalsPageView: View {
             .rowGroup()
         } dock: {
             VStack(alignment: .trailing, spacing: 8) {
-                if let call = page.coalition {
-                    CoalitionCallView(call: call, game: game, armed: declareArmedAt != nil)
+                // Armed, Declare War says when the War starts, in red, above the button.
+                if declareArmedAt != nil, waiting == nil, let armed = page.coalition?.armed {
+                    DealNote(text: armed, colour: Atlas.bad)
                 }
                 RivalsDock(notice: snapshot.notice ?? game.problem) {
                     rivalsButton
@@ -490,7 +503,7 @@ struct EmpirePageView: View {
                 Text(line).font(Atlas.body(14)).foregroundColor(Atlas.muted)
             }
             if let deal = page.dealQueued {
-                QueuedTrace(text: deal) { game.cancelDiplomacy(team: page.team) }
+                QueuedTrace(text: deal.text, detail: deal.detail, spoken: deal.spoken) { game.cancelDiplomacy(team: page.team) }
             }
             if !page.offers.isEmpty { offers }
             if let gift = page.gift { giveGold(gift) }
@@ -629,8 +642,10 @@ struct EmpirePageView: View {
                 }
                 .accessibilityLabel("Cancel: offering \(row.name)")
             } else if row.canOffer {
-                Button("Offer") { game.offer(team: page.team, kind: row.kind) }
+                // One path: the row's Offer opens the deal table on that agreement at their price.
+                Button("Offer") { game.openDeal(page.team, kind: row.kind, gold: row.gold ?? 0) }
                     .buttonStyle(AtlasButtonStyle())
+                    .accessibilityLabel("Offer \(row.name)")
             }
         }
         .padding(.horizontal, 12)

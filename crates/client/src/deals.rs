@@ -152,11 +152,7 @@ pub fn offer_gold_forecast(view: &PlayerView, gold: i32, orders: &[Order]) -> Op
         let most = thousands(have.max(0));
         return Some(Forecast {
             tone: "cost",
-            text: format!(
-                "You pay {} Gold when they accept. You have {} Gold.",
-                thousands(g),
-                thousands(have)
-            ),
+            text: format!("You pay {} Gold when they accept.", thousands(g)),
             error: (g > have).then(|| format!("You have {most} Gold, so offer at most {most}.")),
         });
     }
@@ -470,7 +466,7 @@ pub fn propose_action(
     let blocked = if !met {
         Some("Not met yet.".to_string())
     } else if at_war {
-        Some("At War — make Peace first.".to_string())
+        Some("At War: make Peace first.".to_string())
     } else if pending_offer(view, team).is_some() {
         Some(OUTSTANDING.to_string())
     } else {
@@ -598,7 +594,7 @@ pub fn join_war_text(view: &PlayerView, action: Option<&DiplomaticAction>) -> Op
     Some(format!(
         "Joins you to the war against {}",
         you.iter()
-            .map(|t| empire_name(view, *t))
+            .map(|t| crate::coalition::head_name(view, *t))
             .collect::<Vec<_>>()
             .join(" and ")
     ))
@@ -655,7 +651,8 @@ pub fn deal_verdict(
     has_resources: bool,
     quote: &QuoteState,
 ) -> Option<Verdict> {
-    let name = empire_name(view, team);
+    let name = crate::coalition::head_name(view, team);
+    let they = crate::coalition::capitalised(&name);
     let muted = |text: String| Verdict {
         tone: "muted",
         strong: None,
@@ -669,7 +666,7 @@ pub fn deal_verdict(
     let q = match quote {
         QuoteState::Human => {
             return Some(muted(format!(
-                "{name} is a player: they answer for themselves."
+                "{they} answer for themselves: a player leads them."
             )));
         }
         QuoteState::Unsupported => {
@@ -681,26 +678,28 @@ pub fn deal_verdict(
         QuoteState::Done(q) => q,
     };
     let treaty = treaty_name(kind);
-    if q.no_answer {
-        return Some(Verdict {
+    // A refusal leads with what they won't do and gives the engine's reason when it has one.
+    let refusal = |line: String| match &q.reason {
+        Some(r) => Verdict {
+            tone: "no",
+            strong: Some(line),
+            text: r.clone(),
+        },
+        None => Verdict {
             tone: "no",
             strong: None,
-            text: format!("{name} won\u{2019}t answer any {treaty} offer this turn."),
-        });
+            text: line,
+        },
+    };
+    if q.no_answer {
+        return Some(refusal(format!(
+            "{they} won\u{2019}t answer any {treaty} offer this turn."
+        )));
     }
     if !q.acceptable {
-        return Some(match &q.reason {
-            Some(r) => Verdict {
-                tone: "no",
-                strong: Some(format!("{name} refuses {treaty} right now.")),
-                text: r.clone(),
-            },
-            None => Verdict {
-                tone: "no",
-                strong: None,
-                text: format!("{name} won\u{2019}t agree to {treaty} at any price right now."),
-            },
-        });
+        return Some(refusal(format!(
+            "{they} won\u{2019}t agree to {treaty} at any price right now."
+        )));
     }
     let price = if q.gold > 0 {
         format!("you pay {} Gold", q.gold)
@@ -719,13 +718,13 @@ pub fn deal_verdict(
     Some(if accepts_at(q, gold) {
         Verdict {
             tone: "yes",
-            strong: Some(format!("{name} would accept these terms now.")),
+            strong: Some(format!("{they} would accept these terms now.")),
             text: format!("Their price: {price}{with_terms}."),
         }
     } else {
         Verdict {
             tone: "no",
-            strong: Some(format!("{name} wants more.")),
+            strong: Some(format!("{they} want more.")),
             text: format!("They accept if {price}{with_terms}."),
         }
     })

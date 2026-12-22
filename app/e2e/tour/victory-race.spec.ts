@@ -50,7 +50,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await shot(page, size, name);
       if (team === 3) {
         // A rival's alarm leads with Declare war while it is legal; Esc dismisses it.
-        await expect(alarm.locator('.alarm-primary')).toHaveAccessibleName(/^(Declare War on|Join the coalition)/);
+        await expect(alarm.locator('.alarm-primary')).toHaveAccessibleName(/^(Declare War on|Declare War and join|Join the coalition)/);
         await page.keyboard.press('Escape');
       } else await alarm.getByRole('button', { name: /^See the race/ }).click();
       await expect(alarm).toHaveCount(0);

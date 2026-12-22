@@ -158,10 +158,11 @@ As built:
 - The deal table, the coalition's call and the Score ledger (`crates/native/src/deal.rs`, `NativeDeals.swift`; the
   rules in `crates/client/src/{deals,coalition,ledger}.rs`, parity in `app/src/client.wasm.test.ts`, headless in
   `crates/native/tests/client_deals.rs`): a rival's page opens the deal table (agreement chips, Gold, Gold a turn and
-  strategic resources on either side with steppers and ×, the forecasts, their live answer, What would it take? and
-  Offer deal); the Rivals page's dock carries the coalition against a runaway (Join the coalition, or Declare War
-  armed by a first tap, with Alliance offers to its enemies), each queued part with ×; your own row opens the Score
-  ledger, one empire a page. Not yet: the Quick deals tab, Counter on an offer, the war plate's army comparison,
+  strategic resources on either side with steppers and ×, each term's forecast under it, their live answer, What
+  would it take? when they want more, and Offer deal). The empire page's Make a deal and each offer row's Offer both
+  open the deal table (the row's on that agreement at their price): one path to an offer. The Rivals page has a
+  Coalition section against a runaway, and its dock's button is Join the coalition or a Declare War armed by a first
+  tap ("Declare War and join" when it also pledges); your own row opens the Score ledger, one empire at a time. Not yet: the Quick deals tab, Counter on an offer, the war plate's army comparison,
   goal controls, portraits and treaty marks, online games' quotes, and the full consequence lines on the deal table
   (what an Alliance costs, the wars it joins beyond the first line).
 
