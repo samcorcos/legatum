@@ -2130,7 +2130,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: The Imperial Granaries: Hold at least +100 net Food surplus per turn across all owned cities combined (after population and Mit'a army Food upkeep) (+2 VP while held)."
+     "t": "Goal: The Imperial Granaries: Have a total surplus of 100 Food a turn across all your cities, after feeding your people and army (+2 VP while held)."
     }
    ]
   },
