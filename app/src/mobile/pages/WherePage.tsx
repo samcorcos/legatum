@@ -14,8 +14,8 @@ import { LineIcon } from '../kit/lineIcons';
 /** A site's second line, short: its turns and state, or why not. */
 function siteLine(s: BuildSite, cost: number): string {
   if (s.state === 'blocked' || s.state === 'elsewhere') return s.reason ?? 'Not here';
-  const turns = s.turns === null ? 'Makes nothing' : turnsWord(s.turns);
-  const state = s.state === 'later' ? 'once researched' : s.state === 'building' ? (s.pending ? 'chosen, starts when you end the turn' : 'building it now')
+  const turns = s.turns === null ? 'No output' : turnsWord(s.turns);
+  const state = s.state === 'later' ? 'once researched' : s.state === 'building' ? (s.pending ? 'chosen, starts at turn end' : 'building it now')
     : s.state === 'queued' ? `queued #${s.position}` : s.stored > 0 ? `${s.stored} of ${cost} made` : s.replaces ? `pauses ${s.replaces}` : s.idle ? 'city is idle' : '';
   return state ? `${turns} · ${state}` : turns;
 }

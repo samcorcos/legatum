@@ -99,7 +99,7 @@ const WORDS: Record<UnitClass, string> = { Melee: 'the melee line', Ranged: 'ran
 export function unitMatchup(cls: UnitClass | null, bow = false, modern = false): UnitMatchup | null {
   if (!cls || cls === 'Air') return null;
   // The triangle ends at the World War era (core `combat::TRIANGLE_END_ERA_TIER`): such a unit has no class bonus, and no class beats it or is beaten by it.
-  if (modern) return { line: 'From the World War era, units get no class bonuses.', beats: [], weakTo: [] };
+  if (modern) return { line: 'Units from the World War era or later get no class bonuses.', beats: [], weakTo: [] };
   const { beats, weakTo } = MATCHUP[cls];
   const b = `+${CLASS_BONUS_PERCENT}% strength`;
   const line = cls === 'Melee' ? `Holds off mounted units (${b} against them). Ranged units shoot it down.`

@@ -156,7 +156,7 @@ describe('the Now row and the queue', () => {
     const city = cityWith({ options: [opt({ kind: 'Unit', unit: 'Knight' }, 70, 18, { resource_blocker: 'Needs 1 Iron to start', supply_need: 'Iron' }), opt(granary, 60, 15)],
       unavailable: [notYet({ kind: 'Building', building: 'Mill' }, 'Requires Granary')], production_queue: [{ kind: 'Unit', unit: 'Knight' }] });
     expect(cityNow({ view: viewWith(city), city, orders: [] }).status).toBe('Waiting: needs Iron');
-    expect(waitReason(city, granary)).toBe('starts when you end the turn');
+    expect(waitReason(city, granary)).toBe('starts at turn end');
     expect(waitReason(city, { kind: 'Building', building: 'Mill' })).toBe('needs Granary');
     expect(waitReason(city, { kind: 'Building', building: 'Bank' })).toBe("can't be built here");
   });

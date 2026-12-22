@@ -300,7 +300,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const status = !item ? '' : tomb ? 'Waits for the Royal Tomb' : walls ? 'Under attack' : waiting ? `Waiting: ${waitReason(city, item)}`
     : item.kind === 'Project' ? rateParts(projectRate(item.project, yields, faction, city.population, d)).text
     : !changed && d.production_stall ? 'Stalled'
-    : turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : 'Makes nothing';
+    : turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : 'No output';
   const stored = changed ? option?.production_stored ?? 0 : d.production_stored;
   const cost = item?.kind === 'Project' ? null : changed ? option?.cost ?? null : d.production_cost ?? option?.cost ?? d.options.find((o) => sameItem(o.item, item))?.cost ?? null;
   let walled = 0;
@@ -350,9 +350,6 @@ export function nowNext(now: Pick<CityNow, 'rows' | 'next'>, onStrip: (item: Pro
   return fits && now.next && !onStrip(now.rows[0]!.item) ? now.next : `${now.rows.length} more queued`;
 }
 
-/** A queued build with nothing in its way. The city list tells it from a wait you must fix. */
-export const STARTS_ON_END = 'starts when you end the turn';
-
 /** Why the head of the queue has not started, in a few words, from what the view says the core checks: supply, the
  * Walls rule under attack, a missing building or population; an item the city can start waits for the turn to end. */
 export function waitReason(city: CityView, item: ProductionItem): string {
@@ -364,7 +361,7 @@ export function waitReason(city: CityView, item: ProductionItem): string {
   if (u) { const w = shortWhy(u.reason); return w.charAt(0).toLowerCase() + w.slice(1); }
   if (!o) return "can't be built here";
   if (item.kind === 'Unit') return 'needs room nearby';
-  return STARTS_ON_END;
+  return 'starts at turn end';
 }
 
 /** The queue after the Now row's ×: the next queued item that can start moves up (a Settler needs population 2, an item

@@ -16,7 +16,7 @@ struct CityListRow: Decodable {
     let id: UInt32
     let name: String
     let capital: Bool
-    /// What it makes, or why it waits ("Granary", "Granary · Makes nothing", "Idle").
+    /// What it makes, or why it waits ("Granary", "Granary · No output", "Idle").
     let doing: String
     let turns: Int?
     /// It needs you.

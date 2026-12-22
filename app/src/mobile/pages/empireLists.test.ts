@@ -32,8 +32,8 @@ describe('the phone city list: what needs you', () => {
     ({ row: { id, name, production: 10 - id } as unknown as CityRow, doing: doingOf(now, automated, false) });
   const rows = [
     row(1, 'Bern', { item: castle, name: 'Castle', status: '3 turns' }),
-    row(2, 'Thun', { item: castle, name: 'Castle', status: 'Makes nothing' }),
-    row(3, 'Lucerne', { item: granary, name: 'Granary', status: 'Waiting: starts when you end the turn' }),
+    row(2, 'Thun', { item: castle, name: 'Castle', status: 'No output' }),
+    row(3, 'Lucerne', { item: granary, name: 'Granary', status: 'Waiting: starts at turn end' }),
     row(4, 'Biel', { item: null, name: '', status: '' }),
     row(5, 'Basel', { item: castle, name: 'Castle', status: '8 turns' }),
     row(6, 'Zug', { item: null, name: '', status: '' }, true),
@@ -42,8 +42,8 @@ describe('the phone city list: what needs you', () => {
   it('draws red exactly the cities that need you, and counts those', () => {
     expect(rows.map((r) => r.doing)).toMatchObject([
       { text: 'Castle', turns: 3, bad: false },
-      { text: 'Castle · Makes nothing', bad: true },
-      { text: 'Granary · starts when you end the turn', bad: false },
+      { text: 'Castle · No output', bad: true },
+      { text: 'Granary · starts at turn end', bad: false },
       { text: 'Idle', bad: true },
       { turns: 8, bad: false },
       { text: 'Automated', bad: false },

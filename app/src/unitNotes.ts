@@ -19,6 +19,6 @@ export function siegeNote(view: PlayerView, unit: Pick<UnitView, 'kind' | 'owner
 export function classRule(kind: UnitKind): { name: string; rule: string } | null {
   const cls = unitClass(kind);
   if (!cls) return null;
-  if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return { name: CLASS_NAME[cls], rule: 'From the World War era, units get no class bonuses.' };
+  if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return { name: CLASS_NAME[cls], rule: 'Units from the World War era or later get no class bonuses.' };
   return { name: CLASS_NAME[cls], rule: CLASS_NOTE[cls] };
 }
