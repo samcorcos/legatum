@@ -823,6 +823,8 @@ fn both_phones_show_the_end_of_an_online_game() {
         while !["victory", "defeat", "draw"].contains(&snap["moment"]["kind"].as_str().unwrap()) {
             snap = w.play(phone, json!({ "m": "dismiss_moment" }));
         }
+        assert_eq!(snap["moment"]["later"], "Leave game");
+        assert!(snap["selected"].is_null(), "{}", snap["selected"]);
         let snap = w.play(phone, json!({ "m": "dismiss_moment" }));
         assert!(snap["moment"].is_null(), "{}", snap["moment"]);
         // Final standings shows it again, with no word from the host.

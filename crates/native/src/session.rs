@@ -743,8 +743,11 @@ impl ClientSession {
             session.queue_moments(vec![end]);
         }
         crate::online::publish_view(session.handle, &session.view);
-        let first = next_unit_needing_orders(&session.view, &session.plan.orders, None);
-        session.select(first.map(Selection::Unit));
+        // A finished game has no orders to give.
+        if !session.view.finished {
+            let first = next_unit_needing_orders(&session.view, &session.plan.orders, None);
+            session.select(first.map(Selection::Unit));
+        }
         session.publish_marks();
         Ok(session)
     }
@@ -791,8 +794,11 @@ impl ClientSession {
             self.economy.page = None;
             self.reset_unit_orders();
             self.selected = None;
-            let first = next_unit_needing_orders(&self.view, &self.plan.orders, None);
-            self.select(first.map(Selection::Unit));
+            // A finished game has no orders to give.
+            if !self.view.finished {
+                let first = next_unit_needing_orders(&self.view, &self.plan.orders, None);
+                self.select(first.map(Selection::Unit));
+            }
         }
         if let Some(result) = turn {
             let events = result["events"].clone();
@@ -1490,6 +1496,10 @@ impl ClientSession {
                 && self.films.insert(film.clone())
             {
                 m.film = Some(film);
+            }
+            // Online, the way out leads to the list of games, not the title (the web's plate says the same).
+            if self.online.is_some() && m.later_action == Some("title") {
+                m.later = Some("Leave game");
             }
             m.id = self.next_moment;
             self.next_moment += 1;
