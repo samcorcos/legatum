@@ -4,4 +4,8 @@
 
 So a player's delete leaves a row in `deleted_saves` and a prune doesn't. An upload with a base revision is refused with `reason: "deleted"` while the marker is there; one without a base revision counts as syncing the game again and clears it. The check sits inside the `INSERT`, so a delete that lands between the read and the write is caught too.
 
-One gap is left: a device whose very first upload was stored but never acknowledged has no base revision, so its retry looks like a new sync.
+Gaps left:
+
+- The marker counts for 90 days. A device that uploads after that brings the save back.
+- A device that sends no base revision looks like a new sync. That happens when its first upload was stored but never acknowledged, or when its revision record for the game was pushed out: the web client keeps 200 per-turn records across all games (`setRecordBaseRevision` in `app/src/platform/accounts.ts`).
+- The web client does not handle `reason: "deleted"` yet. It keeps the turn pending and shows "Offline".
