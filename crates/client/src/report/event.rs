@@ -3063,7 +3063,9 @@ fn goal_line(
                     )
                 }
                 Faction::Inca => {
-                    format!("{they} have a surplus of {INCA_GRANARIES_NET_FOOD} Food a turn again")
+                    format!(
+                        "{they} have a total surplus of {INCA_GRANARIES_NET_FOOD} Food a turn again"
+                    )
                 }
                 _ => "its condition holds again".into(),
             };

@@ -1841,7 +1841,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // Say what brings the VP back: "until you hold 5,000 Gold again".
       const regain = e.faction === 'Switzerland' ? `hold ${factionGoalTarget('Switzerland').toLocaleString('en-US')} Gold again`
         : e.faction === 'Germany' ? `have a Ruhr Foundry in every city again (at least ${factionGoalTarget('Germany')} cities)`
-        : e.faction === 'Inca' ? `have a surplus of ${factionGoalTarget('Inca')} Food a turn again` : undefined;
+        : e.faction === 'Inca' ? `have a total surplus of ${factionGoalTarget('Inca')} Food a turn again` : undefined;
       return line('victory', `${who(ctx, e.player)} lost ${FACTION_GOAL[e.faction].name} (−${e.vp} VP) until ${regain ? `${e.player === ctx.me ? 'you' : 'they'} ${regain}` : 'its condition holds again'}`, {
         players: [e.player],
         weight: 2,
