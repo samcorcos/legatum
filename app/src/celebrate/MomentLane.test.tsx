@@ -470,6 +470,8 @@ describe('the Losses card (#2097)', () => {
     act(() => vi.advanceTimersByTime(plan.total - q.end + 100));
     expect(card()?.textContent).toContain('The buried hoard');
     expect(host.querySelector('.losses-strip')).not.toBeNull();
+    const chip = () => host.querySelector('[data-celebrate-delta="gold"]');
+    expect(chip()).not.toBeNull();
     // A replay from the strip: the story card steps aside for the fight, then the same card comes back for its full time.
     act(() => vi.advanceTimersByTime(3000));
     click('.losses-strip .btn');
@@ -480,6 +482,8 @@ describe('the Losses card (#2097)', () => {
     expect(card()).toBeNull();
     act(() => vi.advanceTimersByTime(replay.total - replay.queue!.end + 100));
     expect(card()?.textContent).toContain('The buried hoard');
+    // Its Gold chip played once already.
+    expect(chip()).toBeNull();
     act(() => vi.advanceTimersByTime(4000));
     expect(card()?.textContent).toContain('The buried hoard');
     // Skipping the replay brings it back at once.
@@ -487,6 +491,18 @@ describe('the Losses card (#2097)', () => {
     expect(card()).toBeNull();
     click('.fight-strip-skip');
     expect(card()?.textContent).toContain('The buried hoard');
+  });
+
+  it('a story first reached during a replay still shows its Gold chip when it appears', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    const anim = useGame.getState().anim!, plan = anim.plan!;
+    useGame.setState({ anim: { ...anim, plan: { ...plan, queue: { ...plan.queue!, replay: true } } } });
+    render();
+    expect(card()).toBeNull();
+    act(() => vi.advanceTimersByTime(plan.total + 100));
+    expect(card()?.textContent).toContain('The buried hoard');
+    expect(host.querySelector('[data-celebrate-delta="gold"]')).not.toBeNull();
   });
 
   it.each(['report', 'map'] as const)('a story stepped aside for a replay does not come back once you open the %s', async (what) => {

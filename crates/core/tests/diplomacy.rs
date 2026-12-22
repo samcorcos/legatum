@@ -2603,3 +2603,27 @@ fn peace_closing_borders_wakes_damaged_healing_unit_without_claiming_full_heal_o
             .any(|e| matches!(e, Event::HealStopped { .. }))
     );
 }
+
+#[test]
+fn a_relation_is_found_wherever_it_is_listed() {
+    use legatum_core::diplomacy::relation_between;
+    for count in [2u8, 3, 8] {
+        let in_order = DiplomacyState::new((0..count).map(TeamId)).relations;
+        let mut backwards = in_order.clone();
+        backwards.reverse();
+        let one_missing = in_order[1..].to_vec();
+        let gaps = DiplomacyState::new((0..count).map(|t| TeamId(t * 3 + 1))).relations;
+        for list in [in_order, backwards, one_missing, gaps, Vec::new()] {
+            for a in 0..count * 3 + 2 {
+                for b in 0..count * 3 + 2 {
+                    let (a, b) = (TeamId(a), TeamId(b));
+                    assert_eq!(
+                        relation_between(&list, a, b),
+                        list.iter().find(|r| r.between(a, b)),
+                        "{a:?} {b:?} in {list:?}"
+                    );
+                }
+            }
+        }
+    }
+}

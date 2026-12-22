@@ -9,6 +9,7 @@
 //! client's rules (one action per unit, one production plan per city, one research plan)
 //! before the core validates it.
 
+use crate::diplomacy::verb_for;
 use crate::doomed::{city_fire_is_lethal, has_ranged_shot, upgrade_saves};
 use crate::pickers::unit_name;
 use legatum_core::view::{PlayerView, ResearchView, UnitView};
@@ -482,12 +483,12 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
             let (what, label) = if w.call {
                 (
                     "Calls you to war".to_string(),
-                    format!("{name} calls you to war"),
+                    format!("{name} {} you to war", verb_for(&name, "call")),
                 )
             } else {
                 (
                     format!("{treaty} offered"),
-                    format!("{name} offers {treaty}"),
+                    format!("{name} {} {treaty}", verb_for(&name, "offer")),
                 )
             };
             Decision::Diplomacy {

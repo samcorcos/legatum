@@ -66,6 +66,10 @@ pub(crate) fn declaration_arrival_turns(
                 u.max_moves
             };
             let left = (allowance - cost).max(0);
+            // Every step costs at least 1: from here it could no longer arrive in time.
+            if next.distance(to) > left + u.max_moves * (horizon - next_turn) as i32 {
+                continue;
+            }
             if (next_turn, -left) < (best[i].0, -best[i].1) {
                 best[i] = (next_turn, left);
                 queue.push(Reverse((next_turn, -left, next)));
@@ -775,7 +779,8 @@ impl Planner<'_> {
                 .collect();
         }
         self.ctx.settler_danger = danger;
-        self.ctx.threat = threats;
+        let first = std::mem::replace(&mut self.ctx.threat, threats);
+        self.first_threat.get_or_insert(first);
     }
 
     /// Do not send the city's only healthy melee guard chasing a shooter while a

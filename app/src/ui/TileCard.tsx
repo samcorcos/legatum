@@ -7,7 +7,7 @@ import { empireOfPlayer, placeName } from '../empires';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
 import { RelationBadge } from './ringMedallion';
 import { terrainYields } from '../settlement';
-import { RESOURCE_INFO, bonusYieldName, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, tileYields } from '../resources';
+import { RESOURCE_INFO, aWorks, bonusYieldName, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, tileYields } from '../resources';
 import { playerColor, playerInk } from '../theme';
 import { cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine } from './forecastWarnings';
 import { growThenText, productionProgress, projectRate, yieldsText } from '../cityProgress';
@@ -23,7 +23,7 @@ import { FactionSeal } from '../brand/ornaments';
 import { RankMark } from './RankMark';
 import { buildingArtSlug, slugUrl } from '../unlockArt';
 import { pendingProduction, productionQueue, sleepOrderText } from '../orders';
-import { capitalMark, replacementTileLine, unseated } from '../capitalMark';
+import { capitalMark, isUnseated, replacementTileLine, unseated } from '../capitalMark';
 import { CapitalNote, ReplacementNote } from './CapitalStar';
 import { GOAL_CITY_ICON, goalCities, goalCitiesAt, goalCityLine, tombSiteAt, tombSiteLine } from '../goalCities';
 import { cityBuyTileLines } from '../buyCity';
@@ -37,7 +37,7 @@ export function constantinopleWallsLine(view: PlayerView, city: { owner: number 
   const vp = factionGoalVp('Byzantium');
   return city.owner === view.me
     ? `Walls of Constantinople: ${vp} VP while they stand. Lose the city and they are destroyed`
-    : `Walls of Constantinople: ${vp} VP to ${empireOfPlayer(view, city.owner)}. Take the city and they are destroyed`;
+    : `Walls of Constantinople: ${vp} VP to ${empireOfPlayer(view, city.owner)}. ${isUnseated(view) ? 'Taking the city destroys them' : 'Take the city and they are destroyed'}`;
 }
 
 /** Delayed hover card describing a tile. */
@@ -47,7 +47,8 @@ const NO_ORDERS: Order[] = [];
 export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string }) {
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const selection = useGame((st) => st.selection);
-  const reader = useGame(isReadOnlyObserver) ? unseated(view) : view;
+  const watching = useGame(isReadOnlyObserver);
+  const reader = watching ? unseated(view) : view;
   const orders = useGame((st) => st.orders[st.seat]) ?? NO_ORDERS;
   const t = view.tiles[tileIndex(hex, view.width, view.height)];
   if (!t?.terrain) {
@@ -59,7 +60,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
     const goalHere = goalCities(view).filter((g) => hexEq(g.at, hex));
     if (goalHere[0]) return <div className="tilecard" ref={placed.ref} style={placed.style}>
       <div className="tilecard-head"><b>{goalHere[0].name}</b><span className="muted">{placeName(view, hex)}</span></div>
-      {goalHere.map((g) => <div key={g.kind} className="tilecard-row tilecard-goal-city" data-testid={`tile-goal-${g.kind}`}><Icon name={GOAL_CITY_ICON[g.kind]} size={14} /> <Amounts text={goalCityLine(view, g)} /></div>)}
+      {goalHere.map((g) => <div key={g.kind} className="tilecard-row tilecard-goal-city" data-testid={`tile-goal-${g.kind}`}><Icon name={GOAL_CITY_ICON[g.kind]} size={14} /> <Amounts text={goalCityLine(reader, g)} /></div>)}
       <div className="tilecard-row muted">Unexplored: its place is public, the land around it is not.</div>
     </div>;
     return null;
@@ -103,7 +104,8 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   const builder = view.cities.filter((c) => c.owner === view.me)
     .sort((x, y) => Number(holds(y)) - Number(holds(x)) || distance(x.pos, hex) - distance(y.pos, hex))[0];
   const dormantNote = resource && kind && isDormant(t, view.me, faction, view.research?.known)
-    ? `${isStrategic(resource) ? `Its ${bonusYieldName(resource)} bonus is dormant` : 'Dormant'}: build the ${improvementName(kind)}${builder ? ` from ${builder.name}'s production list` : " from a city's production list"}`
+    ? watching ? (isStrategic(resource) ? `Its ${bonusYieldName(resource)} bonus waits for ${aWorks(resource)}` : `Dormant until it has ${aWorks(resource)}`)
+    : `${isStrategic(resource) ? `Its ${bonusYieldName(resource)} bonus is dormant` : 'Dormant'}: build the ${improvementName(kind)}${builder ? ` from ${builder.name}'s production list` : " from a city's production list"}`
     : null;
   // The next action for the tile's resource: improve it (yours), claim it (nobody's) or who holds it.
   const ownerName = owner ? empireOfPlayer(view, owner.id) : 'another empire';
@@ -113,8 +115,8 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
     : hasResourceWorks && t.improvement?.pillaged
       ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ' or improved supply' : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
     : hasResourceWorks ? `${improvementName(t.improvement!.kind, !!t.improvement!.upgraded)}: the resource is yielding its bonus`
-    : t.owner === null ? (isStrategic(resource) ? 'Unclaimed: bring it inside your borders' : 'Unclaimed: bring it inside your borders to improve it')
-    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${lackedResources(view.supply).has(resource) ? ` You have no ${RESOURCE_INFO[resource].name} yet: take it or find another.` : ''}` : `In ${ownerName} territory`)
+    : t.owner === null ? watching ? 'Unclaimed' : (isStrategic(resource) ? 'Unclaimed: bring it inside your borders' : 'Unclaimed: bring it inside your borders to improve it')
+    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(view.supply).has(resource) ? ` You have no ${RESOURCE_INFO[resource].name} yet: take it or find another.` : ''}` : `In ${ownerName} territory`)
     : dormantNote;
   const terrainBonus = !hasResourceWorks && t.improvement && !t.improvement.pillaged
     ? nileYields(faction, improvedTerrainBonus(t.improvement.kind, !!t.improvement.upgraded, !!t.improvement.railways))
@@ -129,7 +131,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   const enemyHeld = !barbarianHeld && (!!t.blocked || (!!owner && !city && units.some((u) => u.military && !isBarbarian(u.owner) && owner.id === view.me && atWar(view, u.owner))));
   return (
     <div className="tilecard" ref={placed.ref} style={placed.style}>
-      {t.landmark ? <div className="tilecard-lead" data-testid="tile-landmark"><LeadArt url={slugUrl(buildingArtSlug(t.landmark.building, owner?.faction), 128) ?? slugUrl(buildingArtSlug(t.landmark.building), 128)} icon={buildingIconName(t.landmark.building)} /><div><b className="tilecard-lead-name">{BUILDING_NAME[t.landmark.building]}</b><span className="tilecard-lead-kind">Wonder tile · {owner ? empireOfPlayer(view, owner.id) : 'unclaimed'}</span></div></div> : t.wonder ? <WonderLead view={view} hex={hex} t={t} /> : resource ? (
+      {t.landmark ? <div className="tilecard-lead" data-testid="tile-landmark"><LeadArt url={slugUrl(buildingArtSlug(t.landmark.building, owner?.faction), 128) ?? slugUrl(buildingArtSlug(t.landmark.building), 128)} icon={buildingIconName(t.landmark.building)} /><div><b className="tilecard-lead-name">{BUILDING_NAME[t.landmark.building]}</b><span className="tilecard-lead-kind">Wonder tile · {owner ? empireOfPlayer(view, owner.id) : 'unclaimed'}</span></div></div> : t.wonder ? <WonderLead view={view} hex={hex} t={t} watching={watching} /> : resource ? (
         <div className="tilecard-lead" data-testid="tile-resource">
           <Icon name={`resource-${resource.toLowerCase()}`} size={46} label={RESOURCE_INFO[resource].name} />
           <div>
@@ -205,31 +207,31 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       </div>}
       {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name} supply` : ''}.</div>}
       {enemyHeld && <div className="tilecard-row bad" data-testid="tile-denied">Enemy unit holds the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name} supply` : ''}.</div>}
-      {(camp || units.some((u) => isBarbarian(u.owner))) && faction === 'Celts' && <div className="tilecard-row good">Barbarians don't attack you.</div>}
+      {(camp || units.some((u) => isBarbarian(u.owner))) && faction === 'Celts' && <div className="tilecard-row good">Barbarians don't attack {watching ? 'the Celts' : 'you'}.</div>}
       {city && view.players.find((p) => p.id === view.me)?.faction === 'Celts' && owner?.id !== view.me && city.founder !== view.me && !city.original_capital && <div className="tilecard-row bad">Celts sack this city when they capture it.</div>}
       {t.ruin && <div className="tilecard-row ruin"><Icon name="ruin" size={15} color="currentColor" /> ancient ruin: unexplored</div>}
       {camp && (
         <div className="tilecard-row barbarian-camp">
           <span className="swatch" style={{ background: BARBARIAN_INK.blood }} /> <b>Barbarian camp</b>
           {!camp.visible && <span className="muted"> · last seen</span>}
-          <div className="muted">Clear it with a military unit for <Amount n={CAMP_CLEAR_GOLD} unit={isNoGoldPlayer(view) ? 'Food' : 'Gold'} />{isNoGoldPlayer(view) ? ' in your nearest city' : ''} once its guard is gone.</div>
+          <div className="muted">{watching ? <>Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</> : <>Clear it with a military unit for <Amount n={CAMP_CLEAR_GOLD} unit={isNoGoldPlayer(view) ? 'Food' : 'Gold'} />{isNoGoldPlayer(view) ? ' in your nearest city' : ''} once its guard is gone.</>}</div>
         </div>
       )}
       {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{!isNoGoldPlayer(view) && city.capture_bounty !== undefined && city.capture_bounty !== null && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit="Gold" /></>}</> : <>{city.walls && <> · {itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction)} {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}</>} · out of sight</>}</div>}
       {city?.visible && (city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) > 0 && <div className="tilecard-row" data-testid="tile-walls">{itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction)}{city.walls ? ` ${wallLevelLabel(Math.max(1, city.walls_level ?? 1))}` : ''} · {city.walls_hp} of {city.walls_max_hp}{(city.walls_upgrades ?? 0) > 0 && (city.walls_upgrades ?? 0) < MAX_WALL_UPGRADES && <> · <span style={{ whiteSpace: 'nowrap' }}>{city.walls_upgrades} of {MAX_WALL_UPGRADES} upgrades</span></>}</div>}
       {fire && <div className={`tilecard-row${fire.fires && view.players.find((p) => p.id === city?.owner)?.team !== view.team ? ' bad' : ''}`} data-testid="tile-city-fire">{fire.text}</div>}
       {city?.visible && city.razing && <div className="tilecard-row bad" data-testid="tile-razing">Razing: −1 population/turn ({city.population} {city.population === 1 ? 'turn' : 'turns'} left)</div>}
-      {city?.greece_captive_tech && <div className="tilecard-row">Capture it: +1 free technology</div>}
+      {city?.greece_captive_tech && <div className="tilecard-row">{watching ? `${empireOfPlayer(view, view.me)} gets 1 free technology for taking it` : 'Capture it: +1 free technology'}</div>}
       {city && (() => {
         const mark = capitalMark(reader, city);
         const replaced = replacementTileLine(reader, city);
         return mark ? <div className="tilecard-row"><CapitalNote view={reader} mark={mark} testId="tile-capital" /></div>
           : replaced && <div className="tilecard-row"><ReplacementNote text={replaced} testId="tile-replacement" /></div>;
       })()}
-      {city && cityBuyTileLines(view, city).map((l) => <div key={l.key} className={`tilecard-row${l.tone ? ` ${l.tone}` : ''}`} data-testid={`tile-${l.key}`}>
+      {city && cityBuyTileLines(reader, city).map((l) => <div key={l.key} className={`tilecard-row${l.tone ? ` ${l.tone}` : ''}`} data-testid={`tile-${l.key}`}>
         {l.icon && <><Icon name={l.icon} size={14} /> </>}<Amounts text={l.text} /></div>)}
-      {city && goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="tilecard-row tilecard-goal-city" data-testid={`tile-goal-${g.kind}`}><Icon name={GOAL_CITY_ICON[g.kind]} size={14} /> <Amounts text={goalCityLine(view, g)} /></div>)}
-      {city && (() => { const site = tombSiteAt(view, city.id); return site ? <div className="tilecard-row tilecard-goal-city planned" data-testid="tile-goal-tomb-site"><Icon name={GOAL_CITY_ICON.tomb} size={14} /> {tombSiteLine(view, site)}</div> : null; })()}
+      {city && goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="tilecard-row tilecard-goal-city" data-testid={`tile-goal-${g.kind}`}><Icon name={GOAL_CITY_ICON[g.kind]} size={14} /> <Amounts text={goalCityLine(reader, g)} /></div>)}
+      {city && (() => { const site = tombSiteAt(view, city.id); return site ? <div className="tilecard-row tilecard-goal-city planned" data-testid="tile-goal-tomb-site"><Icon name={GOAL_CITY_ICON.tomb} size={14} /> {tombSiteLine(reader, site)}</div> : null; })()}
       {/* Production is private (pillar 6): only your own city's banner meter gets this tooltip line. */}
       {city && city.visible && city.owner === view.me && (() => {
         const p = productionProgress(city, faction);
@@ -254,7 +256,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       })()}
       {lockWarning && <div className="tilecard-warn" role="alert" data-testid="occupation-lock-warning">{lockWarning}</div>}
       {productionWarning && <div className="tilecard-row production-warning"><Amounts text={productionWarning} /></div>}
-      {city?.constantinople_walls && <div className="tilecard-row tilecard-goal-city" data-testid="tile-constantinople-walls"><Icon name="building-wallsofconstantinople" size={14} /> <Amounts text={constantinopleWallsLine(view, city)} /></div>}
+      {city?.constantinople_walls && <div className="tilecard-row tilecard-goal-city" data-testid="tile-constantinople-walls"><Icon name="building-wallsofconstantinople" size={14} /> <Amounts text={constantinopleWallsLine(reader, city)} /></div>}
       {units.map((u) => (
         <div className="tilecard-row tilecard-unit" key={u.id}>
           {(() => {
@@ -278,7 +280,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
 }
 
 /** The wonder leads its tile: the painted vignette, the bonus in plain words, who holds it, the discovery reward. */
-function WonderLead({ view, hex, t }: { view: PlayerView; hex: Hex; t: PlayerView['tiles'][number] }) {
+function WonderLead({ view, hex, t, watching }: { view: PlayerView; hex: Hex; watching: boolean; t: PlayerView['tiles'][number] }) {
   const wonder = t.wonder!;
   const info = WONDER_INFO[wonder];
   const holder = holdingCity(view, hex);
@@ -298,11 +300,11 @@ function WonderLead({ view, hex, t }: { view: PlayerView; hex: Hex; t: PlayerVie
       <ul className="tilecard-benefits">
         <li data-testid="wonder-bonus">{wonderBonusParts(wonder).lead}<b>{wonderBonusParts(wonder).amount}</b><YieldIcon k={info.yield} />.</li>
         <li data-testid="wonder-owner" className={t.owner === null ? undefined : 'good'}>
-          {t.owner === null ? "Unclaimed: grow a city's borders over it to own it."
-            : holder ? <>Held by your city {holder.name}{mine?.amount ? <>: <b>+{mine.amount} {wonderYieldWord(wonder)}</b><YieldIcon k={info.yield} /> each turn</> : ''}.</>
+          {t.owner === null ? watching ? 'Unclaimed.' : "Unclaimed: grow a city's borders over it to own it."
+            : holder ? <>{watching && owner ? `Held by ${empireOfPlayer(view, owner.id)} (${holder.name})` : `Held by your city ${holder.name}`}{mine?.amount ? <>: <b>+{mine.amount} {wonderYieldWord(wonder)}</b><YieldIcon k={info.yield} /> each turn</> : ''}.</>
             : <>Held by {owner ? empireOfPlayer(view, owner.id) : 'another empire'}.</>}
         </li>
-        <li data-testid="wonder-discovery" className="muted">{wonderDiscoveryLine(wonder, !!t.wonder_found, isNoGoldPlayer(view))}</li>
+        <li data-testid="wonder-discovery" className="muted">{wonderDiscoveryLine(wonder, !!t.wonder_found, isNoGoldPlayer(view), watching)}</li>
       </ul>
     </div>
   );

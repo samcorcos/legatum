@@ -82,6 +82,7 @@ impl Planner<'_> {
         }
         // find_path reads only the map's geometry; costs come from the closure.
         let map = self.movement_map();
+        let entry = v.entry_table(v.me, legatum_core::UnitKind::Spearman);
         let front = self.active_front();
         let strike_radius = self.decisions.lone_city_strike_radius;
         let nearby_open_byzantium = self.decisions.lone_city_strike > 0
@@ -146,7 +147,7 @@ impl Planner<'_> {
             let path = find_path(map, home.pos, c.pos, |h| {
                 let tile = v.tile(h)?;
                 (tile.explored
-                    && (v.passage_allowed(v.me, legatum_core::UnitKind::Spearman, tile.owner)
+                    && (entry.can_enter(v, tile.owner)
                         || tile.owner.is_some_and(|p| v.same_team(p, c.owner))))
                 .then(|| tile.move_cost())
                 .flatten()

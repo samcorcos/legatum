@@ -53,6 +53,7 @@ use legatum_core::{
     ProductionItem, TeamId, TechId, UnitId,
 };
 use legatum_render::overlay::Marks;
+use legatum_render::pieces::Focus;
 use legatum_wasm::{Game, PlannedTurn};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -68,17 +69,23 @@ pub const CLIENT_OWNER: u32 = u32::MAX;
 thread_local! {
     /// What each session's map overlay shows, by game handle, with a version bumped on every change: the map reads it
     /// each frame for the game it shows (`map.rs`), so a tap needs no call of its own to redraw the marks.
-    static MARKS: RefCell<HashMap<u32, (u64, Marks)>> = RefCell::new(HashMap::new());
+    /// The selection goes with them, for the city banners' fade.
+    static MARKS: RefCell<HashMap<u32, (u64, Marks, Focus)>> = RefCell::new(HashMap::new());
 }
 
 /// The version of the marks for game `handle`, if a session plays it.
 pub fn marks_version(handle: u32) -> Option<u64> {
-    MARKS.with(|m| m.borrow().get(&handle).map(|(v, _)| *v))
+    MARKS.with(|m| m.borrow().get(&handle).map(|(v, ..)| *v))
 }
 
 /// The marks for game `handle` and their version, if a session plays it.
 pub fn marks(handle: u32) -> Option<(u64, Marks)> {
-    MARKS.with(|m| m.borrow().get(&handle).cloned())
+    MARKS.with(|m| m.borrow().get(&handle).map(|(v, m, _)| (*v, m.clone())))
+}
+
+/// What the player has in hand in game `handle`, if a session plays it: its version is the marks'.
+pub fn focus(handle: u32) -> Option<Focus> {
+    MARKS.with(|m| m.borrow().get(&handle).map(|(.., f)| *f))
 }
 
 /// One request from the native screens (`{"m": "tap", "hex": {"q": 3, "r": 4}}`).
@@ -2541,16 +2548,28 @@ impl ClientSession {
     /// Publish the marks for the map, bumping their version if they changed.
     fn publish_marks(&self) {
         let marks = self.marks();
+        let focus = Focus {
+            selected_unit: match self.selected {
+                Some(Selection::Unit(id)) => Some(id),
+                _ => None,
+            },
+            selected_city: match self.selected {
+                Some(Selection::City(id)) => Some(id),
+                _ => None,
+            },
+            ..Focus::TOUCH
+        };
         MARKS.with(|m| {
             let mut all = m.borrow_mut();
             match all.get_mut(&self.handle) {
-                Some((_, old)) if *old == marks => {}
-                Some((v, old)) => {
+                Some((_, old, held)) if *old == marks && *held == focus => {}
+                Some((v, old, held)) => {
                     *v += 1;
                     *old = marks;
+                    *held = focus;
                 }
                 None => {
-                    all.insert(self.handle, (1, marks));
+                    all.insert(self.handle, (1, marks, focus));
                 }
             }
         });
@@ -4568,6 +4587,47 @@ mod tests {
         assert_eq!(changes(&s), game_changes, "no tap changed the game");
         drop(s);
         assert_eq!(marks_version(h), None, "a closed session's marks go");
+    }
+
+    /// A finger never hovers, so a city's banner stays whole over a unit that is merely behind it, and fades only when
+    /// that unit is selected.
+    #[test]
+    fn a_banner_fades_only_over_the_selected_unit() {
+        use legatum_render::pieces::layout::{
+            BANNER_FOCUS_ALPHA, UnitBox, banner_unit_overlap_alpha,
+        };
+        let mut s = session();
+        let h = s.handle();
+        let unit = s.view.units.iter().find(|u| u.owner == s.view.me);
+        let (id, pos) = unit.map(|u| (u.id, u.pos)).expect("a unit of ours");
+        let alpha = || {
+            let behind = [UnitBox {
+                id,
+                pos,
+                rect: (10.0, 10.0, 20.0, 20.0),
+            }];
+            let city = Hex::new(pos.q, pos.r + 1);
+            let focus = focus(h).expect("published");
+            banner_unit_overlap_alpha((0.0, 0.0, 60.0, 20.0), city, false, &behind, &focus)
+        };
+        assert_eq!(alpha(), 1.0, "nothing selected");
+        let select = json!({ "m": "select_unit", "unit": id }).to_string();
+        s.call(&select).unwrap();
+        assert_eq!(alpha(), BANNER_FOCUS_ALPHA);
+
+        // Its twin on the same tile changes no mark, but the map must still hear of it.
+        let (before, marked) = marks(h).unwrap();
+        let mut twin = s.view.units.iter().find(|u| u.id == id).unwrap().clone();
+        twin.id = UnitId(9_999);
+        s.view.units.push(twin);
+        s.selected = Some(Selection::Unit(UnitId(9_999)));
+        s.publish_marks();
+        let (after, still) = marks(h).unwrap();
+        assert_eq!(still, marked);
+        assert!(after > before);
+        assert_eq!(alpha(), 1.0, "the unit behind is no longer in hand");
+        s.call(r#"{"m":"deselect"}"#).unwrap();
+        assert_eq!(alpha(), 1.0, "let go again");
     }
 
     /// End turn's summary names what happened to the player in the web report's words ("Bern grew to 2

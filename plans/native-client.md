@@ -566,7 +566,7 @@ opens on that empire's capital, with no fights carried over from another view); 
 that perspective saw. The top plaque has a leave control (asking "Stop watching?" while the game goes on: it is not
 saved), the turn (on a finished game's last turn, the end line instead) and the four empires with the most VP, two to a
 line, a name cut before its number; the playback bar at the foot has step back and step forward (each hidden when it
-cannot act), the speed (½× to 8×, a tap steps to the next), whose eyes (a portrait, or a globe for Everything, opening
+cannot act), the speed (½× to 8×, a tap steps to the next), whose eyes (a portrait, or a globe for God view, opening
 Seen by) and Play or Pause, the one filled button, which becomes Back to title at the end (the top leave control then
 goes). Watching, the setup lines say no team or empire is yours ("Each team plays to its own VP target.", "this game
 has 8"), on the web too. Swift keeps the clock: while playing, the snapshot says how long the turn stays
@@ -623,7 +623,8 @@ As built:
   the route drawn is the route ordered. The page carries the answer out with the ordinary map's commands (their
   refusals, the War question). Its wrapper carries `data-game-map`, so the advisor's ring finds tiles on it, barbarian camps
   wear their dashed hex, and a city's banner fades over a unit behind it
-  (`bannerUnitOverlapAlpha`, now in `crates/render`).
+  (`bannerUnitOverlapAlpha`, now in `crates/render`). On the iPhone, as on any touch screen, it fades only over the
+  selected unit: the session publishes what is in hand beside its marks (`session::focus`).
 - Tile pickers, aircraft and campaigns (#2616). A tap or click takes a picker's pick first (`tilePickers.ts`
   `pickerClick`, as the ordinary map's `clickHex`): a wonder's site, a terrain improvement's tile, a tile to buy, a
   selected city's improvable tile, an aircraft's strike, recon or rebase target. The page works the pickers' tiles out
@@ -631,8 +632,8 @@ As built:
   and the worker draws them (`legatum_render::overlay::Pickers`): the lit tiles, the hovered one, the dimmed map and
   Gold prices while buying, purchases queued, and the phone's confirm mark. A selected city or aircraft draws its
   hangar's rings with their labels and the open picker's targets, the aircraft's selection mark on its base, and
-  queued strikes, recons and rebases a line from the base, strikes and recons also a reticle or ring on the target; each running campaign's target
-  wears the iPhone's ring. The iPhone shares the order lines and campaign targets (`legatum_client::air::air_order_line`,
+  queued strikes, recons and rebases a line from the base, strikes and recons also a reticle or ring on the target;
+  each running campaign's target wears the iPhone's ring. The iPhone shares the order lines and campaign targets (`legatum_client::air::air_order_line`,
   `campaigns::campaign_targets`); the web's rings and picker tiles come from `air::{air_overlay, picker_tiles}`, and the
   iPhone keeps its own `air_marks`.
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
