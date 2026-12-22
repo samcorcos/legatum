@@ -799,19 +799,21 @@ struct PickerSheet: View {
                 EconomyConversionPanel(options: options, game: game)
                     .padding(.trailing, 10)
             } else {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        PickerList(picker: picker, game: game)
-                        if picker.isResearch, let economy = snapshot.economy {
-                            // The research goal, the list's last row (NativeEconomy.swift).
-                            if !picker.rows.isEmpty { RowSeparator() }
-                            EconomyResearchGoalRow(goal: economy.researchGoal, game: game)
+                AdvisedRowReveal(game: game) {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            PickerList(picker: picker, game: game)
+                            if picker.isResearch, let economy = snapshot.economy {
+                                // The research goal, the list's last row (NativeEconomy.swift).
+                                if !picker.rows.isEmpty { RowSeparator() }
+                                EconomyResearchGoalRow(goal: economy.researchGoal, game: game)
+                            }
                         }
+                        .rowGroup()
                     }
-                    .rowGroup()
+                    // About five and a half rows: the cut row says the list scrolls, and the map stays in view.
+                    .frame(maxHeight: 250)
                 }
-                // About five and a half rows: the cut row says the list scrolls, and the map stays in view.
-                .frame(maxHeight: 250)
             }
         }
         .padding(.leading, 14)

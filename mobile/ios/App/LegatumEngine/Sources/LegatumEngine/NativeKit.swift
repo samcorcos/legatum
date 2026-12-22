@@ -159,6 +159,34 @@ struct Meter: View {
     }
 }
 
+extension NativeGame {
+    /// The picker row the advisor points at (its step's "build" or "tech").
+    var advisedRow: Int? {
+        guard let card = snapshot?.advisor, card.ringed == "build" || card.ringed == "tech" else { return nil }
+        return card.row
+    }
+}
+
+/// Scrolls a `PickerList`'s advised row into view, when the list opens and when the advice comes later. It goes around
+/// the scroll view that holds the list: a reader inside it finds no scroll view to move.
+struct AdvisedRowReveal<Content: View>: View {
+    let game: NativeGame
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            content()
+                .onAppear { reveal(proxy) }
+                .onChange(of: game.advisedRow) { _ in reveal(proxy) }
+        }
+    }
+
+    private func reveal(_ proxy: ScrollViewProxy) {
+        guard let row = game.advisedRow else { return }
+        DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(row, anchor: .center) } }
+    }
+}
+
 /// The rows of a picker (production or research): what can be chosen first, with its turns, then what cannot yet,
 /// greyed with the reason. A tap chooses. A wonder or an improvement says which tile it goes on, and a menu under it
 /// builds it on another.
@@ -175,12 +203,6 @@ struct PickerList: View {
     private func count(_ turns: Int?) -> String {
         guard let n = turns else { return "—" }
         return n == 1 ? "1 turn" : "\(n) turns"
-    }
-
-    /// The row the advisor points at (its step's "build" or "tech").
-    private var advised: Int? {
-        guard let card = game.snapshot?.advisor, card.ringed == "build" || card.ringed == "tech" else { return nil }
-        return card.row
     }
 
     /// The other tiles of a row's build, in a menu: choosing one builds it there.
@@ -207,20 +229,6 @@ struct PickerList: View {
     }
 
     var body: some View {
-        // The advised row scrolls into view (the picker sheet and the city's picker page both scroll).
-        ScrollViewReader { proxy in
-            rows
-                .onAppear { reveal(proxy) }
-                .onChange(of: advised) { _ in reveal(proxy) }
-        }
-    }
-
-    private func reveal(_ proxy: ScrollViewProxy) {
-        guard let row = advised else { return }
-        DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(row, anchor: .center) } }
-    }
-
-    private var rows: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(Array(picker.rows.enumerated()), id: \.offset) { index, row in
                 let current = index == picker.current
@@ -265,7 +273,7 @@ struct PickerList: View {
                 }
                 .buttonStyle(RowStyle())
                 // Inside the row's own edge: the group clips anything outside it.
-                .overlay(advised == index ? RoundedRectangle(cornerRadius: 10).stroke(Atlas.gilt, lineWidth: 3).padding(3)
+                .overlay(game.advisedRow == index ? RoundedRectangle(cornerRadius: 10).stroke(Atlas.gilt, lineWidth: 3).padding(3)
                     .allowsHitTesting(false).accessibilityHidden(true) : nil)
                 .disabled(row.blocked != nil)
                 .id(index)

@@ -2,9 +2,11 @@ import UIKit
 
 // A city's choices that take a tile, for the screenshot tour (Pages.swift says what each line holds): the end of an idle
 // city's list, with four wonders and two improvements that can each stand on several tiles, then the city page and the
-// list once a wonder is being built on a tile the list did not suggest.
+// list once a wonder is being built on a tile the list did not suggest. Last, a list whose advised row is below the fold.
 private let wonders = "p892-sea-rect-t141-air.current.legatum"
 private let idleCity: UInt32 = 14
+private let longList = "lists-long.current.legatum"
+private let advisedCity: UInt32 = 5
 
 /// Down to the end of the list, once it has slid in.
 @MainActor private func scrollToEnd() async {
@@ -35,11 +37,19 @@ private let idleCity: UInt32 = 14
     await game.wait { game.snapshot?.cityPage?.making?.place == site.place }
 }
 
+/// Open the list of the city the advisor has a build for, and let the advised row come into view by itself.
+@MainActor private func openAdvised(_ game: NativeGame) async {
+    game.openProduction(advisedCity)
+    await game.wait { game.snapshot?.picker != nil && game.advisedRow != nil }
+    try? await Task.sleep(nanoseconds: 2_000_000_000)
+}
+
 let buildPages: [TourPage] = [
     TourPage("production-tiles", save: wonders, open: { game in
         game.openCity(idleCity)
         game.openProduction(idleCity)
-        await game.wait { game.snapshot?.picker != nil }
+        // The advisor's row comes into view when its advice arrives: before the scroll, not after it.
+        await game.wait { game.snapshot?.picker != nil && game.advisedRow != nil }
         await scrollToEnd()
     }, shown: { $0.snapshot?.picker?.rows.contains { $0.sites.count > 1 } == true }),
     TourPage("city-building-wonder", save: wonders, open: { await buildWonderElsewhere($0) },
@@ -50,4 +60,10 @@ let buildPages: [TourPage] = [
         await game.wait { game.snapshot?.picker != nil }
         await scrollToEnd()
     }, shown: { $0.snapshot?.picker?.current != nil }),
+    // The list opens on the advised row, the eighth, below the fold: over the map, then as the city's page.
+    TourPage("production-advised-sheet", save: longList, open: { await openAdvised($0) }, shown: { ($0.advisedRow ?? 0) > 5 }),
+    TourPage("production-advised-page", save: longList, open: { game in
+        game.openCity(advisedCity)
+        await openAdvised(game)
+    }, shown: { ($0.advisedRow ?? 0) > 5 && $0.snapshot?.cityPage != nil }),
 ]
