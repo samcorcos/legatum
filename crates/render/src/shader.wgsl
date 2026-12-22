@@ -24,6 +24,10 @@ fn vs_main(
 ) -> VsOut {
     var out: VsOut;
     out.pos = globals.matrix * vec4<f32>(pos, 0.0, 1.0);
+    if style.x == 3u {
+        // The vignette stays with the screen, not the map: its corners are already in clip space.
+        out.pos = vec4<f32>(pos, 0.0, 1.0);
+    }
     // Colours stay sRGB-encoded and the target is not an sRGB format, so blending happens on the encoded values, as a
     // browser canvas blends: soft edges and washes come out as on the web.
     out.color = color;
@@ -44,6 +48,12 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     } else if in.style.x == 1u {
         // A painted piece (a unit, a banner; premultiplied, with a clear rim), at the vertex colour's opacity.
         out = sp * in.color.a;
+    } else if in.style.x == 3u {
+        // The vignette (`render.ts`): clear to 0.55 of the way out, then darkening to the vertex colour's opacity. The
+        // web's circle of radius 0.72 in a unit square centred a little low, stretched over the viewport.
+        let d = length(in.uv - vec2<f32>(0.5, 0.52)) / 0.72;
+        let a = in.color.a * clamp((d - 0.55) / 0.45, 0.0, 1.0);
+        out = vec4<f32>(in.color.rgb * a, a);
     } else {
         out = vec4<f32>(in.color.rgb * in.color.a, in.color.a);
     }

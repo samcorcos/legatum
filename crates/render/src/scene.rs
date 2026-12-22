@@ -16,7 +16,7 @@ pub struct Vertex {
     pub color: [u8; 4],
     /// Texture coordinates, for a painted chunk.
     pub uv: [f32; 2],
-    /// [kind, 0, 0, 0]; kinds are [`FLAT`], [`SPRITE`], [`CHUNK`].
+    /// [kind, 0, 0, 0]; kinds are [`FLAT`], [`SPRITE`], [`CHUNK`], [`VIGNETTE`].
     pub style: [u8; 4],
 }
 
@@ -26,6 +26,8 @@ pub const FLAT: u8 = 0;
 pub const SPRITE: u8 = 1;
 /// A painted land chunk, drawn by the renderer from its own texture.
 pub const CHUNK: u8 = 2;
+/// The soft dark edge of the screen: `pos` is in clip space and `uv` runs 0 to 1 over the viewport.
+pub const VIGNETTE: u8 = 3;
 
 /// Indexed triangles in world pixels.
 #[derive(Clone, Debug, Default, PartialEq)]

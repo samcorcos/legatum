@@ -1,6 +1,7 @@
 //! The turn's marks (`legatum_render::overlay`: selection, reach, route with turn roundels, pending lines, the Settle
-//! lens's site tint, an aircraft base's range rings) against the web map's own drawing of them, and the promise that
-//! changing them never repaints or re-uploads the land.
+//! lens's site tint, an aircraft base's range rings, barbarian camps), the natural wonders' badges and the screen's dark
+//! edge against the web map's own drawing of them, and the promise that changing them never repaints or re-uploads the
+//! land.
 //!
 //! `fixtures/marks-web.txt` holds cases in pairs of lines: a JSON case (camera in CSS px, size, device pixel ratio,
 //! and the marks: a selected unit of the p892 save with its reach and a route of several turns, the other units'
@@ -23,9 +24,10 @@ use legatum_core::settlement::SiteBand;
 use legatum_core::view::PlayerView;
 use legatum_render::chunks::Painted;
 use legatum_render::overlay::{
-    AirMarks, AirRingMark, Marks, Overlay, PendingLine, Route, RouteStep, SettleMark,
+    AirMarks, AirRingMark, CampMark, Marks, Overlay, PendingLine, Route, RouteStep, SettleMark,
 };
-use legatum_render::{Camera, Chunks, Headless, Mesh, palette};
+use legatum_render::pieces::{Piece, Placed, SpriteQuad};
+use legatum_render::{Camera, Chunks, Headless, Mesh, Pieces, palette};
 use serde_json::{Value, json};
 
 const SAVE: &str = "p892-sea-rect-t141";
@@ -60,11 +62,70 @@ fn native(gpu: &mut Headless, case: &Value) -> (Vec<u8>, usize, usize) {
     let mut overlay = Overlay::new(Some(common::art()), dpr);
     overlay.set(marks);
     let (mesh, quads) = overlay.frame(&cam).expect("built");
-    gpu.set_chunks(&[]);
-    gpu.set_sprites(&[]);
+    // The screen's dark edge comes with painted land: a chunk of bare background stands in for it.
+    gpu.set_chunks(&if case["marks"]["vignette"] == json!(true) {
+        vec![bare_land()]
+    } else {
+        Vec::new()
+    });
+    gpu.set_sprites(&badges(case, &cam, dpr, (w, h)));
     gpu.set_overlay(&mesh, &quads);
     let rgba = gpu.render(&Mesh::default(), &cam, w, h);
     (rgba, w as usize, h as usize)
+}
+
+/// Painted land in the background's one colour, over every camera here.
+fn bare_land() -> Painted {
+    let [r, g, b, a] = palette::BACKGROUND;
+    let mut pixels = tiny_skia::Pixmap::new(8, 8).unwrap();
+    pixels.fill(tiny_skia::Color::from_rgba8(r, g, b, a));
+    Painted {
+        pixels: Arc::new(pixels),
+        rect: [-1e4, -1e4, 1e4, 1e4],
+    }
+}
+
+/// The natural wonders' badges of a case (`wonders`, with units resting on `units`), without the units themselves.
+fn badges(case: &Value, cam: &Camera, dpr: f64, (w, h): (u32, u32)) -> Vec<SpriteQuad> {
+    let Some(wonders) = case["marks"]["wonders"].as_array() else {
+        return Vec::new();
+    };
+    let mut view = common::view(SAVE);
+    for t in view.tiles.iter_mut() {
+        t.wonder = None;
+    }
+    for one in wonders {
+        let at: Hex = serde_json::from_value(one["hex"].clone()).unwrap();
+        let i = view.index(at).unwrap();
+        let tile = &mut view.tiles[i];
+        tile.wonder = serde_json::from_value(one["wonder"].clone()).unwrap();
+        tile.explored = true;
+        tile.visible = one["visible"] == json!(true);
+    }
+    view.cities.clear();
+    let unit = view.units[0].clone();
+    let posts: Vec<Hex> = serde_json::from_value(case["marks"]["units"].clone()).unwrap();
+    view.units = posts
+        .into_iter()
+        .map(|pos| {
+            let mut u = unit.clone();
+            u.pos = pos;
+            u
+        })
+        .collect();
+    let mut pieces = Pieces::new(common::art(), dpr, false);
+    pieces.update(&view);
+    let (w, h) = (w as f32, h as f32);
+    let placed = pieces.placed(cam, w, h);
+    let quads = pieces.visible(cam, w, h);
+    assert_eq!(placed.len(), quads.len());
+    let badge = |p: &Placed| matches!(p.piece, Piece::Wonder(_));
+    placed
+        .iter()
+        .zip(quads)
+        .filter(|(p, _)| badge(p))
+        .map(|(_, q)| q)
+        .collect()
 }
 
 #[test]
@@ -310,6 +371,41 @@ fn cases() -> Vec<Value> {
     };
     let mut seventh = mid(base, base);
     seventh["zoom"] = 0.6.into();
+    // A camp in sight and one only remembered, at a phone's opening zoom.
+    let camps = Marks {
+        camps: vec![
+            CampMark {
+                hex: Hex::from_offset(10, 10),
+                visible: true,
+            },
+            CampMark {
+                hex: Hex::from_offset(12, 10),
+                visible: false,
+            },
+        ],
+        ..Marks::default()
+    };
+    let mut eighth = mid(Hex::from_offset(10, 10), Hex::from_offset(12, 10));
+    eighth["zoom"] = 1.2.into();
+    // The natural wonders' badges: one of each yield, one remembered, one under a unit; then zoomed out.
+    let mut wonders = with_map(&Marks::default());
+    wonders["wonders"] = [
+        (10, 10, "MountFuji", true),
+        (12, 10, "Uluru", true),
+        (10, 12, "GiantsCauseway", false),
+        (12, 12, "HaLongBay", true),
+    ]
+    .map(|(c, r, w, v)| json!({ "hex": Hex::from_offset(c, r), "wonder": w, "visible": v }))
+    .into_iter()
+    .collect();
+    wonders["units"] = json!([Hex::from_offset(12, 12)]);
+    let mut ninth = mid(Hex::from_offset(10, 10), Hex::from_offset(12, 12));
+    ninth["zoom"] = 1.2.into();
+    let mut tenth = ninth.clone();
+    tenth["zoom"] = 0.45.into();
+    // The screen's dark edge, on a phone's shape.
+    let mut edge = with_map(&Marks::default());
+    edge["vignette"] = true.into();
     vec![
         json!({ "name": "preview-z1.2-dpr1", "cam": first, "w": 1000, "h": 700, "dpr": 1, "marks": with_map(&marks) }),
         json!({ "name": "ordered-z0.8-dpr2", "cam": second, "w": 600, "h": 420, "dpr": 2, "marks": with_map(&ordered) }),
@@ -318,6 +414,10 @@ fn cases() -> Vec<Value> {
         json!({ "name": "colonia-z0.9-dpr2", "cam": fifth, "w": 700, "h": 500, "dpr": 2, "marks": with_map(&forced) }),
         json!({ "name": "settle-compact-z0.45-dpr1", "cam": sixth, "w": 900, "h": 600, "dpr": 1, "marks": with_map(&settle) }),
         json!({ "name": "air-rings-at-the-edge-z0.6-dpr1", "cam": seventh, "w": 640, "h": 560, "dpr": 1, "marks": with_map(&air) }),
+        json!({ "name": "camps-z1.2-dpr2", "cam": eighth, "w": 240, "h": 140, "dpr": 2, "marks": with_map(&camps) }),
+        json!({ "name": "wonder-badges-z1.2-dpr2", "cam": ninth, "w": 260, "h": 240, "dpr": 2, "marks": wonders }),
+        json!({ "name": "wonder-badges-far-z0.45-dpr2", "cam": tenth, "w": 160, "h": 140, "dpr": 2, "marks": wonders }),
+        json!({ "name": "vignette-dpr1", "cam": tenth, "w": 192, "h": 416, "dpr": 1, "marks": edge }),
     ]
 }
 

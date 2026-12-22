@@ -256,5 +256,5 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
     };
   }, []);
 
-  return <div ref={wrap} className="map-wrap" data-rust-map />;
+  return <div ref={wrap} className="map-wrap" data-rust-map data-game-map tabIndex={-1} />;
 }

@@ -319,6 +319,15 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
   });
   await expect.poll(covered, { message: 'the card covers no side panel' }).toEqual([]);
   if (size.width !== 720) return;
+  // High in the smallest window the card keeps the centre: only one low enough to reach the turn button makes way (#2535).
+  await page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+    s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me)!.id }, true);
+  });
+  await expect.poll(() => page.evaluate(() => {
+    const c = document.querySelector('.advisor-card')!.getBoundingClientRect(), dock = document.querySelector('.game .turn-action-dock')!.getBoundingClientRect();
+    return c.bottom < dock.top && Math.round(c.left + c.width / 2) === innerWidth / 2;
+  }), { message: 'the card stays centred above the turn button' }).toBe(true);
   // A tall card about a unit in the middle of the smallest window, with another unit's panel open, never covers that unit.
   const card = page.getByTestId('advisor');
   for (let i = 0; i < 6 && !/^unit:/.test((await card.getAttribute('data-advisor-id')) ?? ''); i++) {

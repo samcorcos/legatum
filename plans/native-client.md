@@ -49,6 +49,14 @@ Each phase ships on its own and is tested before the next starts.
   stales only the chunks its changes reach (names by the set kept at each level, towns, banners and camps by their
   footprint): on real turns of p893, 6 to 18 of 45 chunks at level 5, and a test checks against a fresh painter that
   no changed chunk is missed. Taking the view in costs 5 to 25 ms off the drawing thread, mostly the painter's copy.
+- A natural wonder's bonus (`crates/render/src/pieces/wonders.rs`: "+25%" and the yield's icon on a pill clear of
+  banners and towns, over a unit that would hide it; zoomed out, a seal with a pip in the yield's colour), the dashed
+  red hex on a barbarian camp (`overlay.rs` `CampMark`) and the screen's soft dark edge (`shader.wgsl`, drawn with
+  painted land). Golden cases in `crates/render/tests/marks.rs`. Four differences from the web: the pill's text
+  stays 12 px where the web shrinks it to 10; the pill draws over a route or reach edge, not under it; the camp's wash
+  and dashes lie over its painting, not under it; and the dark edge lies over the names of seas and ranges and the
+  camp paintings (all painted into the land) and under the badges, camp hexes, air rings and Settle
+  washes, which the web darkens.
 - Still to port from the web map: wonders' name labels (Georgia, not shipped), the Yam Relay Station's rhumb lines
   and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
   finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, the selection
@@ -87,7 +95,9 @@ Pull requests, each shipped and tested on its own:
    end, pending orders), drawn over the land and under the pieces as the web does, from marks the session
    publishes (attack targets on the map are PR 4, with the forecast strip); `legatum_map_pick` and
    `legatum_map_focus`; chunk uploads capped per frame (the view take-in was already off the main thread). Golden
-   against the web's drawing (`crates/render/tests/marks.rs`).
+   against the web's drawing (`crates/render/tests/marks.rs`). Since #2558 the marks are built in
+   `crates/client/src/marks.rs` and the tap decided in `map_tap.rs`, both shared with the web's Rust map; a selected
+   unit with no order but a standing destination (`goto`) shows its route there, as on the web.
 4. The SwiftUI shell behind the switch: the switch and fallback, title, game screen, unit tray, forecast strip, End
    turn. The iPhone workflow's path filters gain `crates/render/**`, `crates/client/**` and `crates/wasm/**` (a
    governance path: maintainer merge, in its own commit). As built: every engine and map call runs on one engine
@@ -392,6 +402,9 @@ the web's timings and in its order (moves and other teams' fights first, then yo
 - A game opens at the web's zoom, 0.9 (a tile 32 points from middle to corner), on every screen. Before, the opening
   zoom shrank with the screen, and on phones under about 430 points wide the fights showed only as far marks (dots and
   rings). Pinching out still gives those.
+- A pinch goes as close as on the web, 2.4, and as far out as 0.28, or until the whole map fits on a smaller screen
+  (`ZoomLimits`). Both count points, so 2x and 3x phones zoom equally far. The land's finest paintings are 4.8 pixels
+  per world pixel, so on a 3x phone the closest zoom stretches them by half, as the web does there.
 - The battle haptics (`battleWon`, `battleLost`) and their sounds come 0.12 s apart after the new turn's.
 - Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
   Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
@@ -489,7 +502,8 @@ As built:
   or a click in move or ranged mode, orders at once; a ranged unit shoots what it can hit. What a tap does and the
   marks come from `legatum_client::map_tap` and `legatum_client::marks`, which the iPhone's session now uses too, so
   the route drawn is the route ordered. The page carries the answer out with the ordinary map's commands (their
-  refusals, the War question). The advisor's ring finds tiles on it, and a city's banner fades over a unit behind it
+  refusals, the War question). Its wrapper carries `data-game-map`, so the advisor's ring finds tiles on it, barbarian camps
+  wear their dashed hex, and a city's banner fades over a unit behind it
   (`bannerUnitOverlapAlpha`, now in `crates/render`).
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
@@ -507,9 +521,14 @@ Not yet:
 - Animation (the iPhone's combat and capture effects, #2381, are not played here yet); the minimap, the lens buttons
   and the compass rose.
 - A faded banner fades as one picture: the ordinary map keeps a besieged city's health bar at least 78% opaque.
-- What the native map also lacks: the natural wonders' badges (their only mark zoomed out) and their "+25%" labels,
-  the dashed red hex around a barbarian camp and the edge vignette (all three are #2443), and the marks listed as
-  still to port under Phase 1c (a city under attack shows no alarm).
+- What the native map also lacks: the marks listed as still to port under Phase 1c (a city under attack shows no
+  alarm).
+- What the ordinary map draws for a selected unit that this one does not yet: the touch confirm card on the first tap
+  (the waiting tap lives only in `RustMap.tsx`; the fix is to keep it in the store that `MapCanvas`'s touch card
+  reads), the ▲/▼ strength marks and the −N pills on enemies, a queued shot's outline on its target tile and the order
+  badge on the shooter, and the target mark when hovering an enemy in range.
+- Order lines: no line yet to another unit's standing destination (`goto`), and an order that will fail still draws
+  one; the ordinary map does the reverse on both.
 - Names and resource medallions are painted into the chunks, so between two chunk levels they shrink a little (at zoom
   1.8 a medallion is three quarters of the TypeScript map's size). The TypeScript map keeps their size at every zoom.
 - The opening view is centred on the whole window; the TypeScript map allows for the panels around it.

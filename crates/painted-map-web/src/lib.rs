@@ -253,12 +253,10 @@ impl RustMap {
             hover: t.hover.filter(|_| !t.touch),
             mode: t.mode,
         };
-        self.overlay.set(Marks::of_turn(turn_marks(
-            view,
-            &t.orders,
-            &pointer,
-            |_| None,
-        )));
+        self.overlay.set(Marks {
+            camps: legatum_render::overlay::camp_marks(view),
+            ..Marks::of_turn(turn_marks(view, &t.orders, &pointer, |_| None))
+        });
         if let Some((_, pieces)) = &mut self.land {
             pieces.set_focus(Focus {
                 selected_unit: match t.selected {

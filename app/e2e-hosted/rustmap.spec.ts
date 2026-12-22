@@ -6,6 +6,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { clearOverlays } from './clearOverlays';
+import { setMapSeed } from '../e2e/mapSeed';
 import type { useGame } from '../src/store';
 
 type Stats = { backend: string; frames: number; settled: boolean };
@@ -186,6 +187,22 @@ test.describe('on a touch screen', () => {
     await expect.poll(() => orderOf(page, unit)).toMatchObject({ unit, to });
     expect(errors).toEqual([]);
   });
+});
+
+test("the advisor's ring finds a tile on it in a new game", async ({ page }) => {
+  test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?client=wasm&rustmap=webgl2');
+  await page.getByRole('button', { name: /^Single Player/ }).click();
+  await setMapSeed(page, '424242');
+  await page.getByRole('button', { name: /^Start game/ }).click();
+  await settled(page);
+  // The first lessons point at your units on the map.
+  await expect(page.getByTestId('advisor')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-testid="advisor-ring"].map-target')).toBeVisible({ timeout: 30_000 });
+  expect(errors).toEqual([]);
 });
 
 test('a lost graphics context gives way to the ordinary map', async ({ page, browser }) => {

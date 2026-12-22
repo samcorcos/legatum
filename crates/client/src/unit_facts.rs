@@ -238,7 +238,7 @@ fn class_words(kind: UnitKind, military: bool) -> String {
 fn class_rule(kind: UnitKind) -> Option<ClassRule> {
     let class = data::unit_class(kind)?;
     let rule = if data::unit_era_tier(kind) >= TRIANGLE_END_ERA_TIER {
-        "No class bonuses, for it or against it.".into()
+        "No class bonuses for or against it.".into()
     } else {
         match class {
             UnitClass::Melee => format!(
