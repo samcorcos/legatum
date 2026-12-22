@@ -182,6 +182,10 @@ pub enum Request {
         city: CityId,
         tile: Hex,
     },
+    /// Show the map through `lens` (the lens sheet, `crate::lens`).
+    SetLens {
+        lens: legatum_client::lens::Lens,
+    },
     /// The deal table with `team` (`crate::deal`), on `kind` (else the first that can be offered) at `gold`.
     OpenDeal {
         team: TeamId,
@@ -311,6 +315,10 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// The map's lens and what the lens sheet says (`crate::lens`).
+    pub lens: crate::lens::LensSnapshot,
+    /// The world map's alarms and your capital (`crate::worldmap`).
+    pub world: crate::worldmap::WorldSnapshot,
     /// An online game's seats and Ready (`crate::online`); None in a game on this phone alone.
     pub online: Option<crate::online::TurnStatus>,
     /// The Declare War prompt and a captured city's raze toggle (`unit_orders.rs`).
@@ -478,6 +486,8 @@ pub struct ClientSession {
     feedback_on: bool,
     /// The turn whose record was last queued for upload, so one moment is queued once.
     uploaded_turn: Option<u32>,
+    /// The map's lens (`crate::lens`).
+    lens: crate::lens::LensState,
     /// An online game (`crate::online`): the view comes from the host, End turn is Ready. None for a game played
     /// on this phone alone.
     online: Option<crate::online::RemoteTurn>,
@@ -735,6 +745,7 @@ impl ClientSession {
             notes: extras.notes,
             feedback_on: extras.feedback_on,
             uploaded_turn: None,
+            lens: Default::default(),
             online: None,
             unit_orders: Default::default(),
             economy: economy::Economy::default(),
@@ -795,6 +806,7 @@ impl ClientSession {
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
             next_moment: 1,
+            lens: Default::default(),
             online: Some(remote),
         };
         // Coming back to a game that is over opens on its end, as a finished save does; to one that goes on without
@@ -1429,6 +1441,10 @@ impl ClientSession {
                 } else {
                     self.notice = Some("That city is not yours.".into());
                 }
+            }
+            Request::SetLens { lens } => {
+                let unit = self.selected_unit().map(|u| u.id);
+                self.lens.set(&self.view, unit, lens);
             }
             Request::OpenDeal { team, kind, gold } => {
                 if legatum_client::diplomacy::living_rival(&self.view, team)
@@ -2184,6 +2200,7 @@ impl ClientSession {
             reach,
             route,
             pending,
+            settle: self.lens.marks(view, unit.map(|u| u.id), &self.plan.orders),
         }
     }
 
@@ -2450,6 +2467,10 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
+            lens: self
+                .lens
+                .snapshot(view, self.selected_unit().map(|u| u.id), orders),
+            world: crate::worldmap::world_snapshot(view),
             online: self.online.as_ref().map(|r| r.status(view)),
             moment: self.moments.front().cloned(),
             moments_waiting: self.moments.len().saturating_sub(1),

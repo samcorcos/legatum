@@ -6,6 +6,8 @@ import SwiftUI
 struct GameView: View {
     @ObservedObject var game: NativeGame
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    /// The Lens or world map sheet open over the map (NativeMapTools.swift).
+    @State var mapTool: MapTool? = nil
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
@@ -39,12 +41,18 @@ struct GameView: View {
                         .transition(.opacity)
                     }
                     Spacer(minLength: 0)
-                    Foot(snapshot: snapshot, game: game)
+                    MapToolsFoot(snapshot: snapshot, game: game, tool: $mapTool) {
+                        Foot(snapshot: snapshot, game: game)
+                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
                 .accessibilityHidden(pageOpen)
+            }
+            if mapTool == .world, !pageOpen {
+                WorldMapLayer(game: game, tool: $mapTool)
+                    .transition(.opacity)
             }
             // A page covers the map: your city's, the turn report, the race or a rival's.
             Group {
@@ -99,6 +107,9 @@ struct GameView: View {
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
         .animation(.easeOut(duration: 0.22), value: game.snapshot?.moment?.id)
+        // The world map sheet comes and goes with a fade; a page over the map (a moment counts) puts the map tools away.
+        .animation(.easeOut(duration: 0.18), value: mapTool)
+        .onChange(of: pageOpen) { if $0 { mapTool = nil } }
         .onAppear { NativeSound.shared.playMusic(game.snapshot?.music) }
         .onChange(of: game.snapshot?.music) { NativeSound.shared.playMusic($0) }
         .modifier(FeedbackConsent(feedback: game.feedback))
@@ -279,6 +290,13 @@ struct TurnSummary: View {
 struct Foot: View {
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
+
+    /// A surface over the turn button: the open picker, the forecast strip or a unit's tray (the branches below). The
+    /// map tools (NativeMapTools.swift) hide while one shows, so a new foot surface is added here too. The goal strip
+    /// does not count: the tools stay above it.
+    static func hasSurface(_ s: Snapshot) -> Bool {
+        s.picker != nil || s.preview != nil || s.selected?.isUnit == true
+    }
 
     private var trayLeads: Bool {
         // Once the game is over, Final standings leads.
@@ -522,6 +540,10 @@ struct UnitTray: View {
             Text(unit.status ?? unit.order.map(orderLine) ?? stats)
                 .font(Atlas.body(14))
                 .foregroundColor(unit.status == nil && unit.order == nil ? Atlas.ink : Atlas.muted)
+            // A founder in hand brings the Settle lens: its key (NativeMapTools.swift).
+            if let lens = game.snapshot?.lens, lens.settle {
+                SettleTrayKey(lens: lens)
+            }
             if unit.addingStops == true {
                 Text("Tap where the route goes next. Tap its end to finish.")
                     .font(Atlas.body(13))

@@ -137,7 +137,8 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction): Uni
     stats.push({ id: ranged ? 'ranged' : 'strength', label: ranged ? 'Ranged strength' : 'Strength', value, from, delta: from === undefined ? null : deltaPercent(value, from) });
   }
   if (ranged && now.range) stats.push({ id: 'range', label: 'Range', value: now.range, from: prev?.range ? prev.range : undefined, delta: null });
-  if (now.military || now.moves) {
+  // An aircraft flies from its hangar and never moves on the map: its reach is its range.
+  if (cls !== 'Air' && (now.military || now.moves)) {
     const from = prev?.moves;
     const moves = u?.unit_moves ?? now.moves;
     stats.push({ id: 'moves', label: 'Moves', value: moves, from, delta: from === undefined || from === moves ? null : { text: `${moves > from ? '+' : '−'}${Math.abs(moves - from)}`, tone: moves > from ? 'good' : 'bad' } });

@@ -113,12 +113,17 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     // A finished Fighter states its job: the kicker carries the city, the body scrolls and the buttons stay pinned.
     await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 2000);
     await endPlanning(page);
-    await page.clock.runFor(100);
+    // A rival's city fires on you this turn: its playback comes first, so skip it, as a player would.
+    const skipFights = page.getByTestId('fight-strip').getByRole('button', { name: /^Skip/ });
     // The held first-Fighter introduction comes before the timed ready card.
     const intro = page.getByRole('dialog', { name: 'Introducing the Fighter' });
     const skip = intro.getByRole('button', { name: /^Skip/ });
     const proceed = intro.getByRole('button', { name: /^Continue/ });
-    await expect(skip.or(proceed)).toBeVisible();
+    await expect.poll(async () => {
+      await page.clock.runFor(100);
+      await skipFights.evaluateAll((buttons) => (buttons[0] as HTMLButtonElement | undefined)?.click());
+      return skip.or(proceed).isVisible();
+    }, { timeout: 20_000 }).toBe(true);
     // The film can finish between the visibility check and the click.
     await skip.evaluateAll((buttons) => (buttons[0] as HTMLButtonElement | undefined)?.click());
     await proceed.click();

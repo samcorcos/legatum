@@ -7,6 +7,7 @@ import path from 'node:path';
 import type { useGame } from '../src/store';
 import { coreFixture } from '../src/test/coreFixture';
 import { roadsFixture } from '../src/test/roadsFixture';
+import { expectGameTurn } from './tour/helpers';
 
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void }; };
 const out = process.env.ROADS_SHOTS ? path.resolve(process.env.ROADS_SHOTS) : path.resolve('test-results/roads-art');
@@ -32,7 +33,7 @@ async function open(page: Page, f: ReturnType<typeof roadsFixture>) {
   }, { game: coreFixture(f.fixture) });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('40');
+  await expectGameTurn(page, 40, 60_000);
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
 }
