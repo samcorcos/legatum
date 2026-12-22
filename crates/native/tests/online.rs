@@ -884,6 +884,10 @@ fn an_online_deal_table_says_it_has_no_price_and_a_new_turn_closes_it() {
     assert_eq!(deal["verdict"]["tone"], "muted", "{deal}");
     let text = deal["verdict"]["text"].as_str().unwrap();
     assert!(text.starts_with("Live price quotes aren"), "{text}");
+    assert_eq!(
+        deal["offer_enabled"], true,
+        "the offer can still go: {deal}"
+    );
 
     w.play(1, json!({ "m": "end_turn" }));
     w.play(0, json!({ "m": "end_turn" }));

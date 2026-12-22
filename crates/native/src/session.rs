@@ -500,7 +500,7 @@ struct Carried {
 const MAX_REWINDS: usize = 1000;
 
 /// An offer to an AI empire in an online game: the phone cannot ask the host for the AI's price yet.
-const ONLINE_NO_QUOTES: &str = "Not in online games yet.";
+const ONLINE_NO_QUOTES: &str = "No live price in online games.";
 
 impl Carried {
     fn from_envelope(envelope: &SaveEnvelope) -> Carried {

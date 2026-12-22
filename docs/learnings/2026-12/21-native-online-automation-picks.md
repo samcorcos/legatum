@@ -17,7 +17,7 @@ The same holds for anything that asks the engine (2026-12-22, round 6): `with_ga
 and returns an error that the callers turn into None, so the ranged strip and the Declare War page showed no odds and
 deal prices read "Would not accept". Forecasts now go to the host (`ForecastAsk`: unit, target, melee or ranged, the
 War declarations queued this turn; `pending_wars` on the wire, as `app/src/remote.ts`); an offer to an AI empire
-is a blocked row, "Not in online games yet." (its own state, so the price tag does not read as a refusal). Online pre-checks cannot refuse (the host validates after the edit),
+is a blocked row, "No live price in online games." (its own state, so the price tag does not read as a refusal). Online pre-checks cannot refuse (the host validates after the edit),
 so `remote_validation` drops the orders the host refused from the plan. Tests host a staged save
 (`Host { save }`, the web's `fromSave` path): note `GameSetup::standard` puts the two humans on one team, so a test
 fight is against an AI empire (player 2).
