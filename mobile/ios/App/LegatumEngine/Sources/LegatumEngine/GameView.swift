@@ -16,7 +16,8 @@ struct GameView: View {
             || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
             || (game.onlineSeatsOpen && game.snapshot?.online != nil)
-            || game.snapshot?.warPrompt != nil || game.snapshot?.gameReport != nil || momentOpen
+            || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil
+            || game.snapshot?.gameReport != nil || momentOpen
     }
 
     /// A game moment covers everything, pages included (NativeMoments.swift).
@@ -80,6 +81,9 @@ struct GameView: View {
                     }
                 } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     CityPageView(page: page, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, let page = snapshot.unitPage {
+                    // What the unit tray's More opens (NativeUnitPage.swift).
+                    UnitPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
                 } else if let report = game.snapshot?.gameReport {
