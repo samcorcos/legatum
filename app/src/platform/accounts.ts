@@ -390,8 +390,11 @@ export function claimNewCampaignIfSignedIn(campaignId: string): void {
 }
 
 let sessionGeneration = 0;
-/** This session asked to delete its account and got no certain answer. In memory only: a reload forgets it. */
-let deleteInDoubt = false;
+/**
+ * This session asked to delete its account and got no certain answer: a fresh marker each time, null when there is no
+ * doubt. In memory only: a reload forgets it.
+ */
+let deleteInDoubt: object | null = null;
 let uploadChain: Promise<void> = Promise.resolve();
 const pendingUploads = new Map<string, PendingUpload>();
 /** Separate from pendingUploads: tracks any in-flight write whose server outcome became uncertain (network/5xx). */
@@ -431,7 +434,7 @@ function isCurrentSession(gen: number, accountId: string): boolean {
 
 function setSession(next: AccountSession | null): void {
   sessionGeneration++;
-  deleteInDoubt = false;
+  deleteInDoubt = null;
   pendingUploads.clear();
   uncertainWrites.clear();
   loadedTabRevisions.clear();
@@ -582,7 +585,7 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
     }
     // A server error may come after the account is gone.
     if (resp.status >= 500) {
-      deleteInDoubt = true;
+      deleteInDoubt = {};
       return { ok: false, error: DELETE_UNCONFIRMED };
     }
     if (!resp.ok) {
@@ -593,7 +596,7 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
     return { ok: true };
   } catch {
     // Signed out or in as someone else meanwhile: the doubt is not about the account here now.
-    if (isCurrentSession(gen, current.account.id)) deleteInDoubt = true;
+    if (isCurrentSession(gen, current.account.id)) deleteInDoubt = {};
     return { ok: false, error: DELETE_UNCONFIRMED };
   }
 }
@@ -1056,6 +1059,7 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     if (!isCurrentSession(gen, current.account.id)) return null;
   }
 
+  const doubt = deleteInDoubt;
   try {
     const resp = await fetch(`${base}/v1/saves`, {
       headers: { Authorization: `Bearer ${current.token}` },
@@ -1069,11 +1073,11 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
       updateSnapshot({ loadingSaves: false, syncState: 'offline' });
       return null;
     }
-    // It answered for this account, so the account is still there.
-    deleteInDoubt = false;
     const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
     // Re-check session generation AFTER reading the body so an account switch between headers and body never leaks saves.
     if (!isCurrentSession(gen, current.account.id)) return null;
+    // Asked after that deletion and answered: the account is still there. A list asked for before it proves nothing.
+    if (deleteInDoubt === doubt) deleteInDoubt = null;
     updateSnapshot({ cloudSaves: Array.isArray(data.saves) ? data.saves : [], listed: Array.isArray(data.saves) });
     await settleKeptGames(current, gen);
     if (!isCurrentSession(gen, current.account.id)) return null;

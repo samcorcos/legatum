@@ -253,6 +253,29 @@ describe('AccountDialog', () => {
     expect(button('Delete permanently')).toBeUndefined();
   });
 
+  it('still says the account may be gone when a list asked for before the deletion answers after it', async () => {
+    signIn();
+    let answerList!: () => void;
+    const list = new Promise<void>((r) => { answerList = r; });
+    const deletions = [() => { throw new TypeError('Failed to fetch'); }, () => Response.json({ error: 'unauthorized' }, { status: 401 })];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE') return deletions.shift()!();
+      await list;
+      return Response.json({ saves: [] });
+    }) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    await act(async () => button('Delete account').click());
+    await act(async () => button('Delete permanently').click());
+    await flush();
+    answerList();
+    await flush();
+    expect(host.textContent).toContain('No synced games yet.');
+    await act(async () => button('Delete permanently').click());
+    await flush();
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe('You have been signed out. Your account may already be deleted.');
+  });
+
   it('does not say "Synced" while the first list loads, nor while a game here is in no account', async () => {
     signIn();
     vi.stubGlobal('indexedDB', new IDBFactory());
