@@ -150,6 +150,13 @@ describe('platform/accounts', () => {
     expect(await deleteCloudSave('camp-9')).toBe(true);
     expect(getAccountSnapshot().cloudSaves).toHaveLength(0);
 
+    // The server lists by upload time; every list here is last played first.
+    const listed = (campaignId: string, savedAt: string) => ({ campaignId, turn: 3, savedAt, label: 'Sam', rulesVersion: 148, sizeBytes: 9, updatedAt: 1 });
+    globalThis.fetch = vi.fn(async () => Response.json({ saves: [
+      listed('played-first', '2026-12-13T09:00:00.000Z'), listed('played-last', '2026-12-13T12:00:00.000Z'),
+    ] })) as unknown as typeof fetch;
+    expect((await refreshCloudSaves())?.map((s) => s.campaignId)).toEqual(['played-last', 'played-first']);
+
     // Network outage sets syncState to offline without throwing or clearing the session.
     globalThis.fetch = vi.fn(async () => { throw new TypeError('offline'); }) as unknown as typeof fetch;
     expect(await refreshCloudSaves()).toBeNull();

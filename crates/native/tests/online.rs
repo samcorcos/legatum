@@ -6,8 +6,10 @@
 
 use legatum_core::diplomacy::RelationState;
 use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::state::Map;
-use legatum_core::{Faction, GameSetup, GameState, Hex, PlayerId, Terrain, UnitId, UnitKind};
+use legatum_core::state::{Aircraft, Map};
+use legatum_core::{
+    Faction, GameSetup, GameState, Hex, Order, PlayerId, Terrain, UnitId, UnitKind,
+};
 use legatum_native::online::wire::{
     self, KIND_BYE, KIND_CLOSE, KIND_DATA, KIND_OPEN, KIND_STATUS, KIND_SUMMARY,
 };
@@ -81,6 +83,8 @@ struct World {
     chunks: usize,
     /// The relay refuses new rooms: "too fast", with this Retry-After (seconds).
     refuse_rooms: Option<u32>,
+    /// The orders each guest phone last sent its host.
+    orders_sent: HashMap<usize, Vec<Order>>,
 }
 
 impl World {
@@ -96,6 +100,7 @@ impl World {
             guests: HashMap::new(),
             chunks: 0,
             refuse_rooms: None,
+            orders_sent: HashMap::new(),
         }
     }
 
@@ -340,6 +345,11 @@ impl World {
                     _ => {}
                 }
             } else {
+                let msg: Value = serde_json::from_slice(&bytes).unwrap_or_default();
+                if msg["type"] == "orders" {
+                    self.orders_sent
+                        .insert(i, serde_json::from_value(msg["orders"].clone()).unwrap());
+                }
                 self.send_to_host(wire::encode_frame(conn, KIND_DATA, &bytes));
             }
         }
@@ -662,13 +672,16 @@ fn an_automated_city_chooses_its_build_at_ready() {
     );
 }
 
-/// The save of a 24 x 16 grassland game of two humans on one team (the host, Switzerland, in seat 0; the guest,
-/// Byzantium, in seat 1) and AI empires, staged by `build`.
-fn staged_save(war: bool, build: impl FnOnce(&mut GameState)) -> Value {
+/// The save of a grassland game on a map of this size (None: the standard one), with two humans on one team (the
+/// host, Switzerland, in seat 0; the guest, Byzantium, in seat 1) and AI empires, staged by `build`.
+fn staged_save(size: Option<(i32, i32)>, war: bool, build: impl FnOnce(&mut GameState)) -> Value {
     let mut setup = GameSetup::standard(1, [Faction::Switzerland, Faction::Byzantium]);
     setup.players[1].is_human = true;
-    (setup.width, setup.height) = (24, 16);
-    let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+    if let Some(size) = size {
+        (setup.width, setup.height) = size;
+    }
+    let map = Map::new(setup.width, setup.height, Terrain::Grassland);
+    let mut state = blank_game(&setup, map);
     if war {
         for r in &mut state.diplomacy.as_mut().unwrap().relations {
             r.state = RelationState::War;
@@ -681,9 +694,19 @@ fn staged_save(war: bool, build: impl FnOnce(&mut GameState)) -> Value {
     save
 }
 
-/// That game hosted from its save, with the guest in its seat: the shipped "host a save" path (TS `fromSave`).
+/// That game on a 24 x 16 map, hosted from its save, with the guest in its seat: the shipped "host a save" path
+/// (TS `fromSave`).
 fn staged_online(war: bool, build: impl FnOnce(&mut GameState)) -> World {
-    host_save(&staged_save(war, build))
+    staged_online_on(Some((24, 16)), war, build)
+}
+
+/// `staged_online` on a map of this size (None: the standard one).
+fn staged_online_on(
+    size: Option<(i32, i32)>,
+    war: bool,
+    build: impl FnOnce(&mut GameState),
+) -> World {
+    host_save(&staged_save(size, war, build))
 }
 
 fn host_save(save: &Value) -> World {
@@ -769,7 +792,7 @@ fn a_guest_declares_war_and_attacks_through_the_host() {
 /// the events it saw. The local game is the same save with the host's seat, which holds nothing, played by the AI.
 #[test]
 fn a_guests_report_matches_the_same_seat_in_a_local_game() {
-    let mut save = staged_save(true, |state| {
+    let mut save = staged_save(Some((24, 16)), true, |state| {
         let settler = spawn_unit(state, GUEST, UnitKind::Settler, Hex::from_offset(8, 6));
         legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
         spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(8, 6));
@@ -844,7 +867,9 @@ fn an_order_the_host_refuses_leaves_the_guests_plan() {
         "{}",
         snap["notice"]
     );
-    let snap = w.snapshot(1);
+    // The app redraws with this request, as often as the host has news: the reason stays.
+    w.play(1, json!({ "m": "snapshot" }));
+    let snap = w.play(1, json!({ "m": "snapshot" }));
     assert!(
         !snap["orders"].to_string().contains("UpgradeUnit"),
         "{}",
@@ -973,6 +998,208 @@ fn an_online_deal_table_says_it_has_no_price_and_a_new_turn_closes_it() {
     w.play(0, json!({ "m": "end_turn" }));
     assert_eq!(w.turn(1), 2);
     assert!(w.snapshot(1)["deal"].is_null());
+}
+
+/// An order that moves or stands `unit` this turn (`legatum_client::plan::unit_action`), in a list of orders.
+fn acts(orders: &[Order], unit: UnitId) -> Vec<Order> {
+    orders
+        .iter()
+        .filter(|o| legatum_client::plan::unit_action(o) == Some(unit))
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_guests_campaign_acts_at_ready_and_keeps_an_explicit_order() {
+    let mut soldiers = Vec::new();
+    let mut target = legatum_core::CityId(0);
+    // The standard map: a campaign's look-ahead builds a whole map from the setup, and 24 x 16 is too small for one.
+    let mut w = staged_online_on(None, true, |state| {
+        let settler = spawn_unit(state, FOE, UnitKind::Settler, Hex::from_offset(11, 6));
+        target = legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        // A city of its own, so the guest is not out of the game at the end of the turn.
+        let settler = spawn_unit(state, GUEST, UnitKind::Settler, Hex::from_offset(3, 6));
+        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        soldiers = [5, 7]
+            .map(|row| spawn_unit(state, GUEST, UnitKind::Rifleman, Hex::from_offset(7, row)))
+            .to_vec();
+        for u in state.units.values_mut().filter(|u| u.owner == GUEST) {
+            u.campaign = Some(target);
+        }
+        // It keeps the city in sight; it is not in the campaign.
+        spawn_unit(state, GUEST, UnitKind::Scout, Hex::from_offset(9, 6));
+    });
+    let (own, member) = (soldiers[0], soldiers[1]);
+    assert_eq!(w.snapshot(1)["campaigns"][0]["units"], 2);
+    // The player holds one member back: its order stands, and only the other marches with the campaign.
+    w.play(1, json!({ "m": "select_unit", "unit": own.0 }));
+    let snap = w.play(1, json!({ "m": "skip" }));
+    let plan = snap["orders"].clone();
+
+    let snap = w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(snap["online"]["ready"], true, "{}", snap["online"]);
+    assert_eq!(
+        snap["orders"], plan,
+        "the plan on screen stays the player's"
+    );
+    let sent = w.orders_sent[&1].clone();
+    assert_eq!(acts(&sent, own), vec![Order::SkipUnit { unit: own }]);
+    assert!(
+        sent.contains(&Order::SetCampaign {
+            unit: own,
+            city: None
+        }),
+        "it leaves the campaign: {sent:?}"
+    );
+    assert_eq!(acts(&sent, member).len(), 1, "{sent:?}");
+
+    // Keep planning takes the campaign's orders back; Ready adds them again, once.
+    let snap = w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(snap["online"]["ready"], false, "{}", snap["online"]);
+    assert_eq!(
+        serde_json::to_value(w.orders_sent[&1].clone()).unwrap(),
+        plan
+    );
+    w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(w.orders_sent[&1].clone(), sent);
+
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 2);
+    let snap = w.play(1, json!({ "m": "select_unit", "unit": own.0 }));
+    assert_eq!(snap["selected"]["pos"], at(7, 5), "it held: {snap}");
+    let snap = w.play(1, json!({ "m": "select_unit", "unit": member.0 }));
+    assert_ne!(snap["selected"]["pos"], at(7, 7), "it marched");
+    let campaign = &snap["campaigns"][0];
+    assert_eq!(campaign["units"], 1, "{campaign}");
+    assert_eq!(campaign["first"], member.0, "{campaign}");
+}
+
+#[test]
+fn a_guests_aircraft_gets_the_hosts_forecast_and_a_new_turn_ends_its_aim() {
+    let mut bomber = UnitId(0);
+    let mut w = staged_online(true, |state| {
+        let settler = spawn_unit(state, GUEST, UnitKind::Settler, Hex::from_offset(4, 6));
+        let home =
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        bomber = state.alloc_unit_id();
+        state.aircraft.push(Aircraft {
+            id: bomber,
+            kind: UnitKind::Bomber,
+            city: home,
+            hp: 100,
+            xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
+        });
+        spawn_unit(state, FOE, UnitKind::Rifleman, Hex::from_offset(6, 6));
+        let settler = spawn_unit(state, FOE, UnitKind::Settler, Hex::from_offset(18, 6));
+        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+    });
+    // The phone holds no game: the row waits for the host, then shows what the strike does.
+    let snap = w.play(1, json!({ "m": "open_air", "plane": bomber.0 }));
+    let row = &snap["air_page"]["targets"][0];
+    assert_eq!(row["result"], "Waiting for the host…", "{row}");
+    let row = w.snapshot(1)["air_page"]["targets"][0].clone();
+    let result = row["result"].as_str().unwrap().to_string();
+    assert!(
+        result.contains("health") || result == "Destroys it",
+        "{row}"
+    );
+
+    w.play(
+        1,
+        json!({ "m": "aim_air", "plane": bomber.0, "aim": "strike" }),
+    );
+    w.play(1, json!({ "m": "tap", "hex": at(6, 6) }));
+    let aimed = w.snapshot(1)["air_aim"]["target"].clone();
+    assert_eq!(aimed["result"], result.as_str(), "{aimed}");
+    assert_eq!(aimed["defender_hp"], 100, "{aimed}");
+    assert!(
+        aimed["defender_hp_after"].as_i64().unwrap() < 100,
+        "{aimed}"
+    );
+
+    // Still aiming when the turn ends, with no unit to select next: the next turn starts without the aim, as a game
+    // on this phone does.
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 2);
+    assert!(w.snapshot(1)["air_aim"].is_null());
+}
+
+#[test]
+fn a_guests_strike_promises_nothing_before_the_host_answers() {
+    let (mut first, mut second) = (UnitId(0), UnitId(0));
+    let mut w = staged_online(true, |state| {
+        let found = |state: &mut GameState, owner, col| {
+            let settler = spawn_unit(state, owner, UnitKind::Settler, Hex::from_offset(col, 6));
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap()
+        };
+        let home = found(state, GUEST, 4);
+        let target = found(state, FOE, 11);
+        state
+            .cities
+            .get_mut(&target)
+            .unwrap()
+            .buildings
+            .insert(legatum_core::BuildingKind::AirDefence);
+        for id in [&mut first, &mut second] {
+            *id = state.alloc_unit_id();
+            state.aircraft.push(Aircraft {
+                id: *id,
+                kind: UnitKind::Bomber,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+        }
+        spawn_unit(state, FOE, UnitKind::Tank, Hex::from_offset(8, 7));
+        spawn_unit(state, FOE, UnitKind::Archer, Hex::from_offset(7, 6));
+        spawn_unit(state, GUEST, UnitKind::Scout, Hex::from_offset(9, 6));
+    });
+    let aim = |w: &mut World, plane: UnitId, col: i32| {
+        w.play(
+            1,
+            json!({ "m": "aim_air", "plane": plane.0, "aim": "strike" }),
+        );
+        let snap = w.play(1, json!({ "m": "tap", "hex": at(col, 6) }));
+        snap["air_aim"]["target"].clone()
+    };
+    // An Air Defence the guest can see is said at once, before the host answers; the forecast adds its numbers.
+    let t = aim(&mut w, first, 11);
+    assert_eq!(t["result"], "Air Defence stops it", "{t}");
+    assert_eq!(t["intercept"], "An Air Defence meets it", "{t}");
+    assert_eq!(t["safe"], false, "{t}");
+    let t = w.snapshot(1)["air_aim"]["target"].clone();
+    let line = t["intercept"].as_str().unwrap();
+    assert!(line.len() > "An Air Defence meets it".len(), "{t}");
+    assert_eq!(t["result"], "Air Defence stops it", "{t}");
+    assert_eq!(t["safe"], false, "{t}");
+
+    // A target with none known: nothing says it is safe until the host does.
+    let t = aim(&mut w, second, 7);
+    assert_eq!(t["result"], "Waiting for the host…", "{t}");
+    assert!(t["intercept"].is_null(), "{t}");
+    assert_eq!(t["safe"], false, "{t}");
+    let t = w.snapshot(1)["air_aim"]["target"].clone();
+    assert_eq!(t["safe"], true, "{t}");
+
+    // One of the second aircraft's targets is answered, the others are not: the rows keep the map's order.
+    let order = |page: &Value| -> Vec<Value> {
+        let rows = page["targets"].as_array().unwrap();
+        rows.iter().map(|r| r["at"].clone()).collect()
+    };
+    let page = w.play(1, json!({ "m": "open_air", "plane": second.0 }))["air_page"].clone();
+    assert_eq!(page["forecasts_pending"], true, "{page}");
+    assert_eq!(order(&page), vec![at(11, 6), at(8, 7), at(7, 6)], "{page}");
+    // With every answer in, they go by the damage a strike does.
+    let page = w.snapshot(1)["air_page"].clone();
+    assert_eq!(page["forecasts_pending"], false, "{page}");
+    assert_eq!(order(&page), vec![at(11, 6), at(7, 6), at(8, 7)], "{page}");
 }
 
 #[test]

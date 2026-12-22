@@ -384,6 +384,11 @@ pub enum Decision {
         id: UnitId,
         label: String,
     },
+    /// An aircraft with a target in reach and no answer yet (added by the native session, `crates/native/src/air.rs`).
+    Air {
+        id: UnitId,
+        label: String,
+    },
     City {
         id: CityId,
         label: String,
