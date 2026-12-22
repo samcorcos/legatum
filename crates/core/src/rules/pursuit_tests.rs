@@ -648,7 +648,7 @@ fn g20_war_on_an_ally_still_holds_the_attack_for_the_first_turn_of_war() {
         "war on an ally takes effect next turn"
     );
     assert!(battles_on(&e1, scout).is_empty());
-    assert_eq!(s1.units[&spearman].pos, here, "holds until War starts");
+    assert_eq!(s1.units[&spearman].pos, here, "holds until War begins");
     assert_eq!(
         pursuit(&e1, spearman),
         Some((PursuitOutcome::AwaitingWar, Some(step)))
