@@ -171,6 +171,21 @@ uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech
 name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
 iPhone app played (on either screens) were named `native-...` and never uploaded.
 
+As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
+resolved turn's events and queues them, one on screen at a time over everything: your new era (what it brings, the
+era's film, Choose research when nothing is queued), a new Age's score check (your VP as the target's boxes, where
+you stand, the Age card, its price on the filled button when it can be paid now, then a row in the queued strip
+with a × until the turn ends), a world wonder you built (its film), a wonder race
+lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, your empire's
+fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
+plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
+the quiet one beside it; the end and your fall offer View the map, with Back to title as the quiet button, and
+Final standings (the filled turn button once the game is over) shows the end again, without its
+film or haptic. Films play once a session,
+letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
+unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
+Read more, the Game report and One more turn.
+
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
 orders and More. Found city (for a founder) or Ranged Attack (with a target in reach) is the first orb, filled; then
@@ -206,7 +221,7 @@ plate with what it gains and costs and the one filled button; ordered, the row s
 technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
 research goal (a later era's technology, its own list) and, once every technology is known, the Science
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
-build (the web's catalogue Buy), the turn report's lines for purchases, and the Age card payment (the moments lane).
+build (the web's catalogue Buy) and the turn report's lines for purchases; the Age card payment is the moments lane's.
 
 As built: Settings, Load an earlier turn, Save to file and Open a saved file (`NativeSettings.swift`,
 `NativeSound.swift`, `NativeSaveFiles.swift`; `crates/client/src/savefile.rs`, `session.rs` `open_file`,
@@ -215,14 +230,24 @@ campaigns and map animations: Sound, Effects and Music volumes, Vibration, Show 
 again, in the one `NativeSettingsStore` (UserDefaults; the advisor rows act on the advisor's own memory,
 `legatum.native.advisor.v1`, and tell an open game through `onAdvisor` / `onAdvisorReset`); the version line at the
 foot. The native screens now play the web's sounds and music from the bundled `public/audio` and its manifest
-(effects through `Feel`, the title's music and your people's peace music; war music and the era shelf are still to
-come). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
+(effects through `Feel`; the music is described below). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
 dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
 rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
 share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
 refused in the web's words when it is not a save, is damaged, has older rules or other human players. Fields of a
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
+
+As built (2026-12-21): the music (`crates/client/src/music.rs`, `NativeSound.swift`; parity with `feel/sound.ts` in
+`app/src/music.wasm.test.ts`). The snapshot says what the music is for (War or Peace, your people, your era), and Rust
+names the track, as on the web: a game opens on your people's own track, War music plays while you are at War with a
+living empire (3 s crossfade each way), and a new era turns the shelf for the next track without cutting this one. A
+track that ends is followed by another after 4 s of silence, never the same one while there is a choice, and a track
+left for another goes on from where it was. While two tracks cross, a new choice waits and only the last one asked for is
+taken, so quick turns of War and Peace never pile up tracks (the web starts a new crossfade each time). Not yet: another
+people's music while you meet them, and the music giving way to a film; both come with the moments that show them.
+The native playback (fades, resuming, silences, interruptions, volume) has never been run in a simulator or on a phone,
+and nobody has listened to it; the above is what the code is written to do (the choice of track is tested).
 
 ## Phase 3. Web and desktop use the Rust map
 

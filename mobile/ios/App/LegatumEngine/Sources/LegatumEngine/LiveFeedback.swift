@@ -334,12 +334,18 @@ private final class SpeechListener {
         if audio.isRunning {
             audio.stop()
         }
+        releaseSession()
+    }
+
+    /// Give the microphone and the audio session back, also when listening could not start.
+    private func releaseSession() {
         if tapped {
             audio.inputNode.removeTap(onBus: 0)
             tapped = false
         }
         if activated {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            // Not deactivated: that would stop the game's music, which shares the session.
+            NativeSound.shared.takeSession()
             activated = false
         }
     }
@@ -352,11 +358,12 @@ private final class SpeechListener {
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetooth])
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
             activated = true
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
             let input = audio.inputNode
             let format = input.outputFormat(forBus: 0)
             guard format.channelCount > 0, format.sampleRate > 0 else {
+                releaseSession()
                 onStatus?(.problem("No microphone was found."))
                 return
             }
@@ -370,6 +377,7 @@ private final class SpeechListener {
             audio.prepare()
             try audio.start()
         } catch {
+            releaseSession()
             onStatus?(.problem("The microphone could not start."))
             return
         }

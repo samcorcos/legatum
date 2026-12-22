@@ -16,7 +16,7 @@
 //! - `Order::UpgradeAircraft`: upgrade a based aircraft to its newest researched form (a Biplane
 //!   to a Fighter or a Bomber, the player's choice; a Fighter or Bomber to its Stealth form).
 //!
-//! A Fighter on guard intercepts: a strike on a tile within `data::FIGHTER_RANGE` of an enemy
+//! A Fighter on guard intercepts: a strike on a tile within `data::fighter_guard_radius` of an enemy
 //! Fighter's city does not land. Strikes are taken in aircraft-id order and each Fighter intercepts
 //! one per turn, lowest id first; the striker and the Fighter then trade damage like a melee
 //! exchange (the striker's strength against the Fighter's). A Fighter with a valid strike order has
@@ -1450,11 +1450,13 @@ mod tests {
         // The second Bomber's strike landed on the city: one interception per Fighter per turn.
         assert!(next.cities[&b].hp < 200);
         assert_eq!(plane_hp(&next, second), Some(100));
-        // A Fighter within 4 hexes of the target protects it; one farther away does not.
+        // A Fighter within its guard radius of the target protects it; one farther away does not.
         let mut far = s.clone();
         far.aircraft.retain(|p| p.kind != UnitKind::Fighter);
         let c = city(&mut far, 1, hex(11, 9), 2);
-        assert!(hex(11, 9).distance(hex(7, 4)) > crate::data::FIGHTER_RANGE);
+        assert!(
+            hex(11, 9).distance(hex(7, 4)) > crate::data::fighter_guard_radius(UnitKind::Fighter)
+        );
         base_new(&mut far, c, UnitKind::Fighter);
         let (hit, _) = resolve_tactical_turn(&far, &strike(first, hex(7, 4)));
         assert!(
@@ -1610,7 +1612,10 @@ mod tests {
         let view = crate::player_view(&s, P0);
         let f = crate::forecast_attack_mode(&view, plane, hex(6, 4), crate::AttackMode::Ranged)
             .expect("a forecast");
-        assert_eq!(f.attacker_strength.total, crate::data::era_scaled(64, 6));
+        assert_eq!(
+            f.attacker_strength.total,
+            crate::data::unit_stats(UnitKind::Bomber).ranged
+        );
         assert!(
             f.ranged && f.expected_damage_to_attacker == 0 && f.expected_damage_to_defender > 0
         );
@@ -3182,8 +3187,8 @@ mod tests {
             "Air Defence must intercept Jet Bomber at distance 16: {events:?}"
         );
 
-        // 2. Jet Fighter intercepts Jet Bomber at distance 16 within guard radius 4, not at 5.
-        for (guard_dist, should_intercept) in [(4, true), (5, false)] {
+        // 2. Jet Fighter intercepts Jet Bomber at distance 16 within guard radius 6, not at 7.
+        for (guard_dist, should_intercept) in [(6, true), (7, false)] {
             let mut s = game(&[0, 1]);
             s.map = crate::state::Map::new(28, 8, Terrain::Grassland);
             let base_hex = hex(2, 4);
@@ -3207,8 +3212,8 @@ mod tests {
             );
         }
 
-        // 3. Stealth Fighter intercepts Stealth Bomber at distance 20 within guard radius 5, not at 6.
-        for (guard_dist, should_intercept) in [(5, true), (6, false)] {
+        // 3. Stealth Fighter intercepts Stealth Bomber at distance 20 within guard radius 7, not at 8.
+        for (guard_dist, should_intercept) in [(7, true), (8, false)] {
             let mut s = game(&[0, 1]);
             s.map = crate::state::Map::new(32, 8, Terrain::Grassland);
             let base_hex = hex(2, 4);

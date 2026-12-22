@@ -34,7 +34,7 @@ order the orders were submitted in.
 
 **Shooting from the map (app only, 2026-12-12):** with a unit that fights only at range selected (`ranged > 0` and not `attacksInMelee`: an Archer, not a Keshig), a right-click or a confirmed touch tap on an enemy it can shoot now (at War, in range, clear line: `rangedTargets.ts::shootsOnTap`) queues `RangedAttack`, as in Civ 6, and the preview shows the shot; before, it queued a `MoveUnit` that marched the archer in to melee. Out of range, or with nothing to shoot, it is still a move. R selects Ranged Attack. In Move mode a pure ranged unit also shoots an enemy military unit outside a city if the shot is legal. Cities and empty camps keep the move order, preserving the choice to avoid bombardment or collect a camp reward. Core is unchanged: a `MoveUnit` onto an enemy unit is still a melee attack for any unit.
 
-**Ranged**: no retaliation; range 1-2; the Bomber's +24 vs. cities (`data::siege_city_bonus`, design 20 on the era curve). Resolves entirely before
+**Ranged**: no retaliation; range 1-2; the Bomber's +28 vs. cities (`data::siege_city_bonus`, design 23 on the era curve; Jet Bomber +39, Stealth Bomber +34; `air.md` "Bomber strikes on units"). Resolves entirely before
 movement/melee. **A shot fights as the ranged class** (`combat::fight_class`, `fight_class_bonus`, used by
 `rules/battle.rs::plan_fight_on` and `forecast.rs::forecast_attack_mode`; mirrored in `app/src/combat.ts`): a
 mounted unit firing its bow (the Keshig) gets no class bonus for the shot, a melee-line target gets none against it

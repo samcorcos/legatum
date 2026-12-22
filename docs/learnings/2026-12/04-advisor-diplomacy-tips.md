@@ -4,3 +4,4 @@
 - Empire names can be plural ("Mongols", "Aztecs"), so a sentence that makes the empire the subject of a present-tense verb breaks for some factions. Lead with a label instead ("Race leader: Mongols, 5 of 10 VP.").
 - Measured with `diplomacy-sim.local.test.ts` (project files, advisor-gap-audit/scripts): all seats AI, seat 0 Normal, tips evaluated each turn on the seat's view.
 - The advisor card hides while Diplomacy is open (`Advisor.tsx` pauses on `diplomacyOpen`), so a tip step that rings a control on the leader screen never shows. Diplomacy tips are one step on the rivals-list row whose instruction also names the button inside.
+- **Correction (2026-12-21):** the Peace and Alliance counts above came from simulated seats. A real human seat's plan held no treaty offer, so those tips never appeared until `advisor_orders_json` planned the seat as an AI (`21-advisor-plan-human-seat.md`). Coalition Gold is planned separately and was not affected.

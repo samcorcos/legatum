@@ -49,17 +49,17 @@ const PARTS: [(Part, &str); 3] = [
     (Part::World, "The world"),
 ];
 
-struct Ctx<'a> {
-    view: &'a PlayerView,
-    events: &'a [Event],
+pub(crate) struct Ctx<'a> {
+    pub(crate) view: &'a PlayerView,
+    pub(crate) events: &'a [Event],
 }
 
 impl Ctx<'_> {
-    fn mine(&self, p: PlayerId) -> bool {
+    pub(crate) fn mine(&self, p: PlayerId) -> bool {
         p == self.view.me
     }
 
-    fn empire(&self, p: PlayerId) -> String {
+    pub(crate) fn empire(&self, p: PlayerId) -> String {
         if p.is_barbarian() {
             return "Barbarians".into();
         }
@@ -70,7 +70,7 @@ impl Ctx<'_> {
     }
 
     /// "Your", "Sparta's", "the Barbarians'".
-    fn whose(&self, p: PlayerId) -> String {
+    pub(crate) fn whose(&self, p: PlayerId) -> String {
         if self.mine(p) {
             return "your".into();
         }
@@ -82,7 +82,7 @@ impl Ctx<'_> {
         }
     }
 
-    fn city(&self, id: CityId) -> String {
+    pub(crate) fn city(&self, id: CityId) -> String {
         self.view
             .cities
             .iter()
@@ -90,12 +90,12 @@ impl Ctx<'_> {
             .map_or_else(|| "a city".to_string(), |c| c.name.clone())
     }
 
-    fn city_pos(&self, id: CityId) -> Option<Hex> {
+    pub(crate) fn city_pos(&self, id: CityId) -> Option<Hex> {
         self.view.cities.iter().find(|c| c.id == id).map(|c| c.pos)
     }
 
     /// A unit's kind: from the map if it lives, else from the event that destroyed it.
-    fn unit_kind(&self, id: UnitId) -> Option<UnitKind> {
+    pub(crate) fn unit_kind(&self, id: UnitId) -> Option<UnitKind> {
         self.view
             .units
             .iter()
@@ -112,12 +112,12 @@ impl Ctx<'_> {
     }
 
     /// "your Warrior", "Sparta's Spartan Hoplite".
-    fn unit(&self, owner: PlayerId, kind: Option<UnitKind>) -> String {
+    pub(crate) fn unit(&self, owner: PlayerId, kind: Option<UnitKind>) -> String {
         let name = kind.map_or("unit", |k| unit_name(self.view, owner, k));
         format!("{} {name}", self.whose(owner))
     }
 
-    fn team_name(&self, team: TeamId) -> String {
+    pub(crate) fn team_name(&self, team: TeamId) -> String {
         let members: Vec<String> = self
             .view
             .players
@@ -133,13 +133,13 @@ impl Ctx<'_> {
     }
 
     /// The other side of a relation the player's team is in, if it is in it.
-    fn other_team(&self, a: TeamId, b: TeamId) -> Option<TeamId> {
+    pub(crate) fn other_team(&self, a: TeamId, b: TeamId) -> Option<TeamId> {
         let me = self.view.team;
         (a == me).then_some(b).or((b == me).then_some(a))
     }
 }
 
-fn cap(text: &str) -> String {
+pub(crate) fn cap(text: &str) -> String {
     let mut c = text.chars();
     c.next()
         .map(|f| f.to_uppercase().chain(c).collect())
