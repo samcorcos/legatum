@@ -234,8 +234,8 @@ impl Stage {
     }
 
     /// How many seconds more the fights of the turn game `handle` has just resolved will play one after another: what
-    /// tells how the turn went waits that long. 0 with Reduce Motion on, before the map's paintings are in, and once
-    /// the player has taken the map.
+    /// tells how the turn went waits that long. 0 with Reduce Motion on, before the map has shown its first units,
+    /// and once the player has taken the map.
     pub fn ahead(&self, handle: u32, now: f64) -> f64 {
         let Some((_, n)) = self
             .seen
@@ -504,7 +504,7 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_resolved_before_the_paintings_are_in_is_over_at_once() {
+    fn a_turn_resolved_before_the_first_units_are_in_is_over_at_once() {
         let mut s = stage(21, false);
         s.set_blank(true);
         assert_eq!(s.ahead(21, 9.5), 0.0, "its report does not wait");
