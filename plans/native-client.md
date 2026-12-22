@@ -230,8 +230,9 @@ ahead of the rest, and the army counts them ("4 need orders") where the web coun
 name, what it makes with its turns (red when it needs you) and its Production, and opens the city's page; a unit's is
 its name, its status and place, and its health, and selects it on the map. The dock answers the top row when it is a
 decision (Choose production, Give orders), with the accent outline on it, else Back to the map. Not yet: the web's
-other sorts, a city's other numbers (they are on its page), the row pictures, a unit's Upgrade button (it is in the
-unit's tray, one tap away) and aircraft (with the air lane, #2362).
+other sorts, a city's other numbers (they are on its page), the row pictures, the upgrades (the
+"1 can upgrade" count, the row's "To" line, its Upgrade button and a queued upgrade's × Cancel; Upgrade is in the unit's
+tray, one tap away) and aircraft (with the air lane, #2362; the page says they are in Classic screens).
 
 As built (2026-12-21): the music (`crates/client/src/music.rs`, `NativeSound.swift`; parity with `feel/sound.ts` in
 `app/src/music.wasm.test.ts`). The snapshot says what the music is for (War or Peace, your people, your era), and Rust

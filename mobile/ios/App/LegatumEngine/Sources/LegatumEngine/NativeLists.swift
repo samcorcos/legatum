@@ -28,6 +28,8 @@ struct ArmyPage: Decodable {
     /// "23 units · 4 need orders".
     let summary: String?
     let rows: [ArmyListRow]
+    /// You have aircraft, which the list leaves out.
+    let aircraft: Bool
     /// The first row, when it needs orders.
     let next: UInt32?
 }
@@ -87,7 +89,7 @@ struct ListsLayer: View {
     private func cities(_ page: CitiesPage) -> some View {
         PageFrame(title: "Your cities", kicker: page.summary, dismiss: .close, onBack: { game.closePage() }) {
             if page.rows.isEmpty {
-                empty("No cities yet. A Settler founds one.")
+                note("No cities yet. A Settler founds one.")
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(page.rows.enumerated()), id: \.element.id) { index, row in
@@ -155,8 +157,11 @@ struct ListsLayer: View {
 
     private func army(_ page: ArmyPage) -> some View {
         PageFrame(title: "Your army", kicker: page.summary, dismiss: .close, onBack: { game.closePage() }) {
+            if page.aircraft {
+                note("Your aircraft are in Classic screens.")
+            }
             if page.rows.isEmpty {
-                empty("No units.")
+                if !page.aircraft { note("No units.") }
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(page.rows.enumerated()), id: \.element.id) { index, row in
@@ -172,7 +177,7 @@ struct ListsLayer: View {
             }
         } dock: {
             dock(page.rows.first { $0.id == page.next }.map { row in
-                ("Give orders", "Give orders to \(row.named ?? row.name)", { game.showUnit(row) })
+                ("Give orders", "Give orders to \(row.named ?? "your \(row.name)")", { game.showUnit(row) })
             })
         }
     }
@@ -213,7 +218,7 @@ struct ListsLayer: View {
 
     // MARK: Parts
 
-    private func empty(_ text: String) -> some View {
+    private func note(_ text: String) -> some View {
         Text(text)
             .font(Atlas.body(15))
             .foregroundColor(Atlas.muted)

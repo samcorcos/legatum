@@ -24,6 +24,8 @@ pub struct ArmyPage {
     /// "23 units · 4 need orders", the turn button's count; None with no units.
     pub summary: Option<String>,
     pub rows: Vec<ArmyRow>,
+    /// You have aircraft, which this list leaves out: the page says where they are.
+    pub aircraft: bool,
     /// The first unit, when it needs orders: the dock goes to it.
     pub next: Option<UnitId>,
 }
@@ -62,6 +64,7 @@ pub fn army_page(view: &PlayerView, orders: &[Order]) -> ArmyPage {
     ArmyPage {
         summary: (!rows.is_empty()).then_some(summary),
         next: rows.first().filter(|r| r.waits).map(|r| r.id),
+        aircraft: view.aircraft.iter().any(|a| a.owner == view.me),
         rows,
     }
 }
@@ -180,6 +183,25 @@ mod tests {
         call(&mut s, json!({ "m": "open_army" }));
         let snap = call(&mut s, json!({ "m": "select_unit", "unit": first }));
         assert!(snap.army_page.is_none() && snap.selected.is_some());
+    }
+
+    /// Your own aircraft are said to be elsewhere, even with no unit on the ground; an ally's are not yours.
+    #[test]
+    fn an_army_with_aircraft_says_so() {
+        let save: Value = serde_json::from_str(&session().game_save().unwrap()).unwrap();
+        let state = legatum_wasm::json::state_from_value(save, true).unwrap();
+        let mut view = legatum_core::view::player_view(&state, PlayerId(0));
+        view.units.clear();
+        assert!(!super::army_page(&view, &[]).aircraft);
+        let mut plane: legatum_core::view::AircraftView = serde_json::from_value(json!({
+            "id": 900, "owner": 0, "kind": "Fighter", "city": 1, "hp": 100
+        }))
+        .unwrap();
+        view.aircraft = vec![plane.clone()];
+        assert!(super::army_page(&view, &[]).aircraft);
+        plane.owner = PlayerId(1);
+        view.aircraft = vec![plane];
+        assert!(!super::army_page(&view, &[]).aircraft);
     }
 
     #[test]

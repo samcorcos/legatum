@@ -144,6 +144,13 @@ fn short_why(reason: &str) -> String {
     if let Some(need) = plain.strip_prefix("Requires ").filter(|n| words(n) <= 3) {
         return format!("Needs {need}");
     }
+    let first = plain
+        .strip_prefix("Build ")
+        .and_then(|r| r.strip_suffix(" first"))
+        .map(|r| r.strip_suffix(" here").unwrap_or(r));
+    if let Some(first) = first.filter(|n| words(n) <= 2) {
+        return format!("Needs {first}");
+    }
     if words(plain) <= 4 {
         plain.into()
     } else {
@@ -385,6 +392,8 @@ mod tests {
         for (reason, short) in [
             ("Needs population 2 (now 1).", "Needs 2 population"),
             ("Requires Granary.", "Needs Granary"),
+            ("Build Walls first.", "Needs Walls"),
+            ("Build Library here first", "Needs Library"),
             (
                 "The Yam Relay Station already stands in Sarai",
                 "Already built",
