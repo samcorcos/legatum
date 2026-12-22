@@ -111,6 +111,8 @@ enum Request {
     Ledger,
     /// What the music is for (`legatum_client::music::music_for_view`).
     Music,
+    /// The finished game's report, without the empires' inks, or null (`legatum_client::postgame::game_report`).
+    GameReport,
 }
 
 /// Answer one request about `view` as JSON.
@@ -289,6 +291,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
         }
         Request::Ledger => json!(legatum_client::ledger::ledger(&view)),
         Request::Music => json!(legatum_client::music::music_for_view(&view)),
+        Request::GameReport => json!(legatum_client::postgame::game_report(&view, |_| String::new())),
     };
     Ok(answer.to_string())
 }

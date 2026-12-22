@@ -98,6 +98,8 @@ div.m-vr-row { cursor: default; }
 .m-ep-bar span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .m-ep-title { position: absolute; left: 14px; right: 14px; bottom: 4px; }
 .m-ep-title h1 { margin: 0; font: 600 34px/1 var(--display); overflow-wrap: anywhere; }
+/* A 40-character player name keeps to two lines, so it is never cut off at the top of a 320 px screen. */
+.m-empire .m-ep-title h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.15; }
 .m-ep-rank { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; font-weight: 600; }
 .m-ep-rank b { font: 600 20px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .m-ep-of { margin-left: -4px; color: var(--ink-2); font-weight: 500; }
@@ -183,8 +185,8 @@ div.m-vr-row { cursor: default; }
 /* The war plate: the rival's painting, the question, what happens as icon rows, Keep the Peace and a red Declare War. */
 .m-war-kicker { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .m-war .m-ep-title h1 { font-size: 30px; line-height: 1.05; }
-/* A long title at 320 lifts the kicker onto the painting: a paper wash under the words keeps a red kicker readable (#2131). */
-.m-war .m-ep-title { left: 0; right: 0; padding: 8px 14px 0; background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--panel) 80%, transparent) 10px); }
+/* A long title at 320 lifts the kicker onto the painting: a paper wash under the words keeps a red kicker readable (#2131). The same for a long empire name. */
+.m-war .m-ep-title, .m-empire .m-ep-title { left: 0; right: 0; padding: 8px 14px 0; background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--panel) 80%, transparent) 10px); }
 .m-war-rows { list-style: none; margin: 10px 0 0; padding: 0; }
 .m-war-rows li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; font-size: 14px; line-height: 1.3; }
 .m-war-rows li + li { border-top: 1px solid var(--rule); }

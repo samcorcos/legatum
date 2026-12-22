@@ -48,25 +48,24 @@ fn current_browser_saves_load() {
             "zoom-scout",
             include_str!("fixtures/saves/p893-zoom-scout-t34.current.legatum"),
         ),
+        (
+            "postgame-swiss",
+            include_str!("fixtures/saves/postgame-swiss-win-t203.current.legatum"),
+        ),
+        (
+            "postgame-team",
+            include_str!("fixtures/saves/postgame-team-win-t302.current.legatum"),
+        ),
     ] {
         let wrapper: serde_json::Value = serde_json::from_str(text).unwrap();
         if let Err(error) = Game::from_save_json(wrapper["game"].as_str().unwrap()) {
             failures.push(format!("{name}: {error}"));
         }
     }
-    for (name, state) in [
-        (
-            "postgame-swiss",
-            include_str!("../../../app/src/test/fixtures/postgame-swiss-win.current.json"),
-        ),
-        (
-            "postgame-rival",
-            include_str!("../../../app/src/test/fixtures/postgame-rival-win.current.json"),
-        ),
-    ] {
-        if let Err(error) = Game::from_save_json(state) {
-            failures.push(format!("{name}: {error}"));
-        }
+    if let Err(error) = Game::from_save_json(include_str!(
+        "../../../app/src/test/fixtures/postgame-rival-win.current.json"
+    )) {
+        failures.push(format!("postgame-rival: {error}"));
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

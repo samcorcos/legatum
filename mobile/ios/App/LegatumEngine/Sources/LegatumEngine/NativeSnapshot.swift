@@ -40,6 +40,8 @@ struct Snapshot: Decodable {
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?
+    /// The finished game's report, when open (NativeGameReport.swift).
+    let gameReport: GameReportInfo?
     /// The open list of your cities, or of your units (NativeLists.swift).
     let citiesPage: CitiesPage?
     let armyPage: ArmyPage?

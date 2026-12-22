@@ -317,6 +317,8 @@ enum Page {
     Deal(TeamId),
     /// The Score ledger.
     Ledger,
+    /// The finished game's report, from the end's filled button.
+    GameReport,
 }
 
 enum Planner {
@@ -373,6 +375,8 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// The finished game's report, when open.
+    pub game_report: Option<legatum_client::postgame::GameReport>,
     /// The open list of your cities, or of your units.
     pub cities_page: Option<crate::lists::CitiesPage>,
     pub army_page: Option<crate::lists::ArmyPage>,
@@ -1663,6 +1667,9 @@ impl ClientSession {
             }
             Request::DismissMoment { act } => self.dismiss_moment(act)?,
             Request::ShowEnd => {
+                if self.page == Some(Page::GameReport) {
+                    self.page = None;
+                }
                 if self.view.finished
                     && !self
                         .moments
@@ -1928,6 +1935,12 @@ impl ClientSession {
                 self.page = None;
                 self.picker = Some(Picker::Production(city));
                 self.tap = None;
+            }
+            (Some("game_report"), _) => {
+                self.close_page();
+                self.picker = None;
+                self.tap = None;
+                self.page = Some(Page::GameReport);
             }
             _ => {}
         }
@@ -2631,6 +2644,16 @@ impl ClientSession {
             },
             report: match self.page {
                 Some(Page::Report) => self.report.clone(),
+                _ => None,
+            },
+            game_report: match self.page {
+                Some(Page::GameReport) => {
+                    let seats = legatum_render::pieces::Seats::of(view);
+                    legatum_client::postgame::game_report(view, |p| {
+                        let [r, g, b] = seats.ink(p).rgb;
+                        format!("#{r:02x}{g:02x}{b:02x}")
+                    })
+                }
                 _ => None,
             },
             cities_page: (self.page == Some(Page::Cities))

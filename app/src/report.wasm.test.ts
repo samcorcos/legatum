@@ -417,6 +417,12 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
   for (const save of list) {
     it(`${save.name}: three real turns, or up to the game's end, read the same for every living empire`, () => {
       client.load(save.game);
+      const start = client.view(living(client.view(0))[0]);
+      if (start.finished) {
+        // A finished game has no turn to play: its view is for the constructed events.
+        views.push({ name: save.name, before: start, after: start });
+        return;
+      }
       let lines = 0;
       for (let turn = 0; turn < 3; turn++) {
         const players = living(client.view(0));
