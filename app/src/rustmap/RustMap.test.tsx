@@ -1,0 +1,102 @@
+// @vitest-environment happy-dom
+import { act, lazy, Suspense } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { worldBounds } from '../map/render';
+import { useGame } from '../store';
+import { loadRustMap } from './load';
+import RustMap from './RustMap';
+import type { FromMap, ToMap } from './rustmap.worker';
+
+// The page's side of the worker. The drawing itself runs in e2e-hosted/rustmap.spec.ts.
+class FakeWorker {
+  static last: FakeWorker;
+  sent: ToMap[] = [];
+  onmessage: ((e: { data: FromMap }) => void) | null = null;
+  onerror: ((e: ErrorEvent) => void) | null = null;
+  terminate = vi.fn();
+  constructor() { FakeWorker.last = this; }
+  postMessage(m: ToMap) { this.sent.push(m); }
+  say(data: FromMap) { this.onmessage!({ data }); }
+}
+
+const view = { me: 0, width: 20, height: 14, tiles: [] } as never;
+const drawn: FromMap = { type: 'drawn', settled: false, ms: 1 };
+let root: Root;
+let onFail: ReturnType<typeof vi.fn<() => void>>;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('Worker', FakeWorker);
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  (HTMLCanvasElement.prototype as { transferControlToOffscreen?: unknown }).transferControlToOffscreen = () => ({});
+  useGame.setState(useGame.getInitialState(), true);
+  useGame.setState({ views: [view], seat: 0 });
+  onFail = vi.fn<() => void>();
+  root = createRoot(document.body.appendChild(document.createElement('div')));
+});
+afterEach(() => {
+  act(() => root.unmount());
+  delete (HTMLCanvasElement.prototype as { transferControlToOffscreen?: unknown }).transferControlToOffscreen;
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+const show = () => act(() => root.render(<RustMap webgl={false} onFail={onFail} />));
+
+it('gives up when the worker stays silent, but not while it is still loading or once it has drawn', () => {
+  show();
+  for (let i = 0; i < 4; i++) {
+    vi.advanceTimersByTime(15_000);
+    FakeWorker.last.say({ type: 'loading' });
+  }
+  expect(onFail).not.toHaveBeenCalled();
+  FakeWorker.last.say(drawn);
+  vi.advanceTimersByTime(60_000);
+  expect(onFail).not.toHaveBeenCalled();
+  act(() => root.render(null));
+  show();
+  FakeWorker.last.say({ type: 'ready', backend: 'webgl2' });
+  vi.advanceTimersByTime(20_000);
+  expect(onFail).toHaveBeenCalledOnce();
+});
+
+it('waits for as long as the page is hidden', () => {
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  show();
+  vi.advanceTimersByTime(60_000);
+  expect(onFail).not.toHaveBeenCalled();
+  hidden.mockReturnValue(false);
+  vi.advanceTimersByTime(20_000);
+  expect(onFail).toHaveBeenCalledOnce();
+});
+
+it('gives up when the worker says so or crashes, and a crash stays off the crash card', () => {
+  show();
+  FakeWorker.last.say(drawn);
+  FakeWorker.last.say({ type: 'failed', why: 'graphics device lost' });
+  expect(onFail).toHaveBeenCalledOnce();
+  const crash = new Event('error', { cancelable: true }) as ErrorEvent;
+  FakeWorker.last.onerror!(crash);
+  expect(onFail).toHaveBeenCalledTimes(2);
+  expect(crash.defaultPrevented).toBe(true);
+});
+
+it('keeps the camera on the world', () => {
+  show();
+  const { camera, redraw } = (window as unknown as { legatumRustMap: { camera: { x: number; y: number }; redraw(): void } }).legatumRustMap;
+  Object.assign(camera, { x: 1e6, y: -1e6 });
+  redraw();
+  const world = worldBounds(view);
+  expect(camera.x).toBeLessThanOrEqual(world.maxX);
+  expect(camera.y).toBeGreaterThanOrEqual(world.minY - 40);
+  expect(FakeWorker.last.sent.at(-1)).toMatchObject({ type: 'camera', x: camera.x, y: camera.y });
+});
+
+it('asks for the ordinary map when its own files do not arrive', async () => {
+  const Lazy = lazy(() => loadRustMap(() => Promise.reject(new Error('offline'))));
+  await act(async () => root.render(<Suspense fallback={null}><Lazy webgl={false} onFail={onFail} /></Suspense>));
+  expect(onFail).toHaveBeenCalledOnce();
+});

@@ -97,6 +97,7 @@ import '../ui/sidebar.css';
 import { phoneDraws } from '../mobile/moments/plateText';
 import { deskShellOn } from '../desktop/flag';
 import { rustMapFlag } from '../rustmap/flag';
+import { loadRustMap } from '../rustmap/load';
 // Always-visible chrome is styled before it mounts: the minimap reads its size from these once (never from the lazy chunk).
 import '../desktop/desktop.css';
 import '../desktop/legacy.css';
@@ -123,7 +124,7 @@ export function GameErrorToast() {
 // Memoized sibling panels: clicking a unit/city or updating training/busy/connection state does not re-render unrelated panels.
 const MemoMapCanvas = memo(MapCanvas);
 // The Rust map behind its dev flag: its own chunk, so nobody else downloads it.
-const RustMap = lazy(() => import('../rustmap/RustMap'));
+const RustMap = lazy(() => loadRustMap());
 const MemoTopBar = memo(TopBar);
 const MemoMomentLane = memo(MomentLane);
 const MemoTurnReport = memo(TurnReport);

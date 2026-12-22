@@ -261,22 +261,26 @@ As built:
 - `crates/painted-map-web` puts `crates/render` on an `OffscreenCanvas` with WebGPU, or WebGL2 where there is none
   (`?rustmap=webgl2` forces it). `app/src/rustmap/` runs it in a worker in place of `MapCanvas`: it draws the seat's
   filtered `PlayerView`, follows new views, pans and zooms. A new seat, game or observer perspective gets a new
-  worker, so nothing painted for one player can show to the next. If it cannot run, the ordinary map comes back.
+  worker, so nothing painted for one player can show to the next. If it cannot run (its files do not arrive, it draws
+  nothing for 20 s, or it loses the graphics device), the ordinary map comes back.
 - `scripts/build-rustmap.sh` makes the package (`app/src/rustmap-pkg`, git-ignored). It is opt-in: CI and the deploy
   do not build it, and without it the flag shows the ordinary map. Without the flag the page downloads nothing of it
   (`app/e2e/turn-flow.spec.ts`), and Lockdown Mode keeps the TypeScript map.
-- In `crates/render`, art is read through `files.rs` and background painting goes through `work.rs`. Natively both
-  are the disk and the threads they were. In the browser the worker supplies the files, decoded as they are first
-  painted, and paints waiting chunks between frames.
-- Checked by `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers. `tools/perf/rustmap-frames.cjs` times
-  it against the TypeScript map on a Mac; there are no valid frame times yet.
+- In `crates/render`, art is read through `files.rs` and background painting goes through `work.rs`. Natively both are
+  the disk and the threads they were. In the browser the worker supplies the files, decoded as they are first painted,
+  and paints waiting chunks between frames.
+- Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
+  is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
+  valid frame times yet.
 
 Not yet:
 
-- Selection, reach, orders, animation and every other map input. The minimap and the lens buttons are not shown.
+- Selection, reach, orders, animation and every other map input. The minimap, the lens buttons, the compass rose and
+  the advisor's ring on a tile are not shown.
+- City banners do not fade over a unit behind them (`bannerUnitOverlapAlpha`). Port this before players get this map.
 - What the native map also lacks: the natural wonders' badges (their only mark zoomed out) and their "+25%" labels,
-  the dashed red hex around a barbarian camp, the edge vignette, and the marks listed as still to port under Phase 1c
-  (a city under attack shows no alarm).
+  the dashed red hex around a barbarian camp and the edge vignette (all three are #2443), and the marks listed as
+  still to port under Phase 1c (a city under attack shows no alarm).
 - Names and resource medallions are painted into the chunks, so between two chunk levels they shrink a little (at zoom
   1.8 a medallion is three quarters of the TypeScript map's size). The TypeScript map keeps their size at every zoom.
 - The opening view is centred on the whole window; the TypeScript map allows for the panels around it.

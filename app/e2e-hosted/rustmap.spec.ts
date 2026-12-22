@@ -2,8 +2,7 @@
 //   scripts/build-wasm.sh && scripts/build-rustmap.sh && scripts/build-web.sh --skip-wasm
 //   cd app && npm run e2e:hosted -- rustmap
 // Without the package (scripts/build-rustmap.sh) only the first test applies. That the flag costs nobody else a download
-// is checked in e2e/turn-flow.spec.ts. WebGPU needs a real graphics card:
-// LEGATUM_WEBGPU=1 also runs the map on it.
+// is checked in e2e/turn-flow.spec.ts. WebGPU needs a real graphics card (LEGATUM_WEBGPU=1 also runs the map on it, on a Mac).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { clearOverlays } from './clearOverlays';
@@ -98,3 +97,13 @@ for (const [query, backend] of [['webgl2', 'webgl2'], ...(webgpu ? [['1', 'webgp
     expect(errors).toEqual([]);
   });
 }
+
+test('a lost graphics context gives way to the ordinary map', async ({ page, browser }) => {
+  test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+  await open(page, '&rustmap=webgl2');
+  await settled(page);
+  // The graphics process dies, as when a driver restarts. The reply may never come.
+  void (await browser.newBrowserCDPSession()).send('Browser.crashGpuProcess').catch(() => {});
+  await expect(page.locator('canvas[data-game-map]')).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator('[data-rust-map]')).toHaveCount(0);
+});

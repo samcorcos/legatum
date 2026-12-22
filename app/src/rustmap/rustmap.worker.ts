@@ -7,7 +7,7 @@ export type ToMap =
   | { type: 'size'; width: number; height: number }
   /** The world point in the middle of the canvas, and device px per world px. */
   | { type: 'camera'; x: number; y: number; zoom: number };
-export type FromMap = { type: 'ready'; backend: string } | { type: 'drawn'; settled: boolean; ms: number } | { type: 'failed'; why: string };
+export type FromMap = { type: 'loading' } | { type: 'ready'; backend: string } | { type: 'drawn'; settled: boolean; ms: number } | { type: 'failed'; why: string };
 
 interface RustMap {
   show(view: string): void;
@@ -18,7 +18,7 @@ interface RustMap {
 }
 interface Package {
   default(): Promise<unknown>;
-  RustMap: { create(canvas: OffscreenCanvas, dpr: number, webgl: boolean, listed: string[], read: (path: string) => Uint8Array | undefined): Promise<RustMap> };
+  RustMap: { create(canvas: OffscreenCanvas, dpr: number, webgl: boolean, listed: string[], read: (path: string) => Uint8Array | undefined, lost: (why: string) => void): Promise<RustMap> };
 }
 // A glob, so the app builds without the package (scripts/build-rustmap.sh makes it).
 const packages = import.meta.glob<Package>('../rustmap-pkg/legatum_rustmap.js');
@@ -26,11 +26,17 @@ const packages = import.meta.glob<Package>('../rustmap-pkg/legatum_rustmap.js');
 /** Painting done between two frames, at most (one chunk can take longer). */
 const PAINT_MS = 8;
 
+let map: RustMap | null = null;
+
 const page = self as unknown as { postMessage(m: FromMap): void; onmessage: ((e: MessageEvent<ToMap>) => void) | null };
-const fail = (e: unknown) => page.postMessage({ type: 'failed', why: String(e) });
+const fail = (e: unknown) => {
+  map = null;
+  page.postMessage({ type: 'failed', why: String(e) });
+};
 
 /** One art file's bytes, now: the renderer decodes art as it first paints it, and a worker may wait for a file. */
 function readArt(root: string, path: string): Uint8Array | undefined {
+  page.postMessage({ type: 'loading' });
   const url = artUrl(path, root);
   // Vite puts small files in the code, and the hosted page may not fetch a data: address.
   const inline = /^data:[^,]*?(;base64)?,(.*)$/s.exec(url);
@@ -42,7 +48,6 @@ function readArt(root: string, path: string): Uint8Array | undefined {
   return request.status === 200 ? new Uint8Array(request.response as ArrayBuffer) : undefined;
 }
 
-let map: RustMap | null = null;
 let camera: { x: number; y: number; zoom: number } | null = null;
 let waiting = false;
 
@@ -64,7 +69,6 @@ function frame() {
     while (map.paint() && performance.now() - drawn < PAINT_MS);
     wake();
   } catch (e) {
-    map = null;
     fail(e);
   }
 }
@@ -72,7 +76,7 @@ function frame() {
 // Messages wait for the map to be made, in order.
 let made: Promise<void> = Promise.resolve();
 page.onmessage = ({ data }) => {
-  made = made.then(() => handle(data)).catch((e) => { map = null; fail(e); });
+  made = made.then(() => handle(data)).catch(fail);
 };
 
 async function handle(m: ToMap) {
@@ -80,8 +84,11 @@ async function handle(m: ToMap) {
     const load = Object.values(packages)[0];
     if (!load) throw new Error('The Rust map is not in this build (scripts/build-rustmap.sh)');
     const pkg = await load();
+    page.postMessage({ type: 'loading' });
     await pkg.default();
-    map = await pkg.RustMap.create(m.canvas, m.dpr, m.webgl, listedArt, (path) => readArt(m.root, path));
+    page.postMessage({ type: 'loading' });
+    m.canvas.addEventListener('webglcontextlost', () => fail('WebGL context lost'));
+    map = await pkg.RustMap.create(m.canvas, m.dpr, m.webgl, listedArt, (path) => readArt(m.root, path), fail);
     page.postMessage({ type: 'ready', backend: map.backend() });
   } else if (m.type === 'view') map?.show(m.json);
   else if (m.type === 'size') map?.resize(m.width, m.height);

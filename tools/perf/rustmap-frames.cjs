@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // What a frame of the Rust map (?rustmap=1) costs against one of the TypeScript map: the same save, camera and window,
 // one after the other in a real browser at its normal frame rate.
+// Needs a Mac (--use-angle=metal) and app/node_modules with Playwright's Chromium.
 //
 //   scripts/build-wasm.sh && scripts/build-rustmap.sh && scripts/build-web.sh --skip-wasm
 //   node tools/perf/rustmap-frames.cjs [--rounds 3] [--seconds 3]

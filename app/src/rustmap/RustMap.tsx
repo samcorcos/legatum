@@ -4,10 +4,14 @@ import { useEffect, useRef } from 'react';
 import { hexToPixel } from '../hex';
 import { useGame } from '../store';
 import { HEX_SIZE } from '../map/grid';
-import { emptyGesture, gestureStep, zoomCamera, type GestureEvent } from '../map/gestures';
+import { clampCamera, emptyGesture, gestureStep, zoomCamera, type GestureEvent } from '../map/gestures';
+import { worldBounds } from '../map/render';
 import type { FromMap, ToMap } from './rustmap.worker';
 
 type Camera = { x: number; y: number; zoom: number };
+
+/** Before the first picture, this long without a word from the worker counts as stuck. */
+const STUCK_MS = 20_000;
 
 export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () => void }) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -15,6 +19,8 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
   const look = useRef<() => void>(() => {});
   const send = useRef<(m: ToMap) => void>(() => {});
   const view = useGame((s) => s.views?.[s.seat] ?? null);
+  const seen = useRef(view);
+  seen.current = view;
   const focus = useGame((s) => s.focus);
   const client = useGame((s) => s.client);
   const seat = useGame((s) => s.seat);
@@ -33,25 +39,39 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
     box.append(canvas);
     const worker = new Worker(new URL('./rustmap.worker.ts', import.meta.url), { type: 'module' });
     const post = (m: ToMap, move: Transferable[] = []) => worker.postMessage(m, move);
+    let stuck: ReturnType<typeof setTimeout> | undefined;
     const fail = (why: unknown) => {
+      clearTimeout(stuck);
       console.warn('The Rust map stopped:', why);
       onFail();
     };
     const stats = { backend: '', frames: 0, settled: false, drawMs: 0 };
-    worker.onerror = (e) => fail(e.message);
+    const heard = () => {
+      clearTimeout(stuck);
+      // A hidden page draws nothing, so its silence means nothing.
+      if (!stats.frames) stuck = setTimeout(() => (document.hidden ? heard() : fail('nothing drawn')), STUCK_MS);
+    };
+    heard();
+    worker.onerror = (e) => {
+      e.preventDefault(); // Handled here: not a crash of the page.
+      fail(e.message);
+    };
     worker.onmessage = ({ data }: MessageEvent<FromMap>) => {
+      heard();
       if (data.type === 'failed') fail(data.why);
       else if (data.type === 'ready') canvas.dataset.backend = stats.backend = data.backend;
-      else {
+      else if (data.type === 'drawn') {
         stats.frames++;
         stats.settled = data.settled;
         stats.drawMs += data.ms;
+        clearTimeout(stuck);
       }
     };
     const offscreen = canvas.transferControlToOffscreen();
     post({ type: 'start', canvas: offscreen, root: document.baseURI, dpr, webgl }, [offscreen]);
     send.current = post;
     look.current = () => {
+      if (seen.current) clampCamera(camera.current, worldBounds(seen.current), { w: box.clientWidth, h: box.clientHeight });
       const { x, y, zoom } = camera.current;
       stats.settled = false;
       post({ type: 'camera', x, y, zoom: zoom * dpr });
@@ -63,6 +83,7 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
     const hook = { camera: camera.current, redraw: () => look.current(), stats };
     (window as unknown as { legatumRustMap?: unknown }).legatumRustMap = hook;
     return () => {
+      clearTimeout(stuck);
       worker.terminate();
       resized.disconnect();
       canvas.remove();

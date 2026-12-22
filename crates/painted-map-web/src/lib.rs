@@ -15,6 +15,8 @@ use wasm_bindgen::prelude::*;
 const TERRAIN: &str = "terrain";
 /// New chunk textures a frame, as on iPhone.
 const CHUNK_UPLOADS_PER_FRAME: usize = 2;
+/// Frames in a row the canvas may give nothing to draw on.
+const MISSES: u32 = 10;
 
 #[wasm_bindgen]
 pub struct RustMap {
@@ -22,6 +24,8 @@ pub struct RustMap {
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
+    /// Frames in a row with nothing to draw on.
+    misses: u32,
     backend: wgpu::Backend,
     renderer: MapRenderer,
     art: Arc<TerrainArt>,
@@ -38,12 +42,14 @@ fn js(e: impl std::fmt::Display) -> JsError {
 impl RustMap {
     /// A map on `canvas`, painted at `dpr` device px per CSS px. `listed` names the art files whose folders the
     /// renderer looks through; `read(path)` gives any file's bytes, or undefined. `webgl` leaves WebGPU out.
+    /// `lost(why)` is called if the browser takes the graphics device away.
     pub async fn create(
         canvas: web_sys::OffscreenCanvas,
         dpr: f64,
         webgl: bool,
         listed: Vec<String>,
         read: js_sys::Function,
+        lost: js_sys::Function,
     ) -> Result<RustMap, JsError> {
         std::panic::set_hook(Box::new(|info| {
             web_sys::console::error_1(&info.to_string().into());
@@ -87,6 +93,10 @@ impl RustMap {
             })
             .await
             .map_err(js)?;
+        device.set_device_lost_callback(move |reason, message| {
+            let why = format!("graphics device lost ({reason:?}): {message}");
+            let _ = lost.call1(&JsValue::NULL, &why.into());
+        });
         let caps = surface.get_capabilities(&adapter);
         // Blend in gamma space, as a browser canvas does (legatum_render::gpu): a plain, non-sRGB target.
         let format = caps
@@ -115,6 +125,7 @@ impl RustMap {
             device,
             queue,
             config,
+            misses: 0,
             backend: adapter.get_info().backend,
             renderer,
             art: Arc::new(art),
@@ -161,9 +172,9 @@ impl RustMap {
 
     /// Draw one frame centred on world point (`x`, `y`) at `zoom` device px per world px. True once everything on
     /// screen is shown in its own painting; until then, call [`RustMap::paint`] and draw again.
-    pub fn draw(&mut self, x: f32, y: f32, zoom: f32) -> bool {
+    pub fn draw(&mut self, x: f32, y: f32, zoom: f32) -> Result<bool, JsError> {
         let Some((chunks, pieces)) = &mut self.land else {
-            return true;
+            return Ok(true);
         };
         let camera = Camera {
             center: [x, y],
@@ -179,16 +190,21 @@ impl RustMap {
             wgpu::CurrentSurfaceTexture::Success(f)
             | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
             _ => {
+                self.misses += 1;
+                if self.misses > MISSES {
+                    return Err(js("the canvas gives nothing to draw on"));
+                }
                 self.surface.configure(&self.device, &self.config);
-                return false;
+                return Ok(false);
             }
         };
+        self.misses = 0;
         let target = frame.texture.create_view(&Default::default());
         let (w, h) = (self.config.width, self.config.height);
         self.renderer
             .draw(&self.device, &self.queue, &target, w, h, &camera);
         self.queue.present(frame);
-        settled
+        Ok(settled)
     }
 
     /// Paint one waiting chunk or piece. False if none was waiting.
