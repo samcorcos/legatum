@@ -326,7 +326,7 @@ export function wallsLine(f: BattleForecast, cityName: string, _unitLabel: strin
     : `${walls} ${level}: ${siege} does full damage only up to level ${wallLevelLabel(w.covered)}, so ${damage} to ${cityName}'s ${walls}.${bar}${next}`, tone: w.percent >= 100 ? 'good' : 'plain' };
   const withSiege = w.percent > 0 && w.percent < 100 && dealt > 0 ? Math.round((dealt * 100) / w.percent) : 0;
   return {
-    text: `${walls} ${level} ${plural ? 'take' : 'takes'} this hit at half damage${siegeTier > 0 && withSiege > 0 ? `: ${dealt} damage, or ${withSiege} with Siege` : ''}.${bar}`,
+    text: `Level ${level} ${walls} ${plural ? 'halve' : 'halves'} this hit${siegeTier > 0 && withSiege > 0 ? `: ${dealt} damage, or ${withSiege} with Siege` : ''}.${bar}`,
     tone: 'plain',
   };
 }
