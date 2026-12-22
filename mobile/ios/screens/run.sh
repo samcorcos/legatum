@@ -47,10 +47,20 @@ if [ -z "$lib" ]; then
   lib=$target/aarch64-apple-ios-sim/release/liblegatum_native.a
 fi
 
+# Pages that need a server on this Mac bring a <name>-server.sh, read at each stage with: `start` (before the compile; it may
+# write to $app and $build), `ready` (before the simulators; fails if the server did not start), `simulator UDID` (before the
+# app is installed there), `stop` (also when `start` never ran).
+server() {
+  local file
+  for file in mobile/ios/screens/*-server.sh; do
+    [ ! -e "$file" ] || . "$file" "$@"
+  done
+}
 build=$(mktemp -d)
 udid=
 locked=
 cleanup() {
+  server stop || true
   [ -z "$udid" ] || xcrun simctl shutdown "$udid" 2>/dev/null || true
   [ -z "$locked" ] || { rm -f "$lock/owner"; rmdir "$lock"; }
   rm -rf "$build"
@@ -94,16 +104,32 @@ for frame in thread["frames"][:40]:
 PY
 }
 step() { printf '%5d s  %s\n' "$SECONDS" "$*"; } # with the time, so a slow run shows where it went
+server start
+# A simulator's app has a Keychain only if it carries these, as Xcode's own simulator builds do.
+cat > "$build/app.xcent" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>application-identifier</key><string>SCREENS.$id</string>
+  <key>keychain-access-groups</key><array><string>SCREENS.$id</string></array>
+</dict></plist>
+EOF
+xcrun derq query -f xml -i "$build/app.xcent" -o "$build/app.der" --raw
+# The page lists of every file here, as one.
+echo "let allTourPages: [TourPage] = $(sed -n 's/^let \([A-Za-z]*\): \[TourPage\].*/\1/p' mobile/ios/screens/*.swift | paste -sd + -)" > "$build/Lists.swift"
 step "Compiling the screens"
 ${LEGATUM_BUILD_QUEUE:-} xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -Onone -module-name Screens \
   -target arm64-apple-ios15.0-simulator -I crates/native/include "$lib" -lc++ \
+  -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __entitlements -Xlinker "$build/app.xcent" \
+  -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __ents_der -Xlinker "$build/app.der" \
   -framework Metal -framework QuartzCore -framework CoreGraphics -framework Foundation -framework Speech \
-  -framework AVFoundation mobile/ios/App/LegatumEngine/Sources/LegatumEngine/*.swift mobile/ios/screens/*.swift \
+  -framework AVFoundation mobile/ios/App/LegatumEngine/Sources/LegatumEngine/*.swift mobile/ios/screens/*.swift "$build/Lists.swift" \
   -o "$app/Screens" 2> "$build/swift.log" || { grep -A3 "error:" "$build/swift.log" >&2 || cat "$build/swift.log" >&2; exit 1; }
 if [ ${#pages[@]} -eq 0 ]; then
   # shellcheck disable=SC2207
-  pages=($(sed -n 's/^ *TourPage("\([^"]*\)".*/\1/p' mobile/ios/screens/Pages.swift))
+  pages=($(sed -n 's/^ *TourPage("\([^"]*\)".*/\1/p' mobile/ios/screens/*.swift))
 fi
+server ready
 
 mkdir -p "$out"
 until mkdir "$lock" 2>/dev/null; do
@@ -128,6 +154,7 @@ for size in "${sizes[@]}"; do
   xcrun simctl bootstatus "$udid" -b > /dev/null
   xcrun simctl ui "$udid" appearance light
   xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100
+  server simulator "$udid"
   xcrun simctl install "$udid" "$app"
   documents=$(xcrun simctl get_app_container "$udid" "$id" data)/Documents
   step "Taking the pictures"

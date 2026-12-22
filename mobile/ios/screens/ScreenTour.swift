@@ -15,14 +15,17 @@ struct TourPage {
     let save: String?
     /// The map is in the picture: wait for its paintings, which load for several seconds behind flat colours.
     let map: Bool
+    /// Starts from what the page before it left (its saves and choices), not from a fresh install.
+    let keeps: Bool
     let open: @MainActor (NativeGame) async -> Void
     let shown: @MainActor (NativeGame) -> Bool
 
-    init(_ name: String, save: String? = "p892-alliance-loop-t20.current.legatum", map: Bool = false,
+    init(_ name: String, save: String? = "p892-alliance-loop-t20.current.legatum", map: Bool = false, keeps: Bool = false,
          open: @escaping @MainActor (NativeGame) async -> Void, shown: @escaping @MainActor (NativeGame) -> Bool) {
         self.name = name
         self.save = save
         self.map = map
+        self.keeps = keeps
         self.open = open
         self.shown = shown
     }
@@ -75,26 +78,36 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
-        // Every page starts from a fresh install: no saves, no choices made on an earlier page.
-        try? FileManager.default.removeItem(at: NativeSaves.folder)
-        let defaults = UserDefaults.standard
-        let page = defaults.string(forKey: "page") ?? ""
-        let width = defaults.double(forKey: "width")
-        let height = defaults.double(forKey: "height")
-        if let id = Bundle.main.bundleIdentifier { defaults.removePersistentDomain(forName: id) }
-
+        let page = UserDefaults.standard.string(forKey: "page") ?? ""
+        let files = FileManager.default
+        if allTourPages.first(where: { $0.name == page })?.keeps != true {
+            // A fresh install: no saves, no choices made on an earlier page.
+            try? files.removeItem(at: files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
+            if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
+        }
         // What the app, the engine and a panic say goes to the page's log.
-        freopen(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("log").path, "a", stderr)
+        freopen(files.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("log").path, "a", stderr)
         Self.refuseCommandBuffers()
         Self.log("launched")
         let game = NativeGame(onClassic: { reason in Self.finish(failed: reason ?? "It left for the classic screens.") })
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = width > 0 && height > 0
-            ? UIHostingController(rootView: SmallPhone(game: game, width: width, height: height))
-            : UIHostingController(rootView: NativeGameRoot(game: game))
-        window.makeKeyAndVisible()
-        self.window = window
+        window = UIWindow(windowScene: scene)
+        put(NativeGameRoot(game: game))
+        window?.makeKeyAndVisible()
+        Self.current = self
         Task { @MainActor in await Self.show(page, in: game) }
+    }
+
+    private static weak var current: ScreenTourScene?
+
+    /// Put `screen` in place of the game's screens, for a page that only a tap inside another page opens.
+    static func show<Screen: View>(_ screen: Screen) { current?.put(screen) }
+
+    private func put<Screen: View>(_ screen: Screen) {
+        let width = UserDefaults.standard.double(forKey: "width")
+        let height = UserDefaults.standard.double(forKey: "height")
+        window?.rootViewController = width > 0 && height > 0
+            ? UIHostingController(rootView: SmallPhone(screen: screen, width: width, height: height))
+            : UIHostingController(rootView: screen)
     }
 
     /// wgpu tries out Metal's indirect command buffers when it opens a device, and takes nil for "this device has none".
@@ -116,8 +129,8 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
 
     @MainActor
     private static func show(_ name: String, in game: NativeGame) async {
-        guard let page = tourPages.first(where: { $0.name == name }) else {
-            return finish(failed: "Pages.swift has no page \"\(name)\".")
+        guard let page = allTourPages.first(where: { $0.name == name }) else {
+            return finish(failed: "There is no page \"\(name)\".")
         }
         await game.wait { !game.refreshing && !game.factions.isEmpty }
         if let save = page.save {
@@ -157,14 +170,14 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
 }
 
 /// The screens at the size of a smaller phone, in the top left corner of this one.
-private struct SmallPhone: View {
-    let game: NativeGame
+private struct SmallPhone<Screen: View>: View {
+    let screen: Screen
     let width: CGFloat
     let height: CGFloat
 
     var body: some View {
         GeometryReader { geo in
-            NativeGameRoot(game: game).frame(width: width, height: height - geo.safeAreaInsets.top)
+            screen.frame(width: width, height: height - geo.safeAreaInsets.top)
         }
     }
 }

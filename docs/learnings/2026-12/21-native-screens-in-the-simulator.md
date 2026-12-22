@@ -14,6 +14,8 @@ PR #2383, issue 2374. `mobile/ios/screens/run.sh` photographs the SwiftUI pages.
   (`kill -0` tells at once that it is gone) and the report is in `~/Library/Logs/DiagnosticReports/<app>*.ips`.
 - **`sips --cropOffset 0 0` crops the middle, not the top left.** It made every 320 pt picture look shifted by half the
   difference in size, which was blamed on iOS 26 and on three ways of laying the page out, all of them right.
+- **The map shows flat colours first.** Its paintings load on another thread, and nothing tells the app when they are in.
+  Two seconds was too short on GitHub's runners; the tour waits 15 on a page that shows the map.
 - **No Xcode project is needed.** Compiling the package's Swift files and the tour's own in one `swiftc` call gives the tour
   the package's internals, so the shipped app needs no test hook.
 - **A simulator's first start takes about 3 minutes** on GitHub's Mac runners, and can swamp a busy Mac. Keep the devices,

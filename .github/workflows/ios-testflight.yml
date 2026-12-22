@@ -13,7 +13,8 @@ name: iPhone test build
 #   archive        wraps the web build and that engine in the shell and builds an unsigned archive on a Mac
 #                  runner (no secrets); it no longer waits for `native-engine`, which still gates the upload
 #   screens        opens every native page in the iOS Simulator on that engine and keeps the pictures for
-#                  reviewers (mobile/ios/screens; pull requests only, while the repository is public; no secrets)
+#                  reviewers (mobile/ios/screens; pull requests, or by hand for another branch with `screens_of`, while
+#                  the repository is public; no secrets)
 #   upload         signs that archive and sends it to TestFlight (the only job that reads the key)
 #
 # All of them run, from master only, when:
@@ -35,10 +36,6 @@ on:
         type: string
       screens_of:
         description: 'Only take pictures of the native screens of this branch (merged into the one chosen above, never master)'
-        required: false
-        type: string
-      screens_pages:
-        description: 'With it: the lines to add to mobile/ios/screens/Pages.swift'
         required: false
         type: string
   push:
@@ -319,13 +316,7 @@ jobs:
       - name: Take a picture of every page at 320x568 and 390x844
         # Shorter than the job's limit, so the pictures taken so far are still uploaded.
         timeout-minutes: 35
-        env:
-          SCREENS_PAGES: ${{ inputs.screens_pages }}
         run: |
-          if [ -n "$SCREENS_PAGES" ]; then # before the closing bracket
-            sed -i '' '$d' mobile/ios/screens/Pages.swift
-            printf '%s\n]\n' "$SCREENS_PAGES" >> mobile/ios/screens/Pages.swift
-          fi
           LEGATUM_ENGINE_LIB="$(find "$RUNNER_TEMP/engine" -path '*simulator*' -name liblegatum_native.a)"
           export LEGATUM_ENGINE_LIB
           mobile/ios/screens/run.sh --out "$RUNNER_TEMP/native-screens"

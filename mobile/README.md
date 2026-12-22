@@ -115,11 +115,11 @@ gh run download <run id> --name native-screens --dir <folder>           # race-3
 ```
 
 A branch that does not have the job yet is photographed by running the workflow by hand on one that has it (not `master`),
-which merges the other branch in for that run only and builds nothing to sign or upload. `screens_pages` holds the lines
-its new pages need in `Pages.swift`:
+which merges the other branch in for that run only and builds nothing to sign or upload. That branch brings its new pages in
+a file of its own beside `Pages.swift`:
 
 ```sh
-gh workflow run ios-testflight.yml --ref <branch with the job> -f screens_of=<branch> -f screens_pages='    TourPage(...),'
+gh workflow run ios-testflight.yml --ref <branch with the job> -f screens_of=<branch>
 ```
 
 On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race city` takes only those pages, and
@@ -128,7 +128,9 @@ On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race cit
 - **A new page is one line in `mobile/ios/screens/Pages.swift`**: its name, how to open it, and what is true once it is
   on screen. A page that never gets there fails the job, with the game's own notice. `open` can call anything on
   `NativeGame`; `save:` picks another file of `crates/wasm/tests/fixtures/saves` (the default is a turn 20 game), and
-  `save: nil` stays on the title; `map: true` waits for the map's paintings. Helpers such as `playTurn()` are in `ScreenTour.swift`.
+  `save: nil` stays on the title; `map: true` waits for the map's paintings;
+  `keeps: true` starts from what the page before it left. Pages that need a server on the Mac bring a `<name>-server.sh`
+  (`run.sh` says when it is read). Helpers such as `playTurn()` are in `ScreenTour.swift`.
 - After a change to Swift alone, skip the Rust build:
   `LEGATUM_ENGINE_LIB=$PWD/target/aarch64-apple-ios-sim/release/liblegatum_native.a mobile/ios/screens/run.sh race`.
 - The two simulators, `legatum-screens-320` and `legatum-screens-390`, are made on the first run (slow), then kept shut
