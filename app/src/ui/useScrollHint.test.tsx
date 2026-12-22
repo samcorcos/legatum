@@ -12,7 +12,7 @@ function layout() {
   const hint = () => (document.querySelector('.unit-scroll-hint') ? HINT : 0);
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => Math.max(0, room - hint()));
   vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(() => Math.max(content, room - hint()));
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.matches('.unit-scroll-hint') ? HINT : 0; });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 0, HINT));
 }
 vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
 

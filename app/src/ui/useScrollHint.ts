@@ -11,8 +11,8 @@ export function useScrollHint() {
     // the hint keeps it up. A box squeezed to nothing keeps its last answer, or the hint would flip back and forth forever.
     const measure = () => setOverflow((was) => {
       if (el.clientHeight === 0) return was;
-      const hint = el.parentElement?.querySelector<HTMLElement>(':scope > .unit-scroll-hint')?.offsetHeight ?? 0;
-      return el.scrollHeight > el.clientHeight + (hint || 1);
+      const hint = el.parentElement?.querySelector(':scope > .unit-scroll-hint')?.getBoundingClientRect().height ?? 0;
+      return el.scrollHeight > el.clientHeight + hint + 1;
     });
     const observer = new ResizeObserver(measure);
     observer.observe(el);
