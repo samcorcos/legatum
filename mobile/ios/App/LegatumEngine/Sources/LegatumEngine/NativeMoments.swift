@@ -348,7 +348,7 @@ struct MomentPlate: View {
                 let top = outer.safeAreaInsets.top
                 ScrollView {
                     VStack(spacing: 0) {
-                        art(height: top + max(220, outer.size.height - textHeight))
+                        art(width: outer.size.width, height: top + max(220, outer.size.height - textHeight))
                         words
                             .background(GeometryReader { inner in
                                 Color.clear.preference(key: MomentTextHeight.self, value: inner.size.height)
@@ -367,13 +367,14 @@ struct MomentPlate: View {
         .onChange(of: moment.art) { painting = MomentPaintingCache.image($0) }
     }
 
-    @ViewBuilder private func art(height: CGFloat) -> some View {
+    /// The painting takes the plate's width exactly: a filled image is as wide as its height asks, and a flexible frame
+    /// (`maxWidth: .infinity`) would keep that width and push the words off the screen.
+    @ViewBuilder private func art(width: CGFloat, height: CGFloat) -> some View {
         if let painting {
             Image(uiImage: painting)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                .frame(height: height)
-                .frame(maxWidth: .infinity)
+                .frame(width: width, height: height)
                 .clipped()
                 .grayscale(moment.isLoss ? 1 : 0)
                 .overlay(
@@ -381,7 +382,7 @@ struct MomentPlate: View {
                 )
                 .accessibilityHidden(true)
         } else {
-            Color.clear.frame(height: height)
+            Color.clear.frame(width: width, height: height)
         }
     }
 
