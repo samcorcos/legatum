@@ -33,7 +33,10 @@ export interface TextGroup { label: string; blocks: string[] }
 export function interfaceText(): TextGroup[] {
   return [
     { label: 'city territory', blocks: [TILE_RELEASE_RULE] },
-    { label: 'city tile focus', blocks: [tileFocusNoteText('Balanced', 'no active build')] },
+    { label: 'city tile focus', blocks: [tileFocusNoteText('Balanced')] },
+    { label: 'city tile focus, Growth', blocks: [tileFocusNoteText('Growth')] },
+    { label: 'city tile focus, Production', blocks: [tileFocusNoteText('Production')] },
+    { label: 'city tile focus, Egypt', blocks: [tileFocusNoteText('Production', true)] },
     { label: 'Hills tile card', blocks: [tileDefenceText(3)] },
     { label: 'post-game army column', blocks: [POSTGAME_ARMY_TEXT] },
   ];

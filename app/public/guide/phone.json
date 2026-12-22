@@ -264,7 +264,7 @@
     },
     {
      "k": "p",
-     "t": "Population is territory. A city works every tile it owns within 3 tiles, so you never assign workers. Each population above 1 claims one more tile. What the city is building steers which tile it claims next. Military units (the spear, archer and horse lines) and world wonders favour Production tiles. A Settler in a city below population 2 favours Food. Everything else favours a balance, including idle cities, Scouts and their faction replacements. Each point of population eats 2 Food a turn, and any surplus grows the city. Starvation cannot reduce a city below 1 population."
+     "t": "Population is territory. A city works every tile it owns within 3 tiles, so you never assign workers. Each population above 1 claims one more tile. What the city is building steers which tile it claims next. Military units (the spear, archer and horse lines) and world wonders favour Production tiles. A Settler in a city below population 2 favours Food. Everything else favours a balance, including idle cities, Scouts and their faction replacements. Egyptian cities always pick tiles mostly for Food. Each point of population eats 2 Food a turn, and any surplus grows the city. Starvation cannot reduce a city below 1 population."
     },
     {
      "k": "p",

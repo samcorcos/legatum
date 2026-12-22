@@ -64,7 +64,7 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
       if (i === 0) await page.screenshot({ path: info.outputPath(`city-tip-${size.width}.png`) });
       const grow = await yields.nth(i).getByTestId('city-stat-grow').count() > 0;
       if (grow) await page.screenshot({ path: info.outputPath(`grow-tip-${size.width}.png`) });
-      await expect(slip.getByText('steers its next claim'), 'only the growth slip says how the next tile is picked').toHaveCount(grow ? 1 : 0);
+      await expect(slip.getByText('it claims one of the nearest unowned tiles'), 'only the growth slip says how the next tile is picked').toHaveCount(grow ? 1 : 0);
       expect(s.y, 'the slip starts under the top row').toBeGreaterThanOrEqual(row.y + row.height);
       expect(s.y + s.height, 'the slip ends above the city tray').toBeLessThanOrEqual(t.y);
       // Scrolled to its end, the last line shows whole and the × has not moved.
@@ -106,6 +106,8 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
     await city.locator('.m-bcard').first().tap();
     const build = page.getByTestId('build-detail'), coins = page.locator('.m-coin');
     await expect(build).toBeVisible();
+    const coal = page.getByTestId('supply-Coal');
+    await expect(coal, 'the Coal coin is up').toBeVisible();
     for (let i = 0; i < await coins.count(); i++) {
       await coins.nth(i).tap();
       await expect(slip).toHaveCount(1);
@@ -115,6 +117,22 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
       expect(s.y >= own.y + own.height || s.y + s.height <= own.y || s.x + s.width <= own.x || s.x >= own.x + own.width, `coin ${i}: the slip leaves its coin clear`).toBe(true);
       await slip.getByRole('button', { name: 'Close breakdown' }).tap();
     }
+    // The Coal slip shows what uses it and the spare before any scroll, and its last line can be reached.
+    await coal.tap();
+    await expect(slip).toHaveCount(1);
+    const coalSlip = (await slip.boundingBox())!, spare = (await slip.locator('.bd-total').first().boundingBox())!;
+    expect(spare.y + spare.height, 'the Spare line shows without a scroll').toBeLessThanOrEqual(coalSlip.y + coalSlip.height);
+    // The rows sit close, but the link keeps its whole 44 px of height: its box alone would not show a row lying over it.
+    const live = await slip.locator('.supply-show-map').first().evaluate((el) => {
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2;
+      return Array.from({ length: Math.floor(r.height) }, (_, i) => document.elementFromPoint(x, r.top + i + 0.5)).filter((hit) => hit === el).length;
+    });
+    expect(live, 'the link takes taps over its full height').toBeGreaterThanOrEqual(43);
+    await slip.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    const lastRow = (await slip.locator('.bd > :last-child').last().boundingBox())!;
+    expect(lastRow.y + lastRow.height, 'the last line can be reached').toBeLessThanOrEqual(coalSlip.y + coalSlip.height);
+    await page.screenshot({ path: info.outputPath(`coal-end-${size.width}.png`) });
+    await slip.getByRole('button', { name: 'Close breakdown' }).tap();
     // With nothing selected, the treasury's slip ends above the turn button.
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const turn = page.locator('.m-turn');

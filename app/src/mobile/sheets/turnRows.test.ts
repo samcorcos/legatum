@@ -42,7 +42,7 @@ describe('This turn rows', () => {
     expect(rows[3]).toMatchObject({ subject: 'Bern', rest: 'has nothing to build', sub: '12 Production wasted next turn' });
     expect(rows[4]).toMatchObject({ subject: 'Research', rest: 'needs a choice' });
     expect(rows[5]).toMatchObject({ subject: 'Bern', rest: "can't start its Castle", sub: 'Choose another build' });
-    expect(rows[6]).toMatchObject({ rest: 'offers Open Borders', sub: 'Reply by turn 14' });
+    expect(rows[6]).toMatchObject({ rest: 'offers Open Borders', sub: 'Answer by turn 14' });
     // Every row is short: the subject and the rest make at most six words.
     for (const r of rows) expect(`${r.subject} ${r.rest ?? ''}`.trim().split(/\s+/).length).toBeLessThanOrEqual(6);
   });

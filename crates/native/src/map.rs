@@ -8,6 +8,7 @@ use crate::GAMES;
 use crate::playback::{Look, Moment, Stage};
 use crate::session::{self, CLIENT_OWNER};
 use legatum_client::combat_fx::{Pt, world};
+use legatum_render::camera::ZoomLimits;
 use legatum_render::effects::FxFrame;
 use legatum_render::pieces::PieceFx;
 use legatum_render::terrain::TerrainArt;
@@ -776,7 +777,8 @@ pub extern "C" fn legatum_map_zoom(map: *mut NativeMap, factor: f32, x: f32, y: 
         let (w, h) = (m.config.width as f32, m.config.height as f32);
         m.stage.take();
         m.glide = None;
-        m.camera.zoom_at(factor, x, y, w, h);
+        let limits = ZoomLimits::of(m.dims.0, m.dims.1, w, h, m.dpr_hint);
+        m.camera.zoom_at(factor, [x, y], [w, h], limits);
     });
 }
 
