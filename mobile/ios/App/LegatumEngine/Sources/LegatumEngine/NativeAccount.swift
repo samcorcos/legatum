@@ -223,13 +223,13 @@ final class NativeAccount: ObservableObject {
     func signIn() {
         guard let server = Self.server else { return }
         let (email, code) = (self.email, self.code)
-        act(.signingIn) { [self] id in
+        act(.signingIn) { [self] number in
             let v = try exchange(["m": "verify", "email": email, "code": code], then: "verified")
             guard let token = v["token"] as? String, let id = v["id"] as? String,
                   let address = v["email"] as? String else { throw EngineError("Unexpected reply from the accounts service.") }
             self.token = token
             // Cancelled as the answer came in: end the session it began.
-            guard !http.left(id) else {
+            guard !http.left(number) else {
                 http.begin(0)
                 return endSession()
             }
