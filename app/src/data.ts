@@ -582,7 +582,7 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
 /** Core `goals::spec`, exported with the rules: every number a goal counts toward comes from here. */
 const goalSpec = (faction: Faction) => RULES.factionGoals[faction];
 const goalVp = (faction: Faction): number => goalSpec(faction).vp;
-const goalTarget = (faction: Faction): number => goalSpec(faction).target;
+export const factionGoalTarget = (faction: Faction): number => goalSpec(faction).target;
 const goalLive = (faction: Faction): boolean => goalSpec(faction).kind === 'Live';
 const goalHeld = (faction: Faction): boolean => goalSpec(faction).kind === 'Held';
 
@@ -639,9 +639,9 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Aztecs: SWARM_GOAL,
   Switzerland: {
     name: 'The Reserve', live: goalLive('Switzerland'), icon: 'yield-gold',
-    rule: () => `Keep ${fmtInt(goalTarget('Switzerland'))} Gold in your treasury`,
-    detail: () => `Keep ${fmtInt(goalTarget('Switzerland'))} Gold in your treasury. You lose the ${goalVp('Switzerland')} VP while it is below that, and regain it once it recovers`,
-    sheet: () => `Keep ${fmtInt(goalTarget('Switzerland'))} Gold in your treasury to hold ${goalVp('Switzerland')} VP`,
+    rule: () => `Keep ${fmtInt(factionGoalTarget('Switzerland'))} Gold in your treasury`,
+    detail: () => `Keep ${fmtInt(factionGoalTarget('Switzerland'))} Gold in your treasury. You lose the ${goalVp('Switzerland')} VP while it is below that, and regain it once it recovers`,
+    sheet: () => `Keep ${fmtInt(factionGoalTarget('Switzerland'))} Gold in your treasury to hold ${goalVp('Switzerland')} VP`,
   },
   India: {
     name: 'The Imperial Diwan', live: goalLive('India'), held: goalHeld('India'), heldItem: 'the Imperial Diwan', icon: 'building-imperialdiwan',
@@ -682,8 +682,8 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   },
   Sparta: {
     name: 'Honour the Veterans', live: goalLive('Sparta'), icon: 'building-agoge', unitAction: 'Retire this veteran',
-    rule: () => `Retire ${goalTarget('Sparta')} veterans in a city with an Agoge`,
-    detail: () => `Promote ${goalTarget('Sparta')} veterans to level ${RULES.spartaRetireLevel} or higher, build an Agoge, and retire them there. Each one leaves your army for good`,
+    rule: () => `Retire ${factionGoalTarget('Sparta')} veterans in a city with an Agoge`,
+    detail: () => `Promote ${factionGoalTarget('Sparta')} veterans to level ${RULES.spartaRetireLevel} or higher, build an Agoge, and retire them there. Each one leaves your army for good`,
   },
   Athens: {
     name: 'Share the Learning', live: goalLive('Athens'), icon: 'building-lyceum', action: 'Share the Learning',

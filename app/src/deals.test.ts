@@ -130,6 +130,11 @@ describe('report lines', () => {
     const lines = texts([{ type: 'ProposalCreated', proposal: proposal(-40) }]);
     expect(lines[0]).toContain('they ask 40 Gold');
   });
+
+  it('never says "they" for both sides of an offer between two other empires', () => {
+    const [line] = texts([{ type: 'ProposalCreated', proposal: { ...proposal(-40), from: 1, to: 2 } }]);
+    expect(line).toMatch(/they ask 40 Gold · answer due by turn \d+$/);
+  });
 });
 
 describe('deal Gold per turn (GPT)', () => {

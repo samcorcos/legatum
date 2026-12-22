@@ -74,6 +74,13 @@ describe('This turn rows', () => {
     expect(queueOrder(decisions, view)[0]).toBe(next);
   });
 
+  it('drops a tail that only says "Needs orders.", and keeps any other', () => {
+    const line = (tail: string): ReportLine => ({ category: 'orders', tone: 'neutral', weight: 2, details: [], at: { q: 0, r: 0 }, players: [1],
+      text: `Your Scout stopped auto-explore: an enemy unit is close enough to attack it. ${tail}` });
+    expect(short(line('Needs orders.')).details).toEqual([]);
+    expect(short(line('Move it away first.')).details).toEqual(['Move it away first.']);
+  });
+
   it('leaves out a place the sentence already names', () => {
     expect(newPlace('Lucerne completed Granary', 'In Lucerne')).toBeNull();
     expect(newPlace('Solothurn gave up a tile 2 tiles SE of Solothurn', '2 tiles SE of Solothurn')).toBeNull();

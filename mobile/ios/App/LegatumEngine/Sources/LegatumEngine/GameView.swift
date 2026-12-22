@@ -23,6 +23,20 @@ struct GameView: View {
 
     /// A game moment covers everything, pages included (NativeMoments.swift), once the turn's fights are over.
     private var momentOpen: Bool { game.snapshot?.moment != nil && !game.fighting }
+    /// The advisor's tip, unless How to Play or a game moment covers the game. It waits while the turn's summary shows, so the two
+    /// never stack under the top bar.
+    private var advice: AdvisorCard? {
+        if game.guideOpen || momentOpen || !game.summary.isEmpty { return nil }
+        // The turn's fights play first, then its summary: the tip comes after both.
+        if game.fighting { return nil }
+        // The Lens sheet and the world map are tools the player opened: the tip waits until they close.
+        if mapTool != nil { return nil }
+        // Aiming an aircraft, or the campaign offer, is the one surface at the foot: the tip waits.
+        if game.snapshot?.airAim != nil || game.snapshot?.campaignOffer != nil { return nil }
+        // A promotion being chosen takes the tray's place: the tip waits.
+        if let selected = game.snapshot?.selected, selected.isUnit, selected.promotion?.open == true { return nil }
+        return game.snapshot?.advisor
+    }
 
     var body: some View {
         ZStack {
@@ -45,7 +59,17 @@ struct GameView: View {
                         .coversMap()
                         .transition(.opacity)
                     }
+                    // The advisor's tip (spec §6): above the foot, or under the top bar when what it points at is in
+                    // the lower third of the screen.
+                    if let card = advice, !pageOpen, game.adviceUp(card) {
+                        AdvisorTipLine(card: card, game: game)
+                            .transition(.opacity)
+                    }
                     Spacer(minLength: 0)
+                    if let card = advice, !pageOpen, !game.adviceUp(card) {
+                        AdvisorTipLine(card: card, game: game)
+                            .transition(.opacity)
+                    }
                     MapToolsFoot(snapshot: snapshot, game: game, tool: $mapTool) {
                         Foot(snapshot: snapshot, game: game)
                     }
@@ -53,6 +77,8 @@ struct GameView: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
+                .animation(.easeOut(duration: 0.18), value: advice)
+                .animation(.easeOut(duration: 0.18), value: game.advisorTileLow)
                 .onPreferenceChange(MapCoverKey.self) { game.mapCovered($0) }
                 .accessibilityHidden(pageOpen)
             }
@@ -60,7 +86,8 @@ struct GameView: View {
                 WorldMapLayer(game: game, tool: $mapTool)
                     .transition(.opacity)
             }
-            // A page covers the map: your city's, the turn report, the race or a rival's.
+            // A page covers the map: your city's, the turn report, the race or a rival's, Settings or Load an earlier
+            // turn. Your city's dock carries the advisor's tip above its call to action (`PageFrame`).
             Group {
                 if let side = game.sidePage {
                     switch side {
@@ -84,7 +111,9 @@ struct GameView: View {
                         EconomyQueuedPageView(page: queued, game: game)
                     }
                 } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
+                    // Only the city page (with its picker) carries the tip: its steps name that page's controls.
                     CityPageView(page: page, snapshot: snapshot, game: game)
+                        .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
                 } else if let snapshot = game.snapshot, let page = snapshot.unitPage {
                     // What the unit tray's More opens (NativeUnitPage.swift).
                     UnitPageView(page: page, snapshot: snapshot, game: game)
@@ -120,8 +149,13 @@ struct GameView: View {
                 MomentView(moment: moment, waiting: snapshot.momentsWaiting ?? 0, game: game)
                     .transition(.opacity)
             }
+            if game.guideOpen {
+                GuideView(close: { game.closeGuide() })
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+            }
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
+        .animation(.easeOut(duration: 0.22), value: game.guideOpen)
         .animation(.easeOut(duration: 0.22), value: momentOpen ? game.snapshot?.moment?.id : nil)
         // The world map sheet comes and goes with a fade; a page over the map (a moment counts) puts the map tools away.
         .animation(.easeOut(duration: 0.18), value: mapTool)
@@ -200,6 +234,7 @@ struct TopBar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(RowStyle())
+                .advisorRing(game.ringed == "research", corner: 10)
                 .accessibilityHint("Choose research")
                 // The victory race shares the research line, on the right (NativeRivals.swift).
                 .modifier(RaceBeside(race: snapshot.race, game: game))
@@ -231,6 +266,7 @@ struct TopBar: View {
                     }
                 }
                 Section {
+                    Button("How to Play") { game.openGuide() }
                     Button("Settings") { game.openSettings() }
                     FeedbackMenuItems(feedback: game.feedback)
                 }
@@ -256,6 +292,7 @@ struct TopBar: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
+            .advisorRing(game.ringed == "menu")
             .accessibilityLabel("Menu")
         }
         .padding(.leading, 14)
@@ -469,6 +506,7 @@ struct Foot: View {
                 .frame(minWidth: 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: !trayLeads && (snapshot.finished || snapshot.online?.ready != true)))
+            .advisorRing(game.ringed == "turn")
             .disabled(game.busy || (needsHost && (snapshot.online.map { $0.connection != "open" } ?? false)))
         }
         .confirmationDialog(awayTitle, isPresented: $confirmingAway, titleVisibility: .visible) {
@@ -657,6 +695,7 @@ struct ForecastStrip: View {
                         Text("Ranged Attack").frame(minWidth: 132)
                     }
                     .buttonStyle(AtlasButtonStyle(filled: true))
+                    .advisorRing(game.ringed == "confirm")
                 }
                 .padding(.trailing, 10)
             } else {
@@ -666,6 +705,7 @@ struct ForecastStrip: View {
                     Text(preview.attack ? "Attack" : "Move").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(AtlasButtonStyle(filled: true))
+                .advisorRing(game.ringed == "confirm")
                 .padding(.trailing, 10)
             }
         }
@@ -764,19 +804,21 @@ struct PickerSheet: View {
                 EconomyConversionPanel(options: options, game: game)
                     .padding(.trailing, 10)
             } else {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        PickerList(picker: picker, game: game)
-                        if picker.isResearch, let economy = snapshot.economy {
-                            // The research goal, the list's last row (NativeEconomy.swift).
-                            if !picker.rows.isEmpty { RowSeparator() }
-                            EconomyResearchGoalRow(goal: economy.researchGoal, game: game)
+                AdvisedRowReveal(game: game) {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            PickerList(picker: picker, game: game)
+                            if picker.isResearch, let economy = snapshot.economy {
+                                // The research goal, the list's last row (NativeEconomy.swift).
+                                if !picker.rows.isEmpty { RowSeparator() }
+                                EconomyResearchGoalRow(goal: economy.researchGoal, game: game)
+                            }
                         }
+                        .rowGroup()
                     }
-                    .rowGroup()
+                    // About five and a half rows: the cut row says the list scrolls, and the map stays in view.
+                    .frame(maxHeight: 250)
                 }
-                // About five and a half rows: the cut row says the list scrolls, and the map stays in view.
-                .frame(maxHeight: 250)
             }
         }
         .padding(.leading, 14)

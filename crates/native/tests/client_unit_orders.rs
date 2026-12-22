@@ -1128,6 +1128,26 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
     assert!(snap["economy"]["queued"].is_null(), "the list closes");
 }
 
+/// The tray names the order by the web's `canUnitFortify`: a Scout or a unit at sea sleeps.
+#[test]
+fn a_scout_and_a_unit_at_sea_show_sleep() {
+    let (mut scout, mut afloat) = (UnitId(0), UnitId(0));
+    let mut s = staged(false, |state| {
+        scout = spawn_unit(state, ME, UnitKind::Scout, at(8, 8));
+        state.map.get_mut(at(12, 8)).unwrap().terrain = Terrain::Coast;
+        afloat = spawn_unit(state, ME, UnitKind::Spearman, at(12, 8));
+    });
+    for unit in [scout, afloat] {
+        let snap = select(&mut s, unit);
+        assert_eq!(
+            action(&snap, "sleep")["label"],
+            "Sleep",
+            "{}",
+            snap["selected"]
+        );
+    }
+}
+
 /// The keys a Swift snapshot struct cannot decode without: its `let` fields that are not optional.
 fn swift_needs(source: &str, name: &str) -> Vec<String> {
     let start = source

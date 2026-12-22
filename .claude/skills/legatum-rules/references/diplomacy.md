@@ -57,7 +57,7 @@ the two**, and a declined offer never survives the turn. Core takes **one ordina
 decline plus a war toward the same empire is invalid: the war alone settles the offer. The client mirrors this: `queueDiplomacy`
 replaces the order toward that team, except that declining an offer from a team the plan already declares War on, leaves or pays
 tribute to is a no-op (`endsOffers`), and `turnFlow.pendingDecisions` counts an offer as settled by a reply or by such an order
-toward its sender (`offerSettledBy`), so it is no longer "Respond to offer" and its Needs your decision card reads "Ended by your War on X".
+toward its sender (`offerSettledBy`), so it is no longer "Answer offer" and its Needs your decision card reads "Ended by your War on X".
 
 **A closed country (Japan's Sakoku vow, §8):** a closed empire cannot declare war, and no Alliance can be proposed or signed by a team with a closed member or with such a team (`diplomacy::closed_refusal` in `check_order`; the reason reads "X has closed the country (Sakoku): ..."), Peace is unaffected, and `passage_allowed` lets nobody but the closed empire's own team into its land at Peace (no Alliance passage or open road).
 

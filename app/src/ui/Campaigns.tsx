@@ -225,7 +225,7 @@ export function CampaignDispatch() {
       <h3 id="campaign-dispatch-title" className="campaign-title big">{e.city_name} holds out</h3>
       {c?.target && !canTakeCity(c.members)
         ? <NeedsMelee view={view} city={e.city_name} reinforcement={nearestReinforcement(view, st().orders[st().seat] ?? [], c.target.pos)} close={close} />
-        : <p className="campaign-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or give orders yourself.</p>}
+        : <p className="campaign-line">No damage to the city for {CAMPAIGN_STALL_TURNS} turns. Send more units, bring Siege, or give orders yourself.</p>}
       <div className="campaign-actions">
         <button className="campaign-go" autoFocus onClick={close}>Keep attacking</button>
         <button className="campaign-not-now" onClick={() => { if (c) { edit(c.members.map((u) => u.id), null); st().select({ kind: 'unit', id: c.members[0]!.id }, true); } close(); }}>Give orders myself</button>

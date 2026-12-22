@@ -36,12 +36,20 @@ public enum NativeScreens {
 }
 
 struct NativeGameRoot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var game: NativeGame
 
     var body: some View {
         switch game.screen {
         case .title:
-            TitleView(game: game)
+            ZStack {
+                TitleView(game: game)
+                if game.guideOpen {
+                    GuideView(close: { game.closeGuide() })
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+                }
+            }
+            .animation(.easeOut(duration: 0.22), value: game.guideOpen)
         case .setup:
             SetupView(game: game, setup: game.setup)
         case .online:
@@ -135,6 +143,9 @@ struct TitleView: View {
                 }
                 // A synced game newer than what this phone keeps takes Continue's place, as on the web's title.
                 if let offer = account.state?.offer {
+                    // Above Continue: the menu stands at the foot of the screen, so nothing under it moves as Cancel
+                    // comes and goes, and a late tap on it starts nothing.
+                    CancelButton(account: account)
                     Button {
                         account.open(offer.campaign, in: game, fromTitle: true)
                     } label: {
@@ -151,7 +162,6 @@ struct TitleView: View {
                     }
                     .buttonStyle(AtlasButtonStyle(filled: true))
                     .disabled(waiting)
-                    CancelButton(account: account)
                 } else if let save = game.saved {
                     Button {
                         game.continueGame()
@@ -182,6 +192,14 @@ struct TitleView: View {
                     game.openOnline()
                 } label: {
                     Text("Multiplayer").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AtlasButtonStyle())
+                .disabled(waiting)
+
+                Button {
+                    game.openGuide()
+                } label: {
+                    Text("How to Play").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(waiting)

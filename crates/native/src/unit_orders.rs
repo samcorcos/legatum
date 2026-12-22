@@ -82,6 +82,13 @@ pub(crate) struct UnitOrderState {
     put_off: Vec<UnitId>,
 }
 
+impl UnitOrderState {
+    /// The Declare War prompt is open (the advisor waits while it is).
+    pub(crate) fn war_prompt_open(&self) -> bool {
+        self.war.is_some()
+    }
+}
+
 /// The attack that opened the war prompt.
 #[derive(Clone, Copy, Debug)]
 struct WarAsk {
@@ -949,8 +956,16 @@ impl ClientSession {
                     })
                 );
                 all.push(
-                    UnitAction::new("sleep", if unit.military { "Fortify" } else { "Sleep" })
-                        .on(resting),
+                    UnitAction::new(
+                        "sleep",
+                        // The web's `canUnitFortify`: a Scout or a unit at sea sleeps.
+                        if legatum_client::advisor::can_fortify(view, unit) {
+                            "Fortify"
+                        } else {
+                            "Sleep"
+                        },
+                    )
+                    .on(resting),
                 );
             }
             all.push(

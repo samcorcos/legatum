@@ -30,7 +30,7 @@ import { CampaignRows } from '../campaigns/Campaigns';
 function Art({ row }: { row: Pick<Row, 'unit' | 'icon' | 'alarm'> }) {
   const url = row.unit ? unitCardUrl(row.unit.kind, row.unit.faction as never) : null;
   return url ? <img className="m-row-art" src={url} alt="" width={40} height={40} draggable={false} />
-    : <span className={`m-row-art m-emblem${row.alarm ? ' alarm' : ''}`}><Icon name={row.icon ?? 'mark-move'} size={20} /></span>;
+    : <span className={`m-row-art m-emblem${row.alarm ? ' alarm' : ''}`}><Glyph name={row.icon ?? 'mark-move'} size={20} /></span>;
 }
 
 /** One report line: its emblem, the sentence with each health change coloured from your side, and where. */

@@ -331,7 +331,7 @@ describe('Combined combat forecast UI (#953)', () => {
       />,
     );
     expect(screen.getByTestId('forecast-headline').textContent).not.toContain('destroyed');
-    expect(screen.getByTestId('forecast-outcome').textContent).toContain('you none');
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('you lose no health');
     expect(screen.getByTestId('forecast-counter-split').textContent).toContain('0 health in reply');
 
     // Solo round-1 attacker (r1) with a round-2 partner: headline must show full 30 counterattack, not a split.
@@ -599,7 +599,7 @@ describe('Combined combat forecast UI (#953)', () => {
     );
     expect(screen.getByTestId('forecast-headline').textContent).toBe('Queued attacks destroy the Spearman if it stays in reach');
     expect(screen.getByTestId('forecast-headline').textContent).not.toContain('Both units survive');
-    expect(screen.getByTestId('forecast-outcome').textContent).toContain('This attack deals up to 31 damage (raw potential), you none.');
+    expect(screen.getByTestId('forecast-outcome').textContent).toContain('This attack deals up to 31 damage (raw potential); you lose no health.');
     expect(screen.getByTestId('forecast-defender-hp').textContent).toContain('58 → 0');
     expect(screen.getByTestId('forecast-defender-hp').textContent).not.toContain('58 → 27');
     expect(screen.getByTestId('forecast-combined-outcome').textContent).toContain('Destroyed if it stays in reach');
@@ -617,7 +617,7 @@ describe('Combined combat forecast UI (#953)', () => {
     );
     expect(screen.getByTestId('forecast-summary').textContent).toContain('Queued attacks destroy the Spearman if it stays in reach');
     expect(screen.getByTestId('forecast-summary').textContent).not.toContain('Both units survive');
-    expect(screen.getByTestId('forecast-summary').textContent).toContain('This attack deals up to 31 damage (raw potential), you none.');
+    expect(screen.getByTestId('forecast-summary').textContent).toContain('This attack deals up to 31 damage (raw potential); you lose no health.');
     expect(screen.getByTestId('forecast-summary').textContent).not.toContain('58 → 27');
     expect(screen.getByTestId('forecast-combined-summary').textContent).toContain('58 → 0');
   });
