@@ -77,7 +77,7 @@ export function MapTools({ view }: { view: PlayerView }) {
       <button type="button" className="m-fl m-med m-map" aria-label={alarms.length ? `World map: ${alarmSummary(alarms)}` : 'World map'} aria-haspopup="dialog" aria-expanded={open} data-overlay-slot="map-overview" data-testid="world-map-button"
         onClick={() => { feel.select(); setOpen(true); }}>
         <LineIcon name="map" size={20} />
-        {alarms.length > 0 && <i className={`m-alarm${alarms.some((a) => a.kind === 'attack') ? '' : ' approach'}`} aria-hidden="true" data-testid="world-map-alarm" />}
+        {alarms.length > 0 && <i className={`m-map-dot${alarms.some((a) => a.kind === 'attack') ? '' : ' approach'}`} aria-hidden="true" data-testid="world-map-alarm" />}
       </button>
       <Ping />
     </div>
