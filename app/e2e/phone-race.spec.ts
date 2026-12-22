@@ -368,6 +368,21 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await page.keyboard.up('Enter');
     await expect(deal).toBeVisible();
     await shot(page, `deal-taken-${size.width}`);
+    // More than they ask: a quiet Use their price sits on Offer deal's row, both on one line, and takes the Gold back down.
+    await tapTop(page, deal.getByLabel('10 more'));
+    const theirs = deal.getByTestId('deal-use-price');
+    const t = (await theirs.boundingBox())!, f = (await offer.boundingBox())!;
+    expect(t.y).toBe(f.y);
+    expect(t.height).toBe(f.height);
+    expect(t.x).toBeGreaterThanOrEqual(0);
+    expect(f.x + f.width).toBeLessThanOrEqual(size.width);
+    expect(await theirs.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await shot(page, `deal-use-price-${size.width}`);
+    await tapTop(page, theirs);
+    await expect(theirs).toHaveCount(0);
+    await expect(deal.getByTestId('deal-amount')).toHaveText('60');
+    expect(await offers()).toBe(0);
+    await page.waitForTimeout(450);
     await tapTop(page, offer);
     await expect(deal).toHaveCount(0);
     expect(await offers()).toBe(1);

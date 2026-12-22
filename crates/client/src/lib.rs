@@ -6,7 +6,9 @@
 //! `app/src/client.wasm.test.ts` checks the two agree on real saves until each TS copy is gone.
 
 pub mod account;
+pub mod air;
 pub mod alarms;
+pub mod campaigns;
 pub mod city;
 pub mod coalition;
 pub mod deals;

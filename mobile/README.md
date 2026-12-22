@@ -24,6 +24,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   gap between them and the renderer's time per frame, and hides the map if the game is closed.
   The land is painted with the web build's art (`public/terrain/`, which `tools/release/app-dist.sh` fills: city, improvement, landmark, ruin and resource art, the unit
   miniatures and roundels, every icon and the faction glyphs; the fonts the names and banners are lettered in are checked in at `public/terrain/fonts`) through `legatum_map_set_art`; without it the map falls back to flat colours.
+- `NativePortraits.swift`: the peoples' paintings beside their names on the native pages, from `public/people/`, which
+  `tools/release/native-portraits.sh` fills from the web's art; a people without one shows its name alone.
 - **New game screens (test)**: a switch in iOS Settings → Legatum (`App/Settings.bundle`, UserDefaults
   `nativeUI`, off by default; read when the app opens). Off, nothing changes. On, `SceneDelegate.swift` opens SwiftUI
   screens instead of the web view, which is then never created, so the game plays with Lockdown Mode on
@@ -55,6 +57,16 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     it makes with its turns and the rest of its plan, buying a tile (each with its yields; a tap queues it, a
     second cancels), defence and buildings; Change production in the bottom-right corner pushes the production
     picker as a page of its own (back returns to the city). Every page shares one frame (`NativeKit.swift`);
+  - aircraft (`NativeAir.swift`, `crates/client/src/air.rs`, `crates/native/src/air.rs`): the city page lists its
+    aircraft; one opens its air wing page with the targets in reach and each strike's result, Scout, Move to another
+    city, Upgrade (the Biplane's Fighter or Bomber choice) and Stay on guard / Wait; the best target is pre-chosen
+    ("Strike Surat" beside a quiet Wait). Aim on the map rings the aiming aircraft's strike range; every queued strike,
+    recon or rebase draws a line from its base. Not yet: Sleep and Heal, disbanding, renaming, promotions;
+  - campaigns (`NativeCampaign.swift`, `crates/client/src/campaigns.rs`): a unit sent at an enemy city gets
+    Start campaign (or Join) in its tray; each running campaign rings its target city, and a tap there selects its
+    first unit; a member's card has the stage track, Call off and Leave campaign; three units sent at one city
+    from turn 100 or the Medieval era are offered a campaign as the one bottom surface (Start campaign, or × for Not now). At End turn the session adds the AI's orders for each
+    campaign's members;
   - the economy and empire orders (`NativeEconomy.swift`, `crates/native/src/economy.rs`): Buy beside the city's
     build (its price, or why not) and an Automate switch on the city page (automated cities choose at End turn);
     the faction goal's action as a row over the turn button, opening a plate that orders it; a broadcast's free

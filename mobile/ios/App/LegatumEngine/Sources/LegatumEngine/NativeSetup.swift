@@ -166,15 +166,18 @@ struct SetupView: View {
             Feel.select()
             picking = 0
         } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("You play").font(Atlas.body(13)).foregroundColor(Atlas.muted)
-                    Text(game.name(of: you.faction)).font(Atlas.title(22)).foregroundColor(Atlas.ink)
+            VStack(spacing: 0) {
+                PeopleBanner(faction: you.faction)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("You play").font(Atlas.body(13)).foregroundColor(Atlas.muted)
+                        Text(game.name(of: you.faction)).font(Atlas.title(22)).foregroundColor(Atlas.ink)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundColor(Atlas.muted)
                 }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundColor(Atlas.muted)
+                .padding(16)
             }
-            .padding(16)
             .rowGroup()
             .contentShape(Rectangle())
         }
@@ -210,6 +213,9 @@ struct SetupView: View {
                 ForEach(levelLines) { level in
                     RadioRow(title: level.id, line: level.line, on: page.lobby.difficulty == level.id) {
                         setup.change(["m": "set_difficulty", "level": level.id])
+                    }
+                    if level.id != levelLines.last?.id {
+                        RowSeparator().padding(.leading, 16)
                     }
                 }
             }
@@ -285,7 +291,7 @@ struct SetupView: View {
 }
 
 /// Opponents: the Teams switch, then one row per empire with its people and, with Teams on, its team.
-private struct OpponentsView: View {
+struct OpponentsView: View {
     @ObservedObject var game: NativeGame
     @ObservedObject var setup: NativeSetup
     @Binding var picking: Int?
@@ -324,9 +330,11 @@ private struct OpponentsView: View {
                 .rowGroup()
             }
         } dock: {
-            Button("Done") {
+            Button {
                 Feel.select()
                 onDone()
+            } label: {
+                Text("Done").frame(minWidth: 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
         }
@@ -343,15 +351,30 @@ private struct OpponentsView: View {
                 Feel.select()
                 picking = i
             } label: {
-                HStack {
+                HStack(spacing: 10) {
+                    PeoplePortrait(faction: slot.faction == "Random" ? nil : slot.faction)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(slot.faction == "Random" ? "Random people" : game.name(of: slot.faction))
                             .font(Atlas.body(17).weight(.semibold)).foregroundColor(Atlas.ink)
-                        Text(i == 0 ? "You" : "Opponent \(i)").font(Atlas.body(13)).foregroundColor(Atlas.muted)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        HStack(spacing: 4) {
+                            Text(i == 0 ? "You" : "Opponent \(i)").font(Atlas.body(13))
+                            // At 320 pt the name has no room for it beside the team button.
+                            if setup.teamsOn {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .foregroundColor(Atlas.muted)
                     }
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundColor(Atlas.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !setup.teamsOn {
+                        Image(systemName: "chevron.right").foregroundColor(Atlas.muted)
+                    }
                 }
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -366,7 +389,7 @@ private struct OpponentsView: View {
                 } label: {
                     HStack(spacing: 4) {
                         Text("Team \(page.seats[i].teamLabel)")
-                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+                        Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold))
                     }
                     .font(Atlas.body(14).weight(.semibold))
                     .foregroundColor(Atlas.ink)
@@ -380,6 +403,7 @@ private struct OpponentsView: View {
             }
         }
         .padding(.horizontal, 16)
+        .padding(.vertical, 8)
         .frame(minHeight: 60)
     }
 }
@@ -402,7 +426,9 @@ struct PeoplePicker: View {
                         Feel.select()
                         onPick(choice.id)
                     } label: {
-                        HStack {
+                        HStack(spacing: 12) {
+                            PeoplePortrait(faction: choice.id == "Random" ? nil : choice.id, size: 56)
+                                .padding(.vertical, 6)
                             Text(choice.name).font(Atlas.body(17)).foregroundColor(Atlas.ink)
                             Spacer()
                             if chosen == choice.id {
@@ -417,12 +443,21 @@ struct PeoplePicker: View {
                     }
                     .buttonStyle(RowStyle())
                     .accessibilityAddTraits(chosen == choice.id ? .isSelected : [])
-                    RowSeparator().padding(.leading, 16)
+                    if choice.id != choices.last?.id {
+                        RowSeparator().padding(.leading, 16)
+                    }
                 }
             }
             .rowGroup()
         } dock: {
-            EmptyView()
+            // A tap on a people chooses it and closes the page; Done keeps the one with the checkmark.
+            Button {
+                Feel.select()
+                onClose()
+            } label: {
+                Text("Done").frame(minWidth: 132)
+            }
+            .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }
 }
@@ -498,14 +533,17 @@ private struct RadioRow: View {
             onPick()
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: on ? "largecircle.fill.circle" : "circle")
-                    .foregroundColor(on ? Atlas.accent : Atlas.muted)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(Atlas.body(16).weight(.semibold)).foregroundColor(Atlas.ink)
                     Text(line).font(Atlas.body(13)).foregroundColor(Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
+                if on {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(Atlas.accent)
+                }
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 56)
@@ -551,6 +589,7 @@ private struct CountStepper: View {
             step("plus", up: true, enabled: canRaise, label: "One more opponent")
         }
         .background(Capsule().fill(Atlas.vellum))
+        .overlay(Capsule().stroke(Atlas.rule, lineWidth: 1))
     }
 
     private func step(_ symbol: String, up: Bool, enabled: Bool, label: String) -> some View {
