@@ -105,6 +105,12 @@ test('Single Player: the turn-one capital build is reachable at 1000×600', asyn
 });
 
 test('Autosave: reload and Continue restore the same turn and exact game state', async ({ page }) => {
+  // This path runs in pull request CI, including the ordinary 2D-only build.
+  const gpuRequests: string[] = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (/\/map-gpu\/|\/mapSurface[.-]/.test(path)) gpuRequests.push(path);
+  });
   await startSolo(page, '131313');
   await chooseCapitalProduction(page);
   await endTurn(page, 2);
@@ -128,6 +134,7 @@ test('Autosave: reload and Continue restore the same turn and exact game state',
   expect(resumed.turn).toBe(before.turn);
   await endTurn(page, 4);
   expect(await autosave(page)).toMatchObject({ client: 'wasm', turn: 4 });
+  expect(gpuRequests).toEqual([]);
 });
 
 // Online co-op end to end: the host's tab runs the game (the WASM host) and reaches the guest's browser

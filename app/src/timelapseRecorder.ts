@@ -74,8 +74,24 @@ export function startTimelapseRecording(
   if (!isTimelapseRecordingSupported()) {
     throw new Error('This browser cannot record video.');
   }
-  const stream = canvas.captureStream(fps);
+  // Retain the original stream across mode changes, including a switch to
+  // 3D while recording. The detached replay exporter has no map layers.
+  const map = canvas.hasAttribute('data-game-map');
+  function captureLayers(enabled: boolean) {
+    if (!map) return;
+    canvas.toggleAttribute('data-map-recording', enabled);
+    canvas.dispatchEvent(new Event('legatum-map-recording'));
+  }
+  captureLayers(true);
+  let stream: MediaStream;
+  try {
+    stream = canvas.captureStream(fps);
+  } catch (err) {
+    captureLayers(false);
+    throw err;
+  }
   const stopTracks = () => {
+    captureLayers(false);
     for (const track of stream.getTracks()) track.stop();
   };
 
