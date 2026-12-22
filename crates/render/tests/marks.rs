@@ -1,6 +1,6 @@
 //! The turn's marks (`legatum_render::overlay`: selection, reach, route with turn roundels, pending lines, the Settle
-//! lens's site tint, an aircraft base's range rings) against the web map's own drawing of them, and the promise that changing them never repaints or
-//! re-uploads the land.
+//! lens's site tint, an aircraft base's range rings) against the web map's own drawing of them, and the promise that
+//! changing them never repaints or re-uploads the land.
 //!
 //! `fixtures/marks-web.txt` holds cases in pairs of lines: a JSON case (camera in CSS px, size, device pixel ratio,
 //! and the marks: a selected unit of the p892 save with its reach and a route of several turns, the other units'

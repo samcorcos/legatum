@@ -1,6 +1,7 @@
 // The turn's marks as the web map draws them (render.ts `draw`): the Settle lens's tint (drawLens.ts), the selected
-// unit's reach, the other units' pending lines, the route with its turn roundels, the selection mark and the Settle
-// lens's badges (its labels pass), in that order, onto a transparent canvas. The golden
+// unit's reach, an aircraft base's range rings (airOverlay.ts), the other units' pending lines, the route with its
+// turn roundels, the selection mark and the Settle lens's badges (its labels pass), in that order, onto a transparent
+// canvas. The golden
 // source of the native overlay (crates/render/src/overlay.rs). The marks themselves (reach tiles, route steps) come
 // from the fixture, so this checks the drawing only; crates/client's parity tests check how they are worked out.
 import '../../../app/src/brand/fonts';
