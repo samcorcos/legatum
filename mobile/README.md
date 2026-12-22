@@ -40,8 +40,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     after a game starts, after each turn, when the app goes to the background and on Back to title (this
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
     posts each one to the app), so Continue opens whichever game was played last (signed in, a newer synced game takes its
-    place). The newest game keeps 3 turns
-    and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
+    place). The newest game keeps 3 turns and the game before it is kept too; an
+    older synced game with turns still to send keeps its newest one. Not yet the other way: the classic screens do not see a game played here;
   - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
     or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are in More; a waiting

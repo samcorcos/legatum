@@ -57,6 +57,8 @@ const OTHER_PLAYERS: &str = "This game has other players. Tap Classic screens on
 const REMOVE_FAILED: &str = "Could not remove this synced game. Try again in a moment.";
 const DELETE_FAILED: &str = "Could not delete your account. Try again.";
 const NOT_REFRESHED: &str = "Could not refresh";
+const SYNC_FIRST: &str = "Sync your current game first, or you can't open it again here.";
+const MAY_NOT_REOPEN: &str = "You may not be able to open your current game again here.";
 const SYNC_FAILED: &str = "Could not sync this game right now. Try again in a moment.";
 
 /// One request for the app to send to the accounts server.
@@ -260,6 +262,8 @@ struct Sending {
     base: Option<u64>,
     rewind: bool,
     turn: u32,
+    /// With the turn, how the list shows that the server kept this very upload.
+    saved_ms: i64,
     faction: String,
 }
 
@@ -276,8 +280,8 @@ pub struct Page {
     /// Games only this phone has, each with its Sync.
     pub local: Vec<LocalRow>,
     pub offer: Option<Offer>,
-    /// Once another game is opened, this phone's newest one could not be opened again here.
-    pub strands: bool,
+    /// What to say before another game is opened, when this phone's newest one could not be opened again here.
+    pub strands: Option<&'static str>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -329,6 +333,8 @@ pub struct Cloud {
     doubted: Option<Account>,
     /// Games not to try again until the next list or the next turn: the server refused them, or they cannot be sent.
     held: BTreeSet<String>,
+    /// Games whose turns here the server refused for others it has: removing its copy lets these be synced.
+    refused: BTreeSet<String>,
     /// Synced games that did not open: Continue does not offer them again.
     failed: BTreeSet<(String, Option<u64>)>,
 }
@@ -376,6 +382,7 @@ impl Cloud {
             downloading: None,
             doubted: None,
             held: BTreeSet::new(),
+            refused: BTreeSet::new(),
             failed: BTreeSet::new(),
         };
         let _ = cloud.protect();
@@ -415,6 +422,7 @@ impl Cloud {
         self.offline = false;
         self.unrefreshed = false;
         self.held.clear();
+        self.refused.clear();
         self.failed.clear();
         self.downloading = None;
     }
@@ -566,10 +574,10 @@ impl Cloud {
                     0 => return Err(account::UNREACHABLE.into()),
                     s if ok(s) => {}
                     _ => {
-                        return Err(account::error_message(
-                            &body,
-                            "Could not verify that code. Try again.",
-                        ));
+                        let says =
+                            account::error_message(&body, "Could not verify that code. Try again.");
+                        // As the page's button has it.
+                        return Err(says.replace("Request a new code.", "Send a new code."));
                     }
                 }
                 let (token, account) =
@@ -717,7 +725,33 @@ impl Cloud {
         self.listed = true;
         self.list = saves;
         self.drop_deleted(body);
+        self.hold_unplaced();
         Ok(json!({}))
+    }
+
+    /// A listed game that this phone has turns of but no revision for is another device's copy, and an upload that
+    /// names no revision could replace it: a conflict, as if the server had said so. Unless it is this phone's own
+    /// first upload, whose answer was lost.
+    fn hold_unplaced(&mut self) {
+        let unplaced = self.games().filter(|g| {
+            let own = |s: &CloudSave| {
+                let sent = g.sending.as_ref();
+                sent.is_some_and(|x| (x.turn, x.saved_ms) == (s.turn, s.saved_ms))
+            };
+            let mut list = self.list.iter();
+            g.revision.is_none() && g.unsent() && list.any(|s| s.campaign == g.campaign && !own(s))
+        });
+        for campaign in unplaced.map(|g| g.campaign.clone()).collect::<Vec<_>>() {
+            if let Some(game) = self.mine(&campaign) {
+                let rewind = game.sending.take().is_some_and(|s| s.rewind);
+                game.pending.get_or_insert_default().rewind |= rewind;
+                game.removed = false;
+            }
+            self.drop_sending(&campaign);
+            self.held.insert(campaign.clone());
+            self.refused.insert(campaign);
+            let _ = self.write();
+        }
     }
 
     /// The server no longer has a game of this account. It is no account's now; but with turns here that the server
@@ -725,6 +759,7 @@ impl Cloud {
     fn off_server(&mut self, campaign: &str) {
         self.drop_sending(campaign);
         self.held.remove(campaign);
+        self.refused.remove(campaign);
         let kept = self.newest_turn(campaign).is_some();
         match self.mine(campaign) {
             Some(game) if kept && game.unsent() => game.take_off(),
@@ -833,7 +868,11 @@ impl Cloud {
             Some((bytes, meta)) => {
                 fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
                 saves::write_atomic(&self.sending_file(campaign), &bytes)?;
-                Some((meta.turn, ascii(meta.faction.as_deref().unwrap_or(""))))
+                Some((
+                    meta.turn,
+                    meta.when(),
+                    ascii(meta.faction.as_deref().unwrap_or("")),
+                ))
             }
             None => None,
         };
@@ -842,10 +881,11 @@ impl Cloud {
         }
         let game = self.mine(campaign).expect("the caller found it");
         game.pending = (stuck && sending.is_none()).then_some(Pending { rewind });
-        game.sending = sending.map(|(turn, faction)| Sending {
+        game.sending = sending.map(|(turn, saved_ms, faction)| Sending {
             base: game.revision,
             rewind,
             turn,
+            saved_ms,
             faction,
         });
         let prepared = game.sending.is_some();
@@ -880,6 +920,9 @@ impl Cloud {
             (400 | 409 | 413, _) => {
                 game.pending.get_or_insert_default().rewind |= sending.rewind;
                 self.held.insert(campaign.into());
+                if status == 409 {
+                    self.refused.insert(campaign.into());
+                }
                 self.offline = false;
                 false
             }
@@ -895,6 +938,7 @@ impl Cloud {
         self.drop_sending(campaign);
         self.write()?;
         if settled {
+            self.refused.remove(campaign);
             self.offline = false;
             if let Some(save) = save {
                 self.relist(save);
@@ -922,6 +966,7 @@ impl Cloud {
             removed: false,
         });
         self.held.remove(campaign);
+        self.refused.remove(campaign);
         self.drop_sending(campaign);
         self.write()?;
         Ok(json!({}))
@@ -938,6 +983,11 @@ impl Cloud {
             .filter(|m| !self.ledger.games.iter().any(|g| g.campaign == m.campaign))
     }
 
+    fn listed_turn(&self, campaign: &str) -> Option<u32> {
+        let save = self.list.iter().find(|s| s.campaign == campaign);
+        save.map(|s| s.turn)
+    }
+
     /// The games the account does not have: that one, and its own with something unsent and no synced copy.
     fn only_local(&self) -> Vec<SaveMeta> {
         if self.account.is_none() {
@@ -947,7 +997,10 @@ impl Cloud {
             .games()
             .filter(|g| g.unsent() && !self.list.iter().any(|s| s.campaign == g.campaign));
         let unlisted = unlisted.filter_map(|g| self.newest_turn(&g.campaign));
-        self.unclaimed().into_iter().chain(unlisted).collect()
+        let unclaimed = self
+            .unclaimed()
+            .filter(|m| self.listed_turn(&m.campaign).is_none());
+        unclaimed.into_iter().chain(unlisted).collect()
     }
 
     /// Whether the Account page can open the game as this phone has it.
@@ -962,9 +1015,14 @@ impl Cloud {
 
     /// Whether opening another game would leave this phone's newest one where nothing here opens it again: the title
     /// opens only the newest, and the Account page only synced ones.
-    fn strands(&self) -> bool {
-        self.newest_here()
-            .is_some_and(|m| !self.reopens(&m.campaign))
+    /// The line tells the player to sync it only when it has a row with Sync.
+    fn strands(&self) -> Option<&'static str> {
+        let newest = self.newest_here().filter(|m| !self.reopens(&m.campaign))?;
+        let mut syncs = self.only_local().into_iter();
+        Some(match syncs.any(|m| m.campaign == newest.campaign) {
+            true => SYNC_FIRST,
+            false => MAY_NOT_REOPEN,
+        })
     }
 
     /// Whether this phone has progress in a game that the server has not confirmed, or may not have.
@@ -995,7 +1053,7 @@ impl Cloud {
                     }
                 }
             }
-            Some(local) => top.saved_ms > local.when() && !self.strands(),
+            Some(local) => top.saved_ms > local.when() && self.strands().is_none(),
         };
         newer.then(|| Offer {
             campaign: top.campaign.clone(),
@@ -1011,7 +1069,11 @@ impl Cloud {
         let unsent = self.games().filter(|g| g.unsent() && !g.removed);
         let stuck = unsent.filter(|g| !self.offline || self.held.contains(&g.campaign));
         let stuck = stuck.count();
-        let left = self.games().filter(|g| g.removed).count() + self.unclaimed().iter().count();
+        let left = self.games().filter(|g| g.removed).count()
+            + usize::from(
+                self.unclaimed()
+                    .is_some_and(|m| self.listed_turn(&m.campaign).is_none_or(|t| m.turn > t)),
+            );
         let waiting = match stuck + left {
             1 => "1 game not synced".to_string(),
             n => format!("{n} games not synced"),
@@ -1041,6 +1103,15 @@ impl Cloud {
                 name: account::peoples_label(s),
                 turn: s.turn,
                 detail: match unsynced {
+                    Some(h)
+                        if self.refused.contains(&s.campaign)
+                            || !self.ledger.games.iter().any(|g| g.campaign == s.campaign) =>
+                    {
+                        format!(
+                            "Turn {h} on this phone is not synced. Open turn {} to replace it, or remove the synced game to sync yours.",
+                            s.turn
+                        )
+                    }
                     Some(h) => format!("Turn {h} on this phone is not synced"),
                     None => format!(
                         "{} · {}",

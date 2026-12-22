@@ -27,11 +27,14 @@ Signing in and cloud saves for the iPhone app's own screens (`crates/native/src/
   the server had that is missing from a list of fewer than 10 is no longer sent (10 is the server's limit: from a full
   list it may only have been pushed out). A delete that lands between that list and the upload can still be undone; only
   the server can close that (#2441).
+- **An upload that names no revision can replace another device's copy**, because the server then goes by the time of
+  the save. So a game that is in the list, with turns here but no revision known here, is held as a conflict instead of
+  sent, unless the list shows this phone's own first upload (same turn, same time), whose answer was lost.
 - **The autosaves keep two games, so a third one can delete turns that were never sent.** Reading the list before every
   upload made it likelier: with no connection, no upload file is written. The first fix copied such a game aside when
   the native screens played another, and missed the classic screens, whose autosaves go through `legatum_saves_keep`
   and never reach `cloud.rs`. So the rule is where games are dropped: `saves::keep` keeps the newest turn of every
-  game named in `unsent.json`, which `cloud.rs` writes with its own list. It also has to be written in time: marking a
+  synced game named in `unsent.json`, which `cloud.rs` writes with its own list. It also has to be written in time: marking a
   turn waited behind the network queue, so with one request hanging, two new games could still drop the first. A turn
   is now marked under a lock, on the engine thread, right after it is kept.
 - **A game removed from the account can be the only copy of turns the server refused.** Removing the synced copy, here

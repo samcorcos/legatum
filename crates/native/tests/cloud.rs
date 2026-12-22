@@ -237,6 +237,8 @@ impl Drop for Phone {
 
 const UNCONFIRMED: &str =
     "We could not confirm your account was deleted. Check your connection and try again.";
+const SYNC_FIRST: &str = "Sync your current game first, or you can't open it again here.";
+const MAY_NOT_REOPEN: &str = "You may not be able to open your current game again here.";
 const MAYBE_DELETED: &str = "You have been signed out. Your account may already be deleted.";
 
 fn game() -> ClientSession {
@@ -284,6 +286,11 @@ fn signing_in_checks_what_is_typed_and_never_writes_the_token() {
     assert_eq!(
         verify["body"],
         r#"{"code":"123456","email":"a@example.com"}"#
+    );
+    let expired = json!({"m": "verified", "status": 401, "body": r#"{"error":"That code has expired. Request a new code."}"#});
+    assert_eq!(
+        e(phone.ask(expired)),
+        "That code has expired. Send a new code."
     );
     // A reply that is not a session signs nobody in.
     let bad = json!({"m": "verified", "status": 200, "body": r#"{"token":"x","account":{"id":"1","email":"a@example.com"}}"#});
@@ -512,8 +519,9 @@ fn a_refused_turn_is_never_called_synced() {
         (&not_synced, &not_synced)
     );
     assert_eq!(page["offer"], Value::Null);
-    // Another game that cannot be sent now does not hide it, nor is it counted as refused.
-    assert_eq!(one.push(&mut server), 1);
+    // Another game that cannot be sent now does not hide it, nor is it counted as refused. The list has already shown
+    // the conflict, so the refused one is not even sent.
+    assert_eq!(one.push(&mut server), 0);
     let mut other = game();
     server.lose = vec![false];
     one.keep(&mut other, 4_000, &mut server);
@@ -1190,14 +1198,14 @@ fn continue_never_hides_a_game_nothing_else_opens() {
     let page = one.page();
     assert_eq!(
         (&page["offer"], &page["strands"]),
-        (&Value::Null, &json!(true))
+        (&Value::Null, &json!(SYNC_FIRST))
     );
     one.ok(json!({"m": "sync_local"}));
     one.push(&mut server);
     one.list(&server);
     let page = one.page();
     assert_eq!(page["offer"]["campaign"], newer.campaign());
-    assert_eq!(page["strands"], false);
+    assert_eq!(page["strands"], Value::Null);
 
     // Refused: its row says so.
     server.saves.get_mut(x.campaign()).unwrap().revision = 7;
@@ -1208,14 +1216,21 @@ fn continue_never_hides_a_game_nothing_else_opens() {
     let page = one.page();
     assert_eq!(
         (&page["offer"], &page["strands"], &page["status"]),
-        (&Value::Null, &json!(true), &json!("1 game not synced"))
+        (
+            &Value::Null,
+            &json!(MAY_NOT_REOPEN),
+            &json!("1 game not synced")
+        )
     );
     let games = page["games"].as_array().unwrap();
     let detail = |c: &str| {
         let row = games.iter().find(|g| g["campaign"] == c).unwrap();
         row["detail"].as_str().unwrap()
     };
-    assert_eq!(detail(x.campaign()), "Turn 2 on this phone is not synced");
+    assert_eq!(
+        detail(x.campaign()),
+        "Turn 2 on this phone is not synced. Open turn 1 to replace it, or remove the synced game to sync yours."
+    );
     assert_eq!(detail(newer.campaign()), "4000 BC · Today");
 
     // Refused with no copy on the server at all: a row of its own, with Sync.
@@ -1232,6 +1247,111 @@ fn continue_never_hides_a_game_nothing_else_opens() {
     one.ok(json!({"m": "sync_local", "campaign": new.campaign()}));
     one.push(&mut server);
     assert_eq!(server.saves[new.campaign()].turn, 1);
+}
+
+/// The game was removed and synced again by another phone while this one had no fresh list: Sync here finds its copy
+/// in the list read before the upload, and leaves it alone.
+#[test]
+fn sync_does_not_replace_a_copy_this_phone_has_not_seen() {
+    let mut server = Server::default();
+    let (mut one, mut two) = (Phone::new("unseen-1"), Phone::new("unseen-2"));
+    one.sign_in("acc-1");
+    let mut s = game();
+    one.keep(&mut s, 1_000, &mut server);
+    let campaign = s.campaign().to_string();
+    two.sign_in("acc-1");
+    two.list(&server);
+    let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
+    two.opened(&campaign, true);
+    server.saves.remove(&campaign);
+    one.list(&server);
+    end_turn(&mut s);
+    one.keep(&mut s, 5_000, &mut server);
+    assert!(server.saves.is_empty());
+
+    two.ok(json!({"m": "removed", "campaign": campaign, "status": 200}));
+    end_turn(&mut t);
+    t.autosave(&two.saves(), 2_000).unwrap();
+    two.ok(json!({"m": "sync_local"}));
+    two.push(&mut server);
+    let theirs = server.saves[&campaign].text.clone();
+
+    one.ok(json!({"m": "sync_local"}));
+    assert_eq!(one.list_and_push(&mut server), 0);
+    assert_eq!(server.saves[&campaign].text, theirs);
+    assert!(
+        one.ask(json!({"m": "local_synced", "campaign": campaign}))
+            .is_err()
+    );
+    let page = one.page();
+    assert_eq!(
+        (&page["status"], &page["local"]),
+        (&json!("1 game not synced"), &json!([]))
+    );
+    assert_eq!(
+        page["games"][0]["detail"],
+        "Turn 2 on this phone is not synced. Open turn 2 to replace it, or remove the synced game to sync yours."
+    );
+    // The same on a phone that never had it on this account.
+    let mut three = Phone::new("unseen-3");
+    three.keep(&mut s, 6_000, &mut server);
+    three.sign_in("acc-1");
+    three.ok(json!({"m": "sync_local"}));
+    assert_eq!(three.list_and_push(&mut server), 0);
+    assert_eq!(server.saves[&campaign].text, theirs);
+    // Its own first upload, whose answer was lost, is no conflict.
+    let mut four = Phone::new("unseen-4");
+    four.sign_in("acc-1");
+    let mut new = game();
+    server.lose = vec![true];
+    four.keep(&mut new, 7_000, &mut server);
+    assert_eq!(four.list_and_push(&mut server), 1);
+    assert_eq!(four.page()["status"], "Synced");
+}
+
+/// Opening another game: the page tells the player to sync this phone's newest one first only when that game has a row
+/// with Sync, and warns without it when the game is on the server but not as it is here, is another account's, or did
+/// not open.
+#[test]
+fn a_game_left_behind_is_warned_about_with_what_the_player_can_do() {
+    let strands = |phone: &mut Phone| {
+        let page = phone.page();
+        (page["strands"].clone(), page["local"][0].is_object())
+    };
+    let mut server = Server::default();
+    let mut phone = Phone::new("strands");
+    phone.sign_in("acc-1");
+    let mut s = game();
+    phone.keep(&mut s, 1_000, &mut server);
+    assert_eq!(strands(&mut phone), (Value::Null, false));
+    // Unsent: its row on the server is an earlier turn.
+    end_turn(&mut s);
+    phone.keep_offline(&mut s, 2_000);
+    let warns = (json!(MAY_NOT_REOPEN), false);
+    assert_eq!(strands(&mut phone), warns);
+    let row = phone.page()["games"][0]["detail"].clone();
+    assert_eq!(row, "Turn 2 on this phone is not synced");
+    phone.push(&mut server);
+    assert_eq!(strands(&mut phone).0, Value::Null);
+    // It did not open.
+    phone.opened(s.campaign(), false);
+    assert_eq!(strands(&mut phone), warns);
+    // Another account's.
+    phone.sign_in("acc-2");
+    phone.list(&Server::default());
+    assert_eq!(strands(&mut phone), warns);
+    // Only on this phone: its synced copy was removed, or it was never synced.
+    let syncs = (json!(SYNC_FIRST), true);
+    phone.sign_in("acc-1");
+    phone.list(&server);
+    end_turn(&mut s);
+    phone.keep_offline(&mut s, 3_000);
+    phone.ok(json!({"m": "removed", "campaign": s.campaign(), "status": 200}));
+    assert_eq!(strands(&mut phone), syncs);
+    let mut new = Phone::new("strands-new");
+    new.keep(&mut game(), 1_000, &mut server);
+    new.sign_in("acc-1");
+    assert_eq!(strands(&mut new), syncs);
 }
 
 /// A game with other human players, from the classic screens, is not these screens' to sync or to continue.
@@ -1258,7 +1378,7 @@ fn a_game_with_other_players_is_not_offered_for_syncing() {
     let page = fresh.page();
     assert_eq!(
         (&page["local"], &page["strands"]),
-        (&json!([]), &json!(false))
+        (&json!([]), &Value::Null)
     );
     assert_eq!(page["offer"]["campaign"], mine.campaign());
     assert!(fresh.ask(json!({"m": "sync_local"})).is_err());

@@ -21,8 +21,8 @@ struct AccountState: Decodable, Equatable {
     /// Games only this phone has, each with its Sync.
     let local: [LocalGame]
     let offer: Offer?
-    /// Once another game is opened, this phone's newest one could not be opened again here.
-    let strands: Bool
+    /// What to say before another game is opened, when this phone's newest one could not be opened again here.
+    let strands: String?
 
     struct SyncedGame: Decodable, Equatable {
         let campaign: String

@@ -259,7 +259,11 @@ private struct SyncedGamesPage: View {
     private var pick: AccountState.SyncedGame? { games.first { $0.campaign == account.chosen } }
     /// Why the chosen game cannot be opened now.
     private var blocked: String? {
-        pick.flatMap { $0.blocked ?? (game.isOnline ? "Leave your online game before you open this one." : nil) }
+        guard let pick else { return nil }
+        if let blocked = pick.blocked { return blocked }
+        guard let online = game.snapshot?.online else { return nil }
+        // A host has no Leave: his leaving ends the game.
+        return "\(online.host ? "End" : "Leave") your online game before you open this one."
     }
     private var waiting: Bool { account.work != nil }
 
@@ -320,7 +324,7 @@ private struct SyncedGamesPage: View {
             VStack(alignment: .trailing, spacing: 8) {
                 if let problem = account.problem { DockLine(text: problem, colour: Atlas.bad) }
                 if let pick, blocked == nil {
-                    if let line = cost(of: pick) { DockLine(text: line) }
+                    ForEach(costs(of: pick), id: \.self) { DockLine(text: $0) }
                     HStack(spacing: 8) {
                         CancelButton(account: account)
                         Button {
@@ -362,18 +366,16 @@ private struct SyncedGamesPage: View {
         return games.isEmpty && local.isEmpty ? "No synced games yet. Your games sync after each turn." : nil
     }
 
-    /// What opening it costs on this phone; over another game, whether that one can be opened again here.
-    private func cost(of row: AccountState.SyncedGame) -> String? {
+    /// What opening it costs on this phone, then, over another game, whether that one can be opened again here.
+    private func costs(of row: AccountState.SyncedGame) -> [String] {
         var other: String?
         if !row.newest_here {
-            if account.state?.strands == true {
-                other = "Sync your current game first, or you can't open it again here."
-            } else if row.forecast == nil, game.snapshot != nil {
+            other = account.state?.strands
+            if other == nil, row.forecast == nil, game.snapshot != nil {
                 other = "Your current game stays saved on this phone."
             }
         }
-        let lines = [row.forecast, other].compactMap { $0 }
-        return lines.isEmpty ? nil : lines.joined(separator: " ")
+        return [row.forecast, other].compactMap { $0 }
     }
 
     /// Run `act` on the second tap; the first arms the row for a few seconds. A double tap never completes it: a second

@@ -23,7 +23,7 @@ let accountTourPages: [TourPage] = [
              shown: { $0.screen == .title && $0.account.state?.offer?.turn == 21 }),
     TourPage("account-refused", save: nil, keeps: true,
              open: { game in game.continueGame(); await game.wait { game.screen == .game }; await game.playTurn(); game.openAccount() },
-             shown: { $0.account.state?.games.first?.detail == "Turn 22 on this phone is not synced" && !$0.account.refreshing }),
+             shown: { $0.account.state?.games.first?.detail.hasPrefix("Turn 22 on this phone is not synced.") == true && !$0.account.refreshing }),
     TourPage("account-delete", save: nil, keeps: true,
              open: { await $0.reopenAccount(); $0.account.armed = NativeAccount.deleteKey },
              shown: { $0.account.armed == NativeAccount.deleteKey }),

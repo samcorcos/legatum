@@ -272,15 +272,17 @@ As built (2026-12-21): signing in and synced games (`crates/client/src/account.r
 every reply, `crates/native/src/cloud.rs` for what to send and what an answer means, `NativeAccount.swift` for the
 Keychain and HTTPS, `NativeAccountPage.swift`), against the website's accounts server, unchanged, in builds with
 `LEGATUM_ACCOUNTS_URL` (`accountsUrl` in `public/app-config.json`). Settings has the web's Account section; its page is
-the email, then the 6-digit code, then the synced games, Sync for a game on this phone no account has, Refresh, Sign
+the email, then the 6-digit code, then the synced games, Sync for a game only this phone has, Refresh, Sign
 out, and Delete account and each game's × on a second tap. A game started, or opened from a saved file, while signed in goes up after it starts,
 after each End turn and after going back to an earlier turn; the title's Continue opens a synced game newer than the
 phone's. On the Account page, opening a synced game takes two steps, as Load an earlier turn does: a tap chooses it, and the dock says which
 turns are played again before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
 turns here the server refused or has not had yet: only the Account page does, with that cost. Nor does it offer
 another game while the phone's newest one could not be opened again from the Account page. The autosaves
-(`saves.rs`) keep the newest turn of every game with something unsent, however many games follow, also when the
-classic screens write them. Removing a synced game leaves such turns here, with a Sync button. An online game is not
+(`saves.rs`) keep the newest turn of every synced game with turns still to send, however many games follow, also when
+the classic screens write them; a game never synced is kept only while it is one of the two newest. Removing a synced
+game leaves its unsent turns here, with a Sync button. Sync never replaces a copy on the server that this phone has not
+seen: it is refused like any other conflict. An online game is not
 synced: its host keeps it. An upload is kept on
 the phone until it is answered and sent again byte for byte if it was not, so a lost answer never looks like another
 device's save. Headless in `crates/native/tests/cloud.rs`; signing in has worked in an iPhone simulator against a
