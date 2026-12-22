@@ -96,13 +96,25 @@ pub fn report(
     Report { turn, sections }
 }
 
-/// The few lines the end-of-turn summary shows: the report's first, war and your empire before the world.
+/// The summary's height over the map: text rows on the narrowest phone (320 pt, about 34 characters a row).
+const SUMMARY_ROWS: usize = 8;
+const ROW_CHARS: usize = 34;
+
+/// The lines the end-of-turn summary shows: the report's first, war and your empire before the world. A line is
+/// never cut, so the ones that would cover too much of the map are left to the report; the first always shows.
 pub fn summary(report: &Report, most: usize) -> Vec<String> {
+    let mut rows = 0;
     report
         .sections
         .iter()
         .flat_map(|s| s.rows.iter().map(|r| r.text.clone()))
         .take(most)
+        .enumerate()
+        .take_while(|(i, text)| {
+            rows += text.chars().count().div_ceil(ROW_CHARS);
+            *i == 0 || rows <= SUMMARY_ROWS
+        })
+        .map(|(_, text)| text)
         .collect()
 }
 
@@ -170,7 +182,7 @@ fn part(view: &PlayerView, l: &ReportLine, event: Option<&Event>) -> Option<Part
 
 #[cfg(test)]
 mod tests {
-    use super::{Report, report};
+    use super::{Report, Row, Section, Tone, report, summary};
     use crate::session::{ClientSession, solo_setup};
     use legatum_core::event_visibility::VisibleEvent;
     use legatum_core::view::{PlayerView, player_view};
@@ -231,6 +243,32 @@ mod tests {
         assert!(got[1].1[0].contains("Iron"), "the shortage leads: {got:?}");
         assert!(got[1].1[1].starts_with("You researched Masonry"), "{got:?}");
         assert!(got[2].1.iter().any(|l| l.contains("Turin")), "{got:?}");
+    }
+
+    /// Long lines leave room for fewer of them, whole ones; one line always shows.
+    #[test]
+    fn the_summary_stops_before_it_covers_the_map() {
+        let lines = |lengths: &[usize]| {
+            let rows = lengths.iter().map(|n| Row {
+                text: "a".repeat(*n),
+                tone: Tone::Neutral,
+                at: None,
+                weight: 0,
+            });
+            let report = Report {
+                turn: 1,
+                sections: vec![Section {
+                    title: "War",
+                    rows: rows.collect(),
+                }],
+            };
+            let shown = summary(&report, 4);
+            shown.iter().map(String::len).collect::<Vec<_>>()
+        };
+        assert_eq!(lines(&[30; 6]), [30; 4]);
+        assert_eq!(lines(&[210, 30, 30]), [210, 30]);
+        assert_eq!(lines(&[150, 150, 30]), [150]);
+        assert_eq!(lines(&[400, 30]), [400]);
     }
 
     /// An empire the player has not met is never named (`app/src/empires.ts::unmetTeam`).

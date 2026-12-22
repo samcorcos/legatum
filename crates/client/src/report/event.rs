@@ -694,7 +694,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 PursuitOutcome::AwaitingWar => (
                     Combat,
                     format!(
-                        "{} will attack {prey}{place} when War begins next turn",
+                        "{} will attack {prey}{place} when War starts next turn",
                         cap(&own)
                     ),
                     target_at.unwrap_or(*at),

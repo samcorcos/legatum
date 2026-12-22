@@ -165,9 +165,9 @@ built in Rust from the turn's events with every line `format.ts` writes (`crates
 event with no catch-all; parity `app/src/report.wasm.test.ts`, on the fixture saves' real turns and constructed
 events of every type, and it fails when `format.ts` gains a case Rust lacks). `crates/native/src/report.rs` keeps
 what concerns the player and a rival's public news, files it as War, Your empire or The world the way the web's
-phone does, and leaves moves out; the end-of-turn lines are its first four. Not yet: a line's detail rows and
-health bars, the Everyone filter and earlier turns' reports, and the phone sheet's lines that come from no event
-(where a Settler could go, a garrison free to leave, an objective or victory close).
+phone does, and leaves moves out; the end-of-turn lines are its first four, fewer when they are long. Not yet: a
+line's detail rows and health bars, the Everyone filter and earlier turns' reports, and the phone sheet's lines that
+come from no event (where a Settler could go, a garrison free to leave, an objective or victory close).
 
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
 checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried
