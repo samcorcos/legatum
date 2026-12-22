@@ -101,6 +101,7 @@
   .moment-vignette { width: 56px; height: 56px; }
   .moment-heading:has(.moment-vignette) .moment-crest { margin-left: -18px; }
   .moment-heading h2, .moment-card.partner h2 { font-size: 19px; line-height: 1.1; text-align: left; }
+  .moment-card.losses-card h2 { font-size: 17px; }
   .moment-card.legendary h2 { font-size: 22px; }
   .moment-crest > .medallion { width: 32px !important; height: 32px !important; }
   .legendary .moment-crest > .medallion { width: 36px !important; height: 36px !important; }

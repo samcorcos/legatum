@@ -147,8 +147,8 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
     let moves = unit.max_moves + extra;
     // TS `moveBonusSource`.
     let from = if !start.road(unit.pos) {
-        "on the coast"
-    } else if start.road_bonus > data::ROAD_MOVES {
+        "on the Coast"
+    } else if start.railways == Some(true) {
         "on a railway"
     } else {
         "on a road"
@@ -157,11 +157,14 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
         key: "moves",
         value: moves.to_string(),
         word: "moves".into(),
-        // TS `movesTip`.
-        tip: if extra > 0 {
+        // TS `movesSentence`.
+        tip: if start.road(unit.pos) && start.railways.is_none() {
+            let railways = unit.max_moves + data::RAILWAY_MOVES;
+            format!("Moves this turn: {moves}, or {railways} if its empire knows Railways.")
+        } else if extra > 0 {
             format!("Moves this turn: {moves}, including {extra} from starting {from}.")
         } else {
-            format!("{moves} of {moves} moves this turn.")
+            format!("Moves this turn: {moves}.")
         },
         bad: false,
         parts: sourced(unit.max_moves, &[(format!("Starts {from}"), extra)]),
@@ -188,11 +191,18 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
         parts: Vec::new(),
     });
     if let Some(sight) = unit.sight.filter(|_| mine) {
+        let on_hills = view
+            .index(unit.pos)
+            .is_some_and(|i| view.tiles[i].terrain == Some(Terrain::Hills));
         tiles.push(StatTile {
             key: "sight",
             value: sight.to_string(),
             word: "sight".into(),
-            tip: format!("Sees {sight} tiles (Hills add 1)."),
+            tip: if on_hills {
+                format!("Sees {sight} tiles, counting 1 for Hills.")
+            } else {
+                format!("Sees {sight} tiles. Hills add 1.")
+            },
             bad: false,
             parts: Vec::new(),
         });
@@ -228,7 +238,7 @@ fn class_words(kind: UnitKind, military: bool) -> String {
 fn class_rule(kind: UnitKind) -> Option<ClassRule> {
     let class = data::unit_class(kind)?;
     let rule = if data::unit_era_tier(kind) >= TRIANGLE_END_ERA_TIER {
-        "No class bonuses from the World War era: it differs by strength, cost and moves.".into()
+        "No class bonuses, for it or against it.".into()
     } else {
         match class {
             UnitClass::Melee => format!(
@@ -482,6 +492,65 @@ mod tests {
         assert_eq!(
             t.tip,
             format!("Moves this turn: {moves}, including 2 from starting on a railway.")
+        );
+    }
+
+    #[test]
+    fn a_rivals_moves_never_use_the_viewers_railways() {
+        let (mut view, mut u) = spearman();
+        let i = view.index(u.pos).unwrap();
+        view.tiles[i].road = 1;
+        view.research.known.push(TechId::Railways);
+        u.owner = PlayerId(1);
+        let rivals = view.players.iter().filter(|p| p.alive).count() as i32 - 1;
+        assert!(rivals > 1);
+        let mut tip = |known_by: i32| {
+            for t in &mut view.research.catalog {
+                if t.tech == TechId::Railways {
+                    t.known_by = known_by;
+                }
+            }
+            tile(&unit_facts(&view, &u), "moves").tip
+        };
+        assert_eq!(
+            tip(0),
+            "Moves this turn: 3, including 1 from starting on a road."
+        );
+        assert_eq!(
+            tip(1),
+            "Moves this turn: 3, or 4 if its empire knows Railways."
+        );
+        assert_eq!(
+            tip(rivals),
+            "Moves this turn: 4, including 2 from starting on a railway."
+        );
+    }
+
+    #[test]
+    fn a_rival_on_the_coast_gets_its_extra_move() {
+        let (mut view, mut u) = spearman();
+        u.owner = PlayerId(1);
+        let i = view.index(u.pos).unwrap();
+        view.tiles[i].terrain = Some(Terrain::Coast);
+        assert_eq!(
+            tile(&unit_facts(&view, &u), "moves").tip,
+            "Moves this turn: 3, including 1 from starting on the Coast."
+        );
+    }
+
+    #[test]
+    fn the_sight_tip_counts_the_hills_under_the_unit() {
+        let (mut view, mut u) = spearman();
+        assert_eq!(
+            tile(&unit_facts(&view, &u), "sight").tip,
+            "Sees 2 tiles. Hills add 1."
+        );
+        let i = view.index(u.pos).unwrap();
+        view.tiles[i].terrain = Some(Terrain::Hills);
+        u.sight = Some(3);
+        assert_eq!(
+            tile(&unit_facts(&view, &u), "sight").tip,
+            "Sees 3 tiles, counting 1 for Hills."
         );
     }
 

@@ -13,6 +13,7 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
+use crate::playback::{self, Playback};
 #[path = "unit_orders.rs"]
 pub mod unit_orders;
 
@@ -37,7 +38,7 @@ use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
 use legatum_core::forecast::{BattleForecast, city_fire_outcome};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{
-    AiDifficulty, CityId, Event, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
+    AiDifficulty, CityId, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
     ProductionItem, TeamId, TechId, UnitId,
 };
 use legatum_render::overlay::{Marks, PendingLine, Route, RouteStep};
@@ -317,6 +318,8 @@ enum Page {
     Deal(TeamId),
     /// The Score ledger.
     Ledger,
+    /// The finished game's report, from the end's filled button.
+    GameReport,
 }
 
 enum Planner {
@@ -330,6 +333,8 @@ enum Planner {
 #[derive(Debug, Serialize)]
 pub struct Snapshot {
     pub turn: u32,
+    /// The turn the map names: a finished game's is the one it ended on (`moments::end_turn`).
+    pub shown_turn: u32,
     pub me: PlayerId,
     pub faction: String,
     pub finished: bool,
@@ -373,6 +378,8 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// The finished game's report, when open.
+    pub game_report: Option<legatum_client::postgame::GameReport>,
     /// The open list of your cities, or of your units.
     pub cities_page: Option<crate::lists::CitiesPage>,
     pub army_page: Option<crate::lists::ArmyPage>,
@@ -897,6 +904,7 @@ impl ClientSession {
             session.queue_moments(vec![fallen]);
         }
         crate::online::publish_view(session.handle, &session.view);
+        session.drop_campaign_orders();
         // A finished game has no orders to give.
         if !session.view.finished {
             let first = next_unit_needing_orders(&session.view, &session.plan.orders, None);
@@ -904,6 +912,40 @@ impl ClientSession {
         }
         session.publish_marks();
         Ok(session)
+    }
+
+    /// The plan, when it is the list the host held for this seat, back to the player's own orders. A list sent at
+    /// Ready also carries the campaigns' orders for their members, and left in the plan they would read as the
+    /// player's: each member would leave its campaign at the next Ready. They are taken out, with the leave orders
+    /// Ready adds, only when Ready on what is left gives the held list again; any other list is the plan as it was
+    /// (a member's order there is the player's). Automated builds and exploring steps stay: Ready replaces them.
+    fn drop_campaign_orders(&mut self) {
+        let held = self.plan.orders.clone();
+        let acts = |unit: UnitId| held.iter().any(|o| unit_action(o) == Some(unit));
+        let member = |unit: UnitId| {
+            let set = held.iter().rev().find_map(|o| match o {
+                Order::SetCampaign { unit: u, city } if *u == unit => Some(*city),
+                _ => None,
+            });
+            let before = || self.view.units.iter().find(|u| u.id == unit)?.campaign;
+            set.unwrap_or_else(before).is_some()
+        };
+        let own: Vec<Order> = held
+            .iter()
+            .filter(|o| match o {
+                Order::SetCampaign { unit, city: None } => !acts(*unit),
+                o => !unit_action(o).is_some_and(member),
+            })
+            .cloned()
+            .collect();
+        if own.len() == held.len() {
+            return;
+        }
+        self.plan.orders = own;
+        let ready = self.orders_to_submit();
+        if ready.len() != held.len() || !held.iter().all(|o| ready.contains(o)) {
+            self.plan.orders = held;
+        }
     }
 
     /// An online game's next view from the host: a new turn (with the report of the one that ended), or the same turn
@@ -918,15 +960,20 @@ impl ClientSession {
         let Some(remote) = self.online.as_mut() else {
             return;
         };
-        let new_turn = remote.game_id != game_id || self.view.turn != view.turn;
+        let same_game = remote.game_id == game_id;
+        let new_turn = !same_game || self.view.turn != view.turn;
         remote.game_id = game_id.to_string();
         if new_turn {
             remote.new_turn();
         }
+        // A reconnect can skip turns: only a turn told as it ends is played on the map.
+        let live = new_turn && resync.is_none();
+        let mut held = false;
         match resync {
             Some(orders) if new_turn => {
                 remote.sent = Some(orders.clone());
                 self.plan = Plan::new(orders);
+                held = true;
             }
             // The same turn after a reconnect: this phone's plan stands, and goes to the host again. Joining clears Ready.
             Some(_) => {
@@ -942,6 +989,9 @@ impl ClientSession {
             None => {}
         }
         let before = std::mem::replace(&mut self.view, view);
+        if held {
+            self.drop_campaign_orders();
+        }
         if new_turn {
             self.notice = None;
             self.quotes.borrow_mut().clear();
@@ -962,7 +1012,15 @@ impl ClientSession {
         }
         if let Some(result) = turn {
             let events = result["events"].clone();
-            let report = turn_report(&self.view, &result, &events);
+            if live {
+                let first = self.selected_unit().map(|u| u.pos);
+                let fights = Playback::of(&events, &before, &self.view).then_go_to(first);
+                playback::publish(self.handle, fights);
+            }
+            let feel = playback::battle_feel(&parse_events(&events), self.view.me);
+            // The seat's own view as it planned the turn that ended; none if this phone missed that turn.
+            let planned = Some(&before).filter(|b| same_game && result["turn"] == b.turn);
+            let report = turn_report(planned, &self.view, &result, &events);
             let moments = crate::moments::moments(&before, &self.view, &parse_events(&events));
             self.queue_moments(moments);
             let lines = crate::report::summary(&report, TURN_LINES);
@@ -974,6 +1032,7 @@ impl ClientSession {
                 "finished": result["finished"],
                 "winner": result["winner"],
                 "events": events,
+                "feel": feel,
             }));
         } else if self.view.finished && !before.finished {
             // The game ended while this phone was away: its last turn's events are gone, but not its end.
@@ -1660,6 +1719,9 @@ impl ClientSession {
             }
             Request::DismissMoment { act } => self.dismiss_moment(act)?,
             Request::ShowEnd => {
+                if self.page == Some(Page::GameReport) {
+                    self.page = None;
+                }
                 if self.view.finished
                     && !self
                         .moments
@@ -1925,6 +1987,12 @@ impl ClientSession {
                 self.page = None;
                 self.picker = Some(Picker::Production(city));
                 self.tap = None;
+            }
+            (Some("game_report"), _) => {
+                self.close_page();
+                self.picker = None;
+                self.tap = None;
+                self.page = Some(Page::GameReport);
             }
             _ => {}
         }
@@ -2231,8 +2299,13 @@ impl ClientSession {
         self.start_planner()?;
         let plan_start_ms = ms(step);
         let events = result["events_by_player"][self.me.to_string()].take();
-        let report = turn_report(&self.view, &result, &events);
-        let moments = crate::moments::moments(&before, &self.view, &parse_events(&events));
+        let step = Instant::now();
+        playback::publish(self.handle, Playback::of(&events, &before, &self.view));
+        let playback_ms = ms(step);
+        let report = turn_report(Some(&before), &self.view, &result, &events);
+        let seen = parse_events(&events);
+        let feel = playback::battle_feel(&seen, self.view.me);
+        let moments = crate::moments::moments(&before, &self.view, &seen);
         self.queue_moments(moments);
         let lines = crate::report::summary(&report, TURN_LINES);
         self.report = Some(report);
@@ -2243,6 +2316,7 @@ impl ClientSession {
             "finished": result["finished"],
             "winner": result["winner"],
             "events": events,
+            "feel": feel,
             "planned_ahead": planned_ahead,
             "ms": {
                 "total": ms(start),
@@ -2251,6 +2325,8 @@ impl ClientSession {
                 "view": view_ms,
                 // Handing the state to the background plan.
                 "plan_start": plan_start_ms,
+                // Working out what the map plays of the fights.
+                "playback": playback_ms,
             },
         }));
         Ok(())
@@ -2408,6 +2484,9 @@ impl ClientSession {
 
     /// What the screens draw now.
     pub fn snapshot(&self) -> Result<Snapshot, String> {
+        if let Some(remote) = &self.online {
+            remote.new_asks();
+        }
         let view = &self.view;
         let orders = &self.plan.orders;
         let faction = view.faction_of(view.me);
@@ -2513,7 +2592,7 @@ impl ClientSession {
                 // As the web phone's cards (`cityCards.ts`): of the rows it cannot build, none that
                 // already stands somewhere ("The Yam Relay Station already stands in …") and none this
                 // people can never build. A row it can build is always listed.
-                let rows: Vec<_> = production_rows(view, city)
+                let mut rows: Vec<_> = production_rows(view, city)
                     .into_iter()
                     .filter(|r| match r.blocked.as_deref() {
                         None => true,
@@ -2523,7 +2602,13 @@ impl ClientSession {
                         }
                     })
                     .collect();
-                let current = rows.iter().position(|r| Some(r.item) == head);
+                // The build in hand shows the tile it stands on, not the row's own suggestion.
+                let current = head.and_then(|head| {
+                    let at = rows.iter().position(|r| r.covers(head))?;
+                    rows[at].show(head);
+                    Some(at)
+                });
+                rows.iter_mut().for_each(PickerRow::merge_alike);
                 PickerSnapshot::Production {
                     city,
                     rows,
@@ -2539,6 +2624,7 @@ impl ClientSession {
         });
         Ok(Snapshot {
             turn: view.turn,
+            shown_turn: crate::moments::end_turn(view),
             me: view.me,
             faction: format!("{faction:?}"),
             finished: view.finished,
@@ -2630,6 +2716,16 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
+            game_report: match self.page {
+                Some(Page::GameReport) => {
+                    let seats = legatum_render::pieces::Seats::of(view);
+                    legatum_client::postgame::game_report(view, |p| {
+                        let [r, g, b] = seats.ink(p).rgb;
+                        format!("#{r:02x}{g:02x}{b:02x}")
+                    })
+                }
+                _ => None,
+            },
             cities_page: (self.page == Some(Page::Cities))
                 .then(|| crate::lists::cities_page(view, &self.plan)),
             army_page: (self.page == Some(Page::Army))
@@ -2683,6 +2779,7 @@ impl Drop for ClientSession {
     fn drop(&mut self) {
         // A plan still running finishes on its own and is dropped.
         MARKS.with(|m| m.borrow_mut().remove(&self.handle));
+        playback::forget(self.handle);
         crate::online::forget_view(self.handle);
         GAMES.with(|g| {
             if let Ok(mut games) = g.try_borrow_mut() {
@@ -2810,16 +2907,21 @@ fn risk_text(view: &PlayerView, risk: &RouteRisk) -> (String, bool) {
 const TURN_LINES: usize = 4;
 
 /// The report of the turn `result` resolved, from the events the player saw.
-fn turn_report(view: &PlayerView, result: &Value, events: &Value) -> crate::report::Report {
+fn turn_report(
+    before: Option<&PlayerView>,
+    view: &PlayerView,
+    result: &Value,
+    events: &Value,
+) -> crate::report::Report {
     let events = parse_events(events);
     let turn = result["turn"]
         .as_u64()
         .map_or(view.turn.saturating_sub(1), |t| t as u32);
-    crate::report::report(view, turn, &events)
+    crate::report::report(before, view, turn, &events)
 }
 
-/// The events the player saw, as the engine sent them (one that does not parse is left out).
-fn parse_events(events: &Value) -> Vec<Event> {
+/// The events the player saw, as the engine sent them (one that does not parse as a `T` is left out).
+fn parse_events<T: serde::de::DeserializeOwned>(events: &Value) -> Vec<T> {
     events
         .as_array()
         .map(|all| {
@@ -3371,6 +3473,51 @@ pub(crate) fn head_turns(city: &legatum_core::view::CityView, head: ProductionIt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the map plays of a turn comes from the player's own report of it, never from the whole turn: fights in a
+    /// late game's fog are not in it, and every one that plays was in sight before or after the turn.
+    #[test]
+    fn the_map_plays_only_the_fights_the_player_saw() {
+        let save =
+            include_str!("../../wasm/tests/fixtures/saves/p892-blue-rects-t117.current.legatum");
+        let mut s = ClientSession::load(save).unwrap();
+        // The same seat of the same game, as an online guest is told of it.
+        let remote = crate::online::RemoteTurn::new("g".into(), 0, false);
+        let mut guest = ClientSession::remote(s.view.clone(), Vec::new(), remote).unwrap();
+        let mut played = 0;
+        for _ in 0..4 {
+            let before = s.view.clone();
+            s.end_turn().unwrap();
+            let told = s.last_turn.clone().unwrap();
+            guest.remote_view(s.view.clone(), "g", Some(told.clone()), None);
+            assert_eq!(
+                sorted(playback::fights(guest.handle)),
+                sorted(playback::fights(s.handle))
+            );
+            assert_eq!(guest.last_turn.as_ref().unwrap()["feel"], told["feel"]);
+            let seen = |h: Hex| {
+                let on = |v: &PlayerView| v.tile(h).is_some_and(|t| t.visible);
+                on(&before) || on(&s.view)
+            };
+            for at in playback::fights(s.handle) {
+                assert!(seen(at), "a fight at {at:?} played out of sight");
+                played += 1;
+            }
+        }
+        assert!(played > 0, "the save has fights to play");
+        // A guest back after missing turns is shown the game as it stands: nothing old plays.
+        let last = sorted(playback::fights(guest.handle));
+        let mut later = s.view.clone();
+        later.turn += 3;
+        let told = json!({ "turn": later.turn - 1, "events": [] });
+        guest.remote_view(later, "g", Some(told), Some(Vec::new()));
+        assert_eq!(sorted(playback::fights(guest.handle)), last);
+    }
+
+    fn sorted(mut hexes: Vec<Hex>) -> Vec<Hex> {
+        hexes.sort_by_key(|h| (h.q, h.r));
+        hexes
+    }
 
     /// A walled enemy city two columns from a Spearman: the card must count the city's shot
     /// when it falls on that Spearman, and leave it out when a weaker unit of yours draws it.
@@ -3947,13 +4094,17 @@ mod tests {
         for _ in 0..15 {
             let snap = s.call(r#"{"m":"end_turn"}"#).unwrap();
             let lines = snap.last_turn.expect("a resolved turn")["lines"].clone();
-            let lines: Vec<String> = serde_json::from_value(lines).unwrap();
+            let lines = lines.as_array().unwrap();
             assert!(lines.len() <= TURN_LINES);
-            seen.extend(lines);
+            seen.extend(
+                lines
+                    .iter()
+                    .map(|l| l["text"].as_str().unwrap().to_string()),
+            );
         }
         assert!(
             seen.iter()
-                .any(|l| l == &format!("{capital} grew to 2 population")),
+                .any(|l| l.starts_with(&format!("{capital} grew to 2 population"))),
             "{seen:?}"
         );
     }

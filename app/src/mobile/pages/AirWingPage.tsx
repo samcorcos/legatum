@@ -89,7 +89,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
   for (const u of upgrades) if (u.blocker) rules.push(`Can’t upgrade to ${u.name}. ${u.blocker}`);
 
   const upgradeOrbs: Orb[] = over ? [] : upgrades.filter((u) => !u.blocker).map((u) => ({
-    key: `upgrade-${u.via}`, label: upgrades.length > 1 ? u.name : 'Upgrade', sub: `${u.cost} Gold`, icon: 'ui-trend-up',
+    key: `upgrade-${u.via}`, label: upgrades.length > 1 ? u.name : 'Upgrade', sub: `${u.cost} Gold`, icon: 'ui-trend-up', target: 'upgrade',
     onClick: () => { order({ type: 'UpgradeAircraft', plane: plane.id, ...(upgrades.length > 1 ? { to: u.via } : {}) }); onClose(); },
   }));
   const rebases = over || c.state.kind === 'ordered' ? [] : c.rebases;

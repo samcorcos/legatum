@@ -94,6 +94,11 @@
   .topbar[data-compact~='tight'] .vp-ready-chip .vp-ready-count { display: none; }
   .topbar[data-compact~='tight'] .vp-ready-chip { margin-right: 4px; padding-right: 8px; }
 }
+@media (min-width: 701px) and (max-width: 860px) {
+  /* The chip stands clear of the research names beside it; in the most crowded bar an open card's words go to its tooltip, so research keeps its cell. */
+  .topbar .vp-ready-chip { margin-left: 6px; }
+  .topbar[data-compact~='erachip'] .vp-ready-chip.quiet > span:not(.agc-hex) { display: none; }
+}
 
 /* ---------- A rival's row: a Levy ---------- */
 .vhc-age-effect { display: inline-flex; align-items: center; gap: 3px; padding: 0 5px; font: 600 10.5px/1.5 var(--sans); letter-spacing: .04em; white-space: nowrap; color: var(--ink); border: 1px solid var(--rule-2); background: var(--field); cursor: help; }

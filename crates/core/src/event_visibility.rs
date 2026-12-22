@@ -3,20 +3,20 @@
 //! private research or failed orders.
 
 use crate::{Event, GameState, Hex, PlayerId, PlayerView, UnitId, events::Defender};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 // Keep the deterministic, complete event log unchanged. The player-visible representation
 // permits null endpoints when an enemy crosses the team's sight boundary, except for an
 // ordinary attacker the defending team currently has revealed.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum VisibleEvent {
     Complete(Event),
     Spatial(SpatialEvent),
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum SpatialEvent {
     UnitMoved {

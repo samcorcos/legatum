@@ -823,11 +823,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const targetTags = useMemo((): DrawnTag[] | null => {
     if (!shell || !client || !view || pingMode || view.finished) return null;
     // A War declared this turn opens before the attacks resolve, so its targets are tagged too (#2099).
-    const w = warForecast(client, view, orders ?? []);
+    const w = warForecast(client, view, orders ?? [], orderErrors);
     const tags = selection?.kind === 'air' && airPick.what === 'strike' && airPick.plane === selection.id ? strikeTags(w.view, selection.id, orders, w.forecast, w.assault)
       : ownSel && mode !== 'move' ? unitTags(w.view, ownSel, orders, w.forecast, w.assault) : [];
     return tags.length ? tags : null;
-  }, [shell, client, view, ownSel, selection, airPick.what, airPick.plane, orders, mode, pingMode, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shell, client, view, ownSel, selection, airPick.what, airPick.plane, orders, orderErrors, mode, pingMode, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
   const shellForecast = shell && !!activePreview && !previewPeace && !!forecast && !!ownSel && !!touchInfo && !touchInfo.context;
   // The open touch preview's note: its path line already says "N turn path." for this tile.
   const previewReinforcement = touchInfo && activePreview && !previewPeace && hexEq(activePreview.target, touchInfo.hex) && !blockedShot && aim !== 'ranged' && !pathInfo?.unreachable && pathInfo?.steps

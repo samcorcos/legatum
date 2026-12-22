@@ -99,13 +99,13 @@ function CityDecadenceNote({ sources }: { sources: CityYields['sources'] }) {
   return line ? <OwnDecadenceNote fallback={decadenceLinePercent(line.label)} /> : null;
 }
 
-export function YieldSourceTable({ yields, k, context = true }: { yields: CityYields; k: YieldKey; context?: boolean }) {
+export function YieldSourceTable({ yields, k, context = true, title = true }: { yields: CityYields; k: YieldKey; context?: boolean; title?: boolean }) {
   const rows = yields.sources.filter((s) => s.yields[k] !== 0);
   return (
     <div className="bd">
-      <div className="bd-title">
+      {title && <div className="bd-title">
         <YieldIcon k={k} /> {YIELD_LABEL[k]}
-      </div>
+      </div>}
       {context && <TileFocusNote yields={yields} />}
       {rows.length === 0 && <div className="bd-row muted">No sources</div>}
       {rows.map((s, i) => {

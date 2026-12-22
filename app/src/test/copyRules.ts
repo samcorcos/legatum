@@ -20,6 +20,7 @@ export interface CopyRule {
 
 /** Mechanics-speak and code terms: describe what the player gets, not the integer maths behind it. */
 export const BANNED: CopyRule[] = [
+  { pattern: /\bcounterattack was split\b/i, reason: 'says how the damage is worked out, not who took it (plain-language review of PR 2378, 2026-12-22)', instead: '"The attackers shared its counterattack: −4 each"', source: true },
   { pattern: /Lose \+/, reason: 'a loss with a plus sign reads both ways (plain-language review of PR 2359, 2026-12-21)', instead: '"Technologies others know stop getting cheaper: 2 technologies cost 40 more Science"', source: true },
   { pattern: /\bowned (?:tile )?improvements\b/i, reason: 'owned is filler: whose they are is "your" (plain-language review of PR 2359, 2026-12-21)', instead: '"all your tile improvements"', source: true },
   { pattern: /\bprotected turns\b/i, reason: 'jargon: say what leaving costs and for how long (plain-language review of PR 2349, 2026-12-21)', instead: '"Leaving costs 80 Gold in the Alliance\'s first 10 turns."', source: true },

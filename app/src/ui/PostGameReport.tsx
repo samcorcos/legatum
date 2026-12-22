@@ -81,7 +81,7 @@ function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView;
         <Legend empires={pg.empires} values={pg.scored ? (id) => finalScores.get(id) ?? 0 : finalVp} focus={focus} onFocus={onFocus} unit={pg.scored ? 'score' : 'VP'} />
       </div>
       <p className="pg-note">
-        {pg.decidedOnScore ? 'Decided on score (final scores listed on the right). Chart shows VP at the end of each turn.'
+        {pg.decidedOnScore ? 'The score decided the game; final scores are on the right. The chart shows VP at the end of each turn.'
           : pg.scored ? 'Final scores are listed on the right. Chart shows VP at the end of each turn.' : 'VP at the end of each turn.'} Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. {touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}
       </p>
     </div>

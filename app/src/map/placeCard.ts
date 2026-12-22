@@ -1,9 +1,10 @@
 // Where a map card (tile info, battle forecast) goes: beside the hovered hex, never over it, and inside
 // the map. Among the places that fit, it takes the one that covers least, by weight: the selected unit,
-// then panels, then city name banners, then soft edges (the Victory race sidebar), then tiles of the route being previewed. With
+// then its card (the orders in use), then other panels, then city name banners, then soft edges (the Victory race sidebar), then tiles of the route being previewed. With
 // a route shown the sides facing away from the unit are tried first, so the card never hides the line it
 // is forecasting; otherwise right, left, below, above, in that order. Only when every side covers the unit
-// or a panel does it leave the hex: to the top or bottom strip of the map above or below it, then a side edge.
+// or a panel does it leave the hex: to the top or bottom strip of the map above or below it, a lane clear
+// of a panel, flush beside the unit, or a side edge, whichever covers least by weight (ties in that order).
 export type Box = { left: number; top: number; right: number; bottom: number };
 
 export interface CardObstacles {
@@ -15,9 +16,12 @@ export interface CardObstacles {
   soft?: Box[];
   /** City name banners on the map: covered before a panel (the unit panel holds the controls in use). */
   banners?: Box[];
+  /** The selected unit's or aircraft's card, also in `avoid`: it holds the order being aimed, so several edge panels
+   * are covered before it (#2532). The share of it covered counts too: a quarter more weighs as much as a panel (#2539). */
+  controls?: Box[];
 }
 
-const UNIT = 1000, PANEL = 100, BANNER = 50, SOFT = 30, ROUTE = 10;
+const UNIT = 2000, CONTROLS = 400, PANEL = 100, BANNER = 50, SOFT = 30, ROUTE = 10;
 
 export function placeCard(
   hex: { x: number; y: number; r: number },
@@ -57,16 +61,19 @@ export function placeCard(
   // away from the hex, but it may keep the unit in view where nothing beside the hex can.
   const strips = [topmost, lowest].map((top) => ({ left: clampX(hex.x - size.width / 2), top }));
   const panelLanes = [clampY(hex.y - size.height / 2), topmost, lowest].flatMap((top) => panelClearXs.map((x) => ({ left: x, top })));
-  const edges = [...strips, ...panelLanes, ...[clampY(hex.y - size.height / 2), topmost, lowest].flatMap((top) => [{ left: leftmost, top }, { left: rightmost, top }])];
+  // Flush beside the unit: with the unit between the target and its own card, this covers less of the card than the map's edge (#2539).
+  const unitLanes = more.unit ? [clampY(hex.y - size.height / 2), topmost, lowest].flatMap((top) => [more.unit!.left - gap - size.width, more.unit!.right + gap].map((x) => ({ left: x, top }))) : [];
+  const edges = [...strips, ...panelLanes, ...unitLanes, ...[clampY(hex.y - size.height / 2), topmost, lowest].flatMap((top) => [{ left: leftmost, top }, { left: rightmost, top }])];
   const maxAt = Math.max(...ordered.map((s) => s.at.length));
   const beside = Array.from({ length: maxAt }, (_, k) => ordered.flatMap((s) => (s.at[k] ? [s.at[k]] : []))).flat();
   const box = (c: { left: number; top: number }) => ({ left: c.left, top: c.top, right: c.left + size.width, bottom: c.top + size.height });
   const hits = (a: Box, b: Box) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const covered = (a: Box, b: Box) => hits(a, b) ? (Math.min(a.right, b.right) - Math.max(a.left, b.left)) * (Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) / ((b.right - b.left) * (b.bottom - b.top)) : 0;
   const inside = (b: Box) => b.left >= area.left && b.right <= area.right && b.top >= area.top && b.bottom <= area.bottom;
   const cost = (c: { left: number; top: number }) => {
     const b = box(c);
     const n = (list: Box[] | undefined) => (list ?? []).filter((x) => hits(b, x)).length;
-    return (more.unit && hits(b, more.unit) ? UNIT : 0) + PANEL * n(avoid) + BANNER * n(more.banners) + SOFT * n(more.soft) + ROUTE * n(route?.tiles);
+    return (more.unit && hits(b, more.unit) ? UNIT : 0) + CONTROLS * (more.controls ?? []).reduce((sum, x) => sum + (hits(b, x) ? 1 + covered(b, x) : 0), 0) + PANEL * n(avoid) + BANNER * n(more.banners) + SOFT * n(more.soft) + ROUTE * n(route?.tiles);
   };
   const pick = (list: { left: number; top: number }[]) => {
     let best: { left: number; top: number } | undefined;

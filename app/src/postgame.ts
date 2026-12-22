@@ -1,6 +1,7 @@
 // The post-game report's model: the core's recorded history (`PlayerView.history`, present only once a game is
 // finished) arranged for the charts, the timeline and the statistics table. Presentation only: every number is
 // one the core recorded; this file only picks, sums, ranks and words them.
+import { cardName, cardVp } from './ageCards';
 import { gameWonReason } from './gameOutcome';
 import { victorySuffix } from './victoryReason';
 import { ageName, ERA_NAMES, eraWords, FACTION_GOAL, itemName, theName } from './data';
@@ -14,13 +15,13 @@ import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } fr
 export type Metric = 'vp' | 'cities' | 'territory' | 'population' | 'production' | 'science' | 'techs' | 'gold' | 'army';
 
 export const METRICS: Record<Metric, { label: string; short: string; icon: string; note: string }> = {
-  vp: { label: 'Victory points', short: 'VP', icon: 'vp', note: 'VP at the end of each turn' },
+  vp: { label: 'VP', short: 'VP', icon: 'vp', note: 'VP at the end of each turn' },
   cities: { label: 'Cities', short: 'Cities', icon: 'city', note: 'Cities held at the end of each turn' },
   territory: { label: 'Territory', short: 'Tiles', icon: 'improvement-pasture', note: 'Tiles owned at the end of each turn' },
   population: { label: 'Population', short: 'Population', icon: 'emblem-growth', note: 'Population of all cities' },
   production: { label: 'Production', short: 'Production', icon: 'yield-production', note: 'Production made by all cities each turn' },
   science: { label: 'Science', short: 'Science', icon: 'yield-science', note: 'Science produced each turn' },
-  techs: { label: 'Techs', short: 'Techs', icon: 'emblem-tech', note: 'Technologies known at the end of each turn' },
+  techs: { label: 'Technologies', short: 'Technologies', icon: 'emblem-tech', note: 'Technologies known at the end of each turn' },
   gold: { label: 'Gold', short: 'Gold', icon: 'yield-gold', note: 'Gold in the treasury at the end of each turn' },
   army: { label: 'Army points', short: 'Army points', icon: 'title-strongest-army', note: 'Army points at the end of each turn' },
 };
@@ -87,6 +88,31 @@ export interface TimelineEntry {
   yours: boolean;
   /** A turning point of the whole game (shown in "Your story" even when it is not yours). */
   major: boolean;
+  /** How big a moment it is: 0 the ending and the hold that won it, 1 what you won and lost, 2 your wars and the world's turning points, 3 the rest. */
+  size: number;
+}
+
+/** The phone report's "Your story" is at most this many lines. */
+const STORY = 8;
+
+/**
+ * "Your story" on the phone: the game's biggest moments about you or the whole game, in turn order. Among moments of one
+ * size the first of each kind comes before any second (the first city taken before the fifth), then the earlier turn.
+ */
+export function storyOf(timeline: TimelineEntry[]): TimelineEntry[] {
+  const seen = new Map<string, number>();
+  return timeline.filter((t) => t.yours || t.major).map((entry, at) => {
+    const kind = `${entry.kind} ${entry.tone}`, nth = seen.get(kind) ?? 0;
+    seen.set(kind, nth + 1);
+    return { entry, at, nth };
+  }).sort((a, b) => a.entry.size - b.entry.size || a.nth - b.nth || a.at - b.at)
+    .slice(0, STORY).sort((a, b) => a.at - b.at).map(({ entry }) => entry);
+}
+
+function sizeOf(c: Chronicle, yours: boolean, fellYou: boolean): number {
+  if (c.kind === 'Won' || c.kind === 'Drawn' || fellYou) return 0;
+  if (c.kind === 'Captured' || (c.kind === 'Razed' && !c.ordered) || c.kind === 'Objective' || MAJOR.has(c.kind)) return yours ? 1 : 2;
+  return c.kind === 'War' || (c.kind === 'Era' && c.first) ? 2 : 3;
 }
 
 const MAJOR = new Set<Chronicle['kind']>(['Won', 'Drawn', 'Eliminated', 'HoldStarted', 'HoldBroken', 'GreatWork', 'Goal']);
@@ -121,7 +147,7 @@ export interface PostGame {
   decidedOnScore: boolean;
   /** Ordered: winners first, then by final score in a score game, then by final VP, then (in a score game) by population, then seat. */
   empires: ReportEmpire[];
-  /** The VP target, when every team shares one (the chart draws it); null when the score decided the game. */
+  /** The VP target the chart draws: null when the score decided the game, or when a team is more than one empire (its target means nothing over single empires' lines). */
   target: number | null;
   eras: EraBand[];
   markers: Marker[];
@@ -178,20 +204,26 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   };
   const targets = new Set(view.standings.map((s) => s.target));
   const eras = eraBands(h, chronicle);
+  // How a game won by a hold was won: the last hold its winner started is as big as the win.
+  const won = chronicle.find((c) => c.kind === 'Won');
+  const hold = won?.kind === 'Won' && / VP for \d+ turns?$/.test(won.reason) ? chronicle.findLast((c) => c.kind === 'HoldStarted' && c.team === won.team) : undefined;
   const timeline = chronicle.flatMap((c) => {
     const t = timelineEntry(c, view, nameOf, teamName, neutral);
-    return t ? [{ ...t, major: MAJOR.has(c.kind) || (c.kind === 'Era' && c.first) }] : [];
+    return t ? [{ ...t, major: MAJOR.has(c.kind) || (c.kind === 'Era' && c.first), size: c === hold ? 0 : sizeOf(c, t.yours, !neutral && c.kind === 'Eliminated' && c.player === view.me) }] : [];
   });
   const markers = chronicle.flatMap((c) => marker(c, view, nameOf, teamName, neutral));
   return {
     firstTurn: h.first_turn, lastTurn, scored, decidedOnScore, empires,
-    target: !decidedOnScore && targets.size === 1 ? [...targets][0] : null,
+    target: !decidedOnScore && targets.size === 1 && view.standings.every((s) => s.members.length === 1) ? [...targets][0] : null,
     eras, markers, timeline,
     stats: empires.map((e) => statRow(e, h, chronicle, scores.get(e.id)!)),
     partial: h.first_turn > 1,
     neutral,
   };
 }
+
+/** The turn report's words for how the game was won, with the target held in place of "11 of 10 VP". */
+const howWon = (reason: string) => victorySuffix(reason).replace(/ holding \d+ of (\d+) VP /, ' holding the $1 VP target ');
 
 /** The turn the first empire entered each era: from the era series, else the chronicle. */
 export function eraBands(h: GameHistory, chronicle: Chronicle[]): EraBand[] {
@@ -207,7 +239,7 @@ export function eraBands(h: GameHistory, chronicle: Chronicle[]): EraBand[] {
   return [...bands.values()].sort((a, b) => a.era - b.era);
 }
 
-function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | null | undefined) => string, teamName: (t: TeamId) => string, neutral: boolean): Omit<TimelineEntry, 'major'> | null {
+function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | null | undefined) => string, teamName: (t: TeamId) => string, neutral: boolean): Omit<TimelineEntry, 'major' | 'size'> | null {
   const team = (id: PlayerId | null | undefined) => (id === null || id === undefined ? null : view.players.find((p) => p.id === id)?.team ?? null);
   const yoursP = (...ids: (PlayerId | null | undefined)[]) => !neutral && ids.some((id) => team(id) === view.team);
   const base = { turn: c.turn, kind: c.kind };
@@ -221,7 +253,9 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
     }
     case 'Razed': {
       const lost = yoursP(c.from) && !yoursP(c.by);
-      return { ...base, icon: 'ui-alert', text: c.bombed ? `${nameOf(c.by)} bombarded ${c.city} to ruins${lost ? ' (one of your cities)' : ` (a city of ${nameOf(c.from)})`}` : c.ordered ? `${nameOf(c.by)} razed ${c.city}` : `${nameOf(c.by)} sacked ${c.city}${lost ? ', one of your cities' : `, a city of ${nameOf(c.from)}`}`, who: [c.by, c.from].filter((x) => x < 255), tone: lost ? 'against' : yoursP(c.by) ? 'mine' : 'neutral', yours: yoursP(c.by, c.from) };
+      // A teammate's lost city is theirs, not yours.
+      const own = !neutral && c.from === view.me;
+      return { ...base, icon: 'ui-alert', text: c.bombed ? `${nameOf(c.by)} bombarded ${c.city} to ruins${own ? ' (one of your cities)' : ` (a city of ${nameOf(c.from)})`}` : c.ordered ? `${nameOf(c.by)} razed ${c.city}` : `${nameOf(c.by)} sacked ${c.city}${own ? ', one of your cities' : `, a city of ${nameOf(c.from)}`}`, who: [c.by, c.from].filter((x) => x < 255), tone: lost ? 'against' : yoursP(c.by) ? 'mine' : 'neutral', yours: yoursP(c.by, c.from) };
     }
     case 'War': {
       const declarer = c.by ?? null;
@@ -249,12 +283,13 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
       return { ...base, icon: 'emblem-ruin', text: `${nameOf(c.player)} discovered ${WONDER_INFO[c.wonder]?.name ?? c.wonder}`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
     case 'Objective': {
       const name = ERA_NAMES[c.era - 1] ?? `era ${c.era}`;
-      return { ...base, icon: 'emblem-milestone', text: `${nameOf(c.player)} scored the ${ageName(name)}: ${c.objective} (+1 VP)`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
+      return { ...base, icon: 'emblem-milestone', text: `${nameOf(c.player)} scored the ${ageName(name)} with ${cardName(c.objective)} (+${cardVp(c.era)} VP)`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
     }
     case 'Goal': {
       const faction = view.players.find((p) => p.id === c.player)?.faction;
-      const goal = faction ? FACTION_GOAL[faction].name : 'its faction goal';
-      return { ...base, icon: 'emblem-milestone', text: `${nameOf(c.player)} completed ${goal}`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
+      const name = nameOf(c.player);
+      const whose = name === 'You' ? 'your' : pluralPeople(name) ? 'their' : 'its';
+      return { ...base, icon: 'emblem-milestone', text: `${name} completed ${whose} goal${faction ? `: ${FACTION_GOAL[faction].name}` : ''}`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
     }
     case 'Eliminated': {
       const name = nameOf(c.player);
@@ -262,14 +297,14 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
     }
     case 'HoldStarted': {
       const name = teamName(c.team);
-      return { ...base, icon: 'vp', text: `${name} reached the VP target and began to hold it`, who: leaders(view, [c.team]), tone: neutral ? 'neutral' : c.team === view.team ? 'mine' : 'against', yours: !neutral && c.team === view.team };
+      return { ...base, icon: 'vp', text: `${name} reached the VP target and started holding it`, who: leaders(view, [c.team]), tone: neutral ? 'neutral' : c.team === view.team ? 'mine' : 'against', yours: !neutral && c.team === view.team };
     }
     case 'HoldBroken': {
       const name = teamName(c.team);
-      return { ...base, icon: 'vp', text: `${name} dropped below the VP target: the hold was broken`, who: leaders(view, [c.team]), tone: !neutral && c.team === view.team ? 'against' : 'neutral', yours: !neutral && c.team === view.team };
+      return { ...base, icon: 'vp', text: `${name} fell below the VP target, so the hold ended`, who: leaders(view, [c.team]), tone: !neutral && c.team === view.team ? 'against' : 'neutral', yours: !neutral && c.team === view.team };
     }
     case 'Won':
-      return { ...base, icon: 'emblem-milestone', text: `${teamName(c.team)} won${victorySuffix(c.reason)}.`, who: leaders(view, [c.team]), tone: neutral ? 'neutral' : c.team === view.team ? 'mine' : 'against', yours: !neutral };
+      return { ...base, icon: 'emblem-milestone', text: `${teamName(c.team)} won${howWon(c.reason)}`, who: leaders(view, [c.team]), tone: neutral ? 'neutral' : c.team === view.team ? 'mine' : 'against', yours: !neutral };
     case 'Drawn':
       return { ...base, icon: 'emblem-milestone', text: 'The game ended in a draw', who: [], tone: 'neutral', yours: !neutral };
     default:
@@ -305,8 +340,8 @@ function statRow(e: ReportEmpire, h: GameHistory, chronicle: Chronicle[], score:
     if (c.kind === 'Founded' && c.player === e.id) founded++;
     // A city blown up by bombardment (rules 141) was lost, never taken.
     if ((c.kind === 'Captured' || (c.kind === 'Razed' && !c.ordered && !c.bombed)) && c.by === e.id) captured++;
+    // A city razed on its owner's order was not lost to anyone.
     if ((c.kind === 'Captured' || (c.kind === 'Razed' && !c.ordered)) && c.from === e.id) lost++;
-    if (c.kind === 'Razed' && c.ordered && c.by === e.id) lost++;
     if (c.kind === 'War' && (c.a === team || c.b === team)) wars++;
   }
   return {

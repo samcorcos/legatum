@@ -104,6 +104,7 @@ struct MapToolsFoot<FootView: View>: View {
         VStack(alignment: .trailing, spacing: 8) {
             if free, tool == .lens, let lens = snapshot.lens {
                 LensSheet(lens: lens, game: game) { tool = nil }
+                    .coversMap(foot: true)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             } else {
                 if free, tool == nil {
@@ -111,6 +112,7 @@ struct MapToolsFoot<FootView: View>: View {
                         .transition(.opacity)
                 }
                 foot()
+                    .coversMap(foot: true)
             }
         }
         .animation(.easeOut(duration: 0.18), value: tool)
@@ -170,7 +172,9 @@ struct MapToolsColumn: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
             if lens?.settle == true {
+                // It spans a phone; the medallions alone leave the middle of the map, where fights play, clear.
                 SettleKey()
+                    .coversMap(foot: true)
             }
             medallion("square.3.layers.3d", label: "Lens", value: lens.map { $0.settle ? "Settle" : "Default" },
                       marked: lens?.settle == true, open: .lens)
@@ -496,6 +500,11 @@ struct WorldMapKey: View {
     private let dark = Color(red: 0x2B / 255, green: 0x24 / 255, blue: 0x19 / 255)
     private let light = Color(red: 0xFF / 255, green: 0xFA / 255, blue: 0xF0 / 255)
 
+    /// The dark line round an alarm ring, as on the map: without it the amber dashes read as loose arcs.
+    private var keyline: some View {
+        Circle().stroke(dark, lineWidth: 1).frame(width: 13.4, height: 13.4)
+    }
+
     private func item<Mark: View>(_ name: String, @ViewBuilder mark: () -> Mark) -> some View {
         HStack(spacing: 4) {
             mark().frame(width: 14, height: 14)
@@ -538,13 +547,13 @@ struct WorldMapKey: View {
                 HStack(spacing: 10) {
                     if attack {
                         item("Under attack") {
-                            Circle().stroke(AlarmInk.attack, lineWidth: 2.4).frame(width: 11, height: 11)
+                            Circle().stroke(AlarmInk.attack, lineWidth: 2.4).frame(width: 10, height: 10).overlay(keyline)
                         }
                     }
                     if approach {
                         item("Army closing") {
-                            Circle().stroke(AlarmInk.approach, style: StrokeStyle(lineWidth: 2.4, dash: [3, 2]))
-                                .frame(width: 11, height: 11)
+                            Circle().stroke(AlarmInk.approach, style: StrokeStyle(lineWidth: 2.4, dash: [3.14, 2.1]))
+                                .frame(width: 10, height: 10).overlay(keyline)
                         }
                     }
                 }
@@ -575,6 +584,7 @@ extension NativeGame {
 
     /// Centre the map on the point under `at` of the world map drawn into `box`.
     func worldMapGo(box: CGSize, at: CGPoint, animate: Bool) {
+        fightsOver()
         let engine = self.engine
         // Reduce Motion: the map jumps there instead of gliding.
         let glide = animate && !UIAccessibility.isReduceMotionEnabled

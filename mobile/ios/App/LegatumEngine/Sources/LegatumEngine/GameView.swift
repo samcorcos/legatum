@@ -17,11 +17,12 @@ struct GameView: View {
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
             || game.snapshot?.citiesPage != nil || game.snapshot?.armyPage != nil
             || (game.onlineSeatsOpen && game.snapshot?.online != nil)
-            || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil || momentOpen
+            || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil
+            || game.snapshot?.gameReport != nil || momentOpen
     }
 
-    /// A game moment covers everything, pages included (NativeMoments.swift).
-    private var momentOpen: Bool { game.snapshot?.moment != nil }
+    /// A game moment covers everything, pages included (NativeMoments.swift), once the turn's fights are over.
+    private var momentOpen: Bool { game.snapshot?.moment != nil && !game.fighting }
 
     var body: some View {
         ZStack {
@@ -31,15 +32,17 @@ struct GameView: View {
             if let snapshot = game.snapshot {
                 VStack(spacing: 8) {
                     TopBar(snapshot: snapshot, game: game)
+                        .coversMap()
                     if let online = snapshot.online, !snapshot.finished {
                         let bar = OnlineSeatBar(status: online, open: game.openOnlineSeats)
-                        if bar.shown { bar }
+                        if bar.shown { bar.coversMap() }
                     }
                     if !game.summary.isEmpty {
                         TurnSummary(lines: game.summary) {
                             game.dismissSummary()
                             game.openReport()
                         }
+                        .coversMap()
                         .transition(.opacity)
                     }
                     Spacer(minLength: 0)
@@ -50,6 +53,7 @@ struct GameView: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
+                .onPreferenceChange(MapCoverKey.self) { game.mapCovered($0) }
                 .accessibilityHidden(pageOpen)
             }
             if mapTool == .world, !pageOpen {
@@ -86,6 +90,8 @@ struct GameView: View {
                     UnitPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if let report = game.snapshot?.gameReport {
+                    GameReportPage(report: report, game: game)
                 } else if game.onlineSeatsOpen, let online = game.snapshot?.online {
                     OnlineSeatsPage(status: online, game: game)
                 } else if let snapshot = game.snapshot, let prompt = snapshot.warPrompt {
@@ -110,13 +116,13 @@ struct GameView: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .accessibilityHidden(momentOpen)
             }
-            if let snapshot = game.snapshot, let moment = snapshot.moment {
+            if momentOpen, let snapshot = game.snapshot, let moment = snapshot.moment {
                 MomentView(moment: moment, waiting: snapshot.momentsWaiting ?? 0, game: game)
                     .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
-        .animation(.easeOut(duration: 0.22), value: game.snapshot?.moment?.id)
+        .animation(.easeOut(duration: 0.22), value: momentOpen ? game.snapshot?.moment?.id : nil)
         // The world map sheet comes and goes with a fade; a page over the map (a moment counts) puts the map tools away.
         .animation(.easeOut(duration: 0.18), value: mapTool)
         .onChange(of: pageOpen) { if $0 { mapTool = nil } }
@@ -159,7 +165,7 @@ struct TopBar: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 12) {
-                    Text("Turn \(snapshot.turn)")
+                    Text("Turn \(snapshot.shownTurn)")
                         .font(Atlas.title(18))
                         .foregroundColor(Atlas.ink)
                     Text("\(snapshot.gold) Gold (\(signed(snapshot.goldPerTurn)))")
@@ -261,17 +267,22 @@ struct TopBar: View {
 
 /// What the turn that just ended did to you, for a few seconds (a tap opens the turn report).
 struct TurnSummary: View {
-    let lines: [String]
+    let lines: [SummaryLine]
     let open: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        ToneMark(tone: line.tone)
+                        Text(line.text)
+                            .font(Atlas.body(14))
+                            .foregroundColor(Atlas.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(ToneMark.said(line.tone, line.text))
                 }
             }
             Spacer(minLength: 0)

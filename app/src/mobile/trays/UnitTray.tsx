@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { toggleMoveSelected, toggleRangedMode } from '../../commands';
 import { feel } from '../../feel';
-import { moveCount, movesTip } from '../../moveWords';
+import { moveCount, movesSentence } from '../../moveWords';
 import { useGame } from '../../store';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
 import { unitCardUrl } from '../../unitArt';
@@ -45,7 +45,7 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
       <Tip className="m-st" content={`Health ${unit.hp} of 100.`} summary={`Health ${unit.hp}`}>
         <span className={`m-meter${unit.hp < 35 ? ' low' : unit.hp < 70 ? ' mid' : ''}`} role="img" aria-label={`Health ${unit.hp}`}><i style={{ width: `${unit.hp}%` }} /></span><b>{unit.hp}</b>
       </Tip>
-      <Tip className="m-st" content={movesTip(m.moves, unit.max_moves, m.moveBonus)} summary={moveCount(m.moves)}>
+      <Tip className="m-st" content={movesSentence(m.moves, unit.max_moves, m.moveBonus)} summary={moveCount(m.moves)}>
         {unit.max_moves <= 6 && m.moves <= MAX_MOVE_PIPS
           ? <MovePips moves={m.moves} max={unit.max_moves} bonus={m.moveBonus} />
           : <><Icon name="mark-move" size={14} /><b>{m.moves}</b></>}

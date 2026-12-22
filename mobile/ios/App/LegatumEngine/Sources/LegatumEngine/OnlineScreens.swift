@@ -81,7 +81,7 @@ struct OnlineField: View {
 
 /// A host action that affects other players, asked first (`NativeGame.onlineAsk`).
 enum OnlineAsk {
-    /// `over`: the game has already ended, and leaving only closes it.
+    /// `over`: the game has already ended, and leaving closes it: the others are still looking at the result.
     case endGame(over: Bool)
     /// `empire` is set in a game under way: the adjective ("Mongol") of the empire that gets no orders.
     case remove(seat: Int, name: String, empire: String?)
@@ -96,7 +96,7 @@ enum OnlineAsk {
     var message: String {
         switch self {
         case .endGame(let over):
-            return over ? "The game is over. Players can't come back to it once you leave." : "Every player leaves and the game stops."
+            return over ? "The other players lose the result and the game report." : "Every player leaves and the game stops."
         case .remove(_, _, let empire):
             if let empire { return "The \(empire) empire gets no orders until you open the seat." }
             return "Their seat stays closed until you open it."

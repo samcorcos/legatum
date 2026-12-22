@@ -3,6 +3,7 @@
 // any column, a row per city, and a click on a row takes you to that city (the map centres on it and its panel
 // opens). Every number is the one the city's own panel shows (`citiesOverview.ts` reads it from the view).
 import { CityMeter } from './CityMeter';
+import { endTurn } from '../gameOutcome';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { Star } from '../brand/ornaments';
@@ -144,7 +145,7 @@ export function CitiesOverview() {
       }}>
       <header className="co-head">
         <div className="co-brand">
-          <span className="co-kick"><Star size={8} /> Your empire · turn {view.turn}</span>
+          <span className="co-kick"><Star size={8} /> Your empire · turn {endTurn(view)}</span>
           <h2 id="co-title">{tab === 'cities' ? 'Cities' : 'Army'}</h2>
         </div>
         <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombShort({ working: true, turns: tombNow.turns, target: tombNow.target, left: tombNow.target - tombNow.turns })}: no city builds or grows</span></>}</p>

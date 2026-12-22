@@ -1,6 +1,6 @@
 import { CALENDAR_NOTE, calendarLabel } from '../data';
 import { useCelebration } from '../celebrate/MomentLane';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { laneDrop } from '../celebrate/laneDrop';
 import { stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
 import {
@@ -65,6 +65,17 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   );
 }
 
+/** Up to 960 px the report takes the left column: over the unit and city panel (touch.css), where rivals' notices also sit. */
+const COLUMN_QUERY = '(min-width: 700px) and (max-width: 960px)';
+const reportTakesColumn = () => !!globalThis.matchMedia?.(COLUMN_QUERY).matches;
+const onColumnChange = (changed: () => void) => {
+  const media = globalThis.matchMedia?.(COLUMN_QUERY);
+  media?.addEventListener?.('change', changed);
+  return () => media?.removeEventListener?.('change', changed);
+};
+/** The same, followed while the window is resized. */
+export const useReportTakesColumn = () => useSyncExternalStore(onColumnChange, reportTakesColumn, () => false);
+
 /** Drawer with a turn's events, grouped and filterable, steppable through recent turns; click a line to jump there. */
 export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const report = useGame(viewedReport);
@@ -123,6 +134,14 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     if (!requested) set({ reportTurn: null, reportArrow: null });
   }, [requested, set]);
+  // Choosing something closes the report where it hides the panel. Picking the same thing again counts: callers pass
+  // `select` a new object.
+  useEffect(() => {
+    if (!open || embedded) return;
+    return useGame.subscribe((s, prev) => {
+      if (s.reportOpen && s.selection && s.selection !== prev.selection && reportTakesColumn()) set({ reportOpen: false });
+    });
+  }, [open, embedded, set]);
   useEffect(() => { setExpanded(null); }, [report]);
   // An opened line's detail is brought into view (#2174: near the bottom at 1000x600 it opened below the fold).
   // 'nearest' leaves the list where it is when the detail is already fully visible.

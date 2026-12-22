@@ -48,6 +48,8 @@ export const ignoresWounds = (faction: Faction | undefined, kind: UnitKind): boo
 
 /** Every unit kind in core `UnitKind::ALL` order (exported with the rules). */
 export const UNIT_KINDS: UnitKind[] = RULES.unitOrder as UnitKind[];
+/** The class rule on a unit from the World War era or later (core `combat::triangle_applies`: both units must be from before it). */
+export const NO_CLASS_BONUS = 'No class bonuses, for it or against it.';
 /** The class bonus (core `combat::CLASS_BONUS_PERCENT`): the percent of its base strength a unit gains against the class it beats. */
 export const CLASS_BONUS_PERCENT: number = RULES.classBonusPercent;
 /** Core `combat::MOUNTED_CITY_PENALTY_PERCENT`: the percent of its base strength a pre-World War mounted unit loses charging a city. */
@@ -201,9 +203,9 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Musketman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The musket line of the Renaissance. ${MELEE_NOTE}` },
   Rifleman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The rifle line of the Industrial age. ${MELEE_NOTE}` },
   TrenchInfantry: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The trench line of the Machine Age. ${MELEE_NOTE}` },
-  Infantry: { summary: 'World War infantry; takes cities without class bonuses', blurb: 'The infantry of the World War era. No class bonuses from here on.' },
-  MechanisedInfantry: { summary: `Infantry with ${RULES.mechanisedInfantryMoves} moves, keeping pace with armour; takes cities`, blurb: `Modern infantry in armoured carriers: ${RULES.mechanisedInfantryMoves} moves, so it keeps up with a Tank. Takes cities.` },
-  HunterKiller: { summary: 'Armed autonomous ground robot; takes cities', blurb: `A four-legged armed autonomous robot on the melee line. Mechanised Infantry upgrades to it. No class bonuses from the World War era on.` },
+  Infantry: { summary: 'World War infantry; takes cities', blurb: 'The infantry of the World War era.' },
+  MechanisedInfantry: { summary: `Infantry with ${RULES.mechanisedInfantryMoves} moves, keeping pace with armour; takes cities`, blurb: 'Modern infantry in armoured carriers.' },
+  HunterKiller: { summary: 'Armed autonomous ground robot; takes cities', blurb: 'A four-legged armed autonomous robot on the melee line.' },
   Archer: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Strikes from 2 tiles away, and the target can't hit back." },
   CompositeArcher: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Classical composite bow. Strikes from 2 tiles away, and the target can't hit back." },
   Crossbowman: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Medieval crossbow line. Strikes from 2 tiles away, and the target can't hit back." },
@@ -219,16 +221,16 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Cuirassier: { summary: 'Armoured riders; beats ranged units', blurb: mountedNote('Renaissance') },
   Cavalry: { summary: 'Fast riders; beats ranged units', blurb: mountedNote('Industrial') },
   EarlyTank: { summary: `Slow first armour, ${EARLY_TANK_MOVES} moves; beats ranged units`, blurb: `The first armour, of the Machine Age. +${CLASS_BONUS_PERCENT}% strength charging ranged units, with no penalty charging a city.` },
-  Tank: { summary: `Heavy armour with ${TANK_MOVES} moves`, blurb: `Armour of the World War era. ${TANK_MOVES} moves. No class bonuses from the World War era on.` },
-  MainBattleTank: { summary: `Modern armour with ${TANK_MOVES} moves`, blurb: `Armour of the Modern era, stronger than the Tank. ${TANK_MOVES} moves. No class bonuses.` },
-  AutonomousArmour: { summary: `Unmanned armour with ${AUTONOMOUS_ARMOUR_MOVES} moves`, blurb: `Unmanned armour of the Future era. ${AUTONOMOUS_ARMOUR_MOVES} moves. No class bonuses.` },
-  Biplane: { summary: `Sees ${RULES.aircraftSight} tiles around its city, strikes ${RULES.biplaneStrikeRange} tiles away and guards as far`, blurb: `Its targets can't hit back. Against a city's health it does ${RULES.biplaneCityDamagePercent}% of the damage. Lives in a city's hangar, never on the map.` },
-  Fighter: { summary: `Guards ${RULES.fighterStrikeRange} tiles against air strikes, or strikes as far`, blurb: `Its targets can't hit back. Lives in a city's hangar, never on the map.` },
-  JetFighter: { summary: `Guards ${RULES.jetFighterStrikeRange} tiles against air strikes, or strikes as far`, blurb: `Its targets can't hit back. Lives in a city's hangar, never on the map.` },
-  Bomber: { summary: `Strikes units or cities within ${RULES.bomberRange} tiles, +${siegeBonusOf('Bomber')} vs city health`, blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('Bomber')} against city health. Lives in a city's hangar, never on the map.` },
-  JetBomber: { summary: `Strikes units or cities within ${RULES.jetBomberRange} tiles, +${siegeBonusOf('JetBomber')} vs city health`, blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('JetBomber')} against city health. Lives in a city's hangar, never on the map.` },
-  StealthFighter: { summary: `Guards ${RULES.unitStats.StealthFighter.range} tiles against air strikes, or strikes as far`, blurb: `The only aircraft that stops a Stealth Bomber. Lives in a city's hangar, never on the map.` },
-  StealthBomber: { summary: 'Strikes and scouts anywhere on the map; only Stealth Fighters intercept', blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('StealthBomber')} against city health. Lives in a city's hangar, never on the map.` },
+  Tank: { summary: `Heavy armour with ${TANK_MOVES} moves`, blurb: 'Armour of the World War era.' },
+  MainBattleTank: { summary: `Modern armour with ${TANK_MOVES} moves`, blurb: 'Armour of the Modern era, stronger than the Tank.' },
+  AutonomousArmour: { summary: `Unmanned armour with ${AUTONOMOUS_ARMOUR_MOVES} moves`, blurb: 'Unmanned armour of the Future era.' },
+  Biplane: { summary: `Sees ${RULES.aircraftSight} tiles around its city, strikes ${RULES.biplaneStrikeRange} tiles away and guards as far`, blurb: `Its targets can't hit back, but it does ${RULES.biplaneCityDamagePercent}% damage to city health. Stays in a city's hangar.` },
+  Fighter: { summary: `Guards ${RULES.fighterStrikeRange} tiles against air strikes, or strikes as far`, blurb: `Its targets can't hit back. Stays in a city's hangar.` },
+  JetFighter: { summary: `Guards ${RULES.jetFighterStrikeRange} tiles against air strikes, or strikes as far`, blurb: `Its targets can't hit back. Stays in a city's hangar.` },
+  Bomber: { summary: `Strikes units or cities within ${RULES.bomberRange} tiles`, blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('Bomber')} against city health. Stays in a city's hangar.` },
+  JetBomber: { summary: `Strikes units or cities within ${RULES.jetBomberRange} tiles`, blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('JetBomber')} against city health. Stays in a city's hangar.` },
+  StealthFighter: { summary: `Guards ${RULES.unitStats.StealthFighter.range} tiles against air strikes, or strikes as far`, blurb: `The only aircraft that stops a Stealth Bomber. Stays in a city's hangar.` },
+  StealthBomber: { summary: 'Strikes and scouts anywhere on the map; only Stealth Fighters intercept', blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('StealthBomber')} against city health. Stays in a city's hangar.` },
 };
 
 export const UNIT_STATS = Object.fromEntries(

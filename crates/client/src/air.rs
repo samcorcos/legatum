@@ -287,8 +287,52 @@ pub fn target_words(view: &PlayerView, at: Hex) -> String {
     "a tile".into()
 }
 
+/// TS `teammateMayMeetDefence`: a teammate has an aircraft built before `plane` that can reach `target`, so a strike by
+/// it would meet the Air Defence first. The view shows a teammate's aircraft but never their air orders (#2532).
+fn teammate_may_meet_defence(view: &PlayerView, plane: &AircraftView, target: Hex) -> bool {
+    view.aircraft.iter().any(|a| {
+        a.owner != view.me
+            && a.id < plane.id
+            && a.kind != UnitKind::StealthBomber
+            && view
+                .cities
+                .iter()
+                .any(|c| c.id == a.city && c.pos.distance(target) <= strike_range(a.kind))
+    })
+}
+
+/// TS `orderedStrikeDefence`: what an Air Defence does to a strike you ordered, after "Striking Surat this turn".
+fn ordered_strike_defence(
+    view: &PlayerView,
+    orders: &[Order],
+    plane: &AircraftView,
+    target: Hex,
+) -> &'static str {
+    let defended = view
+        .cities
+        .iter()
+        .any(|c| c.pos == target && c.has_air_defence);
+    if plane.kind == UnitKind::StealthBomber || !defended {
+        ""
+    } else {
+        let spent = air_defence_spent(view, orders, plane.id, target);
+        match (spent, teammate_may_meet_defence(view, plane, target)) {
+            (true, true) => " · Air Defence stops another strike",
+            (true, false) => " · Air Defence stops your other strike",
+            (false, true) => " · Air Defence may stop it",
+            (false, false) => " · Air Defence stops the strike",
+        }
+    }
+}
+
 /// The order's present-tense line, naming its target: "Striking Surat this turn", "Moving to Bern this turn".
-fn ordered_line(view: &PlayerView, order: &Order, fighter: bool) -> String {
+fn ordered_line(
+    view: &PlayerView,
+    orders: &[Order],
+    plane: &AircraftView,
+    order: &Order,
+    fighter: bool,
+) -> String {
     let cut = if fighter {
         ", so it will not intercept"
     } else {
@@ -296,7 +340,10 @@ fn ordered_line(view: &PlayerView, order: &Order, fighter: bool) -> String {
     };
     match order {
         Order::AirStrike { target, .. } => {
-            format!("Striking {} this turn{cut}", target_words(view, *target))
+            // The Air Defence's part matters more than the guard a Fighter gives up; a row has no room for both.
+            let defence = ordered_strike_defence(view, orders, plane, *target);
+            let tail = if defence.is_empty() { cut } else { defence };
+            format!("Striking {} this turn{tail}", target_words(view, *target))
         }
         Order::AirRecon { .. } if fighter => "Scouting this turn; it still guards".into(),
         Order::AirRecon { .. } => "Scouting this turn".into(),
@@ -320,12 +367,13 @@ pub fn air_headline(
     plane: &AircraftView,
     city: &CityView,
     state: &AirState,
+    orders: &[Order],
 ) -> String {
     let unlimited = has_unlimited_air_range(plane.kind);
     let range = strike_range(plane.kind);
     let fighter = is_fighter(plane.kind);
     if let AirState::Ordered { order } = state {
-        return ordered_line(view, order, fighter);
+        return ordered_line(view, orders, plane, order, fighter);
     }
     if fighter {
         return match state {
@@ -650,6 +698,19 @@ pub fn aircraft_needing_orders<'v>(
     out
 }
 
+/// TS `airDefenceSpent`: another strike you ordered on `target` meets its Air Defence, so `plane`'s passes it. The
+/// Air Defence meets one strike a turn, the lowest aircraft id's whatever the order they were given in; a Stealth
+/// Bomber's never counts (core `rules::air::air_defence_at`).
+pub fn air_defence_spent(view: &PlayerView, orders: &[Order], plane: UnitId, target: Hex) -> bool {
+    view.aircraft.iter().any(|a| {
+        a.id < plane
+            && a.owner == view.me
+            && a.kind != UnitKind::StealthBomber
+            && matches!(pending_air_order(view, orders, a.id),
+                Some(Order::AirStrike { target: t, .. }) if *t == target)
+    })
+}
+
 /// TS `strikeOutcome`: what a strike does, in a few words.
 pub fn strike_outcome(
     f: &legatum_core::forecast::BattleForecast,
@@ -728,6 +789,116 @@ mod tests {
         );
         // A Stealth Bomber reaches the whole map: no ring.
         assert!(air_rings(&[UnitKind::StealthBomber]).is_empty());
+    }
+
+    /// Which strikes the Air Defence meets, as `air_defence_spent` says it and as the turn resolves it.
+    #[test]
+    fn an_air_defence_is_spent_on_the_strike_that_resolution_says_it_meets() {
+        use legatum_core::state::{Aircraft, GameSetup, Map};
+        use legatum_core::{BuildingKind, Event, Faction, Terrain, game, resolve_turn};
+        let setup = GameSetup::standard(3, [Faction::Switzerland, Faction::Byzantium]);
+        let map = Map::new(setup.width, setup.height, Terrain::Grassland);
+        let mut s = game::blank_game(&setup, map);
+        s.turn = 5;
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            r.state = legatum_core::diplomacy::RelationState::War;
+        }
+        let me = PlayerId(0);
+        let foe = s
+            .players
+            .iter()
+            .find(|p| p.team != s.team_of(me))
+            .unwrap()
+            .id;
+        let target = Hex::from_offset(9, 5);
+        let mut found = |owner, at| {
+            let settler = game::spawn_unit(&mut s, owner, UnitKind::Settler, at);
+            legatum_core::rules::cities::found_city(&mut s, settler, &mut Vec::new()).unwrap()
+        };
+        let (home, city) = (found(me, Hex::from_offset(3, 5)), found(foe, target));
+        let buildings = &mut s.cities.get_mut(&city).unwrap().buildings;
+        buildings.insert(BuildingKind::AirDefence);
+        game::spawn_unit(&mut s, me, UnitKind::Scout, Hex::from_offset(7, 5));
+        let mut base = |kind| {
+            let id = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id,
+                kind,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            id
+        };
+        let stealth = base(UnitKind::StealthBomber);
+        let (first, second) = (base(UnitKind::Bomber), base(UnitKind::Bomber));
+        legatum_core::visibility::update_explored(&mut s);
+        let view = legatum_core::player_view(&s, me);
+        for ordered in [
+            vec![first],
+            vec![second],
+            vec![first, second],
+            vec![second, first],
+            vec![stealth, second],
+            vec![second, stealth, first],
+        ] {
+            let orders: Vec<Order> = ordered
+                .iter()
+                .map(|&plane| Order::AirStrike { plane, target })
+                .collect();
+            let (_, events) = resolve_turn(&s, &[(me, orders.clone())].into());
+            for &plane in ordered.iter().filter(|p| **p != stealth) {
+                let met = events.iter().any(|e| {
+                    matches!(e, Event::Battle { attacker, ranged: false, .. }
+                        if attacker.unit() == Some(plane))
+                });
+                let landed = events.iter().any(|e| {
+                    matches!(e, Event::Battle { attacker, ranged: true, .. }
+                        if attacker.unit() == Some(plane))
+                });
+                assert_ne!(met, landed, "{ordered:?}: {plane:?} fought once");
+                let spent = air_defence_spent(&view, &orders, plane, target);
+                assert_eq!(spent, landed, "{ordered:?}: {plane:?}");
+            }
+        }
+        // A teammate's older aircraft in reach may strike first; their orders are not in the view (#2532).
+        let ours = view.aircraft.iter().find(|a| a.id == second).unwrap();
+        let order = [Order::AirStrike {
+            plane: second,
+            target,
+        }];
+        let says = |id: UnitId, kind: UnitKind, city: CityId| {
+            let mut view = view.clone();
+            let mate = view.aircraft.iter_mut().find(|a| a.id == first).unwrap();
+            (mate.id, mate.owner, mate.kind, mate.city) = (id, PlayerId(9), kind, city);
+            ordered_strike_defence(&view, &order, ours, target)
+        };
+        // With a strike of yours ahead of it too, this one lands whichever of them is stopped.
+        let mut both = view.clone();
+        let mut mate = both.aircraft[0].clone();
+        (mate.id, mate.owner, mate.kind) = (UnitId(1), PlayerId(9), UnitKind::Bomber);
+        both.aircraft.push(mate);
+        let two = [first, second].map(|plane| Order::AirStrike { plane, target });
+        assert_eq!(
+            ordered_strike_defence(&both, &two, ours, target),
+            " · Air Defence stops another strike"
+        );
+        let later = UnitId(second.0 + 1);
+        let stops = " · Air Defence stops the strike";
+        assert_eq!(
+            says(first, UnitKind::Bomber, home),
+            " · Air Defence may stop it"
+        );
+        assert_eq!(says(later, UnitKind::Bomber, home), stops);
+        assert_eq!(says(first, UnitKind::StealthBomber, home), stops);
+        assert_eq!(
+            says(first, UnitKind::Biplane, home),
+            stops,
+            "out of its reach"
+        );
     }
 
     #[test]

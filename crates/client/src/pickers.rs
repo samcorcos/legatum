@@ -3,9 +3,11 @@
 //! data tables. Mirrors `app/src/data.ts::itemName` for the names; the rows are the lists the
 //! web's city and research panels draw (`app/src/ui/CityPanel.tsx`, `ResearchPanel.tsx`).
 
-use legatum_core::view::PlayerView;
+use crate::city::{nile_yields, tile_where, yields_words};
+use legatum_core::view::{CityView, PlayerView, ProductionOption};
 use legatum_core::{
-    BuildingKind, CityId, Faction, IndustryProject, PlayerId, ProductionItem, TechId, UnitKind,
+    BuildingKind, CityId, Faction, Hex, IndustryProject, PlayerId, ProductionItem, TechId,
+    UnitKind, Yields,
 };
 use serde::Serialize;
 
@@ -61,10 +63,124 @@ pub struct PickerRow<T> {
     pub cost: i32,
     /// Why it can't be chosen now; None for a row that can.
     pub blocked: Option<String>,
+    /// Where it can stand, for a build that takes a tile (a world wonder, a terrain improvement): the
+    /// tile `item` names first, then the others from best to worst. Empty for everything else.
+    pub sites: Vec<Site<T>>,
+}
+
+/// One tile a build can stand on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Site<T> {
+    /// The build on this tile.
+    pub item: T,
+    /// "Hills (Iron), 2 tiles NE".
+    pub place: String,
+    /// What the tile changes: "Gives up 2 Food", "Adds 1 Production".
+    pub note: String,
+    pub turns: Option<i32>,
+    pub cost: i32,
+}
+
+impl PickerRow<ProductionItem> {
+    /// Whether this row stands for `item`, on any of its tiles.
+    pub fn covers(&self, item: ProductionItem) -> bool {
+        self.item == item || self.sites.iter().any(|s| s.item == item)
+    }
+
+    /// Put `item`'s tile first, so the row shows the tile the city already builds on.
+    pub fn show(&mut self, item: ProductionItem) {
+        if let Some(at) = self.sites.iter().position(|s| s.item == item) {
+            self.sites[..=at].rotate_right(1);
+            let site = &self.sites[0];
+            (self.item, self.turns, self.cost) = (site.item, site.turns, site.cost);
+        }
+    }
+
+    /// Keep one of any tiles that read the same ("Hills, 2 tiles SE" twice), the first: in a list of
+    /// words a player can't tell them apart.
+    pub fn merge_alike(&mut self) {
+        let mut read = std::collections::BTreeSet::new();
+        self.sites
+            .retain(|s| read.insert((s.place.clone(), s.note.clone(), s.turns)));
+    }
+}
+
+/// The tile a build stands on, for one that takes a tile.
+pub fn site_of(item: &ProductionItem) -> Option<Hex> {
+    match *item {
+        ProductionItem::Wonder { tile, .. } | ProductionItem::Improvement { tile, .. } => {
+            Some(tile)
+        }
+        _ => None,
+    }
+}
+
+/// A tile option as a site, with its place in the order: kept progress first, then a wonder where it
+/// costs least (off a resource, the smallest yield given up) and an improvement where it gives most
+/// (on a resource, the largest gain), then the cheaper one (a repair), then the nearer.
+fn site(
+    view: &PlayerView,
+    city: &CityView,
+    o: &ProductionOption,
+    tile: Hex,
+) -> ((i32, bool, i32, i32, i32), Site<ProductionItem>) {
+    let resource = view.tile(tile).is_some_and(|t| t.resource.is_some());
+    let faction = view.faction_of(city.owner);
+    let (off, value, note) = if let Some(i) = &o.improvement {
+        let gain = nile_yields(view, faction, i.gain);
+        let verb = if i.repair { "Repair: adds" } else { "Adds" };
+        // A strategic resource's improvement also supplies it, even where it yields nothing (Egypt).
+        let supply = i
+            .resource
+            .filter(|r| legatum_core::resources::is_strategic(*r))
+            .map(|r| {
+                let off = view.rule_experiments.faction_rules_off;
+                let n = legatum_core::resources::mine_supply_gain(faction, off);
+                format!("{n} {} supply", legatum_core::resources::name(r))
+            });
+        let adds = match supply {
+            Some(supply) if total(gain) == 0 => supply,
+            Some(supply) => format!("{} · {supply}", words(gain)),
+            None => words(gain),
+        };
+        (!resource, -total(gain), format!("{verb} {adds}"))
+    } else {
+        let lost = o.wonder.as_ref().map(|w| w.lost).unwrap_or_default();
+        (resource, total(lost), format!("Gives up {}", words(lost)))
+    };
+    // The core counts the progress of the build in hand apart from what is banked on the others.
+    let in_hand = city.detail.as_deref().and_then(|d| d.producing) == Some(o.item);
+    let kept = if in_hand {
+        o.production_stored
+    } else {
+        o.production_banked
+    };
+    (
+        (-kept.max(0), off, value, o.cost, tile.distance(city.pos)),
+        Site {
+            item: o.item,
+            place: tile_where(view, city.pos, tile),
+            note,
+            turns: (o.turns > 0).then_some(o.turns),
+            cost: o.cost,
+        },
+    )
+}
+
+fn total(y: Yields) -> i32 {
+    y.food + y.production + y.gold + y.science
+}
+
+fn words(y: Yields) -> String {
+    match yields_words(y).as_str() {
+        "Nothing" => "nothing".into(),
+        some => some.into(),
+    }
 }
 
 /// The city's production choices: the buildable options first (as the core orders them), then
-/// the ones it cannot build yet with the reason. Empty for a city the viewer can't see into.
+/// the ones it cannot build yet with the reason. The core offers a build that takes a tile once per
+/// tile; here it is one row, with its tiles in `sites`. Empty for a city the viewer can't see into.
 pub fn production_rows(view: &PlayerView, city: CityId) -> Vec<PickerRow<ProductionItem>> {
     let Some(c) = view.cities.iter().find(|c| c.id == city) else {
         return Vec::new();
@@ -73,21 +189,46 @@ pub fn production_rows(view: &PlayerView, city: CityId) -> Vec<PickerRow<Product
         return Vec::new();
     };
     let faction = Some(view.faction_of(c.owner));
-    let options = detail.options.iter().map(|o| PickerRow {
-        item: o.item,
-        name: item_name(&o.item, faction),
-        turns: (o.turns > 0).then_some(o.turns),
-        cost: o.cost,
-        blocked: o.resource_blocker.clone(),
-    });
+    let mut rows: Vec<PickerRow<ProductionItem>> = Vec::new();
+    for o in &detail.options {
+        let name = item_name(&o.item, faction);
+        let mut row = PickerRow {
+            item: o.item,
+            turns: (o.turns > 0).then_some(o.turns),
+            cost: o.cost,
+            blocked: o.resource_blocker.clone(),
+            sites: Vec::new(),
+            name,
+        };
+        if site_of(&o.item).is_some() {
+            if rows
+                .iter()
+                .any(|r| !r.sites.is_empty() && r.name == row.name)
+            {
+                continue;
+            }
+            let mut sites: Vec<_> = detail
+                .options
+                .iter()
+                .filter(|x| item_name(&x.item, faction) == row.name)
+                .filter_map(|x| Some(site(view, c, x, site_of(&x.item)?)))
+                .collect();
+            sites.sort_by_key(|(order, _)| *order);
+            row.sites = sites.into_iter().map(|(_, s)| s).collect();
+            row.show(row.sites[0].item);
+        }
+        rows.push(row);
+    }
     let unavailable = detail.unavailable.iter().map(|u| PickerRow {
         item: u.item,
         name: item_name(&u.item, faction),
         turns: None,
         cost: u.cost,
         blocked: Some(u.reason.clone()),
+        sites: Vec::new(),
     });
-    options.chain(unavailable).collect()
+    rows.extend(unavailable);
+    rows
 }
 
 /// The research choices: every technology the viewer can research next, with its turns, and a
@@ -108,6 +249,7 @@ pub fn research_rows(view: &PlayerView) -> Vec<PickerRow<TechId>> {
                 name: legatum_core::data::tech_name(t.tech).into(),
                 turns: t.turns,
                 cost: t.cost.total,
+                sites: Vec::new(),
                 blocked: (!t.researchable).then(|| {
                     if missing.is_empty() {
                         "Not available yet".into()

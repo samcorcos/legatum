@@ -1,7 +1,7 @@
 // A unit's rules text in plain words, shared by the desktop unit card (ui/UnitPanel.tsx) and the phone's unit page
 // (mobile/pages/UnitPage.tsx), so they say the same thing.
 import { siegeTier } from './combat';
-import { builtInSiege, CLASS_NAME, CLASS_NOTE, RULES, unitClass, unitEraTier, wallLevelLabel } from './data';
+import { builtInSiege, CLASS_NAME, CLASS_NOTE, NO_CLASS_BONUS, RULES, unitClass, unitEraTier, wallLevelLabel } from './data';
 import type { PlayerView, UnitKind, UnitView } from './types';
 
 const SIEGE_REACH = ['', 'I', 'II', 'III'];
@@ -19,6 +19,9 @@ export function siegeNote(view: PlayerView, unit: Pick<UnitView, 'kind' | 'owner
 export function classRule(kind: UnitKind): { name: string; rule: string } | null {
   const cls = unitClass(kind);
   if (!cls) return null;
-  if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return { name: CLASS_NAME[cls], rule: 'No class bonuses from the World War era: it differs by strength, cost and moves.' };
+  if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return { name: CLASS_NAME[cls], rule: NO_CLASS_BONUS };
   return { name: CLASS_NAME[cls], rule: CLASS_NOTE[cls] };
 }
+
+/** How far a unit sees. The figure already counts the Hills it stands on, so the line says so. */
+export const sightSentence = (sight: number, onHills: boolean): string => onHills ? `Sees ${sight} tiles, counting 1 for Hills.` : `Sees ${sight} tiles. Hills add 1.`;

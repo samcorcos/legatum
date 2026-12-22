@@ -20,6 +20,7 @@ export function PointReadyChip({ view, orders, errors }: { view: PlayerView; ord
     const count = progressWords(next);
     const label = count ? `${next.name} ${count}` : `${next.name} · ${vpWords(next.vp)}`;
     return <button type="button" className="vp-ready-chip quiet" data-testid="age-card-chip"
+      title={`${next.age} card: ${label}`}
       aria-label={`${next.age} card: ${label}. Show the card`}
       onClick={() => document.querySelector(`[data-advisor="age-card"][data-era="${next.era}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}>
       <VpHex vp={next.vp} size={18} />
