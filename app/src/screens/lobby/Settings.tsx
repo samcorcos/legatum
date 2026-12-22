@@ -1,3 +1,4 @@
+import { RULES } from '../../data';
 import { useEffect, useState } from 'react';
 import { gameLine, offeredLevels, setBlitz, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { speechRecognitionSupported } from '../../liveFeedback';
@@ -52,7 +53,9 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   useEffect(() => { if (seedNeedsFix) setAdvancedOpen(true); }, [seedNeedsFix]);
   const sizes: { id: MapSizeId | 'Custom'; label: string; sub?: string }[] = (Object.keys(MAP_SIZES) as MapSizeId[]).map((id) => {
     const s = MAP_SIZES[id];
-    return { id, label: id, sub: `${s.width}×${s.height} · ${s.min === s.max ? s.min : `${s.min}-${s.max}`} empires` };
+    // Blitz's Small map is its own size.
+    const [width, height] = lobby.blitz && id === 'Small' ? RULES.blitz.smallMap : [s.width, s.height];
+    return { id, label: id, sub: `${width}×${height} · ${s.min === s.max ? s.min : `${s.min}-${s.max}`} empires` };
   });
   if (typeof lobby.mapSize !== 'string') sizes.push({ id: 'Custom', label: mapSizeLabel(lobby.mapSize) });
   const anyAi = lobby.slots.some((s) => s.kind === 'ai');

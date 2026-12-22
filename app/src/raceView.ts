@@ -86,7 +86,7 @@ export function ledgerLines(model: VpModel, e: VpEmpire): LedgerLine[] {
   const g = e.goal;
   const ownScored = goals.some((s) => s.id === g.id);
   for (const s of goals) lines.push({ key: s.id, kind: 'goal', icon: s.icon, label: s.only && s.only !== e.id ? 'Held goal' : 'Faction goal', value: `${s.name}${s.live || s.held ? ` · held, ${lostHow(s.faction)}` : ' · done'}`, vp: s.vp });
-  if (!ownScored) {
+  if (!ownScored && !model.blitz) {
     const done = g.owners.length > 0;
     const status = done ? `held by ${model.empires.find((x) => x.id === g.owners[0])?.name ?? 'another empire'}` : 'not yet';
     lines.push({ key: g.id, kind: 'goal', icon: g.icon, label: 'Faction goal', value: `${g.name} · ${status}`, vp: 0, ...(e.isMe && g.progress && !done ? { progress: g.progress } : {}) });
@@ -98,7 +98,7 @@ export function ledgerLines(model: VpModel, e: VpEmpire): LedgerLine[] {
   }
   if (!model.works.some((s) => s.owners.includes(e.id) || s.facts.some((f) => f.id === e.id && f.label))) lines.push({ key: 'work', kind: 'work', icon: 'vp', label: 'World wonder', value: 'None', vp: 0 });
   const caps = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
-  lines.push({ key: 'caps', kind: 'capital', icon: 'city', label: 'Rival capitals', value: caps.length ? caps.join(', ') : 'None held', vp: caps.length });
+  lines.push({ key: 'caps', kind: 'capital', icon: 'city', label: model.blitz ? 'Rival cities' : 'Rival capitals', value: caps.length ? caps.join(', ') : 'None held', vp: caps.length });
   const ages = model.eras.filter((s) => s.era!.scored.includes(e.id));
   if (model.eras.length) lines.push({ key: 'ages', kind: 'age', icon: 'milestone-six-techs', label: 'Ages', value: ages.length ? ages.map((s) => s.era!.eraName).join(', ') : 'None scored yet', vp: ages.reduce((n, s) => n + s.vp, 0) });
   return lines;

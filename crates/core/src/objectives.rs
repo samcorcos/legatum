@@ -1026,6 +1026,19 @@ fn record_fights(state: &mut GameState, events: &[Event], vp: &CaptureVpSnapshot
     }
 }
 
+/// The newest Age by `RuleExperiments::age_turns`: Age 2 at the end of turn `every`, and so on. No
+/// Age begins as the last turn ends, when nobody could score its card.
+fn scheduled_era(state: &GameState, every: u32) -> u8 {
+    let last = state.setup.turn_limit.unwrap_or(data::DEFAULT_TURN_LIMIT);
+    // Playing on past the end ("One more turn"), Ages keep coming.
+    let turn = if state.continued_after_victory {
+        state.turn
+    } else {
+        state.turn.min(last.saturating_sub(1).max(1))
+    };
+    (1 + turn / every.max(1)).min(u32::from(data::era_count())) as u8
+}
+
 /// End-of-turn: credit fights, open each Age the turn the first empire enters its era (for every
 /// living empire at once), and score any Age whose card is met.
 pub fn update(state: &mut GameState, events: &mut Vec<Event>, vp: &CaptureVpSnapshot) {
@@ -1038,11 +1051,15 @@ pub fn update(state: &mut GameState, events: &mut Vec<Event>, vp: &CaptureVpSnap
         .filter(|p| p.alive)
         .map(|p| p.id)
         .collect();
-    let newest = ids.iter().map(|p| era_of(state, *p)).max().unwrap_or(1);
+    let newest = match state.setup.rule_experiments.age_turns {
+        Some(every) => scheduled_era(state, u32::from(every)),
+        None => ids.iter().map(|p| era_of(state, *p)).max().unwrap_or(1),
+    };
     let opened_before = revealed_era(state);
     for era in opened_before + 1..=newest {
-        if let Some(first) = state.era_firsts.get(&(era - 1)) {
-            events.push(Event::AgeBegan { era, first: *first });
+        let first = state.era_firsts.get(&(era - 1)).copied();
+        if first.is_some() || state.setup.rule_experiments.age_turns.is_some() {
+            events.push(Event::AgeBegan { era, first });
         }
     }
     for p in ids {

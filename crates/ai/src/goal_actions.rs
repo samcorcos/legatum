@@ -10,8 +10,8 @@ const WILD_EXPANSION_PERCENT: u32 = 55;
 const WILD_PLAYBOOK_SLACK: u32 = 1;
 
 /// Turn ends a team must stay at its VP target to win (`data::VP_HOLD_TURNS`).
-pub(crate) fn hold_turns(_view: &PlayerView) -> u32 {
-    legatum_core::data::VP_HOLD_TURNS
+pub(crate) fn hold_turns(view: &PlayerView) -> u32 {
+    view.rule_experiments.vp_hold_turns()
 }
 
 /// Whether a victory hold started on this turn finishes by `last_turn`.

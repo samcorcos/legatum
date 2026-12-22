@@ -123,7 +123,7 @@ pub fn winner_hold_complete(state: &legatum_core::GameState) -> bool {
         state
             .vp_holds
             .get(&t)
-            .is_some_and(|held| *held >= legatum_core::data::VP_HOLD_TURNS)
+            .is_some_and(|held| *held >= state.setup.rule_experiments.vp_hold_turns())
     })
 }
 

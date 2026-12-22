@@ -3,18 +3,20 @@
 // filled for what you have and empty for what is still open, with one line on how to win the next one.
 // Public facts and your own view only. Everything here reads the view; nothing here is a rule.
 import type { BuildingKind, Faction, PlayerId, PlayerView } from '../types';
-import { BUILDING_NAME, BUILDING_STATS, ERA_COUNT, FACTION_GOAL, GREAT_WORK_ICON, GREAT_WORKS, TECH_NAME, buildingIconName, effectiveTurnLimit, eraName, factionGoalVp, isGreatWork, theName } from '../data';
+import { ageName, BUILDING_NAME, BUILDING_STATS, ERA_COUNT, FACTION_GOAL, GREAT_WORK_ICON, GREAT_WORKS, TECH_NAME, buildingIconName, effectiveTurnLimit, eraName, factionGoalVp, isGreatWork, theName } from '../data';
 import { UNMET_NAME, buildVpModel } from '../vpModel';
 import { TWO_VP_FROM_ERA } from '../ageCards';
 import { ageCards, cardStatus, priceLabel, scoresByItself, type AgeCardState } from './ageCardText';
 import { empireOfPlayer, UNKNOWN_EMPIRE, unmetTeam } from '../empires';
 import { distance } from '../hex';
 import { roman } from '../brand/roman';
-import { isScoreGame } from '../score';
+import { isBlitz, isScoreGame } from '../score';
+import { holdTurnsOf } from '../victoryHold';
+import { capturePointFor } from '../forecastModel';
 import { RULES } from '../data';
 
 /** The points one VP adds in a score game (Blitz); undefined in a standard game. */
-export const scoreVpOf = (view: Pick<PlayerView, 'players'>): number | undefined => (isScoreGame(view) ? RULES.blitz.score.Vp : undefined);
+export const scoreVpOf = (view: Parameters<typeof isScoreGame>[0]): number | undefined => (isScoreGame(view) ? RULES.blitz.score.Vp : undefined);
 import { playerColor } from '../theme';
 
 /** How a box on your sheet is filled: kept for good, held (lost with its city or item), new this Age, open, or an Age still to come. */
@@ -56,6 +58,8 @@ export interface ScoreCheckCard {
   turnLimit: number;
   /** A score game (Blitz): the points one VP adds. Absent in a standard game, where VP decide. */
   scoreVp?: number;
+  /** Turns the target must be held to win (1 in Blitz: at once). */
+  holdTurns: number;
   /** Spaces 0..target; a team past its target stands on the last space. */
   track: TrackSpace[];
   /** "You: 3 VP, tied 2nd with Celts and Switzerland." */
@@ -133,7 +137,7 @@ export function trackFor(view: PlayerView): { track: TrackSpace[]; target: numbe
  * The score check for the viewer when Age `era` (1-based) begins, opened by `first`. `before` is the view of the turn
  * before: an unpaid card's price there is its old price, shown struck through beside what it costs now.
  */
-export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, before: PlayerView | null = null, mode: 'live' | 'replay' = 'live'): ScoreCheckCard {
+export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId | null | undefined, before: PlayerView | null = null, mode: 'live' | 'replay' = 'live'): ScoreCheckCard {
   const model = buildVpModel(view);
   const mine = model.rows.find((r) => r.isMine);
   const { track, target } = trackFor(view);
@@ -159,12 +163,13 @@ export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, be
       : `${cap(rowName(holding))} ${holding.members.length > 1 ? 'hold' : 'holds'} ${holding.vp} VP and ${holding.members.length > 1 ? 'win' : 'wins'} in ${plural(holding.hold.left, 'turn')} unless someone stops them.`
     : null;
 
-  const opener = first === view.me ? `You reached the ${name} era first.` : `${cap(metName(view, first))} reached the ${name} era first.`;
+  // Blitz opens Ages by the turn, so nobody reached it first.
+  const opener = first == null ? `The ${ageName(name)} has begun.` : first === view.me ? `You reached the ${name} era first.` : `${cap(metName(view, first))} reached the ${name} era first.`;
   // Announce each live card in turn, but use the final view's prices even for the first of two Ages.
   const replay = mode === 'replay';
   const cards = ageCards(view);
   const newest = replay ? Math.max(era, ...cards.map((c) => c.era)) : era;
-  return { era, name, replay, numeral: roman(era), turn: view.turn, opener, target, turnLimit: effectiveTurnLimit(view.turn_limit), scoreVp: scoreVpOf(view), track, standing, leader, hold, lines: sheetLines(view, newest), board: ageBoard(view, newest, before, cards) };
+  return { holdTurns: holdTurnsOf(view), era, name, replay, numeral: roman(era), turn: view.turn, opener, target, turnLimit: effectiveTurnLimit(view.turn_limit), scoreVp: scoreVpOf(view), track, standing, leader, hold, lines: sheetLines(view, newest), board: ageBoard(view, newest, before, cards) };
 }
 
 /** The Age cards on the table when Age `era` begins (or, on a replay, as they stand now). */
@@ -234,14 +239,15 @@ function capitalLine(view: PlayerView, team: Set<PlayerId>): SheetLine {
   const rivals = view.players.filter((p) => !team.has(p.id));
   const held = me.capitals_taken ?? [];
   const done = new Set(held.map(([id]) => id));
-  const left = Math.max(0, rivals.length - done.size);
+  const blitz = isBlitz(view);
+  const left = Math.max(0, (blitz ? 3 : rivals.length) - done.size);
   const boxes: Box[] = [
     ...held.map(([, name]): Box => ({ state: 'held', star: true, title: `${name}: yours while you hold it` })),
-    ...Array.from({ length: left }, (): Box => ({ state: 'open', star: true, title: 'A rival capital you do not hold' })),
+    ...Array.from({ length: left }, (): Box => ({ state: 'open', star: true, title: blitz ? 'A rival city to take' : 'A rival capital you do not hold' })),
   ];
   const mineCities = view.cities.filter((c) => c.owner === view.me);
   const targets = view.cities
-    .filter((c) => c.original_capital && c.original_capital_of != null && !team.has(c.original_capital_of) && !team.has(c.owner) && !done.has(c.id))
+    .filter((c) => (blitz ? capturePointFor(view, c, view.me) : c.original_capital && c.original_capital_of != null && !team.has(c.original_capital_of)) && !team.has(c.owner) && !done.has(c.id))
     .map((c) => {
       const from = mineCities.reduce<{ name: string; d: number } | null>((best, m) => { const d = distance(m.pos, c.pos); return !best || d < best.d ? { name: m.name, d } : best; }, null);
       return { city: c, from };
@@ -251,10 +257,10 @@ function capitalLine(view: PlayerView, team: Set<PlayerId>): SheetLine {
   const near = targets[0];
   const firstHeld = held[0];
   const keep = firstHeld ? `Lose ${held.length === 1 ? firstHeld[1] : 'one'} and you lose its 1 VP.` : '';
-  const detail = left === 0 ? (keep || 'You hold every rival capital.')
-    : near ? `Nearest known: ${near.city.name} (${metName(view, near.city.original_capital_of!)}), ${plural(near.from!.d, 'tile')} from your city ${near.from!.name}.`
-    : 'No rival capital on your map yet: explore to find them.';
-  return { key: 'capitals', name: 'Rival capitals', terms: '1 VP each', boxes, how: left ? 'Take a rival’s original capital' : 'You hold them all', detail, open: left };
+  const detail = left === 0 ? (keep || `You hold ${blitz ? 'three rival cities' : 'every rival capital'}.`)
+    : near ? `Nearest known: ${near.city.name} (${metName(view, blitz ? near.city.owner : near.city.original_capital_of!)}), ${plural(near.from!.d, 'tile')} from your city ${near.from!.name}.`
+    : `No rival ${blitz ? 'city' : 'capital'} on your map yet: explore to find them.`;
+  return { key: 'capitals', name: blitz ? 'Rival cities' : 'Rival capitals', terms: '1 VP each', boxes, how: left ? (blitz ? 'Take a rival’s city' : 'Take a rival’s original capital') : 'You hold them all', detail, open: left };
 }
 
 /** World wonders: 1 VP to the builder while holding its city. Your built wonder (if held), plus at most one open buildable slot until you complete your empire's wonder. */
@@ -307,6 +313,7 @@ function wonderLine(view: PlayerView): SheetLine {
 
 /** Your faction goal (and any rival's held goal you hold). None for a faction without a goal. */
 function goalLine(view: PlayerView, faction: Faction): SheetLine | null {
+  if (isBlitz(view)) return null;
   const vp = factionGoalVp(faction);
   const me = view.players.find((p) => p.id === view.me)!;
   const heldRival = me.vp_sources.filter(([s]) => s.kind === 'FactionGoal' && s.of !== view.me);

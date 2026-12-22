@@ -1,6 +1,6 @@
 // Build GameSetup JSON for the engine in TypeScript (the engine accepts any setup: 2-8 players,
 // any mix of humans and AIs, any teams, any map size).
-import { FACTIONS } from './data';
+import { FACTIONS, RULES } from './data';
 import type { Faction, GameSetup, PlayerSetup } from './types';
 
 const STANDARD_WIDTH = 48;
@@ -52,6 +52,6 @@ export function coopVsAiSetup(seed: string, humans: HumanSeat[], total = MAX_PLA
 const SOLO_VP_TARGET = 10;
 
 /** VP target per team (scoring::team_target under VP v2): the solo target per member. */
-export function teamTarget(members: number): number {
-  return SOLO_VP_TARGET * Math.max(1, members);
+export function teamTarget(members: number, blitz = false): number {
+  return (blitz ? RULES.blitz.vpTarget : SOLO_VP_TARGET) * Math.max(1, members);
 }

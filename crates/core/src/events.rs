@@ -756,10 +756,13 @@ pub enum Event {
     },
     /// World Ages: an Age began, so its card is open to every empire.
     /// `era` is 1-based like `EraEntered`; `first` is the empire that entered the era first (it may
-    /// be you). Emitted once per Age, the turn `objectives::update` opens it. Public.
+    /// be you). Emitted once per Age, the turn `objectives::update` opens it. Public. `first` is
+    /// absent when the Age began on schedule before any empire entered the era
+    /// (`RuleExperiments::age_turns`).
     AgeBegan {
         era: u8,
-        first: PlayerId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        first: Option<PlayerId>,
     },
     /// An empire's own faction goal starts scoring: first completed, or (`again`) a Live goal
     /// regained.

@@ -2148,7 +2148,7 @@ pub fn public_view(state: &GameState) -> PublicView {
             target: scoring::team_target(state, t),
             victory_hold: state.vp_holds.get(&t).map(|held| VictoryHold {
                 turns_held: *held,
-                turns_needed: crate::data::VP_HOLD_TURNS,
+                turns_needed: state.setup.rule_experiments.vp_hold_turns(),
             }),
         })
         .collect();

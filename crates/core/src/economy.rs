@@ -1243,7 +1243,10 @@ pub fn growth_threshold(state: &GameState, city: &City) -> Breakdown {
         } else {
             "Population growth"
         },
-        data::growth_threshold(city.population),
+        state
+            .setup
+            .rule_experiments
+            .growth_threshold(city.population),
     );
     let pct = crate::scoring::decadence_percent(state, city.owner);
     if pct > 0 {
@@ -1258,7 +1261,10 @@ pub fn growth_threshold(state: &GameState, city: &City) -> Breakdown {
 /// `growth_threshold(..).total` without the labelled breakdown.
 pub fn growth_threshold_total(state: &GameState, city: &City) -> i32 {
     decadence_growth(
-        data::growth_threshold(city.population),
+        state
+            .setup
+            .rule_experiments
+            .growth_threshold(city.population),
         crate::scoring::decadence_percent(state, city.owner),
     )
 }
@@ -1750,7 +1756,10 @@ pub fn city_production_cost(state: &GameState, city: &City, item: ProductionItem
                     building: BuildingKind::UpgradeWalls,
                 })
             {
-                data::upgrade_walls_cost(city.walls_upgrades)
+                state
+                    .setup
+                    .rule_experiments
+                    .scaled_production(data::upgrade_walls_cost(city.walls_upgrades))
             } else {
                 production_cost(state, city.owner, item)
             }
@@ -1897,7 +1906,10 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
         } => {
-            let cost = data::upgrade_walls_cost(city.walls_upgrades);
+            let cost = state
+                .setup
+                .rule_experiments
+                .scaled_production(data::upgrade_walls_cost(city.walls_upgrades));
             (cost, cost)
         }
         ProductionItem::Unit { unit } => (

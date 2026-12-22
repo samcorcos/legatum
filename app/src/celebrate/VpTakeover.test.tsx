@@ -92,7 +92,7 @@ describe('a victory point lost', () => {
     expect(lost.details).toEqual(['It was a rival capital you held. Retake it and the point returns.']);
     expect(heldMoment(lost)).toBe(false);
     expect(planMoments(moments).shown).toContain(lost);
-    expect(vpLostWith(events, 9, 0)).toBe('You lose 1 VP: it was a rival capital you held. Retake the city and the point returns.');
+    expect(vpLostWith(events, 9, 0)).toBe('You lose 1 VP: it was a rival city you held. Retake the city and the point returns.');
     expect(vpLostWith([events[4]], 9, 0)).toBeNull();
   });
 });

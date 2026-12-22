@@ -1753,7 +1753,13 @@ impl Planner<'_> {
         self.peace_credibility_term(owner, &mut terms);
         self.war_pressure_term(owner, &mut terms);
         let early_era = i32::from(v.research.era);
-        if early_era < 2 && self.decisions.early_campaign_value > 0 {
+        if v.rule_experiments.city_vp {
+            // Blitz: there is no later game to save the army for, and any city taken scores.
+            terms.push((
+                "short game".into(),
+                self.decisions.early_campaign_value.max(300),
+            ));
+        } else if early_era < 2 && self.decisions.early_campaign_value > 0 {
             terms.push((
                 "early campaign window".into(),
                 self.decisions.early_campaign_value / (early_era + 1),

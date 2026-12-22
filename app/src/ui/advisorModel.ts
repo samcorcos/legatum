@@ -15,7 +15,7 @@ import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
-import { isScoreGame, scoreTurnLimit } from '../score';
+import { isBlitz, isScoreGame, scoreTurnLimit } from '../score';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
@@ -380,6 +380,9 @@ export function howToWin(v: PlayerView, shell = false): Suggestion {
   if (isScoreGame(v)) return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
     why: `Blitz: the highest score after turn ${v.turn_limit ?? scoreTurnLimit()} wins. Cities, buildings, technologies and population all score.`,
     steps: [{ instruction: shell ? 'Tap your score to see how everyone stands.' : 'The Victory race shows how everyone stands.', target: control('race') }] };
+  if (isBlitz(v)) return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
+    why: `Get ${target} victory points (VP)${team} and you win at once. If nobody does by turn ${v.turn_limit ?? scoreTurnLimit()}, the most VP wins; score breaks a tie.`,
+    steps: [{ instruction: `${shell ? 'Tap the Victory race to see the score. ' : ''}Score VP by taking rival cities, paying Age cards and building world wonders.${shell ? '' : ' The Victory race shows the score.'}`, target: control('race') }] };
   return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
     why: `Get ${target} victory points (VP)${team} and keep them for ${HOLD_TURNS} turns. If nobody does by turn ${effectiveTurnLimit(v.turn_limit)}, the most VP then wins.`,
     // The phone shell rings the race pill, so its line names that control first.

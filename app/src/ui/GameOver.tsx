@@ -3,9 +3,9 @@ import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame
 import { canStepBack } from '../observer';
 import { hostingHere } from '../remote';
 import { buildTracks } from '../vp';
-import { isScoreGame, teamScores } from '../score';
+import { isBlitz, isScoreGame, teamScores } from '../score';
 import { closeTips } from './Tip';
-import { HOLD_TURNS } from '../victoryHold';
+import { holdTurnsOf } from '../victoryHold';
 import { canKeepPlaying, gameWonReason, outcomeFor } from '../gameOutcome';
 import { postGame } from '../postgame';
 import { GameReveal } from './GameReveal';
@@ -109,7 +109,7 @@ export function GameOver() {
   const tracks = buildTracks(view, { neutral: observerActive });
   const scores = isScoreGame(view) ? teamScores(view, { neutral: observerActive, tracks }) : null;
   const { winner: found, won, draw, title, ribbon, reason, finish, kicker, tone, hero } = outcomeFor(view, tracks, {
-    myId, defeated, observer: observerActive, holdTurns: HOLD_TURNS, gameWon: gameWonReason(view, reportWon), eliminationTurn, eliminationRank, scores,
+    myId, defeated, observer: observerActive, holdTurns: holdTurnsOf(view), gameWon: gameWonReason(view, reportWon), eliminationTurn, eliminationRank, scores,
   });
   const winner = found ?? undefined;
   const canContinue = canKeepPlaying(view, client, { observer: observerActive, won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });
@@ -160,8 +160,10 @@ export function GameOver() {
             ...(canResolveToEnd(view, net, spectator) ? [{ label: 'Resolve to the end', onClick: resolveToEnd, disabled: disconnected }] : []),
             { label: client?.kind === 'remote' ? 'Leave game' : 'Return to title', onClick: toTitle },
           ] : pg ? [
-            { label: 'See the game report', primary: true, onClick: openReport },
-            ...(canContinue ? [{ label: 'One more turn', onClick: continueAfterVictory }] : []),
+            // Blitz ends early on purpose, so playing on is the first thing offered, won or lost.
+            ...(canContinue && isBlitz(view) ? [{ label: 'One more turn', primary: true, onClick: continueAfterVictory }] : []),
+            { label: 'See the game report', primary: !(canContinue && isBlitz(view)), onClick: openReport },
+            ...(canContinue && !isBlitz(view) ? [{ label: 'One more turn', onClick: continueAfterVictory }] : []),
             { label: 'Keep looking at the map', onClick: dismiss },
             { label: 'Return to title', onClick: toTitle },
           ] : [

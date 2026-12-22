@@ -33,7 +33,6 @@ import { currentCampaign, useGame } from '../../store';
 import { playerColor } from '../../theme';
 import type { Faction, PlayerView, UnitKind } from '../../types';
 import { unitMiniatureUrl, unitPanelUrl } from '../../unitArt';
-import { HOLD_TURNS } from '../../victoryHold';
 import { buildingArtSlug, itemArtUrl, slugUrl, unlockEntryArt } from '../../unlockArt';
 import { worldWonderHistory } from '../../wonderHistory';
 import { WONDER_INFO } from '../../wonders';
@@ -340,9 +339,9 @@ function AgePlate({ card, dismiss, reduced }: { card: ScoreCheckCard; dismiss():
       <b>How to win</b>
       {card.scoreVp
         ? <span>Each VP adds <b>{card.scoreVp}</b> to your score. Each box is 1 VP; filled ones are yours.{fresh && !fresh.paid ? ' Pay the Age card to score it.' : ''}</span>
-        : <span>Hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b>. Each box is 1 VP; filled ones are yours.{fresh && !fresh.paid ? ' Pay the Age card to score it.' : ''}</span>}
+        : <span>{card.holdTurns <= 1 ? <>Reach <b>{card.target} VP</b> to win.</> : <>Hold <b>{card.target} VP</b> for <b>{card.holdTurns} turns</b>.</>} Each box is 1 VP; filled ones are yours.{fresh && !fresh.paid ? ' Pay the Age card to score it.' : ''}</span>}
     </div> : card.scoreVp ? <p className="m-plate-lines one">Each VP adds <b>{card.scoreVp}</b> to your score.</p>
-      : <p className="m-plate-lines one">First to hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b> wins.</p>}
+      : <p className="m-plate-lines one">{card.holdTurns <= 1 ? <>First to <b>{card.target} VP</b> wins.</> : <>First to hold <b>{card.target} VP</b> for <b>{card.holdTurns} turns</b> wins.</>}</p>}
   </Plate>;
 }
 

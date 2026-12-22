@@ -45,7 +45,7 @@ impl Planner<'_> {
                 .fold(center, |total, (_, y)| total + *y);
             production += y.production.max(data::CITY_MIN_PRODUCTION);
             food += y.food - data::FOOD_PER_POP * population;
-            let growth = data::growth_threshold(population);
+            let growth = self.view().rule_experiments.growth_threshold(population);
             if food >= growth {
                 food -= growth;
                 population += 1;

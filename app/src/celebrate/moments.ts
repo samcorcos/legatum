@@ -787,7 +787,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           // A rival capital you held takes its point with it: the loss is said on the card, never left to the report.
           const point = events.some((x) => x.type === 'CapitalLost' && x.capital === e.city && x.player === e.from);
           push(i, e.from, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `${point ? '−1 VP · ' : ''}Taken by ${nameOf(e.to)}`, kicker: point ? 'A loss' : 'A city is lost',
-            lore: 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to win back its territory and yields.'],
+            lore: 'What was built there answers to another now.', details: [point ? `It was a rival ${after.rule_experiments?.city_vp ? 'city' : 'capital'} you held. Retake it and the point returns.` : 'Retake it to win back its territory and yields.'],
             deltas: point ? [{ counter: 'vp', amount: -1 }] : [], loss: true, emblem: 'captured' });
         }
         break;
@@ -864,6 +864,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const ours = team.has(e.captor);
         const at = cities.get(e.capital)?.pos ?? null;
         const who = empire(e.captor), Who = Empire(e.captor);
+        // Blitz scores any rival city, so the words say which this is.
+        const capital = !after.rule_experiments?.city_vp || !!cities.get(e.capital)?.original_capital;
         const works = events.filter((x): x is Extract<Event, { type: 'GreatWorkCompleted' }> =>
           x.type === 'GreatWorkCompleted' && x.again && x.player === e.captor &&
           after.tiles.some((t) => t.landmark?.city === e.capital && t.landmark.building === x.building));
@@ -872,7 +874,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           ?? events.find((x): x is Extract<Event, { type: 'CityRazed' }> => x.type === 'CityRazed' && x.city === e.capital)?.from
           ?? cities.get(e.capital)?.original_capital_of ?? null;
         const from = victim !== null ? empire(victim) : null;
-        const card = { tier: ours ? 'legendary' as const : 'major' as const, at, title: e.name, kicker: from ? `Original capital taken from ${from}` : 'Original capital taken',
+        const card = { tier: ours ? 'legendary' as const : 'major' as const, at, title: e.name, kicker: capital ? (from ? `Original capital taken from ${from}` : 'Original capital taken') : from ? `City taken from ${from}` : 'City taken',
           effect: `${ours ? '+1 VP while you hold it' : `${Who} scores 1 VP while holding it`}${workVp ? ` · +${workVp} held VP from ${works.map((x) => BUILDING_NAME[x.building]).join(' and ')}` : ''}`,
           lore: ours ? `${e.name}’s gates are yours.` : `${e.name} has fallen to ${who}.`,
           details: ['The point is lost if anyone takes the city or it is razed.',
@@ -880,7 +882,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             ...(!ours && countOf(e.captor) ? [countOf(e.captor)!] : [])],
           deltas: ours ? [{ counter: 'vp' as const, amount: 1 + workVp }] : [], emblem: 'captured' as const,
           ...(victim !== null && faction(victim) && !unknown(victim) ? { frame: faction(victim)! } : {}), seal: 1, ...(ours ? {} : { loss: true }) };
-        if (ours) push(i, e.captor, { ...card, gain: { name: e.name, how: `${You(e.captor)} took ${e.name}${from ? `, the original capital of ${from}` : ', a rival’s original capital'}.${workVp ? ` ${works.map((x) => theName(BUILDING_NAME[x.building])).join(' and ')} came with it.` : ''}`, keep: heldWith(e.name) } });
+        if (ours) push(i, e.captor, { ...card, gain: { name: e.name, how: `${You(e.captor)} took ${e.name}${capital ? (from ? `, the original capital of ${from}` : ', a rival’s original capital') : from ? ` from ${from}` : ''}.${workVp ? ` ${works.map((x) => theName(BUILDING_NAME[x.building])).join(' and ')} came with it.` : ''}`, keep: heldWith(e.name) } });
         else {
           const player = after.players.find((p) => p.id === e.captor);
           if (player) out.push({ ...card, id: `${after.turn}:${i}:${e.captor}`, eventIndex: i,

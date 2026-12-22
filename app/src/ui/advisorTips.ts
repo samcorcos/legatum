@@ -27,7 +27,7 @@ import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCa
 import { availableWords, pointsAvailable, recommendedCard, turnsToScore, vpWords } from '../pointsAvailable';
 import { ageCards as playCards } from '../ageCards';
 import { payDanger, strongerRivalClose, teamArmy } from '../payDanger';
-import { isScoreGame, scoreTurnLimit } from '../score';
+import { isBlitz, isShortGame, scoreTurnLimit } from '../score';
 
 export { payDanger } from '../payDanger';
 
@@ -514,11 +514,12 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
 
 /** Blitz: the last five turns. It is last in the list, so a defence or war tip always comes first, and it never holds another tip back. */
 export function limitTip(v: PlayerView): Tip | null {
-  if (!isScoreGame(v) || v.finished || v.continued_after_victory) return null;
+  if (!isShortGame(v) || v.finished || v.continued_after_victory) return null;
   const left = (v.turn_limit ?? scoreTurnLimit()) - v.turn + 1;
   if (left < 1 || left > 5) return null;
   return { key: 'limit', kind: 'limit', title: 'Final turns', steps: [{ instruction: 'The Victory race shows the score.', target: { kind: 'control', name: 'race' } }],
-    why: left === 1 ? 'Final turn. Only what finishes this turn scores.' : `${left} turns left. Only what finishes by then scores.` };
+    why: isBlitz(v) ? (left === 1 ? 'Final turn. The most VP wins when it ends; score breaks a tie.' : `${left} turns left. Then the most VP wins.`)
+      : left === 1 ? 'Final turn. Only what finishes this turn scores.' : `${left} turns left. Only what finishes by then scores.` };
 }
 
 function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {

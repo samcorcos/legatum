@@ -455,6 +455,11 @@ fn ui_rules_match_core() {
             "turnLimit": legatum_core::blitz::TURN_LIMIT,
             "startSettlers": legatum_core::blitz::START_SETTLERS,
             "techCostPercent": legatum_core::blitz::TECH_COST_PERCENT,
+            "productionPercent": legatum_core::blitz::PRODUCTION_PERCENT,
+            "growthPercent": legatum_core::blitz::GROWTH_PERCENT,
+            "ageTurns": legatum_core::blitz::AGE_TURNS,
+            "vpTarget": legatum_core::blitz::VP_TARGET,
+            "smallMap": [legatum_core::blitz::SMALL_MAP.0, legatum_core::blitz::SMALL_MAP.1],
             "score": {
                 "Cities": legatum_core::scoring::SCORE_PER_CITY,
                 "Buildings": legatum_core::scoring::SCORE_PER_BUILDING,

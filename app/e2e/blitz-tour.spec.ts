@@ -1,10 +1,11 @@
 // End-to-end tour for Blitz mode (#2235): lobby (with Blitz Victory card row icons),
-// turn 1, turn 36 with the race popover/page open, and the finished end screen at
-// 1000×600, 1440×900 and 375×812.
+// turn 1, turn 26 with the race popover/page open, a turn-10 Age card, the finished end screen
+// after a loss and One more turn, at 1000×600, 1440×900, 390×664 and 320×568.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { Game, initSync } from '../src/wasm-pkg/legatum.js';
+import { RULES } from '../src/data';
 import { buildSetup, newLobby, setBlitz } from '../src/lobby';
 import { test, expect } from './fixtures';
 
@@ -14,10 +15,13 @@ const shot = async (page: Page, name: string) => { if (SHOTS) await page.screens
 const VIEWPORTS = [
   { name: '1000x600', width: 1000, height: 600, phone: false },
   { name: '1440x900', width: 1440, height: 900, phone: false },
-  { name: '375x812', width: 375, height: 812, phone: true },
+  { name: '390x664', width: 390, height: 664, phone: true },
+  { name: '320x568', width: 320, height: 568, phone: true },
 ] as const;
 
-let turn36Save = '';
+const LAST = RULES.blitz.turnLimit;
+const LATE = LAST - 4;
+let lateSave = '';
 let endSave = '';
 
 function wrapSave(game: string, turn: number): string {
@@ -43,6 +47,12 @@ async function openSave(page: Page, saveJson: string) {
   await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 90_000 });
 }
 
+/** The whole phone top row stays on the screen. */
+async function topRowFits(page: Page, width: number) {
+  const right = await page.locator('.m-top > *').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => r.right));
+  expect(Math.max(...right)).toBeLessThanOrEqual(width);
+}
+
 test.beforeAll(() => {
   initSync({ module: readFileSync(resolve(process.cwd(), 'src/wasm-pkg/legatum_bg.wasm')) });
   const lobby = setBlitz(newLobby('solo', '42'), true);
@@ -50,9 +60,9 @@ test.beforeAll(() => {
   lobby.slots = lobby.slots.map((s) => (s.kind === 'ai' ? { ...s, level: 'Easy' } : s));
   const setup = buildSetup(lobby);
   const g = new Game(JSON.stringify(setup));
-  while (g.turn() < 36) g.end_turn('{"0":[]}');
-  turn36Save = wrapSave(g.save(), g.turn());
-  while (g.turn() <= 40) {
+  while (g.turn() < LATE) g.end_turn('{"0":[]}');
+  lateSave = wrapSave(g.save(), g.turn());
+  while (g.turn() <= LAST) {
     const res = JSON.parse(g.end_turn('{"0":[]}')) as { finished?: boolean };
     if (res.finished) break;
   }
@@ -75,16 +85,16 @@ for (const vp of VIEWPORTS) {
       if (vp.phone) {
         await page.getByRole('radio', { name: /^Blitz/ }).click();
         await page.getByTestId('setup-how-blitz').click();
-        await expect(page.locator('.m-hint').first()).toContainText('Score:');
+        await expect(page.locator('.m-hint').first()).toContainText('rival city');
         await shot(page, `blitz-lobby-${vp.name}`);
         await page.getByRole('button', { name: /Start game/i }).click();
         await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 90_000 });
-        await expect(page.getByTestId('score-chip')).toBeVisible({ timeout: 30_000 });
-        await expect(page.getByRole('img', { name: 'Turn 1 of 40' })).toBeVisible();
+        await expect(page.locator('.m-race')).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByRole('img', { name: `Turn 1 of ${LAST}` })).toBeVisible();
       } else {
         await page.getByRole('radio', { name: 'Blitz' }).click();
-        await expect(page.locator('.lobby-blitz-row')).toHaveCount(2);
-        await expect(page.locator('.lobby-blitz-icon')).toHaveCount(2);
+        await expect(page.locator('.lobby-blitz-row')).toHaveCount(3);
+        await expect(page.locator('.lobby-blitz-icon')).toHaveCount(3);
         await shot(page, `blitz-lobby-${vp.name}`);
         await page.getByRole('button', { name: /Start game/i }).click();
         await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 90_000 });
@@ -94,18 +104,19 @@ for (const vp of VIEWPORTS) {
       await shot(page, `blitz-turn1-${vp.name}`);
     });
 
-    test('turn 36 with race open', async ({ page }) => {
+    test('five turns left, with race open', async ({ page }) => {
       test.setTimeout(120_000);
-      await openSave(page, turn36Save);
+      await openSave(page, lateSave);
 
       if (vp.phone) {
-        await expect(page.getByRole('img', { name: 'Turn 36 of 40' })).toBeVisible({ timeout: 30_000 });
+        await expect(page.getByRole('img', { name: `Turn ${LATE} of ${LAST}` })).toBeVisible({ timeout: 30_000 });
+        await topRowFits(page, vp.width);
         await page.locator('.m-race').click();
         const race = page.getByTestId('race-page');
         await expect(race).toBeVisible();
-        await expect(race).toContainText(/Score|score/);
+        await expect(race).toContainText(/VP/);
       } else {
-        await expect(page.getByTestId('turn-number')).toHaveText('36', { timeout: 30_000 });
+        await expect(page.getByTestId('turn-number')).toHaveText(String(LATE), { timeout: 30_000 });
         // Dismiss any turn-start alertdialog (e.g. Athens free-tech gift) once mounted.
         const alert = page.locator('[role="alertdialog"]');
         await alert.first().waitFor({ state: 'visible', timeout: 1_500 }).catch(() => {});
@@ -123,42 +134,50 @@ for (const vp of VIEWPORTS) {
           expect(popBox && footBox && footBox.y + footBox.height <= popBox.y + popBox.height + 1).toBe(true);
         }
       }
-      await shot(page, `blitz-t36-race-${vp.name}`);
+      await shot(page, `blitz-late-race-${vp.name}`);
     });
 
-    test('end screen', async ({ page }) => {
+    test('end screen after a loss, then One more turn', async ({ page }) => {
       test.setTimeout(120_000);
       await openSave(page, endSave);
       const dialog = page.getByRole('dialog', { name: /Victory|Defeat|wins/i });
       await expect(dialog).toBeVisible({ timeout: 30_000 });
       const skip = dialog.getByRole('button', { name: /^Skip/ });
       if (await skip.isVisible().catch(() => false)) await skip.click();
-      await expect(dialog).toContainText(/highest score after turn 40/i, { timeout: 15_000 });
+      await expect(dialog).toContainText(/most VP|the tie on|VP first/i, { timeout: 15_000 });
       await shot(page, `blitz-end-${vp.name}`);
 
-      // The report ranks empires by the score that decided the game, and draws no VP target.
+      // The report ranks empires by VP.
       await dialog.getByRole('button', { name: /game report/i }).click();
       const numbers = async (cells: string) => (await page.locator(cells).allInnerTexts()).map((t) => Number(t.replace(/\D/g, '')));
       if (vp.phone) {
         await expect(page.getByTestId('report-standings')).toBeVisible();
-        const scores = await numbers('[data-testid="report-standings"] .m-gr-vp');
-        expect(scores[0]).toBeGreaterThan(100);
-        expect(scores).toEqual([...scores].sort((a, b) => b - a));
+        const vps = await numbers('[data-testid="report-standings"] .m-gr-vp');
+        expect(vps).toEqual([...vps].sort((a, b) => b - a));
         await shot(page, `blitz-report-summary-${vp.name}`);
         await page.locator('[data-part="time"]').click();
-        await expect(page.getByTestId('report-chart').locator('.target')).toHaveCount(0);
         await shot(page, `blitz-report-time-${vp.name}`);
       } else {
         await expect(page.getByTestId('postgame-report')).toBeVisible();
-        await expect(page.locator('.hc-target')).toHaveCount(0);
         await shot(page, `blitz-report-race-${vp.name}`);
         await page.locator('[role="tab"][data-tab="stats"]').click();
-        await expect(page.locator('.pg-table thead')).toContainText('Score');
-        const scores = await numbers('.pg-table tbody td:nth-of-type(1)');
-        expect(scores[0]).toBeGreaterThan(100);
-        expect(scores).toEqual([...scores].sort((a, b) => b - a));
         await shot(page, `blitz-report-stats-${vp.name}`);
       }
+    });
+
+    test('One more turn plays on after a loss', async ({ page }) => {
+      test.setTimeout(120_000);
+      await openSave(page, endSave);
+      const dialog = page.getByRole('dialog', { name: /Victory|Defeat|wins/i });
+      await expect(dialog).toBeVisible({ timeout: 30_000 });
+      const skip = dialog.getByRole('button', { name: /^Skip/ });
+      if (await skip.isVisible().catch(() => false)) await skip.click();
+      await dialog.getByRole('button', { name: 'One more turn' }).click();
+      await expect(dialog).toHaveCount(0);
+      if (vp.phone) {
+        await topRowFits(page, vp.width);
+      }
+      await shot(page, `blitz-playing-on-${vp.name}`);
     });
   });
 }

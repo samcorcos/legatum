@@ -506,8 +506,12 @@ export function killHeals(view: PlayerView, unit: UnitView, m: ReturnType<typeof
     && !!m.defUnit?.military && !(m.city && m.city.hp > 0);
 }
 
-/** Whether capturing this city gives the unit's owner the original-capital VP to hold: it is a rival of the founder and does not hold the city already (core `scoring::capitals_held`). */
-export function capturePointFor(view: PlayerView, city: { id: number; owner: number; original_capital?: boolean; original_capital_of?: number | null }, captor: number): boolean {
+/** Whether capturing this city gives the unit's owner a VP to hold. Blitz: any city a rival founded. Otherwise an original capital: it is a rival of the founder and does not hold the city already (core `scoring::capitals_held`). */
+export function capturePointFor(view: PlayerView, city: { id: number; owner: number; original_capital?: boolean; original_capital_of?: number | null; founder?: number }, captor: number): boolean {
+  if (view.rule_experiments?.city_vp && city.founder !== undefined && city.founder < 255) {
+    const teamOf = (id: number) => view.players.find((p) => p.id === id)?.team;
+    return city.owner !== captor && teamOf(city.founder) !== teamOf(captor);
+  }
   const mark = capitalMark(view, city);
   if (!mark || mark.own || mark.teammate || city.owner === captor) return false;
   const captorTeam = view.players.find((p) => p.id === captor)?.team;

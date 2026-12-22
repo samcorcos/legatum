@@ -512,10 +512,9 @@ impl Recording {
                 None => "draw",
                 Some(t) if is_elimination_win(state, t) => "elimination",
                 Some(t)
-                    if state
-                        .vp_holds
-                        .get(&t)
-                        .is_some_and(|held| *held >= legatum_core::data::VP_HOLD_TURNS) =>
+                    if state.vp_holds.get(&t).is_some_and(|held| {
+                        *held >= state.setup.rule_experiments.vp_hold_turns()
+                    }) =>
                 {
                     "vp"
                 }

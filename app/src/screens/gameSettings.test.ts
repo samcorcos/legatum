@@ -23,11 +23,11 @@ describe('game settings', () => {
     const lobby = setBlitz(newLobby('solo', '42'), true);
     expect(lobby.mapSize).toBe('Small');
     const setup = buildSetup(lobby);
-    expect(setup).toMatchObject({ width: 40, height: 26, turn_limit: null, blitz: true });
+    expect(setup).toMatchObject({ width: RULES.blitz.smallMap[0], height: RULES.blitz.smallMap[1], turn_limit: null, blitz: true });
     expect(setup).not.toHaveProperty('rule_experiments');
     expect(setup.players).toHaveLength(4);
     const { blitz: _blitz, ...rest } = setup;
-    expect(rest).toEqual(buildSetup({ ...lobby, blitz: false }));
+    expect(rest).toEqual({ ...buildSetup({ ...lobby, blitz: false }), width: RULES.blitz.smallMap[0], height: RULES.blitz.smallMap[1] });
   });
 
   it('trims a big lobby when Blitz is picked, and puts Standard back only if nothing was changed', () => {
@@ -51,11 +51,12 @@ describe('game settings', () => {
   it('reads the Blitz victory card from the rules file', () => {
     const html = renderToStaticMarkup(createElement(Victory, { lobby: setBlitz(newLobby('solo', '42'), true) }));
     const b = RULES.blitz;
-    // The Game control already says when it ends; the card gives the score only.
+    // The Game control already says when it ends; the card says how VP are scored.
     expect(html).not.toContain('The highest score after turn');
-    expect(html).toContain(`Score: ${b.score.Cities} per city, ${b.score.Buildings} per building, ${b.score.Technologies} per technology, ${b.score.Citizens} per population and ${b.score.Vp} per VP.`);
-    expect(html).toContain(`Every empire starts with ${b.startSettlers} extra Settlers, and research costs half.`);
-    expect(html.match(/class="[^"]*lobby-blitz-icon[^"]*"/g)).toHaveLength(2);
+    expect(html).toContain('+1 VP for each rival city you hold');
+    expect(html).toContain('Move a unit into a ruin and it becomes your city.');
+    expect(html).toContain(`Builds cost ${b.productionPercent}% of the usual price.`);
+    expect(html.match(/class="[^"]*lobby-blitz-icon[^"]*"/g)).toHaveLength(3);
     expect(html).not.toContain('reaching');
   });
 

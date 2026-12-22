@@ -375,9 +375,9 @@ export interface TeamSummary {
 
 /** The line under the Game choice: what each game is played to. */
 export function gameLine(l: Lobby): string {
-  if (l.blitz) return `${RULES.blitz.turnLimit} turns. The highest score wins.`;
   const ts = teams(l);
   const first = ts[0];
+  if (l.blitz) return `${RULES.blitz.turnLimit} turns. ${first && ts.every((t) => t.target === first.target) ? `First to ${first.target} VP wins.` : 'First team to its VP target wins.'}`;
   return first && ts.every((t) => t.target === first.target) ? `Play to ${first.target} VP.` : 'Play to your team\'s VP target.';
 }
 
@@ -393,7 +393,7 @@ export function teams(l: Lobby): TeamSummary[] {
     }
     t.slots.push(slot);
   }
-  for (const t of out) t.target = teamTarget(t.slots.length);
+  for (const t of out) t.target = teamTarget(t.slots.length, !!l.blitz);
   return out;
 }
 
@@ -441,7 +441,8 @@ export function buildSetup(l: Lobby, own: Owned = owned()): GameSetup {
     if (s.kind === 'ai' && levelOf(s) === 'Training') p.search = true;
     return p;
   });
-  const size = mapDimensions(l.mapSize);
+  const [blitzWidth, blitzHeight] = RULES.blitz.smallMap as [number, number];
+  const size = l.blitz && l.mapSize === 'Small' ? { width: blitzWidth, height: blitzHeight } : mapDimensions(l.mapSize);
   const setup: GameSetup = { seed: l.seed, width: size.width, height: size.height, players, turn_limit: null, barbarians: true,
     // Teams chosen in the lobby are the only starting alliances: new setups never set `ai_alliances`.
     // Deals (rules 61): Gold in offers, gifts to met empires, Open Borders. On in every new game; a loaded save keeps its own setup.

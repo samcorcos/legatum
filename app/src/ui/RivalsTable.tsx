@@ -9,7 +9,7 @@ import { bordersOpen } from '../deals';
 import { empireVars } from './vpParts';
 import { Icon } from './bits';
 import { Tip } from './Tip';
-import { HOLD_TURNS } from '../victoryHold';
+import { holdTurnsOf } from '../victoryHold';
 import { inScoreOrder, isScoreGame, partText, scoreTurnLimit, teamScores, thousands, type ScoreRow } from '../score';
 import { AgeEffectChips, CapitalChip, ClosedChip, DecadenceChip, LeadChip, TombChip, type RowRelation } from './VpHoldings';
 import { STRONG_ARMY_RATIO, teamStats, type RivalStats } from '../raceView';
@@ -34,7 +34,7 @@ export { STRONG_ARMY_RATIO, teamStats, type RivalStats };
 
 /** What each column of the rivals table counts: the hover text on its icon (an icon alone never explains itself). */
 export const COLUMN_TIPS = {
-  vp: (target: number) => <><b>Victory points (VP)</b><div>The first team to hold {target} VP for {HOLD_TURNS} turns wins.</div></>,
+  vp: (target: number, hold: number) => <><b>Victory points (VP)</b><div>{hold <= 1 ? <>The first team to reach {target} VP wins at once.</> : <>The first team to hold {target} VP for {hold} turns wins.</>}</div></>,
   gold: <><b>Gold</b><div>Gold in the treasury.</div></>,
   army: <><b>Army points</b><div>The fighting strength of all its units. Red: {STRONG_ARMY_RATIO} times yours or more.</div></>,
   cities: <><b>Cities</b><div>How many cities it owns.</div></>,
@@ -75,7 +75,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
     <div className={`rivals${scores ? ' scored' : ''}`} role="table" aria-label="Rivals">
       <div className="rv-grid rv-head" role="row">
         <span role="columnheader">Empire</span>
-        <span role="columnheader"><Tip hoverOnly placement="top" className="rv-head-tip" content={scores ? COLUMN_TIPS.score(view.turn_limit ?? scoreTurnLimit()) : COLUMN_TIPS.vp(target)}>{scores ? 'Score' : 'VP'}</Tip></span>
+        <span role="columnheader"><Tip hoverOnly placement="top" className="rv-head-tip" content={scores ? COLUMN_TIPS.score(view.turn_limit ?? scoreTurnLimit()) : COLUMN_TIPS.vp(target, holdTurnsOf(view))}>{scores ? 'Score' : 'VP'}</Tip></span>
         <span role="columnheader" aria-label="Gold" className="rv-x"><Tip hoverOnly placement="top" className="rv-head-tip" content={COLUMN_TIPS.gold}><Icon name="yield-gold" size={13} /></Tip></span>
         <span role="columnheader" aria-label="Army points" className="rv-x"><Tip hoverOnly placement="top" className="rv-head-tip" content={COLUMN_TIPS.army}><Icon name="title-strongest-army" size={13} /></Tip></span>
         <span role="columnheader" aria-label="Cities" className="rv-x"><Tip hoverOnly placement="top" className="rv-head-tip" content={COLUMN_TIPS.cities}><Icon name="city" size={13} /></Tip></span>

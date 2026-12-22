@@ -10,7 +10,7 @@ import { freeTechGrant, freeTechTarget, techCount } from '../../goalActions';
 import { isReadOnlyObserver, useGame } from '../../store';
 import type { PlayerView } from '../../types';
 import { unlockEntryArt } from '../../unlockArt';
-import { isScoreGame, myScoreRow, ordinal, scoreChip, scoreTurnLimit, teamScores, thousands } from '../../score';
+import { isScoreGame, isShortGame, myScoreRow, ordinal, scoreChip, scoreTurnLimit, teamScores, thousands } from '../../score';
 import { buildVpModel } from '../../vpModel';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from '../../ui/forecastWarnings';
 import { queueSchedule, researchProgress, treatisePause, unpaidTreatise, withOrderedTreatise } from '../../ui/eraResearch';
@@ -104,13 +104,15 @@ function Race({ view }: { view: PlayerView }) {
   );
 }
 
-/** Blitz: "12/40", the turn out of the limit. The last five turns wear the plaque's warning ring. */
+/** Blitz: "12/30", the turn out of the limit. The last five turns wear the plaque's warning ring. */
 function TurnCounter({ view }: { view: PlayerView }) {
   const limit = view.turn_limit ?? scoreTurnLimit();
   const shown = view.finished && !view.continued_after_victory ? Math.min(view.turn, limit) : view.turn;
-  const last = shown > limit - 5;
-  return <span className={`m-fl m-plq m-limit${last ? ' warn' : ''}`} role="img" aria-label={`Turn ${shown} of ${limit}`} data-testid="turn-counter">
-    <b aria-hidden="true">{shown}<span className="m-of">/{limit}</span></b>
+  // Playing on after the end: the turn alone, with nothing left to run out.
+  const on = !!view.continued_after_victory;
+  const last = !on && shown > limit - 5;
+  return <span className={`m-fl m-plq m-limit${last ? ' warn' : ''}`} role="img" aria-label={on ? `Turn ${shown}` : `Turn ${shown} of ${limit}`} data-testid="turn-counter">
+    <b aria-hidden="true">{shown}{!on && <span className="m-of">/{limit}</span>}</b>
   </span>;
 }
 
@@ -197,7 +199,7 @@ export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
       <Treasury view={view} />
       <Race view={view} />
       <span className="m-grow" />
-      {isScoreGame(view) && <TurnCounter view={view} />}
+      {isShortGame(view) && <TurnCounter view={view} />}
       <Research view={view} />
       <span className="m-menu-slot">{menu}</span>
     </header>

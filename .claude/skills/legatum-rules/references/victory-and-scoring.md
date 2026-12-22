@@ -5,11 +5,15 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## 6. Victory
 
-### Blitz score (2026-12-18, issue 2188)
+### Blitz victory (2026-12-22, issue 2401; replaces the score win of 2026-12-18)
 
-Code: `scoring::score_parts`, `score_total`, `team_score`, the `score_victory` branch of `scoring::check_victory`; `RuleExperiments::score_victory` (set by `blitz::rules`); `PlayerPublic::score`.
+Code: the `city_vp` branch of `scoring::check_victory`; `scoring::is_prize`; `RuleExperiments::vp_hold_turns`; `blitz::rules`; tests `scoring::blitz_tests`.
 
-In a game with `score_victory` (every Blitz game, `setup.md`), the turn limit is decided by **score**, not VP. An empire's score is what it holds when the turn resolves: **100 per city, 50 per building (world wonders included), 40 per technology, 10 per citizen, 100 per VP** (`SCORE_PER_CITY`, `SCORE_PER_BUILDING`, `SCORE_PER_TECH`, `SCORE_PER_CITIZEN`, `SCORE_PER_VP`). A dead empire scores 0; a team's score is the sum of its members'. At the turn limit the living team with the highest score wins; a tie goes to more VP, then more citizens, and only an exact tie on all three is a draw. The score is public for every empire, with its parts (`PlayerPublic::score`, a list of part, count and points; empty in a standard game). Winning at once by being the last team standing or by holding the last original capital is unchanged, and so is every VP rule: VP still exist in Blitz and each is worth 100 points. The VP hold (10 VP for 10 turns) still applies; no empire reached it in the 1,300 simulated games. Things built, founded or taken on the last turn count. The coalition pact and the AI's read of a runaway still read VP, not score (a version that read the score race changed nothing in 1,300 games and was dropped; `docs/sim-results/blitz/README.md`).
+A Blitz game (`setup.md`) is a VP race. **Every city an empire holds that another team founded is worth 1 VP while held** (its source is still `VpSource::CapitalTaken`, and `CapitalTaken`/`CapitalLost` fire for any such city). Age cards and world wonders score as usual; **faction goals are switched off** (`faction_rules_off`), because they are paced for 300 turns. The solo target is **4 VP** (`blitz::VP_TARGET`, times the team's members) and **reaching it at a turn's end wins at once**: there is no hold (`vp_hold_turns` is 1) and no `VictoryHoldStarted` event. If nobody reaches it, turn 30 goes to the **most VP, then the higher score, then population**; only an exact tie on all three draws. Last team standing and the last original capital win as usual. The Celts sack most cities they take, so only original capitals score for them.
+
+**Score** (`scoring::score_parts`): 100 per city, 50 per building (world wonders included), 40 per technology, 10 per population, 100 per VP (`SCORE_PER_*`). It is public, with its parts (`PlayerPublic::score`; empty in a standard game). In Blitz it only breaks a tie. A game with `score_victory` but not `city_vp` (a Blitz save or recording from before 2026-12-22) is still won on the highest score at its turn limit.
+
+**One more turn in Blitz** (`GameState::continue_refusal`): any living human may play on after a Blitz game, won, lost or drawn. In a standard game only a living victor may.
 
 ### Victory points (the current rule set)
 
@@ -56,7 +60,7 @@ App: when an Age begins (`AgeBegan`), every player gets the **score check** take
 There is no capture requirement for winning by VP
   (designer, 2026-10-31: "you shouldn't be able to win with zero conquest" is to be reached by point
   design and measured, not enforced): the 10-turn VP hold is the ordinary VP win rule. Holding the last original capital also wins (rules 37, below). Turn-limit
-  ranking (by VP, or by score in a `score_victory` game: "Blitz score" above) applies at the configured limit, else at turn 500 (`data::DEFAULT_TURN_LIMIT`, rules 62; the designer's
+  ranking (by VP; in Blitz VP and then score: "Blitz victory" above) applies at the configured limit, else at turn 500 (`data::DEFAULT_TURN_LIMIT`, rules 62; the designer's
   2026-11-01 "no turn-limit backstop" was reversed on 2026-11-25). The simulation safety cap (1,200 by default) now only
   matters for a game that sets a limit above it; it does not award a winner.
   The deck-against-era report script (`tools/sim/objective-deck-report.py`) was deleted with the era arm on 2026-11-22; its last results are in `docs/sim-results/objectives/deck-2026-11-01.md`.

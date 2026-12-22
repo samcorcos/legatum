@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import { CALENDAR_NOTE, calendarLabel, effectiveTurnLimit } from '../data';
 import { counted } from '../plural';
-import { isScoreGame, LAST_TURNS_WARNING } from '../score';
+import { isScoreGame, isShortGame, LAST_TURNS_WARNING } from '../score';
 import { nextWords } from '../decisionWords';
 import { feel } from '../feel';
 import { useGame } from '../store';
@@ -113,7 +113,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
         <b>{what}</b>
         <span className="d-turn-date" title={dateTip}>
           <span data-testid="turn-year">{calendarLabel(shownTurn)}</span> · Turn <span data-testid="turn-number">{shownTurn}</span>
-          {!view.continued_after_victory && left <= FINAL_TURNS && <span data-testid="turn-of" className={isScoreGame(view) && last - shownTurn < LAST_TURNS_WARNING ? 'd-turn-last' : undefined}> of {last}</span>}
+          {!view.continued_after_victory && left <= FINAL_TURNS && <span data-testid="turn-of" className={isShortGame(view) && last - shownTurn < LAST_TURNS_WARNING ? 'd-turn-last' : undefined}> of {last}</span>}
           {view.continued_after_victory && <span data-testid="continued-badge"> · Post-victory</span>}
           {clock && <> · <span role="timer">{clock}</span></>}
         </span>

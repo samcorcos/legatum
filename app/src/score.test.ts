@@ -63,15 +63,16 @@ describe('score helpers', () => {
     expect(scoreBreakdownText(scoreLines([player(0, 0, parts(0, 0, 0, 0, 0))]))).toBe('');
     expect(ledgerName(view as never)).toBe('VP ledger');
     expect(ledgerName({ players: [] })).toBe('Score ledger');
+    // Blitz is won on VP: it publishes scores to break a tie, and is not a score game.
+    expect(isScoreGame({ ...view, rule_experiments: { city_vp: true } })).toBe(false);
   });
 
   it('writes the Blitz rule from the rules file, in glossary words', () => {
     const lines = blitzRuleLines();
     expect(lines[0]).toContain(`turn ${RULES.blitz.turnLimit}`);
-    expect(lines).toContain('Holding your team\'s VP target (10 VP solo, +10 per teammate) for 10 turns also wins at once.');
-    expect(lines).toContain('Every empire\'s score is public, met or not.');
-    expect(blitzCardLines()).toHaveLength(2);
-    expect(blitzCardLines()[1]).toContain(`${RULES.blitz.startSettlers} extra Settlers`);
+    expect(lines[0]).toContain(`${RULES.blitz.vpTarget} VP for one empire`);
+    expect(blitzCardLines()).toHaveLength(3);
+    expect(blitzCardLines()[2]).toContain(`${RULES.blitz.productionPercent}% of the usual price`);
     const built = [...lines, ...(['Cities', 'Buildings', 'Technologies', 'Citizens', 'Vp'] as const).flatMap((p) => [partLabel(p, 1), partLabel(p, 2)])].join(' ');
     expect(built).not.toMatch(/\bcitizens?\b|\bpop\b|\d+ a (city|building|technology|VP)\b/);
   });

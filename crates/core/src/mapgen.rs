@@ -54,6 +54,8 @@ const START_MAX_RING_WATER: usize = 2;
 const RIVAL_QUALITY_RANGE: i32 = 2 * (START_PREFERRED_DISTANCE - START_MIN_DISTANCE);
 const START_SEARCH_BUDGET: usize = 1000;
 pub const LAND_TILES_PER_RUIN: usize = 60;
+/// The same when a ruin can become a city (`RuleExperiments::villages`).
+pub const LAND_TILES_PER_VILLAGE: usize = 25;
 const RUIN_MIN_SPACING: i32 = 4;
 const MAX_ATTEMPTS: u64 = 1000;
 
@@ -227,7 +229,12 @@ fn try_generate(setup: &GameSetup, options: StartOptions, attempt: u64) -> Optio
     let home = largest(&pass_sizes)? as u32;
     // Ruins precede the start search so their actual locations contribute to quality. Starts
     // must stay at least two tiles away; subsequent optimization cannot change ruin access.
-    place_ruins(&mut map, &pass_comp, home, seed, attempt);
+    let per_ruin = if setup.rule_experiments.villages {
+        LAND_TILES_PER_VILLAGE
+    } else {
+        LAND_TILES_PER_RUIN
+    };
+    place_ruins(&mut map, &pass_comp, home, seed, attempt, per_ruin);
     let mut starts = pick_starts(&map, &pass_comp, home, setup, options, attempt)?;
     assign_faction_starts(&map, &mut starts, setup, options);
     balance_founding_sites(&mut map, &starts, seed, attempt)?;
@@ -964,9 +971,9 @@ fn layout_rank(
     (high - low, std::cmp::Reverse(low), std::cmp::Reverse(sum))
 }
 
-fn place_ruins(map: &mut Map, comp: &[u32], home: u32, seed: u64, attempt: u64) {
+fn place_ruins(map: &mut Map, comp: &[u32], home: u32, seed: u64, attempt: u64, per_ruin: usize) {
     let land = map.tiles.iter().filter(|t| t.terrain.is_land()).count();
-    let target = (land + LAND_TILES_PER_RUIN / 2) / LAND_TILES_PER_RUIN;
+    let target = (land + per_ruin / 2) / per_ruin;
     let mut rng = Rng::derive(seed, &[purpose::MAPGEN, attempt, LAYER_RUINS]);
     let mut candidates: Vec<(u64, usize)> = (0..map.len())
         .filter(|&i| comp[i] == home)

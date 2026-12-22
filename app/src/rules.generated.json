@@ -16,6 +16,9 @@
   "biplaneGuardRange": 2,
   "biplaneStrikeRange": 3,
   "blitz": {
+    "ageTurns": 10,
+    "growthPercent": 50,
+    "productionPercent": 40,
     "score": {
       "Buildings": 50,
       "Cities": 100,
@@ -23,9 +26,14 @@
       "Technologies": 40,
       "Vp": 100
     },
-    "startSettlers": 3,
+    "smallMap": [
+      36,
+      24
+    ],
+    "startSettlers": 1,
     "techCostPercent": 50,
-    "turnLimit": 40
+    "turnLimit": 30,
+    "vpTarget": 4
   },
   "bomberRange": 8,
   "buildingNames": {

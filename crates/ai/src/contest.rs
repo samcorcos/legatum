@@ -29,7 +29,7 @@ use crate::purchase_defense::{city_attacks, city_risk_with};
 use crate::scripted::Planner;
 use crate::winchance::WinFacts;
 use legatum_core::view::{CityView, UnitView};
-use legatum_core::{Faction, Hex, TeamId, VpSource, combat, data};
+use legatum_core::{Faction, Hex, TeamId, VpSource, combat};
 
 /// Units at least this healthy may go.
 const CONTEST_MIN_HP: i32 = 50;
@@ -257,7 +257,9 @@ impl Planner<'_> {
             // A cleared camp comes back only when the Celts may call again before the hold would
             // complete (public: the turn of their last call); otherwise the goal's VP are lost.
             let hold_left = crate::hold::rival_hold_of(v, team)
-                .map_or(data::VP_HOLD_TURNS as i32, |h| h.turns_left as i32);
+                .map_or(v.rule_experiments.vp_hold_turns() as i32, |h| {
+                    h.turns_left as i32
+                });
             let restorable = p.wild_called_turn.is_none_or(|called| {
                 called + legatum_core::goals::WILD_COOLDOWN_TURNS < v.turn + hold_left as u32
             });
@@ -300,7 +302,7 @@ impl Planner<'_> {
     /// wins). Zero when the hold would complete first.
     pub(crate) fn denial_gain(&self, s: &DenialSource, turns: i32) -> i32 {
         let v = self.view();
-        let window = data::VP_HOLD_TURNS as i32;
+        let window = v.rule_experiments.vp_hold_turns() as i32;
         let left = crate::hold::rival_hold_of(v, s.team).map_or(window, |h| h.turns_left as i32);
         if turns > left {
             return 0;

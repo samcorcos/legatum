@@ -154,7 +154,13 @@ fn an_age_begins_once_when_the_first_empire_enters_its_era() {
     let mut s = age_game(age_setup(2, |_| true));
     assert!(began(&run(&mut s)).is_empty());
     let ev = enter(&mut s, P0);
-    assert_eq!(began(&ev), [Event::AgeBegan { era: 2, first: P0 }]);
+    assert_eq!(
+        began(&ev),
+        [Event::AgeBegan {
+            era: 2,
+            first: Some(P0)
+        }]
+    );
     // Once only: a later turn and a second empire entering the same era add nothing.
     assert!(began(&run(&mut s)).is_empty());
     assert!(began(&enter(&mut s, P1)).is_empty());
@@ -164,7 +170,13 @@ fn an_age_begins_once_when_the_first_empire_enters_its_era() {
     let mut ev = Vec::new();
     crate::eras::learn(&mut s, P0, TechId::Mathematics, &mut ev);
     scoring::update(&mut s, &mut ev);
-    assert_eq!(began(&ev), [Event::AgeBegan { era: 3, first: P0 }]);
+    assert_eq!(
+        began(&ev),
+        [Event::AgeBegan {
+            era: 3,
+            first: Some(P0)
+        }]
+    );
 }
 
 #[test]

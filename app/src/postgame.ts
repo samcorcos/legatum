@@ -8,7 +8,7 @@ import { empireNameOf } from './empires';
 import { playerInk } from './theme';
 import { WONDER_INFO } from './wonders';
 import { pluralPeople } from './plural';
-import { isScoreGame, playerScore } from './score';
+import { isBlitz, isScoreGame, playerScore } from './score';
 import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } from './types';
 
 export type Metric = 'vp' | 'cities' | 'territory' | 'population' | 'production' | 'science' | 'techs' | 'gold' | 'army';
@@ -115,11 +115,13 @@ export interface StatRow {
 export interface PostGame {
   firstTurn: number;
   lastTurn: number;
-  /** A score game (Blitz): empires rank by final score. */
+  /** A score game (a Blitz game from before the VP race): empires rank by final score. */
   scored: boolean;
   /** The score decided it: false when a score game ended early (a VP hold, the last capital or the last team standing). */
   decidedOnScore: boolean;
-  /** Ordered: winners first, then by final score in a score game, then by final VP, then (in a score game) by population, then seat. */
+  /** Score breaks a VP tie (Blitz), so the statistics show it. */
+  scoreTies: boolean;
+  /** Ordered: winners first, then by final score in a score game, then by final VP (score, then population, break a Blitz tie), then seat. */
   empires: ReportEmpire[];
   /** The VP target, when every team shares one (the chart draws it); null when the score decided the game. */
   target: number | null;
@@ -157,6 +159,7 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   for (const c of chronicle) if (c.kind === 'Eliminated' && !fell.has(c.player)) fell.set(c.player, c.turn);
   const last = (id: PlayerId, m: Metric) => seriesOf(h, m, id).at(-1) ?? 0;
   const scored = isScoreGame(view);
+  const scoreTies = isBlitz(view);
   const decidedOnScore = scored && / has the highest score \(/.test(gameWonReason(view) ?? ' has the highest score (');
   const scores = new Map(view.players.map((p) => [p.id, playerScore(p)]));
   const empires: ReportEmpire[] = view.players.map((p) => {
@@ -168,7 +171,8 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
       alive: p.alive, ...(fell.has(p.id) || !p.alive ? { fell: fell.get(p.id) ?? lastTurn } : {}),
     };
   });
-  empires.sort((a, b) => Number(b.winner) - Number(a.winner) || scores.get(b.id)! - scores.get(a.id)! || last(b.id, 'vp') - last(a.id, 'vp') || (scored ? last(b.id, 'population') - last(a.id, 'population') : 0) || Number(b.alive) - Number(a.alive) || a.id - b.id);
+  const byScore = (a: ReportEmpire, b: ReportEmpire) => scores.get(b.id)! - scores.get(a.id)!;
+  empires.sort((a, b) => Number(b.winner) - Number(a.winner) || (scored ? byScore(a, b) : 0) || last(b.id, 'vp') - last(a.id, 'vp') || byScore(a, b) || (scored || scoreTies ? last(b.id, 'population') - last(a.id, 'population') : 0) || Number(b.alive) - Number(a.alive) || a.id - b.id);
   const byId = new Map(empires.map((e) => [e.id, e]));
   const nameOf = (id: PlayerId | null | undefined) => id === null || id === undefined ? 'Nobody' : id >= 255 ? 'Barbarians' : byId.get(id)?.label ?? `Empire ${id + 1}`;
   const teamName = (team: TeamId) => {
@@ -184,7 +188,7 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   });
   const markers = chronicle.flatMap((c) => marker(c, view, nameOf, teamName, neutral));
   return {
-    firstTurn: h.first_turn, lastTurn, scored, decidedOnScore, empires,
+    firstTurn: h.first_turn, lastTurn, scored, decidedOnScore, scoreTies, empires,
     target: !decidedOnScore && targets.size === 1 ? [...targets][0] : null,
     eras, markers, timeline,
     stats: empires.map((e) => statRow(e, h, chronicle, scores.get(e.id)!)),
