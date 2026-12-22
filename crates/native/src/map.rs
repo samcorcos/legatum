@@ -257,6 +257,7 @@ impl NativeMap {
         }
         let now = self.clock.elapsed().as_secs_f64();
         let session = self.session();
+        self.stage.set_blank(!matches!(self.land, Land::Ready(_)));
         if let Some((plan, cues)) = self.stage.sync(session, now)
             && let Land::Ready(land) = &mut self.land
             && let Some(seats) = land.1.seats()
@@ -495,7 +496,7 @@ const CHUNK_UPLOADS_PER_FRAME: usize = 2;
 
 /// How long `legatum_map_focus` takes to glide to a tile.
 const FOCUS_SECONDS: f32 = 0.3;
-/// How long the glide to the next of the player's fights takes (`GLIDE_MS` in `queueCamera.ts`): within the
+/// How long the glide to the next of the team's fights takes (`GLIDE_MS` in `queueCamera.ts`): within the
 /// quiet each one opens with (`BEAT_LEAD_MS`).
 const FIGHT_SECONDS: f32 = 0.38;
 

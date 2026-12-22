@@ -137,7 +137,7 @@ pub fn paint(art: &TerrainArt, piece: &Piece, dpr: f64) -> Painted {
     Painted { pixels, origin }
 }
 
-/// The same piece at any size, and its size: what stands in while a new size paints.
+/// The same piece at any size, and its size: what stands in while a new painting is made.
 fn family(piece: &Piece) -> (Piece, f64) {
     match piece {
         // At any health too: a bar that drains shows its last value while the next one paints.
@@ -149,11 +149,16 @@ fn family(piece: &Piece) -> (Piece, f64) {
             }),
             u.q2 as f64,
         ),
+        // Whatever a turn or a blow changes on it too: the first hit adds a bar, and a banner never goes out.
         Piece::Banner(b) => (
             Piece::Banner(banners::BannerLook {
                 fs2: 0,
-                bar: b.bar.as_ref().map(|bar| banners::Bar { value: 0, ..*bar }),
-                ..b.clone()
+                spec: banners::Spec {
+                    pop: None,
+                    ..b.spec.clone()
+                },
+                meters: Vec::new(),
+                bar: None,
             }),
             b.fs2 as f64,
         ),

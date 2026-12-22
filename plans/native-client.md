@@ -52,8 +52,8 @@ Each phase ships on its own and is tested before the next starts.
 - Still to port from the web map: wonders' name labels (Georgia, not shipped), the Yam Relay Station's rhumb lines
   and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
   finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, the selection
-  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), lenses and previews, siege rings and bars, veteran name
-  ribbons, the strength cue, occupation padlocks, air wings, Rome's Colonia and Egypt's tomb seals; yields; and
+  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), previews, siege rings and bars, veteran name
+  ribbons, the strength cue, occupation padlocks, Rome's Colonia and Egypt's tomb seals; yields; and
   animation other than a turn's fights (below): plain moves, idle life and the map's other moments.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
   colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
@@ -336,7 +336,7 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   is out of sight and still selected. The turn's summary and game moments wait until the fights are over or the player
   touches the map (`legatum_map_fights`); an order given while a moment waits opens it. The Lens and World map buttons
   do not end the fights; going somewhere from their sheets does, as a drag does. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
-  gliding; the map takes the setting when it starts and whenever it changes, and turned on during the fights it ends the wait too (`NativeGame.reduceMotion`). With nothing to play, a frame does no
+  gliding; the map takes the setting when it starts and whenever it changes, and turned on during the fights it ends the wait too (`NativeGame.reduceMotion`); figures not yet shown then appear only within 5 s of the fights' start. A turn that resolves before the map's paintings are in plays no fights, and its report does not wait (`Stage::set_blank`). With nothing to play, a frame does no
   effect work. A turn's lettering and aircraft are painted on their own thread as its playback starts.
 - A game opens at the web's zoom, 0.9 (a tile 32 points from middle to corner), on every screen. Before, the opening
   zoom shrank with the screen, and on phones under about 430 points wide the fights showed only as far marks (dots and

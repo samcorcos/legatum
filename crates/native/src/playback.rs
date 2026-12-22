@@ -139,6 +139,8 @@ pub struct Stage {
     held: Option<Hex>,
     /// Reduce Motion.
     still: bool,
+    /// The map is still in flat colours, which show no fights: a turn taken up now is over.
+    blank: bool,
 }
 
 impl Stage {
@@ -152,6 +154,11 @@ impl Stage {
 
     pub fn still(&self) -> bool {
         self.still
+    }
+
+    /// Whether the map's paintings are still loading: nothing waits for fights nobody can see.
+    pub fn set_blank(&mut self, blank: bool) {
+        self.blank = blank;
     }
 
     /// Take up a turn game `handle` has resolved since the last frame: what it will play, if there is one. A game
@@ -170,7 +177,7 @@ impl Stage {
         };
         let turn = TURNS.with(|t| t.borrow().get(&handle).map(|t| t.1.clone()));
         self.on = turn
-            .filter(|t| t.plan.is_some() || !t.cues.is_empty())
+            .filter(|t| !self.blank && (t.plan.is_some() || !t.cues.is_empty()))
             .map(|turn| Showing {
                 plan: turn.plan.clone().filter(|_| !self.still),
                 turn,
@@ -226,9 +233,13 @@ impl Stage {
     }
 
     /// How many seconds more the fights of the turn game `handle` has just resolved will play one after another: what
-    /// tells how the turn went waits that long. 0 with Reduce Motion on, and once the player has taken the map.
+    /// tells how the turn went waits that long. 0 with Reduce Motion on, before the map's paintings are in, and once
+    /// the player has taken the map.
     pub fn ahead(&self, handle: u32, now: f64) -> f64 {
-        let Some((_, n)) = self.seen.filter(|s| s.0 == handle && !self.still) else {
+        let Some((_, n)) = self
+            .seen
+            .filter(|s| s.0 == handle && !self.still && !self.blank)
+        else {
             return 0.0;
         };
         if turn_of(handle) == n {
@@ -489,6 +500,24 @@ mod tests {
         assert_eq!(s.ahead(8, 60.0), 0.0, "over");
         s.skip(10.6);
         assert_eq!(s.ahead(8, 10.6), 0.0, "skipped");
+    }
+
+    #[test]
+    fn a_turn_resolved_before_the_paintings_are_in_is_over_at_once() {
+        let mut s = stage(21, false);
+        s.set_blank(true);
+        assert_eq!(s.ahead(21, 9.5), 0.0, "its report does not wait");
+        assert!(!s.go_now(HERE));
+        s.sync(Some(21), 10.0);
+        assert!(s.moment(10.0).is_none(), "nothing plays");
+        assert_eq!(s.look(10.0, |_| false), Some(Look::Unit(HERE)));
+        s.set_blank(false);
+        s.sync(Some(21), 11.0);
+        assert!(s.moment(11.0).is_none(), "nor once they are in");
+        publish(21, turn());
+        assert!(s.ahead(21, 12.0) > 0.0, "the next turn's fights play");
+        s.sync(Some(21), 12.0);
+        assert!(s.moment(12.0).is_some());
     }
 
     #[test]

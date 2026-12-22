@@ -21,8 +21,8 @@ private enum FightStop {
     static var caught = false
 
     static func run(in game: NativeGame, left: Double) async {
-        // The map's paintings load first: a fight over flat colours shows no units.
-        try? await Task.sleep(nanoseconds: 15_000_000_000)
+        // The map's paintings load first, slowly on a CI machine. Before they are in no fight plays, and `caught` says so.
+        try? await Task.sleep(nanoseconds: 60_000_000_000)
         guard let turn = game.snapshot?.turn else { return }
         game.endTurn()
         await game.wait { !game.busy && (game.snapshot?.turn ?? 0) > turn }
