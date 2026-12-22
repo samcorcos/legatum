@@ -54,6 +54,10 @@ export interface TradeRow {
   upkeep?: number;
 }
 
+/** The upkeep that comes on top of a Gold price, or null. With no Gold either way the upkeep is the price itself. */
+export const upkeepNote = (row: TradeRow): string | null =>
+  (row.status === 'willing' || row.status === 'unaffordable') && row.gold && row.upkeep ? `You pay ${row.upkeep} Gold a turn` : null;
+
 /**
  * "What would it take?": whether this client can quote an AI's deal price. Local games ask the
  * engine at once (`suggestDealGold`); online games ask the host (`requestDealGold`).

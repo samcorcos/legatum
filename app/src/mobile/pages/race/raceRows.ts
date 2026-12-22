@@ -88,9 +88,3 @@ export function priceTag(row: TradeRow): { text: string; tone: 'gain' | 'cost' |
   if (row.status === 'human') return { text: 'Ask', tone: 'muted' };
   return { text: 'No', tone: 'muted' };
 }
-
-/** The small line under a row: the war it brings you into, and the upkeep that comes after a Gold price. */
-export function dealNote(row: TradeRow): string | null {
-  const upkeep = row.status === 'willing' && row.gold && row.upkeep ? `Upkeep ${row.upkeep} Gold a turn` : null;
-  return [row.joinWar, upkeep].filter(Boolean).join('. ') || (row.status === 'human' ? 'Make a deal to ask' : null);
-}

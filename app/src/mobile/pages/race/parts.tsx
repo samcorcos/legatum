@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { leaderPortraitUrl } from '../../../brand/ornaments';
 import { feel } from '../../../feel';
-import type { TradeRow } from '../../../quickTrade';
+import { upkeepNote, type TradeRow } from '../../../quickTrade';
 import type { Faction, TreatyKind } from '../../../types';
 import { Icon } from '../../../ui/index';
 import { priceTag } from './raceRows';
@@ -73,6 +73,15 @@ export function QueuedLine({ name, children, onCancel, testId, focus = false }: 
 export function GoldDelta({ n, suffix }: { n: number; suffix?: string }) {
   if (n === 0) return <span className="m-vr-free">Free</span>;
   return <b className={n > 0 ? 'm-pos' : 'm-neg'}>{n > 0 ? '+' : '−'}{Math.abs(n).toLocaleString('en-US')}<Icon name="yield-gold" size={13} className="m-vr-coin" /><span className="sr-only"> Gold</span>{suffix}</b>;
+}
+
+/** The small lines under a deal row: the war it brings you into, then the upkeep on top of a Gold price. */
+export function DealNotes({ r }: { r: TradeRow }) {
+  const upkeep = upkeepNote(r);
+  return <>
+    {r.joinWar ? <small>{r.joinWar}</small> : r.status === 'human' && <small>Make a deal to ask</small>}
+    {upkeep && <small className="m-neg">{upkeep}</small>}
+  </>;
 }
 
 /** A Quick deals row's price from your side: signed Gold, "a turn" when all it costs is upkeep, else a word. */

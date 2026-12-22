@@ -134,13 +134,15 @@ it('one grid: every met empire’s price for each agreement, read from their sid
 });
 
 it('an Alliance that asks no Gold shows its upkeep, never Free', async () => {
-  const { view } = await start({ quotes: (_f, to) => ({ acceptable: true, gold: view.players.find((p) => p.id === to)!.team === 1 ? 0 : -25, affordable: true }) });
+  const { view } = await start({ quotes: (_f, to) => ({ acceptable: true, gold: view.players.find((p) => p.id === to)!.team === 1 ? 0 : view.players.find((p) => p.id === to)!.team === 2 ? -25 : 500, affordable: view.players.find((p) => p.id === to)!.team < 3 }) });
   render();
   act(() => tabButton('Quick deals')!.click());
   const upkeep = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === 1 && a.order.kind === 'Alliance')!.upkeep!;
   expect(upkeep).toBeGreaterThan(0);
   expect(cellOf(1, 'Alliance').textContent).toBe(`−${upkeep} Gold a turnUpkeep while allied`);
-  expect(cellOf(2, 'Alliance').textContent).toBe(`+25 GoldThey pay you. Upkeep ${upkeep} Gold a turn`);
+  expect(cellOf(2, 'Alliance').textContent).toBe(`+25 GoldThey pay youYou pay ${upkeep} Gold a turn`);
+  // A price you can't afford still names the upkeep.
+  expect(cellOf(3, 'Alliance').textContent).toContain(`You pay ${upkeep} Gold a turn`);
   // Open Borders costs nothing to keep.
   expect(cellOf(1, 'OpenBorders').textContent).toContain('Free');
 });

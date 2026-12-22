@@ -22,8 +22,8 @@ import { buildVpModel } from '../../../vpModel';
 import { useTradeRows } from '../../../ui/dealQuotes';
 import { Icon } from '../../../ui/index';
 import { openDeal } from './RacePage';
-import { DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
-import { dealNote, rankWord } from './raceRows';
+import { DealNotes, DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
+import { rankWord } from './raceRows';
 
 const shortNumber = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US'));
 
@@ -155,12 +155,11 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           <h2 className="m-vr-sec">{name} would agree to</h2>
           <ul className="m-rows">
             {agree.map(([k, r]) => {
-              const note = dealNote(r);
               return <li key={k}>
                 <button type="button" className="m-row" data-testid={`empire-deal-${k}`} onClick={() => openDeal(team, k, r.status === 'willing' ? r.gold : null)}>
                   <span className="m-row-art m-emblem"><TreatyMark kind={k} size={24} /></span>
                   <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(k)}</b></span>
-                    {note && <small>{note}</small>}</span>
+                    <DealNotes r={r} /></span>
                   <DealPrice r={r} />
                   <Icon name="ui-chevron-down" size={14} className="m-chev" />
                 </button>
