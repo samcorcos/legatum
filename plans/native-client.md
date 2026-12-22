@@ -273,7 +273,7 @@ As built:
 
 Not yet:
 
-- Selection, reach, orders, lenses, animation and every other map input; the minimap does not follow this map.
+- Selection, reach, orders, animation and every other map input. The minimap and the lens buttons are not shown.
 - What the native map also lacks: the natural wonders' badges (their only mark zoomed out) and their "+25%" labels,
   the dashed red hex around a barbarian camp, the edge vignette, and the marks listed as still to port under Phase 1c
   (a city under attack shows no alarm).
