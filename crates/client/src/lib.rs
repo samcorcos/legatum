@@ -6,8 +6,8 @@
 //! `app/src/client.wasm.test.ts` checks the two agree on real saves until each TS copy is gone.
 
 pub mod account;
-pub mod age_cards;
 pub mod advisor;
+pub mod age_cards;
 pub mod air;
 pub mod alarms;
 pub mod campaigns;
