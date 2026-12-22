@@ -42,10 +42,10 @@ export { momentPrimary };
 
 /** After a replay ends, Esc is ignored this long by the story card that came back (the arming time of the alarm and free-technology screens). */
 const ESC_AFTER_REPLAY_MS = 600;
-interface Playback { active: Moment | null; /** An unlock card waits behind an open dialog, then returns. */ deferred: boolean; started: number; reduced: boolean; collapsed: number; holding: boolean; dismiss(): void; interrupt(): void; more(): void }
+interface Playback { active: Moment | null; /** An unlock card waits behind an open dialog, then returns. */ deferred: boolean; started: number; /** This card stepped aside for a replay and came back: its amounts were already shown. */ returned: boolean; reduced: boolean; collapsed: number; holding: boolean; dismiss(): void; interrupt(): void; more(): void }
 /** The lane, and any piece of it portalled out of it (`data-moment-lane`). */
 const IN_LANE = '.moment-lane, [data-moment-lane]';
-const idle: Playback = { active: null, deferred: false, started: 0, reduced: false, collapsed: 0, holding: false, dismiss() {}, interrupt() {}, more() {} };
+const idle: Playback = { active: null, deferred: false, started: 0, returned: false, reduced: false, collapsed: 0, holding: false, dismiss() {}, interrupt() {}, more() {} };
 const CelebrationContext = createContext<Playback>(idle);
 export const useCelebration = () => useContext(CelebrationContext);
 
@@ -127,6 +127,9 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const backAt = useRef(-Infinity);
   if (wasAside.current && !aside) backAt.current = performance.now();
   wasAside.current = aside;
+  // The start time of the card that last stepped aside, which names that one showing of it.
+  const asideStart = useRef<number | null>(null);
+  if (aside && play) asideStart.current = play.started;
   const release = useCallback(() => setPlay((p) => p && !p.released ? { ...p, released: true } : p), []);
   const unlockUp = useRef(false);
   const dismiss = useCallback(() => {
@@ -232,13 +235,13 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   };
   // Derive the initial hold before the playback effect runs, avoiding a one-frame report flash.
   const holding = alarmUp || (current ? !!active && play.index === 0 && !play.released : batch.shown.length > 0);
-  return <CelebrationContext.Provider value={{ active, deferred: heldMoment(active) && dialogOpen, started: play?.started ?? 0, reduced, collapsed: active ? batch.collapsed.length : 0, holding, dismiss, interrupt, more }}>{children}</CelebrationContext.Provider>;
+  return <CelebrationContext.Provider value={{ active, deferred: heldMoment(active) && dialogOpen, started: play?.started ?? 0, returned: !!active && asideStart.current === play?.started, reduced, collapsed: active ? batch.collapsed.length : 0, holding, dismiss, interrupt, more }}>{children}</CelebrationContext.Provider>;
 }
 
 export function CounterDelta({ counter }: { counter: Counter }) {
-  const { active, reduced } = useCelebration();
+  const { active, returned, reduced } = useCelebration();
   const amount = active?.deltas.filter((d) => d.counter === counter).reduce((n, d) => n + d.amount, 0) ?? 0;
-  if (!amount) return null;
+  if (!amount || returned) return null;
   return <span key={active!.id} className={`celebrate-delta ${amount < 0 ? 'cost' : ''} ${reduced ? 'reduced' : ''}`} data-celebrate-delta={counter}>{amount > 0 ? '+' : '−'}{Math.abs(amount)}</span>;
 }
 
