@@ -70,6 +70,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - A watched game (AI vs AI, or an eliminated player's spectator view) swaps the command cluster for the playback bar (`mobile/shell/PlaybackBar.tsx`): step back, Play or Pause filled, step forward, speed, and whose view as a portrait that opens the `Seen by` sheet; the turn medallion stays with no badge (issue 2178).
     - A phone dock's two-button row must fit 288 pt at 320 wide: a filled label is at most about 20 characters and its quiet partner at most about 10. Measure the longest pair when adding a dock state (#2421).
     - When a tap swaps a dock's buttons, the one landing under the finger ignores taps for about 400 ms and takes focus (#2421).
+    - Before shortening an item's summary (`data.ts::itemSummary`), check the phone's build detail: it shows only the summary, so a number removed there needs another place on it (#2520).
     - Before hiding a control in some states, search the advisor, the Guide and row labels for its name (#2421).
     - A price is never split across lines: where it may not fit beside the name, it goes under it (#2421).
     - A two-button dock is checked at 320 px with its longest labels and stacks rather than ellipsizing (PR 2093).

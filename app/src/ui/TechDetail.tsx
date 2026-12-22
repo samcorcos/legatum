@@ -45,7 +45,7 @@ export function UnlockDetail({ view, unlock, turns }: { view: PlayerView; unlock
     {!!unlock.min_population && <p>Requires population {unlock.min_population} when starting or buying. Completed upgrades survive population loss.</p>}
     {/* The headline forecast; its research + build split and assumptions are the breakdown (pillar 5). */}
     {!unlock.locked_note && <p className="research-first-build">{build && turns !== null
-      ? <Tip content={<div className="bd">
+      ? <Tip summary={`Research ${turns} turn${turns === 1 ? '' : 's'}, then ${build.buildTurns} to build`} content={<div className="bd">
           <div className="bd-title">{first}</div>
           <div className="bd-row"><span>Research</span><span>{turns} turn{turns === 1 ? '' : 's'}</span></div>
           <div className="bd-row"><span>Build in {build.city}</span><span>{build.buildTurns} turn{build.buildTurns === 1 ? '' : 's'}</span></div>

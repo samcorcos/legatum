@@ -43,6 +43,8 @@
 .research-detail .wtb > summary { flex-wrap: wrap; row-gap: 4px; }
 .research-detail .wtb-line { flex-basis: calc(100% - 20px); }
 .research-detail .wtb-toggle { margin-left: 13px; }
+/* The unlock's name is already just above the box. */
+.research-detail .wtb[open] > summary .wtb-item { display: none; }
 
 /* An opened list keeps its head in view while its rows scroll under the city's own head, and the head names the item (8.9.4 review). */
 .wtb-item { display: none; flex: none; font-weight: 700; }

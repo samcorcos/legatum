@@ -41,7 +41,7 @@ export function improvementReason(reason: string | null, resource: Resource | nu
 /** Why an upgrade is blocked outside the owner's territory: the rule, in the checklist's own noun. */
 export const UPGRADE_TERRITORY = 'Units upgrade only in your territory';
 /** Why an Inca Mit'a upgrade is blocked outside the owner's cities (core `rules::units::check_upgrade`). */
-export const UPGRADE_INCA_CITY = 'Inca units upgrade only in your own cities.';
+export const UPGRADE_INCA_CITY = 'Units upgrade only in your own cities';
 
 export function upgradeGain(unit: UnitView, faction: Faction, to: UpgradeCheck['to']): string {
   const next = unitStatsFor(faction, to), level = unit.level ?? 0;

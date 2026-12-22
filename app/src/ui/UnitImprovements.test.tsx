@@ -63,7 +63,7 @@ it('requires an own city for Inca Mit’a upgrades and allows them inside the ci
   unit.pos = outsidePos;
   unit.upgrade_cost = null;
   const outside = upgradeCheck(unit, view, 0);
-  expect(outside?.blocker).toBe('Inca units upgrade only in your own cities.');
+  expect(outside?.blocker).toBe('Units upgrade only in your own cities');
   expect(outside?.needs.find((n) => n.label === 'in your own city')?.met).toBe(false);
 
   // Standing inside an own city: free upgrade is unblocked.

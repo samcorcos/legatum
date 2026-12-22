@@ -204,7 +204,7 @@ const isAirDefenceItem = (item: ProductionItem | null | undefined) => item?.kind
 /**
  * Struck from the air with no Fighter or Air Defence guarding your cities: Fighters intercept one strike per turn
  * as far as they strike, and Air Defence intercepts one strike per turn on its city (rules, air). When a city was
- * struck, only what covers that city counts.
+ * struck, only a Fighter or Air Defence that covers it counts; one on order in any city still quiets the tip.
  */
 function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], events: readonly Event[]): Tip | null {
   const cities = ownCities(v).filter((c) => c.occupation_lock == null);
@@ -249,7 +249,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
       const n = clicksTo(v, city.pos, selection, (c) => c.kind === 'air' && c.id === plane.id);
       return {
         key, kind: 'airDefense', title: `Upgrade your ${name}`,
-        why: `${people} have Stealth Bombers. Only ${to}s intercept them, within ${guardRange(upgrade.to)} tiles.`,
+        why: `${people} have Stealth Bombers. Only ${to}s intercept them, within ${guardRange(upgrade.to)} tiles of their city.`,
         current: n === 0 ? 1 : 0,
         steps: [
           { instruction: `${click(touch)} ${city.name}${n > 1 ? ` ${n} times` : ''} to select your ${name}.`, target: tile(city.pos) },
@@ -267,8 +267,8 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
       const label = itemName(pick, faction);
       const why = pick.kind === 'Building'
         ? `${threat} Air Defence guards its city from air strikes.`
-        : stealth ? `${people} have Stealth Bombers. Only ${label}s intercept them, within ${guardRange('StealthFighter')} tiles.`
-        : `${threat} ${label}s intercept air strikes within ${guardRange((pick as Extract<ProductionItem, { kind: 'Unit' }>).unit)} tiles.`;
+        : stealth ? `${people} have Stealth Bombers. Only ${label}s intercept them, within ${guardRange('StealthFighter')} tiles of their city.`
+        : `${threat} ${label}s intercept air strikes within ${guardRange((pick as Extract<ProductionItem, { kind: 'Unit' }>).unit)} tiles of their city.`;
       return {
         key, kind: 'airDefense', title: 'Defend against air strikes',
         why,
