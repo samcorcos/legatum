@@ -685,6 +685,16 @@ fn team_contacts(
     }
 }
 
+/// Each team's `visible_tiles`, without recording them anywhere.
+pub(crate) fn seen_by_team(state: &GameState) -> BTreeMap<TeamId, BitSet> {
+    let teams = state.teams();
+    let natives = native_sight_by_team(state, &teams);
+    teams
+        .into_iter()
+        .map(|team| (team, visible_from_natives(state, team, &natives).into_owned()))
+        .collect()
+}
+
 /// Record only currently visible tiles in each player's exploration and memory (shared vision).
 pub fn update_explored(state: &mut GameState) {
     let _ = update_explored_and_seen(state, false, true);
