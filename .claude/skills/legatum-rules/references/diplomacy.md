@@ -249,7 +249,7 @@ says whether it is on.
   of core's "This pair already has an outstanding proposal"; our offer they declined, let lapse or that was
   invalidated shows on their row for 5 turns ("Declined your Open Borders offer · turn 5", "Didn’t answer your …",
   "Your Peace offer ended: War was declared · …"; `recentOfferOutcomes` over `reportHistory`, so only this session's
-  last 20 turns) until the same offer is open again (on the phone’s empire page a declined Alliance also says why, `replyReason` through `recentOfferOutcomes`); with a diplomatic order toward an empire queued, each other
+  last 20 turns) until the same offer is open again (on the phone’s empire page a declined Alliance also says why and folds its score under that, `replyReason` and `replyScore` through `recentOfferOutcomes`); with a diplomatic order toward an empire queued, each other
   action button says "Replaces your Open Borders offer" under it (`replacesText`). A treaty taking effect for the
   viewer's team (`ProposalAccepted` naming it, then any `GoldGiven`) plays a moment card (`moments.ts::treatyMoment`;
   no kicker, the title "Open Borders with Athens" names the event): our crest, the treaty emblem and their crest, the

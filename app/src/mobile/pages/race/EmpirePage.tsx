@@ -134,7 +134,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
         {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <Fragment key={`${o.turn}-${o.text}`}>
           <p data-testid="offer-outcome">{o.text}{o.why && <><br />{o.why}</>}</p>
           {o.score && <details className="m-ep-score" data-testid="offer-score">
-            <summary onClick={() => feel.select()}>How they decided<Icon name="ui-chevron-down" size={14} className="m-chev-v" /></summary>
+            <summary aria-label={`How they decided: ${name}, turn ${o.turn}`} onClick={() => feel.select()}>How they decided<Icon name="ui-chevron-down" size={14} className="m-chev-v" /></summary>
             <BreakdownTable b={o.score.table} signedLabels={o.score.table.parts.map(([label]) => label)} />
             <p>{o.score.decided ? 'They accept at 0 or more.' : 'Something else settled their answer.'}</p>
           </details>}

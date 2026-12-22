@@ -58,6 +58,7 @@ it('a declined Alliance says why under the answer, with the score folded behind 
   expect($('offer-outcome')!.innerHTML).toBe(`Declined your Alliance offer · turn&nbsp;${view.turn}<br>They want to stay free to attack you.`);
   const score = $<HTMLDetailsElement>('offer-score')!;
   expect(score.open).toBe(false);
+  expect(score.querySelector('summary')!.getAttribute('aria-label')).toMatch(new RegExp(`^How they decided: .+, turn ${view.turn}$`));
   expect([...score.querySelectorAll('.bd-row')].map((r) => [...r.children].map((c) => c.textContent))).toEqual([
     ['Starting score', '−10'], ['Giving up attacks on you', '−35'], ['Total', '−45']]);
   expect(score.querySelector('p')!.textContent).toBe('They accept at 0 or more.');
