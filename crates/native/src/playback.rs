@@ -139,7 +139,7 @@ pub struct Stage {
     held: Option<Hex>,
     /// Reduce Motion.
     still: bool,
-    /// The map is still in flat colours, which show no fights: a turn taken up now is over.
+    /// The map has not shown its first units yet: a turn taken up now is over.
     blank: bool,
 }
 
@@ -156,7 +156,8 @@ impl Stage {
         self.still
     }
 
-    /// Whether the map's paintings are still loading: nothing waits for fights nobody can see.
+    /// Whether the map's first units are still being painted: nothing waits for fights nobody can see. Set it after
+    /// [`Stage::sync`], once a frame: a turn [`Stage::ahead`] did not wait for must not play behind its report.
     pub fn set_blank(&mut self, blank: bool) {
         self.blank = blank;
     }
@@ -233,8 +234,8 @@ impl Stage {
     }
 
     /// How many seconds more the fights of the turn game `handle` has just resolved will play one after another: what
-    /// tells how the turn went waits that long. 0 with Reduce Motion on, before the map's paintings are in, and once
-    /// the player has taken the map.
+    /// tells how the turn went waits that long. 0 with Reduce Motion on, before the map has shown its first units,
+    /// and once the player has taken the map.
     pub fn ahead(&self, handle: u32, now: f64) -> f64 {
         let Some((_, n)) = self
             .seen
@@ -503,7 +504,7 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_resolved_before_the_paintings_are_in_is_over_at_once() {
+    fn a_turn_resolved_before_the_first_units_are_in_is_over_at_once() {
         let mut s = stage(21, false);
         s.set_blank(true);
         assert_eq!(s.ahead(21, 9.5), 0.0, "its report does not wait");

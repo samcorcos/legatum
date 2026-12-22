@@ -13,8 +13,11 @@
 
 mod common;
 
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
 use legatum_render::pieces::Piece;
-use legatum_render::{Camera, Chunks, Headless, Pieces, build_with};
+use legatum_render::{Camera, Chunks, Headless, Pieces, build_with, work};
 
 #[test]
 fn units_and_banners_match_the_web_map() {
@@ -135,4 +138,40 @@ fn a_banner_stays_up_while_its_changes_paint() {
     show(&view, false, "the city is hurt");
     view.cities.iter_mut().for_each(|c| c.population += 1);
     show(&view, false, "a new turn's population");
+}
+
+/// Units and banners never wait for the land: with every thread that paints it busy, they still come. The map tells
+/// its first units are in only once a frame has shown them all.
+#[test]
+fn pieces_are_painted_ahead_of_the_land() {
+    let (w, h) = (1200.0, 800.0);
+    let cam = Camera::on_tile(20, 23, 1.2);
+    let view = common::view("p892-sea-rect-t141");
+    let mut pieces = Pieces::new(common::art(), 1.0, true);
+    assert!(!pieces.arrived(), "no frame yet");
+    pieces.update(&view);
+    let land = Arc::new(Mutex::new(()));
+    let busy = land.lock().unwrap();
+    for _ in 0..rayon::current_num_threads() * 2 {
+        let land = land.clone();
+        work::spawn(move || drop(land.lock()));
+    }
+    let all = pieces.placed(&cam, w, h).len();
+    assert!(all >= 15, "only {all} pieces");
+    let started = Instant::now();
+    loop {
+        let shown = pieces.visible(&cam, w, h).len();
+        assert_eq!(pieces.arrived(), shown == all);
+        if shown == all {
+            break;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "{shown} of {all} pieces: the rest wait for the land"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(busy);
+    pieces.visible(&Camera::on_tile(5, 5, 1.2), w, h);
+    assert!(pieces.arrived(), "it stays so");
 }

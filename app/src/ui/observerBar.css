@@ -168,9 +168,9 @@
 @media (min-width: 700px) and (max-width: 960px) {
   .game:has(.observer-bar:not(.clean)) { --lens-bottom: 68px; }
 }
-/* Up to 760 px the bar wraps to two rows. */
+/* Up to 760 px a spectator's bar still spans the window above the turn dock. */
 @media (min-width: 700px) and (max-width: 760px) {
-  .game:has(.observer-bar:not(.clean)) { --lens-bottom: 100px; }
+  .game:has(.observer-bar.spectator-bar:not(.clean)) { --lens-bottom: 112px; }
 }
 
 @media (max-width: 1120px) {
@@ -196,6 +196,17 @@
     max-width: 84px;
     padding: 0 3px;
     font-size: 11px;
+  }
+}
+
+/* From 700 to 960 px the bar starts at the minimap's left edge: measured from the Victory race it ran out of room at
+   720 px, wrapped to two rows and touched the window's edge. */
+@media (min-width: 700px) and (max-width: 960px) {
+  .observer-bar:not(.clean):not(.spectator-bar) {
+    left: 16px;
+    right: auto;
+    bottom: 16px;
+    flex-wrap: nowrap;
   }
 }
 
