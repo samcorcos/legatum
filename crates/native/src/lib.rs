@@ -17,8 +17,8 @@
 pub mod city;
 pub mod deal;
 pub mod feedback;
-pub mod lists;
 pub mod lens;
+pub mod lists;
 pub mod map;
 pub mod moments;
 pub mod online;
