@@ -802,7 +802,7 @@
     },
     {
      "k": "p",
-     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. The growing era steps can outweigh a counter's bonus; a counter one era behind is reliable only in the early eras. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
+     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. The growing era steps can outweigh a counter's bonus; a counter one era behind is reliable only in the early eras. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era. From the World War era on, there are no class bonuses, for or against. Units differ by strength, moves, range and cost."
     },
     {
      "k": "p",
@@ -899,6 +899,14 @@
     {
      "k": "p",
      "t": "Rivers run along tile edges from highlands to the sea. Every passable land tile beside a river (excluding natural landmarks) gets +1 Food, and a city founded on a river tile gets +2 Food instead. Crossing a river edge costs +1 move unless roads bridge both sides of the river. Melee attacks launched across a river deduct 20% of the attacker’s starting strength before bonuses; ranged fire and aircraft are unaffected."
+    },
+    {
+     "k": "h",
+     "t": "Coast"
+    },
+    {
+     "k": "p",
+     "t": "Once you know Sailing, your land units can enter Coast tiles, but not Ocean. Moving onto or off the Coast costs 1 move. A unit that starts its turn on the Coast has +1 move that turn. A unit there can’t make ranged attacks or fortify, and gets no defence bonus from the tile. Settlers can’t found cities there."
     },
     {
      "k": "h",
@@ -2177,6 +2185,14 @@
     {
      "k": "dd",
      "t": "Tap World map on the right edge to see the whole map; tap a place to go there. A red dot on it means a city of yours is under attack; an amber dot, that an army is closing on one. The World map’s key names each ring."
+    },
+    {
+     "k": "dt",
+     "t": "AI vs AI observer"
+    },
+    {
+     "k": "dd",
+     "t": "Open More options on New game and set First empire to Watch. With the bar at the bottom you can step back or forward, change the speed, pick whose view you see (one empire’s, or Everything), and play or pause. A watched game is not saved."
     },
     {
      "k": "h",
