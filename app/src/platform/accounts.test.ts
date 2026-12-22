@@ -1568,8 +1568,14 @@ describe('platform/accounts', () => {
 
     it('offers such a turn to its own account only, and drops it with the account', async () => {
       await removeXElsewhere();
+      // Game Y, the newest here, is removed elsewhere too.
+      net.saves.delete('game-y');
+      net.deleted.add('game-y');
+      expect(await play('game-y', 2, 21)).toBe(false);
+      expect(await findImportableLocalSave()).toMatchObject({ campaign: 'game-y', turn: 2 });
       await signOut();
       await signIn('b@example.com');
+      expect(await findImportableLocalSave()).toBeNull();
       setCampaignOwner('game-b', 'acc-B');
       await play('game-b', 1, 30);
       expect(await findImportableLocalSave()).toBeNull();
@@ -1577,10 +1583,19 @@ describe('platform/accounts', () => {
 
       await signOut();
       await signIn();
-      expect(await findImportableLocalSave()).toMatchObject({ campaign: 'game-x', turn: 8 });
+      expect(['game-x', 'game-y']).toContain((await findImportableLocalSave())?.campaign);
       expect(await deleteAccount()).toEqual({ ok: true });
       await play('game-b', 2, 31);
       expect(await keptOfX()).toEqual([]);
+    });
+
+    it('stops offering such a turn once the player removes the game here', async () => {
+      await removeXElsewhere();
+      net.saves.set('game-x', { campaignId: 'game-x', revision: 1, turn: 3, savedAt: at(3) });
+      await refreshCloudSaves();
+      expect(await keptOfX()).toEqual([8]);
+      expect(await deleteCloudSave('game-x')).toBe(true);
+      expect(await findImportableLocalSave()).toBeNull();
     });
 
     it('drops such a turn once another device has synced the game as far again', async () => {

@@ -9,8 +9,8 @@ Now the refusal also notes the game and its account (`legatum.removedElsewhere.v
 and `findImportableLocalSave` offers it on the Account page unless the device's newest game has no account (that one is offered first). The iPhone app
 does the same with `removed` in its ledger (`crates/native/src/cloud.rs`).
 
-- It is never sent on its own: that would bring back a game the player removed. Syncing it clears the note. Removing a synced copy with × does not (`performDelete`), so a game another device synced again and the player then removed here is still offered.
-- An older game's turn is offered only to the account that had the game. While the removed game is still this device's newest, it has no owner and is offered to whoever is signed in, like any unclaimed game.
+- It is never sent on its own: that would bring back a game the player removed. Syncing it, or removing the game here with ×, clears the note.
+- The offer is only for the account that had the game, also while that game is still this device's newest. A game that never had an account is offered to whoever is signed in, as before.
 - The turn also goes when the account is deleted, or once the account lists the game at that turn or a later one.
 - The page offers one game at a time, so with two waiting its status still says "1 game not synced".
 - It matters only once the server sends that refusal (#2447).

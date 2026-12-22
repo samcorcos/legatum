@@ -715,6 +715,7 @@ function forgetCloudCopy(campaignId: string): void {
   pendingUploads.delete(campaignId);
   uncertainWrites.delete(campaignId);
   clearCampaignOwner(campaignId);
+  clearRemovedElsewhere(campaignId);
   clearPendingSyncEntry(campaignId);
   clearKnownCloudRevision(campaignId);
   updateSnapshot({
@@ -1220,9 +1221,9 @@ async function performDelete(campaignId: string, current: AccountSession, gen: n
 export async function findImportableLocalSave(): Promise<AutosaveRecord | null> {
   try {
     const newest = (await listAutosaves())[0];
-    if (newest && getCampaignOwner(newest.campaign) === null) return newest;
     const removed = readRemovedElsewhere();
     const account = snapshot.session?.account.id;
+    if (newest && getCampaignOwner(newest.campaign) === null && (removed[newest.campaign] ?? account) === account) return newest;
     const kept = (await listNewestTurns()).find((t) => account !== undefined && removed[t.campaign] === account);
     const draft = kept ? await keptDraft(kept) : null;
     return kept && draft ? { ...draft, id: kept.id } : null;
