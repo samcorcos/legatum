@@ -131,7 +131,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           return <p key={`res-${i}`} className={supplying ? 'm-neg' : 'm-pos'} data-testid="active-resource-deal">{supplying ? `You supply ${r.amount} ${r.resource}` : `You get ${r.amount} ${r.resource}`} for {r.turns_left} more {r.turns_left === 1 ? 'turn' : 'turns'}</p>;
         })}
         {betrayalsBy(view, team).map((b) => <p key={`${b.against}-${b.turn}`} className="m-neg">Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : empireTitle(view, b.against)} won’t ally until turn {b.until}</p>)}
-        {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <p key={`${o.turn}-${o.text}`} data-testid="offer-outcome">{o.text}</p>)}
+        {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <p key={`${o.turn}-${o.text}`} data-testid="offer-outcome">{o.text}{o.why && <><br />{o.why}</>}</p>)}
         {unmet && <p className="m-vr-why">{notMetText(unmet.blocked_reason!, name)}</p>}
       </div>
 
@@ -179,7 +179,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
             <button type="button" className="m-row m-ep-no" data-testid={`empire-deal-${k}`} onClick={() => openDeal(team, k, null)}>
               <span className="m-row-art m-emblem"><TreatyMark kind={k} size={24} /></span>
               <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(k)}</b></span><small>{r.reason ?? 'Would refuse right now.'}</small></span>
-              <span className="m-vr-ask">What would it take?</span>
+              <span className="m-vr-ask">See why</span>
             </button>
           </li>)}
         </ul>}

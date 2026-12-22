@@ -139,17 +139,15 @@ export function offerGoldForecast(view: PlayerView, gold: number, orders: Order[
 
 /**
  * The forecast under the Gold/turn field of an offer we are making: who pays, for 30 turns,
- * and whether it fits inside our positive net Gold/turn solvency cap.
+ * and whether it fits inside our positive net Gold/turn solvency cap. Over it, only the error says what we can spare.
  */
 export function offerGptForecast(view: PlayerView, goldPerTurn: number, orders: Order[]): DealForecast | null {
   const gpt = clampDealGpt(goldPerTurn);
   if (gpt === 0) return null;
   const cap = freeGpt(view, orders);
-  const spare = cap === 0
-    ? 'You have no spare Gold income to promise.'
-    : `You have ${cap} Gold a turn to spare.`;
+  const spare = `You have ${cap} Gold a turn to spare.`;
   if (gpt > 0) return {
-    tone: 'cost', text: `You pay ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns (${n(gpt * GPT_DEAL_TURNS)} total). ${spare}`,
+    tone: 'cost', text: `You pay ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns (${n(gpt * GPT_DEAL_TURNS)} total).${gpt > cap ? '' : ` ${spare}`}`,
     ...(gpt > cap
       ? {
           error: cap === 0
