@@ -33,6 +33,7 @@ The native phone screens' map tools (`plans/native-client.md`, Phase 2b, "map le
 - **Screen-space marks in the world-space overlay.** The Settle badges are sprite quads built with the overlay, which
   rebuilds only when the marks or the zoom change. So they keep the web's placement relative to their hexes and to each
   other, but not its clamping to the screen's edges, the HUD or the tokens, which change with every pan.
-- **Draw alarm rings last on the minimap.** The goal cities' gilt ring was drawn after the cities and hid an attacked
+- **Draw alarm rings last on the minimap, and nest them.** The goal cities' gilt ring was drawn after the cities and hid an attacked
   Colonia's red ring. Alarm rings now come after the goal rings and scouts, on both the web and native maps, with a dark
-  keyline so they read without their hue.
+  keyline so they read without their hue. Last at the same radius then hid the gilt ring and a capital's frame, so round
+  either the alarm ring is wider (radius 11.6 against 8.1) and both show (#2426).

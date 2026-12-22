@@ -1271,7 +1271,7 @@ impl ClientSession {
                 if self.own_unit(unit).is_some() {
                     self.economy.page = None;
                     self.select(Some(Selection::Unit(unit)));
-                } else {
+                } else if !self.view.finished {
                     self.notice = Some("That unit is not yours.".into());
                 }
             }
@@ -1678,11 +1678,12 @@ impl ClientSession {
         q
     }
 
+    /// Your unit `id`, while the game goes on: a finished game selects no unit, so it offers no order or forecast.
     fn own_unit(&self, id: UnitId) -> Option<&UnitView> {
         self.view
             .units
             .iter()
-            .find(|u| u.id == id && u.owner == self.view.me)
+            .find(|u| u.id == id && u.owner == self.view.me && !self.view.finished)
     }
 
     fn selected_unit(&self) -> Option<&UnitView> {
@@ -1807,7 +1808,7 @@ impl ClientSession {
             .view
             .units
             .iter()
-            .filter(|u| u.owner == self.view.me && u.pos == hex)
+            .filter(|u| u.owner == self.view.me && u.pos == hex && !self.view.finished)
             .collect();
         here.sort_by_key(|u| (!waiting.contains(&u.id), u.id));
         let current = here
