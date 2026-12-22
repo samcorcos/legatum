@@ -1,6 +1,6 @@
 # 2026-12-22 · Blitz v2 is a 30-turn VP race (#2401)
 
-**Decision (maintainer, 2026-12-21, in chat):** "Build Blitz v2 test". He had said Blitz "is off ... it's not fun" and allowed bending the rules, as long as it "still feel[s] like the same game to the degree that's possible". This is a playtest version: it replaces the first Blitz (`18-blitz-mode.md`) only if it plays well.
+**Decision (maintainer, 2026-12-21, in chat):** "Build Blitz v2 test". They had said Blitz "is off ... it's not fun" and allowed bending the rules, as long as it "still feel[s] like the same game to the degree that's possible". This is a playtest version: it replaces the first Blitz (`18-blitz-mode.md`) only if it plays well.
 
 **The approved design.**
 
