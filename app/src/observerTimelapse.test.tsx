@@ -462,9 +462,12 @@ describe('timelapseRecorder', () => {
 
     try {
       const onStop = vi.fn();
+      canvas.setAttribute('data-game-map', '');
       const handle = startTimelapseRecording(canvas, 3, { onStop });
+      expect(canvas.hasAttribute('data-map-recording')).toBe(true);
       expect(handle.isRecording()).toBe(true);
       handle.stop(25);
+      expect(canvas.hasAttribute('data-map-recording')).toBe(false);
       expect(handle.isRecording()).toBe(false);
       expect(stopTrack).toHaveBeenCalledTimes(1);
       expect(onStop).toHaveBeenCalledWith('legatum-timelapse-t3-t25.mp4', 10);
@@ -497,12 +500,14 @@ describe('timelapseRecorder', () => {
     }
 
     try {
+      canvas.setAttribute('data-game-map', '');
       globalThis.MediaRecorder = ThrowingCtorRecorder as unknown as typeof MediaRecorder;
       expect(() => startTimelapseRecording(canvas, 1)).toThrow('unsupported codec');
       expect(stopTrack).toHaveBeenCalledTimes(1);
 
       globalThis.MediaRecorder = ThrowingStartRecorder as unknown as typeof MediaRecorder;
       expect(() => startTimelapseRecording(canvas, 1)).toThrow('start failed');
+      expect(canvas.hasAttribute('data-map-recording')).toBe(false);
       expect(stopTrack).toHaveBeenCalledTimes(2);
     } finally {
       (HTMLCanvasElement.prototype as unknown as { captureStream?: (fps?: number) => MediaStream }).captureStream = origCapture;

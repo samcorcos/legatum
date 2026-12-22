@@ -1,0 +1,21 @@
+[package]
+name = "legatum-map-web"
+description = "Optional WebGPU canvas adapter for the shared map renderer"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+legatum-core.workspace = true
+legatum-render = { path = "../render" }
+serde_json.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+wgpu = "31.0.1"
