@@ -5,7 +5,7 @@
 //! closed or carried a message. The host's own seat uses it too, over its in-process connection.
 
 use super::wire::Reassembly;
-use legatum_core::{Hex, Order, OrderError, PlayerView, UnitId};
+use legatum_core::{Order, OrderError, PlayerView};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -579,12 +579,18 @@ impl SeatLink {
         true
     }
 
-    /// Ask the host for a melee forecast; the answer comes back as a `Forecast` event with the id returned.
-    pub fn ask_forecast(&mut self, unit: UnitId, target: Hex) -> Option<u64> {
+    /// Ask the host for a forecast (TS `RemoteGame.forecast`); the answer comes back as a `Forecast` event with the
+    /// id returned.
+    pub fn ask_forecast(&mut self, ask: &crate::online::ForecastAsk) -> Option<u64> {
         self.game_ready()?;
         let req_id = self.next_req;
         self.next_req += 1;
-        self.send(json!({ "type": "forecast", "req_id": req_id, "unit": unit, "target": target, "mode": "Melee" }));
+        let mode = if ask.ranged { "Ranged" } else { "Melee" };
+        let mut msg = json!({ "type": "forecast", "req_id": req_id, "unit": ask.unit, "target": ask.target, "mode": mode });
+        if !ask.wars.is_empty() {
+            msg["pending_wars"] = json!(ask.wars);
+        }
+        self.send(msg);
         Some(req_id)
     }
 

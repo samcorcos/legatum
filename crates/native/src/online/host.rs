@@ -113,7 +113,11 @@ impl HostSide {
         }
         net.configure_staging(&room_config(&lobby).to_string())?;
         let local = net.connect(true, now)?;
-        Ok(HostSide {
+        Ok(HostSide::new_around(net, local, lobby, code, now))
+    }
+
+    fn new_around(net: NetHost, local: u64, lobby: Lobby, code: &str, now: f64) -> HostSide {
+        HostSide {
             net,
             local: Some(local),
             room: None,
@@ -131,7 +135,18 @@ impl HostSide {
             lobby,
             code: code.to_string(),
             save: None,
-        })
+        }
+    }
+
+    /// Host a saved game: its other seats open for guests to take from the list (TS `startHosting` `fromSave`).
+    pub fn from_save(save: &str, lobby: Lobby, code: &str, now: f64) -> Result<HostSide, String> {
+        let mut net = NetHost::new(Some(save))?;
+        net.open_guest_seats();
+        if !code.is_empty() {
+            net.set_join_code(Some(code))?;
+        }
+        let local = net.connect(true, now)?;
+        Ok(HostSide::new_around(net, local, lobby, code, now))
     }
 
     /// Change the room's settings; the engine refuses a config it cannot start (it keeps the old one).

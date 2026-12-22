@@ -430,6 +430,9 @@ struct Carried {
 /// The most rewinds a game keeps (TS `MAX_REWINDS`): the oldest go first.
 const MAX_REWINDS: usize = 1000;
 
+/// An offer to an AI empire in an online game: the phone cannot ask the host for the AI's price yet.
+const ONLINE_NO_QUOTES: &str = "Deals with AI empires are not in online games on the phone yet.";
+
 impl Carried {
     fn from_envelope(envelope: &SaveEnvelope) -> Carried {
         let rewinds = envelope
@@ -768,14 +771,20 @@ impl ClientSession {
     }
 
     /// The host's answer to the orders sent: a refusal of this turn's orders is said in the notice line.
+    /// The refused orders leave the plan, as a local edit refused by the core never enters it: online the check comes
+    /// after the edit, so Upgrade without the Gold is queued, refused, then dropped, with the host's reason.
     pub(crate) fn remote_validation(&mut self, errors: Vec<OrderError>) {
         let orders = self.remote_plan().1;
-        if let Some(line) = self
+        if let Some((line, refused)) = self
             .online
             .as_mut()
             .and_then(|r| r.validated(errors, &orders))
         {
             self.notice = Some(line);
+            if !refused.is_empty() {
+                self.plan.orders.retain(|o| !refused.contains(o));
+                self.publish_marks();
+            }
         }
     }
 
@@ -1333,6 +1342,18 @@ impl ClientSession {
         if let Some(q) = self.quotes.borrow().get(&(ai, kind)) {
             return q.clone();
         }
+        if self.online.is_some() {
+            // The host holds the AI empires' minds, and the phone does not ask it for prices yet
+            // (plans/native-client.md: deal quotes): say so rather than "Would not accept".
+            return Some(crate::rivals::Quote {
+                acceptable: false,
+                gold: 0,
+                affordable: false,
+                no_answer: false,
+                unavailable: false,
+                reason: Some(ONLINE_NO_QUOTES.into()),
+            });
+        }
         let kind_json = serde_json::to_string(&kind).ok()?;
         let q = self
             .with_game(|g| g.suggest_deal_gold_json(self.me, ai.0, &kind_json, 0))
@@ -1807,7 +1828,12 @@ impl ClientSession {
 
     fn forecast(&self, unit: UnitId, to: Hex) -> Option<ForecastSummary> {
         if let Some(remote) = &self.online {
-            let f = remote.forecast(unit, to)?;
+            let f = remote.forecast(crate::online::ForecastAsk {
+                unit,
+                target: to,
+                ranged: false,
+                wars: Vec::new(),
+            })?;
             let u = self.own_unit(unit)?;
             return Some(forecast_summary(&self.view, u, to, &f));
         }

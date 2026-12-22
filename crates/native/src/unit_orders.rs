@@ -594,6 +594,17 @@ impl ClientSession {
 
     /// The fight the war prompt's attack would be, with the War on `ask.team` counted as declared.
     fn war_forecast(&self, ask: &WarAsk) -> Option<ForecastSummary> {
+        if let Some(remote) = &self.online {
+            // Online, the host forecasts it (an online seat holds no game).
+            let f = remote.forecast(crate::online::ForecastAsk {
+                unit: ask.unit,
+                target: ask.target,
+                ranged: ask.ranged,
+                wars: vec![ask.team],
+            })?;
+            let u = self.own_unit(ask.unit)?;
+            return Some(forecast_summary(&self.view, u, ask.target, &f));
+        }
         let wars = serde_json::to_string(&[ask.team]).ok()?;
         let mode = if ask.ranged { "Ranged" } else { "Melee" };
         let answer = self
@@ -1020,6 +1031,16 @@ impl ClientSession {
 
     /// The forecast of a ranged shot at `to`.
     pub(crate) fn shot_forecast(&self, unit: UnitId, to: Hex) -> Option<ForecastSummary> {
+        if let Some(remote) = &self.online {
+            let f = remote.forecast(crate::online::ForecastAsk {
+                unit,
+                target: to,
+                ranged: true,
+                wars: Vec::new(),
+            })?;
+            let u = self.own_unit(unit)?;
+            return Some(forecast_summary(&self.view, u, to, &f));
+        }
         let answer = self
             .with_game(|g| g.forecast_json(self.me, unit.0, to.q, to.r, "Ranged"))
             .ok()?;

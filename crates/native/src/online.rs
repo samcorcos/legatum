@@ -91,6 +91,15 @@ pub(crate) fn newest_view() -> Option<(u32, u8)> {
 
 /// What a native session in online mode keeps besides its view and plan: the seats, Ready, what was sent to the
 /// host and what it answered.
+/// A forecast asked of the host: the attack, melee or ranged, with this turn's queued War declarations counted as made.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ForecastAsk {
+    pub unit: UnitId,
+    pub target: Hex,
+    pub ranged: bool,
+    pub wars: Vec<legatum_core::TeamId>,
+}
+
 pub struct RemoteTurn {
     pub game_id: String,
     pub seat: usize,
@@ -111,10 +120,10 @@ pub struct RemoteTurn {
     validating: VecDeque<Vec<Order>>,
     /// The host's errors for a list of orders.
     errors: Option<(Vec<Order>, Vec<OrderError>)>,
-    forecasts: HashMap<(UnitId, Hex), Option<BattleForecast>>,
+    forecasts: HashMap<ForecastAsk, Option<BattleForecast>>,
     /// Forecasts the snapshot wanted and the host has not been asked for yet.
-    asked: RefCell<Vec<(UnitId, Hex)>>,
-    forecast_req: HashMap<u64, (UnitId, Hex)>,
+    asked: RefCell<Vec<ForecastAsk>>,
+    forecast_req: HashMap<u64, ForecastAsk>,
 }
 
 impl RemoteTurn {
@@ -146,16 +155,14 @@ impl RemoteTurn {
         }
     }
 
-    /// The host's forecast for this attack, asking for it the first time.
-    pub fn forecast(&self, unit: UnitId, to: Hex) -> Option<BattleForecast> {
-        match self.forecasts.get(&(unit, to)) {
+    /// The host's forecast for this attack, asking for it the first time (TS `RemoteGame.forecast`).
+    pub fn forecast(&self, ask: ForecastAsk) -> Option<BattleForecast> {
+        match self.forecasts.get(&ask) {
             Some(f) => f.clone(),
             None => {
                 let mut asked = self.asked.borrow_mut();
-                if !asked.contains(&(unit, to))
-                    && !self.forecast_req.values().any(|k| *k == (unit, to))
-                {
-                    asked.push((unit, to));
+                if !asked.contains(&ask) && !self.forecast_req.values().any(|k| *k == ask) {
+                    asked.push(ask);
                 }
                 None
             }
@@ -177,13 +184,25 @@ impl RemoteTurn {
 
     /// The host's answer for the oldest list sent: kept, and a line for the notice when it refused part of the
     /// orders on screen now.
-    pub fn validated(&mut self, errors: Vec<OrderError>, current: &[Order]) -> Option<String> {
+    /// With it, the orders the host refused from the list on screen now, for the plan to drop.
+    pub fn validated(
+        &mut self,
+        errors: Vec<OrderError>,
+        current: &[Order],
+    ) -> Option<(String, Vec<Order>)> {
         let list = self.validating.pop_front()?;
-        let line = (list == current)
-            .then(|| errors.first().map(|e| e.message.clone()))
+        let answer = (list == current)
+            .then(|| {
+                let line = errors.first()?.message.clone();
+                let refused = errors
+                    .iter()
+                    .filter_map(|e| list.get(e.index).cloned())
+                    .collect();
+                Some((line, refused))
+            })
             .flatten();
         self.errors = Some((list, errors));
-        line
+        answer
     }
 
     /// Ready, or back to planning (the turn button).
@@ -484,8 +503,12 @@ pub enum OnlineRequest {
     Code {
         code: String,
     },
-    /// Host a new game on this phone.
-    Host,
+    /// Host a new game on this phone, or (with `save`) a saved game: the host takes seat 0 and guests take the
+    /// others from the list (TS `startHosting` with `fromSave`). The screens do not offer a save yet; the tests do.
+    Host {
+        #[serde(default)]
+        save: Option<String>,
+    },
     /// Join a listed game.
     Join {
         room: String,
@@ -822,7 +845,7 @@ impl Online {
                     link.code = self.code.clone();
                 }
             }
-            OnlineRequest::Host => self.host(),
+            OnlineRequest::Host { save } => self.host(save),
             OnlineRequest::Join {
                 room,
                 playing,
@@ -990,7 +1013,7 @@ impl Online {
         }
     }
 
-    fn host(&mut self) {
+    fn host(&mut self, save: Option<String>) {
         if matches!(self.hosting, Hosting::Starting) || self.role.is_some() {
             return;
         }
@@ -1014,7 +1037,11 @@ impl Online {
         };
         let mut lobby = lobby::new_lobby(LobbyMode::Host, seed.to_string(), AiDifficulty::Hard);
         lobby.slots[0].name = self.name.clone();
-        let host = match HostSide::new(lobby, &self.code, self.now) {
+        let made = match &save {
+            Some(save) => HostSide::from_save(save, lobby, &self.code, self.now),
+            None => HostSide::new(lobby, &self.code, self.now),
+        };
+        let host = match made {
             Ok(h) => h,
             Err(e) => {
                 self.problem = Some(e);
@@ -1026,6 +1053,10 @@ impl Online {
         self.hosting = Hosting::Starting;
         self.role = Some(Role::Host(Box::new(host)));
         let mut link = SeatLink::new(&self.name, true);
+        if save.is_some() {
+            // A game under way: the host's own seat is the first.
+            link.take_game_seat(0);
+        }
         link.opened(self.now);
         self.link = Some(link);
         self.announce();
@@ -1447,9 +1478,11 @@ impl Online {
         if r.sent.as_ref() != Some(&orders) && link.send_orders(turn, &orders) {
             r.sent = Some(orders.clone());
             r.validating.push_back(orders);
-            // The host clears Ready when the orders change.
+            // The host clears Ready when the orders change; the picks made at that Ready go with it, so editing the
+            // plan back does not send them again without a Ready.
             if r.want_ready.is_none() {
                 r.ready = false;
+                r.submit = None;
             }
         }
         if let Some(ready) = r.want_ready.take()
@@ -1457,10 +1490,10 @@ impl Online {
         {
             r.ready = false;
         }
-        let asked: Vec<(UnitId, Hex)> = r.asked.borrow_mut().drain(..).collect();
-        for (unit, to) in asked {
-            if let Some(id) = link.ask_forecast(unit, to) {
-                r.forecast_req.insert(id, (unit, to));
+        let asked: Vec<ForecastAsk> = r.asked.borrow_mut().drain(..).collect();
+        for ask in asked {
+            if let Some(id) = link.ask_forecast(&ask) {
+                r.forecast_req.insert(id, ask);
             }
         }
     }

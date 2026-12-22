@@ -4,6 +4,10 @@
 //! built from the host's summary frames. Everything above the relay is the shipped code: the website's own host
 //! engine (`NetHost`) runs inside the host phone.
 
+use legatum_core::diplomacy::RelationState;
+use legatum_core::game::{blank_game, spawn_unit};
+use legatum_core::state::Map;
+use legatum_core::{Faction, GameSetup, GameState, Hex, PlayerId, Terrain, UnitId, UnitKind};
 use legatum_native::online::wire::{
     self, KIND_BYE, KIND_CLOSE, KIND_DATA, KIND_OPEN, KIND_STATUS, KIND_SUMMARY,
 };
@@ -655,4 +659,138 @@ fn an_automated_city_chooses_its_build_at_ready() {
         "it chose a build: {}",
         s["cities"][0]
     );
+}
+
+/// A 24 x 16 grassland game of two humans on one team (the host Switzerland in seat 0, the guest Byzantium in seat
+/// 1) and AI empires, staged by
+/// `build`, hosted from its save, with the guest in seat 1: the shipped "host a save" path (TS `fromSave`).
+fn staged_online(war: bool, build: impl FnOnce(&mut GameState)) -> World {
+    let mut setup = GameSetup::standard(1, [Faction::Switzerland, Faction::Byzantium]);
+    setup.players[1].is_human = true;
+    (setup.width, setup.height) = (24, 16);
+    let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+    if war {
+        for r in &mut state.diplomacy.as_mut().unwrap().relations {
+            r.state = RelationState::War;
+        }
+    }
+    build(&mut state);
+    legatum_core::visibility::update_explored(&mut state);
+    let mut save = serde_json::to_value(&state).unwrap();
+    save["save_version"] = json!(legatum_core::RULES_VERSION);
+
+    let mut w = World::new(&["Ada", "Bo"]);
+    let v = w.call(0, json!({ "m": "host", "save": save.to_string() }));
+    assert!(v.notice.is_none(), "{:?}", v.notice);
+    assert_eq!(w.view(0)["screen"], "game", "{}", w.view(0));
+    w.call(1, json!({ "m": "list", "on": true }));
+    w.call(1, json!({ "m": "join", "room": ROOM, "playing": true }));
+    let seats = w.view(1)["room"]["game_seats"].clone();
+    assert_eq!(seats[0]["seat"], 1, "{seats}");
+    w.call(1, json!({ "m": "game_take", "seat": 1 }));
+    assert_eq!(w.view(1)["screen"], "game", "{}", w.view(1));
+    w
+}
+
+fn at(c: i32, r: i32) -> Value {
+    let h = Hex::from_offset(c, r);
+    json!({ "q": h.q, "r": h.r })
+}
+
+/// The guest (seat 1) and an AI empire: the standard setup puts both humans on one team.
+const GUEST: PlayerId = PlayerId(1);
+const FOE: PlayerId = PlayerId(2);
+
+#[test]
+fn a_guests_ranged_shot_gets_the_hosts_forecast() {
+    let mut archer = UnitId(0);
+    let mut w = staged_online(true, |state| {
+        archer = spawn_unit(state, GUEST, UnitKind::Archer, Hex::from_offset(6, 6));
+        spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(8, 6));
+    });
+    w.play(1, json!({ "m": "select_unit", "unit": archer.0 }));
+    let snap = w.play(1, json!({ "m": "tap", "hex": at(8, 6) }));
+    assert_eq!(snap["preview"]["ranged"], true, "{snap}");
+    // The phone holds no game: the host answers, and the next look shows the odds.
+    let snap = w.snapshot(1);
+    assert!(
+        snap["preview"]["forecast"].is_object(),
+        "{}",
+        snap["preview"]
+    );
+}
+
+#[test]
+fn a_guest_declares_war_and_attacks_through_the_host() {
+    let mut spear = UnitId(0);
+    let mut w = staged_online(false, |state| {
+        spear = spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(10, 6));
+        spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(11, 6));
+    });
+    w.play(1, json!({ "m": "select_unit", "unit": spear.0 }));
+    let snap = w.play(1, json!({ "m": "tap", "hex": at(11, 6) }));
+    assert!(snap["war_prompt"].is_object(), "{snap}");
+    // The page's fight is the host's forecast with the War counted as declared.
+    let prompt = w.snapshot(1)["war_prompt"].clone();
+    assert!(prompt["blocked"].is_null(), "{prompt}");
+    assert_eq!(prompt["confirm"], "Declare War and attack", "{prompt}");
+    assert!(prompt["forecast"].is_object(), "{prompt}");
+    let snap = w.play(1, json!({ "m": "unit_order", "do": "declare_war" }));
+    let orders = snap["orders"].to_string();
+    assert!(orders.contains("DeclareWar"), "{orders}");
+    assert!(orders.contains("MoveUnit"), "{orders}");
+    // The host takes both: nothing refused.
+    let snap = w.snapshot(1);
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    assert_eq!(
+        snap["orders"].as_array().unwrap().len(),
+        2,
+        "{}",
+        snap["orders"]
+    );
+
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 2);
+    let events = w.snapshot(1)["last_turn"]["events"].to_string();
+    assert!(events.contains("\"WarDeclared\""), "{events}");
+    assert!(events.contains("\"Battle\""), "{events}");
+}
+
+#[test]
+fn an_order_the_host_refuses_leaves_the_guests_plan() {
+    let mut spear = UnitId(0);
+    let mut w = staged_online(false, |state| {
+        let pos = Hex::from_offset(4, 4);
+        let settler = spawn_unit(state, GUEST, UnitKind::Settler, pos);
+        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        spear = spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(5, 4));
+        let mine = state.map.get_mut(pos.neighbors()[3]).unwrap();
+        mine.resource = Some(legatum_core::resources::Resource::Iron);
+        mine.improved = true;
+        let p = state.player_mut(GUEST);
+        p.techs.extend([
+            legatum_core::TechId::Mathematics,
+            legatum_core::TechId::IronWorking,
+        ]);
+        p.gold = 0;
+    });
+    w.play(1, json!({ "m": "select_unit", "unit": spear.0 }));
+    // The phone cannot check the Gold itself: the order goes, the host refuses it, and it leaves the plan.
+    let snap = w.play(1, json!({ "m": "unit_order", "do": "upgrade" }));
+    assert!(
+        snap["orders"].to_string().contains("UpgradeUnit"),
+        "{}",
+        snap["notice"]
+    );
+    let snap = w.snapshot(1);
+    assert!(
+        !snap["orders"].to_string().contains("UpgradeUnit"),
+        "{}",
+        snap["orders"]
+    );
+    assert!(snap["notice"].is_string(), "the host's reason: {snap}");
+    // The plan without it goes back to the host, which takes it.
+    w.call(1, json!({ "m": "pump" }));
+    assert!(w.snapshot(1)["orders"].as_array().unwrap().is_empty());
 }

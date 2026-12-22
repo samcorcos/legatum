@@ -12,3 +12,12 @@ in `crates/native/tests/online.rs`.
 
 Rule: every native submit path (local End turn, online Ready) adds what the web adds at Ready. The same review found
 that a new turn from the host must clear what End turn clears (`economy.page`, the unit orders' state).
+
+The same holds for anything that asks the engine (2026-12-22, round 6): `with_game` finds no game for an online seat
+and returns an error that the callers turn into None, so the ranged strip and the Declare War page showed no odds and
+deal prices read "Would not accept". Forecasts now go to the host (`ForecastAsk`: unit, target, melee or ranged, the
+War declarations queued this turn; `pending_wars` on the wire, as `app/src/remote.ts`); deals with AI empires say
+they are not in online games on the phone yet. Online pre-checks cannot refuse (the host validates after the edit),
+so `remote_validation` drops the orders the host refused from the plan. Tests host a staged save
+(`Host { save }`, the web's `fromSave` path): note `GameSetup::standard` puts the two humans on one team, so a test
+fight is against an AI empire (player 2).
