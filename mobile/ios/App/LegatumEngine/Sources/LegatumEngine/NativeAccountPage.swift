@@ -109,25 +109,33 @@ private struct SignInPage: View {
             case .code:
                 hint("Enter the 6\u{2011}digit code sent to \(account.email.trimmingCharacters(in: .whitespaces)).")
                 field("6-digit code") {
-                    TextField("6-digit code", text: $account.code,
-                              prompt: Text(verbatim: "000000").foregroundColor(Atlas.muted))
-                        .tint(Atlas.ink)
+                    HStack(spacing: 8) {
+                        TextField("6-digit code", text: $account.code,
+                                  prompt: Text(verbatim: "000000").foregroundColor(Atlas.muted))
+                            .tint(Atlas.ink)
+                            .disabled(waiting)
+                            .textContentType(.oneTimeCode)
+                            .keyboardType(.numberPad)
+                            .font(Atlas.number(20))
+                            .focused($focus, equals: .code)
+                            .accessibilityLabel("6-digit code")
+                        // In the field: under it, a small phone's keyboard and a refusal would hide the way on.
+                        Button {
+                            Feel.select()
+                            account.sendCode()
+                        } label: {
+                            Text(account.work == .sendingCode ? "Sending…" : "Send a new code")
+                                .font(Atlas.body(15))
+                                .underline()
+                                .foregroundColor(Atlas.ink)
+                                .fixedSize()
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
                         .disabled(waiting)
-                        .textContentType(.oneTimeCode)
-                        .keyboardType(.numberPad)
-                        .font(Atlas.number(20))
-                        .focused($focus, equals: .code)
-                        .accessibilityLabel("6-digit code")
-                }
-                HStack(spacing: 8) {
-                    Button(account.work == .sendingCode ? "Sending…" : "Send a new code") {
-                        Feel.select()
-                        account.sendCode()
                     }
-                    .buttonStyle(AtlasButtonStyle())
-                    .disabled(waiting)
-                    if account.sentAgain { hint("New code sent.") }
                 }
+                if account.sentAgain { hint("New code sent.") }
             }
             VStack(alignment: .leading, spacing: 0) {
                 hint("Your email is only used for sign-in and synced saves.")

@@ -54,6 +54,8 @@ private extension NativeGame {
         ScreenTourScene.log("Account shown: \(account.signedIn)")
         await wait { self.account.state?.listed == true }
         ScreenTourScene.log("List loaded: \(account.state?.listed == true)")
+        // The page forgets what was tapped on it as it appears, so nothing is tapped before that.
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
     }
 
     func openAccount() {
@@ -70,13 +72,13 @@ private extension NativeGame {
     }
 
     /// Ask the test server something the app does not.
-    func ask(_ method: String, _ path: String, token: String? = nil, base: Int? = nil,
+    func ask(_ method: String, _ path: String, token: String? = nil, headers: [String: String] = [:],
              _ body: [String: Any]? = nil) async -> [String: Any] {
         guard let server = NativeAccount.server else { return [:] }
         var request = URLRequest(url: server.appendingPathComponent(path))
         request.httpMethod = method
         if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-        if let base { request.setValue(String(base), forHTTPHeaderField: "X-Save-Base-Revision") }
+        for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? JSONSerialization.data(withJSONObject: body)
@@ -107,12 +109,14 @@ private extension NativeGame {
         let session = await ask("POST", "v1/auth/verify-code", ["email": "screens@example.com", "code": await newCode()])
         let token = session["token"] as? String
         let rows = await ask("GET", "v1/saves", token: token)["saves"] as? [[String: Any]] ?? []
-        let base = rows.first { $0["campaignId"] as? String == game.campaign }?["revision"] as? Int
+        guard let row = rows.first(where: { $0["campaignId"] as? String == game.campaign }),
+              let base = row["revision"] as? Int else { return ScreenTourScene.log("The other phone does not see the game") }
+        let headers = ["X-Save-Base-Revision": String(base), "X-Save-Faction": row["faction"] as? String ?? ""]
         var save = await ask("GET", "v1/saves/\(game.campaign)", token: token)
         let time = ISO8601DateFormatter()
         time.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         save["savedAt"] = time.string(from: Date())
-        _ = await ask("PUT", "v1/saves/\(game.campaign)", token: token, base: base, save)
+        _ = await ask("PUT", "v1/saves/\(game.campaign)", token: token, headers: headers, save)
     }
 
     func signIn() async {
