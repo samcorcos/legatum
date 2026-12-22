@@ -1602,7 +1602,7 @@ impl Planner<'_> {
     /// known. Fighters, Biplanes (they upgrade) and those being built or bought this turn count.
     pub(crate) fn guard_fighters_missing(&self) -> i32 {
         let want = self.decisions.air_guard_fighters;
-        if want <= 0 || self.difficulty != AiDifficulty::Hard || !self.air_front() {
+        if want <= 0 || self.difficulty == AiDifficulty::Easy || !self.air_front() {
             return 0;
         }
         let v = self.view();
@@ -1718,7 +1718,7 @@ impl Planner<'_> {
     /// unless an enemy army threatens that city.
     fn keep_guard_builds(&mut self) {
         if self.decisions.air_guard_fighters <= 0
-            || self.difficulty != AiDifficulty::Hard
+            || self.difficulty == AiDifficulty::Easy
             || !self.air_front()
         {
             return;
