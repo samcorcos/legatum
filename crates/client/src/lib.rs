@@ -14,6 +14,7 @@ pub mod founding;
 pub mod goals;
 pub mod intent;
 pub mod lobby;
+pub mod music;
 pub mod path;
 pub mod pickers;
 pub mod plan;

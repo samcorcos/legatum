@@ -100,7 +100,7 @@ struct TitleView: View {
         }
         .animation(.easeOut(duration: 0.22), value: settingsOpen)
         .onAppear {
-            NativeSound.shared.playMusic(people: nil)
+            NativeSound.shared.playMusic(.title)
             account.refresh()
         }
     }
