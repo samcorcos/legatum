@@ -163,7 +163,7 @@ pub fn found_short(blocker: &crate::founding::FoundBlocker) -> &'static str {
             SiteBlocker::TooClose { .. } | SiteBlocker::CityTooClose => "Too close",
             SiteBlocker::Unexplored => "Not explored",
             SiteBlocker::Water(_) => "On water",
-            SiteBlocker::Impassable(_) => "Can't settle here",
+            SiteBlocker::Impassable(_) => "No city here",
             SiteBlocker::Wonder(_) => "On a wonder",
             SiteBlocker::Foreign(_) => "Foreign land",
             SiteBlocker::FailedBefore => "Not now",

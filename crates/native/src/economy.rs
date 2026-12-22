@@ -625,7 +625,7 @@ impl ClientSession {
                 automation: None, ..
             } => (
                 "Stops exploring at turn end".into(),
-                format!("the stop to {name}'s exploring"),
+                format!("\"stop exploring\" for {name}"),
             ),
             Order::SetAutoFire { enabled: true, .. } => (
                 "Fires from its city each turn".into(),
@@ -633,7 +633,7 @@ impl ClientSession {
             ),
             Order::SetAutoFire { enabled: false, .. } => (
                 "Stops auto-fire at turn end".into(),
-                format!("the stop to {name}'s auto-fire"),
+                format!("\"stop auto-fire\" for {name}"),
             ),
             _ => return None,
         };
