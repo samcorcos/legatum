@@ -254,7 +254,9 @@ fn a_damage_figure_goes_with_what_lost_the_health() {
     s.fight(foe, "Knight", at(19, 20), at(20, 20), false);
     s.events[0]["damage_to_attacker"] = minus(12);
     let city = s.city(foe, at(20, 24), 40, false);
-    s.storm(foe, "Pikeman", at(20, 25), city, at(20, 24), false);
+    // A small town's banner hangs low.
+    s.cities[0]["population"] = json!(1);
+    s.storm(foe, "Pikeman", at(21, 24), city, at(20, 24), false);
     s.events[1]["damage_to_defender"] = minus(8);
     s.events[1]["damage_to_attacker"] = minus(10);
     let case = s.case("figures", at(20, 22), 1.2, 1.0, |p| p.clashes[0].t);
@@ -265,19 +267,20 @@ fn a_damage_figure_goes_with_what_lost_the_health() {
         (one.1, one.2)
     };
     let pieces = pieces_at(&case, 0.0).0;
-    let place = |of: &dyn Fn(&Piece) -> bool| pieces.iter().find(|p| of(&p.piece)).unwrap();
-    let unit = |name: &'static str| {
-        place(&move |p| matches!(p, Piece::Unit(u) if u.slug.is_some_and(|s| s.contains(name))))
-    };
+    let units = || pieces.iter().filter(|p| matches!(p.piece, Piece::Unit(_)));
     // On open ground: over the unit, and steady while it lunges.
-    let knight = unit("knight");
+    let is_knight = |p: &&Placed| matches!(&p.piece, Piece::Unit(u) if u.slug.is_some_and(|s| s.contains("knight")));
+    let knight = units().find(is_knight).unwrap();
     assert!((of(0.0, 12).0 - knight.x).abs() < 0.01 && of(0.0, 12).1 < knight.y - 30.0);
     assert_eq!(of(0.0, 12), of(clash, 12));
-    // The city's is above its banner; the unit just below the city wears its own underneath, clear of the banner.
-    let banner = place(&|p| matches!(p, Piece::Banner(_)));
+    // The city's is above its banner; the unit beside the city wears its own underneath, clear of the banner.
+    let mut banners = pieces.iter();
+    let banner = banners
+        .find(|p| matches!(p.piece, Piece::Banner(_)))
+        .unwrap();
     assert!(of(clash, 8).1 < banner.y - 10.0);
-    let pikeman = unit("pikeman");
-    assert!(of(clash, 10).1 > pikeman.y + 30.0, "{:?}", of(clash, 10));
+    let lowest = units().map(|p| p.y).fold(f64::MIN, f64::max);
+    assert!(of(clash, 10).1 > lowest + 30.0, "{:?}", of(clash, 10));
 }
 
 fn battle(over: Value) -> Value {

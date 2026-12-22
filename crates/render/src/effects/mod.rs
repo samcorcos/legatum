@@ -444,7 +444,9 @@ impl Effects {
         if let Some((plan, t)) = plan {
             fx.plan(plan, t, (cam.w, cam.h));
         }
-        for c in cues {
+        // The cities' own come last, on top.
+        let (units, tiles): (Vec<&Cue>, Vec<&Cue>) = cues.iter().partition(|c| c.unit.is_some());
+        for c in units.into_iter().chain(tiles) {
             // The plate over an interception already says it.
             if c.alpha > 0.0 && !(c.air && plan.is_some_and(|(p, _)| !p.intercepts.is_empty())) {
                 fx.cue(c);

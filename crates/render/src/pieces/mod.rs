@@ -187,6 +187,9 @@ pub struct SpriteQuad {
     pub turn: Option<([f32; 2], f32)>,
 }
 
+/// A piece placed on screen and, for a fallen unit, how far it has toppled (radians, and its foot).
+type Standing = (Placed, Option<(f64, f64)>);
+
 /// How tall a damage figure is at `hex_px` CSS px a hex.
 pub fn figure_size(hex_px: f64) -> f64 {
     js_round((hex_px * 0.5).clamp(12.0, 18.0))
@@ -310,10 +313,9 @@ impl Pieces {
         camera: &Camera,
         w: f32,
         h: f32,
-    ) -> (Vec<(Placed, Option<(f64, f64)>)>, layout::Spots) {
+    ) -> (Vec<Standing>, layout::Spots) {
         let (placed, spots) = self.lay_out(camera, w, h);
-        let mut placed: Vec<(Placed, Option<(f64, f64)>)> =
-            placed.into_iter().map(|p| (p, None)).collect();
+        let mut placed: Vec<Standing> = placed.into_iter().map(|p| (p, None)).collect();
         if let (Some(fx), Some(view), Some(seats)) = (&self.fx, &self.view, &self.seats) {
             let cam = CssCamera::of(camera, self.dpr, w, h);
             // Over the living units, under every name and banner.
@@ -347,7 +349,7 @@ impl Pieces {
         self.fx = shown;
     }
 
-    fn request_missing(&mut self, placed: &[(Placed, Option<(f64, f64)>)]) {
+    fn request_missing(&mut self, placed: &[Standing]) {
         for (p, _) in placed {
             if !self.ready.contains_key(&p.piece) && !self.pending.contains(&p.piece) {
                 self.request(p.piece.clone());

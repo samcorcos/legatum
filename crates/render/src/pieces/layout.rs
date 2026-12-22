@@ -571,26 +571,39 @@ pub fn reference_banner_cover(
     ]
 }
 
-/// Where the last layout put what damage figures go by (CSS px): where each token stands (a lunge aside) with how far
-/// down it reaches, and what each city's banner block (or seal) covers.
+/// Where the last layout put what damage figures go by (CSS px): where each token stands (a lunge aside), and what each city's banner block (or seal) covers.
 #[derive(Default)]
 pub struct Spots {
-    units: HashMap<UnitId, (Pt, f64)>,
+    units: HashMap<UnitId, Pt>,
     covers: Vec<(Hex, Rect)>,
 }
 
 impl Spots {
     /// `cueSpot`: the middle of a damage figure `size` px tall, before its drift. Over the unit that lost the health,
-    /// or above a city's whole banner, or over the bare tile. A unit's figure that would meet a banner goes below the
-    /// unit.
+    /// or above a city's whole banner, or over the tile where a unit fell. A figure over a unit or a tile that would
+    /// meet a banner goes below instead, under the token there (the victor may hold the fallen's tile by now). Zoomed
+    /// out, a city's goes below its seal: above it is the row of its attackers' own figures.
     pub fn of_cue(&self, c: &Cue, size: f64, cam: &CssCamera) -> Pt {
-        let lift = HEX_SIZE * cam.zoom * CUE_LIFT;
-        let Some(&(p, reach)) = c.unit.and_then(|id| self.units.get(&id)) else {
-            let p = cam.at(world(c.hex));
-            let own = self.covers.iter().find(|(hex, _)| *hex == c.hex);
-            return Pt::new(p.x, own.map_or(p.y - lift, |o| o.1.1 - size / 2.0 - 5.0));
+        let hex_px = HEX_SIZE * cam.zoom;
+        let far = hex_px < FAR_HEX_PX;
+        let reach = if far {
+            PIP_HALF
+        } else {
+            token_half(hex_px) * 1.85 + 11.0
         };
-        let y = p.y - lift;
+        let unit = c.unit.and_then(|id| self.units.get(&id));
+        let tile = cam.at(world(c.hex));
+        let own = self.covers.iter().find(|(hex, _)| *hex == c.hex);
+        if let (None, Some((_, own))) = (unit, own) {
+            let y = if far {
+                own.1 + own.3 + size / 2.0 + CUE_DRIFT
+            } else {
+                own.1 - size / 2.0 - 5.0
+            };
+            return Pt::new(tile.x, y);
+        }
+        let p = *unit.unwrap_or(&tile);
+        let y = p.y - hex_px * CUE_LIFT;
         let half = c.text.chars().count() as f64 * size * 0.3;
         let meets = self.covers.iter().any(|&(_, (bx, by, bw, bh))| {
             p.x + half > bx
@@ -766,7 +779,7 @@ fn place_far_names(items: &mut [BannerItem], art: &PieceArt, me: PlayerId) {
 #[allow(clippy::too_many_arguments)]
 fn units_into(
     out: &mut Vec<Placed>,
-    spots: &mut HashMap<UnitId, (Pt, f64)>,
+    spots: &mut HashMap<UnitId, Pt>,
     view: &PlayerView,
     seats: &Seats,
     art: &PieceArt,
@@ -819,8 +832,7 @@ fn units_into(
         if !far && !in_city {
             y -= banner_lift(x, y, token_half(hex_px), hex_px, lift_covers);
         }
-        let reach = if far { tw } else { tw * 1.85 + 11.0 };
-        spots.insert(u.id, (Pt::new(x, y), reach));
+        spots.insert(u.id, Pt::new(x, y));
         if let Some(fx) = fx {
             let shift = fx.shift(u.id);
             x += shift.x * cam.zoom;

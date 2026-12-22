@@ -1,4 +1,4 @@
-// Battle result cues: after a turn resolves, the hexes where fighting happened show what it cost
+// Battle result cues: after a turn resolves, the units and cities that fought show what it cost
 // ("−24", "Destroyed") for a few seconds, so the outcome reads on the map, not only in the report.
 import { attackerUnit, type Event, type Hex, type PlayerView } from '../types';
 import { hexEq } from '../hex';
@@ -77,15 +77,17 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
 type Box = { x: number; y: number; w: number; h: number };
 /**
  * Where a cue's middle is drawn (screen px, before its drift): over the unit that lost the health (`unit`: where its
- * token stands, and how far down it reaches), or above a city's whole banner block (`own`: the banner on the cue's
- * tile), or over the bare tile (`tile`: its centre). A unit's figure that would meet a city's banner (`banners`) goes
- * below the unit.
+ * token stands), or by a city's whole banner block (`own`: the banner on the cue's tile), or over the tile where a unit
+ * fell (`tile`: its centre). A figure over a unit or a tile that would meet a city's banner (`banners`) goes below
+ * instead, under the token there (`reach`: how far down one goes; the victor may hold the fallen's tile by now).
+ * Zoomed out (`far`) a city's figure goes below its seal: above it is the row of its attackers' own figures.
  */
-export function cueSpot(text: string, size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number; reach: number } | undefined, own: Box | undefined, banners: readonly Box[]): { x: number; y: number } {
-  if (!unit) return { x: tile.x, y: own ? own.y - size / 2 - 5 : tile.y - hexPx * CUE_LIFT };
-  const y = unit.y - hexPx * CUE_LIFT, half = text.length * size * 0.3;
-  const meets = banners.some((b) => unit.x + half > b.x && unit.x - half < b.x + b.w && y + size / 2 > b.y && y - size / 2 - CUE_DRIFT < b.y + b.h);
-  return { x: unit.x, y: meets ? unit.y + unit.reach + size / 2 + CUE_DRIFT : y };
+export function cueSpot(text: string, size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number } | undefined, reach: number, own: Box | undefined, banners: readonly Box[], far: boolean): { x: number; y: number } {
+  if (!unit && own) return { x: tile.x, y: far ? own.y + own.h + size / 2 + CUE_DRIFT : own.y - size / 2 - 5 };
+  const at = unit ?? tile;
+  const y = at.y - hexPx * CUE_LIFT, half = text.length * size * 0.3;
+  const meets = banners.some((b) => at.x + half > b.x && at.x - half < b.x + b.w && y + size / 2 > b.y && y - size / 2 - CUE_DRIFT < b.y + b.h);
+  return { x: at.x, y: meets ? at.y + reach + size / 2 + CUE_DRIFT : y };
 }
 const CUE_LIFT = 0.95;
 /** How far a cue drifts up (px). */

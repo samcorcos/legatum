@@ -211,7 +211,7 @@ export interface RenderInput {
   yieldTiles?: LensTile[];
   /** Screen rects of panels over the map: lens badges move clear of them. */
   lensAvoid?: readonly Rect[];
-  /** Battle result cues (damage, losses) over hexes, already faded for this frame. */
+  /** Battle result cues (damage, losses) by the units and cities that took them, already faded for this frame. */
   cues?: MapCue[];
   /** A clicked combat line: attacker → target arrow (or a target ring when the attacker went unseen). */
   reportArrow?: ReportArrow | null;
@@ -1297,8 +1297,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   const unitBottoms = new Map<number, number>();
   const liftedHits: { hex: Hex; rect: Rect }[] = [];
   const drawnUnits: DrawnUnitBox[] = [];
-  // Where each token stands (a lunge aside) and how far down it reaches, for the damage figures that go with it.
-  const unitStands = new Map<number, { x: number; y: number; reach: number }>();
+  // Where each token stands (a lunge aside), for the damage figures that go with it.
+  const unitStands = new Map<number, { x: number; y: number }>();
   // A held garrison stands in its city, under the banner: its padlock is drawn after the banners so it is never hidden.
   const lockMarks: { x: number; y: number; w: number }[] = [];
   // Veteran name ribbons are drawn after every token, so a neighbour's figure never cuts one in half.
@@ -1349,7 +1349,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
         liftedHits.push({ hex: u.pos, rect: { x: left, y: top, w: right - left, h: y + tw * 1.3 - top } });
       }
     }
-    if (inp.cues?.length) unitStands.set(u.id, { x, y, reach: far ? tw : tw * 1.85 + 11 });
+    if (inp.cues?.length) unitStands.set(u.id, { x, y });
     const shift = inp.unitShift?.get(u.id);
     if (shift) { x += shift.x * z; y += shift.y * z; }
     const faction = factionOf.get(u.owner);
@@ -1667,10 +1667,12 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   });
 
   // Battle results from the last turn: damage and losses by the units and cities that took them, fading out.
-  for (const c of inp.cues ?? []) {
+  // The cities' own come last, on top.
+  const cues = [...(inp.cues ?? [])].sort((a, b) => Number(a.unit == null) - Number(b.unit == null));
+  for (const c of cues) {
     if (c.alpha <= 0) continue;
     const size = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
-    const p = cueSpot(c.text, size, hexPx, S2(c.hex), c.unit != null ? unitStands.get(c.unit) : undefined, banners.find((b) => hexEq(b.c.pos, c.hex))?.cover, bannerCovers);
+    const p = cueSpot(c.text, size, hexPx, S2(c.hex), c.unit != null ? unitStands.get(c.unit) : undefined, far ? tw : tw * 1.85 + 11, banners.find((b) => hexEq(b.c.pos, c.hex))?.cover, bannerCovers, far);
     ctx.save();
     ctx.globalAlpha = c.alpha;
     ctx.font = `700 ${size}px ${FONTS[look].sans}`;

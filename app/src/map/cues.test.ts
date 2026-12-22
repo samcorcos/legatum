@@ -57,15 +57,19 @@ it('each figure belongs to the living unit that lost the health, wherever it now
 });
 
 it('a figure keeps clear of every banner, and of the unit it is about', () => {
-  const size = 18, hexPx = 43, tile = { x: 100, y: 100 }, unit = { x: 120, y: 90, reach: 44 };
-  const spot = (u: typeof unit | undefined, own?: { x: number; y: number; w: number; h: number }, all = own ? [own] : []) => cueSpot('−35', size, hexPx, tile, u, own, all);
+  const size = 18, hexPx = 43, tile = { x: 100, y: 100 }, unit = { x: 120, y: 90 }, reach = 44;
+  const spot = (u: typeof unit | undefined, own?: { x: number; y: number; w: number; h: number }, all = own ? [own] : [], far = false) => cueSpot('−35', size, hexPx, tile, u, reach, own, all, far);
   expect(spot(unit)).toEqual({ x: 120, y: 90 - hexPx * 0.95 });
   expect(spot(undefined)).toEqual({ x: 100, y: 100 - hexPx * 0.95 });
   // A city's own loss: above its whole banner block.
   const banner = { x: 40, y: 20, w: 120, h: 50 };
   expect(spot(undefined, banner).y + size / 2).toBeLessThan(banner.y);
+  // Zoomed out, below its seal: its attackers' figures fill the row above.
+  expect(spot(undefined, banner, [banner], true).y - size / 2 - 10).toBeGreaterThanOrEqual(banner.y + banner.h);
   // A unit in the city or just below it: its figure would sit on the banner's meters, so it goes under the unit, drift and all.
-  expect(spot(unit, undefined, [banner]).y - size / 2 - 10).toBeGreaterThanOrEqual(unit.y + unit.reach);
+  expect(spot(unit, undefined, [banner]).y - size / 2 - 10).toBeGreaterThanOrEqual(unit.y + reach);
+  // So does the word over a unit that fell there, clear of the victor's token on that tile.
+  expect(spot(undefined, undefined, [banner]).y - size / 2 - 10).toBeGreaterThanOrEqual(tile.y + reach);
   // Beside the banner there is room above.
   expect(spot({ ...unit, x: 200 }, undefined, [banner]).y).toBe(90 - hexPx * 0.95);
 });

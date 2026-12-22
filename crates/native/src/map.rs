@@ -298,10 +298,12 @@ impl NativeMap {
                 let quads = land.1.visible(&self.camera, w, h);
                 self.renderer.set_sprites(&self.device, &self.queue, &quads);
                 if let Some(m) = &mut moment {
-                    // A figure goes with what was hit, and none shows through the bar at the top of the screen.
+                    // A figure goes with what was hit, and none shows through the bar at the top of the screen (9: half the
+                    // tallest).
                     land.1.place_cues(&mut m.cues, &self.camera, w, h);
                     let top = self.covered.0 as f64 / self.dpr_hint;
-                    m.cues.retain(|c| c.spot.is_none_or(|p| p.y - c.rise > top));
+                    m.cues
+                        .retain(|c| c.spot.is_none_or(|p| p.y - c.rise - 9.0 > top));
                 }
                 // The fights over the units and banners: nothing to draw, and nothing done, when none play.
                 let frame = match (&moment, land.1.seats()) {
