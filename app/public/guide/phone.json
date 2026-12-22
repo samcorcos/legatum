@@ -1172,7 +1172,7 @@
     },
     {
      "k": "p",
-     "t": "The moment any team reaches its target, the Victory race shows how many turns it has held it. If that team ends a turn below its target, its count goes back to zero and the turn report says so. The game also ends when only one team survives, or at turn 500."
+     "t": "The moment any team reaches its target, a page over the map tells every player, and the Victory race shows how many turns it has held it. If that team ends a turn below its target, its count goes back to zero and the turn report says so. The game also ends when only one team survives, or at turn 500."
     },
     {
      "k": "h",

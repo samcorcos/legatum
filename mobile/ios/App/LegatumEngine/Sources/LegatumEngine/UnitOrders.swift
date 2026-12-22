@@ -141,6 +141,9 @@ struct UnitOrderButtons: View {
                 .onAppear { width = proxy.size.width }
                 .onChange(of: proxy.size.width) { width = $0 }
         })
+        // The question is about this unit this turn: an online turn can end under it.
+        .onChange(of: unit.id) { _ in asking = nil }
+        .onChange(of: game.snapshot?.turn) { _ in asking = nil }
         .confirmationDialog(asking?.confirm ?? "", isPresented: Binding(
             get: { asking != nil },
             set: { if !$0 { asking = nil } }
