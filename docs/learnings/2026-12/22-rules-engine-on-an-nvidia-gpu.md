@@ -16,6 +16,7 @@ Issue: #2553 (step 3).
 - **Why:** a GPU runs threads in groups of 32 that move in step. Different games take different branches, so a full group of 32 took 2.6 seconds, against roughly 3.5 for playing its games one after another. Even 32 identical copies reached only 5,500 a second, so branching is not the only limit; the rest is probably memory (the engine follows pointers all over it), but that was not profiled.
 - **A hand-written kernel is not 100x either.** Movement-cost fields, the friendliest part, written for the GPU by hand: 2.41 million a second on the L4, 0.86 million on 16 M3 Max threads (2.8x) and 0.29 million on the L4 machine's 12 threads (8.2x).
 - **Not measured:** an A100, H100 or G4. Colab had none free.
+- **Decision (maintainer, 2026-12-22):** no more GPU work on the engine; simulation speed comes from the CPU engine.
 
 How it was built, if anyone tries again (nothing of this is in the repository):
 
