@@ -19,7 +19,14 @@ import type { Order, PlayerView } from './types';
 vi.mock('./client', async (original) => ({ ...await original<typeof import('./client')>(), createClient: async () => new FixtureClient() }));
 vi.mock('./feel', async (original) => ({ ...await original<typeof import('./feel')>(), feel: { select: vi.fn(), ready: vi.fn(), invalid: vi.fn() }, playTurnFeedback: vi.fn(), cancelTurnFeedback: vi.fn() }));
 
-beforeEach(() => { useGame.setState(useGame.getInitialState(), true); vi.clearAllMocks(); });
+// Holds the restore of the campaigns' orders back, as a slow first load of the engine does.
+const restore = vi.hoisted(() => ({ held: null as Promise<void> | null }));
+vi.mock('./campaigns', async (original) => {
+  const real = await original<typeof import('./campaigns')>();
+  return { ...real, restoreCampaignOrders: async (...args: Parameters<typeof real.restoreCampaignOrders>) => { await restore.held; return real.restoreCampaignOrders(...args); } };
+});
+
+beforeEach(() => { restore.held = null; useGame.setState(useGame.getInitialState(), true); vi.clearAllMocks(); });
 afterEach(() => { useGame.getState().leaveOnline(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function start() {
   const s = explorationFixture();
@@ -89,7 +96,8 @@ it('Online submits client-planned orders before Ready using only the joined seat
   expect(socket.sent.at(-1)).toMatchObject({ type: 'ready', ready: true });
 });
 
-it('Online keeps units in their campaign when the page reloads while Ready', async () => {
+/** A campaign's turn, rejoined after a reload: the host still holds the list sent at Ready. */
+async function rejoinWhileReady() {
   const setup = wallsFixture();
   const horses = [[5, 6], [6, 6], [5, 7]].map(([c, r]) => spawnUnit(setup.fixture, 0, 'Horseman', fromOffset(c!, r!), false).id);
   refreshVision(setup.fixture);
@@ -106,13 +114,42 @@ it('Online keeps units in their campaign when the page reloads while Ready', asy
   useGame.setState({ client: null, views: null, net: { status: { mode: 'server', has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: null, conn: 'connecting' } });
   useGame.getState().joinSeat(0, 'Explorer');
   const socket = sockets[0]; socket.open();
-  // The host still holds the list sent at Ready.
   socket.push({ type: 'welcome', seat: 0, game_id: 'campaign', orders: held });
   socket.push({ type: 'view', view });
-  await vi.waitFor(() => {
+  const inCampaign = () => {
     const s = useGame.getState();
-    expect(s.busy).toBeNull();
-    expect(s.views![0].units.filter((u) => campaignOf(u, s.orders[0]) === setup.open).map((u) => u.id)).toEqual(horses);
+    return s.views![0].units.filter((u) => campaignOf(u, s.orders[0]) === setup.open).map((u) => u.id);
+  };
+  return { socket, view, horses, inCampaign };
+}
+
+it('Online keeps units in their campaign when the page reloads while Ready', async () => {
+  const { socket, horses, inCampaign } = await rejoinWhileReady();
+  await vi.waitFor(() => {
+    expect(useGame.getState().busy).toBeNull();
+    expect(inCampaign()).toEqual(horses);
+  });
+  await useGame.getState().toggleReady();
+  expect(socket.sent.at(-1)).toMatchObject({ type: 'ready', ready: true });
+  expect(useGame.getState().orders[0].filter((o) => o.type === 'SetCampaign')).toEqual([]);
+});
+
+it('Online holds Ready until the campaigns are restored, even when another view of the turn arrives', async () => {
+  let release!: () => void;
+  restore.held = new Promise((done) => { release = done; });
+  const { socket, view, horses, inCampaign } = await rejoinWhileReady();
+  await vi.waitFor(() => expect(useGame.getState().busy).toBe('Planning automation…'));
+  // A teammate's diplomacy sends the same turn's view again while the restore is still waiting.
+  socket.push({ type: 'view', view: structuredClone(view) });
+  const before = socket.sent.length;
+  await useGame.getState().toggleReady();
+  expect(socket.sent.slice(before)).toEqual([]);
+  expect(useGame.getState().ready[0]).toBe(false);
+
+  release();
+  await vi.waitFor(() => {
+    expect(useGame.getState().busy).toBeNull();
+    expect(inCampaign()).toEqual(horses);
   });
   await useGame.getState().toggleReady();
   expect(socket.sent.at(-1)).toMatchObject({ type: 'ready', ready: true });

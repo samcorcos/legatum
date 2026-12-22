@@ -8,8 +8,8 @@ same turn gets it back and used it as the player's plan. A campaign member with 
 ordered by hand, so at the next Ready every member left its campaign.
 
 **Why it is not obvious.** Nothing in an order says who wrote it. The web tells them apart with an in-memory set
-(`planned` in `app/src/campaigns.ts`), which a page reload also loses, so the web has the same fault on a reload
-while Ready. It is not fixed there yet.
+(`planned` in `app/src/campaigns.ts`), which a page reload also loses. `restoreCampaignOrders` puts them back there
+(`22-web-reload-while-ready-left-campaigns.md`).
 
 **Fix (native).** `ClientSession::drop_campaign_orders` takes the members' orders and the leave orders Ready adds
 out of the held list, then runs Ready's own generation on what is left. Only when that gives the held list again

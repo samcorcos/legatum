@@ -11,6 +11,9 @@ player's own and its unit left the campaign at the next Ready.
 that gives the same orders are they marked as the campaigns'. The store runs it when it joins or reconnects, and
 Ready waits for it. A member's order the player gave before Ready doesn't match, so that unit still leaves.
 
+**`busy` alone is not a guard.** The host can send the same turn's view again during the wait (a teammate's
+diplomacy), and every view clears `busy`. The wait has a marker of its own, `campaignRestore` in `app/src/store.ts`.
+
 **Known limits.** As in the iPhone fix (#2537): when the campaign look-ahead stops at its time cap it can plan
 differently the second time. The check is also all or nothing: after Ready is taken back, changing one member's order
 or adding a unit makes it fail for every member. In both cases the orders stay as the player's, and the units leave as

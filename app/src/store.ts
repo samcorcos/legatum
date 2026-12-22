@@ -1515,18 +1515,28 @@ export const useGame = create<State>((set, get) => {
     set({ net: null, staging: null, stagingSeat: null, stagingConnected: false, stagingLeaving: false, joinCodeText: '', joinCodeRejected: null, joinCodeLockout: null });
   };
 
-  /** Ready waits (busy) until the campaigns' orders in the list the host handed back are told from the player's. */
+  /**
+   * The restore under way after joining or reconnecting: until the campaigns' orders in the list the host handed back
+   * are told from the player's, Ready would send their units out of the campaign. It lasts through other views of the
+   * same turn; a new turn, game or connection replaces it.
+   */
+  let campaignRestore: { rc: RemoteClient; turn: string } | null = null;
+  const turnKey = (rc: RemoteClient, view: PlayerView) => `${rc.gameId}:${view.turn}`;
   const restoreCampaigns = async (rc: RemoteClient, view: PlayerView, held: Order[]) => {
-    if (get().client !== rc || get().busy || !hasCampaigns(view, held)) return;
+    if (get().client !== rc || !hasCampaigns(view, held)) return;
+    const mine = campaignRestore = { rc, turn: turnKey(rc, view) };
     set({ busy: 'Planning automation…' });
     try {
       const restored = await restoreCampaignOrders(view, held);
       // A new list, so the map and the campaign cards read the orders again.
-      if (restored && get().client === rc) set({ orders: [...get().orders] });
+      if (restored && campaignRestore === mine && get().client === rc) set({ orders: [...get().orders] });
     } catch (error) {
       console.error('legatum: planning the campaigns again after joining failed', error);
     } finally {
-      if (get().client === rc && get().busy === 'Planning automation…') set({ busy: null });
+      if (campaignRestore === mine) {
+        campaignRestore = null;
+        if (get().client === rc && get().busy === 'Planning automation…') set({ busy: null });
+      }
     }
   };
 
@@ -1627,7 +1637,10 @@ export const useGame = create<State>((set, get) => {
       view: (view, turn, resetOrders, meta) => {
         if (!live()) return;
         lastValidatedErrors = [];
-        set({ busy: null, error: null });
+        // Joining or reconnecting (not open yet): the host's copy of the orders has lost whose they are.
+        const rejoined = rc.state !== 'open';
+        if (rejoined || campaignRestore?.rc !== rc || campaignRestore.turn !== turnKey(rc, view)) campaignRestore = null;
+        set({ busy: campaignRestore ? 'Planning automation…' : null, error: null });
         const next = [view];
         const orders = [rc.pendingOrders()];
         const prev = get().views;
@@ -1643,8 +1656,7 @@ export const useGame = create<State>((set, get) => {
         };
         // Run after RemoteClient has installed the view and completed its reconnect handshake.
         queueMicrotask(readyObserver);
-        // Joining or reconnecting (not open yet): the host's copy of the orders has lost whose they are.
-        if (rc.state !== 'open') queueMicrotask(() => void restoreCampaigns(rc, view, orders[0]!));
+        if (rejoined) queueMicrotask(() => void restoreCampaigns(rc, view, orders[0]!));
         if (!prev || get().client !== rc) {
           // First view after joining.
           const importedIntros = hostedIntroHistory ?? [];
@@ -2685,6 +2697,7 @@ export const useGame = create<State>((set, get) => {
     toggleReady: async (which) => {
       const { seat, ready, errors, orders, busy, views, observer: obs } = get();
       if (obs.active || busy || !views || views[0]?.finished) return;
+      if (campaignRestore && campaignRestore.rc === get().client) return;
       const s = which ?? seat;
       const seatView = views[s];
       if (!seatView) return;
