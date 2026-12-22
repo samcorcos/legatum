@@ -16,8 +16,13 @@ that a new turn from the host must clear what End turn clears (`economy.page`, t
 The same holds for anything that asks the engine (2026-12-22, round 6): `with_game` finds no game for an online seat
 and returns an error that the callers turn into None, so the ranged strip and the Declare War page showed no odds and
 deal prices read "Would not accept". Forecasts now go to the host (`ForecastAsk`: unit, target, melee or ranged, the
-War declarations queued this turn; `pending_wars` on the wire, as `app/src/remote.ts`); deals with AI empires say
-they are not in online games on the phone yet. Online pre-checks cannot refuse (the host validates after the edit),
+War declarations queued this turn; `pending_wars` on the wire, as `app/src/remote.ts`); an offer to an AI empire
+is a blocked row, "Not in online games yet." (its own state, so the price tag does not read as a refusal). Online pre-checks cannot refuse (the host validates after the edit),
 so `remote_validation` drops the orders the host refused from the plan. Tests host a staged save
 (`Host { save }`, the web's `fromSave` path): note `GameSetup::standard` puts the two humans on one team, so a test
 fight is against an AI empire (player 2).
+
+Answers pair with the lists sent oldest first, so a connection drop that loses an answer shifts every later pairing:
+edit L, L2, back to L, and L2's error indexes would drop a valid order from L (2026-12-22, round 7). A drop now forgets
+what is still owed (`RemoteTurn::reconnected`: lists being validated, errors, forecasts asked), and the rejoin's
+resync sends the plan again.

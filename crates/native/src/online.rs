@@ -89,8 +89,6 @@ pub(crate) fn newest_view() -> Option<(u32, u8)> {
 
 // ---- The game screen's side: what an online session keeps ----
 
-/// What a native session in online mode keeps besides its view and plan: the seats, Ready, what was sent to the
-/// host and what it answered.
 /// A forecast asked of the host: the attack, melee or ranged, with this turn's queued War declarations counted as made.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ForecastAsk {
@@ -100,6 +98,8 @@ pub struct ForecastAsk {
     pub wars: Vec<legatum_core::TeamId>,
 }
 
+/// What a native session in online mode keeps besides its view and plan: the seats, Ready, what was sent to the
+/// host and what it answered.
 pub struct RemoteTurn {
     pub game_id: String,
     pub seat: usize,
@@ -182,9 +182,8 @@ impl RemoteTurn {
         self.forecast_req.clear();
     }
 
-    /// The host's answer for the oldest list sent: kept, and a line for the notice when it refused part of the
-    /// orders on screen now.
-    /// With it, the orders the host refused from the list on screen now, for the plan to drop.
+    /// The host's answer for the oldest list sent, kept; when that list is the one on screen now and the host refused
+    /// part of it, the notice line and the refused orders, for the plan to drop.
     pub fn validated(
         &mut self,
         errors: Vec<OrderError>,
@@ -203,6 +202,15 @@ impl RemoteTurn {
             .flatten();
         self.errors = Some((list, errors));
         answer
+    }
+
+    /// The connection dropped: answers still owed for lists and forecasts sent before it are lost, so nothing waits for
+    /// them (a late answer would pair with the wrong list, and an unanswered forecast would never be asked again).
+    pub fn reconnected(&mut self) {
+        self.validating.clear();
+        self.errors = None;
+        self.forecast_req.clear();
+        self.asked.borrow_mut().clear();
     }
 
     /// Ready, or back to planning (the turn button).
@@ -1445,6 +1453,9 @@ impl Online {
         if let Some(r) = self.session.as_mut().and_then(ClientSession::remote_mut)
             && r.conn != conn
         {
+            if r.conn == Conn::Open {
+                r.reconnected();
+            }
             r.conn = conn;
             changed = true;
         }
@@ -2081,6 +2092,49 @@ pub unsafe extern "C" fn legatum_online_free(online: *mut Online) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What `drain_session` does when it sends a list.
+    fn send(r: &mut RemoteTurn, list: &[Order]) {
+        r.sent = Some(list.to_vec());
+        r.validating.push_back(list.to_vec());
+    }
+
+    #[test]
+    fn a_dropped_connection_forgets_the_answers_it_owed() {
+        let skip = |u: u32| Order::SkipUnit { unit: UnitId(u) };
+        let l = vec![skip(1), skip(2)];
+        let l2 = vec![skip(3), skip(2)];
+        let mut r = RemoteTurn::new("g".into(), 1, false);
+        // L goes, and the connection drops before its answer.
+        send(&mut r, &l);
+        let ask = ForecastAsk {
+            unit: UnitId(1),
+            target: Hex { q: 2, r: 3 },
+            ranged: true,
+            wars: Vec::new(),
+        };
+        assert!(r.forecast(ask.clone()).is_none());
+        let asked = r.asked.borrow_mut().drain(..).collect::<Vec<_>>();
+        r.forecast_req.insert(7, asked[0].clone());
+        r.reconnected();
+        // The rejoin sends L again; then L2, then back to L, before any answer.
+        send(&mut r, &l);
+        send(&mut r, &l2);
+        send(&mut r, &l);
+        let fine = r.validated(Vec::new(), &l);
+        assert!(fine.is_none());
+        // L2's answer refuses its first order: it pairs with L2, not with an L, so L keeps both orders.
+        let refused = vec![OrderError {
+            index: 0,
+            message: "No.".into(),
+        }];
+        assert!(r.validated(refused, &l).is_none());
+        assert!(r.validated(Vec::new(), &l).is_none());
+        assert!(r.errors_for(&l).is_empty());
+        // The forecast lost in the drop is asked again.
+        assert!(r.forecast(ask.clone()).is_none());
+        assert_eq!(*r.asked.borrow(), vec![ask]);
+    }
 
     #[test]
     fn an_empire_is_named_in_the_singular() {

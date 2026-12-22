@@ -431,7 +431,7 @@ struct Carried {
 const MAX_REWINDS: usize = 1000;
 
 /// An offer to an AI empire in an online game: the phone cannot ask the host for the AI's price yet.
-const ONLINE_NO_QUOTES: &str = "Deals with AI empires are not in online games on the phone yet.";
+const ONLINE_NO_QUOTES: &str = "Not in online games yet.";
 
 impl Carried {
     fn from_envelope(envelope: &SaveEnvelope) -> Carried {
@@ -735,6 +735,7 @@ impl ClientSession {
                 remote.sent = None;
                 remote.ready = false;
                 remote.submit = None;
+                remote.reconnected();
             }
             None if new_turn => self.plan = Plan::default(),
             None => {}
@@ -1352,6 +1353,7 @@ impl ClientSession {
                 no_answer: false,
                 unavailable: false,
                 reason: Some(ONLINE_NO_QUOTES.into()),
+                blocked: true,
             });
         }
         let kind_json = serde_json::to_string(&kind).ok()?;
