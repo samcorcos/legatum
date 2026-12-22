@@ -6,6 +6,8 @@
 // in one tap over the Cities list (#2131).
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { coreFixture } from '../src/test/coreFixture';
+import { siegeFixture } from '../src/test/siegeFixture';
 import { setMapSeed } from './mapSeed';
 import type { GameWindow } from './tour/helpers';
 
@@ -97,6 +99,30 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await expect(page.locator('.tip-bubble:visible')).toContainText('Royal Tomb Â· 6 of 15 turns');
     await expect(page.locator('.tip-bubble:visible')).toContainText('None of your cities builds or grows');
     await page.screenshot({ path: info.outputPath(`tomb-${size.width}.png`) });
+  });
+
+  for (const kind of ['attack', 'approach'] as const) test(`the World map medallion and key say a city's alarm (${kind})`, async ({ page }, info) => {
+    test.setTimeout(120_000);
+    await page.addInitScript((game) => {
+      if (!location.protocol.startsWith('http')) return;
+      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
+      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    }, coreFixture(siegeFixture(kind === 'attack' ? { fresh: true } : { approach: true }).fixture));
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Continue/ }).tap();
+    await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    const map = page.getByTestId('world-map-button'), dot = page.getByTestId('world-map-alarm');
+    await expect(map).toHaveAccessibleName(kind === 'attack' ? 'World map: 1 city under attack' : 'World map: Army closing on 1 city');
+    await expect(dot).toHaveCSS('background-color', kind === 'attack' ? 'rgb(193, 39, 27)' : 'rgb(184, 101, 29)');
+    await page.screenshot({ path: info.outputPath(`map-dot-${kind}-${size.width}.png`) });
+    await map.tap();
+    const key = page.getByTestId('world-map').locator('.minimap-legend');
+    await expect(key.getByText('Under attack')).toHaveCount(kind === 'attack' ? 1 : 0);
+    await expect(key.getByText('Army closing')).toHaveCount(kind === 'attack' ? 0 : 1);
+    expect(await outside(page)).toEqual([]);
+    await settled(page.getByTestId('world-map'));
+    await page.screenshot({ path: info.outputPath(`world-map-${kind}-${size.width}.png`) });
   });
 
   test('the map tools are medallions; the world map opens as a full-width sheet and Ping needs a teammate', async ({ page }, info) => {

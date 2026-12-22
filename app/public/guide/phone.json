@@ -2176,7 +2176,7 @@
     },
     {
      "k": "dd",
-     "t": "Tap World map on the right edge to see the whole map; tap a place to go there. A red dot means a city of yours is under attack or an army is closing."
+     "t": "Tap World map on the right edge to see the whole map; tap a place to go there. A red dot on it means a city of yours is under attack; an amber dot, that an army is closing on one. The World map’s key names each ring."
     },
     {
      "k": "h",

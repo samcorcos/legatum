@@ -627,6 +627,9 @@ const MAX_REWINDS: usize = 1000;
 /// An offer to an AI empire in an online game: the phone cannot ask the host for the AI's price yet.
 const ONLINE_NO_QUOTES: &str = "No live price in online games.";
 
+/// End turn refused while the connection is down; a reconnect takes it back.
+const READY_WHEN_CONNECTED: &str = "You can be Ready once you are connected again.";
+
 impl Carried {
     fn from_envelope(envelope: &SaveEnvelope) -> Carried {
         let rewinds = envelope
@@ -985,6 +988,9 @@ impl ClientSession {
                 remote.ready = false;
                 remote.submit = None;
                 remote.reconnected();
+                if self.notice.as_deref() == Some(READY_WHEN_CONNECTED) {
+                    self.notice = None;
+                }
             }
             None if new_turn => self.plan = Plan::default(),
             None => {}
@@ -1089,7 +1095,7 @@ impl ClientSession {
             remote.toggle_ready();
             remote.submit = remote.ready.then_some((base, picks));
         } else {
-            self.notice = Some("You can be Ready once you are connected again.".into());
+            self.notice = Some(READY_WHEN_CONNECTED.into());
         }
     }
 
@@ -1427,7 +1433,7 @@ impl ClientSession {
                 if self.own_unit(unit).is_some() {
                     self.economy.page = None;
                     self.select(Some(Selection::Unit(unit)));
-                } else {
+                } else if !self.view.finished {
                     self.notice = Some("That unit is not yours.".into());
                 }
             }
@@ -1862,11 +1868,12 @@ impl ClientSession {
         q
     }
 
+    /// Your unit `id`, while the game goes on: a finished game selects no unit, so it offers no order or forecast.
     fn own_unit(&self, id: UnitId) -> Option<&UnitView> {
         self.view
             .units
             .iter()
-            .find(|u| u.id == id && u.owner == self.view.me)
+            .find(|u| u.id == id && u.owner == self.view.me && !self.view.finished)
     }
 
     fn selected_unit(&self) -> Option<&UnitView> {
@@ -1998,7 +2005,16 @@ impl ClientSession {
             Some(Selection::City(c)) => Some(CycleEntry::City(c)),
             None => None,
         };
-        let next = next_in_cycle(&self.view, hex, current);
+        // A finished game selects no unit (`own_unit`): only the city on the tile.
+        let next = if self.view.finished {
+            self.view
+                .cities
+                .iter()
+                .find(|c| c.owner == self.view.me && c.pos == hex)
+                .map(|c| CycleEntry::City(c.id))
+        } else {
+            next_in_cycle(&self.view, hex, current)
+        };
         // A running campaign's target city (its ring on the map) selects the campaign's first unit.
         let campaign = self.campaign_first_unit_at(hex);
         // Byzantium: a rival city it may buy opens its offer.

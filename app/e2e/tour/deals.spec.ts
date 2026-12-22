@@ -191,7 +191,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     const panel = await openDiplomacy(page);
     const row = panel.locator('.empire-row.open');
     await expect(row.getByTestId('offer-outcome')).toHaveText(`Declined your Alliance offer · turn ${TURN - 1}They want to stay free to attack you.`);
-    await expect(panel.locator('.empire-detail .diplomacy-unavailable')).toHaveText(`Not now: Alliance, Open Borders. Waiting for Switzerland’s answer to your Open Borders offer, due turn ${TURN + 1}.`);
+    await expect(panel.locator('.empire-detail .diplomacy-unavailable')).toHaveText(`Not now: Alliance, Open Borders. Waiting for Switzerland’s answer to your Open Borders offer, due turn\u00a0${TURN + 1}.`);
     await row.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd8-offer-waits-rejected-row');

@@ -301,8 +301,9 @@ As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `camp
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
 doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
 another city (hangar room shown), Upgrade (the Biplane's Fighter or Bomber choice, Gold and supply checked), and the
-filled button bottom right gives the chosen order (the best target is pre-chosen: "Strike Surat" beside a quiet
-Wait; a Fighter's is "Stay on guard", with nothing pre-chosen), or once it has an order "Back to the map" beside a
+filled button bottom right gives the chosen order (the best target is pre-chosen, `AirPage::best`: "Strike Surat"
+beside a quiet Wait, never a target whose Air Defence stops the strike; a Fighter's is "Stay on guard", with nothing
+pre-chosen; online, nothing is pre-chosen and the rows keep the map's order while the host still owes a forecast), or once it has an order "Back to the map" beside a
 quiet Cancel order. Choose on the map rings the aiming
 aircraft's strike range (`Marks::air`, drawn in `crates/render/src/overlay.rs` as the web's `airOverlay.ts`) and marks the
 candidates; a first tap on a target shows the strike's forecast and a second (or Strike) orders it, back on the map.
@@ -351,7 +352,8 @@ As built (2026-12-21): map lenses, the world map and city alarms (`NativeMapTool
 `alarms.rs`; `crates/native/src/lens.rs`, `worldmap.rs`; `crates/render/src/minimap.rs`). Two medallions on the right
 edge above the turn button, hidden while a surface is at the foot (`Foot.hasSurface`: the picker, the forecast strip
 or a unit's tray; the goal strip is not one, so the tools stay above it): the Lens (marked while Settle is on) and the
-world map (a red dot while a city of yours is under attack or has an army closing, counted in its VoiceOver value). Once the game is over the tools go and the lens is Default, so a Settle lens left on goes too. The Lens opens a short sheet in the foot's place with Default and Settle as radio rows; a
+world map (a dot while a city of yours is under attack, red, or only has an army closing, amber, counted in its VoiceOver
+value). Once the game is over the tools go and the lens is Default, so a Settle lens left on goes too. The Lens opens a short sheet in the foot's place with Default and Settle as radio rows; a
 selected Settler (or a Roman veteran that can found) brings Settle by itself, unless the player chose another lens for
 it, as `resolveLens`. Under Settle the map shows each scored site's wash in its band's green with a rim, the top three
 ringed in ink and named by badges ("Best spot", "#2", "#3"; gilt "Best Colonia site"), Rome's Colonia sites in gilt
@@ -361,7 +363,8 @@ lens on. Choosing Settle keeps the sheet open; it grows to the top three as rows
 the capital, in the web's words. The world map is the web's minimap (`minimapView.ts`) painted by the renderer on the
 CPU: terrain, fog, borders, units, cities and capitals, goal cities, your scouts, the map's view framed, and your
 cities under attack (red ring) or with an army closing (amber, dashed), as `citiesUnderAttack` sorts them, drawn last
-with a dark keyline so a ring reads by shape as well as hue (the web's `minimapView.ts` changed with it); a tap moves the
+with a dark keyline so a ring reads by shape as well as hue, and wider round a capital's frame or a gilt goal ring so
+both show (the web's `minimapView.ts` changed with it); the key names a ring's colour while one is drawn; a tap moves the
 map there and closes the sheet, a drag pans under the finger (golden in `crates/render/tests/minimap.rs`). VoiceOver
 offers each alarmed city and the capital as actions on the image. The badges sit where the web's would on an unbounded
 screen with no units (divergence: the web also keeps them clear of tokens, the HUD and the screen's edges, and draws
