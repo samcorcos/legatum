@@ -790,7 +790,7 @@ function projectCopy(project: 'Gold' | 'Science' | 'Food' | 'Grow', faction?: Fa
   const pct = projectPercent(faction, project);
   const from = faction === 'Egypt' ? 'the city’s Food-made build progress' : 'city Production';
   return {
-    summary: `Turns ${pct}% of ${from} into ${project} each turn`,
+    summary: `Turns ${pct}% of ${from} into ${project}`,
     blurb: `While it runs, this city builds nothing else, and ${pct}% of ${faction === 'Egypt' ? 'the city’s Food-made build progress' : 'its Production'} comes out as ${project} every turn. It never finishes: pick another item to stop it.`,
   };
 }
