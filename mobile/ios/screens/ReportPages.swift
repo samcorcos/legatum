@@ -15,15 +15,23 @@ let reportPages: [TourPage] = [
 
 @MainActor
 private extension NativeGame {
+    /// End turns, putting away the game moments, which cover every page.
     func playTurns(_ count: Int) async {
-        for _ in 0..<count { await playTurn() }
+        for _ in 0..<count {
+            await playTurn()
+            while let moment = snapshot?.moment {
+                send(["m": "dismiss_moment"])
+                guard await wait({ self.snapshot?.moment?.id != moment.id }) else { return }
+            }
+        }
     }
 
     /// End a turn and keep the screen as it looks while the summary is up: it leaves after 4 seconds, before the tour
     /// takes its picture. The map's paintings get their time first.
     func holdSummary() async {
         try? await Task.sleep(nanoseconds: 15_000_000_000)
-        await playTurn()
+        await playTurns(1)
+        try? await Task.sleep(nanoseconds: 500_000_000)
         guard !summary.isEmpty, let window = tourWindow, let still = window.snapshotView(afterScreenUpdates: false) else { return }
         window.addSubview(still)
         heldSummary = true

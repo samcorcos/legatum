@@ -17,6 +17,7 @@ use legatum_core::event_visibility::{SpatialEvent, VisibleEvent};
 use legatum_core::rules::movement::MOVE_STOPPED_PREFIX;
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Event, Faction, Hex, PlayerId, TeamId, UnitId, UnitKind};
+pub use names::cap;
 use serde::Serialize;
 
 /// TS `EventCategory`.
