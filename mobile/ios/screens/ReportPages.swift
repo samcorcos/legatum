@@ -1,0 +1,47 @@
+import UIKit
+
+// The turn report and the end-of-turn lines, for the screenshot tour (ScreenTour.swift, run.sh). Only the screenshot job
+// compiles this file: it is not part of the app.
+let reportPages: [TourPage] = [
+    TourPage("report-sections", save: "p892-sea-rect-t141.current.legatum", open: { await $0.playTurns(1); $0.openReport() }, shown: { $0.snapshot?.report != nil }),
+    TourPage("report-war", save: "p893-unseen-attacker-2119.current.legatum", open: { await $0.playTurns(2); $0.openReport() }, shown: { $0.snapshot?.report != nil }),
+    TourPage("report-war-end", save: "p893-unseen-attacker-2119.current.legatum", open: { await $0.playTurns(2); $0.openReport(); await $0.scrollToEnd() }, shown: { $0.snapshot?.report != nil }),
+    TourPage("report-city-lost", save: "p892-blue-rects-t117.current.legatum", open: { await $0.playTurns(6); $0.openReport() }, shown: { $0.snapshot?.report != nil }),
+    TourPage("turn-summary", save: "p893-unseen-attacker-2119.current.legatum", open: { await $0.holdSummary() }, shown: { _ in heldSummary }),
+    TourPage("turn-summary-long", save: "p892-blue-rects-t117.current.legatum", open: { await $0.holdSummary() }, shown: { _ in heldSummary }),
+]
+
+@MainActor private var heldSummary = false
+
+@MainActor
+private extension NativeGame {
+    func playTurns(_ count: Int) async {
+        for _ in 0..<count { await playTurn() }
+    }
+
+    /// End a turn and keep the screen as it looks while the summary is up: it leaves after 4 seconds, before the tour
+    /// takes its picture. The map's paintings get their time first.
+    func holdSummary() async {
+        try? await Task.sleep(nanoseconds: 15_000_000_000)
+        await playTurn()
+        guard !summary.isEmpty, let window = tourWindow, let still = window.snapshotView(afterScreenUpdates: false) else { return }
+        window.addSubview(still)
+        heldSummary = true
+    }
+
+    func scrollToEnd() async {
+        await wait { self.snapshot?.report != nil }
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        guard let window = tourWindow, let list = scrollView(in: window) else { return }
+        let end = list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height
+        list.setContentOffset(CGPoint(x: 0, y: max(end, -list.adjustedContentInset.top)), animated: false)
+    }
+
+    var tourWindow: UIWindow? {
+        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first
+    }
+
+    func scrollView(in view: UIView) -> UIScrollView? {
+        view as? UIScrollView ?? view.subviews.lazy.compactMap { self.scrollView(in: $0) }.first
+    }
+}
