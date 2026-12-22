@@ -90,7 +90,7 @@ These clips are recorded from the running game.
     <td width="50%"><img src="docs/media/loop-factions.webp" alt="The faction picker: the peoples, each with a sheet of strengths and the price that pays for them." width="100%"></td>
   </tr>
   <tr>
-    <td valign="top"><sub><b>Diplomacy shows its reasoning.</b> An AI's answer to your Alliance offer comes with one plain reason, and <b>How they decided</b> opens its scoring.</sub></td>
+    <td valign="top"><sub><b>Diplomacy shows its reasoning.</b> When an empire refuses an Alliance, you can see what counted for and against it.</sub></td>
     <td valign="top"><sub><b>Choosing a people.</b> Every strength is paired with the price that pays for it.</sub></td>
   </tr>
 </table>

@@ -734,7 +734,7 @@ function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable
   return <article className="diplomacy-item">
     <strong>{teamName(view, reply.proposal.to)} {reply.accepted ? 'accepted' : 'declined'} {treatyName(reply.proposal)} · turn {reply.effective_turn}</strong>
     {reason && <p>{reason}</p>}
-    {scoring.length > 0 && <details><summary aria-label={`How ${teamName(view, reply.proposal.to)} decided, turn ${reply.effective_turn}`}>How they decided</summary>{scoring.map((line, i) => <p key={i}>{line}</p>)}</details>}
+    {scoring.length > 0 && <details><summary aria-label={`How they decided: ${teamName(view, reply.proposal.to)}, turn ${reply.effective_turn}`}>How they decided</summary>{scoring.map((line, i) => <p key={i}>{line}</p>)}</details>}
   </article>;
 }
 
