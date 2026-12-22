@@ -2470,17 +2470,10 @@ impl ClientSession {
             mode: TapMode::Normal,
         };
         // An aircraft's order is drawn from its base (`air.rs`).
-        let turn = legatum_client::marks::turn_marks(
-            &self.view,
-            &self.plan.orders,
-            &pointer,
-            |o| match o {
-                Order::AirStrike { .. } | Order::AirRecon { .. } | Order::Rebase { .. } => {
-                    self.air_pending_line(o)
-                }
-                _ => None,
-            },
-        );
+        let turn =
+            legatum_client::marks::turn_marks(&self.view, &self.plan.orders, &pointer, |o| {
+                legatum_client::air::air_order_line(&self.view, o)
+            });
         let unit = self.selected_unit();
         let advisor = self
             .advice_now()
@@ -2491,7 +2484,7 @@ impl ClientSession {
         Marks {
             advisor,
             air: self.air_marks(),
-            campaigns: self.campaign_targets(),
+            campaigns: legatum_client::campaigns::campaign_targets(&self.view, &self.plan.orders),
             camps: legatum_render::overlay::camp_marks(&self.view),
             // Aiming an aircraft is its own question: a Settle badge could cover a target's ring, and the aim bar has no
             // room for the lens's key.

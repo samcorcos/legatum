@@ -14,7 +14,7 @@ use legatum_core::data::{
 use legatum_core::kind_set::KindSet;
 use legatum_core::view::{AircraftView, CityView, PlayerView};
 use legatum_core::{CityId, Hex, Order, PlayerId, TeamId, UnitId, UnitKind};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// How far an aircraft strikes and scouts from its city (core `unit_stats(..).range`).
 pub fn strike_range(kind: UnitKind) -> i32 {
@@ -664,6 +664,112 @@ pub fn air_rings(kinds: &[UnitKind]) -> Vec<AirRing> {
     }
     rings.sort_by_key(|r| std::cmp::Reverse(r.radius));
     rings
+}
+
+/// What an aircraft's map picker chooses (TS `AirPick`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AirPick {
+    Strike,
+    Recon,
+    Rebase,
+}
+
+/// TS `pickerCandidates`: the tiles the picker offers, a tap on one being the pick. A strike's targets at Peace are
+/// offered too (the tap asks about War first); a rebase offers each city with room in its hangar.
+pub fn picker_tiles(
+    view: &PlayerView,
+    city: &CityView,
+    plane: &AircraftView,
+    what: AirPick,
+    orders: &[Order],
+) -> Vec<Hex> {
+    match what {
+        AirPick::Strike => {
+            let (hostile, peaceful) = spots_in(view, city.pos, reach(plane.kind), orders);
+            hostile.iter().chain(&peaceful).map(|s| s.at).collect()
+        }
+        AirPick::Recon => recon_targets(view, city.pos, plane.kind),
+        AirPick::Rebase => rebase_options(view, city.id, orders)
+            .into_iter()
+            .filter(|o| o.available)
+            .map(|o| o.pos)
+            .collect(),
+    }
+}
+
+/// What a base shows on the map (TS `AirOverlay`): its aircraft's range rings and the open picker's tiles.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct AirOverlay {
+    pub center: Hex,
+    /// Widest first.
+    pub rings: Vec<AirRing>,
+    pub candidates: Vec<Hex>,
+    /// What the open picker chooses; None while none is open.
+    pub pick: Option<AirPick>,
+    /// The candidate pointed at (its target row hovered, or tapped once on a phone).
+    pub hover: Option<Hex>,
+}
+
+/// TS `airOverlayFor`: the viewer's city `city` with aircraft in its hangar, while the game goes on. `plane` and `what`
+/// are the picker open on one of them (the web's `air` in its store).
+pub fn air_overlay(
+    view: &PlayerView,
+    city: CityId,
+    plane: Option<UnitId>,
+    what: Option<AirPick>,
+    hover: Option<Hex>,
+    orders: &[Order],
+) -> Option<AirOverlay> {
+    let base = view
+        .cities
+        .iter()
+        .find(|c| c.id == city && c.owner == view.me)?;
+    let planes: Vec<&AircraftView> = view
+        .aircraft
+        .iter()
+        .filter(|a| a.city == city && a.owner == view.me)
+        .collect();
+    if planes.is_empty() || view.finished {
+        return None;
+    }
+    let open = planes.iter().find(|a| Some(a.id) == plane).zip(what);
+    let kinds: Vec<UnitKind> = planes.iter().map(|a| a.kind).collect();
+    Some(AirOverlay {
+        center: base.pos,
+        rings: air_rings(&kinds),
+        candidates: open.map_or_else(Vec::new, |(a, what)| {
+            picker_tiles(view, base, a, what, orders)
+        }),
+        pick: open.map(|(_, what)| what),
+        hover,
+    })
+}
+
+/// A queued strike, recon or rebase as a line on the map, from the aircraft's base (TS `airOrderLines`; attack ink
+/// for a strike). None for any other order, or an aircraft not the viewer's.
+pub fn air_order_line(view: &PlayerView, order: &Order) -> Option<crate::marks::PendingLine> {
+    let (plane, to, attack) = match order {
+        Order::AirStrike { plane, target } => (*plane, *target, true),
+        Order::AirRecon { plane, target } => (*plane, *target, false),
+        Order::Rebase { plane, to } => {
+            (*plane, view.cities.iter().find(|c| c.id == *to)?.pos, false)
+        }
+        _ => return None,
+    };
+    let a = view
+        .aircraft
+        .iter()
+        .find(|a| a.id == plane && a.owner == view.me)?;
+    let base = view
+        .cities
+        .iter()
+        .find(|c| c.id == a.city && c.owner == view.me)?;
+    Some(crate::marks::PendingLine {
+        from: base.pos,
+        to,
+        attack,
+    })
 }
 
 /// Own aircraft with a target in reach and no answer yet this turn, by id (the native subset of TS

@@ -62,41 +62,55 @@ export interface PlaceOverlay {
   mark?: ConfirmMark | null;
 }
 
+type Place = ReturnType<typeof useGame.getState>['place'];
+
+/** The tiles a placement offers (a wonder's site, a terrain improvement's tile, or a tile to buy, with its price), for the selected city. */
+export function placeSitesFor(view: PlayerView | null, selection: Selection, place: Place, orders: Order[] | undefined, orderErrors: OrderErrors | undefined) {
+  if (!place || selection?.kind !== 'city' || selection.id !== place.city || !view || view.finished) return null;
+  const d = view.cities.find((c) => c.id === place.city && c.owner === view.me)?.detail;
+  if (!d) return null;
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const own = view.cities.find((c) => c.id === place.city);
+  if (place.intent === 'tile') {
+    // Buying a tile: every buyable tile is lit with its price; the ones the treasury cannot pay are dimmer.
+    const preview = own ? tilePurchasePreview(own, view, orders ?? [], orderErrors ?? []) : null;
+    return { kind: 'tile' as const, name: 'tile', city: own?.name ?? '', intent: place.intent, faction, sites: (preview?.tags ?? []).map((t) => ({ tile: t.tile, lost: null, price: t.price, ring: t.ring, reason: t.reason, base: d.tile_base_price, funds: preview!.funds, queued: t.queued })) };
+  }
+  if (place.improvement && own) {
+    // The phone shell's terrain improvement: its free tiles, nearest first (the card's own tile among them).
+    const sites = improvementSites(own, orders ?? [], place.improvement).map((o) => ({ tile: (o.item as { tile: Hex }).tile, lost: null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }));
+    return { kind: 'improvement' as const, name: improvementName(place.improvement, null), city: '', intent: place.intent, faction, sites };
+  }
+  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder?.lost ?? null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
+  return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites };
+}
+
+type PlaceSites = ReturnType<typeof placeSitesFor>;
+
+/** The site under the pointer: the phone shell's previewed tile stands in for the pointer a touch screen does not have. */
+function placeHoverOf(sites: PlaceSites, place: Place, hover: Hex | null | undefined) {
+  const at = place?.preview ?? hover;
+  return sites && at ? sites.sites.find((x) => hexEq(x.tile, at)) ?? null : null;
+}
+
+/** What the map draws for a placement: the lit tiles, the hovered one, prices while buying, and the phone's previewed tile. */
+export function placeOverlayFor(sites: PlaceSites, place: Place, hover: Hex | null | undefined): PlaceOverlay | null {
+  if (!sites) return null;
+  const placeHover = placeHoverOf(sites, place, hover);
+  // The shell's previewed tile wears the confirm mark, not the hover wash.
+  const mark = !!place?.preview && placeHover ? { tile: placeHover.tile, ok: !placeHover.reason } : null;
+  return sites.sites.some((x) => x.price > 0)
+    ? { candidates: sites.sites.filter((x) => !x.reason).map((x) => x.tile), hover: !mark && placeHover && !placeHover.reason ? placeHover.tile : null,
+      prices: sites.sites.map((x) => ({ tile: x.tile, price: x.price, affordable: !x.reason })), mark }
+    : { candidates: sites.sites.map((x) => x.tile), hover: mark ? null : placeHover?.tile ?? null, mark };
+}
+
 /** A tile-chosen build being placed from the selected city's panel: its eligible tiles, and what the hovered one gives up or adds. */
 export function usePlacePicker(view: PlayerView | null, selection: Selection, orders: Order[] | undefined, orderErrors: OrderErrors | undefined, hover: Hex | null | undefined) {
   const place = useGame((s) => s.place);
-  const placeSites = useMemo(() => {
-    if (!place || selection?.kind !== 'city' || selection.id !== place.city || !view || view.finished) return null;
-    const d = view.cities.find((c) => c.id === place.city && c.owner === view.me)?.detail;
-    if (!d) return null;
-    const faction = view.players.find((p) => p.id === view.me)?.faction;
-    const own = view.cities.find((c) => c.id === place.city);
-    if (place.intent === 'tile') {
-      // Buying a tile: every buyable tile is lit with its price; the ones the treasury cannot pay are dimmer.
-      const preview = own ? tilePurchasePreview(own, view, orders ?? [], orderErrors ?? []) : null;
-      return { kind: 'tile' as const, name: 'tile', city: own?.name ?? '', intent: place.intent, faction, sites: (preview?.tags ?? []).map((t) => ({ tile: t.tile, lost: null, price: t.price, ring: t.ring, reason: t.reason, base: d.tile_base_price, funds: preview!.funds, queued: t.queued })) };
-    }
-    if (place.improvement && own) {
-      // The phone shell's terrain improvement: its free tiles, nearest first (the card's own tile among them).
-      const sites = improvementSites(own, orders ?? [], place.improvement).map((o) => ({ tile: (o.item as { tile: Hex }).tile, lost: null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }));
-      return { kind: 'improvement' as const, name: improvementName(place.improvement, null), city: '', intent: place.intent, faction, sites };
-    }
-    const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder?.lost ?? null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
-    return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites };
-  }, [place, selection, view, orders, orderErrors]);
-  // The phone shell's previewed tile stands in for the pointer a touch screen does not have.
-  const at = place?.preview ?? hover;
-  const placeHover = placeSites && at ? placeSites.sites.find((x) => hexEq(x.tile, at)) ?? null : null;
-  const previewed = !!place?.preview && !!placeHover;
-  const placeOverlay: PlaceOverlay | null = useMemo(() => {
-    if (!placeSites) return null;
-    // The shell's previewed tile wears the confirm mark, not the hover wash.
-    const mark = previewed && placeHover ? { tile: placeHover.tile, ok: !placeHover.reason } : null;
-    return placeSites.sites.some((x) => x.price > 0)
-      ? { candidates: placeSites.sites.filter((x) => !x.reason).map((x) => x.tile), hover: !mark && placeHover && !placeHover.reason ? placeHover.tile : null,
-        prices: placeSites.sites.map((x) => ({ tile: x.tile, price: x.price, affordable: !x.reason })), mark }
-      : { candidates: placeSites.sites.map((x) => x.tile), hover: mark ? null : placeHover?.tile ?? null, mark };
-  }, [placeSites, placeHover, previewed]);
+  const placeSites = useMemo(() => placeSitesFor(view, selection, place, orders, orderErrors), [place, selection, view, orders, orderErrors]);
+  const placeHover = placeHoverOf(placeSites, place, hover);
+  const placeOverlay: PlaceOverlay | null = useMemo(() => placeOverlayFor(placeSites, place, hover), [placeSites, placeHover, place?.preview]); // eslint-disable-line react-hooks/exhaustive-deps
   // Buying a tile: an affordable lit tile says what a click does; an unaffordable one is refused in place, in red, on the tile card.
   const placeRefusal = placeSites?.kind === 'tile' && hover && placeHover && placeHover.reason
     ? `Costs ${placeHover.price} Gold. You have ${placeHover.funds} Gold, ${placeHover.price - placeHover.funds} short.` : undefined;
@@ -141,16 +155,18 @@ export function useAirPicker(client: Pick<GameClient, 'forecast'> | null | undef
 }
 
 /** Tile purchases queued this turn, with their prices (a mark and a price chip on each). */
+export function queuedBuysFor(view: PlayerView | null, orders: Order[] | undefined): { tile: Hex; price: number }[] {
+  if (!view || view.finished) return [];
+  return (orders ?? []).flatMap((o) => {
+    if (o.type !== 'BuyTile') return [];
+    const city = view.cities.find((c) => c.id === o.city && c.owner === view.me);
+    const price = city?.detail?.buyable_tiles.find((b) => hexEq(b.tile, o.tile))?.price;
+    return price === undefined ? [] : [{ tile: o.tile, price }];
+  });
+}
+
 export function useQueuedBuys(view: PlayerView | null, orders: Order[] | undefined): { tile: Hex; price: number }[] {
-  return useMemo(() => {
-    if (!view || view.finished) return [];
-    return (orders ?? []).flatMap((o) => {
-      if (o.type !== 'BuyTile') return [];
-      const city = view.cities.find((c) => c.id === o.city && c.owner === view.me);
-      const price = city?.detail?.buyable_tiles.find((b) => hexEq(b.tile, o.tile))?.price;
-      return price === undefined ? [] : [{ tile: o.tile, price }];
-    });
-  }, [view, orders]);
+  return useMemo(() => queuedBuysFor(view, orders), [view, orders]);
 }
 
 /** Is a tile picker (placement, a tile purchase, an aircraft's target) open? A click then means a tile, not a banner. */
