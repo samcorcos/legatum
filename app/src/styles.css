@@ -3243,8 +3243,8 @@ dialog.settings-modal {
      they would push the card past the window, so the numbers and risks keep the room. */
   .forecast .forecast-note { display: none; }
   .forecast-shield { margin-bottom: 4px; line-height: 1.2; }
-  /* The whole-fight block keeps its rows and its capture sentence; its heading shows only when it pools more than one attack, and the
-     line of expected damage (the rows say it) gives way. */
+  /* The whole-fight block keeps its rows; its heading shows only when it pools more than one attack, and the line of expected damage
+     (the rows say it) gives way. Its capture sentence goes only when it repeats the headline under a list of attacks (below). */
   .forecast-assault { margin-bottom: 4px; padding: 3px 8px; }
   .forecast-assault[data-attacks='1'] .forecast-assault-title { display: none; }
   .forecast-assault-title { margin-bottom: 2px; }
@@ -3305,7 +3305,7 @@ dialog.settings-modal {
   max-height: calc(100% - 72px);
   overflow: hidden;
 }
-/* A Walls bar puts "Alpine Redoubt 100 → 0" in the defender's column, wider than half of the 320 px card: it pushed that whole
+/* A Walls bar puts "Alpine Redoubt 100 → 0" in the defender's column, wider than that column's share of the 320 px card: it pushed that whole
    side against the card's edge (#2539). The card takes the wider measure, as it does for a hold. */
 .forecast:has(.fside-walls-bar) { width: 368px; }
 /* A hold adds a second VP line. Make room for it and keep the strength modifiers visible. */
