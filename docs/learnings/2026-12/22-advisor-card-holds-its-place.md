@@ -5,7 +5,7 @@ are "just below that banner", so the card crept along with the map: a slow drag 
 1440x900 and 59 times at 1000x600.
 
 Now it keeps its place while it covers nothing. While the map moves (and for 0.4 s after) it may also slide over a
-banner or the map tools, but never over what the step is about; once the map rests it is placed as before.
+banner, a named unit or the map tools, but never over what the step is about; once the map rests it is placed as before.
 
 - **"Stay while clear" alone was not enough.** In a small window no place clears everything (the card always covers the
   map tools), so such a card never counted as clear and kept moving.
