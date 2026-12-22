@@ -225,8 +225,8 @@ const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Biplane: { summary: `Sees ${RULES.aircraftSight} tiles around its city, strikes ${RULES.biplaneStrikeRange} tiles away and guards as far`, blurb: `Its targets can't hit back, but it does ${RULES.biplaneCityDamagePercent}% damage to city health. Stays in a city's hangar.` },
   Fighter: { summary: `Guards ${RULES.fighterStrikeRange} tiles against air strikes, or strikes as far`, blurb: `Its targets can't hit back. Stays in a city's hangar.` },
   JetFighter: { summary: `Guards ${RULES.jetFighterStrikeRange} tiles against air strikes, or strikes as far`, blurb: `Its targets can't hit back. Stays in a city's hangar.` },
-  Bomber: { summary: `Strikes units or cities within ${RULES.bomberRange} tiles, +${siegeBonusOf('Bomber')} vs city health`, blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('Bomber')} against city health. Stays in a city's hangar.` },
-  JetBomber: { summary: `Strikes units or cities within ${RULES.jetBomberRange} tiles, +${siegeBonusOf('JetBomber')} vs city health`, blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('JetBomber')} against city health. Stays in a city's hangar.` },
+  Bomber: { summary: `Strikes units or cities within ${RULES.bomberRange} tiles`, blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('Bomber')} against city health. Stays in a city's hangar.` },
+  JetBomber: { summary: `Strikes units or cities within ${RULES.jetBomberRange} tiles`, blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('JetBomber')} against city health. Stays in a city's hangar.` },
   StealthFighter: { summary: `Guards ${RULES.unitStats.StealthFighter.range} tiles against air strikes, or strikes as far`, blurb: `The only aircraft that stops a Stealth Bomber. Stays in a city's hangar.` },
   StealthBomber: { summary: 'Strikes and scouts anywhere on the map; only Stealth Fighters intercept', blurb: `Its targets can't hit back, and it gets +${siegeBonusOf('StealthBomber')} against city health. Stays in a city's hangar.` },
 };

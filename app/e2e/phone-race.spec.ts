@@ -276,6 +276,30 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await expect(page.locator('[data-testid^="deal-row-"]')).toHaveCount(0);
     await shot(page, `deals-t1-${size.width}`);
   });
+  // Two empires of one people are told apart by their players' names.
+  test('a 40-character empire name keeps to two lines, below the top of the screen', async ({ page }) => {
+    test.setTimeout(180_000);
+    await openLate(page);
+    const team = await page.evaluate(() => {
+      const st = (window as unknown as GameWindow).legatum, s = st.getState(), views = structuredClone(s.views!), v = views[s.seat]!;
+      const enemy = v.diplomacy.relations.find((r) => r.state === 'War' && (r.a === v.team || r.b === v.team))!;
+      const team = enemy.a === v.team ? enemy.b : enemy.a;
+      const rival = v.players.find((p) => p.team === team)!, twin = v.players.find((p) => p.team !== team && p.id !== v.me)!;
+      rival.name = 'The Grand Commander of the Northern Seas';
+      twin.faction = rival.faction;
+      st.setState({ views });
+      return team;
+    });
+    await tapTop(page, page.locator('.m-race'));
+    await tapTop(page, page.getByTestId('race-page').locator(`button.m-vr-row[data-rival-team="${team}"]`));
+    const title = page.getByTestId('empire-page').locator('.m-ep-title h1');
+    await expect(title).toContainText('Grand Commander');
+    const box = (await title.boundingBox())!, line = await title.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    expect(box.y, 'the title starts on the screen').toBeGreaterThanOrEqual(0);
+    expect(box.height, 'the title is at most two lines').toBeLessThanOrEqual(line * 2 + 1);
+    await shot(page, `long-name-${size.width}`);
+  });
+
   test('deals on: badges and dock buttons fit, refusals fold, Give Gold is the filled action while open, the deal table says why', async ({ page }) => {
     test.setTimeout(240_000);
     await openStaged(page, staged());

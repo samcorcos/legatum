@@ -227,7 +227,7 @@ Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Lin
 relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
 taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
 link (the web's link needs the site's address and build id, which the app does not carry), map pings, deal quotes,
-the observer's perspective, hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer rows are muted under one line, "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, a refused order you queued sends the plan again and clears Ready, so the player taps Ready again; the notice says why. A refused build, step or campaign order the game added at Ready leaves Ready standing: the host skips that order when the turn ends). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. Game moments come from the host's turn events, as a local turn's do; a game that ended while the phone was away opens on its end, Final standings works without a connection, and the plates say Leave game, which asks a host before it closes the game for everyone. A turn that resolved while the phone was away shows none of its moments, only your empire's fall or the game's end, both read from the view. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
+the observer's perspective, hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer rows are muted under one line, "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, a refused order you queued sends the plan again and clears Ready, so the player taps Ready again; the notice says why. A refused build, step or campaign order the game added at Ready leaves Ready standing: the host skips that order when the turn ends). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. Game moments come from the host's turn events, as a local turn's do; a game that ended while the phone was away opens on its end, Final standings works without a connection, and the game report and a fallen empire's plate say Leave game, which asks a host before it closes the game for everyone. A turn that resolved while the phone was away shows none of its moments, only your empire's fall or the game's end, both read from the view. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
 leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
 
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
@@ -238,13 +238,30 @@ with a × until the turn ends), a world wonder you built (its film), a wonder ra
 lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, any team reaching
 its victory target (the web alarm's words, See the race), your empire's fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
 plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
-the quiet one beside it; the end and your fall offer View the map, with Back to title (Leave game online) as the quiet button, and
-Final standings (the filled turn button once the game is over) shows the end again, without its
-film or haptic. While connected, an online game's turn timer stays on screen over a plate or film (`MomentClock`). A finished game selects no unit, so it offers no unit order. Nothing opens under a moment (`ClientSession::call`), and a guest whose empire fell while its phone was
-away is told when it comes back, without the turn or its place. Films play once a session,
+the quiet one beside it; your fall offers View the map, with Back to title (Leave game online) as the quiet button,
+the end offers the Game report (below), and Final standings (the filled turn button once the game is over) shows the
+end again, without its film or haptic. While connected, an online game's turn timer stays on screen over a plate or film (`MomentClock`). A finished game selects no unit, so it offers no unit order. Nothing opens under a moment (`ClientSession::call`), and a guest whose empire
+fell while its phone was away is told when it comes back, without the turn or its place. Films play once a session,
 letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
 unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
-Read more, the Game report and One more turn.
+Read more and One more turn.
+
+As built (2026-12-22, #2369): the game report (`crates/client/src/postgame.rs`, `NativeGameReport.swift`), the web
+phone's Game report as a native page. The end plate's filled button is Game report, with View the map beside it; Back
+returns to the plate, and the dock holds View the map and Back to title (the web's plate also keeps a Back to title link; this one does
+not). Summary is the final standings (the winning team's total above them when it is more than one empire) and your story;
+Over time is one measure at a time, picked from a menu, with a line per empire told apart by ink and dash pattern;
+Battles is each empire's wars and cities taken and lost, then the list. A finished game without a record keeps the old
+plate. Parity: `app/src/postgame.wasm.test.ts`, from every seat of two finished games, plus staged team, score and
+Age card cases. The target line is drawn only when every team is one empire (the web's charts too). What the web phone's
+page does otherwise: it says "Still standing" and names the target in the chart's caption, does not give a team's total,
+has no ▲ and ▼, puts no numbers beside the chart (nor its hairline at the top value) and tells battles in its chart markers' words. Not yet: tabs that stay put while the page scrolls, the
+people's portraits (#2480), the VP seal and the measures' icons, a score-by-turn chart
+for Blitz (the history has no score series; the report gives the final scores and says the score decided it), and the
+desktop report's extras (map replay, eras, the statistics table). The plate says turn 203 where the chart ends at 202
+(#2466).
+After an online game the report opens the same way, from the finished view the host sends; its dock says Leave game, and
+a host is asked before that closes the game, because the other players lose the result and the report.
 
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four

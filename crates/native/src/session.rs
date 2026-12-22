@@ -339,6 +339,8 @@ enum Page {
     Deal(TeamId),
     /// The Score ledger.
     Ledger,
+    /// The finished game's report, from the end's filled button.
+    GameReport,
 }
 
 /// The Hard plan the advisor explains, for this seat and turn (the web's `advisor_orders`), worked out on a
@@ -410,6 +412,8 @@ pub struct Snapshot {
     /// What the advisor remembers, for the phone to keep. None in an online game, where the advisor is off, so the
     /// phone's memory is never overwritten by the session's blank one.
     pub advisor_memory: Option<AdvisorMemory>,
+    /// The finished game's report, when open.
+    pub game_report: Option<legatum_client::postgame::GameReport>,
     /// The open list of your cities, or of your units.
     pub cities_page: Option<crate::lists::CitiesPage>,
     pub army_page: Option<crate::lists::ArmyPage>,
@@ -1738,6 +1742,9 @@ impl ClientSession {
             }
             Request::DismissMoment { act } => self.dismiss_moment(act)?,
             Request::ShowEnd => {
+                if self.page == Some(Page::GameReport) {
+                    self.page = None;
+                }
                 if self.view.finished
                     && !self
                         .moments
@@ -2003,6 +2010,12 @@ impl ClientSession {
                 self.page = None;
                 self.picker = Some(Picker::Production(city));
                 self.tap = None;
+            }
+            (Some("game_report"), _) => {
+                self.close_page();
+                self.picker = None;
+                self.tap = None;
+                self.page = Some(Page::GameReport);
             }
             _ => {}
         }
@@ -2736,6 +2749,16 @@ impl ClientSession {
             }),
             advisor_pending: matches!(self.advice, Advice::Running(_)),
             advisor_memory: self.online.is_none().then(|| self.advisor.clone()),
+            game_report: match self.page {
+                Some(Page::GameReport) => {
+                    let seats = legatum_render::pieces::Seats::of(view);
+                    legatum_client::postgame::game_report(view, |p| {
+                        let [r, g, b] = seats.ink(p).rgb;
+                        format!("#{r:02x}{g:02x}{b:02x}")
+                    })
+                }
+                _ => None,
+            },
             cities_page: (self.page == Some(Page::Cities))
                 .then(|| crate::lists::cities_page(view, &self.plan)),
             army_page: (self.page == Some(Page::Army))

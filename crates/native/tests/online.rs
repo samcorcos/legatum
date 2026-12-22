@@ -747,6 +747,40 @@ fn a_guests_ranged_shot_gets_the_hosts_forecast() {
     );
 }
 
+/// A phone holds no game online, so the report must come from the finished view the host sends.
+#[test]
+fn both_phones_open_the_game_report_when_an_online_game_ends() {
+    let mut w = staged_online(false, |state| {
+        state.setup.turn_limit = Some(state.turn + 1);
+        for (player, column) in [(PlayerId(0), 3), (GUEST, 10), (FOE, 18)] {
+            spawn_unit(
+                state,
+                player,
+                UnitKind::Settler,
+                Hex::from_offset(column, 6),
+            );
+        }
+    });
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    for phone in [0, 1] {
+        let snap = w.snapshot(phone);
+        assert_eq!(snap["finished"], true, "phone {phone}: {snap}");
+        // Final standings, then the plate's filled button.
+        let snap = w.play(phone, json!({ "m": "show_end" }));
+        assert_eq!(snap["moment"]["primary"], "Game report", "{snap}");
+        let snap = w.play(phone, json!({ "m": "dismiss_moment", "act": true }));
+        let report = &snap["game_report"];
+        assert!(
+            report["standings"]
+                .as_array()
+                .is_some_and(|s| s.iter().any(|r| r["name"] == "You")),
+            "{report}"
+        );
+        assert_eq!(report["measures"][0]["label"], "Victory points");
+    }
+}
+
 #[test]
 fn a_guest_declares_war_and_attacks_through_the_host() {
     let mut spear = UnitId(0);
@@ -852,7 +886,9 @@ fn both_phones_show_the_end_of_an_online_game() {
         while !["victory", "defeat", "draw"].contains(&snap["moment"]["kind"].as_str().unwrap()) {
             snap = w.play(phone, json!({ "m": "dismiss_moment" }));
         }
-        assert_eq!(snap["moment"]["later"], "Leave game");
+        // Leave game is on the report the plate opens.
+        assert_eq!(snap["moment"]["primary"], "Game report");
+        assert_eq!(snap["moment"]["later"], "View the map");
         assert!(snap["selected"].is_null(), "{}", snap["selected"]);
         let snap = w.play(phone, json!({ "m": "dismiss_moment" }));
         assert!(snap["moment"].is_null(), "{}", snap["moment"]);
@@ -860,6 +896,23 @@ fn both_phones_show_the_end_of_an_online_game() {
         let snap = w.play(phone, json!({ "m": "show_end" }));
         assert_eq!(snap["moment"]["replay"], true, "{}", snap["moment"]);
     }
+}
+
+/// Your fall offers the way out of an online game in the web's words.
+#[test]
+fn a_fallen_guest_can_leave_the_game() {
+    let mut w = staged_online(false, |state| {
+        for (player, column) in [(PlayerId(0), 3), (FOE, 18)] {
+            let at = Hex::from_offset(column, 6);
+            let settler = spawn_unit(state, player, UnitKind::Settler, at);
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        }
+    });
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    let snap = w.snapshot(1);
+    assert_eq!(snap["moment"]["kind"], "fallen", "{snap}");
+    assert_eq!(snap["moment"]["later"], "Leave game");
 }
 
 #[test]

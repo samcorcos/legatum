@@ -29,7 +29,8 @@ describe('shortBlocker', () => {
     expect(shortBlocker('Needs 80 Gold (20 on hand)')).toBe('Needs 80 Gold');
     expect(shortBlocker('No Iron to spare after your queued orders.')).toBe('No spare Iron');
     expect(shortBlocker('Units upgrade only in your territory')).toBe('Not in your territory');
-    expect(shortBlocker('Inca units must stand in an own city to upgrade.')).toBe('Not in a city');
+    expect(shortBlocker('Units upgrade only in your own cities')).toBe('Not in a city');
+    expect(shortBlocker('Inca units must stand in an own city to upgrade.')).toBe('Not in a city'); // the core's own words
     expect(shortBlocker('Something else entirely.')).toBe('Not now');
   });
 });

@@ -47,6 +47,8 @@ struct Snapshot: Decodable {
     let advisorPending: Bool?
     /// What the advisor remembers, kept on the phone (`AdvisorStore`).
     let advisorMemory: JSONValue?
+    /// The finished game's report, when open (NativeGameReport.swift).
+    let gameReport: GameReportInfo?
     /// The open list of your cities, or of your units (NativeLists.swift).
     let citiesPage: CitiesPage?
     let armyPage: ArmyPage?

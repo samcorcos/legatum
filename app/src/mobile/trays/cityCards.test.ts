@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { sameItem } from '../../data';
+import { sameItem, siegeBonusOf } from '../../data';
 import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
-import { buildCards, cityNow, nowNext, queueAfterStop, rateParts, shortBuyWhy, shortWhy, splitWallsName, waitReason } from './cityCards';
+import { buildCards, cityNow, detailFacts, nowNext, queueAfterStop, rateParts, shortBuyWhy, shortWhy, splitWallsName, waitReason } from './cityCards';
 
 const yields = { total: { food: 6, production: 4, gold: 3, science: 2 }, sources: [], focus: 'Balanced', focus_reason: '' };
 const opt = (item: ProductionOption['item'], cost: number, turns: number, extra: Partial<ProductionOption> = {}): ProductionOption =>
@@ -171,6 +171,14 @@ describe('the Now row and the queue', () => {
     const city = cityWith({ population: 1, options: [opt(spearman, 40, 10), opt(settler, 80, 20), opt(granary, 60, 15)] }, { population: 1 });
     expect(queueAfterStop(city, [spearman, settler, granary])).toEqual([granary, settler]);
     expect(queueAfterStop(city, [spearman])).toEqual([]);
+  });
+});
+
+describe('a bomber on the phone', () => {
+  it.each(['Bomber', 'JetBomber', 'StealthBomber'] as const)('the %s detail gives its bonus against city health, which its summary leaves to the longer text', (unit) => {
+    const facts = detailFacts({ item: { kind: 'Unit', unit }, name: unit, kind: 'unit', cost: 460, turns: 4, chain: [], reason: null, option: null } as unknown as Parameters<typeof detailFacts>[0],
+      { me: 0, players: [{ id: 0, faction: 'Rome' }], cities: [] } as unknown as PlayerView, { id: 1, owner: 0 } as unknown as CityView);
+    expect(facts.effect).toContain(`+${siegeBonusOf(unit)} against city health`);
   });
 });
 

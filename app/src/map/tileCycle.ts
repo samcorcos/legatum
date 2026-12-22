@@ -24,8 +24,13 @@ export function tileCycle(v: PlayerView, h: Hex): CycleEntry[] {
 
 /** Clicks on the tile still needed to select its city from the current selection (0 when the city is selected). */
 export function clicksToCity(v: PlayerView, h: Hex, selection: { kind: string; id: number } | null): number {
+  return clicksTo(v, h, selection, (c) => c.kind === 'city');
+}
+
+/** Clicks on the tile still needed to select the first thing there that `wanted` picks (0 when it is selected). */
+export function clicksTo(v: PlayerView, h: Hex, selection: { kind: string; id: number } | null, wanted: (c: CycleEntry) => boolean): number {
   const cands = tileCycle(v, h);
-  const target = cands.findIndex((c) => c.kind === 'city');
+  const target = cands.findIndex(wanted);
   if (target < 0) return 0;
   const cur = selection ? cands.findIndex((c) => c.kind === selection.kind && c.id === selection.id) : -1;
   return cur < 0 ? target + 1 : (target - cur + cands.length) % cands.length;

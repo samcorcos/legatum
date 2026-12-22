@@ -84,6 +84,9 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     score check with Pay the price, a world wonder built, a wonder race lost, a wonder or city taken or razed, a
     team reaching its victory target, your empire's fall and the end of the game, one plate at a time over the game, with the era's film where the web
     plays one. Smaller moments (first contact, a technology, a city founded) stay in the turn report;
+  - the game report (`NativeGameReport.swift`, `crates/client/src/postgame.rs`), from the end plate's Game report:
+    Summary (final standings and your story), Over time (one measure at a time, a line per empire) and Battles; its
+    dock holds View the map and Back to title (Leave game online);
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
   - the victory race and diplomacy (`NativeRivals.swift`, `crates/native/src/rivals.rs`): your VP of your target and
     the leader's at the right of the top bar's research line (scores in a score game); a tap opens the race (living teams ranked, Peace, War
