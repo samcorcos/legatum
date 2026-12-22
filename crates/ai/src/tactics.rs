@@ -252,23 +252,6 @@ impl Planner<'_> {
     /// The threat a ranged shot removes (see `enemy_threat`), for an enemy with `remaining` HP
     /// after shots already ordered this turn. A kill removes all of it; damage it survives
     /// counts half, since the unit still acts next turn, weakened and closer to death.
-    /// Sparta regiments heal only by kills and captures: a kill restores up to 100 HP to
-    /// the units that damaged the victim. Worth the attacker's missing HP at its kill chance,
-    /// in `shot_value` units (a whole kill against a 20-strength threat is 200,000).
-    pub(crate) fn sparta_kill_heal_value(
-        &self,
-        u: &UnitView,
-        f: &legatum_core::BattleForecast,
-    ) -> i64 {
-        if self.faction != legatum_core::Faction::Sparta
-            || !self.rule_on(legatum_core::experiments::FactionRule::SpartaKillHeal)
-            || data::unit_class(u.kind) != Some(legatum_core::UnitClass::Melee)
-        {
-            return 0;
-        }
-        i64::from(f.win_chance.min(100)) * 20 * i64::from((data::UNIT_HP - u.hp).clamp(0, 100))
-    }
-
     pub(crate) fn flower_wars_value(
         &self,
         u: &UnitView,
@@ -1003,14 +986,10 @@ impl Planner<'_> {
     }
 
     /// Recovery HP threshold for a specific unit: promoted units pull back to heal
-    /// earlier when `veteran_value_percent > 0` (except Sparta melee under `SpartaKillHeal`,
-    /// which heals only by kills and captures).
+    /// earlier when `veteran_value_percent > 0`.
     pub(crate) fn recover_hp_for(&self, u: &UnitView) -> i32 {
         let base = self.decisions.recover_hp;
-        let sparta_kill_heal_melee = self.faction == legatum_core::Faction::Sparta
-            && self.rule_on(legatum_core::experiments::FactionRule::SpartaKillHeal)
-            && data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee);
-        if self.decisions.veteran_value_percent > 0 && u.level > 0 && !sparta_kill_heal_melee {
+        if self.decisions.veteran_value_percent > 0 && u.level > 0 {
             let vet_bonus =
                 (i32::from(u.level) * self.decisions.veteran_value_percent.max(0) / 7).min(20);
             (base + vet_bonus).min(85).max(base)
@@ -1522,7 +1501,8 @@ mod bombardment_tests {
         );
         // Promoted unit pulls back to recover at a higher HP threshold than base recover_hp (60).
         assert_eq!(p.recover_hp_for(vet), 70);
-        // Sparta melee under SpartaKillHeal must NOT raise passive rest recovery threshold.
+        // Rules 165 (#2303): without unit-kill healing, Spartan melee veterans raise their
+        // passive recovery threshold like other factions.
         let mut p_sparta = Planner::new(
             &view,
             Knobs::for_faction(Faction::Sparta),
@@ -1531,7 +1511,10 @@ mod bombardment_tests {
         );
         p_sparta.decisions.unit_preservation = 135;
         p_sparta.decisions.veteran_value_percent = 35;
-        assert_eq!(p_sparta.recover_hp_for(vet), p_sparta.decisions.recover_hp);
+        assert_eq!(
+            p_sparta.recover_hp_for(vet),
+            (p_sparta.decisions.recover_hp + 10).min(85)
+        );
 
         // With preservation=135 & veteran_value_percent=35, a wounded veteran rejects an even
         // duel that symmetric/promotion-blind scoring (100 / 0) accepts.

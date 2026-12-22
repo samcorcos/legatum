@@ -40,7 +40,7 @@ function city(s: MState, owner: number, col: number, row: number, pop = 3): MCit
 const pair = (s: MState) => loadFixturePair(s, makeCore);
 
 const oathEvents = (events: Event[]) => events.filter((e) =>
-  ['Battle', 'UnitDestroyed', 'UnitPromoted', 'SpartaKillHeal', 'CityCaptured', 'SpartaConquest'].includes(e.type));
+  ['Battle', 'UnitDestroyed', 'UnitPromoted', 'CityCaptured', 'SpartaConquest'].includes(e.type));
 
 describe.skipIf(!available)('Sparta WASM behavior', () => {
   it('starts every military type at level one and quotes the 50% home cost', () => {
@@ -78,7 +78,7 @@ describe.skipIf(!available)('Sparta WASM behavior', () => {
     expect(fixtureClient.view(0).units.find((u) => u.id === far.id)?.hp).toBe(55 + 10); // a far regiment only rests: no capture heal
   });
 
-  it('heals after a military kill', () => {
+  it('does not heal after a military kill (#2303)', () => {
     const s = fixture(); city(s, 0, 3, 4); city(s, 1, 14, 4);
     const spear = spawnUnit(s, 0, 'Spearman', fromOffset(7, 4), false);
     const enemy = spawnUnit(s, 1, 'Scout', fromOffset(8, 4), false); enemy.hp = 1;
@@ -87,7 +87,7 @@ describe.skipIf(!available)('Sparta WASM behavior', () => {
     const pair1 = pair(s);
     const orders: Record<number, Order[]> = { 0: [{ type: 'MoveUnit', unit: spear.id, to: enemy.pos }] };
     (expect(oathEvents(pair1.fixtureClient.endTurn(orders).events)).toMatchSnapshot(), void (oathEvents(pair1.core.endTurn(orders).events)));
-    expect(pair1.fixtureClient.view(0).units.find((u) => u.id === spear.id)?.hp).toBe(100);
+    expect(pair1.fixtureClient.view(0).units.find((u) => u.id === spear.id)?.hp).toBeLessThan(100);
     (expect(pair1.fixtureClient.view(0).units.find((u) => u.id === spear.id)?.hp).toMatchSnapshot(), void (pair1.core.view(0).units.find((u) => u.id === spear.id)?.hp));
   });
 });

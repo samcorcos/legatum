@@ -564,6 +564,20 @@ struct Extras {
     feedback_on: bool,
 }
 
+/// The player's empire is still in the game.
+fn in_play(view: &PlayerView) -> bool {
+    view.players.iter().any(|p| p.id == view.me && p.alive)
+}
+
+/// Whether a request opens a page or a picker over the map.
+fn opens_a_page(request: &str) -> bool {
+    serde_json::from_str::<Value>(request).is_ok_and(|r| {
+        r["m"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("open_") || matches!(m, "select_city" | "next_decision"))
+    })
+}
+
 /// A new campaign id for the autosave store: `native-` and hex, unique on this phone.
 fn new_campaign() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -792,10 +806,14 @@ impl ClientSession {
             next_moment: 1,
             online: Some(remote),
         };
-        // Coming back to a game that is over opens on its end, as a finished save does.
+        // Coming back to a game that is over opens on its end, as a finished save does; to one that goes on without
+        // you, on your empire's fall.
         if session.view.finished {
             let end = crate::moments::end_moment(&session.view, None);
             session.queue_moments(vec![end]);
+        } else if !in_play(&session.view) {
+            let fallen = crate::moments::fallen_moment(&session.view);
+            session.queue_moments(vec![fallen]);
         }
         crate::online::publish_view(session.handle, &session.view);
         // A finished game has no orders to give.
@@ -875,6 +893,15 @@ impl ClientSession {
             // The game ended while this phone was away: its last turn's events are gone, but not its end.
             let end = crate::moments::end_moment(&self.view, None);
             self.queue_moments(vec![end]);
+        }
+        // Eliminated on a turn this phone was away for: that turn's events never come, so the view tells it.
+        if in_play(&before)
+            && !in_play(&self.view)
+            && !self.view.finished
+            && !self.moments.iter().any(|m| m.kind == "fallen")
+        {
+            let fallen = crate::moments::fallen_moment(&self.view);
+            self.queue_moments(vec![fallen]);
         }
         crate::online::publish_view(self.handle, &self.view);
         self.publish_marks();
@@ -1201,6 +1228,10 @@ impl ClientSession {
     /// Answer one request with the snapshot after it. A refused action is not an error: the snapshot's
     /// `notice` says why. Errors are for requests that make no sense (a closed game, bad JSON).
     pub fn call(&mut self, request: &str) -> Result<Snapshot, String> {
+        // A moment covers everything: a page tapped just as the turn resolved never opens under it.
+        if !self.moments.is_empty() && opens_a_page(request) {
+            return self.snapshot();
+        }
         let handled = self.economy_call(request);
         if handled != Ok(false) {
             self.publish_marks();
@@ -3775,6 +3806,27 @@ mod tests {
             Some(1),
             "a tap under the moment does nothing"
         );
+        // Nor does a page tapped just as the turn resolved.
+        let city = s
+            .view
+            .cities
+            .iter()
+            .find(|c| c.owner == s.view.me)
+            .unwrap()
+            .id;
+        for request in [
+            json!({ "m": "open_research" }),
+            json!({ "m": "open_rivals" }),
+            json!({ "m": "open_city", "city": city }),
+            json!({ "m": "open_queued" }),
+            json!({ "m": "next_decision" }),
+        ] {
+            let snap = s.call(&request.to_string()).unwrap();
+            assert!(
+                snap.picker.is_none() && s.page.is_none() && s.economy.page.is_none(),
+                "{request} opened under the moment"
+            );
+        }
 
         let snap = s.call(r#"{"m":"dismiss_moment","act":true}"#).unwrap();
         assert!(matches!(snap.picker, Some(PickerSnapshot::Research { .. })));
