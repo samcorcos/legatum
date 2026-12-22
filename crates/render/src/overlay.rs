@@ -9,8 +9,9 @@
 //! roundels and the selection mark are painted on the CPU like the pieces ([`crate::pieces::ink`]) and shown as
 //! sprites. None of it touches the land chunks: a new selection never repaints the map.
 //!
-//! The web draws these between its land and its units, and the native map does the same (over the painted chunks and
+//! The web draws most of these between its land and its units, and the native map does the same (over the painted chunks and
 //! their static layers, under units and banners), so a selected unit stands on its mark.
+//! The web draws some picker and air-order marks above its units; here they are under them too (`plans/native-client.md`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -164,9 +165,9 @@ pub struct AirMarks {
     pub size: (i32, i32),
     /// Widest first.
     pub rings: Vec<AirRingMark>,
-    /// The tiles the aim can pick: strike targets or recon tiles.
+    /// The tiles the aim can pick: strike targets, recon tiles or (web) rebase cities.
     pub candidates: Vec<Hex>,
-    /// The tapped candidate: heavy and washed.
+    /// The candidate tapped or pointed at: heavy and washed.
     pub hot: Option<Hex>,
     /// A strike: candidates in attack ink; otherwise in the seat's colour.
     pub attack: bool,
@@ -279,7 +280,8 @@ pub struct Overlay {
     built: Option<(u64, u32)>,
     selection: Option<(u32, Arc<Painted>)>,
     advisor: Option<(u32, Arc<Painted>)>,
-    /// The confirm mark by (ok, hex size), the price chips and the air rings' labels, for the zoom in `labels_zoom`.
+    /// The confirm mark by (ok, hex size) and the price chips, for the zoom in `labels_zoom`; the air rings' labels by
+    /// (text, rim colour), kept across zooms.
     confirm: HashMap<(bool, u32), Arc<Painted>>,
     chips: HashMap<(i32, bool, bool, u32), Arc<Painted>>,
     labels: HashMap<(String, u32), Arc<Painted>>,
