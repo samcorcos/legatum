@@ -272,7 +272,7 @@ As built:
   (`?rustmap=webgl2` forces it). `app/src/rustmap/` runs it in a worker in place of `MapCanvas`: it draws the seat's
   filtered `PlayerView`, follows new views, pans and zooms. A new seat, game or observer perspective gets a new
   worker, so nothing painted for one player can show to the next. If it cannot run, the ordinary map comes back: its
-  program files do not arrive, its worker goes silent for 20 seconds before the first picture, the canvas keeps
+  program files do not arrive, its worker goes silent for 20 seconds before the first whole picture, the canvas keeps
   refusing frames, or the browser takes the graphics device away. (While the program itself downloads, the limit is two
   minutes.)
 - `scripts/build-rustmap.sh` makes the package (`app/src/rustmap-pkg`, git-ignored). It is opt-in: CI and the deploy
