@@ -69,25 +69,25 @@ export function aiDealTarget(view: PlayerView, team: TeamId): PlayerView['player
   return living.length > 0 && living.every((p) => !p.is_human) ? living[0] : undefined;
 }
 
-const refusals = new WeakMap<PlayerView, Map<string, boolean>>();
+const prices = new WeakMap<PlayerView, Map<string, DealSuggestion>>();
 /**
- * Whether AI empire `team` would turn down a `kind` offer now, whatever Gold you can put on it: the answer the deal
- * page shows. Local games only; false when the answer isn't known at once (online, a human empire, no live quotes).
+ * What AI empire `team` asks for a `kind` offer now, as the deal page prices it: the Gold you add (0 when they take it as
+ * it stands), 'refused' when no Gold you have would do, or null when the answer isn't known at once (online games, a
+ * human empire, no live quotes).
  */
-export function refusesDeal(client: Pick<GameClient, 'suggestDealGold'> | null | undefined, view: PlayerView, team: TeamId, kind: TreatyKind): boolean {
-  if (typeof client?.suggestDealGold !== 'function') return false;
+export function dealPrice(client: Pick<GameClient, 'suggestDealGold'> | null | undefined, view: PlayerView, orders: readonly Order[], team: TeamId, kind: TreatyKind): number | 'refused' | null {
+  if (typeof client?.suggestDealGold !== 'function') return null;
   const target = aiDealTarget(view, team);
-  if (!target) return false;
-  const known = refusals.get(view) ?? new Map<string, boolean>();
-  refusals.set(view, known);
+  if (!target) return null;
+  const known = prices.get(view) ?? new Map<string, DealSuggestion>();
+  prices.set(view, known);
   const key = `${team}:${kind}`;
-  let refuses = known.get(key);
-  if (refuses === undefined) {
-    const quote = client.suggestDealGold(view.me, target.id, kind);
-    refuses = !quote.unavailable && (!!quote.no_answer || !quote.acceptable || !quote.affordable);
-    known.set(key, refuses);
-  }
-  return refuses;
+  const quote = known.get(key) ?? client.suggestDealGold(view.me, target.id, kind);
+  known.set(key, quote);
+  if (quote.unavailable) return null;
+  if (quote.no_answer || !quote.acceptable) return 'refused';
+  const gold = Math.max(0, clampDealGold(quote.gold));
+  return gold > 0 && (!quote.affordable || gold > freeGold(view, withoutOrdersTo(view, orders, team))) ? 'refused' : gold;
 }
 
 /**

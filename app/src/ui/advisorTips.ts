@@ -21,7 +21,7 @@ import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, Resource,
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
-import { coalitionLine, coalitionTarget, joinButtonLabel } from '../rivalWin';
+import { allianceCost, coalitionLine, coalitionTarget, joinButtonLabel } from '../rivalWin';
 import { ERA_COUNT, RULES, eraName } from '../data';
 import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCardState } from '../celebrate/ageCardText';
 import { availableWords, pointsAvailable, recommendedCard, turnsToScore, vpWords } from '../pointsAvailable';
@@ -725,44 +725,52 @@ type ShellPage = { team: TeamId | null; clock?: boolean } | null;
 // would never show; `touch` chooses only the verb.
 // In the phone shell the card stays up over the empire's page, so it takes two: tap the empire's row on the Victory
 // race, then the page's own control (`second`), once that empire's page is the one open.
-const diplomacySteps = (touch: boolean, team: TeamId, name: string, then: string, shell: ShellPage,
+const diplomacySteps = (touch: boolean, team: TeamId, name: string, goal: 'Peace with' | 'Alliance with' | 'Gold for', then: string, shell: ShellPage,
   second: { instruction: string; target: NonNullable<AdvisorStep['target']> }): Pick<Tip, 'steps' | 'current'> => shell ? {
   steps: [
-    { instruction: `Open the Victory race and ${click(touch).toLowerCase()} ${name}.`, target: { kind: 'control', name: 'rivalRow', value: String(team) } },
+    { instruction: `${goal} ${name}: ${click(touch).toLowerCase()} the Victory race.`, target: { kind: 'control', name: 'rivalRow', value: String(team) } },
     second,
   ],
   current: shell.team === team ? 1 : 0,
 } : {
   steps: [{
-    instruction: `${click(touch)} ${name} in the rivals list, then ${then}.`,
+    instruction: `${click(touch)} ${name} in the rivals list, then ${then}${then.endsWith('?') ? '' : '.'}`,
     target: { kind: 'control', name: 'rivalRow', value: String(team) },
   }],
 };
 
-/** Whether an empire would turn down a treaty now (`quickTrade.ts::refusesDeal`): the advisor never sends you to a sure refusal. */
-type Refuses = (team: TeamId, kind: TreatyKind) => boolean;
-const never: Refuses = () => false;
+/** What an empire asks for a treaty now (`quickTrade.ts::dealPrice`). In a local game the advisor never sends you to a sure
+ *  refusal; online the answer comes later (null), so the tip shows without a price. */
+type DealPrice = (team: TeamId, kind: TreatyKind) => number | 'refused' | null;
+const unknownPrice: DealPrice = () => null;
+/** The deal table's steps, and what they ask: with a price, its own button fills the Gold in. */
+const dealWords = (touch: boolean, kind: 'Peace' | 'Alliance', price: number | 'refused' | null) => typeof price === 'number' && price > 0
+  ? { act: `${click(touch)} Make a deal, pick ${kind}, then ${click(touch).toLowerCase()} What would it take?`, asks: ` They ask ${price} Gold.` }
+  : { act: `${click(touch)} Make a deal and pick ${kind}.`, asks: '' };
+/** `act` after another step in the same sentence. */
+const thenAct = (act: string) => act.charAt(0).toLowerCase() + act.slice(1).replace(/\.$/, '');
 
 /** The Hard plan offers Peace to an empire you are at War with (core `diplomacy`; AI `wants_peace`). */
-function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null, shell: ShellPage = null, refuses: Refuses = never): Tip | null {
+function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null, shell: ShellPage = null, dealPrice: DealPrice = unknownPrice): Tip | null {
   const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.kind === 'Peace'
-    && relationWith(v, o.to)?.state === 'War' && !talking(v, orders, o.to) && !refuses(o.to, 'Peace'));
+    && relationWith(v, o.to)?.state === 'War' && !talking(v, orders, o.to) && dealPrice(o.to, 'Peace') !== 'refused');
   if (!offer) return null;
   const name = empireTitle(v, offer.to);
   const theirs = teamArmy(v, offer.to), mine = teamArmy(v, v.team);
   const leader = raceLeader(v);
   const why = theirs > mine
-    ? `Army points: ${name} ${theirs}, you ${mine}. Peace keeps your cities safe while you rebuild.`
-    : leader && leader.team !== offer.to
+    ? `Army points: ${name} ${theirs}, you ${mine}. They can't attack you at Peace, so you can rebuild.`
+    : leader && leader.team !== offer.to && relationWith(v, leader.team)?.state !== 'Alliance'
       ? `${leads(v, leader)} Peace with ${name} frees your army to stop ${empireTitle(v, leader.team)}.`
-      : `Peace with ${name} frees your army and lets your cities grow.`;
-  return { key: `peace:${offer.to}`, kind: 'peace', title: `Make Peace with ${name}`, why,
-    ...diplomacySteps(touch, offer.to, name, `${click(touch).toLowerCase()} Make a deal and pick Peace`, shell,
-      { instruction: `${click(touch)} Make a deal and pick Peace.`, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
+      : `Peace with ${name} frees your army for other work.`;
+  const words = dealWords(touch, 'Peace', dealPrice(offer.to, 'Peace'));
+  return { key: `peace:${offer.to}`, kind: 'peace', title: `Make Peace with ${name}`, why: why + words.asks,
+    ...diplomacySteps(touch, offer.to, name, 'Peace with', thenAct(words.act), shell,
+      { instruction: words.act, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
 }
 
 /** The Hard plan offers an Alliance (AI `diplomacy`: allies against the race leader, or for safety). */
-function allyTip(v: PlayerView, touch: boolean, phone: boolean, orders: readonly Order[], plan: readonly Order[] | null, shell: ShellPage = null, refuses: Refuses = never): Tip | null {
+function allyTip(v: PlayerView, touch: boolean, phone: boolean, orders: readonly Order[], plan: readonly Order[] | null, shell: ShellPage = null, dealPrice: DealPrice = unknownPrice): Tip | null {
   // The Hard plan declares War on the race panel's coalition target and offers an Alliance to one of its enemies: that
   // is the strip's Join the coalition, one confirm for both (`RivalWin.tsx`).
   const coalition = coalitionTarget(v);
@@ -778,16 +786,19 @@ function allyTip(v: PlayerView, touch: boolean, phone: boolean, orders: readonly
       steps: [{ instruction: phone ? `Open the Victory race, then ${click(touch).toLowerCase()} ${label}.` : `${click(touch)} ${label} under their row in the Victory race.`, target: { kind: 'control', name: 'coalition' } }] };
   }
   const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.kind === 'Alliance'
-    && relationWith(v, o.to)?.state === 'Peace' && !talking(v, orders, o.to) && !refuses(o.to, 'Alliance'));
+    && relationWith(v, o.to)?.state === 'Peace' && !talking(v, orders, o.to) && dealPrice(o.to, 'Alliance') !== 'refused');
   if (!offer) return null;
   const name = empireTitle(v, offer.to);
   const leader = raceLeader(v);
-  const why = leader && leader.team !== offer.to
+  const why = leader && leader.team !== offer.to && relationWith(v, leader.team)?.state !== 'Alliance'
     ? `${leads(v, leader)} Ally with ${name} so you can stop ${empireTitle(v, leader.team)} together.`
-    : `Allies defend each other at once. ${name} would help you if you are attacked.`;
-  return { key: `ally:${offer.to}`, kind: 'ally', title: `Ally with ${name}`, why,
-    ...diplomacySteps(touch, offer.to, name, `${click(touch).toLowerCase()} Make a deal and pick Alliance`, shell,
-      { instruction: `${click(touch)} Make a deal and pick Alliance.`, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
+    : `${name} would help you if you are attacked.`;
+  const words = dealWords(touch, 'Alliance', dealPrice(offer.to, 'Alliance'));
+  const action = v.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === offer.to && a.order.kind === 'Alliance');
+  const cost = action ? allianceCost(action) : '';
+  return { key: `ally:${offer.to}`, kind: 'ally', title: `Ally with ${name}`, why: `${why}${cost ? ` It costs ${cost}.` : ''}${words.asks}`,
+    ...diplomacySteps(touch, offer.to, name, 'Alliance with', thenAct(words.act), shell,
+      { instruction: words.act, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
 }
 
 /** Hard's coalition Gold (AI `plan_coalition_gift`): a little Gold to a partner at War with the race leader. */
@@ -801,7 +812,7 @@ function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: r
     const name = empireTitle(v, team);
     return { key: 'aid', kind: 'aid', title: `Give Gold to ${name}`,
       why: `${leads(v, leader)} ${o.amount} Gold helps ${name} keep fighting ${empireTitle(v, leader.team)}.`,
-      ...diplomacySteps(touch, team, name, `${click(touch).toLowerCase()} Give Gold and send ${o.amount} Gold`, shell,
+      ...diplomacySteps(touch, team, name, 'Gold for', `${click(touch).toLowerCase()} Give Gold and send ${o.amount} Gold`, shell,
         { instruction: `${click(touch)} Give Gold and send ${o.amount} Gold.`, target: { kind: 'control', name: 'giveGold', value: String(team) } }) };
   }
   return null;
@@ -832,7 +843,7 @@ export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false
 }
 
 /** The tip to show now, or null. A tip already shown this turn keeps showing until the player dismisses it. */
-export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, phone = false, shell: ShellPage = null, preview: Hex | null = null, refuses: Refuses = never): Suggestion | null {
+export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, phone = false, shell: ShellPage = null, preview: Hex | null = null, dealPrice: DealPrice = unknownPrice): Suggestion | null {
   if (view.turn < 3) return null;
   // A log from a later turn than now belongs to another game: start clean (noteTip clears it when the next tip shows).
   const log: TipLog = Object.entries(saved).some(([k, t]) => !k.startsWith('#') && t > view.turn) ? {} : saved;
@@ -853,7 +864,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, events, plan);
-  const tips = [cardTip(view, touch, orders, plan), goalTip(view, touch, orders, shell), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile, preview), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, shell, refuses), allyTip(view, touch, phone, orders, plan, shell, refuses), aidTip(view, touch, orders, plan, shell), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan), limitTip(view)].filter((t): t is Tip => !!t);
+  const tips = [cardTip(view, touch, orders, plan), goalTip(view, touch, orders, shell), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile, preview), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, shell, dealPrice), allyTip(view, touch, phone, orders, plan, shell, dealPrice), aidTip(view, touch, orders, plan, shell), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan), limitTip(view)].filter((t): t is Tip => !!t);
   const tip = early ?? tips.find((t) => shownThisTurn(t.key)) ?? tips.find(ready);
   if (!tip) return null;
   return { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true, ...(tip.keepClear ? { keepClear: tip.keepClear } : {}) };

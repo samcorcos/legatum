@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Game, advisor_orders, initSync } from '../wasm-pkg/legatum.js';
-import { refusesDeal } from '../quickTrade';
+import { dealPrice } from '../quickTrade';
 import type { DealSuggestion, Order, PlayerView, TreatyKind } from '../types';
 import { strategyTip, TIP_COOLDOWN, TIP_GAP } from './advisorTips';
 
@@ -35,14 +35,40 @@ describe('treaty offers in the advisor’s plan', () => {
     const client = { suggestDealGold: (from: number, other: number, k: TreatyKind, gold = 0) => JSON.parse(game.suggest_deal_gold(from, other, k, gold)) as DealSuggestion };
     // Every other tip shown too lately to come up again.
     const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== tip).map((k) => [k, view.turn - TIP_GAP]));
-    const shown = strategyTip(view, log, false, null, [], null, {}, [], plan, false, null, null, (team, k) => refusesDeal(client, view, team, k))?.id;
+    const shown = strategyTip(view, log, false, null, [], null, {}, [], plan, false, null, null, (team, k) => dealPrice(client, view, [], team, k))?.id;
     if (refused) expect(shown).not.toBe(`tip:${tip}:${to}`);
     else expect(shown).toBe(`tip:${tip}:${to}`);
   });
 
-  it('a rival whose answer is not known at once is never counted as refusing', () => {
+  it('with deals on, names what they ask and the button that fills it in', () => {
+    const game = humanGame('p892-race-panel-t203', 2, 0);
+    const view = JSON.parse(game.view(2)) as PlayerView;
+    const plan: Order[] = [{ type: 'ProposeTreaty', to: 7, kind: 'Peace' }];
+    const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== 'peace').map((k) => [k, view.turn - TIP_GAP]));
+    const asks = (gold: number, shell: Parameters<typeof strategyTip>[10]) => strategyTip(view, log, !!shell, null, [], null, {}, [], plan, !!shell, shell, null,
+      (team, kind) => dealPrice({ suggestDealGold: () => ({ acceptable: true, gold, affordable: gold <= view.economy.gold }) }, view, [], team, kind));
+    const desk = asks(10, null)!;
+    expect(desk.id).toBe('tip:peace:7');
+    expect(desk.why).toMatch(/ They ask 10 Gold\.$/);
+    expect(desk.steps[0].instruction).toBe('Click Sparta in the rivals list, then click Make a deal, pick Peace, then click What would it take?');
+    expect(asks(10, { team: 7 })!.steps[1].instruction).toBe('Tap Make a deal, pick Peace, then tap What would it take?');
+    // They would pay you: nothing to add.
+    expect(asks(-50, null)!.why).not.toContain('They ask');
+    // More than your free Gold: a sure refusal.
+    expect(asks(view.economy.gold + 1, null)?.id).not.toBe('tip:peace:7');
+  });
+
+  it('teaches no Open Borders or Trade offer the plan holds', () => {
+    const view = JSON.parse(humanGame('p892-race-panel-t203', 2, 0).view(2)) as PlayerView;
+    const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== 'peace' && k !== 'ally').map((k) => [k, view.turn - TIP_GAP]));
+    for (const kind of ['OpenBorders', 'Trade'] as const) {
+      expect(strategyTip(view, log, false, null, [], null, {}, [], [{ type: 'ProposeTreaty', to: 6, kind }])?.id ?? '').not.toMatch(/^tip:(peace|ally)/);
+    }
+  });
+
+  it('a rival whose answer is not known at once has no price, and is not counted as refusing', () => {
     const view = JSON.parse(humanGame('p892-race-panel-t203', 0, 0).view(0)) as PlayerView;
-    expect(refusesDeal({}, view, 6, 'Peace')).toBe(false);
-    expect(refusesDeal(null, view, 6, 'Peace')).toBe(false);
+    expect(dealPrice({}, view, [], 6, 'Peace')).toBeNull();
+    expect(dealPrice(null, view, [], 6, 'Peace')).toBeNull();
   });
 });

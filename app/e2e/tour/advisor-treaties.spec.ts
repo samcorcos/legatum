@@ -1,7 +1,7 @@
 // The advisor's treaty tips walked live (#2131): Peace, an Alliance, the coalition, and a world wonder's placement steps.
-// Nothing overrides the advice: each checked-in save is played from the seat whose Hard plan really makes that offer, so
-// the walk also proves the plan reaches the card. Each step's ring is on the control it names, and following the ring
-// ends in the queued order.
+// Peace and Alliance override nothing: each checked-in save is played from the seat whose Hard plan really makes that
+// offer, so those walks also prove the plan reaches the card. The coalition walk stages a runaway leader in the on-screen
+// view. Each step's ring is on the control it names, and following the ring ends in the queued order.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -90,9 +90,13 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     await expect(card).toBeVisible();
     await expect(card).toContainText(kind === 'peace' ? 'Make Peace with ' : 'Ally with ');
     await picture(page, `${kind}-1-tip`);
+    const step = card.locator('.advisor-step');
     if (phone) {
+      // The phone hides the card's title, so its one line names the goal.
+      await expect(step).toContainText(new RegExp(`${treaty} with .+: tap the Victory race\\.`));
       await followRing(page, phone, page.locator('.m-race'));
       const row = page.getByTestId('race-page').locator(`.m-vr-row[data-rival-team="${to}"]`);
+      await expect(step).toContainText(kind === 'peace' ? ' to make Peace.' : ' to ally.');
       await row.scrollIntoViewIfNeeded();
       await picture(page, `${kind}-2-race`);
       await followRing(page, phone, row);
@@ -104,7 +108,12 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
       await expect(card).toContainText(`Make a deal and pick ${treaty}.`);
       await followRing(page, phone, page.locator(`.game .panel.vp [data-rival-team="${to}"]:visible`).first());
       await picture(page, `${kind}-2-diplomacy`);
-      await page.getByTestId('make-deal').click();
+      // The card is hidden over Diplomacy, so the button it named must be on screen without scrolling.
+      const deal = page.getByTestId('make-deal');
+      await expect(deal).toBeInViewport({ ratio: 1 });
+      const b = (await deal.boundingBox())!;
+      expect(await deal.evaluate((el, { x, y }) => el.contains(document.elementFromPoint(x, y)), { x: b.x + b.width / 2, y: b.y + b.height / 2 }), 'nothing covers Make a deal').toBe(true);
+      await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
     }
     const chip = page.getByTestId(`deal-kind-${treaty}`);
     await (phone ? chip.tap() : chip.click());
@@ -137,6 +146,10 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     await expect(card).toBeVisible();
     await expect(card).toContainText('Join the coalition against ');
     await picture(page, 'coalition-1-tip');
+    if (!phone) {
+      const c = (await card.boundingBox())!, faces = (await page.locator('.game .leader-ribbon').boundingBox())!;
+      expect(c.x + c.width <= faces.x || c.y >= faces.y + faces.height, 'the card leaves the empires it names in view').toBe(true);
+    }
     if (phone) await followRing(page, phone, page.locator('.m-race'));
     else await openRivals(page);
     await picture(page, 'coalition-2-race');

@@ -1,5 +1,5 @@
 import { warForecast } from '../map/targetTags';
-import { canQuoteDeal, refusesDeal } from '../quickTrade';
+import { canQuoteDeal, dealPrice } from '../quickTrade';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCelebration } from '../celebrate/MomentLane';
@@ -294,6 +294,12 @@ function reachableInstruction(
       .replace(/^Tap Recon…/, 'Tap Recon').replace(/tap Skip this turn/, 'tap Skip turn');
   // The phone shell's Victory race page: a rival's row opens its page (no Diplomacy button), the coalition is its dock.
   if (kind === 'race-pill' || kind === 'race-page' || kind === 'empire-page') {
+    // A treaty tip's first step names its goal (the phone hides the card's title); past the race pill it is the empire's row.
+    const goal = /^(Peace|Alliance|Gold) (?:with|for) (.+): tap the Victory race\.$/.exec(step.instruction);
+    if (goal && kind !== 'race-pill') {
+      const [, what, name] = goal;
+      return kind === 'empire-page' ? `Tap back, then tap ${name}.` : `Tap ${name} to ${what === 'Peace' ? 'make Peace' : what === 'Alliance' ? 'ally' : 'give Gold'}.`;
+    }
     const shell = step.instruction.replace('Diplomacy on any empire, then Quick deals', 'then Quick deals').replace(/\bDiplomacy on /, '');
     if (kind === 'race-pill') return shell;
     // Another empire's page is on top: its back control returns to the race, where the row is.
@@ -606,7 +612,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const turnClock = !!document.querySelector('.m-turn [role="timer"]');
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game): the plan runs the engine.
   const advice = view && !hidden ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), refuses: (team, kind) => refusesDeal(client, view, team, kind), discoveryTurn, yieldsVisible: overlays.yields, touch, phone: shell, shell, diplomacyTeam, touchQueue, techOpen, mode, turnLabel, turnClock, placingTile, placingBuild, placePreview: place?.preview ?? null, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', canPing: useGame.getState().canPing(), pingArmed, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind), discoveryTurn, yieldsVisible: overlays.yields, touch, phone: shell, shell, diplomacyTeam, touchQueue, techOpen, mode, turnLabel, turnClock, placingTile, placingBuild, placePreview: place?.preview ?? null, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
@@ -718,11 +724,14 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         const named = (suggestion.keepClear ?? []).map((h) => ({ city: ownAt(h), p: tileOnScreen(h) })).filter((n): n is { city: boolean; p: NonNullable<typeof n.p> } => !!n.p)
           .map(({ city, p }) => city ? new DOMRect(p.x - 2.3 * p.radius, p.y - 2.3 * p.radius, 4.6 * p.radius, 3.3 * p.radius)
             : new DOMRect(p.x - p.radius, p.y - 1.6 * p.radius, 2 * p.radius, 2.6 * p.radius));
-        const every = [target, selectedTile, selectedControl, heldTile, tools, legend, ...ownCities, ...named].filter((r): r is DOMRect => !!r && r.width > 0);
+        // A step in the Victory race keeps the empires it is about in view: the strip of faces, and the open table.
+        const inRace = step?.target?.kind === 'control' && (step.target.name === 'coalition' || step.target.name === 'rivalRow');
+        const race = inRace ? [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover')].map((e) => e.getBoundingClientRect()) : [];
+        const every = [target, ...race, selectedTile, selectedControl, heldTile, tools, legend, ...ownCities, ...named].filter((r): r is DOMRect => !!r && r.width > 0);
         const blockers = every.filter((r) => r.right > box.left && r.left < box.right);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);
         // Keep the step target, the selection, and an open Settle legend and its controls visible.
-        const must = blockers.filter((r) => r === target || r === selectedTile || r === selectedControl || r === heldTile || r === legend || (legend !== null && r === tools));
+        const must = blockers.filter((r) => r === target || race.includes(r as DOMRect) || r === selectedTile || r === selectedControl || r === heldTile || r === legend || (legend !== null && r === tools));
         const home = 76;
         // The desktop frame's console runs along the foot: the card stays above it.
         const floor = innerHeight - box.height - 8 - (document.querySelector('.d-console')?.getBoundingClientRect().height ?? 0);
