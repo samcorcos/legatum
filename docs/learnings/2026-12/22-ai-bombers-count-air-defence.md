@@ -2,7 +2,14 @@
 
 - **Cause.** `forecast_air_strike` reports what a landed strike would do and says separately, in `air_defence`, that the strike will not land. `ai/air.rs` read only the damage. Anything that ranks strikes by `expected_damage_to_defender` must check `air_defence` first (#2507 is the same mistake in the player's target lists).
 - **Which strike is stopped.** Strikes resolve in aircraft id order, and an Air Defence meets one a turn: the lowest id that is not a Stealth Bomber. The AI plans its aircraft in the same order, so the first strike it plans there is the one stopped (an ally's strike can change that; not modelled).
-- **Fix.** A stopped strike does no damage, and is worth its share of the strikes that can follow: value x n / (n + 1), with n later Bombers in range and healthy. A lone Bomber's is worth nothing.
+- **Fix.** A strike the defence stops does no damage. An aircraft it would destroy (`air_defence.loss_chance`) is never sent: that is every new Bomber and Jet Bomber. One that survives (a Jet Bomber from level 1, say) may go first to draw the defence, worth value x n / (n + 1), with n later healthy Bombers in range.
 - **Second bug, same place.** Hard remembers a strike that came back damaged as a Fighter on guard and avoids the area for 12 turns (`AirMemory`). It counted Air Defence damage too. A strike a known Air Defence stops is no longer recorded. Read the defence from the city, not the forecast: on the turn War is declared the view is still at Peace and has no forecast.
-- **How often** (32 six-player Hard games per build, same seeds from 930001, random factions, `air_usage`, not counting Wars declared that turn): strikes stopped by an Air Defence 64 to 34, strikes let through behind one 5 to 33. That is about 2% of all strikes, so it is a small fix.
-- **Strength:** no measurable change. `ai-bench.yml` run 51019710171, 1,024 paired six-player Hard games: no faction moved significantly (largest: Aztecs 94 to 84 wins of 508, p = 0.087, one of 13 factions tested). Every seat got the change, so this shows faction balance held; it can't show whether the change makes a seat stronger. Human gate PASS, with every recorded game and checkpoint identical, so that gate says nothing about it either.
+- **Pricing the draw without the loss was wrong.** The first version (`0c7eb6dd1`) let a doomed Bomber draw the defence as if it were free. It halved the stopped strikes but still threw away 30 aircraft. The design review found it by reading the duel's numbers; count aircraft lost, not only strikes landed.
+
+| 32 six-player Hard games, seeds from 930001 (`air_usage`, not counting Wars declared that turn) | Stopped by an Air Defence | Aircraft lost doing it | Let through behind one | Bomber strikes landed |
+|---|---:|---:|---:|---:|
+| before | 64 | 55 | 5 | 1,813 |
+| first version | 34 | 30 | 33 | 1,824 |
+| shipped | 8 | 0 | 9 | 2,023 |
+
+- **Balance and strength** (both on `77aa384fd`, the shipped code). `ai-bench.yml` run 51032753080, 1,024 paired six-player Hard games: no faction's win rate moved significantly (largest: Byzantium 90 to 99 wins of 472, p = 0.175). Every seat got the change, so this shows faction balance held, not that a seat got stronger. Human gate PASS, but every recorded game and checkpoint came out identical, so it says nothing about this change.
