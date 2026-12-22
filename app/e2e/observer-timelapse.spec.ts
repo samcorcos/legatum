@@ -70,6 +70,17 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
         const [city, map, bar] = await Promise.all(['.city-panel', '.minimap', '.observer-bar'].map((q) => page.locator(q).boundingBox()));
         return rectsOverlap(map!, bar!) || rectsOverlap(city!, map!);
       }, { message: `${width}: the minimap is clear of the bar and the city panel` }).toBe(false);
+      // A report long enough to fill its height stops above the bar's controls.
+      await page.evaluate(() => {
+        const store = (window as unknown as GameWindow).legatum, s = store.getState();
+        const line = (i: number) => ({ category: 'cities' as const, text: `City ${i} grew`, details: [], at: null, players: [0], weight: 1 as const, tone: 'neutral' as const });
+        const lines = s.views!.map(() => Array.from({ length: 30 }, (_, i) => line(i)));
+        store.setState({ report: { turn: 1, hash: '', events: s.views!.map(() => []), lines }, reportOpen: true });
+      });
+      await expect(page.locator('.report')).toBeVisible();
+      await expect.poll(async () => rectsOverlap((await page.locator('.report').boundingBox())!, (await page.locator('.observer-bar').boundingBox())!),
+        { message: `${width}: a long report is clear of the observer bar` }).toBe(false);
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ report: null, reportOpen: false }));
     }
     await page.setViewportSize({ width: 1000, height: 600 });
 
