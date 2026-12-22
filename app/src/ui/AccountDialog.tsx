@@ -213,8 +213,9 @@ export function AccountDialog({
 
           {error && <p className="account-error" role="alert">{error}</p>}
 
+          {/* Keyed, or React turns Done into Cancel in place and `autoFocus` never runs. */}
           {confirmDelete ? (
-            <div className="account-danger-box">
+            <div key="confirm" className="account-danger-box">
               <p>
                 Delete your account and all your synced games? Games on this device stay.
               </p>
