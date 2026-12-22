@@ -24,8 +24,8 @@ import { Icon } from '../../../ui/index';
 import { ScoreParts } from '../../../ui/ScoreParts';
 import { isScoreGame, ledgerName, ordinal, teamScores, thousands } from '../../../score';
 import { RULES } from '../../../data';
-import { GoldDelta, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
-import { ledgerEmpires, ledgerRows, priceTag, quickDealSections, inScoreRaceOrder, raceItems, type DealSection } from './raceRows';
+import { DealNotes, DealPrice, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
+import { ledgerEmpires, ledgerRows, quickDealSections, inScoreRaceOrder, raceItems, type DealSection } from './raceRows';
 
 export type RaceTab = 'race' | 'ledger' | 'deals';
 
@@ -262,7 +262,7 @@ function DealSectionView({ view, s }: { view: PlayerView; s: DealSection }) {
           onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, r.action!.order)))}>sent when you end the turn</QueuedLine>
           : <button type="button" className="m-row" data-testid={`deal-row-${s.kind}-${r.team}`} onClick={() => openDeal(r.team, s.kind, r.status === 'willing' ? r.gold : null)}>
             <Portrait faction={face(r.team)} size={36} />
-            <span className="m-row-text"><span className="m-row-line"><b>{name(r.team)}</b> {rel(r)}</span>{r.joinWar ? <small>{r.joinWar}</small> : r.status === 'human' ? <small>Make a deal to ask</small> : null}</span>
+            <span className="m-row-text"><span className="m-row-line"><b>{name(r.team)}</b> {rel(r)}</span><DealNotes r={r} /></span>
             <DealPrice r={r} />
             <Icon name="ui-chevron-down" size={14} className="m-chev" />
           </button>}
@@ -277,11 +277,4 @@ function DealSectionView({ view, s }: { view: PlayerView; s: DealSection }) {
       {open && s.folded.length > 1 && s.folded.map((r) => <li key={`no-${r.team}`}>{refused(r)}</li>)}
     </ul>
   </section>;
-}
-
-function DealPrice({ r }: { r: TradeRow }) {
-  const tag = priceTag(r);
-  // `gold` is what you pay: negative when they pay you.
-  if (tag.tone === 'gain' || tag.tone === 'cost') return <GoldDelta n={-(r.gold ?? 0)} />;
-  return <span className={`m-vr-price ${tag.tone}`}>{tag.text}</span>;
 }

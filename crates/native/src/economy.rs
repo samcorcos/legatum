@@ -567,6 +567,20 @@ impl ClientSession {
                         format!("Cancel buying a tile in {place}"),
                     ));
                 }
+                // An Age card paid from its plate (`moments::pay_trace`): what it does until the turn ends.
+                Order::Action {
+                    action: Action::PayAgeCard { era, .. },
+                } => {
+                    let (title, line) = crate::moments::pay_trace(&self.view, *era);
+                    let mut row = queued_row(
+                        title,
+                        None,
+                        json!({ "m": "cancel_age_payment" }),
+                        "Cancel the payment".into(),
+                    );
+                    row.line = line;
+                    rows.push(row);
+                }
                 _ => {}
             }
         }
@@ -997,6 +1011,55 @@ mod tests {
             matches!(snap.economy.goal, Some(GoalRow::Retire { retired: 1, .. })),
             "{:?}",
             snap.economy.goal
+        );
+    }
+
+    /// An Age card paid from its plate is a row in the one queued strip: it counts in the fold, and its × takes
+    /// the payment back.
+    #[test]
+    fn a_queued_age_card_payment_is_a_strip_row() {
+        let mut s = session(Faction::Rome);
+        let pay = Order::Action {
+            action: Action::PayAgeCard {
+                era: 1,
+                units: Vec::new(),
+            },
+        };
+        s.plan.orders.push(pay.clone());
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        let row = &snap.economy.strip[0];
+        assert_eq!(snap.economy.strip.len(), 1, "{:?}", snap.economy.strip);
+        assert!(
+            row.queued && row.title.starts_with("Paying ") && row.title.ends_with(" at turn end"),
+            "{row:?}"
+        );
+        assert_eq!(row.cancel, Some(json!({ "m": "cancel_age_payment" })));
+        assert_eq!(row.cancel_label.as_deref(), Some("Cancel the payment"));
+        // With two more queued orders the strip folds, the payment counted among them.
+        let city = s.view.cities.iter().find(|c| c.owner == me()).unwrap();
+        let (id, at) = (city.id, city.pos);
+        for tile in at.neighbors().into_iter().take(2) {
+            s.plan.orders.push(Order::BuyTile { city: id, tile });
+        }
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        let titles: Vec<&str> = snap
+            .economy
+            .strip
+            .iter()
+            .map(|r| r.title.as_str())
+            .collect();
+        assert_eq!(titles.len(), 2, "{titles:?}");
+        assert_eq!(titles[1], "2 more orders at turn end");
+        // Its × takes it back.
+        let snap = call(&mut s, row.cancel.clone().unwrap());
+        assert!(!snap.orders.contains(&pay));
+        assert!(
+            snap.economy
+                .strip
+                .iter()
+                .all(|r| !r.title.starts_with("Paying ")),
+            "{:?}",
+            snap.economy.strip
         );
     }
 

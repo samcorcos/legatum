@@ -72,7 +72,7 @@ import { HOST_AWAY, HOST_OFFLINE, connectionFirst, roomBase } from './platform/r
 import { checkSaveText } from './platform/saveLimits';
 import { mirrorAutosaveToApp } from './platform/appSaves';
 import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord } from './platform/autosaveStore';
-import { claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, uploadCloudSave } from './platform/accounts';
+import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
@@ -1128,6 +1128,8 @@ export const useGame = create<State>((set, get) => {
       const views = get().views;
       const firstView = views?.[0];
       set({ rewinds: rewind && firstView ? [...rewind.prior, { at: new Date().toISOString(), from_turn: rewind.from, to_turn: firstView.turn }].slice(-MAX_REWINDS) : saveRewinds(save) });
+      // Set only from a cloud save (cloudResume), now that it has loaded: the autosave below uploads against it.
+      if (resume && baseRevision !== undefined) adoptCloudRevision(resume, baseRevision);
       // After a rewind the record goes up at once, so the stored copy loses the turns the player went back from.
       if (views) measureTurn('loadAutosave', () => writeAutosave(client, views, !!rewind));
     } catch (e) {

@@ -73,12 +73,16 @@ export function quickDealSections(rows: ReadonlyMap<TreatyKind, readonly TradeRo
   });
 }
 
-/** A price from your side in a few characters, and its tone: "+40" they pay you, "−80" you pay, "Free". */
-export function priceTag(row: TradeRow): { text: string; tone: 'gain' | 'cost' | 'free' | 'muted' } {
+/**
+ * A price from your side in a few characters, and its tone: "+40" they pay you, "−80" you pay, "Free". `gold` is the
+ * signed change to your Gold when there is one; an Alliance that only costs its upkeep is priced per turn, never "Free".
+ */
+export function priceTag(row: TradeRow): { text: string; tone: 'gain' | 'cost' | 'free' | 'muted'; gold?: number; perTurn?: boolean } {
   if ((row.status === 'willing' || row.status === 'unaffordable') && row.gold !== null) {
-    if (row.gold < 0) return { text: `+${-row.gold}`, tone: 'gain' };
+    if (row.gold < 0) return { text: `+${-row.gold}`, tone: 'gain', gold: -row.gold };
+    if (row.gold === 0 && row.upkeep) return { text: `−${row.upkeep} a turn`, tone: 'cost', gold: -row.upkeep, perTurn: true };
     if (row.gold === 0) return { text: 'Free', tone: 'free' };
-    return { text: `−${row.gold}`, tone: row.status === 'willing' ? 'cost' : 'muted' };
+    return row.status === 'willing' ? { text: `−${row.gold}`, tone: 'cost', gold: -row.gold } : { text: `−${row.gold}`, tone: 'muted' };
   }
   if (row.status === 'queued') return { text: 'Offered', tone: 'muted' };
   if (row.status === 'human') return { text: 'Ask', tone: 'muted' };

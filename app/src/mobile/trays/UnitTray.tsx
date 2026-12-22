@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { toggleMoveSelected, toggleRangedMode } from '../../commands';
 import { feel } from '../../feel';
+import { movesTip } from '../../moveWords';
 import { useGame } from '../../store';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
 import { unitCardUrl } from '../../unitArt';
@@ -43,7 +44,7 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
       <Tip className="m-st" content={`Health ${unit.hp} of 100.`} summary={`Health ${unit.hp}`}>
         <span className={`m-meter${unit.hp < 35 ? ' low' : unit.hp < 70 ? ' mid' : ''}`} role="img" aria-label={`Health ${unit.hp}`}><i style={{ width: `${unit.hp}%` }} /></span><b>{unit.hp}</b>
       </Tip>
-      <Tip className="m-st" content={`${m.moves} of ${unit.max_moves} moves this turn.`} summary={`${m.moves} moves`}>
+      <Tip className="m-st" content={movesTip(m.moves, unit.max_moves, m.moveBonus)} summary={`${m.moves} moves`}>
         {unit.max_moves <= 6
           ? <span className="m-pips" role="img" aria-label={`${m.moves} moves`}>{Array.from({ length: Math.max(unit.max_moves, m.moves) }, (_, i) => <i key={i} className={i < m.moves ? '' : 'o'} />)}</span>
           : <><Icon name="mark-move" size={14} /><b>{m.moves}</b></>}
