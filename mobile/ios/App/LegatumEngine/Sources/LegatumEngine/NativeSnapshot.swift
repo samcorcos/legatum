@@ -47,6 +47,9 @@ struct Snapshot: Decodable {
     let advisorPending: Bool?
     /// What the advisor remembers, kept on the phone (`AdvisorStore`).
     let advisorMemory: JSONValue?
+    /// The open list of your cities, or of your units (NativeLists.swift).
+    let citiesPage: CitiesPage?
+    let armyPage: ArmyPage?
     /// Aircraft and campaigns (NativeAir.swift, NativeCampaign.swift); optional so an older session still decodes.
     let airPage: AirWingPage?
     let airAim: AirAimState?

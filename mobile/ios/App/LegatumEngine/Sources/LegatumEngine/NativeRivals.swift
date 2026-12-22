@@ -73,6 +73,8 @@ struct EmpirePage: Decodable {
     let answers: [AnswerCard]
     let sent: [String]
     let offers: [OfferRow]
+    /// Said once under the offers' heading ("No live price in online games.").
+    let offersNote: String?
     let gift: GiftState?
     let endings: [EndingRow]
     let war: WarRow?
@@ -616,6 +618,7 @@ struct EmpirePageView: View {
     private var offers: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Offer \(page.name)")
+            if let note = page.offersNote { RivalsNote(text: note) }
             VStack(spacing: 0) {
                 ForEach(Array(page.offers.enumerated()), id: \.offset) { index, row in
                     if index > 0 { RowSeparator() }
