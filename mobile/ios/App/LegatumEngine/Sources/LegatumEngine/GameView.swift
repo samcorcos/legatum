@@ -267,17 +267,22 @@ struct TopBar: View {
 
 /// What the turn that just ended did to you, for a few seconds (a tap opens the turn report).
 struct TurnSummary: View {
-    let lines: [String]
+    let lines: [SummaryLine]
     let open: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        ToneMark(tone: line.tone)
+                        Text(line.text)
+                            .font(Atlas.body(14))
+                            .foregroundColor(Atlas.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(ToneMark.said(line.tone, line.text))
                 }
             }
             Spacer(minLength: 0)

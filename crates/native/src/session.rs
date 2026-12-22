@@ -38,7 +38,7 @@ use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
 use legatum_core::forecast::{BattleForecast, city_fire_outcome};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{
-    AiDifficulty, CityId, Event, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
+    AiDifficulty, CityId, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
     ProductionItem, TeamId, TechId, UnitId,
 };
 use legatum_render::overlay::{Marks, PendingLine, Route, RouteStep};
@@ -923,7 +923,8 @@ impl ClientSession {
         let Some(remote) = self.online.as_mut() else {
             return;
         };
-        let new_turn = remote.game_id != game_id || self.view.turn != view.turn;
+        let same_game = remote.game_id == game_id;
+        let new_turn = !same_game || self.view.turn != view.turn;
         remote.game_id = game_id.to_string();
         if new_turn {
             remote.new_turn();
@@ -975,7 +976,9 @@ impl ClientSession {
                 playback::publish(self.handle, fights);
             }
             let feel = playback::battle_feel(&parse_events(&events), self.view.me);
-            let report = turn_report(&self.view, &result, &events);
+            // The seat's own view as it planned the turn that ended; none if this phone missed that turn.
+            let planned = Some(&before).filter(|b| same_game && result["turn"] == b.turn);
+            let report = turn_report(planned, &self.view, &result, &events);
             let moments = crate::moments::moments(&before, &self.view, &parse_events(&events));
             self.queue_moments(moments);
             let lines = crate::report::summary(&report, TURN_LINES);
@@ -2257,7 +2260,7 @@ impl ClientSession {
         let step = Instant::now();
         playback::publish(self.handle, Playback::of(&events, &before, &self.view));
         let playback_ms = ms(step);
-        let report = turn_report(&self.view, &result, &events);
+        let report = turn_report(Some(&before), &self.view, &result, &events);
         let seen = parse_events(&events);
         let feel = playback::battle_feel(&seen, self.view.me);
         let moments = crate::moments::moments(&before, &self.view, &seen);
@@ -2852,16 +2855,21 @@ fn risk_text(view: &PlayerView, risk: &RouteRisk) -> (String, bool) {
 const TURN_LINES: usize = 4;
 
 /// The report of the turn `result` resolved, from the events the player saw.
-fn turn_report(view: &PlayerView, result: &Value, events: &Value) -> crate::report::Report {
+fn turn_report(
+    before: Option<&PlayerView>,
+    view: &PlayerView,
+    result: &Value,
+    events: &Value,
+) -> crate::report::Report {
     let events = parse_events(events);
     let turn = result["turn"]
         .as_u64()
         .map_or(view.turn.saturating_sub(1), |t| t as u32);
-    crate::report::report(view, turn, &events)
+    crate::report::report(before, view, turn, &events)
 }
 
-/// The events the player saw, as the engine sent them (one that does not parse is left out).
-fn parse_events(events: &Value) -> Vec<Event> {
+/// The events the player saw, as the engine sent them (one that does not parse as a `T` is left out).
+fn parse_events<T: serde::de::DeserializeOwned>(events: &Value) -> Vec<T> {
     events
         .as_array()
         .map(|all| {
@@ -4034,13 +4042,17 @@ mod tests {
         for _ in 0..15 {
             let snap = s.call(r#"{"m":"end_turn"}"#).unwrap();
             let lines = snap.last_turn.expect("a resolved turn")["lines"].clone();
-            let lines: Vec<String> = serde_json::from_value(lines).unwrap();
+            let lines = lines.as_array().unwrap();
             assert!(lines.len() <= TURN_LINES);
-            seen.extend(lines);
+            seen.extend(
+                lines
+                    .iter()
+                    .map(|l| l["text"].as_str().unwrap().to_string()),
+            );
         }
         assert!(
             seen.iter()
-                .any(|l| l == &format!("{capital} grew to 2 population")),
+                .any(|l| l.starts_with(&format!("{capital} grew to 2 population"))),
             "{seen:?}"
         );
     }

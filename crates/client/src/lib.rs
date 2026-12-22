@@ -30,6 +30,7 @@ pub mod postgame;
 pub mod purchase;
 pub mod reach;
 pub mod rel;
+pub mod report;
 pub mod route;
 pub mod savefile;
 pub mod unit_facts;

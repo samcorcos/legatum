@@ -55,7 +55,7 @@ export function PeopleRoster({ value, seat, onPick, onClose }: { value: FactionC
               <li key={c}>
                 <button
                   type="button"
-                  className={`m-tile${selected ? ' on' : ''}${locked ? ' locked' : ''}`}
+                  className={`m-person${selected ? ' on' : ''}${locked ? ' locked' : ''}`}
                   aria-current={selected ? 'true' : undefined}
                   data-testid="roster-tile"
                   data-faction={c}

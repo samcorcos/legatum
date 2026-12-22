@@ -162,6 +162,17 @@ it('keeps the usual gap around the Build ring', () => {
   expect(ring.classList.contains('advisor-ring--inset')).toBe(false);
 });
 
+it('draws the ring on an Improve button\'s edge, so it stays off the heading above (issue 2522)', () => {
+  render(<div className="unit-panel"><div className="improve-row"><button className="act">Upgrade to Stealth Fighter</button></div></div>);
+  const button = screen.getByText('Upgrade to Stealth Fighter');
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 300, 240, 34));
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
+  render(<AdvisorRing target={{ kind: 'control', name: 'upgrade' }} still />);
+  const ring = screen.getByTestId('advisor-ring');
+  expect([ring.style.top, ring.style.height]).toEqual(['298px', '38px']);
+  expect(ring.classList.contains('advisor-ring--inset')).toBe(true);
+});
+
 it('draws the ring on an Age card\'s Pay button, not around it, so it stays off the line above (issue 2147)', () => {
   render(<div data-advisor="age-card" data-era="2"><p>Lose a city and pay again.</p><button className="agc-pay" data-advisor="age-card-pay">Pay 320 Gold</button></div>);
   const button = screen.getByText('Pay 320 Gold');

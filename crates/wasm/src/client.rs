@@ -4,6 +4,7 @@
 
 use legatum_client::intent::TapMode;
 use legatum_core::diplomacy::{ResourceTerm, TreatyKind};
+use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Hex, Order, TeamId, UnitId};
 use serde::Deserialize;
@@ -77,6 +78,12 @@ enum Request {
         queue: bool,
         skip_at: Option<f64>,
         times: Vec<f64>,
+    },
+    /// The turn report's lines, each with its phone row's sentence and the rest, for each turn's events in `turns`,
+    /// with this view as the one after it (`legatum_client::report::format_events`).
+    ReportLines {
+        before: Option<Box<PlayerView>>,
+        turns: Vec<Vec<VisibleEvent>>,
     },
     /// What the unit page says about every unit in sight, with what its upgrade gains and costs step by step.
     UnitFacts,
@@ -225,6 +232,17 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             queue,
             skip_at,
             &times,
+        ),
+        Request::ReportLines { before, turns } => json!(
+            turns
+                .iter()
+                .map(|events| {
+                    legatum_client::report::format_events(before.as_deref(), &view, events)
+                        .iter()
+                        .map(|l| json!({ "line": l, "short": l.short() }))
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
         ),
         Request::UnitFacts => Value::Object(
             view.units

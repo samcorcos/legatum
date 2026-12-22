@@ -2306,6 +2306,11 @@ dialog.settings-modal {
 /* A phone slip is at most 280px wide (phone-native/02-spec.md, "Slip"). */
 .m-phone .tip-bubble.tip-pinned {
   max-width: 280px;
+  /* A shadow at the bottom edge while a long breakdown has more to scroll; the first layer scrolls with the text and covers it at the end. */
+  background:
+    linear-gradient(to top, var(--tip-bg) 40%, transparent) bottom / 100% 36px no-repeat local,
+    linear-gradient(to top, color-mix(in srgb, var(--ink) 28%, transparent), transparent) bottom / 100% 14px no-repeat scroll,
+    var(--tip-bg);
 }
 .tip-close {
   float: right;

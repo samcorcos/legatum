@@ -1,14 +1,18 @@
 //! The turn report of the native screens (`plans/native-client.md` Phase 2b): what the last turn did, from the
-//! events the player saw, in the web report's words (`app/src/format.ts`) and its three sections, most important
-//! first (`app/src/mobile/sheets/turnRows.ts::reportSections`). The end-of-turn summary is its first few lines.
+//! events the player saw. The lines are the web's, word for word (`legatum_client::report`, the port of
+//! `app/src/format.ts`); this puts them in the phone report's three sections, after a Victory race section of
+//! its own, most important first (`app/src/mobile/sheets/turnRows.ts::reportSections`). The end-of-turn summary is
+//! a city of the player's about to fall, then the major news, then the routine news.
 //!
-//! It tells the events that concern the player and the notable public ones (an empire founding a city, the first
-//! into an era, a natural wonder found); the web's report also has the rest (deals, campaigns, moves).
+//! It lists the lines that concern the player, the ones that concern everyone, and a few public ones about a rival
+//! (`public`). Moves are left out, as on the web's phone screens.
 
-use legatum_client::pickers::{item_name, unit_name};
+use legatum_client::report::{Category, ReportLine, Tone, format_events};
+use legatum_core::diplomacy::TreatyKind;
+use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{Attacker, Defender};
 use legatum_core::view::PlayerView;
-use legatum_core::{CityId, Event, Hex, PlayerId, TeamId, UnitId, UnitKind};
+use legatum_core::{Event, Hex};
 use serde::Serialize;
 
 #[derive(Clone, Debug, Serialize)]
@@ -20,146 +24,126 @@ pub struct Report {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Section {
-    /// "War", "Your empire" or "The world".
+    /// "Victory race", "War", "Your empire" or "The world".
     pub title: &'static str,
     pub rows: Vec<Row>,
 }
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Row {
+    /// The line's first sentence, when it is long; whole when it shows a health change or opens with a unit's own name.
     pub text: String,
+    /// The rest of a long line, which opens under the row.
+    pub more: Option<String>,
     /// "good", "bad" or "neutral".
-    pub tone: &'static str,
-    /// Where it happened, for Show on the map.
+    pub tone: Tone,
+    /// Where it happened, for Show on map.
     pub at: Option<Hex>,
     #[serde(skip)]
     weight: u8,
+    /// A city of the player's under attack and at 0 health: it falls to the next unit that enters it.
+    #[serde(skip)]
+    falling: bool,
+}
+
+/// A line of the end-of-turn summary: a row's text and its mark.
+#[derive(Clone, Debug, Serialize)]
+pub struct SummaryLine {
+    pub text: String,
+    pub tone: Tone,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
+    Victory,
     War,
     Empire,
     World,
 }
 
-const PARTS: [(Part, &str); 3] = [
+/// Victory race holds a victory hold, the game's end and every victory line that names the player, goal and Age
+/// actions included. It comes before everything else, so a long turn never buries them.
+const PARTS: [(Part, &str); 4] = [
+    (Part::Victory, "Victory race"),
     (Part::War, "War"),
     (Part::Empire, "Your empire"),
     (Part::World, "The world"),
 ];
 
-pub(crate) struct Ctx<'a> {
-    pub(crate) view: &'a PlayerView,
-    pub(crate) events: &'a [Event],
-}
-
-impl Ctx<'_> {
-    pub(crate) fn mine(&self, p: PlayerId) -> bool {
-        p == self.view.me
-    }
-
-    pub(crate) fn empire(&self, p: PlayerId) -> String {
-        if p.is_barbarian() {
-            return "Barbarians".into();
-        }
-        if !self.view.players.iter().any(|q| q.id == p) {
-            return "an empire".into();
-        }
-        legatum_core::data::faction_name(self.view.faction_of(p)).into()
-    }
-
-    /// "Your", "Sparta's", "the Barbarians'".
-    pub(crate) fn whose(&self, p: PlayerId) -> String {
-        if self.mine(p) {
-            return "your".into();
-        }
-        let e = self.empire(p);
-        if e.ends_with('s') {
-            format!("{e}'")
-        } else {
-            format!("{e}'s")
-        }
-    }
-
-    pub(crate) fn city(&self, id: CityId) -> String {
-        self.view
-            .cities
-            .iter()
-            .find(|c| c.id == id)
-            .map_or_else(|| "a city".to_string(), |c| c.name.clone())
-    }
-
-    pub(crate) fn city_pos(&self, id: CityId) -> Option<Hex> {
-        self.view.cities.iter().find(|c| c.id == id).map(|c| c.pos)
-    }
-
-    /// A unit's kind: from the map if it lives, else from the event that destroyed it.
-    pub(crate) fn unit_kind(&self, id: UnitId) -> Option<UnitKind> {
-        self.view
-            .units
-            .iter()
-            .find(|u| u.id == id)
-            .map(|u| u.kind)
-            .or_else(|| {
-                self.events.iter().find_map(|e| match e {
-                    Event::UnitDestroyed {
-                        unit, unit_kind, ..
-                    } if *unit == id => Some(*unit_kind),
-                    _ => None,
-                })
-            })
-    }
-
-    /// "your Warrior", "Sparta's Spartan Hoplite".
-    pub(crate) fn unit(&self, owner: PlayerId, kind: Option<UnitKind>) -> String {
-        let name = kind.map_or("unit", |k| unit_name(self.view, owner, k));
-        format!("{} {name}", self.whose(owner))
-    }
-
-    pub(crate) fn team_name(&self, team: TeamId) -> String {
-        let members: Vec<String> = self
-            .view
-            .players
-            .iter()
-            .filter(|p| p.team == team)
-            .map(|p| self.empire(p.id))
-            .collect();
-        if members.is_empty() {
-            "another team".into()
-        } else {
-            members.join(" and ")
-        }
-    }
-
-    /// The other side of a relation the player's team is in, if it is in it.
-    pub(crate) fn other_team(&self, a: TeamId, b: TeamId) -> Option<TeamId> {
-        let me = self.view.team;
-        (a == me).then_some(b).or((b == me).then_some(a))
-    }
-}
-
-pub(crate) fn cap(text: &str) -> String {
-    let mut c = text.chars();
-    c.next()
-        .map(|f| f.to_uppercase().chain(c).collect())
-        .unwrap_or_default()
-}
-
-fn tone_for(good: bool, bad: bool) -> &'static str {
-    match (good, bad) {
-        (true, _) => "good",
-        (_, true) => "bad",
-        _ => "neutral",
-    }
-}
-
-/// The report for turn `turn` from the events the player saw (`events_by_player[me]`).
-pub fn report(view: &PlayerView, turn: u32, events: &[Event]) -> Report {
-    let ctx = Ctx { view, events };
-    let mut rows: Vec<(Part, Row)> = events.iter().filter_map(|e| line(&ctx, e)).collect();
+/// The report for turn `turn` from the events the player saw (`events_by_player[me]`). `before` is the player's
+/// view as the turn was planned.
+pub fn report(
+    before: Option<&PlayerView>,
+    view: &PlayerView,
+    turn: u32,
+    events: &[VisibleEvent],
+) -> Report {
+    let event = |l: &ReportLine| {
+        l.event.and_then(|i| match &events[i] {
+            VisibleEvent::Complete(e) => Some(e),
+            VisibleEvent::Spatial(_) => None,
+        })
+    };
+    let mut lines = format_events(before, view, events);
+    lines.retain(|l| {
+        let ours = l.players.is_empty() || l.players.contains(&view.me);
+        ours || event(l).is_some_and(|e| public(e, l))
+    });
+    // A siege is told once: by the city's "was attacked" line, not its battles, and by its capture if it fell.
+    let captured: Vec<Hex> = lines
+        .iter()
+        .filter(|l| matches!(event(l), Some(Event::CityCaptured { .. })))
+        .filter_map(|l| l.at)
+        .collect();
+    let sieges: Vec<Hex> = lines
+        .iter()
+        .filter(|l| siege(l))
+        .filter_map(|l| l.at)
+        .collect();
+    let mut rows: Vec<(Part, Row)> = lines
+        .iter()
+        .filter(|l| match event(l) {
+            Some(Event::Battle {
+                defender: Defender::City { .. },
+                at,
+                ..
+            }) => !sieges.contains(at),
+            _ => !(siege(l) && l.at.is_some_and(|at| captured.contains(&at))),
+        })
+        .filter_map(|l| {
+            let event = event(l);
+            let part = part(view, l, event)?;
+            let (text, more) = l.short();
+            let falling = siege(l)
+                && view
+                    .cities
+                    .iter()
+                    .any(|c| Some(c.pos) == l.at && c.owner == view.me && c.hp <= 0);
+            let routine = event.is_some_and(|e| routine(view, e, events));
+            let row = Row {
+                weight: match routine {
+                    true => l.weight.min(1),
+                    false => {
+                        l.weight
+                            + u8::from(
+                                falling
+                                    || event.is_some_and(|e| {
+                                        leads(view, e) || offered(view, e).is_some()
+                                    }),
+                            )
+                    }
+                },
+                falling,
+                text: text.into(),
+                more: more.map(Into::into),
+                tone: l.tone,
+                at: l.at,
+            };
+            Some((part, row))
+        })
+        .collect();
     // Most important first in each section; a loss before a gain of the same weight (the web's order).
-    rows.sort_by_key(|(_, r)| (std::cmp::Reverse(r.weight), r.tone != "bad"));
+    rows.sort_by_key(|(_, r)| (std::cmp::Reverse(r.weight), r.tone != Tone::Bad));
     let sections = PARTS
         .iter()
         .map(|(part, title)| Section {
@@ -175,413 +159,513 @@ pub fn report(view: &PlayerView, turn: u32, events: &[Event]) -> Report {
     Report { turn, sections }
 }
 
-/// The few lines the end-of-turn summary shows: the report's first, war and your empire before the world.
-pub fn summary(report: &Report, most: usize) -> Vec<String> {
-    report
-        .sections
-        .iter()
-        .flat_map(|s| s.rows.iter().map(|r| r.text.clone()))
-        .take(most)
+/// The summary's height over the map: text rows on the narrowest phone (320 pt, about 34 characters a row).
+const SUMMARY_ROWS: usize = 5;
+const ROW_CHARS: usize = 34;
+
+/// The lines the end-of-turn summary shows: the player's cities about to fall, then the report's other major news
+/// in its sections' order, then its routine news. Each is its row's text, never cut, so the ones that would cover
+/// too much of the map are left to the report; the first, and a second city about to fall, always show.
+pub fn summary(report: &Report, most: usize) -> Vec<SummaryLine> {
+    let mut news: Vec<&Row> = report.sections.iter().flat_map(|s| &s.rows).collect();
+    news.sort_by_key(|r| (!r.falling, r.weight < 2));
+    let mut rows = 0;
+    news.into_iter()
+        .enumerate()
+        .take_while(|(i, r)| {
+            rows += r.text.chars().count().div_ceil(ROW_CHARS);
+            *i == 0 || (r.falling && *i < 2) || (*i < most && rows <= SUMMARY_ROWS)
+        })
+        .map(|(_, r)| SummaryLine {
+            text: r.text.clone(),
+            tone: r.tone,
+        })
         .collect()
 }
 
-fn row(
-    part: Part,
-    text: String,
-    tone: &'static str,
-    at: Option<Hex>,
-    weight: u8,
-) -> Option<(Part, Row)> {
-    Some((
-        part,
-        Row {
-            text,
-            tone,
-            at,
-            weight,
-        },
-    ))
+/// A city's "was attacked" line, the one that tells no single event.
+fn siege(l: &ReportLine) -> bool {
+    l.event.is_none() && l.category == Category::Attack
 }
 
-/// One event as a report line, or None for an event the native report leaves out.
-fn line(c: &Ctx, e: &Event) -> Option<(Part, Row)> {
-    use legatum_core::data::{era_name, tech_name};
-    let view = c.view;
-    let faction = view.faction_of(view.me);
+/// News that is never major here, whatever the port's weight: the shots the player's cities fire by themselves, and
+/// a goal's step that wins or loses the player no VP ("You began ...").
+fn routine(view: &PlayerView, e: &Event, events: &[VisibleEvent]) -> bool {
+    let me = view.me;
     match e {
         Event::Battle {
-            attacker,
+            attacker: Attacker::City { .. },
             attacker_owner,
-            defender,
-            at,
-            damage_to_attacker,
-            damage_to_defender,
-            attacker_hp_after,
-            defender_hp_after,
             ..
-        } => {
-            let (d_owner, target) = match defender {
-                Defender::Unit {
-                    owner, unit_kind, ..
-                } => (*owner, c.unit(*owner, Some(*unit_kind))),
-                Defender::City { city, owner } => (
-                    *owner,
-                    format!("{} city {}", c.whose(*owner), c.city(*city)),
-                ),
-            };
-            let ours = c.mine(*attacker_owner);
-            if !ours && !c.mine(d_owner) {
-                return None;
-            }
-            // A fight that destroyed a unit is told by the loss line.
-            if *attacker_hp_after <= 0
-                || (matches!(defender, Defender::Unit { .. }) && *defender_hp_after <= 0)
-            {
-                return None;
-            }
-            let by = match attacker {
-                Attacker::Unit(u) => c.unit(*attacker_owner, c.unit_kind(*u)),
-                Attacker::City { city } => {
-                    format!("{} city {}", c.whose(*attacker_owner), c.city(*city))
-                }
-            };
-            let (theirs, yours) = if ours {
-                (*damage_to_defender, *damage_to_attacker)
-            } else {
-                (*damage_to_attacker, *damage_to_defender)
-            };
-            let text = format!(
-                "{} attacked {target}: yours lost {yours} health, theirs {theirs}",
-                cap(&by)
-            );
-            row(
-                Part::War,
-                text,
-                tone_for(ours && theirs > yours, !ours),
-                Some(*at),
-                1,
-            )
+        } => *attacker_owner == me,
+        Event::MegaprojectStarted { owner, .. } | Event::RoadsLaid { owner, .. } => *owner == me,
+        Event::TombStarted { player, .. }
+        | Event::TombPaused { player, .. }
+        | Event::TombRaised { player, .. }
+        | Event::SakokuClosed { player }
+        | Event::WildCalled { player, .. } => *player == me,
+        // Its line also tells the VP it lost, when it held any.
+        Event::SakokuReopened { player, .. } => {
+            *player == me
+                && !events.iter().any(|x| {
+                    matches!(x, VisibleEvent::Complete(Event::FactionGoalLost { player: p, .. }) if p == player)
+                })
         }
-        Event::UnitDestroyed {
-            unit,
-            owner,
-            unit_kind,
-            at,
-            ..
-        } => {
-            let killer = c.events.iter().find_map(|x| match x {
-                Event::Battle {
-                    attacker,
-                    attacker_owner,
-                    defender: Defender::Unit { unit: d, .. },
-                    defender_hp_after,
-                    ..
-                } if d == unit && *defender_hp_after <= 0 && attacker.unit() != Some(*unit) => {
-                    Some(*attacker_owner)
-                }
-                Event::Battle {
-                    attacker: Attacker::Unit(a),
-                    defender,
-                    attacker_hp_after,
-                    ..
-                } if a == unit && *attacker_hp_after <= 0 => Some(match defender {
-                    Defender::Unit { owner, .. } | Defender::City { owner, .. } => *owner,
-                }),
-                _ => None,
-            });
-            let mine = c.mine(*owner);
-            let ours = killer.is_some_and(|k| c.mine(k));
-            if !mine && !ours {
-                return None;
-            }
-            let text = if mine {
-                format!("{} was destroyed", cap(&c.unit(*owner, Some(*unit_kind))))
-            } else {
-                format!("You destroyed {}", c.unit(*owner, Some(*unit_kind)))
-            };
-            row(Part::War, text, tone_for(!mine, mine), Some(*at), 2)
+        // The sender scores; the player only learns.
+        Event::SignalBroadcast {
+            from, receivers, ..
+        } => *from != me && receivers.contains(&me),
+        _ => false,
+    }
+}
+
+/// A rival's news the report still lists: a city founded, the first into an era, a natural wonder found, an
+/// original capital taken, and the unit the player's side destroyed.
+fn public(e: &Event, l: &ReportLine) -> bool {
+    match e {
+        Event::CityFounded { .. } | Event::WonderDiscovered { .. } | Event::CapitalTaken { .. } => {
+            true
         }
-        Event::CityCaptured { city, from, to, .. } if c.mine(*to) || c.mine(*from) => {
-            let text = if c.mine(*to) {
-                format!("You captured {} from {}", c.city(*city), c.empire(*from))
-            } else {
-                format!("{} captured {} from you", c.empire(*to), c.city(*city))
-            };
-            row(
-                Part::War,
-                text,
-                tone_for(c.mine(*to), c.mine(*from)),
-                c.city_pos(*city),
-                3,
-            )
-        }
-        Event::CityBombarded {
-            city,
-            owner,
-            by,
-            at,
-            population_lost,
-            population_left,
-            ..
-        } if c.mine(*owner) || c.mine(*by) => {
-            let whose = if c.mine(*owner) {
-                "Your city".to_string()
-            } else {
-                format!("{} city", cap(&c.whose(*owner)))
-            };
-            let text = format!(
-                "{whose} {} lost {population_lost} population to {} bombardment. {population_left} population left.",
-                c.city(*city),
-                c.whose(*by)
-            );
-            row(
-                Part::War,
-                text,
-                tone_for(c.mine(*by), c.mine(*owner)),
-                Some(*at),
-                2,
-            )
-        }
-        Event::WallsBreached { city, owner, by } => {
-            let name = c.city(*city);
-            // The Walls under their owner's name ("Alpine Redoubt").
-            let walls = legatum_core::data::building_name_for(
-                view.faction_of(*owner),
-                legatum_core::BuildingKind::Walls,
-            );
-            let text = if c.mine(*owner) {
-                // Plain "Walls" is plural; a people's own name for them ("Alpine Redoubt") is one.
-                let it = if walls == "Walls" { "them" } else { "it" };
-                format!("{name}'s {walls} fell. Build {it} again when the attack is over.")
-            } else if by.is_some_and(|b| c.mine(b)) {
-                format!("You broke {name}'s {walls}. {name} can no longer fire.")
-            } else {
-                return None;
-            };
-            row(
-                Part::War,
-                text,
-                tone_for(!c.mine(*owner), c.mine(*owner)),
-                c.city_pos(*city),
-                2,
-            )
-        }
-        Event::WarDeclared { relation } => {
-            let other = c.other_team(relation.a, relation.b)?;
-            let text = if relation.declarers.contains(&view.team) {
-                format!("You declared War on {}", c.team_name(other))
-            } else {
-                format!("{} declared War on you", c.team_name(other))
-            };
-            row(Part::War, text, "bad", None, 3)
-        }
-        Event::PeaceEstablished { relation } => {
-            let other = c.other_team(relation.a, relation.b)?;
-            let text = format!(
-                "You will be at Peace with {} from turn {}.",
-                c.team_name(other),
-                relation.effective_turn
-            );
-            row(Part::War, text, "good", None, 2)
-        }
-        Event::CityFounded {
-            owner, name, at, ..
-        } => {
-            if c.mine(*owner) {
-                row(
-                    Part::Empire,
-                    format!("You founded {name}"),
-                    "good",
-                    Some(*at),
-                    2,
-                )
-            } else {
-                row(
-                    Part::World,
-                    format!("{} founded {name}", c.empire(*owner)),
-                    "neutral",
-                    Some(*at),
-                    1,
-                )
-            }
-        }
-        Event::CityGrew {
-            city,
-            owner,
-            population,
-        } if c.mine(*owner) => row(
-            Part::Empire,
-            format!("{} grew to {population} population", c.city(*city)),
-            "good",
-            c.city_pos(*city),
-            1,
-        ),
-        Event::CityStarved {
-            city,
-            owner,
-            population,
-        } if c.mine(*owner) => row(
-            Part::Empire,
-            format!(
-                "{} is starving: population fell to {population}",
-                c.city(*city)
-            ),
-            "bad",
-            c.city_pos(*city),
-            2,
-        ),
-        Event::ProductionCompleted { city, owner, item } if c.mine(*owner) => row(
-            Part::Empire,
-            format!(
-                "{} completed {}",
-                c.city(*city),
-                item_name(item, Some(faction))
-            ),
-            "good",
-            c.city_pos(*city),
-            1,
-        ),
-        Event::ItemBought {
-            city,
-            owner,
-            item,
-            gold,
-        } if c.mine(*owner) => row(
-            Part::Empire,
-            format!(
-                "{} bought {} for {gold} Gold",
-                c.city(*city),
-                item_name(item, Some(faction))
-            ),
-            "neutral",
-            c.city_pos(*city),
-            1,
-        ),
-        Event::TileBought {
-            city,
-            owner,
-            tile,
-            gold,
-        } if c.mine(*owner) => row(
-            Part::Empire,
-            format!("{} bought a tile for {gold} Gold", c.city(*city)),
-            "neutral",
-            Some(*tile),
-            1,
-        ),
-        Event::TechResearched { player, tech } if c.mine(*player) => row(
-            Part::Empire,
-            format!("You researched {}", tech_name(*tech)),
-            "good",
-            None,
-            1,
-        ),
-        Event::ResearchQueueAdvanced { player, next: None } if c.mine(*player) => row(
-            Part::Empire,
-            "Your research queue is empty.".into(),
-            "neutral",
-            None,
-            2,
-        ),
-        Event::EraEntered { player, era, first } => {
-            if c.mine(*player) {
-                let first = if *first { " first" } else { "" };
-                row(
-                    Part::Empire,
-                    format!("You entered the {} era{first}", era_name(*era)),
-                    "good",
-                    None,
-                    2,
-                )
-            } else if *first {
-                row(
-                    Part::World,
-                    format!(
-                        "{} entered the {} era first",
-                        c.empire(*player),
-                        era_name(*era)
-                    ),
-                    "neutral",
-                    None,
-                    2,
-                )
-            } else {
-                None
-            }
-        }
-        Event::UnitHealed {
-            owner,
-            unit_kind,
-            at,
-            ..
-        } if c.mine(*owner) => row(
-            Part::Empire,
-            format!(
-                "{} healed to full. Needs orders.",
-                cap(&c.unit(*owner, Some(*unit_kind)))
-            ),
-            "good",
-            Some(*at),
-            1,
-        ),
-        Event::WonderDiscovered {
-            owner,
-            at,
-            wonder,
-            gold,
-            science,
-        } => {
-            let (n, what) = if *gold > 0 {
-                (*gold, "Gold")
-            } else {
-                (*science, "Science")
-            };
-            let who = if c.mine(*owner) {
-                "You".to_string()
-            } else {
-                c.empire(*owner)
-            };
-            let part = if c.mine(*owner) {
-                Part::Empire
-            } else {
-                Part::World
-            };
-            row(
-                part,
-                format!("{who} discovered {}: +{n} {what}", wonder.name()),
-                tone_for(c.mine(*owner), false),
-                Some(*at),
-                2,
-            )
-        }
-        Event::CapitalTaken {
-            captor,
-            capital,
-            name,
-        } => row(
-            Part::World,
-            format!(
-                "{} took the original capital {name}: +1 VP while holding it",
-                if c.mine(*captor) {
-                    "You".to_string()
-                } else {
-                    c.empire(*captor)
-                }
-            ),
-            tone_for(c.mine(*captor), false),
-            c.city_pos(*capital),
-            2,
-        ),
+        Event::EraEntered { first, .. } => *first,
+        Event::UnitDestroyed { .. } => l.tone == Tone::Good,
+        _ => false,
+    }
+}
+
+/// Whether the player's team is a side of the War or Peace this event is about.
+fn our_war(view: &PlayerView, e: &Event) -> bool {
+    match e {
+        Event::WarDeclared { relation }
+        | Event::WarJoined { relation, .. }
+        | Event::PeaceEstablished { relation } => [relation.a, relation.b].contains(&view.team),
+        _ => false,
+    }
+}
+
+/// What an offer just made to the player's team is for: news that waits on an answer.
+fn offered(view: &PlayerView, e: &Event) -> Option<TreatyKind> {
+    match e {
+        Event::ProposalCreated { proposal } if proposal.to == view.team => Some(proposal.kind),
         _ => None,
     }
 }
 
+/// News that leads its section: a victory hold, the game's end, a city that changed hands, a War the player is now in.
+fn leads(view: &PlayerView, e: &Event) -> bool {
+    match e {
+        Event::VictoryHoldStarted { .. }
+        | Event::VictoryHoldBroken { .. }
+        | Event::GameWon { .. }
+        | Event::GameDrawn { .. }
+        | Event::CityCaptured { .. } => true,
+        Event::WarDeclared { .. } | Event::WarJoined { .. } => our_war(view, e),
+        _ => false,
+    }
+}
+
+/// The section a line goes in; none for a move.
+fn part(view: &PlayerView, l: &ReportLine, event: Option<&Event>) -> Option<Part> {
+    // The player's own finds and eras are its empire's news, and its own wars and peaces are War.
+    if let Some(e) = event {
+        match e {
+            Event::VictoryHoldStarted { .. }
+            | Event::VictoryHoldBroken { .. }
+            | Event::GameWon { .. }
+            | Event::GameDrawn { .. } => return Some(Part::Victory),
+            Event::WonderDiscovered { owner, .. } | Event::RuinExplored { owner, .. }
+                if *owner == view.me =>
+            {
+                return Some(Part::Empire);
+            }
+            Event::EraEntered { player, .. }
+            | Event::AgeBegan { first: player, .. }
+            | Event::ResourcesRevealed { player, .. }
+                if *player == view.me =>
+            {
+                return Some(Part::Empire);
+            }
+            Event::CityFounded { owner, .. } if *owner != view.me => return Some(Part::World),
+            e if our_war(view, e) || offered(view, e) == Some(TreatyKind::Peace) => {
+                return Some(Part::War);
+            }
+            _ => {}
+        }
+    }
+    Some(match l.category {
+        Category::Losses | Category::Attack | Category::Combat => Part::War,
+        Category::Cities | Category::Economy | Category::Science | Category::Orders => Part::Empire,
+        Category::Victory if l.players.contains(&view.me) => Part::Victory,
+        Category::Diplomacy | Category::Victory | Category::Discoveries => Part::World,
+        Category::Movement => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
+    use super::{Report, Row, Section, Tone, report, summary};
     use crate::session::{ClientSession, solo_setup};
-    use legatum_core::Faction;
+    use legatum_core::event_visibility::VisibleEvent;
+    use legatum_core::view::{PlayerView, player_view};
+    use legatum_core::{Faction, PlayerId, game::new_game};
+    use serde_json::json;
 
-    /// The report opens once a turn has ended, its lines lead with the summary's, and closing it puts it away.
+    fn titles(r: &Report) -> Vec<(&str, Vec<String>)> {
+        r.sections
+            .iter()
+            .map(|s| (s.title, s.rows.iter().map(|r| r.text.clone()).collect()))
+            .collect()
+    }
+
+    /// A fresh game's view for player 0, with every rival met, and the report of `events`.
+    fn told(change: impl Fn(&mut PlayerView), events: serde_json::Value) -> Report {
+        let mut view = player_view(&new_game(&solo_setup(7, Faction::Switzerland)), PlayerId(0));
+        view.diplomacy.met = view.players.iter().map(|p| p.team).collect();
+        change(&mut view);
+        let events: Vec<VisibleEvent> = serde_json::from_value(events).unwrap();
+        assert!(
+            events
+                .iter()
+                .all(|e| matches!(e, VisibleEvent::Complete(_))),
+            "whole events"
+        );
+        report(Some(&view), &view, 9, &events)
+    }
+
+    /// Lines go in the web phone's sections, the heaviest first and a loss before a gain; a rival's own business
+    /// and every move stay out, but its public news stays in.
+    #[test]
+    fn lines_are_filed_by_section_and_a_rivals_business_is_left_out() {
+        let relation = |a: u8, b: u8| {
+            json!({ "a": a, "b": b, "state": "War", "effective_turn": 9, "guarantee_until": 0, "version": 1,
+                "war_id": 1, "declarers": [b] })
+        };
+        let r = told(
+            |_| {},
+            json!([
+                { "type": "TechResearched", "player": 0, "tech": "Masonry" },
+                { "type": "TechResearched", "player": 1, "tech": "Masonry" },
+                { "type": "UnitMoved", "unit": 1, "owner": 0, "from": { "q": 1, "r": 1 }, "to": { "q": 2, "r": 1 } },
+                { "type": "SupplyShortage", "player": 0, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 },
+                { "type": "SupplyShortage", "player": 1, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 },
+                { "type": "CityFounded", "city": 900, "owner": 1, "name": "Turin", "at": { "q": 1, "r": 1 } },
+                { "type": "EraEntered", "player": 1, "era": 2, "first": false },
+                { "type": "WarDeclared", "relation": relation(2, 3) },
+                { "type": "WarDeclared", "relation": relation(0, 1) },
+            ]),
+        );
+        let got = titles(&r);
+        let counts: Vec<(&str, usize)> = got.iter().map(|(t, rows)| (*t, rows.len())).collect();
+        assert_eq!(
+            counts,
+            [("War", 1), ("Your empire", 2), ("The world", 1)],
+            "{got:?}"
+        );
+        assert!(got[1].1[0].contains("Iron"), "the shortage leads: {got:?}");
+        assert!(got[1].1[1].starts_with("You researched Masonry"), "{got:?}");
+        assert!(got[2].1.iter().any(|l| l.contains("Turin")), "{got:?}");
+    }
+
+    /// Long lines leave room for fewer of them, whole ones; one line always shows.
+    #[test]
+    fn the_summary_stops_before_it_covers_the_map() {
+        let lines = |lengths: &[usize]| {
+            let rows = lengths.iter().map(|n| Row {
+                text: "a".repeat(*n),
+                more: None,
+                tone: Tone::Neutral,
+                at: None,
+                weight: 0,
+                falling: false,
+            });
+            let report = Report {
+                turn: 1,
+                sections: vec![Section {
+                    title: "War",
+                    rows: rows.collect(),
+                }],
+            };
+            let shown = summary(&report, 4);
+            shown.iter().map(|l| l.text.len()).collect::<Vec<_>>()
+        };
+        assert_eq!(lines(&[30; 6]), [30; 4]);
+        assert_eq!(lines(&[110, 30, 30]), [110, 30]);
+        assert_eq!(lines(&[100, 100, 30]), [100]);
+        assert_eq!(lines(&[400, 30]), [400]);
+    }
+
+    /// A victory hold, its end and the game's end lead the report, so a turn full of long war lines still shows
+    /// them in the summary.
+    #[test]
+    fn the_victory_race_leads_a_long_turn() {
+        let relation = json!({ "a": 0, "b": 1, "state": "War", "effective_turn": 9, "guarantee_until": 0,
+            "version": 1, "war_id": 1, "declarers": [1] });
+        let news = [
+            (
+                json!({ "type": "VictoryHoldStarted", "team": 1, "vp": 10, "target": 10, "turns_needed": 10 }),
+                "must hold it",
+            ),
+            (
+                json!({ "type": "VictoryHoldBroken", "team": 1, "turns_held": 3, "vp": 9, "target": 10 }),
+                "was broken",
+            ),
+            (
+                json!({ "type": "GameWon", "team": 1, "reason": "another way" }),
+                "wins",
+            ),
+            (
+                json!({ "type": "GameDrawn", "reason": "the top teams are tied" }),
+                "draw",
+            ),
+        ];
+        for (event, words) in news {
+            let mut events = vec![json!({ "type": "WarDeclared", "relation": relation }); 6];
+            events.extend(vec![
+                json!({ "type": "SupplyShortage", "player": 0, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 });
+                6
+            ]);
+            events.push(event);
+            let r = told(|_| {}, json!(events));
+            assert_eq!(r.sections[0].title, "Victory race");
+            assert_eq!(r.sections[0].rows.len(), 1);
+            let shown = summary(&r, 4);
+            assert!(shown[0].text.contains(words), "{shown:?}");
+        }
+    }
+
+    /// Two of the player's cities under attack, the second at 0 health, and one more taken.
+    #[test]
+    fn a_siege_is_told_once_and_the_city_about_to_fall_leads() {
+        let mut view = player_view(&new_game(&solo_setup(7, Faction::Switzerland)), PlayerId(0));
+        view.diplomacy.met = view.players.iter().map(|p| p.team).collect();
+        let home = view.cities.iter().find(|c| c.owner == view.me).unwrap();
+        let home = home.clone();
+        view.cities.clear();
+        for (i, (name, hp)) in [("Bern", 150), ("Basel", 0), ("Biel", 100)]
+            .into_iter()
+            .enumerate()
+        {
+            let mut c = home.clone();
+            c.id = legatum_core::CityId(900 + i as u32);
+            c.pos = legatum_core::Hex::new(home.pos.q + 4 * i as i32, home.pos.r);
+            (c.name, c.hp) = (name.into(), hp);
+            view.cities.push(c);
+        }
+        let before = view.clone();
+        view.cities[2].owner = PlayerId(1);
+        let strength = json!({ "total": 10, "parts": [] });
+        let battle = |city: usize, hp: i32| {
+            json!({ "type": "Battle", "attacker": 990 + city, "attacker_owner": 1,
+                "defender": { "kind": "City", "city": 900 + city, "owner": 0 }, "at": view.cities[city].pos,
+                "attacker_strength": strength, "defender_strength": strength, "damage_to_attacker": 0,
+                "damage_to_defender": 50, "attacker_roll": 100, "defender_roll": 100, "attacker_hp_after": 100,
+                "defender_hp_after": hp, "ranged": true, "meeting": false })
+        };
+        let events: Vec<VisibleEvent> = serde_json::from_value(json!([
+            battle(0, 150),
+            battle(1, 0),
+            battle(2, 0),
+            { "type": "CityBombarded", "city": 901, "owner": 0, "by": 1, "at": view.cities[1].pos,
+                "population_lost": 1, "population_left": 4 },
+            { "type": "CityCaptured", "city": 902, "from": 0, "to": 1 },
+        ]))
+        .unwrap();
+        let r = report(Some(&before), &view, 9, &events);
+        let got = titles(&r);
+        assert_eq!(got.len(), 1, "{got:?}");
+        let war = &got[0].1;
+        assert_eq!(war.len(), 4, "{war:?}");
+        assert!(war[0].starts_with("Basel was attacked: "), "{war:?}");
+        assert!(war[1].contains("captured Biel from you"), "{war:?}");
+        assert!(war[2].starts_with("Bern was attacked: "), "{war:?}");
+        assert!(war[3].contains("Basel lost 1 population"), "{war:?}");
+        // VP won the same turn leads the report, but not the summary.
+        let mut events = events;
+        events.push(
+            serde_json::from_value(
+                json!({ "type": "FactionGoalCompleted", "player": 0, "faction": "Switzerland", "vp": 2 }),
+            )
+            .unwrap(),
+        );
+        let r = report(Some(&before), &view, 9, &events);
+        assert_eq!(r.sections[0].title, "Victory race");
+        let shown = summary(&r, 4);
+        assert!(
+            shown[0].text.starts_with("Basel was attacked: "),
+            "{shown:?}"
+        );
+        assert!(shown[1].text.contains("+2 VP"), "{shown:?}");
+    }
+
+    /// A city about to fall is the summary's first line, before the Victory race's, and shows whatever its
+    /// length; of three, the first two do.
+    #[test]
+    fn the_first_two_cities_about_to_fall_lead_the_summary() {
+        let row = |text: &str, falling: bool| Row {
+            text: text.repeat(110),
+            more: None,
+            tone: Tone::Bad,
+            at: None,
+            weight: if falling { 3 } else { 2 },
+            falling,
+        };
+        let section = |title, rows| Section { title, rows };
+        let r = Report {
+            turn: 1,
+            sections: vec![
+                section("Victory race", vec![row("v", false)]),
+                section(
+                    "War",
+                    vec![
+                        row("a", true),
+                        row("b", true),
+                        row("c", true),
+                        row("d", false),
+                    ],
+                ),
+            ],
+        };
+        let shown = summary(&r, 4);
+        let first: Vec<&str> = shown.iter().map(|l| &l.text[..1]).collect();
+        assert_eq!(first, ["a", "b"]);
+    }
+
+    /// An offer of Peace to the player is War news, and any offer to it comes before routine news in the summary.
+    #[test]
+    fn an_offer_to_the_player_is_not_buried() {
+        for (kind, to, section) in [
+            ("Peace", 0, "War"),
+            ("Trade", 0, "The world"),
+            ("Peace", 1, "The world"),
+        ] {
+            let r = told(
+                |_| {},
+                json!([
+                    { "type": "TechResearched", "player": 0, "tech": "Masonry" },
+                    { "type": "ProposalCreated", "proposal": { "id": 1, "kind": kind, "from": 1 - to, "to": to,
+                        "proposer": 1 - to, "created_turn": 9, "respond_by": 12, "relation_version": 1 } },
+                ]),
+            );
+            let got = titles(&r);
+            let at = got.iter().find(|(t, _)| *t == section);
+            let offer = &at.unwrap_or_else(|| panic!("{got:?}")).1[0];
+            assert!(offer.contains("respond by turn 12"), "{got:?}");
+            let first = &summary(&r, 4)[0].text;
+            assert_eq!(first == offer, to == 0, "{kind} to {to}: {first}");
+        }
+    }
+
+    /// A goal's step that wins no VP is in the Victory race section, but below a unit lost in the summary.
+    #[test]
+    fn a_goals_step_never_comes_before_a_loss() {
+        let steps = [
+            json!({ "type": "TombStarted", "player": 0, "turns": 0 }),
+            json!({ "type": "TombPaused", "player": 0, "turns": 2 }),
+            json!({ "type": "SakokuClosed", "player": 0 }),
+            json!({ "type": "SakokuReopened", "player": 0, "turns": 2 }),
+            json!({ "type": "WildCalled", "player": 0, "camps": 2 }),
+            json!({ "type": "SignalBroadcast", "from": 1, "receivers": [0], "techs_each": 1 }),
+            json!({ "type": "RoadsLaid", "owner": 0, "city": 900, "at": { "q": 1, "r": 1 }, "linked": 2 }),
+            json!({ "type": "MegaprojectStarted", "city": 900, "owner": 0, "building": "YamRelayStation" }),
+            json!({ "type": "TreatiseBegun", "player": 0, "era": 2, "price": 90, "paid": 30 }),
+            json!({ "type": "TributeBegun", "player": 0, "era": 2, "price": 90 }),
+            json!({ "type": "LevyEnded", "player": 0 }),
+        ];
+        let lost = json!({ "type": "UnitDestroyed", "unit": 990, "owner": 0, "unit_kind": "Archer",
+            "at": { "q": 1, "r": 1 }, "unit_name": null });
+        for step in steps {
+            let r = told(|_| {}, json!([step, lost]));
+            let got = titles(&r);
+            assert_eq!((got[0].0, got[1].0), ("Victory race", "War"), "{got:?}");
+            let shown = summary(&r, 4);
+            assert_eq!(shown[0].text, got[1].1[0], "{step}");
+        }
+        let scored = json!([
+            { "type": "SakokuReopened", "player": 0, "turns": 20 },
+            { "type": "FactionGoalLost", "player": 0, "faction": "Japan", "vp": 2 },
+            lost,
+        ]);
+        let r = told(|_| {}, scored);
+        assert!(summary(&r, 4)[0].text.contains("reopened"));
+    }
+
+    /// The player's own VP changes are the race's news; a rival's stay in The world.
+    #[test]
+    fn the_players_own_goals_go_in_the_victory_race() {
+        let r = told(
+            |_| {},
+            json!([
+                { "type": "FactionGoalCompleted", "player": 0, "faction": "Switzerland", "vp": 2 },
+                { "type": "FactionGoalLost", "player": 0, "faction": "Switzerland", "vp": 2 },
+            ]),
+        );
+        let got = titles(&r);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!((got[0].0, got[0].1.len()), ("Victory race", 2), "{got:?}");
+        assert!(got[0].1[0].contains("lost"), "the loss leads: {got:?}");
+    }
+
+    /// A long line's row is its first sentence; the rest is kept for under it, and never in the summary.
+    #[test]
+    fn a_row_is_one_sentence_and_a_shortage_beats_a_citys_own_shot() {
+        let strength = json!({ "total": 10, "parts": [] });
+        let r = told(
+            |view| {
+                let me = view.me;
+                let c = view.cities.iter_mut().find(|c| c.owner == me).unwrap();
+                c.id = legatum_core::CityId(900);
+            },
+            json!([
+                { "type": "Battle", "attacker": { "city": 900 }, "attacker_owner": 0,
+                    "defender": { "kind": "Unit", "unit": 991, "owner": 1, "unit_kind": "Archer" },
+                    "at": { "q": 1, "r": 1 }, "attacker_strength": strength, "defender_strength": strength,
+                    "damage_to_attacker": 0, "damage_to_defender": 50, "attacker_roll": 100, "defender_roll": 100,
+                    "attacker_hp_after": 200, "defender_hp_after": 50, "ranged": true, "meeting": false },
+                { "type": "SupplyShortage", "player": 0, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 },
+            ]),
+        );
+        let row = r
+            .sections
+            .iter()
+            .flat_map(|s| &s.rows)
+            .find(|r| r.text.contains("Iron"));
+        let row = row.unwrap();
+        assert!(
+            row.text.ends_with('.') && !row.text.contains(". "),
+            "{row:?}"
+        );
+        assert!(
+            row.more.as_ref().is_some_and(|m| m.contains("Iron")),
+            "{row:?}"
+        );
+        let shown = summary(&r, 4);
+        assert_eq!(shown[0].text, row.text);
+        assert!(shown[1].text.contains("fired on"), "{shown:?}");
+    }
+
+    /// An empire the player has not met is never named (`app/src/empires.ts::unmetTeam`).
+    #[test]
+    fn an_unmet_empire_is_not_named() {
+        let name = std::cell::RefCell::new(String::new());
+        let r = told(
+            |view| {
+                view.diplomacy.met.clear();
+                *name.borrow_mut() = view.players[1].name.clone();
+            },
+            json!([
+                { "type": "EraEntered", "player": 1, "era": 3, "first": true },
+                { "type": "AgeBegan", "era": 3, "first": 1 },
+                { "type": "PlayerEliminated", "player": 1 },
+                { "type": "CityFounded", "city": 900, "owner": 1, "name": "Turin", "at": { "q": 1, "r": 1 } },
+            ]),
+        );
+        let got = titles(&r);
+        assert!(!got.is_empty());
+        for line in got.iter().flat_map(|(_, rows)| rows) {
+            assert!(!line.contains(name.borrow().as_str()), "{line}");
+        }
+    }
+
+    /// The report opens once a turn has ended, it holds every line of the summary, and closing it puts it away.
     #[test]
     fn the_report_holds_the_summary_and_more() {
         let setup = solo_setup(7, Faction::Switzerland);
@@ -592,20 +676,19 @@ mod tests {
         let mut longest = 0;
         for _ in 0..15 {
             let snap = s.call(r#"{"m":"end_turn"}"#).unwrap();
-            let lines: Vec<String> =
-                serde_json::from_value(snap.last_turn.unwrap()["lines"].clone()).unwrap();
+            let lines = snap.last_turn.unwrap()["lines"].clone();
             let snap = s.call(r#"{"m":"open_report"}"#).unwrap();
             let report = snap.report.expect("the report is open");
             assert_eq!(report.turn + 1, snap.turn);
-            let all: Vec<&str> = report
+            let all: Vec<_> = report
                 .sections
                 .iter()
-                .flat_map(|x| x.rows.iter().map(|r| r.text.as_str()))
+                .flat_map(|x| x.rows.iter().map(|r| (json!(r.text), json!(r.tone))))
                 .collect();
-            assert_eq!(
-                all[..lines.len()],
-                lines.iter().map(String::as_str).collect::<Vec<_>>()[..]
-            );
+            for line in lines.as_array().unwrap() {
+                let line = (line["text"].clone(), line["tone"].clone());
+                assert!(all.contains(&line), "{line:?} is not in {all:?}");
+            }
             longest = longest.max(all.len());
             let snap = s.call(r#"{"m":"close_page"}"#).unwrap();
             assert!(snap.report.is_none());
