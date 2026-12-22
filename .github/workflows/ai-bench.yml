@@ -236,8 +236,8 @@ jobs:
         id: bin_cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: /tmp/ai-bench-bins/legatum-sim-${{ matrix.role }}
-          key: ai-bench-bin-${{ matrix.role }}-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.ref.outputs.sha }}
+          path: /tmp/ai-bench-cache/legatum-sim
+          key: ai-bench-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.ref.outputs.sha }}
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.bin_cache.outputs.cache-hit != 'true'
@@ -246,18 +246,20 @@ jobs:
 
       - name: Build legatum-sim
         env:
+          CACHED: /tmp/ai-bench-cache/legatum-sim
           BIN: /tmp/ai-bench-bins/legatum-sim-${{ matrix.role }}
           BIN_HIT: ${{ steps.bin_cache.outputs.cache-hit }}
           SHA: ${{ steps.ref.outputs.sha }}
         run: |
           set -euo pipefail
-          mkdir -p /tmp/ai-bench-bins
-          if [ "$BIN_HIT" = "true" ] && [ -s "$BIN" ]; then
-            echo "[cache hit] reusing compiled $BIN for ${SHA}"
+          mkdir -p /tmp/ai-bench-cache /tmp/ai-bench-bins
+          if [ "$BIN_HIT" = "true" ] && [ -s "$CACHED" ]; then
+            echo "[cache hit] reusing compiled legatum-sim for ${SHA}"
           else
             cargo build --release -p legatum-sim
-            cp target/release/legatum-sim "$BIN"
+            cp target/release/legatum-sim "$CACHED"
           fi
+          cp "$CACHED" "$BIN"
           chmod +x "$BIN"
 
       - name: Verify requested roster flag
