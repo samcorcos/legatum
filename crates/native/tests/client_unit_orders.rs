@@ -60,7 +60,7 @@ fn select(s: &mut ClientSession, unit: UnitId) -> Value {
     call(s, json!({"m": "select_unit", "unit": unit.0}))
 }
 
-/// The keys of the tray's buttons, and of the More pop-up's lines.
+/// The keys of the tray's buttons, and of the orders More opens the unit page for.
 fn keys(snap: &Value, list: &str) -> Vec<String> {
     snap["selected"][list]
         .as_array()
@@ -186,6 +186,253 @@ fn upgrade_costs_gold_and_says_why_when_it_cannot() {
     let snap = order(&mut s, "upgrade");
     assert!(!has_order(&snap, "UpgradeUnit"));
     assert!(snap["notice"].is_string());
+}
+
+#[test]
+fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
+    let mut home = UnitId(0);
+    let mut away = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        home = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+        away = spawn_unit(state, ME, UnitKind::Spearman, at(16, 10));
+        let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
+        mine.resource = Some(legatum_core::resources::Resource::Iron);
+        mine.improved = true;
+        let p = state.player_mut(ME);
+        p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+        p.gold = 500;
+    });
+    assert!(select(&mut s, home)["unit_page"].is_null());
+    let snap = order(&mut s, "page");
+    let page = &snap["unit_page"];
+    assert_eq!(page["name"], "Spearman");
+    assert_eq!(page["kicker"], "Melee line · Ancient era");
+    let tiles: Vec<_> = page["tiles"].as_array().unwrap().iter().collect();
+    assert_eq!(tiles[0]["key"], "strength");
+    let upgrade = &page["upgrade"];
+    assert!(upgrade["why"].is_null(), "{upgrade}");
+    // The price is the sum of its steps.
+    let steps = upgrade["steps"].as_array().unwrap();
+    let total: i64 = steps.iter().map(|p| p["amount"].as_i64().unwrap()).sum();
+    assert_eq!(upgrade["price"], format!("{total} Gold"));
+    assert_eq!(upgrade["uses"], "Uses 1 Iron");
+    assert_eq!(page["call"]["key"], "upgrade");
+    // The call is not listed again; what did not fit the tray is.
+    let listed = |page: &Value| -> Vec<String> {
+        page["orders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["key"].as_str().unwrap().into())
+            .collect()
+    };
+    assert_eq!(listed(page), ["explore", "disband"]);
+
+    // Upgrading puts the page away: the tray shows the order, pressed.
+    let snap = order(&mut s, "upgrade");
+    assert!(has_order(&snap, "UpgradeUnit"), "{}", snap["notice"]);
+    assert!(snap["unit_page"].is_null());
+    assert_eq!(action(&snap, "upgrade")["on"], true);
+    // Opened again, it says so and asks nothing.
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert_eq!(page["upgrade"]["queued"], true);
+    assert!(page["call"].is_null());
+    // Put down, the unit's order keeps its row over the turn button, with its cancel.
+    let strip = call(&mut s, json!({"m": "deselect"}))["economy"]["strip"].to_string();
+    assert!(strip.contains("Upgrades to "), "{strip}");
+    select(&mut s, home);
+    order(&mut s, "page");
+    // Put away, the unit is still in hand.
+    let snap = call(&mut s, json!({"m": "close_page"}));
+    assert!(snap["unit_page"].is_null());
+    assert_eq!(snap["selected"]["id"], home.0);
+
+    // Away from home the page says why; the refused order leaves it open.
+    select(&mut s, away);
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert_eq!(
+        page["upgrade"]["why"],
+        "Units upgrade only in your territory."
+    );
+    let rows = page["orders"].as_array().unwrap();
+    let siege = rows.iter().find(|a| a["key"] == "siege").unwrap();
+    assert_eq!(
+        siege["why_full"],
+        "Siege can be added only in your territory."
+    );
+    assert_eq!(
+        siege["sub"],
+        "Full damage to Walls up to level I · Uses 1 Iron"
+    );
+    assert!(page["call"].is_null());
+    // Said in the upgrade's own words above, so it is no row.
+    assert!(!listed(&page).contains(&"upgrade".to_string()));
+    assert!(listed(&page).contains(&"disband".to_string()));
+    let snap = order(&mut s, "upgrade");
+    assert!(snap["notice"].is_string());
+    assert!(snap["unit_page"].is_object());
+    // Selecting another unit puts it away.
+    assert!(select(&mut s, home)["unit_page"].is_null());
+}
+
+/// The card shows the price, so the page gives the order too while the dock answers the promotion.
+#[test]
+fn an_upgrade_waits_beside_a_promotion_on_the_unit_page() {
+    let mut unit = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        unit = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+        state.units.get_mut(&unit).unwrap().xp = 20;
+        let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
+        mine.resource = Some(legatum_core::resources::Resource::Iron);
+        mine.improved = true;
+        let p = state.player_mut(ME);
+        p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+        p.gold = 500;
+    });
+    select(&mut s, unit);
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert_eq!(page["call"]["key"], "show_promotion");
+    let rows = page["orders"].as_array().unwrap();
+    let upgrade: Vec<_> = rows.iter().filter(|o| o["key"] == "upgrade").collect();
+    assert_eq!(upgrade.len(), 1, "{page}");
+    assert_eq!(upgrade[0]["sub"], page["upgrade"]["price"]);
+    let snap = order(&mut s, "upgrade");
+    assert!(has_order(&snap, "UpgradeUnit"), "{}", snap["notice"]);
+}
+
+/// Upgrade and Siege short of the same Iron: the card says it in full, Siege's row in short.
+#[test]
+fn a_missing_supply_is_explained_once_on_the_unit_page() {
+    let mut unit = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        unit = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+        let p = state.player_mut(ME);
+        p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+        p.gold = 500;
+    });
+    select(&mut s, unit);
+    let page = order(&mut s, "page")["unit_page"].clone();
+    let why = "Needs 1 Iron, and you have none. Bring an Iron deposit inside your borders.";
+    assert_eq!(page["upgrade"]["why"], why);
+    assert!(page["upgrade"]["uses"].is_null());
+    let rows = page["orders"].as_array().unwrap();
+    let siege = rows.iter().find(|a| a["key"] == "siege").unwrap();
+    assert_eq!(siege["why_full"], "Needs 1 Iron.");
+    assert_eq!(siege["sub"], "Full damage to Walls up to level I");
+}
+
+/// The same with all the Iron in use: neither the count nor the builds that hold some are repeated here.
+#[test]
+fn a_supply_all_in_use_is_explained_shortly_on_the_unit_page() {
+    use legatum_core::ProductionItem;
+    use legatum_core::resources::{Resource, shortage};
+    for held in [false, true] {
+        let mut unit = UnitId(0);
+        let mut core = String::new();
+        let mut s = staged(false, |state| {
+            let home = city(state, ME, at(4, 4));
+            unit = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+            for col in 6..10 {
+                spawn_unit(state, ME, UnitKind::Phalangite, at(col, 8));
+            }
+            let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
+            mine.resource = Some(Resource::Iron);
+            mine.improved = true;
+            if held {
+                state.cities.get_mut(&home).unwrap().producing = Some(ProductionItem::Unit {
+                    unit: UnitKind::Phalangite,
+                });
+            }
+            let p = state.player_mut(ME);
+            p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+            p.gold = 500;
+            core = shortage(state, ME, Resource::Iron, None).expect("no Iron to spare");
+        });
+        assert!(core.starts_with("No Iron to spare: all "), "{core}");
+        assert_eq!(core.contains(" held for "), held, "{core}");
+        select(&mut s, unit);
+        let page = order(&mut s, "page")["unit_page"].clone();
+        let why = "No Iron to spare. Bring another Iron deposit inside your borders, or build a Mine on one.";
+        assert_eq!(page["upgrade"]["why"], why, "{core}");
+        let rows = page["orders"].as_array().unwrap();
+        let siege = rows.iter().find(|a| a["key"] == "siege").unwrap();
+        assert_eq!(siege["why_full"], "No spare Iron.");
+    }
+}
+
+#[test]
+fn explore_from_the_unit_page_moves_on_and_keeps_its_row() {
+    let mut first = UnitId(0);
+    let mut next = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        first = spawn_unit(state, ME, UnitKind::Spearman, at(6, 4));
+        next = spawn_unit(state, ME, UnitKind::Spearman, at(8, 8));
+    });
+    select(&mut s, first);
+    assert!(order(&mut s, "page")["unit_page"].is_object());
+    let snap = order(&mut s, "explore");
+    assert!(has_order(&snap, "SetAutomation"), "{}", snap["notice"]);
+    assert!(snap["unit_page"].is_null());
+    assert_eq!(snap["selected"]["id"], next.0);
+    let strip = snap["economy"]["strip"].as_array().unwrap();
+    let row = strip
+        .iter()
+        .find(|r| r["line"] == "Explores on its own")
+        .unwrap_or_else(|| panic!("no row in {strip:?}"));
+    assert_eq!(row["cancel"], json!({"m": "cancel_order", "unit": first.0}));
+}
+
+#[test]
+fn the_unit_page_names_what_the_upgrade_still_needs() {
+    let mut unit = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        unit = spawn_unit(state, ME, UnitKind::Spearman, at(4, 4));
+    });
+    select(&mut s, unit);
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert!(page["upgrade"]["price"].is_null());
+    let why = page["upgrade"]["why"].as_str().unwrap();
+    assert_eq!(why, "Needs Mathematics.");
+    assert!(page["city"]["name"].is_string());
+}
+
+#[test]
+fn the_unit_page_lists_promotions_held_and_on_offer() {
+    let mut unit = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        unit = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+        state.units.get_mut(&unit).unwrap().xp = 20;
+    });
+    select(&mut s, unit);
+    order(&mut s, "put_off_promotion");
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert_eq!(page["rank"], "Level 1 · +10% strength");
+    let strength = &page["tiles"][0];
+    let parts = strength["parts"].as_array().unwrap();
+    assert_eq!(parts.len(), 2, "{strength}");
+    let sum: i64 = parts.iter().map(|p| p["amount"].as_i64().unwrap()).sum();
+    assert_eq!(strength["value"], sum.to_string());
+    let choices = page["choices"].as_array().unwrap();
+    assert_eq!(choices.len(), 2);
+    // Promote brings back the tray's chooser, the one place a promotion is chosen.
+    assert_eq!(page["call"]["key"], "show_promotion");
+    let snap = order(&mut s, "show_promotion");
+    assert!(snap["unit_page"].is_null());
+    assert_eq!(snap["selected"]["promotion"]["open"], true);
+    call(
+        &mut s,
+        json!({"m": "unit_order", "do": "promote", "perk": choices[0]["perk"]}),
+    );
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert_eq!(page["perks"][0]["name"], choices[0]["name"]);
+    assert_eq!(page["perks"][0]["chosen_now"], true);
+    assert!(page["choices"].as_array().unwrap().is_empty());
 }
 
 #[test]
@@ -383,7 +630,7 @@ fn a_scout_explores_on_its_own_when_the_turn_ends() {
     let mut scout = UnitId(0);
     let mut s = staged(false, |state| {
         city(state, ME, at(4, 4));
-        // The rival has a city, so the game goes on after this turn.
+        // A rival with a city, or the game ends with this turn.
         city(state, FOE, at(18, 12));
         scout = spawn_unit(state, ME, UnitKind::Scout, at(5, 5));
     });
@@ -645,40 +892,26 @@ fn a_founder_has_found_city_as_its_filled_orb() {
 }
 
 #[test]
-fn a_finished_game_takes_no_unit_order() {
-    let (mut settler, mut archer, mut member) = (UnitId(0), UnitId(0), UnitId(0));
+fn a_finished_game_selects_no_unit() {
+    let (settler, home) = (Hex::from_offset(12, 4), Hex::from_offset(4, 4));
     let mut s = staged(true, |state| {
-        city(state, ME, Hex::from_offset(4, 4));
-        settler = spawn_unit(state, ME, UnitKind::Settler, Hex::from_offset(12, 4));
-        archer = spawn_unit(state, ME, UnitKind::Archer, Hex::from_offset(12, 10));
-        // A promotion waits: its chooser would fill Choose beside Final standings.
-        state.units.get_mut(&archer).unwrap().xp = 20;
-        spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(14, 10));
-        // A campaign still running at the end: its card has Call off and Leave campaign.
-        member = spawn_unit(state, ME, UnitKind::Spearman, Hex::from_offset(18, 12));
-        let target = city(state, FOE, Hex::from_offset(20, 12));
-        state.units.get_mut(&member).unwrap().campaign = Some(target);
+        city(state, ME, home);
+        spawn_unit(state, ME, UnitKind::Spearman, home);
+        spawn_unit(state, ME, UnitKind::Settler, settler);
         state.finished = true;
     });
     call(&mut s, json!({ "m": "dismiss_moment" }));
-    for unit in [settler, archer, member] {
-        let snap = select(&mut s, unit);
-        assert!(snap["campaign"].is_null(), "{}", snap["campaign"]);
-        let selected = &snap["selected"];
-        assert_eq!(selected["actions"], json!([]), "{selected}");
-        assert_eq!(selected["more"], json!([]), "{selected}");
-        assert!(selected["promotion"].is_null(), "{selected}");
-    }
-    // Neither an enemy in range nor open ground previews an order: the tap only looks.
-    for (c, r) in [(14, 10), (12, 11)] {
-        select(&mut s, archer);
-        let snap = call(
-            &mut s,
-            json!({ "m": "tap", "hex": hex(Hex::from_offset(c, r)) }),
-        );
-        assert!(snap["preview"].is_null(), "{}", snap["preview"]);
-        assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
-    }
+    // No tray and no forecast: a tap on a Settler, then beside it, offers nothing.
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(settler)}));
+    assert!(snap["selected"].is_null(), "{}", snap["selected"]);
+    let snap = call(
+        &mut s,
+        json!({"m": "tap", "hex": hex(Hex::from_offset(13, 4))}),
+    );
+    assert!(snap["preview"].is_null(), "{}", snap["preview"]);
+    // A garrison never takes the tap from its city.
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(home)}));
+    assert_eq!(snap["selected"]["kind"], "city", "{}", snap["selected"]);
 }
 
 #[test]
@@ -723,15 +956,33 @@ fn a_roman_melee_unit_keeps_fortify_beside_found_city() {
 /// A wounded Roman soldier cannot found: the orders it can give keep their places and the dashed Found city goes to More.
 #[test]
 fn a_blocked_found_city_never_takes_a_roman_soldiers_other_orders() {
-    let mut soldier = UnitId(0);
+    let (mut soldier, mut settler) = (UnitId(0), UnitId(0));
     let mut s = staged(false, |state| {
         state.player_mut(ME).faction = Faction::Rome;
         soldier = spawn_unit(state, ME, UnitKind::Spearman, at(8, 8));
         state.units.get_mut(&soldier).unwrap().hp = 50;
+        // A Settler too close to a city.
+        city(state, ME, at(12, 8));
+        settler = spawn_unit(state, ME, UnitKind::Settler, at(13, 8));
     });
     let snap = select(&mut s, soldier);
     assert_eq!(keys(&snap, "actions"), ["heal", "explore", "sleep", "skip"]);
     assert!(keys(&snap, "more").contains(&"found".to_string()));
+    // The unit page says why.
+    let page = order(&mut s, "page")["unit_page"].clone();
+    let found = page["orders"].as_array().unwrap();
+    let found = found.iter().find(|o| o["key"] == "found").unwrap();
+    let why = found["why_full"].as_str().unwrap();
+    assert!(why.ends_with('.'), "{found}");
+    // Once, under its own name: the line at the top is only for what the unit was told.
+    assert_eq!(page.to_string().matches(why).count(), 1, "{page}");
+    assert!(page["status"].is_null());
+    // In the tray (nothing else to do there), it is on the page all the same.
+    let snap = select(&mut s, settler);
+    assert!(keys(&snap, "actions").contains(&"found".to_string()));
+    let page = order(&mut s, "page")["unit_page"].clone();
+    let rows = page["orders"].as_array().unwrap();
+    assert!(rows.iter().any(|o| o["key"] == "found"), "{page}");
 }
 
 /// Orders the map does not draw keep a row over the turn button once their unit is put down: a tap selects the unit,
@@ -858,4 +1109,75 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
     let rows = snap["economy"]["queued"]["rows"].as_array().unwrap();
     let snap = call(&mut s, rows[0]["open"].clone());
     assert!(snap["economy"]["queued"].is_null(), "the list closes");
+}
+
+/// The keys a Swift snapshot struct cannot decode without: its `let` fields that are not optional.
+fn swift_needs(source: &str, name: &str) -> Vec<String> {
+    let start = source
+        .find(&format!("struct {name}: Decodable"))
+        .unwrap_or_else(|| panic!("no struct {name}"));
+    let body = &source[start..];
+    let body = &body[..body.find("\n}").unwrap()];
+    let keys: Vec<String> = body
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("let ")?.split_once(": "))
+        .filter(|(_, kind)| !kind.ends_with('?'))
+        .map(|(key, _)| {
+            key.chars()
+                .flat_map(|c| {
+                    let gap = c.is_uppercase().then_some('_');
+                    gap.into_iter().chain(c.to_lowercase())
+                })
+                .collect()
+        })
+        .collect();
+    assert!(!keys.is_empty(), "{name} has no fields");
+    keys
+}
+
+/// One missing key makes the phone refuse the whole snapshot ("The game stopped working.").
+#[test]
+fn the_unit_page_has_every_key_its_swift_structs_need() {
+    const PAGE: &str = include_str!(
+        "../../../mobile/ios/App/LegatumEngine/Sources/LegatumEngine/NativeUnitPage.swift"
+    );
+    const ORDERS: &str = include_str!(
+        "../../../mobile/ios/App/LegatumEngine/Sources/LegatumEngine/UnitOrders.swift"
+    );
+    const CITY: &str = include_str!(
+        "../../../mobile/ios/App/LegatumEngine/Sources/LegatumEngine/NativeCity.swift"
+    );
+    let has = |source: &str, name: &str, value: &Value| {
+        for key in swift_needs(source, name) {
+            let field = &value[key.as_str()];
+            assert!(!field.is_null(), "{name} needs {key}: {value}");
+        }
+    };
+    let mut unit = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        unit = spawn_unit(state, ME, UnitKind::Spearman, at(4, 4));
+        state.units.get_mut(&unit).unwrap().xp = 20;
+        let p = state.player_mut(ME);
+        p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+        p.gold = 500;
+    });
+    select(&mut s, unit);
+    let offered = order(&mut s, "page")["unit_page"].clone();
+    has(PAGE, "UnitPageSnapshot", &offered);
+    has(PAGE, "UnitPageTile", &offered["tiles"][0]);
+    has(CITY, "YieldPart", &offered["tiles"][0]["parts"][0]);
+    has(PAGE, "UnitPageClass", &offered["class_rule"]);
+    has(PAGE, "UnitPageUpgrade", &offered["upgrade"]);
+    has(PAGE, "UnitPageCity", &offered["city"]);
+    has(ORDERS, "UnitOrderPerk", &offered["choices"][0]);
+    has(ORDERS, "UnitOrderAction", &offered["call"]);
+    has(ORDERS, "UnitOrderAction", &offered["orders"][0]);
+    let perk = offered["choices"][0]["perk"].clone();
+    call(
+        &mut s,
+        json!({"m": "unit_order", "do": "promote", "perk": perk}),
+    );
+    let held = order(&mut s, "page")["unit_page"].clone();
+    has(PAGE, "UnitPagePerk", &held["perks"][0]);
 }

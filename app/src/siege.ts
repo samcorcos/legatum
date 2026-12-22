@@ -457,6 +457,14 @@ function withJoiners(alone: Forecast, joined: Forecast, k: number, potential = f
     detail: `${rangedOnly ? `${alone.text}. ` : ''}${alone.detail} If ${who}, it falls ${sooner}.` };
 }
 
+/** "2 cities under attack, army closing on 1 city": what the phone's World map medallion says for its dot. */
+export function alarmSummary(alarms: readonly Pick<CityAlarm, 'kind'>[]): string {
+  const attack = alarms.filter((a) => a.kind === 'attack').length, closing = alarms.length - attack;
+  const cities = (n: number) => (n === 1 ? '1 city' : `${n} cities`);
+  const parts = [...(attack ? [`${cities(attack)} under attack`] : []), ...(closing ? [`army closing on ${cities(closing)}`] : [])].join(', ');
+  return parts.charAt(0).toUpperCase() + parts.slice(1);
+}
+
 /**
  * One alarm per team city that took damage last turn or has an enemy beside it (or in ranged
  * reach), then an early warning for each other city an enemy army is closing on. Most urgent first.

@@ -44,7 +44,9 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
   - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
-    or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are in More; a waiting
+    or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are on the unit page
+    that More opens, with its strength and what makes it up, health, moves, promotions and upgrade
+    (`NativeUnitPage.swift`, `crates/native/src/unit_page.rs`); a waiting
     promotion takes the tray's place; a ranged unit fires on a tap at a target; attacking an empire at Peace opens a
     Declare War page; a captured city's page has Raze; `UnitOrders.swift`, `crates/native/src/unit_orders.rs`), the research picker, the forecast strip for a previewed move or attack, and one
     turn button that names the first decision left ("Choose production", "Choose research", "2 units need orders")

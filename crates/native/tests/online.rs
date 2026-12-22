@@ -1153,6 +1153,19 @@ fn a_guests_strike_promises_nothing_before_the_host_answers() {
 }
 
 #[test]
+fn a_guests_unit_page_says_what_an_upgrade_needs() {
+    let mut spear = UnitId(0);
+    let mut w = staged_online(false, |state| {
+        spear = spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(10, 6));
+    });
+    w.play(1, json!({ "m": "select_unit", "unit": spear.0 }));
+    let snap = w.play(1, json!({ "m": "unit_order", "do": "page" }));
+    // The phone cannot ask the core, so the page reads the missing technology from the view.
+    let why = snap["unit_page"]["upgrade"]["why"].as_str();
+    assert!(why.is_some_and(|w| w == "Needs Mathematics."), "{why:?}");
+}
+
+#[test]
 fn a_guest_turns_on_the_settle_lens_and_sees_the_world_map_from_its_own_view() {
     // An online seat holds no game: the lens and the world map work from the view the host sent.
     let mut w = started(false);

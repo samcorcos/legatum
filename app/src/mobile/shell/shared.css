@@ -73,7 +73,7 @@
 /* The advisor: one line above
    the bottom surface, the instruction only. Lessons with nothing to tap keep their sentence. */
 :root:root:root .game.mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) {
-  position: absolute; top: auto !important; left: 8px !important; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + 10px); width: auto; max-width: none; z-index: 18;
+  position: absolute; top: auto !important; left: 8px !important; right: 8px; bottom: calc(var(--m-foot) + var(--m-surface) + 10px); width: auto; max-width: none; transform: none; z-index: 18;
   display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 4px 6px 4px 8px; border: 1px solid var(--ink); border-radius: 19px; background: var(--tip-bg); box-shadow: var(--m-float); }
 :root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) > .advisor-copy { display: contents; }
 :root:root .mobile-game .advisor-card:not(.welcome, .in-dialog, .in-placement) h3 { margin: 0; display: flex; align-items: center; gap: 8px; font: 600 13px/1.25 var(--sans); min-width: 0; }
