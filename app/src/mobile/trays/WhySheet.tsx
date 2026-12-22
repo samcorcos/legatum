@@ -57,7 +57,7 @@ export function WhySheet({ why, onClose }: { why: ForecastWhy; onClose: () => vo
         </section>}
         {why.strength && <div className="m-why-pair">
           <Strength who="Your" total={why.strength.you.total} terms={why.strength.you.terms} />
-          <Strength who="Their" total={why.strength.them.total} terms={why.strength.them.terms} />
+          <Strength who={why.strength.them.who} total={why.strength.them.total} terms={why.strength.them.terms} />
         </div>}
         {why.blocks.map((b) => <section key={b.key} className="m-why-sec" data-testid={`why-${b.key}`} aria-label={b.title}>
           <h3 className="m-sec">{b.title}</h3>

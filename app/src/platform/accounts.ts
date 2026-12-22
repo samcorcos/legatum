@@ -58,6 +58,8 @@ export interface AccountSnapshot {
   session: AccountSession | null;
   syncState: SyncState;
   cloudSaves: CloudSaveSummary[];
+  /** The server has given the list since sign-in: until then an empty `cloudSaves` does not mean there are none. */
+  listed: boolean;
   loadingSaves: boolean;
   pendingCount: number;
 }
@@ -397,6 +399,7 @@ let snapshot: AccountSnapshot = {
   session: readStoredSession(),
   syncState: 'idle',
   cloudSaves: [],
+  listed: false,
   loadingSaves: false,
   pendingCount: 0,
 };
@@ -437,7 +440,10 @@ function setSession(next: AccountSession | null): void {
   updateSnapshot({
     session: next,
     pendingCount: 0,
-    ...(next ? { cloudSaves: [], syncState: 'idle', loadingSaves: false } : { cloudSaves: [], syncState: 'idle', loadingSaves: false }),
+    cloudSaves: [],
+    listed: false,
+    syncState: 'idle',
+    loadingSaves: false,
   });
 }
 
@@ -460,6 +466,7 @@ export function resetAccountStateForTest(): void {
     session: readStoredSession(),
     syncState: 'idle',
     cloudSaves: [],
+    listed: false,
     loadingSaves: false,
     pendingCount: 0,
   });
@@ -549,6 +556,9 @@ export async function signOut(): Promise<void> {
   }
 }
 
+/** No certain answer: the account may already be deleted. */
+const DELETE_UNCONFIRMED = 'We could not confirm your account was deleted. Check your connection and try again.';
+
 export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error: string }> {
   const current = snapshot.session;
   const base = accountsUrl();
@@ -564,6 +574,8 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
       setSession(null);
       return { ok: false, error: 'Your session expired. Sign in again to delete your account.' };
     }
+    // A server error may come after the account is gone.
+    if (resp.status >= 500) return { ok: false, error: DELETE_UNCONFIRMED };
     if (!resp.ok) {
       return { ok: false, error: await readErrorMessage(resp, 'Could not delete your account. Try again.') };
     }
@@ -571,7 +583,7 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
     forgetAccountGames(current.account.id);
     return { ok: true };
   } catch {
-    return { ok: false, error: 'Could not reach the accounts service. Check your connection and try again.' };
+    return { ok: false, error: DELETE_UNCONFIRMED };
   }
 }
 
@@ -1049,7 +1061,7 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
     // Re-check session generation AFTER reading the body so an account switch between headers and body never leaks saves.
     if (!isCurrentSession(gen, current.account.id)) return null;
-    updateSnapshot({ cloudSaves: Array.isArray(data.saves) ? data.saves : [] });
+    updateSnapshot({ cloudSaves: Array.isArray(data.saves) ? data.saves : [], listed: Array.isArray(data.saves) });
     await settleKeptGames(current, gen);
     if (!isCurrentSession(gen, current.account.id)) return null;
     const saves = snapshot.cloudSaves;

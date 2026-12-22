@@ -156,4 +156,69 @@ describe('AccountDialog', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not download');
   });
+
+  const signIn = () => {
+    localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'f'.repeat(64), account: { id: 'acc-1', email: 'player@example.com' } }));
+    resetAccountStateForTest();
+  };
+  const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
+
+  it('removes a synced game only on a second click', async () => {
+    signIn();
+    const removed = vi.fn();
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE') { removed(); return Response.json({}, { status: removed.mock.calls.length === 1 ? 500 : 200 }); }
+      return Response.json({ saves: [{ campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 }] });
+    }) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    const x = host.querySelector<HTMLButtonElement>('.account-save-remove')!;
+    // A double click only arms it.
+    await act(async () => { x.click(); x.click(); });
+    await flush();
+    expect(removed).not.toHaveBeenCalled();
+    expect(host.querySelector('.account-save-row')!.textContent).toContain('Click × again to remove this synced game');
+    await act(async () => { await new Promise((r) => setTimeout(r, 380)); });
+    await act(async () => x.click());
+    await flush();
+    // The server refused: the game stays and the window says so. Asked again, it goes.
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe('Could not remove this synced game. Try again in a moment.');
+    await act(async () => x.click());
+    await act(async () => { await new Promise((r) => setTimeout(r, 380)); });
+    await act(async () => x.click());
+    await flush();
+    expect(removed).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.textContent).toContain('No synced games yet.');
+  });
+
+  it('says the list did not load instead of "none yet", until a refresh works', async () => {
+    signIn();
+    let status = 503;
+    globalThis.fetch = vi.fn(async () => Response.json({ saves: [] }, { status })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    expect(host.textContent).toContain('Could not load your synced games. Click Refresh to try again.');
+    expect(host.textContent).not.toContain('No synced games yet');
+    status = 200;
+    await act(async () => button('Refresh').click());
+    await flush();
+    expect(host.textContent).toContain('No synced games yet.');
+  });
+
+  it.each([
+    ['a server error', async () => Response.json({ error: 'internal' }, { status: 500 })],
+    ['no answer', async () => { throw new TypeError('Failed to fetch'); }],
+  ])('says the account may be gone when deleting it gets %s', async (_name, answer) => {
+    signIn();
+    globalThis.fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => (
+      init?.method === 'DELETE' ? answer() : Promise.resolve(Response.json({ saves: [] }))
+    )) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    await act(async () => button('Delete account').click());
+    await act(async () => button('Delete permanently').click());
+    await flush();
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe('We could not confirm your account was deleted. Check your connection and try again.');
+  });
 });

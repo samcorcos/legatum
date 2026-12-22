@@ -11943,11 +11943,11 @@
       },
       "Breacher": {
         "name": "Breacher",
-        "summary": "+20% attack vs cities"
+        "summary": "+20% attack against cities"
       },
       "Breakthrough": {
         "name": "Breakthrough",
-        "summary": "+20% attack vs cities"
+        "summary": "+20% attack against cities"
       },
       "Bulwark": {
         "name": "Bulwark",
@@ -11955,15 +11955,15 @@
       },
       "Charge": {
         "name": "Charge",
-        "summary": "+15% attack vs units"
+        "summary": "+15% attack against units"
       },
       "Deadeye": {
         "name": "Deadeye",
-        "summary": "+15% ranged attack vs wounded units"
+        "summary": "+15% ranged attack against wounded units"
       },
       "DiveBomber": {
         "name": "Dive Bomber",
-        "summary": "+15% strike vs units"
+        "summary": "+15% strike against units"
       },
       "Dogfighter": {
         "name": "Dogfighter",
@@ -11971,7 +11971,7 @@
       },
       "FieldBattery": {
         "name": "Field Battery",
-        "summary": "+1 movement"
+        "summary": "+1 move"
       },
       "GroundCrew": {
         "name": "Ground Crew",
@@ -11999,23 +11999,23 @@
       },
       "PrecisionBombing": {
         "name": "Precision Bombing",
-        "summary": "+20% strike vs cities"
+        "summary": "+20% strike against cities"
       },
       "Pursuit": {
         "name": "Pursuit",
-        "summary": "+15% attack vs wounded units"
+        "summary": "+15% attack against wounded units"
       },
       "Raider": {
         "name": "Raider",
-        "summary": "+1 movement"
+        "summary": "+1 move"
       },
       "Shock": {
         "name": "Shock",
-        "summary": "+15% attack vs units"
+        "summary": "+15% attack against units"
       },
       "Siegecraft": {
         "name": "Siegecraft",
-        "summary": "+20% ranged attack vs cities"
+        "summary": "+20% ranged attack against cities"
       },
       "Stalwart": {
         "name": "Stalwart",
@@ -12023,11 +12023,11 @@
       },
       "Vanguard": {
         "name": "Vanguard",
-        "summary": "+1 movement"
+        "summary": "+1 move"
       },
       "Volley": {
         "name": "Volley",
-        "summary": "+15% ranged attack vs units"
+        "summary": "+15% ranged attack against units"
       }
     },
     "rangedXp": 1,

@@ -2,7 +2,7 @@
 // shot at the user's laptop (1000x600) and 1440x900, with fit assertions: the dialog sits inside the window,
 // nothing under it scrolls (the report's own lists scroll inside their panels), and the primary is on screen.
 // Fixtures are real end states of the user's own games with the core's recorded history
-// (src/test/fixtures/postgame-*.json).
+// (src/test/postGameFixture.ts says where they are kept).
 import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';

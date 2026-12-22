@@ -9,7 +9,7 @@ vi.mock('../cityFire', async (importOriginal) => {
 });
 import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
-import type { Event, Order, PlayerView, SupplyView } from '../types';
+import type { Event, Order, PlayerView, ProductionItem, SupplyView } from '../types';
 import { advisorSuggestion } from './advisorModel';
 import { EARLY_WAR_TURNS, strategyTip, TIP_COOLDOWN, TIP_GAP } from './advisorTips';
 import { ownerName } from '../barbarians';
@@ -776,12 +776,12 @@ describe('coalition tip', () => {
     const buildTip = strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!;
     expect(buildTip.id).toBe(`tip:airDefense:${rival.id}`);
     expect(buildTip.title).toBe('Defend against air strikes');
-    expect(buildTip.why).toContain('Fighters intercept air strikes within 5 tiles.');
+    expect(buildTip.why).toContain('Fighters intercept air strikes within 5 tiles of their city.');
     expect(buildTip.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:Fighter' });
     // The distance is the picked aircraft's own guard range.
     const fighterDetail = city.detail!;
     city.detail = { ...fighterDetail, options: [{ ...fighterOpt, item: { kind: 'Unit', unit: 'Biplane' } } as never, ...fighterDetail.options.slice(1)] };
-    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!.why).toContain('Biplanes intercept air strikes within 3 tiles.');
+    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!.why).toContain('Biplanes intercept air strikes within 3 tiles of their city.');
     city.detail = fighterDetail;
 
     // 2. Suppressed when a Fighter is in slot 0, in a saved second queue slot, staged via
@@ -811,6 +811,12 @@ describe('coalition tip', () => {
     expect(strategyTip(v, {}, false, null, stagedQueue, null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
     v.aircraft = [{ id: 99, owner: v.me, kind: 'Fighter', city: city.id, hp: 100 } as never];
     expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
+    // One based too far from the city that was struck doesn't guard it, nor does another city's Air Defence.
+    const far = { ...city, id: 9001, name: 'Farhold', pos: { ...city.pos, q: city.pos.q + 6 }, has_air_defence: true, detail: undefined } as unknown as typeof city;
+    v.cities = [...v.cities, far];
+    v.aircraft = [{ id: 99, owner: v.me, kind: 'Fighter', city: far.id, hp: 100 } as never];
+    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).toBe(`tip:airDefense:${rival.id}`);
+    v.cities = v.cities.filter((c) => c !== far);
     v.aircraft = [];
 
     // 3. Without a buildable Fighter or Air Defence, points to Air Power research (quiet when already researching it).
@@ -823,6 +829,66 @@ describe('coalition tip', () => {
     expect(resTip.why).toContain('within 5 tiles');
     v.research.current = 'AirPower' as never;
     expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
+  });
+
+  it('against a rival seen with a Stealth Bomber, counts and suggests only a Stealth Fighter', async () => {
+    const v = await game(40);
+    const city = mine(v);
+    const rival = v.players.find((p) => p.team !== v.team)!;
+    v.players = v.players.map((p) => ({ ...p, army: 50 }));
+    v.diplomacy.relations = v.diplomacy.relations.map((r) =>
+      [r.a, r.b].includes(v.team) && [r.a, r.b].includes(rival.team) ? { ...r, state: 'War' } : r);
+    const airStrike = { type: 'Battle', attacker_owner: rival.id, defender: { owner: v.me, kind: 'City', city: city.id }, at: city.pos, air_strike: true } as unknown as Event;
+    const tip = (orders: Order[] = []) => strategyTip(v, {}, false, null, orders, null, {}, [airStrike], []);
+    const id = `tip:airDefense:${rival.id}`;
+    const option = (item: ProductionItem) => ({ item, cost: 280, turns: 5, resource_blocker: null }) as never;
+    const jet = option({ kind: 'Unit', unit: 'JetFighter' }), airDefence = option({ kind: 'Building', building: 'AirDefence' }), stealth = option({ kind: 'Unit', unit: 'StealthFighter' });
+    const base = city.detail!.options;
+    const offer = (...options: never[]) => { city.detail = { ...city.detail!, options: [...options, ...base] }; };
+
+    // The strike alone never names its aircraft, so the ordinary advice stands until its hangar is seen.
+    offer(jet, airDefence, stealth);
+    expect(tip()!.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:JetFighter' });
+    v.air_contacts = [{ owner: rival.id, kind: null, turn: v.turn }, { owner: rival.id, kind: 'StealthBomber', turn: v.turn - 1 }];
+    expect(tip()!.id).toBe(id);
+    expect(tip()!.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:StealthFighter' });
+    expect(tip()!.why).toContain('have Stealth Bombers. Only Stealth Fighters intercept them');
+
+    // A Jet Fighter or an Air Defence doesn't stop it, so neither quiets the tip. A Stealth Fighter does.
+    v.aircraft = [{ id: 99, owner: v.me, kind: 'JetFighter', city: city.id, hp: 100 } as never];
+    city.has_air_defence = true;
+    expect(tip()!.id).toBe(id);
+    expect(tip([{ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'StealthFighter' } }])?.id).not.toBe(id);
+    expect(tip([{ type: 'UpgradeAircraft', plane: 99 }])?.id).not.toBe(id);
+    v.aircraft = [{ id: 99, owner: v.me, kind: 'StealthFighter', city: city.id, hp: 100 } as never];
+    expect(tip()?.id).not.toBe(id);
+
+    // A Jet Fighter that can upgrade now comes before building one, and its card is one more click than the tile's units.
+    v.aircraft = [{ id: 99, owner: v.me, kind: 'JetFighter', city: city.id, hp: 100, upgrade_options: [{ via: 'StealthFighter', to: 'StealthFighter', cost: 100 }] } as never];
+    v.economy = { ...v.economy, gold: 500 };
+    v.supply = [{ resource: 'Silicon', spare: 1 } as never];
+    expect(tip()!.id).toBe(id);
+    expect(tip()!.title).toBe('Upgrade your Jet Fighter');
+    expect(tip()!.current).toBe(0);
+    expect(tip()!.steps[0].target).toEqual({ kind: 'tile', hex: city.pos });
+    expect(tip()!.steps[1]).toEqual({ instruction: 'Click Upgrade to Stealth Fighter.', target: { kind: 'control', name: 'upgrade' } });
+    expect(strategyTip(v, {}, false, { kind: 'air', id: 99 }, [], null, {}, [airStrike], [])!.current).toBe(1);
+    // Another plane first in the hangar: one more click reaches the Jet Fighter, and the tip stays on its first step.
+    const [plane] = v.aircraft!;
+    const before = Number(/ (\d+) times/.exec(tip()!.steps[0].instruction)?.[1] ?? 1);
+    v.aircraft = [{ ...plane, id: 98, kind: 'Bomber', upgrade_options: [] }, plane];
+    expect(tip()!.steps[0].instruction).toBe(`Click ${city.name} ${before + 1} times to select your Jet Fighter.`);
+    expect(strategyTip(v, {}, false, { kind: 'air', id: 98 }, [], null, {}, [airStrike], [])!).toMatchObject({ current: 0, steps: [{ instruction: `Click ${city.name} to select your Jet Fighter.` }, {}] });
+    v.aircraft = [plane];
+    // Without the Gold for it, building one is the advice.
+    v.economy = { ...v.economy, gold: 50 };
+    expect(tip()!.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:StealthFighter' });
+
+    // Nothing that can stop it can be built: no tip, not even for research.
+    v.aircraft = [];
+    offer(jet, airDefence);
+    v.research.known = v.research.known.filter((t) => t !== 'AirPower' && t !== 'GuidedMissiles');
+    expect(tip()?.id).not.toBe(id);
   });
 });
 

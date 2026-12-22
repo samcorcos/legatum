@@ -2,7 +2,7 @@
 // rank with what the next level needs. No JSX, so it is tested on its own (unitFacts.test.ts).
 import { CLASS_NAME, eraName, unitClass } from '../../data';
 import { unitEra } from '../../map/unitEra';
-import { movesTip, type MoveBonus } from '../../moveWords';
+import { movesSentence, type MoveBonus } from '../../moveWords';
 import { STRENGTH_PERCENT, strengthBonus } from '../../promotion';
 import { isTopRank } from '../../rankInsignia';
 import type { Faction, UnitKind, UnitView } from '../../types';
@@ -12,7 +12,7 @@ export interface StatTile { key: string; icon: string; value: string; word: stri
 /** Strength, ranged strength with its range, moves, health and sight, where each applies. Each tile is an icon, a figure
  * and one word; its tip is the one-line rule (law 4: tap to explain). */
 export function statTiles(unit: Pick<UnitView, 'hp' | 'max_moves' | 'military' | 'strength' | 'ranged' | 'range' | 'sight' | 'unsupplied'>,
-  o: { moves: number; moveBonus?: MoveBonus; fullStrength: number; idleLoss: number; level: number; mine: boolean; woundsIgnored?: boolean }): StatTile[] {
+  o: { moves: number; moveBonus?: MoveBonus; fullStrength: number; idleLoss: number; level: number; mine: boolean; onHills?: boolean; woundsIgnored?: boolean }): StatTile[] {
   const tiles: StatTile[] = [];
   const strength = o.fullStrength - o.idleLoss;
   if (unit.military && o.fullStrength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(strength), word: 'strength', bad: o.idleLoss > 0,
@@ -22,12 +22,12 @@ export function statTiles(unit: Pick<UnitView, 'hp' | 'max_moves' | 'military' |
     tiles.push({ key: 'ranged', icon: 'unit-archer', value: String(ranged), word: `range ${unit.range}`,
       tip: `Ranged strength ${ranged}, ${unit.range === 1 ? 'at the next tile' : `up to ${unit.range} tiles away`}. The target can't hit back.` });
   }
-  tiles.push({ key: 'moves', icon: 'mark-move', value: o.moves < unit.max_moves ? `${o.moves}/${unit.max_moves}` : String(o.moves), word: 'moves',
-    tip: movesTip(o.moves, unit.max_moves, o.moveBonus ?? null) });
+  tiles.push({ key: 'moves', icon: 'mark-move', value: String(o.moves), word: 'moves',
+    tip: movesSentence(o.moves, unit.max_moves, o.moveBonus ?? null) });
   tiles.push({ key: 'health', icon: 'mark-heal', value: String(unit.hp), word: 'health', bad: unit.hp < 35,
     tip: o.woundsIgnored ? `Health ${unit.hp} of 100. Its wounds cost it no strength.` : `Health ${unit.hp} of 100. Strength drops by 1 for every 10 health lost.` });
   if (o.mine && unit.sight != null) tiles.push({ key: 'sight', icon: 'effect-insight', value: String(unit.sight), word: 'sight',
-    tip: `Sees ${unit.sight} tiles (Hills add 1).` });
+    tip: o.onHills ? `Sees ${unit.sight} tiles, counting 1 for Hills.` : `Sees ${unit.sight} tiles. Hills add 1.` });
   return tiles;
 }
 

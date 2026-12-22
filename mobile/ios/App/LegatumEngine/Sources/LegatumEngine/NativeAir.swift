@@ -87,6 +87,8 @@ struct AirAimedStrike: Decodable {
     let defenderHp: Int
     let defenderHpAfter: Int
     let intercept: String?
+    /// Why it lands on a city with an Air Defence.
+    let note: String?
     /// The forecast is in and nothing hits back; false while it is not known.
     let safe: Bool
 }
@@ -508,7 +510,7 @@ struct AirAimBar: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Health \(t.defenderHp) to \(t.defenderHpAfter)")
                 }
-                Text(t.intercept ?? (t.safe ? "It can't hit back · tap the target again" : "Tap the target again to strike"))
+                Text(t.intercept ?? (t.safe ? "\(t.note ?? "It can't hit back") · tap the target again" : "Tap the target again to strike"))
                     .font(Atlas.body(13))
                     .foregroundColor(t.intercept == nil ? Atlas.muted : Atlas.bad)
                     .fixedSize(horizontal: false, vertical: true)

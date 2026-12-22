@@ -4,6 +4,7 @@ import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { directionTo, distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './diplomacy';
 import { COAST_MOVES, RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, unitTileMoveCost } from './data';
+import type { MoveBonus } from './moveWords';
 import { empireOfPlayer } from './empires';
 import { enemyReach } from './enemyReach';
 import { pendingUnitOrder } from './orders';
@@ -623,9 +624,27 @@ export interface PathStep {
  * Split a path into turns with the core's movement rule: a unit may always take one step at
  * full moves; otherwise it needs moves >= the step cost.
  */
-/** The extra moves a unit gets for starting its turn on a road: 1, 2 once the viewer knows Railways (core `reset_turn`). */
-export function roadMoves(view: PlayerView): number {
-  return view.research?.known?.includes('Railways') ? RAILWAY_MOVES : ROAD_MOVES;
+/**
+ * Whether `owner`'s empire knows Railways, or null when the viewer can't tell. Another empire's technologies are hidden,
+ * but how many know each one is public (`TechOption::known_by`): none or all of them settles it. Barbarians never do.
+ */
+function knowsRailways(view: PlayerView, owner: number): boolean | null {
+  if (owner === view.me) return !!view.research?.known?.includes('Railways');
+  if (!view.players.some((p) => p.id === owner)) return false;
+  const knownBy = view.research?.catalog?.find((t) => t.tech === 'Railways')?.known_by ?? 0;
+  if (knownBy === 0) return false;
+  return knownBy >= view.players.filter((p) => p.alive && p.id !== view.me).length ? true : null;
+}
+
+/** The extra moves `owner`'s units surely get for starting a turn on a road: 1, 2 with Railways (core `reset_turn`). */
+export function roadMoves(view: PlayerView, owner = view.me): number {
+  return knowsRailways(view, owner) ? RAILWAY_MOVES : ROAD_MOVES;
+}
+
+/** The start-of-turn bonus of a unit where it stands. Only an embarked unit stands on Coast, so that needs no tech check. */
+export function standingBonus(view: PlayerView, at: Hex, owner?: number): number {
+  const tile = view.tiles[tileIndex(at, view.width, view.height)];
+  return tile?.road ? roadMoves(view, owner) : tile?.terrain === 'Coast' ? COAST_MOVES : 0;
 }
 
 export function pathTurns(path: Hex[], cost: CostFn, maxMoves: number, movesLeft = maxMoves, from?: Hex, roads?: (h: Hex) => boolean, roadBonus = ROAD_MOVES, crossable?: (h: Hex) => boolean, coast?: (h: Hex) => boolean): PathStep[] {
@@ -669,14 +688,17 @@ export function planTurns(view: PlayerView, path: Hex[], from: Hex, maxMoves: nu
 
 /** Moves `unit` has in the turn being planned: full moves plus the road/Coast start-of-turn bonus (core `reset_turn`). The view's `moves_left` is what last turn left over. */
 export function comingTurnMoves(view: PlayerView, unit: UnitView): number {
-  return unit.max_moves + turnStartBonus(unit.pos, viewRoads(view), roadMoves(view), viewCoast(view, unit.owner));
+  return unit.max_moves + standingBonus(view, unit.pos, unit.owner);
 }
 
-/** Where `unit`'s start-of-turn bonus moves come from, by the same check as `comingTurnMoves`: a road (a railway once Railways adds more), the Coast, or none. */
-export function moveBonusSource(view: PlayerView, unit: UnitView): 'road' | 'railway' | 'coast' | null {
-  if (viewRoads(view)?.(unit.pos)) return roadMoves(view) > ROAD_MOVES ? 'railway' : 'road';
-  if (viewCoast(view, unit.owner)?.(unit.pos)) return 'coast';
-  return null;
+/** Where `unit`'s start-of-turn bonus moves come from, by the same check as `comingTurnMoves`: a road (a railway once Railways adds more, `maybeRailway` when the viewer can't tell), the Coast, or none. */
+export function moveBonusSource(view: PlayerView, unit: UnitView): MoveBonus {
+  const tile = view.tiles[tileIndex(unit.pos, view.width, view.height)];
+  if (tile?.road) {
+    const railways = knowsRailways(view, unit.owner);
+    return railways === null ? 'maybeRailway' : railways ? 'railway' : 'road';
+  }
+  return tile?.terrain === 'Coast' ? 'coast' : null;
 }
 
 /** "+1 move" / "+2 moves (Railways)": the extra moves a unit gets for starting a turn on a road, from the same rule the planner uses. */

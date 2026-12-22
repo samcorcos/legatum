@@ -15,8 +15,10 @@ struct GameView: View {
             || game.snapshot?.empire != nil || game.snapshot?.airPage != nil
             || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
+            || game.snapshot?.citiesPage != nil || game.snapshot?.armyPage != nil
             || (game.onlineSeatsOpen && game.snapshot?.online != nil)
-            || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil || momentOpen
+            || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil
+            || game.snapshot?.gameReport != nil || momentOpen
     }
 
     /// A game moment covers everything, pages included (NativeMoments.swift), once the turn's fights are over.
@@ -88,6 +90,8 @@ struct GameView: View {
                     UnitPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if let report = game.snapshot?.gameReport {
+                    GameReportPage(report: report, game: game)
                 } else if game.onlineSeatsOpen, let online = game.snapshot?.online {
                     OnlineSeatsPage(status: online, game: game)
                 } else if let snapshot = game.snapshot, let prompt = snapshot.warPrompt {
@@ -99,6 +103,9 @@ struct GameView: View {
                             || snapshot.deal != nil || snapshot.ledger != nil {
                     // The race and diplomacy pages (NativeRivals.swift).
                     RivalsLayer(snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, snapshot.citiesPage != nil || snapshot.armyPage != nil {
+                    // Your cities or your units (NativeLists.swift).
+                    ListsLayer(snapshot: snapshot, game: game)
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
@@ -200,6 +207,9 @@ struct TopBar: View {
             Spacer(minLength: 0)
             FeedbackIndicator(feedback: game.feedback)
             Menu {
+                Section {
+                    ListMenuItems(game: game)
+                }
                 if snapshot.lastTurn != nil {
                     Section {
                         Button("Turn report") { game.openReport() }

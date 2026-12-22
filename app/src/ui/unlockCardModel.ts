@@ -99,7 +99,7 @@ const WORDS: Record<UnitClass, string> = { Melee: 'the melee line', Ranged: 'ran
 export function unitMatchup(cls: UnitClass | null, bow = false, modern = false): UnitMatchup | null {
   if (!cls || cls === 'Air') return null;
   // The triangle ends at the World War era (core `combat::TRIANGLE_END_ERA_TIER`): such a unit has no class bonus, and no class beats it or is beaten by it.
-  if (modern) return { line: 'No class bonuses from the World War era: it differs by strength, cost and moves.', beats: [], weakTo: [] };
+  if (modern) return { line: 'Units from the World War era or later get no class bonuses.', beats: [], weakTo: [] };
   const { beats, weakTo } = MATCHUP[cls];
   const b = `+${CLASS_BONUS_PERCENT}% strength`;
   const line = cls === 'Melee' ? `Holds off mounted units (${b} against them). Ranged units shoot it down.`
@@ -247,7 +247,7 @@ function effectHover(entry: TechCardUnlock, faction: Faction): EffectHover {
   const text = entry.label;
   const up = parseUpgradeEffect(text);
   const revealed = /^Reveals (\w+) on the map/.exec(text);
-  const upgradeWhere = faction === 'Inca' ? 'in an own city for free' : 'in your territory for Gold';
+  const upgradeWhere = faction === 'Inca' ? 'in your own cities for free' : 'in your territory for Gold';
   const why = revealed ? `Once learned, ${revealed[1]} deposits show on your map.` : up
     ? `Your ${pluralUnit(itemName({ kind: 'Unit', unit: up.from }, faction))} can be upgraded ${upgradeWhere}, keeping their experience.${/ and lose the bow$/.test(text) ? ' An upgraded Keshig loses its bow.' : ''}`
     : entry.upgrades.length

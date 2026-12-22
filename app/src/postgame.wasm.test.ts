@@ -1,0 +1,189 @@
+// @vitest-environment happy-dom
+// Parity of the Rust game report (`crates/client/src/postgame.rs`, the iPhone app's) with the web's model
+// (`postgame.ts`) and what its phone page picks from it (`mobile/moments/GameReportPage.tsx`), for every seat.
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { ageName, ERA_NAMES } from './data';
+import { drawnLength, growthMetrics, METRICS, postGame, seriesOf, type Metric } from './postgame';
+import { postGameSave, type PostGameFixture } from './test/postGameFixture';
+import type { PlayerView } from './types';
+
+const PKG = path.resolve(__dirname, 'wasm-pkg');
+const available = existsSync(path.join(PKG, 'legatum.js'));
+
+interface Engine {
+  client_call(view: string, request: string): string;
+  load(save: string): { view(player: number): string };
+}
+interface Entry { turn: number; text: string; tone: string }
+type Marked = Entry & { mark: string };
+interface Report {
+  team_total: string | null;
+  standings: { name: string; fate: string | null; value: string; mine: boolean; alive: boolean }[];
+  story: Entry[];
+  measures: { label: string; note: string; first_turn: number; last_turn: number; target: number | null; high: number; spoken: string; lines: { name: string; mine: boolean; values: number[]; last: string }[] }[];
+  tallies: { name: string; text: string; mine: boolean }[];
+  battles: Entry[];
+}
+
+const fmt = (n: number) => Math.abs(n) >= 10_000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US');
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** What the web's phone report shows, in the Rust report's shape. */
+function web(view: PlayerView): Omit<Report, 'measures' | 'team_total'> & { measures: Omit<Report['measures'][number], 'note' | 'high' | 'spoken'>[] } {
+  const pg = postGame(view)!;
+  const h = view.history!;
+  const entry = ({ turn, text, tone }: Entry) => ({ turn, text, tone });
+  const stat = new Map(pg.stats.map((s) => [s.empire.id, s]));
+  return {
+    standings: pg.empires.map((e) => ({
+      // The web's page also says "Still standing".
+      name: e.label, fate: e.winner ? 'Won the game' : e.fell !== undefined ? `Fell on turn ${e.fell}` : null,
+      value: pg.scored ? `Score ${fmt(stat.get(e.id)!.score)}` : `${fmt(stat.get(e.id)!.vp)} VP`, mine: e.mine, alive: e.alive,
+    })),
+    story: pg.timeline.filter((t) => t.yours || t.major).slice(-8).map(entry),
+    measures: (['vp', ...growthMetrics(h)] as Metric[]).map((m) => ({
+      label: METRICS[m].label, first_turn: pg.firstTurn, last_turn: pg.lastTurn, target: m === 'vp' ? pg.target : null,
+      lines: pg.empires.map((e) => ({ e, all: seriesOf(h, m, e.id) }))
+        .sort((a, b) => (b.all.at(-1) ?? 0) - (a.all.at(-1) ?? 0))
+        .map(({ e, all }) => ({ name: e.label, mine: e.mine, values: all.slice(0, drawnLength(pg, h, e.id)), last: fmt(all.at(-1) ?? 0) })),
+    })),
+    tallies: pg.stats.filter((s) => s.wars || s.captured || s.lost).map((s) => ({
+      name: s.empire.label, mine: s.empire.mine,
+      text: [plural(s.wars, 'war', 'wars'), ...(s.captured ? [`${plural(s.captured, 'city', 'cities')} taken`] : []),
+        ...(s.lost ? [s.captured ? `${s.lost} lost` : `${plural(s.lost, 'city', 'cities')} lost`] : [])].join(' · '),
+    })),
+    battles: pg.timeline.filter((t) => ['War', 'Captured', 'Razed'].includes(t.kind)).map(entry),
+  };
+}
+
+describe.skipIf(!available)('the Rust game report agrees with the web', () => {
+  let Game: Engine;
+  beforeAll(async () => {
+    const mod = await import(/* @vite-ignore */ path.join(PKG, 'legatum.js'));
+    await mod.default({ module_or_path: readFileSync(path.join(PKG, 'legatum_bg.wasm')) });
+    Game = mod.Game as Engine;
+  });
+
+  it.each<PostGameFixture>(['swiss-win', 'rival-win'])('%s, from every seat', (fixture) => {
+    const game = Game.load(postGameSave(fixture).game);
+    for (let seat = 0; seat < 8; seat++) {
+      const text = game.view(seat);
+      const view = JSON.parse(text) as PlayerView;
+      const rust = JSON.parse(Game.client_call(text, '{"m":"game_report"}')) as Report;
+      const expected = web(view);
+      expect(rust).toMatchObject(expected);
+      expect(rust.measures[0].high).toBe(Math.max(1, expected.measures[0].target ?? 0, ...expected.measures[0].lines.flatMap((l) => l.values)));
+    }
+  });
+
+  it('says what a later Age card was worth, and whose city a teammate lost', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    const [mate, foe] = view.players.filter((p) => p.id !== view.me);
+    mate.team = view.team;
+    const turn = 203;
+    view.history!.chronicle!.push(
+      { kind: 'Objective', turn, player: view.me, era: 5, objective: 'Tribute: pay 900 Gold' },
+      { kind: 'Objective', turn, player: view.me, era: 8, objective: 'Tribute: pay 1900 Gold' },
+      { kind: 'Razed', turn, by: foe.id, from: mate.id, city: 'Alpha' },
+      { kind: 'Razed', turn, by: foe.id, from: mate.id, city: 'Beta', bombed: true },
+      { kind: 'Razed', turn, by: foe.id, from: view.me, city: 'Gamma' },
+      { kind: 'Razed', turn, by: foe.id, from: view.me, city: 'Delta', bombed: true },
+    );
+    const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+    const expected = web(view);
+    const name = (id: number) => postGame(view)!.empires.find((e) => e.id === id)!.label;
+    const lost = [
+      `${name(foe.id)} sacked Alpha, a city of ${name(mate.id)}`,
+      `${name(foe.id)} bombarded Beta to ruins (a city of ${name(mate.id)})`,
+      `${name(foe.id)} sacked Gamma, one of your cities`,
+      `${name(foe.id)} bombarded Delta to ruins (one of your cities)`,
+    ];
+    for (const [side, report] of Object.entries({ web: expected, rust })) {
+      expect.soft(report.story.slice(-6).map((t) => t.text), side).toEqual([
+        `You scored the ${ageName(ERA_NAMES[4])} with Tribute: +1 VP`, `You scored the ${ageName(ERA_NAMES[7])} with Tribute: +2 VP`, ...lost]);
+      expect.soft(report.battles.slice(-4).map((t) => t.text), side).toEqual(lost);
+    }
+    expect(rust).toMatchObject(expected);
+  });
+
+  it.each([
+    ['held 21 of 20 VP for 8 turns', ' by holding the 20 VP target for 8 turns'],
+    ['has the most VP (8) at the turn limit', ' with the most VP (8) at the turn limit'],
+    ['has the highest score (12400) at the turn limit', ' with the highest score (12,400) at the turn limit'],
+    ["holds the last capital: every rival's capital has fallen", ' by holding the last capital'],
+    ['is the last team standing', ' as the last team standing'],
+    ['won another way', ''],
+  ])('tells a win for you, your team and a rival: %s', (reason, how) => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    const line = (winner: number) => {
+      view.history!.chronicle = [{ kind: 'Won', turn: 203, team: winner, reason: `Player ${reason}` }];
+      const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+      expect(rust.story).toMatchObject(web(view).story);
+      return rust.story[0]!.text;
+    };
+    expect(line(0)).toBe(`You won${how}`);
+    expect(line(2)).toBe(`Sparta won${how}`);
+    view.players.find((p) => p.id === 1)!.team = 0;
+    expect(line(0)).toBe(`Your team won${how}`);
+  });
+
+  it('gives a plural people a plural verb', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    view.players.find((p) => p.id === 5)!.faction = 'Inca';
+    view.history!.chronicle!.push({ kind: 'Eliminated', turn: 203, player: 5 }, { kind: 'Eliminated', turn: 203, player: 3 });
+    const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+    expect(rust).toMatchObject(web(view));
+    expect(rust.story.slice(-2).map((t) => t.text)).toEqual(['Inca were eliminated', 'Athens was eliminated']);
+  });
+
+  it('sums the winning team over its members, and draws no target, with two empires a team', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    view.players.forEach((p) => { p.team = Math.floor(p.id / 2); });
+    view.standings = [0, 1, 2, 3].map((team) => ({ ...view.standings[0]!, team, members: [2 * team, 2 * team + 1], target: 20 }));
+    const report = (over: Partial<PlayerView>) => {
+      const v = { ...view, ...over };
+      const rust = JSON.parse(Game.client_call(JSON.stringify(v), '{"m":"game_report"}')) as Report;
+      expect(rust).toMatchObject(web(v));
+      return rust;
+    };
+    const vp = view.history!.empires.map((e) => e.vp.at(-1)!);
+    const won = report({ winner: 0 });
+    expect(won.team_total).toBe(`Your team: ${vp[0]! + vp[1]!} VP`);
+    expect(won.measures[0]!.target).toBeNull();
+    expect(won.measures[0]!.spoken).not.toContain('target');
+    expect(report({ winner: 1 }).team_total).toMatch(new RegExp(`^.+ & .+: ${vp[2]! + vp[3]!} VP$`));
+    expect(report({ winner: null }).team_total).toBe(won.team_total);
+    view.players.forEach((p) => { p.score = [['Cities', 1, 600 + p.id]]; });
+    expect(report({ winner: 0 }).team_total).toBe('Your team: Score 1,201');
+  });
+
+  it('marks gains and losses, but not a war you declared', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+    expect(rust.team_total).toBeNull();
+    for (const line of [...rust.story, ...rust.battles] as Marked[]) {
+      const declared = /^You declared war/.test(line.text);
+      expect(line.mark, line.text).toBe(line.tone === 'against' ? 'bad' : line.tone === 'mine' && !declared ? 'good' : '');
+    }
+    expect((rust.battles as Marked[]).some((b) => /^You declared war/.test(b.text))).toBe(true);
+    expect((rust.battles as Marked[]).some((b) => b.mark === 'bad')).toBe(true);
+  });
+
+  it('says aloud that the score decided a Blitz game', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    view.players.forEach((p, i) => { p.score = [['Cities', 1, 23_400 - i]]; });
+    view.history!.chronicle = [{ kind: 'Won', turn: 203, team: view.team, reason: 'Player 1 has the highest score (23400) at the turn limit' }];
+    const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+    expect(rust).toMatchObject(web(view));
+    expect(rust.measures[0].spoken).toMatch(/ The score decided the game\.$/);
+    expect(rust.measures[1].spoken).not.toContain('The score');
+  });
+
+  it('has nothing to report while the game goes on', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    delete view.history;
+    expect(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')).toBe('null');
+  });
+});

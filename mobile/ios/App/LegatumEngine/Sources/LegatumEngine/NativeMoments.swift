@@ -30,7 +30,8 @@ struct MomentInfo: Decodable, Equatable {
     let standings: [MomentStandingInfo]
     /// The filled button's words.
     let primary: String
-    /// "research", "production", "race", "pay" (queue the Age card's payment) or "title"; nil puts the moment away.
+    /// "research", "production", "race", "pay" (queue the Age card's payment), "game_report" or "title"; nil puts the
+    /// moment away.
     let action: String?
     /// The quiet button beside it.
     let later: String?
@@ -293,6 +294,7 @@ struct MomentFilmView: View {
                 .padding(.bottom, 16)
             }
         }
+        .overlay(MomentClock(game: game), alignment: .topTrailing)
         .contentShape(Rectangle())
         .onTapGesture { finish() }
         .onAppear {
@@ -342,6 +344,34 @@ private struct MomentPlayerLayer: UIViewRepresentable {
     }
 }
 
+/// The time left this turn over a plate or a film, which cover the map's own clock (`OnlineSeatBar`): only in a
+/// connected online game with a turn timer, and never in the way of a tap.
+struct MomentClock: View {
+    @ObservedObject var game: NativeGame
+
+    var body: some View {
+        if let snapshot = game.snapshot, !snapshot.finished, let online = snapshot.online,
+           online.connection == "open", let seconds = online.secondsLeft {
+            HStack(spacing: 6) {
+                Image(systemName: "clock")
+                Text(OnlineWords.clock(seconds))
+                    .font(Atlas.number(14))
+            }
+            .font(Atlas.body(14))
+            .foregroundColor(Atlas.ink)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(Atlas.paper))
+            .overlay(Capsule().stroke(Atlas.rule, lineWidth: 1))
+            .padding(.top, 8)
+            .padding(.trailing, 16)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(OnlineWords.timeLeft(seconds))
+        }
+    }
+}
+
 /// The height of the plate's words, so the painting takes the rest.
 struct MomentTextHeight: PreferenceKey {
     static let defaultValue: CGFloat = 0
@@ -377,6 +407,7 @@ struct MomentPlate: View {
             dock
         }
         .background(Atlas.paper.ignoresSafeArea())
+        .overlay(MomentClock(game: game), alignment: .topTrailing)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .onAppear { painting = MomentPaintingCache.image(moment.art) }

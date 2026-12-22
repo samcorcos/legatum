@@ -49,6 +49,11 @@ enum Request {
         city: CityId,
     },
     ResearchRows,
+    /// Your cities and your units as the native lists show them (`legatum_client::empire_lists`).
+    EmpireLists {
+        #[serde(default)]
+        orders: Vec<Order>,
+    },
     /// Air targets around each own city at each range (`legatum_client::air::spots_in`):
     /// `[{city, range, hostile, peaceful}]`.
     AirSpots {
@@ -109,6 +114,8 @@ enum Request {
     Ledger,
     /// What the music is for (`legatum_client::music::music_for_view`).
     Music,
+    /// The finished game's report, without the empires' inks, or null (`legatum_client::postgame::game_report`).
+    GameReport,
 }
 
 /// Answer one request about `view` as JSON.
@@ -174,6 +181,14 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             json!(legatum_client::pickers::production_rows(&view, city))
         }
         Request::ResearchRows => json!(legatum_client::pickers::research_rows(&view)),
+        Request::EmpireLists { orders } => {
+            let plan = legatum_client::Plan::new(orders);
+            let decisions = legatum_client::pending_decisions(&view, &plan.orders);
+            json!({
+                "cities": legatum_client::empire_lists::city_list(&view, &plan, &decisions),
+                "army": legatum_client::empire_lists::army_list(&view, &plan.orders, &decisions),
+            })
+        }
         Request::AirSpots { orders, ranges } => json!(
             view.cities
                 .iter()
@@ -282,6 +297,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
         }
         Request::Ledger => json!(legatum_client::ledger::ledger(&view)),
         Request::Music => json!(legatum_client::music::music_for_view(&view)),
+        Request::GameReport => json!(legatum_client::postgame::game_report(&view, |_| String::new())),
     };
     Ok(answer.to_string())
 }

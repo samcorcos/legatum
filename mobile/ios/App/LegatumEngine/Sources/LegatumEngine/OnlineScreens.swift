@@ -81,7 +81,7 @@ struct OnlineField: View {
 
 /// A host action that affects other players, asked first (`NativeGame.onlineAsk`).
 enum OnlineAsk {
-    /// `over`: the game has already ended, and leaving only closes it.
+    /// `over`: the game has already ended, and leaving closes it: the others are still looking at the result.
     case endGame(over: Bool)
     /// `empire` is set in a game under way: the adjective ("Mongol") of the empire that gets no orders.
     case remove(seat: Int, name: String, empire: String?)
@@ -96,7 +96,7 @@ enum OnlineAsk {
     var message: String {
         switch self {
         case .endGame(let over):
-            return over ? "The game is over. Players can't come back to it once you leave." : "Every player leaves and the game stops."
+            return over ? "The other players lose the result and the game report." : "Every player leaves and the game stops."
         case .remove(_, _, let empire):
             if let empire { return "The \(empire) empire gets no orders until you open the seat." }
             return "Their seat stays closed until you open it."
@@ -724,7 +724,7 @@ struct OnlineSeatBar: View {
                 } else {
                     if let seconds = status.secondsLeft {
                         Image(systemName: "clock").foregroundColor(Atlas.ink)
-                        Text(String(format: "%ld:%02ld", seconds / 60, seconds % 60)).font(Atlas.number(13))
+                        Text(OnlineWords.clock(seconds)).font(Atlas.number(13))
                     }
                     if planning > 0 {
                         if status.secondsLeft != nil { Text("·") }
@@ -830,6 +830,11 @@ enum OnlineWords {
     static func names(_ names: [String]) -> String {
         guard let last = names.last else { return "" }
         return names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
+    }
+
+    /// "1:35".
+    static func clock(_ seconds: Int) -> String {
+        String(format: "%ld:%02ld", seconds / 60, seconds % 60)
     }
 
     /// "1 minute 35 seconds left this turn".

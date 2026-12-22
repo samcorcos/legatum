@@ -18,6 +18,14 @@ const apart = (a: Box, b: Box) => a.x >= b.x + b.width - 0.5 || a.x + a.width <=
 const box = async (l: Locator) => (await l.boundingBox())!;
 /** A notice rises 12 px into place (kit/mobile.css, m-rise): where it stands is where it comes to rest. */
 const settled = (l: Locator) => l.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => undefined));
+/** A colour token as the shell resolves it, to compare with a computed colour. */
+const token = (page: Page, name: string) => page.locator('.m-shell').evaluate((shell, name) => {
+  const probe = shell.appendChild(document.createElement('i'));
+  probe.style.color = `var(${name})`;
+  const c = getComputedStyle(probe).color;
+  probe.remove();
+  return c;
+}, name);
 /** The control at its own centre is the one a tap reaches (nothing covers it). */
 const uncovered = (l: Locator) => l.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
 /** The smallest font size of any element under `root` that shows text. */
@@ -111,6 +119,20 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).tap();
     await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    // The plate and the city tray say it in the key's words, and the plate shows the city's whole name.
+    const plate = page.getByTestId('mobile-alarm'), said = plate.locator('.m-alarm-text');
+    await expect(said).toHaveText(kind === 'attack' ? 'Waypost Seven under attack' : 'Army closing on Waypost Seven');
+    expect(await said.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    // Red for a city under attack, amber for an army closing on one, on every surface (#2518).
+    const amber = await token(page, '--y-production');
+    await expect(plate).toHaveCSS('background-color', await token(page, kind === 'attack' ? '--accent' : '--y-production'));
+    expect(await token(page, '--accent')).not.toBe(amber);
+    await page.screenshot({ path: info.outputPath(`plate-${kind}-${size.width}.png`) });
+    await plate.tap();
+    await expect(page.getByTestId('city-alarm')).toHaveCSS('color', kind === 'attack' ? await token(page, '--bad') : amber);
+    await expect(page.getByTestId('city-alarm')).toHaveText(kind === 'attack' ? 'Waypost Seven is under attack' : 'Army closing on Waypost Seven');
+    await page.screenshot({ path: info.outputPath(`city-tray-${kind}-${size.width}.png`) });
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const map = page.getByTestId('world-map-button'), dot = page.getByTestId('world-map-alarm');
     await expect(map).toHaveAccessibleName(kind === 'attack' ? 'World map: 1 city under attack' : 'World map: Army closing on 1 city');

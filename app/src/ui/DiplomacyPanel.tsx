@@ -348,7 +348,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
         </>
         : <>
           <p>If you accept now, Peace starts in turn {start}. This turn’s attacks still resolve.{p.gold ? ' The Gold moves when Peace is made. If the payer cannot pay then, the offer ends.' : isNoGoldPlayer(view) ? '' : ' Peace costs no Gold.'}</p>
-          <p>Borders close. Units left inside may stay, but cannot attack, heal or fortify there; every move must approach an exit.</p>
+          <p>Borders close. Units left inside may stay, but cannot attack, heal or fortify there. Each move must bring them closer to an exit.</p>
         </>}
       <p>{RESOLUTION_RULE}</p>
       <p className="muted">{TEAMMATE_RULE}</p>
@@ -421,7 +421,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
         <Terms items={lines} />
       </div>
     </>}
-    <details className="rules-details"><summary>Rules details</summary>
+    <details className="rules-details"><summary>How this call works</summary>
       <p>An ally that is attacked is defended by its allies at once. A war an ally starts is a call to arms: join it or decline, and the Alliance stands either way. Joining resolves when the turn does, like a declaration, and its allies’ enemies defend against you at once.</p>
       <p>The call stays open for turn {call.created_turn}{call.respond_by > call.created_turn ? ` and turn ${call.respond_by}` : ''}. It ends early if the war ends or the Alliance does.</p>
       <p>{RESOLUTION_RULE}</p>

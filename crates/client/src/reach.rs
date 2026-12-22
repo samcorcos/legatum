@@ -28,16 +28,7 @@ pub fn reach_tiles(view: &PlayerView, unit: &UnitView, moves_left: Option<i32>) 
     }
     let border = BorderSteps::new(view, unit.kind);
     let cost = ViewCost::new(view, unit);
-    let start_bonus = TurnStart::new(view, unit.owner);
-    // TS: road first (1, or 2 with Railways), else Coast (+1); the Coast bonus needs no tech check
-    // here because only an embarked unit stands on Coast.
-    let bonus = if view.tiles[start].road != 0 {
-        start_bonus.road_bonus
-    } else if view.tiles[start].terrain == Some(legatum_core::Terrain::Coast) {
-        legatum_core::data::COAST_MOVES
-    } else {
-        0
-    };
+    let bonus = TurnStart::new(view, unit.owner).bonus(unit.pos);
     let city_at = city_index(view);
     let allied_unit_at = allied_unit_tiles(view);
     let mut best = vec![-1i32; view.tiles.len()];
