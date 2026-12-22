@@ -6,6 +6,7 @@
 pub mod camera;
 pub mod chunks;
 pub mod effects;
+pub mod files;
 pub mod forest;
 pub mod geom;
 pub mod gpu;
@@ -18,6 +19,7 @@ pub mod pieces;
 pub mod relief;
 pub mod scene;
 pub mod terrain;
+pub mod work;
 
 pub use camera::Camera;
 pub use chunks::Chunks;

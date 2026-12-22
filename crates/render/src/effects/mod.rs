@@ -19,7 +19,7 @@ pub use brush::FxFrame;
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::thread::JoinHandle;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use legatum_client::combat_fx::{
     CAPTURE_MS, CombatPlan, Cue, LOOT_MS, Pt, ShotKind, Tone, death_pos, fx_live, intercept_end,
@@ -34,6 +34,7 @@ use crate::pieces::ink::{Align, Baseline, Ink, Pen, atlas};
 use crate::pieces::layout::{FAR_HEX_PX, HEX_SIZE};
 use crate::pieces::{CssCamera, Seats};
 use crate::terrain::art::TerrainArt;
+use crate::{files, work};
 use brush::Brush;
 
 /// `ATLAS.tone.bad`, `good` and `gold`.
@@ -118,7 +119,7 @@ impl FxArt {
 }
 
 fn plan_levels(path: &std::path::Path) -> Option<Plan> {
-    let img = image::open(path).ok()?.to_rgba8();
+    let img = files::image(path).ok()?.to_rgba8();
     let (w, h) = img.dimensions();
     let mut pm = Pixmap::new(w, h)?;
     for (to, from) in pm.pixels_mut().iter_mut().zip(img.pixels()) {
@@ -333,7 +334,7 @@ impl Fx<'_> {
 pub struct Effects {
     art: FxArt,
     /// The turn's paintings, being made.
-    warming: Option<JoinHandle<FxArt>>,
+    warming: Option<Receiver<FxArt>>,
 }
 
 impl Effects {
@@ -369,8 +370,8 @@ impl Effects {
         let (plan, cues) = (plan.cloned(), cues.to_vec());
         let (seats, camera) = (seats.clone(), *camera);
         // Not rayon: its threads may be busy repainting the land the turn changed.
-        let job = std::thread::Builder::new().name("legatum-effects".into());
-        let job = job.spawn(move || {
+        let (tx, rx) = channel();
+        work::spawn_alone("legatum effects", move || {
             let mut ahead = Effects { art, warming: None };
             // A screen wide enough to hold every fight.
             let side = 1e6;
@@ -384,24 +385,29 @@ impl Effects {
                     frame(Some((plan, t)), &[]);
                 }
             }
-            ahead.art
+            let _ = tx.send(ahead.art);
         });
-        self.warming = job.ok();
-        self.art.waiting = self.warming.is_some();
+        self.warming = Some(rx);
+        self.art.waiting = true;
     }
 
     /// Take up what [`Effects::warm`] painted, if it is done or `wait` is set.
     fn collect(&mut self, wait: bool) {
-        if !self
-            .warming
-            .as_ref()
-            .is_some_and(|j| wait || j.is_finished())
-        {
+        let Some(rx) = &self.warming else {
             return;
+        };
+        let done = if wait {
+            rx.recv().map_err(|_| TryRecvError::Disconnected)
+        } else {
+            rx.try_recv()
+        };
+        match done {
+            Err(TryRecvError::Empty) => return,
+            Ok(art) => self.art = art,
+            // It stopped short: the frames paint for themselves.
+            Err(TryRecvError::Disconnected) => {}
         }
-        if let Some(Ok(art)) = self.warming.take().map(JoinHandle::join) {
-            self.art = art;
-        }
+        self.warming = None;
         self.art.waiting = false;
     }
 

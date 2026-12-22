@@ -639,6 +639,8 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     const f = goalCitiesFixture('egyptIdle');
     const c = f.fixture.cities.find((x) => x.id === f.c)!;
     c.population = 2;
+    // Nothing to spend: the fixture's 300 Gold brings up the Spend your Gold tip, which rightly goes before a lesson.
+    f.fixture.players[0]!.gold = 0;
     await openFixture(page, coreFixture(f.fixture), f.fixture.turn, 'egyptGrow');
     await select(page, f.c);
     await expect(page.locator('[data-testid="advisor"][data-advisor-id="egyptGrow"]')).toBeVisible({ timeout: 20_000 });
