@@ -3085,8 +3085,6 @@ dialog.settings-modal {
 .forecast-vp .vh-seal.inline b { font-size: 10px; }
 /* The shared-counter footnote is a number the player acts on: readable size and ink, not an italic aside. */
 .forecast-foot.forecast-counter { font: 500 12px/1.3 var(--sans); color: var(--ink); }
-/* A faction perk the attack can earn (Sparta's kill heal) is a payoff in ink, not grey fine print (#2113 review). */
-.forecast-foot.forecast-perk { font: 500 12px/1.3 var(--sans); color: var(--ink); }
 /* Civ 6: who takes an attack on a garrisoned city, part of the headline (not a footnote). */
 .forecast-shield {
   margin: 0 16px 8px;

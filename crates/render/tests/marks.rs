@@ -1,5 +1,6 @@
-//! The turn's marks (`legatum_render::overlay`: selection, reach, route with turn roundels, pending lines) against the
-//! web map's own drawing of them, and the promise that changing them never repaints or re-uploads the land.
+//! The turn's marks (`legatum_render::overlay`: selection, reach, route with turn roundels, pending lines, the Settle
+//! lens's site tint) against the web map's own drawing of them, and the promise that changing them never repaints or
+//! re-uploads the land.
 //!
 //! `fixtures/marks-web.txt` holds cases in pairs of lines: a JSON case (camera in CSS px, size, device pixel ratio,
 //! and the marks: a selected unit of the p892 save with its reach and a route of several turns, the other units'
@@ -18,9 +19,10 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use legatum_core::hex::Hex;
+use legatum_core::settlement::SiteBand;
 use legatum_core::view::PlayerView;
 use legatum_render::chunks::Painted;
-use legatum_render::overlay::{Marks, Overlay, PendingLine, Route, RouteStep};
+use legatum_render::overlay::{Marks, Overlay, PendingLine, Route, RouteStep, SettleMark};
 use legatum_render::{Camera, Chunks, Headless, Mesh, palette};
 use serde_json::{Value, json};
 
@@ -214,6 +216,7 @@ fn cases() -> Vec<Value> {
             to: far,
             attack: enemy_at(&view, far),
         }],
+        settle: Vec::new(),
     };
     let mid = |a: Hex, b: Hex| {
         let (pa, pb) = (
@@ -237,10 +240,83 @@ fn cases() -> Vec<Value> {
     }
     let mut second = mid(unit.pos, target);
     second["zoom"] = 0.8.into();
+    // The Settle lens with no founder on the map: sites scored for a stand-in Settler at the capital, the top three
+    // ringed, the ones out of sight fainter; around the capital, and closer in on a dense screen.
+    let settle = Marks {
+        settle: settle_marks(&view),
+        ..Marks::default()
+    };
+    assert!(
+        settle.settle.iter().any(|s| s.rank.is_some()) && settle.settle.iter().any(|s| s.faded),
+        "ranked and faded sites"
+    );
+    let capital = view
+        .cities
+        .iter()
+        .find(|c| c.owner == view.me && c.is_capital)
+        .expect("a capital");
+    let ranked = settle
+        .settle
+        .iter()
+        .find(|s| s.rank == Some(1))
+        .expect("a best site");
+    let mut third = mid(capital.pos, ranked.hex);
+    third["zoom"] = 0.6.into();
+    let mut fourth = mid(ranked.hex, ranked.hex);
+    fourth["zoom"] = 1.1.into();
+    // Every variant the lens draws, forced where the save has none: Rome's Colonia sites (gilt rings and badges) on
+    // the top three, one of them out of sight (the fainter gilt), and the deepest bands round them.
+    let mut forced = settle.clone();
+    for (i, site) in forced.settle.iter_mut().enumerate() {
+        if site.rank.is_some() {
+            site.colonia = true;
+            site.faded = site.rank == Some(2);
+        } else if site.hex.distance(ranked.hex) <= 3 {
+            site.band = if i % 2 == 0 {
+                SiteBand::Great
+            } else {
+                SiteBand::Exceptional
+            };
+        }
+    }
+    let mut fifth = mid(ranked.hex, ranked.hex);
+    fifth["zoom"] = 0.9.into();
+    let mut sixth = mid(capital.pos, ranked.hex);
+    sixth["zoom"] = 0.45.into();
     vec![
         json!({ "name": "preview-z1.2-dpr1", "cam": first, "w": 1000, "h": 700, "dpr": 1, "marks": with_map(&marks) }),
         json!({ "name": "ordered-z0.8-dpr2", "cam": second, "w": 600, "h": 420, "dpr": 2, "marks": with_map(&ordered) }),
+        json!({ "name": "settle-z0.6-dpr1", "cam": third, "w": 1000, "h": 700, "dpr": 1, "marks": with_map(&settle) }),
+        json!({ "name": "settle-z1.1-dpr2", "cam": fourth, "w": 500, "h": 360, "dpr": 2, "marks": with_map(&settle) }),
+        json!({ "name": "colonia-z0.9-dpr2", "cam": fifth, "w": 700, "h": 500, "dpr": 2, "marks": with_map(&forced) }),
+        json!({ "name": "settle-compact-z0.45-dpr1", "cam": sixth, "w": 900, "h": 600, "dpr": 1, "marks": with_map(&settle) }),
     ]
+}
+
+/// The Settle lens's marks for the view with no founder selected, as the native session lists them (`lens.rs`).
+fn settle_marks(view: &PlayerView) -> Vec<SettleMark> {
+    use legatum_client::lens::{Lens, settle_sites};
+    let sites = settle_sites(view, Lens::Settle, None, &[]);
+    let mut out: Vec<(usize, SettleMark)> = sites
+        .sites
+        .iter()
+        .filter_map(|s| {
+            let i = view.index(s.pos)?;
+            let t = &view.tiles[i];
+            (t.explored && t.terrain.is_some()).then_some((
+                i,
+                SettleMark {
+                    hex: s.pos,
+                    band: s.band,
+                    rank: s.rank,
+                    colonia: s.colonia,
+                    faded: !t.visible,
+                },
+            ))
+        })
+        .collect();
+    out.sort_by_key(|(i, _)| *i);
+    out.into_iter().map(|(_, m)| m).collect()
 }
 
 #[test]
@@ -308,6 +384,7 @@ fn changing_the_marks_repaints_no_chunk() {
                 confirm: i % 2 == 0,
             }),
             pending: Vec::new(),
+            settle: Vec::new(),
         }));
         let t = Instant::now();
         let rebuilt = frame(&mut chunks, &mut overlay, &mut gpu);

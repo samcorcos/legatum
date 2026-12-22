@@ -1066,7 +1066,6 @@ fn apply_stage(
     for (id, owner, kind, pos) in military_dead {
         let chained = carry.relief.get(&id).map(|_| stage_start);
         let pos = carry.relief.get(&id).copied().unwrap_or(pos);
-        heal_sparta_killers(state, events, id, owner, kind, pos, chained);
         flower_wars(state, events, id, owner, kind, pos, stage_start, chained);
     }
     promotion::grant_xp(state, &xp, events);
@@ -1189,75 +1188,6 @@ fn flower_wars(
                 city,
                 owner,
                 population,
-            });
-        }
-    }
-}
-
-fn heal_sparta_killers(
-    state: &mut GameState,
-    events: &mut Vec<Event>,
-    victim_id: UnitId,
-    victim_owner: PlayerId,
-    victim_kind: UnitKind,
-    victim_at: Hex,
-    chained: Option<usize>,
-) {
-    let participants = kill_participants(events, victim_id, victim_owner, victim_at, 0, chained);
-    let mut active: Vec<_> = participants
-        .into_iter()
-        .filter(|id| {
-            state.units.get(id).is_some_and(|u| {
-                u.hp > 0
-                    && u.owner != victim_owner
-                    && data::unit_class(u.kind) == Some(UnitClass::Melee)
-                    && state.player(u.owner).faction == Faction::Sparta
-                    && !state
-                        .setup
-                        .rule_experiments
-                        .rule_off(FactionRule::SpartaKillHeal)
-            })
-        })
-        .collect();
-    let mut remaining = 100;
-    let mut healed = BTreeMap::<PlayerId, i32>::new();
-    let mut healers = BTreeMap::<PlayerId, BTreeSet<UnitId>>::new();
-    while remaining > 0 && !active.is_empty() {
-        let share = (remaining / active.len() as i32).max(1);
-        let mut next = Vec::new();
-        for id in active {
-            if remaining == 0 {
-                break;
-            }
-            let u = state.units.get_mut(&id).expect("living participant");
-            let amount = share.min(remaining).min(data::UNIT_HP - u.hp);
-            u.hp += amount;
-            remaining -= amount;
-            *healed.entry(u.owner).or_default() += amount;
-            if amount > 0 {
-                healers.entry(u.owner).or_default().insert(id);
-            }
-            if u.hp < data::UNIT_HP {
-                next.push(id);
-            }
-        }
-        active = next;
-    }
-    for (player, hp_healed) in healed {
-        if hp_healed > 0 {
-            let healer_kinds = healers
-                .get(&player)
-                .into_iter()
-                .flatten()
-                .map(|id| state.units[id].kind)
-                .collect();
-            events.push(Event::SpartaKillHeal {
-                player,
-                unit: victim_id,
-                victim_owner,
-                unit_kind: victim_kind,
-                hp_healed,
-                healer_kinds,
             });
         }
     }
@@ -1859,7 +1789,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
         && !state
             .setup
             .rule_experiments
-            .rule_off(FactionRule::SpartaKillHeal);
+            .rule_off(FactionRule::SpartaCaptureHeal);
     // The Mongols never have Walls (rules 57): a city they take loses its whole Walls line.
     let slight_walls = data::never_walls(
         state.setup.rule_experiments.faction_rules_off,
@@ -2453,161 +2383,21 @@ mod tests {
     }
 
     #[test]
-    fn sparta_overflow_kill_of_a_garrison_shares_the_heal_among_the_city_attackers() {
-        // Nobody attacked the garrison itself: the city absorbed the hits and the excess
-        // killed it. Everyone who damaged the city tile shares the 100 HP.
-        let mut s = game(&[0, 1]);
-        s.player_mut(PlayerId(0)).faction = Faction::Sparta;
-        let c = city(&mut s, 1, hex(5, 3), 2);
-        s.cities.get_mut(&c).unwrap().hp = 1;
-        let g = unit(&mut s, 1, UnitKind::Spearman, hex(5, 3));
-        s.units.get_mut(&g).unwrap().hp = 1;
-        let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
-        let b = unit(&mut s, 0, UnitKind::Spearman, hex(5, 2));
-        let bystander = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
-        for id in [a, b, bystander] {
-            s.units.get_mut(&id).unwrap().hp = 40;
-        }
-        let fights: Vec<_> = [a, b]
-            .into_iter()
-            .map(|id| {
-                let mut f = plan_fight(&s, 1, id, Target::City(c), FightKind::Melee);
-                f.damage_to_defender = 30;
-                f.damage_to_attacker = 0;
-                f
-            })
-            .collect();
-        let mut events = Vec::new();
-        apply_fights(&mut s, &fights, &mut events);
-        assert!(!s.units.contains_key(&g), "overflow killed the garrison");
-        assert_eq!((s.units[&a].hp, s.units[&b].hp), (90, 90));
-        assert_eq!(
-            s.units[&bystander].hp, 40,
-            "only those who hit the city tile heal"
-        );
-        let healed: i32 = events
-            .iter()
-            .filter_map(|e| match e {
-                Event::SpartaKillHeal { hp_healed, .. } => Some(*hp_healed),
-                _ => None,
-            })
-            .sum();
-        assert_eq!(healed, 100);
-        // The report names who healed (#2160): both city attackers, not the bystander.
-        let kinds: Vec<UnitKind> = events
-            .iter()
-            .flat_map(|e| match e {
-                Event::SpartaKillHeal { healer_kinds, .. } => healer_kinds.clone(),
-                _ => Vec::new(),
-            })
-            .collect();
-        assert_eq!(kinds, vec![s.units[&a].kind, s.units[&b].kind]);
-    }
-
-    #[test]
-    fn sparta_mutual_kill_removes_both_before_any_healing() {
+    fn sparta_unit_kills_do_not_heal() {
         let mut s = game(&[0, 1]);
         s.player_mut(PlayerId(0)).faction = Faction::Sparta;
         let attacker = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
         let victim = unit(&mut s, 1, UnitKind::Spearman, hex(4, 3));
-        s.units.get_mut(&attacker).unwrap().hp = 10;
+        s.units.get_mut(&attacker).unwrap().hp = 40;
         s.units.get_mut(&victim).unwrap().hp = 10;
-        let fight = forced_hit(&s, attacker, victim, 10, 10);
-        let mut events = Vec::new();
-        apply_fights(&mut s, &[fight], &mut events);
-        assert!(!s.units.contains_key(&attacker));
-        assert!(!s.units.contains_key(&victim));
-        assert!(
-            !events
-                .iter()
-                .any(|e| matches!(e, Event::SpartaKillHeal { .. }))
-        );
-    }
-
-    #[test]
-    fn sparta_scout_kill_heals_solo_survivor_up_to_one_hundred() {
-        let mut s = game(&[0, 1]);
-        s.player_mut(PlayerId(0)).faction = Faction::Sparta;
-        let attacker = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
-        let victim = unit(&mut s, 1, UnitKind::Scout, hex(4, 3));
-        s.units.get_mut(&attacker).unwrap().hp = 1;
-        s.units.get_mut(&victim).unwrap().hp = 10;
-        let mut events = Vec::new();
         let fight = forced_hit(&s, attacker, victim, 10, 0);
-        apply_fights(&mut s, &[fight], &mut events);
-        assert_eq!(s.units[&attacker].hp, 100);
-        assert_eq!(s.player(PlayerId(0)).gold, 0);
-        assert!(
-            events
-                .iter()
-                .any(|e| matches!(e, Event::SpartaKillHeal { hp_healed: 99, healer_kinds, .. } if healer_kinds == &[UnitKind::Spearman]))
-        );
-    }
-
-    #[test]
-    fn sparta_ranged_hit_does_not_share_kill_heal_with_melee_finisher() {
-        let mut s = game(&[0, 1]);
-        s.player_mut(PlayerId(0)).faction = Faction::Sparta;
-        let shooter = unit(&mut s, 0, UnitKind::Archer, hex(2, 3));
-        let spearman = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
-        let victim = unit(&mut s, 1, UnitKind::Spearman, hex(4, 3));
-        s.units.get_mut(&shooter).unwrap().hp = 40;
-        s.units.get_mut(&spearman).unwrap().hp = 40;
-        s.units.get_mut(&victim).unwrap().hp = 30;
         let mut events = Vec::new();
-        let mut shot = plan_fight(&s, 0, shooter, Target::Unit(victim), FightKind::Ranged);
-        shot.damage_to_defender = 20;
-        shot.damage_to_attacker = 0;
-        apply_fights(&mut s, &[shot], &mut events);
-        assert!(
-            !events
-                .iter()
-                .any(|e| matches!(e, Event::SpartaKillHeal { .. }))
-        );
-        let blow = forced_hit(&s, spearman, victim, 10, 0);
-        apply_fights(&mut s, &[blow], &mut events);
+        apply_fights(&mut s, &[fight], &mut events);
         assert!(!s.units.contains_key(&victim));
         assert_eq!(
-            (s.units[&shooter].hp, s.units[&spearman].hp),
-            (40, 100),
-            "only the melee unit heals; ranged archers do not"
+            s.units[&attacker].hp, 40,
+            "rules 165 (#2303): killing a unit no longer heals Spartan melee units"
         );
-    }
-
-    #[test]
-    fn sparta_kill_heal_is_strictly_melee_class() {
-        for (kind, should_heal) in [
-            (UnitKind::Spearman, true),
-            (UnitKind::Phalangite, true),
-            (UnitKind::Horseman, false),
-            (UnitKind::Tank, false),
-            (UnitKind::Archer, false),
-            (UnitKind::Artillery, false),
-            (UnitKind::Scout, false),
-        ] {
-            let mut s = game(&[0, 1]);
-            s.player_mut(PlayerId(0)).faction = Faction::Sparta;
-            let attacker = unit(&mut s, 0, kind, hex(3, 3));
-            let victim = unit(&mut s, 1, UnitKind::Spearman, hex(4, 3));
-            s.units.get_mut(&attacker).unwrap().hp = 40;
-            s.units.get_mut(&victim).unwrap().hp = 10;
-            let fight = forced_hit(&s, attacker, victim, 10, 0);
-            let mut events = Vec::new();
-            apply_fights(&mut s, &[fight], &mut events);
-            assert!(!s.units.contains_key(&victim));
-            let expected_hp = if should_heal { 100 } else { 40 };
-            assert_eq!(
-                s.units[&attacker].hp, expected_hp,
-                "Sparta kill heal for {kind:?}"
-            );
-            assert_eq!(
-                events
-                    .iter()
-                    .any(|e| matches!(e, Event::SpartaKillHeal { .. })),
-                should_heal,
-                "SpartaKillHeal event for {kind:?}"
-            );
-        }
     }
 
     #[test]
@@ -2637,63 +2427,6 @@ mod tests {
                 ..
             }
         )));
-    }
-
-    #[test]
-    fn non_sparta_kills_heal_nobody() {
-        let mut s = game(&[0, 1]);
-        let attacker = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
-        let victim = unit(&mut s, 1, UnitKind::Spearman, hex(4, 3));
-        s.units.get_mut(&attacker).unwrap().hp = 40;
-        s.units.get_mut(&victim).unwrap().hp = 10;
-        let mut events = Vec::new();
-        let fight = forced_hit(&s, attacker, victim, 10, 0);
-        apply_fights(&mut s, &[fight], &mut events);
-        assert!(!s.units.contains_key(&victim));
-        assert_eq!(
-            s.units[&attacker].hp, 40,
-            "only Spartan units heal by killing"
-        );
-    }
-
-    #[test]
-    fn sparta_three_way_kill_splits_and_water_fills_by_unit_id() {
-        for starting_hp in [[1, 1, 1], [99, 1, 1]] {
-            let mut s = game(&[0, 1]);
-            s.player_mut(PlayerId(0)).faction = Faction::Sparta;
-            let attackers = [hex(3, 3), hex(3, 4), hex(4, 4)]
-                .map(|pos| unit(&mut s, 0, UnitKind::Spearman, pos));
-            let victim = unit(&mut s, 1, UnitKind::Scout, hex(4, 3));
-            s.units.get_mut(&victim).unwrap().hp = 30;
-            for (id, hp) in attackers.iter().zip(starting_hp) {
-                s.units.get_mut(id).unwrap().hp = hp;
-            }
-            let fights: Vec<_> = attackers
-                .iter()
-                .map(|&id| forced_hit(&s, id, victim, 10, 0))
-                .collect();
-            let mut events = Vec::new();
-            apply_fights(&mut s, &fights, &mut events);
-            let actual = attackers.map(|id| s.units[&id].hp);
-            assert_eq!(
-                actual,
-                if starting_hp[0] == 1 {
-                    [35, 34, 34]
-                } else {
-                    [100, 51, 50]
-                }
-            );
-            assert_eq!(
-                events
-                    .iter()
-                    .filter_map(|e| match e {
-                        Event::SpartaKillHeal { hp_healed, .. } => Some(*hp_healed),
-                        _ => None,
-                    })
-                    .sum::<i32>(),
-                100
-            );
-        }
     }
 
     #[test]
@@ -3864,24 +3597,10 @@ mod tests {
     }
 
     #[test]
-    fn sparta_kill_heal_off_heals_neither_kills_nor_captures() {
+    fn sparta_capture_heal_off_heals_no_captures() {
         let mut s = game(&[0, 1]);
-        s.setup.rule_experiments = off(FactionRule::SpartaKillHeal);
+        s.setup.rule_experiments = off(FactionRule::SpartaCaptureHeal);
         s.player_mut(PlayerId(0)).faction = Faction::Sparta;
-        let attacker = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
-        let victim = unit(&mut s, 1, UnitKind::Scout, hex(4, 3));
-        s.units.get_mut(&attacker).unwrap().hp = 1;
-        s.units.get_mut(&victim).unwrap().hp = 10;
-        let mut events = Vec::new();
-        let fight = forced_hit(&s, attacker, victim, 10, 0);
-        apply_fights(&mut s, &[fight], &mut events);
-        assert_eq!(s.units[&attacker].hp, 1, "no kill heal");
-        assert!(
-            !events
-                .iter()
-                .any(|e| matches!(e, Event::SpartaKillHeal { .. }))
-        );
-
         s.player_mut(PlayerId(1)).faction = Faction::India;
         let city_id = city(&mut s, 1, hex(5, 5), 3);
         city(&mut s, 1, hex(9, 5), 3);

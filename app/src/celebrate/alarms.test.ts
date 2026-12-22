@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Event, PeaceProposal, PlayerView, Relation, TreatyKind } from '../types';
 import { alarmFacts, alarmFocus, alarmHeadline, alarmsForTurn, holdAlarm, holdSubline, peaceOfferFacts, phoneAlarmFacts, RACE_LABELS, threatFrom, type Alarm } from './alarms';
+import { FACTIONS } from '../data';
 import { NEAR_RULE } from '../format';
 import { empireTitle } from '../empires';
 import { holdFacts, nearFacts } from './HoldDetail';
@@ -179,7 +180,7 @@ describe('victory hold alarm', () => {
     const mine = alarmsForTurn([started(0)], prev, withHold(0));
     expect(mine).toMatchObject([{ kind: 'victoryHold', team: 0, hold: { stance: 'self', held: 1, needed: 10, target: 10 } }]);
     expect(alarmHeadline(view, mine)).toMatch(/^Your team has 10 VP$|^You have 10 VP$/);
-    expect(holdSubline(mine[0])).toBe('Hold it for 10 turns to win; every rival will now come for you.');
+    expect(holdSubline(mine[0])).toBe('Hold it for 10 turns to win. Your rivals will try to stop you.');
 
     const rival = alarmsForTurn([started(1)], prev, withHold(1));
     expect(rival[0].hold!.stance).toBe('rival');
@@ -503,8 +504,19 @@ describe('phoneAlarmFacts', () => {
     expect(texts(view, hold)).toEqual(['Push their VP below 10 and the count restarts.']);
   });
 
-  it('names an empire by the race\'s label on the phone, with a singular verb', () => {
-    const alarms = alarmsForTurn([war(0, 1, [1])], prev, view);
-    expect(alarmHeadline(view, alarms, RACE_LABELS)).toBe(`${empireTitle(view, 1)} declares war on you`);
+  it('names an empire by the race\'s label on the phone, with the verb its people take', () => {
+    const war1 = alarmsForTurn([war(0, 1, [1])], prev, view);
+    const hold = alarmsForTurn([{ type: 'VictoryHoldStarted', team: 1, vp: 10, target: 10, turns_needed: 10 }], prev, view);
+    const plural = ['Mongols', 'Celts', 'Aztecs', 'Inca'];
+    for (const f of FACTIONS) {
+      const v = structuredClone(view);
+      // Team 1 alone, led by this people.
+      const [lead, ...rest] = v.players.filter((p) => p.team === 1);
+      lead.faction = f;
+      for (const p of rest) p.team = 99;
+      const [declare, have] = plural.includes(f) ? ['declare', 'have'] : ['declares', 'has'];
+      expect(alarmHeadline(v, war1, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${declare} war on you`);
+      expect(alarmHeadline(v, hold, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${have} 10 VP`);
+    }
   });
 });

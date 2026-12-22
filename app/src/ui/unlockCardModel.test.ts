@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_NAME, FACTIONS, TECHS, UNIT_NAME } from '../data';
+import { BUILDING_NAME, FACTIONS, itemDescription, TECHS, UNIT_NAME } from '../data';
 import type { BuildingKind, Faction, ResearchView, TechUnlock, UnitKind } from '../types';
 import { techCardUnlocks } from './techCardUnlocks';
 import { parseUpgradeEffect, unitMatchup, unlockHover, upgradesFromUnit } from './unlockCardModel';
@@ -42,6 +42,14 @@ describe('unit hovercard', () => {
     expect(h.stats.find((s) => (s.id as string) === 'cost')).toBeUndefined();
     expect(h.upgradeCost).toBe(42);
     expect(h.buyCost).toBe(160);
+  });
+
+  it('an aircraft shows its range and no moves: it flies from its hangar', () => {
+    const [fighter] = hovers([unit('AirPower', 'Fighter', { unit_ranged: 70, unit_range: 5, unit_moves: 1 })], 'AirPower');
+    if (fighter.h.type !== 'unit') throw new Error('not a unit');
+    expect(fighter.h.stats.map((s) => s.id)).toEqual(['ranged', 'range']);
+    expect(itemDescription({ kind: 'Unit', unit: 'Fighter' })).toMatch(/^70 strength, 70 ranged · range 5\. /);
+    expect(itemDescription({ kind: 'Unit', unit: 'Archer' })).toContain(', 2 moves. ');
   });
 
   it('the class triangle in plain words, including its numbers', () => {

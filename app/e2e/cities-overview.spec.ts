@@ -136,6 +136,15 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await shot(page, size, '03-after-going-to-bern');
   });
 
+  test('a damaged city keeps the table inside the window', async ({ page }) => {
+    await load(page, (f) => { f.cities.find((c) => c.name === 'Zurich')!.hp = 100; });
+    await page.getByTestId('cities-button').click();
+    const sheet = page.getByTestId('cities-overview');
+    await expect(sheet.locator('.co-hurt')).toHaveCount(1);
+    expect(await sheet.locator('.co-scroll').evaluate((el) => el.scrollWidth - el.clientWidth), 'no sideways scroll').toBeLessThanOrEqual(1);
+    await shot(page, size, '05-damaged-city');
+  });
+
   test('the header stays put while many cities scroll', async ({ page }) => {
     await load(page);
     await page.evaluate(() => {

@@ -240,7 +240,7 @@ fn the(name: &str) -> String {
 
 /// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.
 fn plural_people(name: &str) -> bool {
-    ["Mongols", "Celts", "Aztecs"]
+    ["Mongols", "Celts", "Aztecs", "Inca"]
         .iter()
         .any(|p| name.starts_with(p))
 }
@@ -740,14 +740,8 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                 holds.push(hold_moment(before, after, *team, *target, *turns_needed));
             }
             Event::PlayerEliminated { player, .. } if *player == me && !after.finished => {
-                let mut m = Moment::new(
-                    "fallen",
-                    format!("Eliminated on turn {}", before.turn),
-                    "Defeat".into(),
-                    "bad",
-                );
-                m.lines
-                    .push("Your empire has no city left. The game goes on without you.".into());
+                let mut m = fallen_moment(after);
+                m.kicker = format!("Eliminated on turn {}", before.turn);
                 if let Some((_, _, rank, _)) = ranked(after).into_iter().find(|r| r.0 == after.team)
                 {
                     m.lines.push(format!(
@@ -757,12 +751,6 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                         ordinal(rank)
                     ));
                 }
-                m.art = Some(era_art(world_era(after)));
-                m.film = film("defeat");
-                // Leaving is never the filled button: the map first, the title beside it.
-                m.primary = "View the map".into();
-                m.later = Some("Back to title");
-                m.later_action = Some("title");
                 out.push(m);
             }
             _ => {}
@@ -833,7 +821,7 @@ fn hold_moment(
             ),
             "good",
             [
-                format!("Hold it for {turns} to win; every rival will now come for you."),
+                format!("Hold it for {turns} to win. Your rivals will try to stop you."),
                 format!("Stay at {target} VP or more: below it, the count restarts."),
             ],
         )
@@ -1127,6 +1115,21 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
     m
 }
 
+/// Your empire's fall while the game goes on. The turn, and your place when you fell, are known only when that turn's
+/// events arrive: a phone that was away when it happened has neither.
+pub fn fallen_moment(view: &PlayerView) -> Moment {
+    let mut m = Moment::new("fallen", "Eliminated".into(), "Defeat".into(), "bad");
+    m.lines
+        .push("Your empire has no city left. The game goes on without you.".into());
+    m.art = Some(era_art(world_era(view)));
+    m.film = film("defeat");
+    // Leaving is never the filled button: the map first, the title beside it.
+    m.primary = "View the map".into();
+    m.later = Some("Back to title");
+    m.later_action = Some("title");
+    m
+}
+
 /// The end of the game (`EndGamePlate`, `gameOutcome.ts`): Victory, the winner's name on a loss, or Draw, the
 /// reason in one sentence, where you finished, and the first three. `won` is the core's reason (this turn's
 /// `GameWon`; else the chronicle's).
@@ -1413,6 +1416,24 @@ mod tests {
         );
         assert_eq!((m.primary.as_str(), m.action), ("Continue", None));
         assert_eq!(m.lines.len(), 2, "no Choose what it builds next: {m:?}");
+    }
+
+    /// The end plate's verb agrees with the winner's name: "Inca win", "Rome wins".
+    #[test]
+    fn a_plural_people_wins_with_a_plural_verb() {
+        let (mut view, _, rival) = views();
+        let team = view.players.iter().find(|p| p.id == rival).unwrap().team;
+        for p in &mut view.players {
+            if p.team == team && p.id != rival {
+                p.team = legatum_core::TeamId(99);
+            }
+        }
+        view.winner = Some(team);
+        for (faction, title) in [(Faction::Inca, "Inca win"), (Faction::Rome, "Rome wins")] {
+            let p = view.players.iter_mut().find(|p| p.id == rival).unwrap();
+            p.faction = faction;
+            assert_eq!(end_moment(&view, None).title, title);
+        }
     }
 
     /// Any team reaching its victory target is told to every player, from their own side, and leads to the race; not
