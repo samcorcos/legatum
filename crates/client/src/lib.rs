@@ -27,6 +27,7 @@ pub mod ledger;
 pub mod lens;
 pub mod lobby;
 pub mod music;
+pub mod observer;
 pub mod path;
 pub mod pickers;
 pub mod plan;

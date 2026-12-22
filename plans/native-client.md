@@ -298,9 +298,11 @@ game that failed to download stays in Continue; after a second failure Continue 
 synced: its host keeps it. An upload is kept on
 the phone until it is answered and sent again byte for byte if it was not, so a lost answer never looks like another
 device's save. Headless in `crates/native/tests/cloud.rs`; signing in has worked in an iPhone simulator against a
-local server (`mobile/ios/screens/AccountTour.swift`), and has not been tried on an iPhone. Not yet: a game removed on another device still comes
-back if it is removed between this phone's list and its next upload, if the account lists 10 games again (#2441
-fixes it on the server), or if the removed game's first upload was never answered; the leader's portrait on a synced game's row; hiding Refresh;
+local server (`mobile/ios/screens/AccountTour.swift`), and has not been tried on an iPhone. A game the server refuses
+because it was removed on another device stops syncing and stays here with its Sync button (#2441). Not yet: until the
+server sends that refusal (#2447), a removed game still comes back if it is removed between this phone's list and its
+next upload, or if the account lists 10 games again; one whose first upload was never answered comes back either way;
+the leader's portrait on a synced game's row; hiding Refresh;
 "On this phone" on rows that look alike; ignoring a tap on the title's Continue in its first 400 ms; opening one with other human players (the row says so); dropping the game uploaded longest ago from the list past ten,
 before the next Refresh (#2496); one sign-in for the native and the classic screens (each keeps
 its own); the game menu's own Account row (it is in Settings).
@@ -342,9 +344,9 @@ a host is asked before that closes the game, because the other players lose the 
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
 orders and More. Found city (when the founder can found here) or Ranged Attack (with a target in reach) is the first orb, filled
-until the game is over (a soldier's blocked Found city ranks last); then
+(except the Keshig's Ranged Attack) until the game is over (a soldier's blocked Found city ranks last); then
 Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a city, Add a
-stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; once ordered it stays pressed
+stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; with another order queued, the question names the order it replaces; once ordered it stays pressed
 in the tray) and orders that cannot be given now, with the reason, are on the unit page that More opens (below). A waiting promotion takes the tray's
 place (two perk cards, Choose bottom right; × "Decide later" puts it off for the turn, Promote brings it back). A
 unit that fights only at range fires on a tap at a target in range, or from its Ranged Attack orb (the strip's
@@ -359,7 +361,8 @@ web's target tags with damage on the map for a ranged unit.
 
 Not yet (unit orders, UI review of #2360):
 - A queued Upgrade, Siege, Disband, Pillage, Heal, Explore or Auto-fire has a row over the turn button
-  (`economy.rs::unit_trace`): a tap selects the unit, its × cancels the order. A queued promotion has none yet. A mark on
+  (`economy.rs::unit_trace`): a tap selects the unit, its × cancels the order; so do a promotion and a name
+  (`veteran_trace`). A mark on
   the unit's counter needs the pieces layer: the overlay (`crates/render/src/overlay.rs`) draws under the units, so a
   mark there would be hidden.
 - Spec §4 parity: an occupation-locked unit's tray (the web's lock line and its one order), Promote as a filled orb
@@ -371,8 +374,8 @@ health and sight as figures, each with its rule and what adds up to it on a tap 
 road's extra moves); the level and what the next one needs, the battle record, the promotions held and the ones on
 offer; the next form with what it gains, its price step by step, the supply it uses, and why it can't upgrade now; the
 class rule and what holds where the unit stands; its city; and the orders that did not fit the tray, with an Upgrade the
-dock does not answer and a Found city it cannot give yet. The dock's button is Promote (it brings back the tray's
-chooser), else Upgrade with its price, else Back to the map. An order given from the page is the tray's own
+dock does not answer and a Found city it cannot give yet. The dock's button is Choose for a waiting promotion (picked
+on the page's two perk cards, as in the tray), else Upgrade with its price, else Back to the map. An order given from the page is the tray's own
 (`unit_order`) and puts the page away: Upgrade, Siege, Pillage and Disband show pressed in the tray; Heal, Explore and
 Auto-fire move on to the next unit waiting; each keeps its row over the turn button once no unit is selected. The
 figures' rules, the class, the level, the record and the notes are the web's words, checked against its TypeScript for
@@ -384,7 +387,19 @@ in a sentence naming the order ("Upgrades to Phalangite: needs Mathematics."). N
 your territory.", web: "equipped only in your own territory") and for supply (the deposit step only, without the Mine,
 when you have none; no counts when all of it is in use).
 
-Not yet (unit page): naming a veteran (Rename), the unit's painting, its one-line description, the tally marks beside
+As built (2026-12-22, #2560): veterans and the Keshig. A level 3 veteran of yours, a unit or an aircraft, is named on
+its page (`{"m": "rename"}`, `RenameUnit`, a free action: the page stays and shows the name at once; the core's
+`sanitize_unit_name` cleans it and `unit_orders::clean_unit_name` says a refusal in a sentence). The air wing page lists
+the air perks held, offers a waiting promotion on the same perk cards (Choose takes the dock while one is picked; the
+page stays; the held perks and the name row sit below the orders) and Disband (red, asked
+first, "Keep it" the safe choice; hidden while another order is given, and refused then (a strike or rebase is chosen on purpose); once ordered Cancel order
+takes it back); an aircraft with a promotion waiting is a
+decision. A queued promotion, name or aircraft Disband has its row over the turn button with its ×
+(`economy::veteran_trace`). The Keshig's tray has Ranged Attack while a target is in reach (`unit_orders::shot_at`; never
+the filled orb, since a tap on an enemy charges); once it aims, a tap on another target in reach moves the aim and a
+second tap fires.
+
+Not yet (unit page): the unit's painting, its one-line description, the tally marks beside
 the record, "No battles yet", a campaign member's section (#2362), Sparta's Retire reason, the occupation-lock line, the
 open-road (Yam Relay Station) and Colonia Victrix lines, the resting-heal forecast, the sentence that a unit short of
 supply fights weaker (the strength figure's tip and parts say what it loses), the Iron that a bought Siege frees on an
@@ -419,8 +434,7 @@ Join campaign) in its tray; each running campaign rings its target city with two
 the web draws a campaign arrow and label instead), and a tap there selects its first unit; a member's card replaces the tray (stage track, army, the
 city's health, Call off, Leave campaign); three units sent at one city from turn 100 or the Medieval era are offered
 a campaign, as the one bottom surface (Start campaign, or × for Not now); at End turn (online, at Ready) the session adds the AI's orders for each campaign's members.
-Not yet: aircraft Sleep and Heal (so an aircraft is a decision only while a target is in reach), the ring labels and off-screen rebase pointer on the map, disbanding or renaming an
-aircraft, promotions, the campaign dispatches after a turn (city taken, stalled) and This Turn's campaign rows; the
+Not yet: aircraft Sleep and Heal (so an aircraft is a decision only while a target is in reach or a promotion waits), the ring labels and off-screen rebase pointer on the map, the campaign dispatches after a turn (city taken, stalled) and This Turn's campaign rows; the
 wing's turn-answer badge on the wing badge's other shoulder (web `render.ts`, `wingMarks`); the campaign arrow and
 label (web `drawCampaignArrow`); a golden case for the air rings and aim tiles (`tools/render-golden/web-marks.cjs`
 into `crates/render/tests/fixtures/marks-web.txt`); `tools/render-golden/web-map.cjs` waiting for the web land to finish
@@ -538,6 +552,32 @@ taken, so quick turns of War and Peace never pile up tracks (the web starts a ne
 people's music while you meet them, and the music giving way to a film; both come with the moments that show them.
 The native playback (fades, resuming, silences, interruptions, volume) has never been run in a simulator or on a phone,
 and nobody has listened to it; the above is what the code is written to do (the choice of track is tested).
+
+As built (2026-12-22, #2584): watching a game in which every empire is AI (`crates/client/src/observer.rs` for the
+playback's rules, after `observer.ts` and the web phone's `PlaybackBar.tsx`; `crates/native/src/observer.rs`,
+`legatum_observer_*`; `NativeObserver.swift`). The New game page's More options has First empire: Play or Watch, as on
+the web's phone; with Watch, the page says "An AI plays this empire" and "Other empires", and Start game reads "Watch AI
+vs AI". The observer session has no seat and no orders. The map shows Everything (`observer_view_for`, the whole map with
+no fog) or one empire's own view, published for the map under a handle of its own per perspective (a new perspective
+opens on that empire's capital, with no fights carried over from another view); each turn's fights play from the events
+that perspective saw. The top plaque has a leave control (asking "Stop watching?" while the game goes on: it is not
+saved), the turn (on a finished game's last turn, the end line instead) and the four empires with the most VP, two to a
+line, a name cut before its number; the playback bar at the foot has step back and step forward (each hidden when it
+cannot act), the speed (½× to 8×, a tap steps to the next), whose eyes (a portrait, or a globe for Everything, opening
+Seen by) and Play or Pause, the one filled button, which becomes Back to title at the end (the top leave control then
+goes). Watching, the setup lines say no team or empire is yours ("Each team plays to its own VP target.", "this game
+has 8"), on the web too. Swift keeps the clock: while playing, the snapshot says how long the turn stays
+(the speed's interval, or longer while its fights play; at 8× no fights are drawn), and the session plans the AI's next
+turn on another thread meanwhile. The last 40 turn states are kept (the one on screen and up to 39 to step back through; each
+a save in memory, where the web keeps every turn) and forward shows them again before new turns are played. Headless in `crates/native/tests/observer.rs`: the
+Watch setup, the engine's own game while playing with the AI planned ahead, back and forward through the same turns,
+Everything and one empire's view, and the stop at the game's end. Not yet: the fights drawn faster at 2× and 4× (the web
+speeds its animations up; native turns at those speeds wait for the fights), tapping a city or unit while watching, the
+turn report and game moments while watching, the clean HUD toggle and Fit world, timelapse recording, and keeping a
+watched game (it is not autosaved; leaving ends it). Online watching after your team is eliminated is split out: the host
+already sends the whole map once a seat's team is out, and Ready still paces the turns, but choosing whose eyes
+(`observer_perspective`) is not cheap on the online session, which reads `view.me` as the player's own seat (its
+eliminated check, its map handle, its moments); it needs that seat kept apart from the view's anchor first.
 
 ## Phase 3. Web and desktop use the Rust map
 

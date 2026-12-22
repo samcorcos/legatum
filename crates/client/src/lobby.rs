@@ -583,6 +583,8 @@ pub fn game_line(l: &Lobby) -> String {
         Some(first) if ts.iter().all(|t| t.target == first.target) => {
             format!("Play to {} VP.", first.target)
         }
+        // Watching, no team is the watcher's.
+        _ if l.observer => "Each team plays to its own VP target.".into(),
         _ => "Play to your team's VP target.".into(),
     }
 }
@@ -629,8 +631,14 @@ pub fn notes(l: &Lobby) -> Vec<String> {
     } else {
         format!("{min}-{max}")
     };
+    // Watching, the empires are not the watcher's.
+    let whose = if l.observer {
+        "this game has"
+    } else {
+        "you have"
+    };
     vec![format!(
-        "{} maps suit {rec} empires; you have {n}. {} is recommended.",
+        "{} maps suit {rec} empires; {whose} {n}. {} is recommended.",
         size.name(),
         recommended_size(n).name()
     )]
@@ -974,6 +982,35 @@ mod tests {
         let setup = build_setup(&l).unwrap();
         assert_eq!((setup.width, setup.height), (48, 32));
         assert_eq!(setup.players.len(), 6);
+    }
+
+    #[test]
+    fn watching_says_no_team_or_empire_is_yours() {
+        let ai = SlotPatch {
+            kind: Some(SlotKind::Ai),
+            ..Default::default()
+        };
+        let watch = set_slot(&solo(), 0, &ai);
+        assert!(watch.observer && watching_all(&watch));
+        // Two empires share a team: the targets differ.
+        let team = SlotPatch {
+            team: Some(watch.slots[0].team),
+            ..Default::default()
+        };
+        let uneven = set_slot(&watch, 1, &team);
+        assert_eq!(game_line(&uneven), "Each team plays to its own VP target.");
+        let playing = set_slot(&solo(), 1, &team);
+        assert_eq!(game_line(&playing), "Play to your team's VP target.");
+        // One empire short of a Large map's 8.
+        let short = |l: &Lobby| {
+            let large = set_map_size(l, MapSizeId::Large);
+            let last = large.slots.len() - 1;
+            notes(&remove_slot(&large, last)).join(" ")
+        };
+        let note = short(&watch);
+        assert!(note.contains("; this game has 7."), "{note}");
+        let note = short(&solo());
+        assert!(note.contains("; you have 7."), "{note}");
     }
 
     #[test]
