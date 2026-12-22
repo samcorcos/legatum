@@ -21,7 +21,7 @@ class FakeWorker {
 }
 
 const view = { me: 0, width: 20, height: 14, tiles: [] } as never;
-const drawn: FromMap = { type: 'drawn', settled: false, ms: 1 };
+const drawn: FromMap & { type: 'drawn' } = { type: 'drawn', settled: false, ms: 1 };
 let root: Root;
 let onFail: ReturnType<typeof vi.fn<() => void>>;
 
@@ -46,14 +46,14 @@ afterEach(() => {
 });
 const show = () => act(() => root.render(<RustMap webgl={false} onFail={onFail} />));
 
-it('gives up when the worker stays silent, but not while it is still loading or once it has drawn', () => {
+it('gives up when the worker stays silent, but not while it is still loading or once it has the whole picture', () => {
   show();
   for (let i = 0; i < 4; i++) {
     vi.advanceTimersByTime(15_000);
     FakeWorker.last.say({ type: 'loading' });
   }
   expect(onFail).not.toHaveBeenCalled();
-  FakeWorker.last.say(drawn);
+  FakeWorker.last.say({ ...drawn, settled: true });
   vi.advanceTimersByTime(60_000);
   expect(onFail).not.toHaveBeenCalled();
   act(() => root.render(null));
@@ -63,13 +63,34 @@ it('gives up when the worker stays silent, but not while it is still loading or 
   expect(onFail).toHaveBeenCalledOnce();
 });
 
-it('waits for as long as the page is hidden', () => {
+it('gives up when the painting stalls after a first, unfinished frame', () => {
+  show();
+  FakeWorker.last.say(drawn);
+  vi.advanceTimersByTime(20_000);
+  expect(onFail).toHaveBeenCalledOnce();
+});
+
+it('allows two minutes for the program to download', () => {
+  show();
+  FakeWorker.last.say({ type: 'downloading' });
+  vi.advanceTimersByTime(110_000);
+  expect(onFail).not.toHaveBeenCalled();
+  FakeWorker.last.say({ type: 'loading' });
+  vi.advanceTimersByTime(20_000);
+  expect(onFail).toHaveBeenCalledOnce();
+});
+
+it('waits for as long as the page is hidden, and starts the wait again when it is back', () => {
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
   show();
   vi.advanceTimersByTime(60_000);
   expect(onFail).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(15_000);
   hidden.mockReturnValue(false);
-  vi.advanceTimersByTime(20_000);
+  document.dispatchEvent(new Event('visibilitychange'));
+  vi.advanceTimersByTime(19_000);
+  expect(onFail).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1_000);
   expect(onFail).toHaveBeenCalledOnce();
 });
 

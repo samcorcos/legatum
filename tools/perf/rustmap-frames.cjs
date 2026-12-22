@@ -37,6 +37,8 @@ const SIZES = [[1000, 600], [1440, 900]];
 async function measure(browser, url, map, [width, height]) {
   const rust = map === 'typescript' ? '' : map;
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  let stopped = '';
+  page.on('console', (m) => { if (/^The Rust map (stopped|did not load)/.test(m.text())) stopped = m.text(); });
   const cdp = await browser.newBrowserCDPSession();
   // Processor seconds so far, by kind of process (only this page is open, so its renderer is the one that grows).
   const spent = async () => {
@@ -52,15 +54,17 @@ async function measure(browser, url, map, [width, height]) {
     }, save);
     await page.goto(`${url}/?client=wasm${MAPS[map]}`);
     await page.getByRole('button', { name: /^Continue/ }).click();
-    await page.waitForFunction((r) => (r ? window.legatumRustMap?.stats.settled : window.legatumMap), rust, { timeout: 180000 });
+    await page.waitForFunction((r) => (r && window.legatumRustMap?.stats.settled) || window.legatumMap, rust, { timeout: 180000 });
     await page.waitForTimeout(3000);
     await page.evaluate(({ rust, SWAY, FROM, TO }) => {
       window.legatum.getState().select(null);
+      const kept = () => { if (rust && window.legatumMap) throw new Error('the ordinary map took over'); };
+      kept();
       const m = rust ? window.legatumRustMap : window.legatumMap;
       if (rust && m.stats.backend !== rust) throw new Error(`asked for ${rust}, got ${m.stats.backend}`);
       const perf = rust ? m.stats : m.perf;
       const painted = () => (rust ? m.stats.settled : m.terrain && !m.terrain.missing && m.terrain.level === m.terrain.wanted);
-      const frame = () => new Promise(requestAnimationFrame);
+      const frame = () => { kept(); return new Promise(requestAnimationFrame); };
       const place = ([col, row], zoom, dx = 0) => { Object.assign(m.camera, { x: 36 * Math.sqrt(3) * (col + 0.5 * (row & 1)) + dx, y: 54 * row, zoom }); m.redraw(); };
       /** Until the map has drawn since `from` and stayed painted for ten frames; the time it was first painted. */
       const fill = async (from) => {
@@ -110,6 +114,8 @@ async function measure(browser, url, map, [width, height]) {
     const after = await spent();
     const each = (k) => ((after[k] - before[k]) * 1000) / frames;
     return { ...swayed, page: each('page'), gpu: each('gpu'), ...(await page.evaluate(() => window.bench.jump())) };
+  } catch (e) {
+    throw new Error(stopped || e.message);
   } finally {
     await cdp.detach();
     await page.close();
@@ -121,11 +127,21 @@ async function measure(browser, url, map, [width, height]) {
   const server = await startStaticServer(0, `${repo}/app/dist`);
   const browser = await chromium.launch({ channel: arg('channel'), args: ['--enable-gpu', '--use-angle=metal', '--enable-unsafe-webgpu'] });
   const best = {};
+  const failed = new Set();
   try {
     for (let round = 1; round <= rounds; round++) {
       for (const size of SIZES) {
         for (const map of Object.keys(MAPS)) {
-          const got = await measure(browser, server.url, map, size);
+          if (failed.has(map)) continue;
+          let got;
+          try {
+            got = await measure(browser, server.url, map, size);
+          } catch (e) {
+            // Leave this map out from here on, and still time the others.
+            failed.add(map);
+            console.error(`${map} FAILED at ${size.join('x')} in round ${round}: ${e.message}`);
+            continue;
+          }
           const key = `${size.join('x')} ${map}`;
           console.error(`round ${round} load ${loadavg()[0].toFixed(0)} ${key} ${JSON.stringify(got, (_, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v))}`);
           best[key] = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, k === 'fps' ? Math.max(v, best[key]?.[k] ?? 0) : Math.min(v, best[key]?.[k] ?? Infinity)]));
@@ -139,4 +155,8 @@ async function measure(browser, url, map, [width, height]) {
   const columns = { fps: 0, late: 2, script: 2, page: 2, gpu: 2, fill: 0, longest: 0 };
   console.log(`| Size and map | ${Object.keys(columns).join(' | ')} |\n|${' --- |'.repeat(8)}`);
   for (const [key, v] of Object.entries(best)) console.log(`| ${key} | ${Object.entries(columns).map(([k, digits]) => v[k].toFixed(digits)).join(' | ')} |`);
+  if (failed.size) {
+    console.log(`\nFailed, so its figures are missing or partial: ${[...failed].join(', ')}. The reason is above.`);
+    process.exitCode = 1;
+  }
 })().catch((e) => { console.error(e); process.exit(1); });

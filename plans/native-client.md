@@ -271,8 +271,10 @@ As built:
 - `crates/painted-map-web` puts `crates/render` on an `OffscreenCanvas` with WebGPU, or WebGL2 where there is none
   (`?rustmap=webgl2` forces it). `app/src/rustmap/` runs it in a worker in place of `MapCanvas`: it draws the seat's
   filtered `PlayerView`, follows new views, pans and zooms. A new seat, game or observer perspective gets a new
-  worker, so nothing painted for one player can show to the next. If it cannot run (its files do not arrive, it draws
-  nothing for 20 s, or it loses the graphics device), the ordinary map comes back.
+  worker, so nothing painted for one player can show to the next. If it cannot run, the ordinary map comes back: its
+  program files do not arrive, its worker goes silent for 20 seconds before the first picture, the canvas keeps
+  refusing frames, or the browser takes the graphics device away. (While the program itself downloads, the limit is two
+  minutes.)
 - `scripts/build-rustmap.sh` makes the package (`app/src/rustmap-pkg`, git-ignored). It is opt-in: CI and the deploy
   do not build it, and without it the flag shows the ordinary map. Without the flag the page downloads nothing of it
   (`app/e2e/turn-flow.spec.ts`), and Lockdown Mode keeps the TypeScript map.

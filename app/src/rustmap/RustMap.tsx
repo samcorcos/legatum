@@ -10,8 +10,10 @@ import type { FromMap, ToMap } from './rustmap.worker';
 
 type Camera = { x: number; y: number; zoom: number };
 
-/** Before the first picture, this long without a word from the worker counts as stuck. */
+/** Before the first whole picture, this long without a word from the worker counts as stuck. */
 const STUCK_MS = 20_000;
+/** The same while the program downloads: 1.3 to 1.8 MB, and nothing is heard until all of it is here. */
+const DOWNLOAD_MS = 120_000;
 
 export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () => void }) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -46,17 +48,21 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
       onFail();
     };
     const stats = { backend: '', frames: 0, settled: false, drawMs: 0 };
+    let [pictured, patience] = [false, STUCK_MS];
     const heard = () => {
       clearTimeout(stuck);
       // A hidden page draws nothing, so its silence means nothing.
-      if (!stats.frames) stuck = setTimeout(() => (document.hidden ? heard() : fail('nothing drawn')), STUCK_MS);
+      if (!pictured) stuck = setTimeout(() => (document.hidden ? heard() : fail('no picture')), patience);
     };
     heard();
+    document.addEventListener('visibilitychange', heard);
     worker.onerror = (e) => {
       e.preventDefault(); // Handled here: not a crash of the page.
       fail(e.message);
     };
     worker.onmessage = ({ data }: MessageEvent<FromMap>) => {
+      patience = data.type === 'downloading' ? DOWNLOAD_MS : STUCK_MS;
+      if (data.type === 'drawn' && data.settled) pictured = true;
       heard();
       if (data.type === 'failed') fail(data.why);
       else if (data.type === 'ready') canvas.dataset.backend = stats.backend = data.backend;
@@ -64,7 +70,6 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
         stats.frames++;
         stats.settled = data.settled;
         stats.drawMs += data.ms;
-        clearTimeout(stuck);
       }
     };
     const offscreen = canvas.transferControlToOffscreen();
@@ -84,6 +89,7 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
     (window as unknown as { legatumRustMap?: unknown }).legatumRustMap = hook;
     return () => {
       clearTimeout(stuck);
+      document.removeEventListener('visibilitychange', heard);
       worker.terminate();
       resized.disconnect();
       canvas.remove();

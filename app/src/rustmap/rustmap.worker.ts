@@ -7,7 +7,7 @@ export type ToMap =
   | { type: 'size'; width: number; height: number }
   /** The world point in the middle of the canvas, and device px per world px. */
   | { type: 'camera'; x: number; y: number; zoom: number };
-export type FromMap = { type: 'loading' } | { type: 'ready'; backend: string } | { type: 'drawn'; settled: boolean; ms: number } | { type: 'failed'; why: string };
+export type FromMap = { type: 'downloading' | 'loading' } | { type: 'ready'; backend: string } | { type: 'drawn'; settled: boolean; ms: number } | { type: 'failed'; why: string };
 
 interface RustMap {
   show(view: string): void;
@@ -84,7 +84,7 @@ async function handle(m: ToMap) {
     const load = Object.values(packages)[0];
     if (!load) throw new Error('The Rust map is not in this build (scripts/build-rustmap.sh)');
     const pkg = await load();
-    page.postMessage({ type: 'loading' });
+    page.postMessage({ type: 'downloading' });
     await pkg.default();
     page.postMessage({ type: 'loading' });
     m.canvas.addEventListener('webglcontextlost', () => fail('WebGL context lost'));
