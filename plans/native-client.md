@@ -173,6 +173,18 @@ bottom-right slot (the picker is a pushed page), tile buying as a list with each
 built in Rust from the turn's events for the subset that concerns the player (`format.ts` has 113 cases; deals,
 campaigns and movement are not ported yet), and the end-of-turn lines are its first four.
 
+As built (2026-12-21): the lists of your cities and your units (`crates/client/src/empire_lists.rs`, parity in
+`app/src/client.wasm.test.ts`; `crates/native/src/lists.rs`, `NativeLists.swift`), the web phone's Cities and Army
+list as two pages, opened by Cities and Army in the game menu. Both keep the web's Needs you order, with this turn's
+decisions ahead of the rest, and the army counts them ("4 need orders") where the web counts idle units. A city's row
+is its name, what it makes with its turns (red when it needs you, "Library of Alexandria lost to Sparta" included) and
+its Production, and opens the city's page; a unit's is its name, its status and place, and its health, and selects it
+on the map. The dock answers the top row when it is a decision (Choose production, Give orders), with the accent
+outline on it, else Back to the map. Not yet: the web's other sorts, a city's other numbers (they are on its page),
+the upgrades (the "1 can upgrade" count, the row's "To" line, its Upgrade button and a queued upgrade's × Cancel;
+Upgrade is in the unit's tray, one tap away) and aircraft in the army list (the page says they are on their city's
+page, where they open). Also not yet: pictures on the rows, and back to the list after a city (#2442).
+
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
 checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried
 until acknowledged), and the game menu has a Live game feedback switch whose spoken notes go into the save and the
@@ -291,18 +303,6 @@ share sheet; Open a saved file (the title only: it replaces a game) takes a `.js
 refused in the web's words when it is not a save, is damaged, has older rules or other human players. Fields of a
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
-
-As built (2026-12-21): the lists of your cities and your units (`crates/client/src/empire_lists.rs`, parity in
-`app/src/client.wasm.test.ts`; `crates/native/src/lists.rs`, `NativeLists.swift`), the web phone's Cities and Army list
-as two pages, opened by Cities and Army in the game menu. Both keep the web's Needs you order, with this turn's decisions
-ahead of the rest, and the army counts them ("4 need orders") where the web counts idle units. A city's row is its
-name, what it makes with its turns (red when it needs you, "Library of Alexandria lost to Sparta" included) and its
-Production, and opens the city's page; a unit's is its name, its status and place, and its health, and selects it on the
-map. The dock answers the top row when it is a decision (Choose production, Give orders), with the accent outline on it, else Back to the map. Not
-yet: the web's other sorts, a city's other numbers (they are on its page), the upgrades (the "1 can upgrade" count, the
-row's "To" line, its Upgrade button and a queued upgrade's × Cancel; Upgrade is in the unit's tray, one tap away) and
-aircraft in the army list (the page says they are on their cities' pages, where they open). Also not yet: pictures on the rows, and
-back to the list after a city (#2442).
 
 As built: the peoples' paintings (`NativePortraits.swift`). `PeoplePortrait` is the web phone's round portrait (40 pt in
 a row, 56 pt in the people picker, a dashed "?" for an empire not met or a random people); `PeopleBanner` is the wide
