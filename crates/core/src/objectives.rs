@@ -1030,7 +1030,12 @@ fn record_fights(state: &mut GameState, events: &[Event], vp: &CaptureVpSnapshot
 /// Age begins as the last turn ends, when nobody could score its card.
 fn scheduled_era(state: &GameState, every: u32) -> u8 {
     let last = state.setup.turn_limit.unwrap_or(data::DEFAULT_TURN_LIMIT);
-    let turn = state.turn.min(last.saturating_sub(1).max(1));
+    // Playing on past the end ("One more turn"), Ages keep coming.
+    let turn = if state.continued_after_victory {
+        state.turn
+    } else {
+        state.turn.min(last.saturating_sub(1).max(1))
+    };
     (1 + turn / every.max(1)).min(u32::from(data::era_count())) as u8
 }
 

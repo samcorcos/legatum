@@ -7,7 +7,7 @@ import { empireNameOf } from './empires';
 import { playerInk } from './theme';
 import { WONDER_INFO } from './wonders';
 import { pluralPeople } from './plural';
-import { isScoreGame, playerScore } from './score';
+import { isBlitz, isScoreGame, playerScore } from './score';
 import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } from './types';
 
 export type Metric = 'vp' | 'cities' | 'territory' | 'population' | 'production' | 'science' | 'techs' | 'gold' | 'army';
@@ -114,9 +114,11 @@ export interface StatRow {
 export interface PostGame {
   firstTurn: number;
   lastTurn: number;
-  /** Decided on score (Blitz), not on a VP target. */
+  /** Decided on score (a Blitz game from before the VP race), not on a VP target. */
   scored: boolean;
-  /** Ordered: winners first, then by final score in a score game, then by final VP, then seat. */
+  /** Score breaks a VP tie (Blitz), so the statistics show it. */
+  scoreTies: boolean;
+  /** Ordered: winners first, then by final score in a score game, then by final VP (score breaks a Blitz tie), then seat. */
   empires: ReportEmpire[];
   /** The VP target, when every team shares one (the chart draws it); null in a score game, which it did not decide. */
   target: number | null;
@@ -164,7 +166,7 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
       alive: p.alive, ...(fell.has(p.id) || !p.alive ? { fell: fell.get(p.id) ?? lastTurn } : {}),
     };
   });
-  empires.sort((a, b) => Number(b.winner) - Number(a.winner) || scores.get(b.id)! - scores.get(a.id)! || last(b.id, 'vp') - last(a.id, 'vp') || Number(b.alive) - Number(a.alive) || a.id - b.id);
+  empires.sort((a, b) => Number(b.winner) - Number(a.winner) || (scored ? scores.get(b.id)! - scores.get(a.id)! : 0) || last(b.id, 'vp') - last(a.id, 'vp') || scores.get(b.id)! - scores.get(a.id)! || Number(b.alive) - Number(a.alive) || a.id - b.id);
   const byId = new Map(empires.map((e) => [e.id, e]));
   const nameOf = (id: PlayerId | null | undefined) => id === null || id === undefined ? 'Nobody' : id >= 255 ? 'Barbarians' : byId.get(id)?.label ?? `Empire ${id + 1}`;
   const teamName = (team: TeamId) => {
@@ -180,7 +182,7 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   });
   const markers = chronicle.flatMap((c) => marker(c, view, nameOf, teamName, neutral));
   return {
-    firstTurn: h.first_turn, lastTurn, scored, empires,
+    firstTurn: h.first_turn, lastTurn, scored, scoreTies: isBlitz(view), empires,
     target: !scored && targets.size === 1 ? [...targets][0] : null,
     eras, markers, timeline,
     stats: empires.map((e) => statRow(e, h, chronicle, scores.get(e.id)!)),

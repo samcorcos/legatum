@@ -971,14 +971,7 @@ fn layout_rank(
     (high - low, std::cmp::Reverse(low), std::cmp::Reverse(sum))
 }
 
-fn place_ruins(
-    map: &mut Map,
-    comp: &[u32],
-    home: u32,
-    seed: u64,
-    attempt: u64,
-    per_ruin: usize,
-) {
+fn place_ruins(map: &mut Map, comp: &[u32], home: u32, seed: u64, attempt: u64, per_ruin: usize) {
     let land = map.tiles.iter().filter(|t| t.terrain.is_land()).count();
     let target = (land + per_ruin / 2) / per_ruin;
     let mut rng = Rng::derive(seed, &[purpose::MAPGEN, attempt, LAYER_RUINS]);

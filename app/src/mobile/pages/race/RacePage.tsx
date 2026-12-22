@@ -15,7 +15,7 @@ import { holdHeadline, holdWords, rowRelation } from '../../../raceView';
 import { coalitionLine, coalitionTarget } from '../../../rivalWin';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import type { PlayerView, TeamId, TreatyKind } from '../../../types';
-import { HOLD_TURNS } from '../../../victoryHold';
+import { holdTurnsOf } from '../../../victoryHold';
 import { buildVpModel, type VpEmpire, type VpModel, type VpRow } from '../../../vpModel';
 import { coalitionMove, openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../../../warPrompt';
 import { useTradeRows } from '../../../ui/dealQuotes';
@@ -56,7 +56,8 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
     <div className="m-vr-body">
       {isScoreGame(view)
         ? <p className="m-vr-lede">Each VP adds <b>{RULES.blitz.score.Vp}</b> to your score.</p>
-        : <p className="m-vr-lede">Hold <b>{target} VP</b> for {HOLD_TURNS} turns to win.</p>}
+        : holdTurnsOf(view) <= 1 ? <p className="m-vr-lede">First to <b>{target} VP</b> wins. After turn {view.turn_limit}, the most VP wins; score breaks a tie.</p>
+        : <p className="m-vr-lede">Hold <b>{target} VP</b> for {holdTurnsOf(view)} turns to win.</p>}
       <div className="m-seg m-vr-seg" role="tablist" aria-label="Victory race">
         {([['race', 'Race'], ['ledger', ledgerName(view)], ...(showDeals ? [['deals', 'Quick deals']] : [])] as [RaceTab, string][]).map(([id, label]) =>
           <button key={id} type="button" role="tab" aria-selected={current === id} className={current === id ? 'on' : undefined} data-testid={`race-tab-${id}`} data-advisor-target={id === 'deals' ? 'quick-deals' : undefined}

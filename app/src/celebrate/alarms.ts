@@ -9,7 +9,8 @@ import { andList, NEAR_VP } from '../rivalWin';
 import { contextFromViews, formatEvent, NEAR_RULE, victoryNearLine, type HoldCard, type ReportLine } from '../format';
 import { distance } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
-import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
+import { isBlitz } from '../score';
+import { holdOf, holdTurnsOf, turnsWord } from '../victoryHold';
 import { peaceScope } from '../peaceScope';
 
 type AlarmKind = 'war' | 'warByYou' | 'peace' | 'peaceDeclined' | 'peaceExpired' | 'alliance' | 'allianceEnded' | 'callJoined' | 'callDeclined' | 'victoryHold' | 'victoryNear' | 'breach' | 'cityLost' | 'allyWar';
@@ -119,7 +120,7 @@ function vpLoss(events: readonly Event[], city: number, from: PlayerId): { text:
   const goal = captures === 1 ? events.reduce((n, x) => n + (x.type === 'FactionGoalLost' && x.player === from ? x.vp : 0), 0) : 0;
   const total = capital + works + goal;
   if (!total) return null;
-  const why = [capital ? 'it was a rival capital you held' : '', works ? 'its world wonder went with it' : '', goal ? 'your faction goal stood there' : ''].filter(Boolean).join(', and ');
+  const why = [capital ? 'it was a rival city you held' : '', works ? 'its world wonder went with it' : '', goal ? 'your faction goal stood there' : ''].filter(Boolean).join(', and ');
   // A goal that stood there may be destroyed with the capture (the Walls of Constantinople), so only promise the rest back.
   const retake = !goal;
   return { text: `You lose ${total} VP: ${why}.${retake ? ` Retake the city and the ${total === 1 ? 'point returns' : 'points return'}.` : ''}`, retake };
@@ -425,13 +426,13 @@ export function nearFacts(a: Alarm, view: PlayerView): AlarmFact[] {
   const n = a.near!;
   const members = new Set(empireMembers(view, a.team).map((p) => p.id));
   const facts: AlarmFact[] = [];
-  const own = n.stance === 'self';
-  facts.push({ tone: n.stance === 'rival' ? 'bad' : 'good', strong: true, text: own ? `Reach ${n.target} VP and hold it for ${turnsWord(HOLD_TURNS)} to win.` : `At ${n.target} VP they must hold it for ${turnsWord(HOLD_TURNS)} to win.` });
+  const own = n.stance === 'self', hold = holdTurnsOf(view);
+  facts.push({ tone: n.stance === 'rival' ? 'bad' : 'good', strong: true, text: hold <= 1 ? `${own ? 'You win' : 'They win'} at once at ${n.target} VP.` : own ? `Reach ${n.target} VP and hold it for ${turnsWord(hold)} to win.` : `At ${n.target} VP they must hold it for ${turnsWord(hold)} to win.` });
   if (n.scored.length) for (const l of n.scored.slice(0, 3)) facts.push({ tone: 'neutral', text: l.text });
   else {
     const kinds = new Map<string, number>();
     for (const p of view.players.filter((p) => members.has(p.id))) for (const [src, vp] of p.vp_sources) kinds.set(src.kind, (kinds.get(src.kind) ?? 0) + vp);
-    const names: Record<string, string> = { GreatWork: 'world wonders', FactionGoal: 'faction goals', EraObjective: 'Age cards', CapitalTaken: 'held rival capitals' };
+    const names: Record<string, string> = { GreatWork: 'world wonders', FactionGoal: 'faction goals', EraObjective: 'Age cards', CapitalTaken: isBlitz(view) ? 'held rival cities' : 'held rival capitals' };
     const text = [...kinds].filter(([, vp]) => vp > 0).map(([k, vp]) => `${vp} from ${names[k] ?? k}`).join(', ');
     if (text) facts.push({ tone: 'neutral', text: `Their VP: ${text}.` });
   }

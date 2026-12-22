@@ -561,7 +561,7 @@ fn condition_status(
                 _ if won => "Won".to_string(),
                 Some(held) => format!(
                     "Holding its target, {held} of {} turns",
-                    crate::data::VP_HOLD_TURNS
+                    now.setup.rule_experiments.vp_hold_turns()
                 ),
                 None => "Not holding its target".to_string(),
             };

@@ -166,6 +166,8 @@ export interface VpRow {
 }
 
 export interface VpModel {
+  /** Blitz: any city taken from a rival scores, and there are no faction goals. */
+  blitz?: boolean;
   /** Public held points: the rival original capitals each empire holds now. */
   capitals: { owner: PlayerId; names: string[] }[];
   gold?: number;
@@ -251,9 +253,10 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
       facts: [{ id: player.id, value: 1, label: building ? BUILDING_NAME[building] : 'World wonder' }], unit: 'Production' };
   }));
   const works = [baseWork, ...extraWorks];
+  const blitz = !!view.rule_experiments?.city_vp;
   const capitalSources: Source[] = alive.flatMap((p) => (p.capitals_taken ?? []).map(([id, name]) => ({
     id: `capital-${p.id}-${id}`, kind: 'capital' as const, name, icon: 'city', vp: 1,
-    rule: `${hidden(p.id) ? UNMET_NAME : empireOfPlayer(view, p.id)} holds the original capital ${name}: 1 VP while holding it`,
+    rule: `${hidden(p.id) ? UNMET_NAME : empireOfPlayer(view, p.id)} holds ${blitz ? '' : 'the original capital '}${name}: 1 VP while holding it`,
     terms: 'Held · follows the city', live: true, held: true,
     owners: [p.id], own: own([p.id]), facts: [{ id: p.id, value: 1, label: name }], unit: '',
   })));
@@ -373,21 +376,21 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
       return {
         team: t.team, label: t.isMine ? (t.members.length > 1 ? 'Your team' : 'You') : unmetTeam(view, t.team) ? 'Unknown' : t.label, members, unmet: unmetTeam(view, t.team), vp: t.vp, target: t.target, rank: t.rank, isMine: t.isMine,
         tokens: members.flatMap((e) => e.held.map((source): Token => ({ source, owner: e, of: source.kind === 'goal' ? empires.find((x) => x.id === source.only) ?? fallenEmpire(source.only) : undefined }))),
-        pendingGoals: members.filter((e) => e.goal.own === 'open').map((e) => ({ source: e.goal, owner: e })),
+        pendingGoals: members.filter((e) => !blitz && e.goal.own === 'open').map((e) => ({ source: e.goal, owner: e })),
         capitalStands: members.some((e) => e.capitalStands),
         hold: (() => { const st = view.standings.find((x) => x.team === t.team); return st ? teamHold(st) : null; })(),
       };
     })
     .filter((r) => r.members.length > 0);
 
-  const ordered = rows.flatMap((r) => r.members.map((e) => e.goal));
+  const ordered = blitz ? [] : rows.flatMap((r) => r.members.map((e) => e.goal));
   const raceEras = eras.filter(eraInRace);
   const all = [...works, ...capitalSources, ...raceEras, ...ordered];
   const open = [...works, ...raceEras].filter((s) => s.own === 'open');
-  return { me, turn: view.turn, rows, empires, works, eras, capitalSources,
+  return { ...(blitz ? { blitz } : {}), me, turn: view.turn, rows, empires, works, eras, capitalSources,
     capitals: view.players.map((p) => ({ owner: p.id, names: (p.capitals_taken ?? []).map(([, name]) => name) })),
     gold: view.economy.gold, raceRules: { era: myEra, decadence: mePublic?.decadence_percent ?? 0, rules: decadenceRules(view.rule_experiments) },
-    goals, all, open, byId,
+    goals: blitz ? [] : goals, all, open, byId,
     holds: rows.filter((r) => r.hold).sort((a, b) => a.hold!.left - b.hold!.left || Number(b.isMine) - Number(a.isMine)) };
 }
 

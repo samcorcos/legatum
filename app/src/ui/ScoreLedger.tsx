@@ -5,7 +5,7 @@
 // where only you can see it. What can I take: the world wonder rows show who builds and holds each. A row expands in place for its rule and the public facts behind it; nothing here
 // recommends a route (user, 2026-10-06).
 import { GREAT_WORK_VP, RULES, ageName } from '../data';
-import { isScoreGame, ledgerName } from '../score';
+import { isBlitz, isScoreGame, ledgerName } from '../score';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { holdBreakdown, lossToReset } from '../holdSources';
 import { useGame } from '../store';
@@ -131,13 +131,13 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: 'work
   }
   if (kind === 'capital') {
     return <div className="sl-detail">
-      <p className="sl-detail-rule">Hold a rival's first capital: 1 VP while you hold it. Original capitals cannot be razed; you lose the point if anyone takes the city.</p>
+      <p className="sl-detail-rule">{model.blitz ? 'Take a city a rival founded: 1 VP while you hold it. You lose the point if anyone takes the city.' : "Hold a rival's first capital: 1 VP while you hold it. Original capitals cannot be razed; you lose the point if anyone takes the city."}</p>
       <ul className="sl-goals">
         {model.empires.filter((e) => !e.unmet).map((e) => {
           const names = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
           return <li key={e.id} className={e.isMe ? 'me' : ''} style={empireVars(e)}>
             <CrestMedallion faction={e.faction} color={e.ink} size={18} />
-            <div><span className="sl-goal-title"><b>{e.isMe ? 'You' : e.name}</b></span><span className="sl-goal-rule">{names.length ? names.join(', ') : 'No rival capital held'}</span></div>
+            <div><span className="sl-goal-title"><b>{e.isMe ? 'You' : e.name}</b></span><span className="sl-goal-rule">{names.length ? names.join(', ') : model.blitz ? 'No rival city held' : 'No rival capital held'}</span></div>
             <span className={`sl-goal-state${names.length ? ' done' : ''}`}>{names.length} VP</span>
           </li>;
         })}
@@ -172,12 +172,12 @@ function eraStatusWord(s: Source): string {
 function rowsOf(model: VpModel): { kept: Row[]; held: Row[]; eras: Row[] } {
   const kept: Row[] = [
     ...model.works.filter((s) => !s.live && !s.held).map((s): Row => ({ id: s.id, kind: 'work', name: s.name, rule: 'Complete a world wonder', vp: s.vp, s })),
-    { id: 'goal', kind: 'goal', name: 'Faction goals', rule: 'Kept once scored', vp: 2 },
+    ...(model.blitz ? [] : [{ id: 'goal', kind: 'goal', name: 'Faction goals', rule: 'Kept once scored', vp: 2 } as Row]),
   ];
   const held: Row[] = [
     ...model.works.filter((s) => s.live || s.held).map((s): Row => ({ id: s.id, kind: 'work', name: s.name, rule: s.rule, vp: s.vp, s })),
-    { id: 'held-goal', kind: 'heldGoal', name: 'Faction goals', rule: 'Lost when the condition or item is lost', vp: 2 },
-    { id: 'capitals-held', kind: 'capital', name: 'Rival capitals', rule: "Hold a rival's first capital: 1 VP while you hold it", vp: 1 },
+    ...(model.blitz ? [] : [{ id: 'held-goal', kind: 'heldGoal', name: 'Faction goals', rule: 'Lost when the condition or item is lost', vp: 2 } as Row]),
+    { id: 'capitals-held', kind: 'capital', name: model.blitz ? 'Rival cities' : 'Rival capitals', rule: model.blitz ? 'Hold a city a rival founded: 1 VP while you hold it' : "Hold a rival's first capital: 1 VP while you hold it", vp: 1 },
   ];
   const eras: Row[] = model.eras.map((s): Row => ({
     id: s.id, kind: 'era', name: s.era!.eraName, numeral: roman(s.era!.era), rule: '', vp: s.vp, s,
@@ -287,7 +287,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
 
   const subs = {
     kept: 'Faction goals +2 each',
-    held: 'You lose these points if you lose the city, tile or goal. Faction goals +2. World wonders and rival capitals +1.',
+    held: view && isBlitz(view) ? 'You lose these points if you lose the city. World wonders and rival cities +1.' : 'You lose these points if you lose the city, tile or goal. Faction goals +2. World wonders and rival capitals +1.',
     eras: `+1 each, +2 from the ${TWO_VP_AGE} · kept for good · pay an Age’s card any time after it begins`,
   };
   const head = <header className="sl-head">
@@ -297,6 +297,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
     </div>
     {view && isScoreGame(view)
       ? <p className="sl-win">Each VP adds <b>{RULES.blitz.score.Vp}</b> to your score. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>
+      : view && isBlitz(view) ? <p className="sl-win">The first team to reach <b>{target} VP</b> wins at once. After turn {view.turn_limit}, the most VP wins; score breaks a tie.</p>
       : <p className="sl-win">The first team to hold <b>{target} VP</b> for 10 turns wins. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>}
     <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label={view && isScoreGame(view) ? 'Close VP ledger' : 'Close score ledger'}>Close <kbd className="kbd">Esc</kbd></button>
   </header>;

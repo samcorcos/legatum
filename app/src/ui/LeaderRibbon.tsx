@@ -9,7 +9,7 @@ import { bordersOpen } from '../deals';
 import { empireVars, VpPips } from './vpParts';
 import { Icon } from './bits';
 import { Tip } from './Tip';
-import { inScoreOrder, isScoreGame, ledgerName, ordinal, scoreChip, teamScores, thousands } from '../score';
+import { inScoreOrder, isBlitz, isScoreGame, ledgerName, ordinal, scoreChip, teamScores, thousands } from '../score';
 import type { RowRelation } from './VpHoldings';
 import { MAX_CRESTS, STRONG_ARMY_RATIO, shortNumber, teamStats } from './RivalsTable';
 import './leaderRibbon.css';
@@ -49,6 +49,8 @@ export function LeaderRibbon({
   const myArmy = mine ? teamStats(view, mine).army : 0;
   // Blitz: the number under each medallion is the team's score, and yours says where you stand.
   const scoreRows = isScoreGame(view) ? teamScores(view, { neutral: observing }) : null;
+  // Blitz breaks a VP tie on score, so an empire's hover card says it.
+  const tieScores = isBlitz(view) ? teamScores(view, { neutral: observing }) : null;
   const scoreOf = (team: number) => scoreRows?.find((r) => r.team === team);
 
   const visibleRows: VpRow[] = [];
@@ -108,6 +110,7 @@ export function LeaderRibbon({
               <div className="lr-tip-stats">
                 {scoreOf(row.team) && <span>Score <b>{thousands(scoreOf(row.team)!.score)}</b></span>}
                 <span>VP <b>{row.vp}/{row.target}</b></span>
+                {tieScores && <span>Score <b>{thousands(tieScores.find((r) => r.team === row.team)?.score ?? 0)}</b></span>}
                 <span><Icon name="yield-gold" size={11} /> <b>{exact(s.gold)}</b></span>
                 <span className={strong ? 'strong' : undefined}><Icon name="title-strongest-army" size={11} /> <b>{exact(s.army)}</b></span>
                 <span><Icon name="city" size={11} /> <b>{exact(s.cities)}</b></span>

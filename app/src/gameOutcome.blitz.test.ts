@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { outcomeFor, winReason } from './gameOutcome';
+import { canKeepPlaying, outcomeFor, winReason } from './gameOutcome';
 import { victorySuffix } from './victoryReason';
 import { teamScores } from './score';
 import type { PlayerPublic, PlayerView, ScorePart } from './types';
@@ -41,5 +41,26 @@ describe('a score game ends on the highest score', () => {
   it('leaves a standard game on VP', () => {
     const o = outcomeFor(view(1), tracks, { myId: 0, defeated: false, observer: false, holdTurns: 10 });
     expect(o.finish).not.toMatch(/points/);
+  });
+});
+
+describe('Blitz ends on VP', () => {
+  const tracks = [track(0, true), track(1), track(2)].map((t) => ({ ...t, vp: t.team === 1 ? 4 : 2, target: 4 }));
+  it('words reaching the target and a tie broken by score', () => {
+    expect(winReason(tracks[1]!, tracks, 1, 'P1 reached 4 of 4 VP', false, 30)).toBe('Aztecs reached 4 VP first.');
+    expect(winReason(tracks[0]!, tracks, 1, 'P0 wins the tie on 2 VP with a score of 1840', false, 30)).toBe('You won the tie on 2 VP with the higher score: 1,840.');
+    expect(winReason(tracks[1]!, tracks, 1, 'P1 has the most VP (3) at the turn limit', false, 30)).toBe('Aztecs had the most VP at the turn limit.');
+  });
+
+  it('offers One more turn after a loss or a draw, in Blitz only', () => {
+    const client = { kind: 'wasm', continueAfterVictory: () => {} };
+    const at = { observer: false, won: false, eliminated: false, hosting: false };
+    const human = players.map((p, i) => ({ ...p, is_human: i === 0 }));
+    const lost = { ...view(1), players: human } as PlayerView;
+    const blitz = { ...lost, rule_experiments: { city_vp: true } } as PlayerView;
+    expect(canKeepPlaying(blitz, client, at)).toBe(true);
+    expect(canKeepPlaying({ ...blitz, winner: null }, client, at)).toBe(true);
+    expect(canKeepPlaying(lost, client, at)).toBe(false);
+    expect(canKeepPlaying(blitz, client, { ...at, eliminated: true })).toBe(false);
   });
 });

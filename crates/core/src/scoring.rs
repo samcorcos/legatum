@@ -716,8 +716,7 @@ fn check_victory(state: &mut GameState, events: &mut Vec<Event>) {
                     finish(state, None, reason, events);
                 }
                 Some((_, v, ..)) if v == vp => {
-                    let reason =
-                        format!("{label} wins the tie on {vp} VP with a score of {score}");
+                    let reason = format!("{label} wins the tie on {vp} VP with a score of {score}");
                     finish(state, Some(team), reason, events);
                 }
                 _ => {
@@ -1323,5 +1322,181 @@ mod score_victory_tests {
                 .iter()
                 .all(|p| p.score.is_empty())
         );
+    }
+}
+
+/// Blitz (issue 2401): captured cities score, the target wins at once, score breaks a tie, ruins
+/// become cities, and Ages come by the turn.
+#[cfg(test)]
+mod blitz_tests {
+    use super::*;
+    use crate::rules::resolve_turn;
+    use crate::rules::test_support::{city, game, hex, no_orders, unit};
+    use crate::types::UnitKind;
+
+    fn blitz() -> GameState {
+        let mut s = game(&[0, 1]);
+        s.setup.blitz = true;
+        s.setup.turn_limit = Some(crate::blitz::TURN_LIMIT);
+        crate::blitz::rules(&mut s.setup.rule_experiments);
+        s
+    }
+
+    /// Two empires with a capital each, and `n` more cities that seat 1 founded and seat 0 holds.
+    fn holding(n: i32) -> GameState {
+        let mut s = blitz();
+        city(&mut s, 0, hex(2, 2), 3);
+        city(&mut s, 1, hex(14, 10), 3);
+        for i in 0..n {
+            let id = city(&mut s, 1, hex(2 + 4 * i, 6), 2);
+            s.cities.get_mut(&id).unwrap().owner = PlayerId(0);
+        }
+        s
+    }
+
+    #[test]
+    fn a_city_taken_from_a_rival_is_worth_one_vp_while_held() {
+        let mut s = holding(2);
+        assert_eq!(team_vp(&s, TeamId(0)), 2);
+        assert_eq!(team_vp(&s, TeamId(1)), 0);
+        // Its founder taking one back scores nothing for the founder.
+        let id = s.cities.values().find(|c| c.founder != c.owner).unwrap().id;
+        s.cities.get_mut(&id).unwrap().owner = PlayerId(1);
+        assert_eq!(team_vp(&s, TeamId(0)), 1);
+        assert_eq!(team_vp(&s, TeamId(1)), 0);
+        // A standard game counts original capitals only.
+        s.setup.rule_experiments.city_vp = false;
+        assert_eq!(team_vp(&s, TeamId(0)), 0);
+    }
+
+    #[test]
+    fn reaching_the_target_wins_the_same_turn() {
+        let s = holding(i32::from(crate::blitz::VP_TARGET));
+        let (won, events) = resolve_turn(&s, &no_orders());
+        assert_eq!((won.finished, won.winner), (true, Some(TeamId(0))));
+        assert!(
+            events.iter().any(
+                |e| matches!(e, Event::GameWon { reason, .. } if reason.contains("reached 4 of 4 VP"))
+            ),
+            "{events:?}"
+        );
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::VictoryHoldStarted { .. }))
+        );
+        let (on, _) = resolve_turn(&holding(3), &no_orders());
+        assert!(!on.finished);
+    }
+
+    #[test]
+    fn the_last_turn_goes_to_vp_and_score_only_breaks_a_tie() {
+        // Seat 1 has the bigger score; seat 0 has the only VP.
+        let mut s = holding(1);
+        s.turn = crate::blitz::TURN_LIMIT;
+        for x in 0..3 {
+            city(&mut s, 1, hex(6 + 4 * x, 14), 9);
+        }
+        assert!(team_score(&s, TeamId(1)) > team_score(&s, TeamId(0)));
+        let (won, _) = resolve_turn(&s, &no_orders());
+        assert_eq!(won.winner, Some(TeamId(0)));
+        // Level on VP, the score decides.
+        s.cities.retain(|_, c| c.founder == c.owner);
+        let (won, events) = resolve_turn(&s, &no_orders());
+        assert_eq!(won.winner, Some(TeamId(1)));
+        assert!(events.iter().any(
+            |e| matches!(e, Event::GameWon { reason, .. } if reason.contains("wins the tie on 0 VP"))
+        ));
+    }
+
+    #[test]
+    fn a_ruin_becomes_the_explorers_city_only_under_villages() {
+        for villages in [true, false] {
+            let mut s = blitz();
+            s.setup.rule_experiments.villages = villages;
+            city(&mut s, 0, hex(2, 2), 3);
+            city(&mut s, 1, hex(14, 10), 3);
+            let ruin = hex(8, 6);
+            s.map.get_mut(ruin).unwrap().ruin = true;
+            let scout = unit(&mut s, 0, UnitKind::Scout, ruin);
+            let mut events = Vec::new();
+            crate::rules::units::explore_ruin(&mut s, scout, &mut events);
+            assert!(!s.map.get(ruin).unwrap().ruin);
+            let founded = s.cities.values().any(|c| c.pos == ruin && c.owner.0 == 0);
+            assert_eq!(founded, villages);
+            assert!(s.units.contains_key(&scout), "the unit is not spent");
+            let paid = events
+                .iter()
+                .any(|e| matches!(e, Event::RuinExplored { .. }));
+            assert_eq!(paid, !villages);
+        }
+    }
+
+    #[test]
+    fn a_ruin_too_close_to_a_city_pays_the_usual_reward() {
+        let mut s = blitz();
+        city(&mut s, 0, hex(2, 2), 3);
+        let ruin = hex(3, 2);
+        s.map.get_mut(ruin).unwrap().ruin = true;
+        let scout = unit(&mut s, 0, UnitKind::Scout, ruin);
+        let mut events = Vec::new();
+        crate::rules::units::explore_ruin(&mut s, scout, &mut events);
+        assert_eq!(s.cities.len(), 1);
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::RuinExplored { .. }))
+        );
+    }
+
+    #[test]
+    fn an_age_card_opens_every_ten_turns_whatever_anyone_has_researched() {
+        let mut s = holding(0);
+        let mut opened = Vec::new();
+        while !s.finished {
+            let turn = s.turn;
+            let (next, events) = resolve_turn(&s, &no_orders());
+            for e in &events {
+                if let Event::AgeBegan { era, first } = e {
+                    opened.push((turn, *era, *first));
+                }
+            }
+            s = next;
+        }
+        assert_eq!(opened, vec![(10, 2, None), (20, 3, None)]);
+    }
+
+    #[test]
+    fn a_human_may_play_on_after_losing_a_blitz_game_or_drawing_it() {
+        let mut s = holding(0);
+        s.finished = true;
+        for p in &mut s.players {
+            p.is_human = p.id == PlayerId(0);
+        }
+        for winner in [Some(TeamId(1)), None] {
+            let mut done = s.clone();
+            done.winner = winner;
+            assert!(done.continue_after_victory().is_ok());
+            // A standard game still belongs to its victor.
+            let mut standard = s.clone();
+            standard.setup.blitz = false;
+            standard.winner = winner;
+            assert!(standard.continue_after_victory().is_err());
+        }
+    }
+
+    #[test]
+    fn blitz_prices_and_growth_are_scaled() {
+        use crate::types::{BuildingKind, ProductionItem};
+        let (b, standard) = (
+            blitz().setup.rule_experiments,
+            crate::experiments::RuleExperiments::default(),
+        );
+        let item = ProductionItem::Building {
+            building: BuildingKind::Granary,
+        };
+        let full = standard.base_production_cost(Faction::Rome, item);
+        assert_eq!(b.base_production_cost(Faction::Rome, item), full * 40 / 100);
+        assert_eq!(b.growth_threshold(3), standard.growth_threshold(3) / 2);
     }
 }

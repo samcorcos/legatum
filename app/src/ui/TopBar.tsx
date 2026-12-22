@@ -25,7 +25,7 @@ import { empireOfPlayer } from '../empires';
 import './eraChip.css';
 import { PointReadyChip } from './ageCard/PointReadyChip';
 import { counted } from '../plural';
-import { isScoreGame, LAST_TURNS_WARNING } from '../score';
+import { isScoreGame, isShortGame, LAST_TURNS_WARNING } from '../score';
 
 /**
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
@@ -216,7 +216,7 @@ export function TopBar() {
             <span className="turn-sep" aria-hidden="true">·</span>
             <span className="turn-label">Turn</span>
             <span className="turn-number" data-testid="turn-number">{shownTurn}</span>
-            {!continued && showsTurnLimit(shownTurn, lastTurn) && <span className={`turn-of${isScoreGame(view) && lastTurn - shownTurn < LAST_TURNS_WARNING ? ' last' : ''}`} data-testid="turn-of">of {lastTurn}</span>}
+            {!continued && showsTurnLimit(shownTurn, lastTurn) && <span className={`turn-of${isShortGame(view) && lastTurn - shownTurn < LAST_TURNS_WARNING ? ' last' : ''}`} data-testid="turn-of">of {lastTurn}</span>}
           </span>
           {continued && <span className="turn-continued" data-testid="continued-badge">Post-victory</span>}
           <TrainingLine />

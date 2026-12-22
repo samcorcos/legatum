@@ -14,9 +14,9 @@ import { pluralPeople } from '../../plural';
 import { postGame } from '../../postgame';
 import { hostingHere } from '../../remote';
 import { canResolveToEnd, isSeatEliminated, seatPlayerId, seatSpectator, useGame } from '../../store';
-import { HOLD_TURNS } from '../../victoryHold';
+import { holdTurnsOf } from '../../victoryHold';
 import { buildTracks } from '../../vp';
-import { isScoreGame, teamScores, thousands, type ScoreRow } from '../../score';
+import { isBlitz, isScoreGame, teamScores, thousands, type ScoreRow } from '../../score';
 import { useCelebration } from '../shared';
 import { ScoreParts } from '../../ui/ScoreParts';
 import { GameReportPage } from './GameReportPage';
@@ -55,12 +55,14 @@ export default function EndGamePlate() {
   const tracks = buildTracks(view);
   const scores = isScoreGame(view) ? teamScores(view, { tracks }) : null;
   const o = outcomeFor(view, tracks, {
-    myId, defeated, observer: false, holdTurns: HOLD_TURNS, gameWon: gameWonReason(view, reportWon),
+    myId, defeated, observer: false, holdTurns: holdTurnsOf(view), gameWon: gameWonReason(view, reportWon),
     eliminationTurn: myId !== null ? eliminationTurns[myId] : undefined, eliminationRank: myId !== null ? eliminationRanks[myId] : undefined, scores,
   });
   const filmKind: MomentFilm | null = defeated ? 'defeat' : view.winner !== null ? (o.won ? 'victory' : 'defeat') : null;
   const film = !reduced && filmKind ? momentFilm(filmKind) : null;
   const canContinue = canKeepPlaying(view, client, { observer: false, won: o.won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });
+  // Blitz ends early on purpose, so playing on is the plate's one button, won or lost.
+  const playOn = canContinue && isBlitz(view);
   // One name per empire: the race's own label ("Switzerland · AI 5"), never the people's name, which two empires can share.
   const winnerName = o.winner?.label ?? null;
   // The winner is the title of a loss (spec section 15); a fallen empire's plate says Defeat.
@@ -91,11 +93,13 @@ export default function EndGamePlate() {
           <PlateLink onClick={go(toTitle)}>{leave}</PlateLink>
         </div>
       </div> : <div className="m-end-acts">
-        {pg ? <PlateButton testId="end-report" onClick={go(() => s.set({ outcomeStage: 'report' }))}>Game report</PlateButton>
+        {playOn ? <PlateButton testId="end-continue" onClick={go(() => s.continueAfterVictory())}>One more turn</PlateButton>
+          : pg ? <PlateButton testId="end-report" onClick={go(() => s.set({ outcomeStage: 'report' }))}>Game report</PlateButton>
           : <PlateButton testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>View the map</PlateButton>}
         <div className="m-end-links">
-          {pg && <PlateLink testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>View the map</PlateLink>}
-          {canContinue && <PlateLink testId="end-continue" onClick={go(() => s.continueAfterVictory())}>One more turn</PlateLink>}
+          {playOn && pg && <PlateLink testId="end-report" onClick={go(() => s.set({ outcomeStage: 'report' }))}>Game report</PlateLink>}
+          {(pg || playOn) && <PlateLink testId="end-map" onClick={go(() => s.set({ outcomeDismissed: true }))}>View the map</PlateLink>}
+          {canContinue && !playOn && <PlateLink testId="end-continue" onClick={go(() => s.continueAfterVictory())}>One more turn</PlateLink>}
           <PlateLink testId="end-title" onClick={go(toTitle)}>{leave}</PlateLink>
         </div>
       </div>}>

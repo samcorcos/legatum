@@ -85,7 +85,9 @@ impl Planner<'_> {
         let team_of = |p| v.players.iter().find(|q| q.id == p).map(|q| q.team);
         i32::from(
             city.owner == self.ctx.me
-                && self.prize_founder(city).is_some_and(|f| team_of(f) != team_of(self.ctx.me)),
+                && self
+                    .prize_founder(city)
+                    .is_some_and(|f| team_of(f) != team_of(self.ctx.me)),
         )
     }
 

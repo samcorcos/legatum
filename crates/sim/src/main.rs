@@ -91,7 +91,8 @@ struct Cli {
     #[arg(long, conflicts_with_all = ["proxy", "strategy_matchups", "replay", "replay_export", "tape_in"])]
     mirror: bool,
     /// Play Blitz (`legatum_core::blitz`): its rules, and its turn limit unless `--turn-limit`
-    /// is given. Pair it with `--map-size small --players 4`, the lobby's Blitz game.
+    /// is given. Pair it with `--map-size small --players 4`, the lobby's Blitz game (Small is
+    /// then `blitz::SMALL_MAP`).
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     blitz: bool,
     /// Optional design levers, saved in setups and tapes.

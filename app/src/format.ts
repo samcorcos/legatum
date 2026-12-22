@@ -118,6 +118,8 @@ interface HpMark {
 
 /** Names the formatter needs; built from the views before and after the turn. */
 export interface ReportContext {
+  /** Blitz: any city taken from a rival scores, not only an original capital. */
+  cityVp?: boolean;
   me: PlayerId;
   team: PlayerId[];
   playerName(id: PlayerId | null): string;
@@ -216,6 +218,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
     noGold: isNoGoldPlayer(after),
     eraName: (era) => after.eras?.find((x) => x.era === era)?.name,
+    ...(after.rule_experiments?.city_vp ? { cityVp: true } : {}),
     ageCard: (era, slot) => after.eras?.find((x) => x.era === era)?.objectives.find((o) => o.slot === slot)?.objective,
     techUnlocks: (tech) => techCardUnlocks(after.research, tech, players.get(after.me)?.faction ?? 'India').filter((u) => u.kind !== 'Effect').map(techUnlockSummary),
     team,
@@ -1718,7 +1721,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         details: [wonderBonusSentence(e.wonder)],
       });
     case 'CapitalTaken':
-      return line('victory', `${who(ctx, e.captor)} took the original capital ${e.name}: +1 VP while holding it`, {
+      return line('victory', `${who(ctx, e.captor)} took ${ctx.cityVp ? '' : 'the original capital '}${e.name}: +1 VP while holding it`, {
         at: ctx.cityPos(e.capital), players: [e.captor], weight: 2, tone: toneFor(e.captor),
       });
     case 'GoldGiven': {
@@ -1732,7 +1735,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'CapitalLost':
-      return line('victory', `${who(ctx, e.player)} no longer ${e.player === ctx.me ? 'hold' : 'holds'} the original capital ${e.name}: −1 VP`, {
+      return line('victory', `${who(ctx, e.player)} no longer ${e.player === ctx.me ? 'hold' : 'holds'} ${ctx.cityVp ? '' : 'the original capital '}${e.name}: −1 VP`, {
         at: ctx.cityPos(e.capital), players: [e.player], weight: 2, tone: e.player === ctx.me ? 'bad' : 'neutral',
       });
     case 'EraEntered': {
@@ -1752,6 +1755,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'AgeBegan': {
       // World Ages: the engine's one announcement of an Age. It names no player, so every report filter shows it. It stands in for the first empire's `EraEntered` line (`formatEvents`).
       const era = ctx.eraName?.(e.era) ?? eraName(e.era - 1);
+      if (e.first == null) return line('victory', `The ${ageName(era)} began. Its card is open to every empire.`, {
+        players: [], weight: 2, tone: 'neutral', openLedger: true, reopenEra: { era: e.era, first: false },
+      });
       const mineFirst = e.first === ctx.me;
       return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${era} era first. Its card is open to every empire.`, {
         players: [], weight: 2, tone: toneFor(e.first), openLedger: true,

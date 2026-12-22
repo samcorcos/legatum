@@ -564,21 +564,29 @@ pub fn teams(l: &Lobby) -> Vec<TeamSummary> {
             }),
         }
     }
+    let solo = if l.blitz {
+        u32::from(legatum_core::blitz::VP_TARGET)
+    } else {
+        SOLO_VP_TARGET
+    };
     for t in &mut out {
-        t.target = SOLO_VP_TARGET * t.slots.len().max(1) as u32;
+        t.target = solo * t.slots.len().max(1) as u32;
     }
     out
 }
 
 /// The line under the Game choice: what each game is played to.
 pub fn game_line(l: &Lobby) -> String {
-    if l.blitz {
-        return format!(
-            "{} turns. The highest score wins.",
-            legatum_core::blitz::TURN_LIMIT
-        );
-    }
     let ts = teams(l);
+    if l.blitz {
+        let turns = legatum_core::blitz::TURN_LIMIT;
+        return match ts.first() {
+            Some(first) if ts.iter().all(|t| t.target == first.target) => {
+                format!("{turns} turns. First to {} VP wins.", first.target)
+            }
+            _ => format!("{turns} turns. First team to its VP target wins."),
+        };
+    }
     match ts.first() {
         Some(first) if ts.iter().all(|t| t.target == first.target) => {
             format!("Play to {} VP.", first.target)
@@ -673,7 +681,11 @@ pub fn build_setup(l: &Lobby) -> Result<GameSetup, String> {
             }
         })
         .collect();
-    let (width, height) = l.map_size.dimensions();
+    let (width, height) = if l.blitz && l.map_size == MapSize::Id(MapSizeId::Small) {
+        legatum_core::blitz::SMALL_MAP
+    } else {
+        l.map_size.dimensions()
+    };
     let mut setup = GameSetup::standard(seed, [Faction::ALL[0], Faction::ALL[1]]);
     setup.width = width;
     setup.height = height;
@@ -777,24 +789,14 @@ pub fn opponents_summary(l: &Lobby) -> String {
     base
 }
 
-/// The Blitz rule in two lines (`score.ts::blitzCardLines`).
+/// The Blitz rule in three lines (`score.ts::blitzCardLines`).
 pub fn blitz_lines() -> Vec<String> {
-    use legatum_core::blitz::{START_SETTLERS, TECH_COST_PERCENT};
-    use legatum_core::scoring::{
-        SCORE_PER_BUILDING, SCORE_PER_CITIZEN, SCORE_PER_CITY, SCORE_PER_TECH, SCORE_PER_VP,
-    };
-    let research = if TECH_COST_PERCENT == 50 {
-        "half".to_string()
-    } else {
-        format!("{TECH_COST_PERCENT}% of the price")
-    };
+    use legatum_core::blitz::{AGE_TURNS, PRODUCTION_PERCENT};
     vec![
+        "+1 VP for each rival city you hold, each world wonder and each Age card you pay.".into(),
+        "Move a unit into a ruin and it becomes your city.".into(),
         format!(
-            "Score: {} per city, {} per building, {} per technology, {} per population and {} per VP.",
-            SCORE_PER_CITY, SCORE_PER_BUILDING, SCORE_PER_TECH, SCORE_PER_CITIZEN, SCORE_PER_VP
-        ),
-        format!(
-            "Every empire starts with {START_SETTLERS} extra Settlers, and research costs {research}."
+            "Builds cost {PRODUCTION_PERCENT}% of the usual price. A new Age card opens every {AGE_TURNS} turns."
         ),
     ]
 }
@@ -981,7 +983,7 @@ mod tests {
         let blitz = set_blitz(&solo(), true);
         assert_eq!(blitz.map_size, MapSize::Id(MapSizeId::Small));
         assert_eq!(active_count(&blitz), 4);
-        assert_eq!(game_line(&blitz), "40 turns. The highest score wins.");
+        assert_eq!(game_line(&blitz), "30 turns. First to 4 VP wins.");
         let back = set_blitz(&blitz, false);
         assert_eq!(back.map_size, MapSize::Id(MapSizeId::Standard));
         assert_eq!(active_count(&back), 6);

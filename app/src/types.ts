@@ -1627,8 +1627,8 @@ export type Event =
   | { type: 'TributeBegun'; player: PlayerId; era: number; price: number }
   /** An empire's Levy ended. Public. */
   | { type: 'LevyEnded'; player: PlayerId }
-  /** World Ages: an Age began, so its card is open to every empire. `era` is 1-based; `first` entered it first. Public. */
-  | { type: 'AgeBegan'; era: number; first: PlayerId }
+  /** World Ages: an Age began, so its card is open to every empire. `era` is 1-based; `first` entered it first (none in Blitz, where Ages come by the turn). Public. */
+  | { type: 'AgeBegan'; era: number; first?: PlayerId | null }
   /** `again`: a Live goal regained (absent on a first completion). */
   | { type: 'FactionGoalCompleted'; player: PlayerId; faction: Faction; vp: number; again?: boolean }
   | { type: 'FactionGoalLost'; player: PlayerId; faction: Faction; vp: number }
@@ -1796,7 +1796,7 @@ export interface GameSetup {
   ai_alliances?: boolean;
   /** Deals (rules 61): Gold in offers, gifts to any met empire not at War, Open Borders. Omitted when off. */
   deals?: boolean;
-  /** Blitz (decision 2026-12/18): the engine sets the 40-turn limit and the Blitz rules itself. Omitted for a standard game. */
+  /** Blitz (decision 2026-12/18): the engine sets the turn limit and the Blitz rules itself. Omitted for a standard game. */
   blitz?: boolean;
   /** Core rule experiments (only the switches the app reads); omitted when all default. */
   rule_experiments?: RuleSwitches;
@@ -1809,6 +1809,12 @@ export interface RuleSwitches {
   start_settlers?: number;
   walls_cost?: number;
   decadence_slope?: number; vp_target?: number;
+  /** Blitz: every city taken from a rival is worth 1 VP while held, and a team at its VP target wins at once. */
+  city_vp?: boolean;
+  /** Blitz: a unit that explores a ruin founds a city there. */
+  villages?: boolean;
+  /** Blitz: an Age card opens every this many turns. */
+  age_turns?: number;
   /** Experiment: a city can't buy a military unit while an enemy unit at War is within 2 tiles. */
   no_purchase_under_threat?: boolean;
 }

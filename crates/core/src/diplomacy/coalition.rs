@@ -141,10 +141,13 @@ fn state_target(state: &GameState) -> Option<(Candidate, Candidate)> {
                             .count() as u32,
                         state.players.iter().filter(|p| p.team == t).count() as u32,
                     ),
-                    state
-                        .vp_holds
-                        .get(&t)
-                        .map(|held| state.setup.rule_experiments.vp_hold_turns().saturating_sub(*held)),
+                    state.vp_holds.get(&t).map(|held| {
+                        state
+                            .setup
+                            .rule_experiments
+                            .vp_hold_turns()
+                            .saturating_sub(*held)
+                    }),
                 )
             }),
     )

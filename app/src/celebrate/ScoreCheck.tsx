@@ -5,7 +5,6 @@ import { CrestMedallion } from '../brand/ornaments';
 import { EmpireCrest } from '../ui/vpParts';
 import { FactionMark, Icon } from '../ui/bits';
 import { useAdvisor } from '../ui/advisorModel';
-import { HOLD_TURNS } from '../victoryHold';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { eraArt } from './eraArt';
 import type { Moment } from './moments';
@@ -197,7 +196,8 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
             {board.fresh && !board.fresh.paid && <li>The new Age card is a price. Pay it in the Victory race to score its VP.</li>}
             {card.scoreVp
               ? <li>Each VP adds <b>{card.scoreVp}</b> to your score. The highest score after turn {card.turnLimit} wins.</li>
-              : <li>Hold <b>{card.target} VP</b> for <b>{HOLD_TURNS} turns</b> to win. If nobody does by turn {card.turnLimit}, the most VP then wins.</li>}
+              : card.holdTurns <= 1 ? <li>Reach <b>{card.target} VP</b> to win at once. If nobody does by turn {card.turnLimit}, the most VP wins.</li>
+              : <li>Hold <b>{card.target} VP</b> for <b>{card.holdTurns} turns</b> to win. If nobody does by turn {card.turnLimit}, the most VP then wins.</li>}
           </ul>
         </aside> : <span />}
         <button ref={primary} className="btn primary" data-primary-action onClick={() => { feel.select(); dismiss(); }}>Continue <span className="kbd">Return</span></button>

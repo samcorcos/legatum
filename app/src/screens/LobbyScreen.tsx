@@ -115,7 +115,7 @@ export function Victory({ lobby }: { lobby: Lobby }) {
   const firstTeam = ts[0];
   const uniform = !!firstTeam && ts.every((t) => t.target === firstTeam.target);
   if (lobby.blitz) {
-    const icons = ['vp', 'unit-settler'] as const;
+    const icons = ['vp', 'ruin', 'yield-production'] as const;
     return (
       <section className="lobby-card">
         <div className="lobby-card-head"><h3>Victory</h3></div>

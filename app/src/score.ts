@@ -1,16 +1,23 @@
 // Blitz scoring as the view reports it (docs/design/decisions/2026-12/18-blitz-mode.md): every empire carries a list of
 // [part, how many, points], an empire's score is the sum of the points, a team's the sum over its members. Presentation
-// only: the engine decides every number. A game is a score game exactly when the view carries the lists.
+// only: the engine decides every number. Since issue 2401 Blitz is won on VP and the score breaks a tie; `isScoreGame` is
+// true only for the Blitz games before that, which the highest score won.
 import { RULES } from './data';
 import { unmetTeam } from './empires';
 import type { PlayerPublic, PlayerView, ScorePart } from './types';
-import { teamTarget } from './gameSetup';
-import { HOLD_TURNS } from './victoryHold';
 import { buildTracks, type TeamTrack } from './vp';
 
 export const SCORE_PARTS: readonly ScorePart[] = ['Cities', 'Buildings', 'Technologies', 'Citizens', 'Vp'];
 
-export const isScoreGame = (view: Pick<PlayerView, 'players'>): boolean => view.players.some((p) => !!p.score?.length);
+/** Blitz: a short VP race, where the score only breaks a tie on the last turn. */
+export const isBlitz = (view: Pick<PlayerView, 'rule_experiments'>): boolean => !!view.rule_experiments?.city_vp;
+
+/** A game the highest score wins: a Blitz game from before the VP race (an old save or recording). */
+export const isScoreGame = (view: Pick<PlayerView, 'players'> & Partial<Pick<PlayerView, 'rule_experiments'>>): boolean =>
+  !view.rule_experiments?.city_vp && view.players.some((p) => !!p.score?.length);
+
+/** A game short enough to count its turns out loud (Blitz, old or new). */
+export const isShortGame = (view: Pick<PlayerView, 'players' | 'rule_experiments'>): boolean => isBlitz(view) || isScoreGame(view);
 
 export const playerScore = (p: Pick<PlayerPublic, 'score'>): number => (p.score ?? []).reduce((sum, [, , points]) => sum + points, 0);
 
@@ -28,7 +35,7 @@ const WORDS: Record<ScorePart, [string, string]> = {
 export const partLabel = (part: ScorePart, n: number): string => `${n} ${WORDS[part][n === 1 ? 0 : 1]}`;
 
 /** The VP sheet's name: a score game's sheet shows VP, not score, so it is not called the Score ledger. */
-export const ledgerName = (view: Pick<PlayerView, 'players'>): string => (isScoreGame(view) ? 'VP ledger' : 'Score ledger');
+export const ledgerName = (view: Parameters<typeof isScoreGame>[0]): string => (isScoreGame(view) ? 'VP ledger' : 'Score ledger');
 
 export interface ScoreLine { part: ScorePart; count: number; points: number; label: string }
 export interface ScoreRow {
@@ -102,23 +109,24 @@ export const scoreChip = (row: Pick<ScoreRow, 'score' | 'rank'>): string => `${t
 /** How Blitz works, short enough for a card (the lobby's Victory card, the phone lobby). Every number is from the rules file. */
 export function blitzCardLines(): string[] {
   const b = RULES.blitz;
-  const s = b.score;
-  const research = b.techCostPercent === 50 ? 'half' : `${b.techCostPercent}% of the price`;
   return [
-    `Score: ${s.Cities} per city, ${s.Buildings} per building, ${s.Technologies} per technology, ${s.Citizens} per population and ${s.Vp} per VP.`,
-    `Every empire starts with ${b.startSettlers} extra Settlers, and research costs ${research}.`,
+    '+1 VP for each rival city you hold, each world wonder and each Age card you pay.',
+    'Move a unit into a ruin and it becomes your city.',
+    `Builds cost ${b.productionPercent}% of the usual price. A new Age card opens every ${b.ageTurns} turns.`,
   ];
 }
 
 /** The whole Blitz rule, for the Guide. */
 export function blitzRuleLines(): string[] {
+  const b = RULES.blitz, s = b.score;
   return [
-    `The game ends after turn ${RULES.blitz.turnLimit}. The team with the highest score wins.`,
-    ...blitzCardLines(),
-    'If scores tie, the team with more VP wins. If that ties too, the team with more population wins.',
-    'Anything you build, found or take on the last turn counts. An empire with no cities scores 0.',
+    `The first team to reach its VP target wins at once: ${b.vpTarget} VP for one empire, +${b.vpTarget} for each teammate. If nobody does by the end of turn ${b.turnLimit}, the team with the most VP wins.`,
+    'Each city you take from a rival is worth 1 VP while you hold it, whoever founded it first. You lose the VP if you lose the city. The Celts burn most cities they take, so only original capitals score for them.',
+    'Move a unit into a ruin and it becomes your city. If a city can’t stand there, you get the usual ruin reward.',
+    `Units, buildings and wonders cost ${b.productionPercent}% of the usual price, research ${b.techCostPercent}%, and cities need ${b.growthPercent}% of the usual Food to grow.`,
+    `A new Age card opens every ${b.ageTurns} turns, whatever anyone has researched. There are no faction goals.`,
+    `If VP tie on the last turn, the higher score wins: ${s.Cities} per city, ${s.Buildings} per building, ${s.Technologies} per technology, ${s.Citizens} per population and ${s.Vp} per VP.`,
     'Taking every rival capital wins at once, as in a standard game.',
-    `Holding your team's VP target (${teamTarget(1)} VP solo, +${teamTarget(1)} per teammate) for ${HOLD_TURNS} turns also wins at once.`,
-    'Every empire\'s score is public, met or not.',
+    'When the game ends, win or lose, One more turn lets you play on.',
   ];
 }

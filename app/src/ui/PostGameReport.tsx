@@ -173,8 +173,8 @@ const COLS: { key: keyof Omit<StatRow, 'empire'>; label: string; icon: string; t
 
 function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof playTimeSummary> }) {
   // A game recorded before Production was kept has no Production column.
-  // A score game shows the score that decided it in place of Peak VP.
-  const cols = COLS.filter((c) => (c.key !== 'production' || pg.stats.some((r) => r.production > 0)) && c.key !== (pg.scored ? 'peakVp' : 'score'));
+  // A score game shows the score that decided it, and Blitz the score that breaks ties, in place of Peak VP.
+  const cols = COLS.filter((c) => (c.key !== 'production' || pg.stats.some((r) => r.production > 0)) && c.key !== (pg.scored || pg.scoreTies ? 'peakVp' : 'score'));
   const best = Object.fromEntries(cols.map((c) => [c.key, Math.max(...pg.stats.map((r) => r[c.key]))]));
   return (
     <div className="pg-tab pg-stats" role="tabpanel" aria-label="Statistics">
@@ -206,7 +206,7 @@ function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof 
           </tbody>
         </table>
       </div>
-      <p className="pg-note">Cities: held at the end / most ever held. {pg.scored ? '' : 'Peak VP: most VP held at any point. '}Production and Science: made over the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
+      <p className="pg-note">Cities: held at the end / most ever held. {pg.scored ? '' : pg.scoreTies ? 'Score breaks a tie on VP. ' : 'Peak VP: most VP held at any point. '}Production and Science: made over the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
     </div>
   );
 }

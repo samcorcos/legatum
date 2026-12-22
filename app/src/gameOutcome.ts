@@ -4,7 +4,7 @@
 import { FACTION_INFO } from './data';
 import { pluralPeople } from './plural';
 import type { PlayerId, PlayerPublic, PlayerView } from './types';
-import { isScoreGame, ordinal, scoreTurnLimit, thousands, type ScoreRow } from './score';
+import { isBlitz, isScoreGame, ordinal, scoreTurnLimit, thousands, type ScoreRow } from './score';
 import type { TeamTrack } from './vp';
 import { turnsWord } from './victoryHold';
 
@@ -22,6 +22,11 @@ export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: num
   }
   // A score game (Blitz) ends on the highest score, which the engine's reason names.
   if (gameWon === undefined ? scoreGame : /\bhas the highest score \(/.test(gameWon)) return `${name} had the highest score after turn ${turnLimit ?? scoreTurnLimit()}.`;
+  // Blitz: reaching the target wins at once, and a tie on the last turn goes to the higher score.
+  if (gameWon !== undefined && /\breached \d+ of \d+ VP\b/.test(gameWon)) return `${name} reached ${winner.target} VP first.`;
+  const tie = gameWon?.match(/\bwins the tie on (\d+) VP with a score of (\d+)/);
+  if (tie) return `${name} won the tie on ${tie[1]} VP with the higher score: ${thousands(Number(tie[2]))}.`;
+  if (gameWon === undefined && holdTurns <= 1 && winner.vp >= winner.target) return `${name} reached ${winner.target} VP first.`;
   // The GameWon event's own reason says whether a hold completed ("X held 10 of 10 VP for 10 turns");
   // a loaded save has no event, so a team at its target is taken to have held it.
   const held = gameWon === undefined ? winner.vp >= winner.target : /\bheld \d+ of \d+ VP for \d+ turns?\b/.test(gameWon);
@@ -85,7 +90,8 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
   const reason = defeated ? null : winner ? winReason(winner, tracks, holdTurns, gameWon, observer, view.turn_limit, isScoreGame(view)) : 'No team prevailed.';
   const tone: OutcomeTone = defeated ? 'fallen' : observer ? (draw ? 'draw' : 'victory') : won ? 'victory' : draw ? 'draw' : 'lost';
   // A loss says where you finished and by how much, so a close defeat reads as a story.
-  const tiedWithMine = !!mine && tracks.some((t) => t.team !== mine.team && t.vp === mine.vp);
+  // Score breaks a Blitz tie, so two teams level on VP still finish in order.
+  const tiedWithMine = !!mine && !isBlitz(view) && tracks.some((t) => t.team !== mine.team && t.vp === mine.vp);
   const you = mine && mine.members.length > 1 ? 'Your team' : 'You';
   const myScore = scores && mine ? scores.find((r) => r.team === mine.team) : undefined;
   const winScore = scores && winner ? scores.find((r) => r.team === winner.team) : undefined;
@@ -104,12 +110,13 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
 
 /**
  * Whether "One more turn" is offered after a victory: once per game; on this device only for a lone human whose team
- * won; online only for the host, who continues for everyone whichever living human's team won.
+ * won, or in Blitz whoever won (a short game can always run on); online only for the host, who continues for everyone
+ * whichever living human's team won (Blitz: whoever won).
  */
 export function canKeepPlaying(view: PlayerView, client: { kind: string; continueAfterVictory?: unknown } | null, { observer, won, eliminated, hosting }: {
   observer: boolean; won: boolean; eliminated: boolean; hosting: boolean;
 }): boolean {
   if (observer || !view.finished || view.continued_after_victory) return false;
-  if (client?.kind === 'wasm') return typeof client.continueAfterVictory === 'function' && won && !eliminated && view.players.filter((p) => p.is_human).length === 1;
-  return client?.kind === 'remote' && hosting && view.players.some((p) => p.is_human && p.alive && p.team === view.winner);
+  if (client?.kind === 'wasm') return typeof client.continueAfterVictory === 'function' && (won || isBlitz(view)) && !eliminated && view.players.filter((p) => p.is_human).length === 1;
+  return client?.kind === 'remote' && hosting && view.players.some((p) => p.is_human && p.alive && (isBlitz(view) || p.team === view.winner));
 }

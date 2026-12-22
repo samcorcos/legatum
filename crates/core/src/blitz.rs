@@ -26,7 +26,7 @@ pub const AGE_PRICE_PERCENT: u16 = 50;
 /// A World Age card opens every this many turns.
 pub const AGE_TURNS: u16 = 10;
 /// A solo empire that reaches this many VP wins at once; a team needs this for each member.
-pub const VP_TARGET: u8 = 6;
+pub const VP_TARGET: u8 = 4;
 /// The Small map of a Blitz game, in tiles (a standard Small map is 40 by 26).
 pub const SMALL_MAP: (i32, i32) = (36, 24);
 
@@ -36,7 +36,7 @@ pub fn rules(rules: &mut RuleExperiments) {
     rules.city_vp = true;
     rules.villages = true;
     // Faction goals are paced for 300 turns: Athens and the Celts reached theirs in nearly every
-    // Blitz game and won about 70%, while eight factions almost never could.
+    // Blitz game and won about 70%, while nine factions almost never could.
     for faction in Faction::ALL {
         if let Some(goal) = goals::goal_switch(goals::default_rule(faction)) {
             rules.faction_rules_off.insert(goal);

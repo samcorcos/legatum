@@ -1243,7 +1243,10 @@ pub fn growth_threshold(state: &GameState, city: &City) -> Breakdown {
         } else {
             "Population growth"
         },
-        state.setup.rule_experiments.growth_threshold(city.population),
+        state
+            .setup
+            .rule_experiments
+            .growth_threshold(city.population),
     );
     let pct = crate::scoring::decadence_percent(state, city.owner);
     if pct > 0 {
@@ -1258,7 +1261,10 @@ pub fn growth_threshold(state: &GameState, city: &City) -> Breakdown {
 /// `growth_threshold(..).total` without the labelled breakdown.
 pub fn growth_threshold_total(state: &GameState, city: &City) -> i32 {
     decadence_growth(
-        state.setup.rule_experiments.growth_threshold(city.population),
+        state
+            .setup
+            .rule_experiments
+            .growth_threshold(city.population),
         crate::scoring::decadence_percent(state, city.owner),
     )
 }

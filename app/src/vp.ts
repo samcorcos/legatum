@@ -28,7 +28,7 @@ export function vpProgress(vp: number, target: number): number {
  * different targets, so raw VP isn't comparable), then raw VP, then team id.
  */
 export function buildTracks(
-  view: Pick<PlayerView, 'standings' | 'players' | 'team'>,
+  view: Pick<PlayerView, 'standings' | 'players' | 'team'> & Partial<Pick<PlayerView, 'rule_experiments'>>,
   { aliveOnly = false, neutral = false }: { aliveOnly?: boolean; neutral?: boolean } = {},
 ): TeamTrack[] {
   const byId = new Map(view.players.map((p) => [p.id, p]));
@@ -50,11 +50,13 @@ export function buildTracks(
   });
   // Active lists drop eliminated empires (ranks below are then among the living); your own row stays.
   if (aliveOnly) rows.splice(0, rows.length, ...rows.filter((r) => r.alive || r.isMine));
-  rows.sort((a, b) => b.progress - a.progress || b.vp - a.vp || a.team - b.team);
+  // Blitz: the score breaks a tie on VP, as it does on the last turn (core `scoring::check_victory`).
+  const tie = new Map(rows.map((r) => [r.team, view.rule_experiments?.city_vp ? r.members.reduce((n, m) => n + (m.score ?? []).reduce((sum, [, , points]) => sum + points, 0), 0) : 0]));
+  rows.sort((a, b) => b.progress - a.progress || b.vp - a.vp || tie.get(b.team)! - tie.get(a.team)! || a.team - b.team);
   let rank = 0;
   let prev: TeamTrack | null = null;
   rows.forEach((r, i) => {
-    if (!prev || prev.progress !== r.progress || prev.vp !== r.vp) rank = i + 1;
+    if (!prev || prev.progress !== r.progress || prev.vp !== r.vp || tie.get(prev.team) !== tie.get(r.team)) rank = i + 1;
     r.rank = rank;
     prev = r;
   });

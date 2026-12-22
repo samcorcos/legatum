@@ -106,7 +106,7 @@ impl Observer {
     }
 
     pub fn finish(&self, state: &GameState) -> VictoryHoldTelemetry {
-        let needed = legatum_core::data::VP_HOLD_TURNS;
+        let needed = state.setup.rule_experiments.vp_hold_turns();
         let mut holds = self.spans.clone();
         for (&team, &start_turn) in &self.open {
             let held = state
