@@ -204,6 +204,12 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
     await report.getByRole('button', { name: 'Close report' }).click({ trial: true, timeout: 3_000 });
     await expect(notice).toBeHidden();
     await page.screenshot({ path: `${art}/${width}x${height}-22-narrow-report-notice.png` });
+    // The same when the window is resized under an open report: beside it at 1000 px, waiting again back here.
+    await page.setViewportSize({ width: 1000, height });
+    await expect(notice).toBeVisible();
+    await page.setViewportSize({ width, height });
+    await report.getByRole('button', { name: 'Close report' }).click({ trial: true, timeout: 3_000 });
+    await expect(notice).toBeHidden();
     await page.keyboard.press('l');
     await expect(notice, 'the notice comes back once the report closes').toBeVisible();
   });

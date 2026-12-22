@@ -99,6 +99,23 @@ describe('the banner', () => {
     expect(host.querySelector('[data-testid="era-notice"]')).not.toBeNull();
   });
 
+  it('follows a resize while the report stays open (#2504)', () => {
+    let narrow = false;
+    const changed = new Set<() => void>();
+    vi.stubGlobal('matchMedia', () => ({ get matches() { return narrow; }, addEventListener: (_: string, f: () => void) => changed.add(f), removeEventListener: (_: string, f: () => void) => changed.delete(f) }));
+    const resize = (to: boolean) => act(() => { narrow = to; changed.forEach((f) => f()); });
+    show([levy]);
+    act(() => useGame.setState({ reportOpen: true }));
+    expect(banner()).not.toBeNull();
+    resize(true);
+    expect(banner()).toBeNull();
+    act(() => { vi.advanceTimersByTime(60_000); });
+    resize(false);
+    expect(banner()).not.toBeNull();
+    act(() => root.render(null));
+    expect(changed.size).toBe(0);
+  });
+
   it('a click or its close button moves on at once', () => {
     show([levy]);
     act(() => { banner()!.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click(); });

@@ -1,6 +1,6 @@
 import { CALENDAR_NOTE, calendarLabel } from '../data';
 import { useCelebration } from '../celebrate/MomentLane';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { laneDrop } from '../celebrate/laneDrop';
 import { stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
 import {
@@ -66,7 +66,15 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
 }
 
 /** Up to 960 px the report takes the left column: over the unit and city panel (touch.css), where rivals' notices also sit. */
-export const reportTakesColumn = () => !!globalThis.matchMedia?.('(min-width: 700px) and (max-width: 960px)').matches;
+const COLUMN_QUERY = '(min-width: 700px) and (max-width: 960px)';
+const reportTakesColumn = () => !!globalThis.matchMedia?.(COLUMN_QUERY).matches;
+const onColumnChange = (changed: () => void) => {
+  const media = globalThis.matchMedia?.(COLUMN_QUERY);
+  media?.addEventListener?.('change', changed);
+  return () => media?.removeEventListener?.('change', changed);
+};
+/** The same, followed while the window is resized. */
+export const useReportTakesColumn = () => useSyncExternalStore(onColumnChange, reportTakesColumn, () => false);
 
 /** Drawer with a turn's events, grouped and filterable, steppable through recent turns; click a line to jump there. */
 export function TurnReport({ embedded = false }: { embedded?: boolean }) {

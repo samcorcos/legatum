@@ -7,7 +7,7 @@ import { useCelebration } from '../celebrate/MomentLane';
 import { Icon } from './bits';
 import { EmpireCrest } from './vpParts';
 import { eraNumeral } from './eraResearch';
-import { reportTakesColumn } from './TurnReport';
+import { useReportTakesColumn } from './TurnReport';
 import './EraNotice.css';
 
 /** How long a rival's era banner stays over the map. */
@@ -64,7 +64,8 @@ export function EraNotice() {
   const pointsUp = points.length > 0 && pointsDone !== batch;
   const done = useCallback(() => setPointsDone(batch), [batch]);
   // A notice would cover the title and close button of a report in the same column, so it waits for the report to close.
-  const covered = useGame((s) => s.reportOpen) && reportTakesColumn();
+  const inColumn = useReportTakesColumn();
+  const covered = useGame((s) => s.reportOpen) && inColumn;
   return <>
     {pointsUp && <PointBannerQueue key={batch} notices={points} covered={covered} done={done} />}
     <EraBanner waiting={pointsUp || covered} />
