@@ -70,7 +70,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Future | Autonomous Systems | 1350 | Combat Drone (Rocket Artillery upgrades to it); Autonomous Armour (Main Battle Tanks upgrade to it); Silicon visible |
 | Future | Robotics | 1390 | Hunter-Killer, a four-legged armed ground robot (Mechanised Infantry upgrades to it); Fab 18 (world wonder) |
 | Future | Fusion Power | 1430 | +5 Production in every city; Factories, Stock Exchanges and Research Labs no longer use Coal/Oil |
-| Future | Stealth Technology | 1470 | Stealth Fighter (Jet Fighter upgrade, strike 7, guard 7), Stealth Bomber (Jet Bomber upgrade, strike 20, only Stealth Fighters intercept); both use Silicon; hangars hold 3 |
+| Future | Stealth Technology | 1470 | Stealth Fighter (Jet Fighter upgrade, strike 7, guard 7), Stealth Bomber (Jet Bomber upgrade, strikes anywhere on the map, only Stealth Fighters intercept); both use Silicon; hangars hold 3 |
 | Future | Recursive AI (`RecursiveAi`) | 1510 | Reveal the whole map to the team (not unit sight); +20% Production in every city |
 
 **Game length:** there is one pace and the data tables hold its real prices and turn counts (no game-speed setting, scale or `Quick`). With no configured limit (`None`) the game ends at turn 500 (`data::DEFAULT_TURN_LIMIT`, rules 62; a Blitz game sets 40, `blitz::TURN_LIMIT`); a configured limit (any turn, shorter or longer) ends on

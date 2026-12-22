@@ -1,6 +1,6 @@
 // The words and ranges of the air layer that need no game state (shared by the moment cards, the turn report
 // and the Air wing, so a rule is worded once).
-import { RULES, UNIT_NAME, interceptRule, siegeBonusOf, unitClass } from './data';
+import { RULES, UNIT_NAME, hasUnlimitedAirRange, interceptRule, siegeBonusOf, unitClass } from './data';
 import type { UnitKind } from './types';
 
 /** Core `data::is_fighter`: an aircraft that guards its city (the Biplane, the Fighter, the Jet Fighter, the Stealth Fighter). */
@@ -9,8 +9,7 @@ export const isAircraft = (kind: UnitKind) => unitClass(kind) === 'Air';
 
 /** How far an aircraft strikes from its city (core `data::unit_stats(..).range`). */
 export const strikeRange = (kind: UnitKind): number => RULES.unitStats[kind].range;
-/** Whether an aircraft can strike visible enemies and scout anywhere on the map (core `data::has_unlimited_air_range`). */
-export const hasUnlimitedAirRange = (kind: UnitKind): boolean => (RULES.unlimitedAirRange as readonly string[]).includes(kind);
+export { hasUnlimitedAirRange };
 /** A Fighter (or Biplane) on guard covers as many tiles around its city as it strikes (core `data::fighter_guard_radius`). */
 export const guardRange = (kind: UnitKind = 'Fighter'): number => strikeRange(kind);
 

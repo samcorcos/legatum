@@ -36,10 +36,11 @@ it('has a line for every part of the score the AI can save', () => {
 
 it('names every part of the score in the table and leaves out the notes', () => {
   expect(replyScore(reply(false, -31, 'Proposer victory progress: 15%', 'Wars we would join: 1', 'Base score: -10', 'Shared enemy: +25', 'Other factors: -46', 'Final score -31; accept at zero or higher'))).toEqual({
-    table: { total: -31, parts: [['Starting score', -10], ['You share an enemy', 25], ['Everything else', -46]] }, decided: true,
+    table: { total: -31, parts: [['Starting score', -10], ['You share an enemy', 25], ['Everything else', -46]] }, note: 'They accept at 0 or more.',
   });
-  // Declined on a passing score: the table must not claim the score decided it.
-  expect(replyScore(reply(false, 12, 'Base score: -10', 'Shared enemy: +22'))?.decided).toBe(false);
+  // Declined on a passing score: the table must not claim the score decided it, nor call a reason given above "something else".
+  expect(replyScore(reply(false, 12, 'Base score: -10', 'Shared enemy: +22'))?.note).toBe('Something else settled their answer.');
+  expect(replyScore(reply(false, 12, 'The proposer is too close to victory', 'Base score: -10', 'Shared enemy: +22'))?.note).toBeNull();
   expect(replyScore(reply(false, null, 'The proposer is too close to victory'))).toBeNull();
   // A reply saved before the AI listed its score this way.
   expect(replyScore(reply(true, 19, 'Base score: -10', 'Shared enemy: +25', 'Their army it keeps off us: +9; wars it forecloses: -60', 'Fee 0 Gold and 4 Gold/turn upkeep: score -4'))).toBeNull();

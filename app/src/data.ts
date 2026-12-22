@@ -145,6 +145,8 @@ export function pluralUnit(name: string): string {
 
 /** The class a unit belongs to (core `data::unit_class`); null for Scouts and civilians. */
 export const unitClass = (kind: UnitKind): UnitClass | null => UNIT_DATA[kind].class;
+/** Whether an aircraft can strike visible enemies and scout anywhere on the map (core `data::has_unlimited_air_range`). Its `range` figure means nothing to a player. */
+export const hasUnlimitedAirRange = (kind: UnitKind): boolean => (RULES.unlimitedAirRange as readonly string[]).includes(kind);
 /** Core `data::attacks_in_melee`: the melee line, mounted units (the Keshig too, though it can also shoot) and Scouts close in and can take a city; a shooter's charge is a desperate one. */
 /** Core `data::KESHIG_KIND`: the unit the Mongol Keshig is (the Classical mounted slot, the Cataphract's). */
 export const KESHIG_KIND = RULES.keshig.kind as UnitKind;
@@ -972,7 +974,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction): string
   if (faction === 'Mongols' && item.kind === 'Building' && buildingFamily(item.building) === 'Market') return `${BUILDING_STATS[item.building].blurb}. ${MONGOLS_MARKET_NOTE}`;
   if (item.kind === 'Unit') {
     const stats = unitStatsFor(faction ?? 'India', item.unit);
-    return `${stats.strength} strength${stats.ranged ? `, ${stats.ranged} ranged · range ${stats.range}` : ''}${unitClass(item.unit) === 'Air' ? '' : `, ${stats.moves} moves`}. ${UNIT_STATS[item.unit].blurb}`;
+    return `${stats.strength} strength${stats.ranged ? `, ${stats.ranged} ranged · ${hasUnlimitedAirRange(item.unit) ? 'strikes anywhere on the map' : `range ${stats.range}`}` : ''}${unitClass(item.unit) === 'Air' ? '' : `, ${stats.moves} moves`}. ${UNIT_STATS[item.unit].blurb}`;
   }
   const successor = BUILDING_KINDS.find((b) => BUILDING_STATS[b].predecessor === item.building);
   if (successor) {

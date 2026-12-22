@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 // The phone Account page (issue 2136): the desktop dialog's steps (platform/accountFlow.ts) on the kit's page, with the
 // step's one filled button in the dock, synced games as rows, and a synced game or the account deleted only by a second tap.
+import { IDBFactory } from 'fake-indexeddb';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetAccountStateForTest, setAccountsUrlForTest } from '../../platform/accounts';
+import { resetAutosaveStoreForTests, writeAutosave } from '../../platform/autosaveStore';
 import { AccountPage } from './AccountPage';
 
 let root: Root, host: HTMLDivElement;
@@ -113,4 +115,25 @@ it('signs in by email and code, lists the synced games as rows, and deletes a sy
   // Back closes it.
   await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="page-back"]')!.click());
   expect(onClose).toHaveBeenCalled();
+});
+
+it('names the peoples of a game only this phone has, and says when the list of synced games did not load', async () => {
+  localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'c'.repeat(64), account: { id: 'acc-1', email: 'player@example.com' } }));
+  resetAccountStateForTest();
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  resetAutosaveStoreForTests();
+  await writeAutosave({ campaign: 'camp-local', turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome & Egypt & Inca', text: '{}' });
+  let status = 503;
+  globalThis.fetch = vi.fn(async () => Response.json({ saves: [] }, { status })) as unknown as typeof fetch;
+  await act(async () => root.render(<AccountPage onClose={vi.fn()} />));
+  await flush();
+  expect(host.querySelector('[data-testid="import-local-save"] small')!.textContent).toBe('Rome, Egypt +1 · not synced yet');
+  expect(host.textContent).toContain('Could not load your synced games. Tap Refresh to try again.');
+  status = 200;
+  await act(async () => button('Refresh').click());
+  await flush();
+  // The game waiting to sync says enough: no "none yet" over it.
+  expect(host.textContent).not.toContain('Could not load');
+  expect(host.textContent).not.toContain('No synced games yet');
+  expect(host.querySelector('[data-testid="import-local-save"]')).toBeTruthy();
 });

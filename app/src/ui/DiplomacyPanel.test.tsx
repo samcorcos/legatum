@@ -346,7 +346,7 @@ it('lists empires with mark, faction name, relation and VP, and collapses unusab
   // Team 1 has an outstanding proposal to us: its offers are one muted line, not disabled buttons.
   expect([...detail.querySelectorAll('button')].some((b) => b.textContent?.startsWith('Offer'))).toBe(false);
   // Its reason says whose answer the offers wait for, and by when (not core's bare "outstanding proposal").
-  expect(detail.querySelector('.diplomacy-unavailable')!.textContent).toBe(`Not now: Alliance. ${empireTitle(view, 1)}’${empireTitle(view, 1).endsWith('s') ? '' : 's'} Alliance offer waits for your answer under Empires, due turn 3.`);
+  expect(detail.querySelector('.diplomacy-unavailable')!.textContent).toBe(`Not now: Alliance. ${empireTitle(view, 1)}’${empireTitle(view, 1).endsWith('s') ? '' : 's'} Alliance offer waits for your answer under Empires, due turn\u00a03.`);
   act(() => (rows.find((r) => r !== open)!.querySelector('.empire-pick') as HTMLButtonElement).click());
   expect(useGame.getState().diplomacyTeam).not.toBe(1);
 });
@@ -403,7 +403,7 @@ it('shows an empire on the map from its known location', () => {
   expect(useGame.getState().diplomacyOpen).toBe(false);
 });
 
-it('renders standalone Trade offers without Peace or truce fallbacks in pending decisions and Rules details', () => {
+it('renders standalone Trade offers without Peace or truce fallbacks in pending decisions and How this offer works', () => {
   const view = structuredClone(useGame.getState().views![0]);
   const tradeProposal = {
     id: 77,
@@ -436,7 +436,8 @@ it('renders standalone Trade offers without Peace or truce fallbacks in pending 
   expect(card.textContent).toContain('Diplomatic relations do not change; no truce is created');
   expect(card.textContent).not.toContain('Peace guaranteed');
   const rules = card.querySelector<HTMLDetailsElement>('details.rules-details')!;
-  expect(rules.textContent).toContain('without changing diplomatic relations or creating a truce');
+  expect(rules.querySelector('summary')!.textContent).toBe('How this offer works');
+  expect(card.querySelectorAll('details')).toHaveLength(1);
   expect(rules.textContent).not.toContain('Borders close');
 });
 

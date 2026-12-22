@@ -78,9 +78,9 @@
 .settle-top-key { margin: 6px 0 3px; }
 .settle-recommendations { display: flex; gap: 6px; }
 .settle-recommendations .btn { flex: 1; padding: 5px 6px; min-height: 30px; font-size: 12px; }
-/* A Colonia founder's picks wear the ring's gilt, as their map markers do. */
-.settle-recommendations.colonia .btn { background: #c9a227; border-color: var(--ink, #2b2118); color: var(--ink, #2b2118); }
-.settle-recommendations.colonia .btn:first-child { flex: 2; }
+/* A Colonia site's button wears the ring's gilt, as its map badge does. */
+.settle-recommendations .btn.colonia { background: #c9a227; border-color: var(--ink, #2b2118); color: var(--ink, #2b2118); }
+.settle-recommendations .btn.colonia:first-child { flex: 2; }
 .settlement-card.tilecard { width: 268px; max-width: min(268px, calc(100vw - 24px)); font-size: 11px; line-height: 1.35; }
 .settlement-card p, .map-touch-card .settlement-details p { margin: 5px 0; }
 .settlement-summary { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.4; }

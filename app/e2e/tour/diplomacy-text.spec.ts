@@ -22,10 +22,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByRole('button', { name: /Respond to offer/ }).first().click();
     const card = page.locator('.offer-card');
     await expect(card).toBeVisible();
-    for (const label of [/How this offer works/i, /Rules details/i]) {
-      const summary = card.locator('summary', { hasText: label }).first();
-      if (await summary.count()) await summary.click();
-    }
+    await card.locator('summary', { hasText: 'How this offer works' }).click();
     await page.mouse.move(5, size.height / 2);
     const dir = `test-results/diplomacy-text/${size.name}`;
     await mkdir(dir, { recursive: true });

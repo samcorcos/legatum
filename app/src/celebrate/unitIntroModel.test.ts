@@ -95,6 +95,7 @@ it('baselines hangar aircraft, detects aircraft upgrades and uses air ranges and
   const upgrade: Event = { type: 'UnitUpgraded', owner: base.me, unit: 9000, to: 'Bomber', gold: 10 };
   const card = unitIntroMoments([upgrade], before, after, [])[0].unitIntro!;
   expect(unitIntroCopy(card)).toMatchObject({ aircraft: true, strikeRange: strikeRange('Bomber'), guide: 'combat' });
+  expect(unitIntroCopy({ id: 'stealth-bomber', kind: 'StealthBomber', faction: 'Rome' }).strikeRange).toBe('Map');
   expect(unitIntroCopy({ id: 'settler', kind: 'Settler', faction: 'Rome' }).guide).toBe('cities');
   expect(unitIntroCopy({ id: 'scout', kind: 'Scout', faction: 'Rome' }).guide).toBe('start');
 });

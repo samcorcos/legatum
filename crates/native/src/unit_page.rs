@@ -1,0 +1,244 @@
+//! The unit page: what the unit tray's More opens (`docs/design/phone-native/02-spec.md` §7, the web's
+//! `app/src/mobile/pages/UnitPage.tsx`): the unit's figures with what makes them up, its level and promotions, its
+//! upgrade with the price of each step, its rules text, and the orders that did not fit the tray. `{"m": "unit_order",
+//! "do": "page"}` opens it. An order given from it puts it away and does what the tray's button does: Upgrade, Siege,
+//! Pillage and Disband show pressed in the tray; Heal, Explore and Auto-fire select the next unit waiting. Each keeps its
+//! row over the turn button (`economy.rs::unit_trace`), drawn once no unit is selected. The words are `legatum_client::unit_facts`; the orders and their
+//! refusals are the tray's own (`unit_orders_of`).
+//!
+//! A child of `unit_orders`, so it reads the session's state without widening it.
+
+use super::*;
+use legatum_client::city::YieldPart;
+use legatum_client::unit_facts::{
+    UnitFacts, unit_facts, upgrade_after, upgrade_gain, upgrade_steps,
+};
+
+/// A veteran promotion the unit holds, or takes this turn.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct HeldPerk {
+    pub name: &'static str,
+    pub summary: &'static str,
+    /// Chosen this turn: it is the unit's when the turn ends.
+    pub chosen_now: bool,
+}
+
+/// The unit's next form.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct UpgradeLine {
+    /// "Pikeman", as its people call it.
+    pub name: String,
+    /// "+10 Strength".
+    pub gain: String,
+    /// "80 Gold"; None when it is free or can't be priced yet.
+    pub price: Option<String>,
+    /// The supply it uses while it exists ("Uses 1 Iron").
+    pub uses: Option<String>,
+    /// The price of each form on the way ("Spearman → Phalangite", 80).
+    pub steps: Vec<YieldPart>,
+    /// Upgrading is this turn's order.
+    pub queued: bool,
+    /// What it keeps, and when it acts again.
+    pub after: String,
+    /// Why it can't upgrade now, in the core's words.
+    pub why: Option<String>,
+    /// The newer form its supply holds back ("Musketman needs Niter, and you have none to spare.").
+    pub held_back: Option<String>,
+}
+
+/// Your city the unit stands in.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct UnitPageCity {
+    pub id: CityId,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct UnitPage {
+    /// Its earned name, else its kind.
+    pub name: String,
+    /// Its kind (under an earned name), class and era.
+    pub kicker: String,
+    /// What it was told this turn, or stands doing; None while it waits for orders.
+    pub status: Option<String>,
+    #[serde(flatten)]
+    pub facts: UnitFacts,
+    pub perks: Vec<HeldPerk>,
+    /// The promotions it can take now.
+    pub choices: Vec<PerkChoice>,
+    /// None for a unit at the end of its line, or one the city's fire destroys before it could upgrade.
+    pub upgrade: Option<UpgradeLine>,
+    pub city: Option<UnitPageCity>,
+    /// The order the dock's filled button gives ("show_promotion", which brings back the tray's chooser, or
+    /// "upgrade"); None: Back to the map.
+    pub call: Option<UnitAction>,
+    /// The orders that did not fit the tray, an upgrade that is not the call, and a Found city it can't give yet with
+    /// the reason. The call and a blocked upgrade (said above) are left out.
+    pub orders: Vec<UnitAction>,
+}
+
+impl ClientSession {
+    /// The open unit page.
+    pub(super) fn unit_page(&self) -> Option<UnitPage> {
+        let Some(Page::Unit(id)) = self.page else {
+            return None;
+        };
+        let unit = self.own_unit(id)?;
+        let view = &self.view;
+        let UnitOrders {
+            actions,
+            more,
+            promotion,
+            ..
+        } = self.unit_orders_of(unit);
+        let kind_name = unit_name(view, unit.owner, unit.kind);
+        let facts = unit_facts(view, unit);
+        let chosen = pending_promotion(&self.plan.orders, id);
+        let perks = unit
+            .promotions
+            .iter()
+            .map(|p| (*p, false))
+            .chain(chosen.map(|p| (p, true)))
+            .map(|(perk, chosen_now)| HeldPerk {
+                name: perk_name(perk),
+                summary: perk_summary(perk),
+                chosen_now,
+            })
+            .collect();
+        let choices = promotion.map(|p| p.choices).unwrap_or_default();
+        let find = |key: &str| actions.iter().chain(&more).find(|a| a.key == key);
+        let upgrade = self.upgrade_line(unit, find("upgrade"));
+        let blocked = upgrade.as_ref().and_then(|u| u.why.clone());
+        // One call to action: a waiting promotion first (it is free), else an upgrade the unit has no other order over.
+        let call = if view.finished {
+            None
+        } else if !choices.is_empty() {
+            Some(UnitAction::new("show_promotion", "Promote"))
+        } else {
+            find("upgrade")
+                .filter(|a| a.why.is_none() && self.plan.pending_unit_order(id).is_none())
+                .cloned()
+        };
+        let orders = if view.finished {
+            Vec::new()
+        } else {
+            // The upgrade's card shows its price, so its order is on the page too when the dock answers something else.
+            let upgrade = find("upgrade").filter(|a| a.why.is_none() && !a.on);
+            let found = actions.iter().find(|a| a.key == "found" && a.why.is_some());
+            upgrade
+                .into_iter()
+                .chain(found)
+                .chain(more.iter().filter(|a| a.key != "upgrade"))
+                .filter(|a| call.as_ref().is_none_or(|c| c.key != a.key))
+                .map(|a| self.order_row(unit, a, blocked.as_deref()))
+                .collect()
+        };
+        Some(UnitPage {
+            kicker: match unit.name {
+                Some(_) => format!("{kind_name} · {}", facts.class_words),
+                None => facts.class_words.clone(),
+            },
+            name: unit.name.clone().unwrap_or_else(|| kind_name.into()),
+            status: status_line(
+                view,
+                unit,
+                self.plan.pending_unit_order(id),
+                &self.plan.orders,
+            ),
+            facts,
+            perks,
+            choices,
+            upgrade,
+            city: view
+                .cities
+                .iter()
+                .find(|c| c.pos == unit.pos && c.owner == view.me)
+                .map(|c| UnitPageCity {
+                    id: c.id,
+                    name: c.name.clone(),
+                }),
+            call,
+            orders,
+        })
+    }
+
+    /// `action` as a row of the page. Siege says what it does and costs, and gives its reason in short when the
+    /// upgrade's card just said the same in full (`upgrade_why`).
+    fn order_row(
+        &self,
+        unit: &UnitView,
+        action: &UnitAction,
+        upgrade_why: Option<&str>,
+    ) -> UnitAction {
+        let mut row = action.clone();
+        if row.key == "siege" {
+            let note = legatum_client::unit_facts::siege_note(&self.view, unit);
+            let does = sentence(note.strip_prefix("Siege: ").unwrap_or(&note));
+            let does = does.trim_end_matches('.').to_string();
+            // It takes supply, unless its reason names that already, and Gold when the rules price it.
+            let uses = legatum_core::resources::siege_need()
+                .map(legatum_core::resources::name)
+                .filter(|r| row.why_full.as_ref().is_none_or(|w| !w.contains(r)))
+                .map(|r| format!("Uses 1 {r}"));
+            row.sub = Some(
+                [Some(does), uses, row.sub.take()]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" · "),
+            );
+            if row.why_full.is_some() && row.why_full.as_deref() == upgrade_why {
+                row.why_full = row.why.as_deref().map(sentence);
+            }
+        } else if row.why.is_some() {
+            row.sub = None;
+        }
+        row
+    }
+
+    /// The upgrade as the tray offers it (`action`), or, before its technology is known, the next form and what it needs.
+    fn upgrade_line(&self, unit: &UnitView, action: Option<&UnitAction>) -> Option<UpgradeLine> {
+        let view = &self.view;
+        let to = match unit.upgrade_to {
+            // Left out by the tray: no order can save this unit.
+            Some(_) if action.is_none() => return None,
+            Some(to) => to,
+            None => legatum_core::data::unit_stats(unit.kind).upgrades_to?,
+        };
+        let name = |kind| unit_name(view, unit.owner, kind);
+        let why = match action {
+            Some(a) => a.why.as_ref().and(a.why_full.clone()),
+            // Online only the host can refuse an order, so the missing technology is read from the view.
+            None => self
+                .refusal(Order::UpgradeUnit { unit: unit.id })
+                .map(|why| plain_reason(&why))
+                .or_else(|| {
+                    let tech = legatum_core::data::unit_stats(to).requires?;
+                    (!view.research.known.contains(&tech))
+                        .then(|| format!("Needs {}.", legatum_core::data::tech_name(tech)))
+                }),
+        };
+        Some(UpgradeLine {
+            name: name(to).into(),
+            gain: upgrade_gain(view, unit, to),
+            price: action.and_then(|a| a.sub.clone()),
+            uses: unit
+                .upgrade_need
+                .map(legatum_core::resources::name)
+                // Its reason names the supply already.
+                .filter(|r| why.as_ref().is_none_or(|w| !w.contains(r)))
+                .map(|r| format!("Uses 1 {r}")),
+            steps: upgrade_steps(view, unit),
+            queued: action.is_some_and(|a| a.on),
+            after: upgrade_after(view, unit),
+            why,
+            held_back: unit.upgrade_held_back.as_ref().map(|h| {
+                format!(
+                    "{} needs {}, and you have none to spare.",
+                    name(h.to),
+                    legatum_core::resources::name(h.need)
+                )
+            }),
+        })
+    }
+}
