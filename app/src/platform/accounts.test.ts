@@ -1539,4 +1539,22 @@ describe('platform/accounts', () => {
       expect(await listCampaignTurns('game-y')).toEqual([]);
     });
   });
+
+  it('drops the game uploaded longest ago past ten, as the server does, not the one played longest ago', async () => {
+    globalThis.localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'e'.repeat(64), account: { id: 'acc-1', email: 'a@example.com' } }));
+    resetAccountStateForTest();
+    setCampaignOwner('new', 'acc-1');
+    const save = (campaignId: string, day: number, updatedAt: number) =>
+      ({ campaignId, revision: 1, turn: 5, savedAt: `2026-12-${10 + day}T12:00:00.000Z`, label: 'A', rulesVersion: 148, sizeBytes: 9, updatedAt });
+    // "late" was played first but uploaded last; "first-up" was played later but uploaded first.
+    const saves = [save('late', 0, 900), save('first-up', 9, 1), ...Array.from({ length: 8 }, (_, i) => save(`g${i}`, i + 1, 100 + i))];
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+      Response.json(init?.method === 'PUT' ? { save: save('new', 10, 1000) } : { saves })) as unknown as typeof fetch;
+    await refreshCloudSaves();
+    expect(await uploadCloudSave({ campaign: 'new', turn: 5, savedAt: '2026-12-20T12:00:00.000Z', label: 'A', text: '{}' })).toBe(true);
+    const kept = getAccountSnapshot().cloudSaves.map((s) => s.campaignId);
+    expect(kept).toHaveLength(10);
+    expect(kept).toContain('late');
+    expect(kept).not.toContain('first-up');
+  });
 });

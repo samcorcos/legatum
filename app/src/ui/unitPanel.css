@@ -167,8 +167,8 @@
 .game .refined-unit-panel .promote-choice-effect { font: 400 10.5px/1.25 var(--sans); color: var(--ink-2); }
 .game .refined-unit-panel .promote-choice.active .promote-choice-effect { color: var(--primary-sub); }
 @media (max-height: 700px) {
-  .game .refined-unit-panel .unit-promote { padding: 5px 6px; gap: 4px; }
-  .game .refined-unit-panel .promote-choice { padding: 4px 6px; }
+  .game .refined-unit-panel .unit-promote { padding: 3px 6px 4px; gap: 2px; }
+  .game .refined-unit-panel .promote-choice { padding: 3px 6px; gap: 0; }
 }
 
 /* Level-3+ veteran unit name and minimal inline rename affordance. */

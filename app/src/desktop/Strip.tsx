@@ -6,6 +6,7 @@ import { feel } from '../feel';
 import { hostedRoomId } from '../net/hosting';
 import { listedRoomName } from '../net/roomName';
 import { effectiveResearchQueue } from '../orders';
+import { rowIsPlural } from '../raceView';
 import { counted } from '../plural';
 import { firstScienceForecast } from '../research';
 import { isReadOnlyObserver, useGame } from '../store';
@@ -117,7 +118,7 @@ function Faces({ view, onOpenRace }: { view: PlayerView; onOpenRace: () => void 
   const open = () => { onOpenRace(); feel.select(); };
   const face = (row: VpRow) => {
     const hold = !closed ? row.hold : null;
-    const words = `${row.isMine ? 'You' : row.label}: ${row.vp} of ${row.target} VP${hold ? `, ${row.isMine ? 'you win' : 'wins'} in ${counted(hold.left, 'turn')}` : ''}`;
+    const words = `${row.isMine ? 'You' : row.label}: ${row.vp} of ${row.target} VP${hold ? `, ${row.isMine ? 'you win' : rowIsPlural(row) ? 'win' : 'wins'} in ${counted(hold.left, 'turn')}` : ''}`;
     return (
       <Tip key={row.team} hoverOnly placement="bottom" content={`${words}. Click for the Victory race.`}>
         <button type="button" className={`d-face${row.isMine ? ' me' : ''}${row === leader && row.vp > 0 ? ' lead' : ''}${hold ? ' hold' : ''}`} aria-label={words} onClick={open}>

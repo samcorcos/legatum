@@ -609,7 +609,7 @@ impl ClientSession {
                         format!("{name} in {}", city_name(a.city)),
                         Some(json!({ "m": "open_air", "plane": plane })),
                         json!({ "m": "cancel_air_order", "plane": plane }),
-                        format!("Cancel upgrading the {name}"),
+                        format!("Cancel upgrading {name}"),
                     );
                     row.line = Some(into.map_or_else(
                         || "Upgrades at turn end".to_string(),

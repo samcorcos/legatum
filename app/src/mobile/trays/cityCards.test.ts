@@ -231,6 +231,14 @@ describe('a Settler\'s city upkeep', () => {
     expect(keys('u:Fighter')).not.toContain('moves');
   });
 
+  it('gives a Stealth Bomber the whole map, never a range in tiles', async () => {
+    const { detailFacts } = await import('./cityCards');
+    const city = cityWith({ options: [opt({ kind: 'Unit', unit: 'StealthBomber' }, 636, 60)] });
+    const view = viewWith(city), cards = buildCards({ view, city, orders: [] }, null);
+    const tile = detailFacts(cards.find((c) => c.key === 'u:StealthBomber')!, view, city).tiles.find((t) => t.key === 'ranged')!;
+    expect(tile).toMatchObject({ word: 'map range', tip: 'Ranged strength 95. Strikes anywhere on the map.' });
+  });
+
   it('adds the next city\'s upkeep as a tile, and none when cities cost nothing or the empire has no Gold', async () => {
     const { detailFacts } = await import('./cityCards');
     const city = cityWith({ options: [opt(settler, 80, 10)] });

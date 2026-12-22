@@ -332,6 +332,8 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   .right-sidebar .turn-details { max-height: 26vh; }
   /* A siege alert card is taller than the routine turn-details list: leave room so "Go to city" is never clipped (#2184). */
   .right-sidebar .turn-details:has(.siege-alerts) { max-height: 44vh; }
+  /* ...and a little less while a team holds the VP target, so its countdown above is never cut. */
+  .right-sidebar:has(.race-headline) .turn-details:has(.siege-alerts) { max-height: 41vh; }
   .right-sidebar .vhc-hold-text b { font-size: 19px; }
   .right-sidebar .turn-action-dock .cta { min-height: 48px; }
 }
