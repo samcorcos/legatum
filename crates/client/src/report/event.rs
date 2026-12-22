@@ -914,7 +914,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         } => line(
             Orders,
             format!(
-                "Campaign of {city_name} has stalled: {STALL_TURNS} turns without harming the city. Keep attacking, send more units, or give orders yourself."
+                "Your campaign on {city_name} has stalled after {STALL_TURNS} turns with no damage. Send more units or give new orders."
             ),
         )
         .players([*owner])
@@ -1045,7 +1045,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let name = ctx.city(*city);
             let text = match assault {
                 Some(fights) => format!(
-                    "{name} fell to a combined assault by {}; {}{bounty}{}. Its counterattack was split, {}",
+                    "{name} fell to a combined assault by {}; {}{bounty}{}. The attackers shared its counterattack: {}",
                     battle::force(ctx, fights),
                     if garrison_lost {
                         "its garrison was destroyed and the city captured"
@@ -1816,7 +1816,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let left = turns(TOMB_TURNS.saturating_sub(*n));
             let text = if *player == me {
                 format!(
-                    "You began work on the Royal Tomb: no city builds or grows while it goes on. {left} of work left"
+                    "You started the Royal Tomb: no city builds or grows for {left}."
                 )
             } else {
                 format!(
@@ -2962,7 +2962,7 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
     });
     let what = match hit {
         Some(hit) => format!("and {hit}"),
-        None => "on you: War started this turn".into(),
+        None => "on you".into(),
     };
     (
         format!("{} declared war {what}", ctx.empire(*by)),
@@ -3042,7 +3042,7 @@ fn goal_line(
             } else {
                 "its condition holds again".into()
             };
-            format!("{who} lost {name} (-{vp} VP) until {until}")
+            format!("{who} lost {name} (−{vp} VP) until {until}")
         }
         (_, Some(again)) => format!(
             "{who} {} {name} (+{vp} VP)",

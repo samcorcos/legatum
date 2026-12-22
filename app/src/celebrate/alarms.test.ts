@@ -448,7 +448,7 @@ describe('phoneAlarmFacts', () => {
     const events: Event[] = [hit(901, 30), hit(902, 25), hit(903, 20), { type: 'CityCaptured', city: 77, from: 1, to: 2 }, { type: 'GreatWorkLost', player: 1, of: 1, building: 'GreatLibrary', vp: 1 }];
     const lost = alarmsForTurn(events, city, city).find((a) => a.kind === 'cityLost')!;
     // The report's own words: one assault line, its battles, then the capture rule.
-    expect(lost.line.text).toMatch(/fell to a combined assault by .*Its counterattack was split, −7 each$/);
+    expect(lost.line.text).toMatch(/fell to a combined assault by .*The attackers shared its counterattack: −7 each$/);
     expect(lost.line.details).toHaveLength(4);
     expect(lost.vpLost).toMatch(/^You lose 1 VP: its world wonder went with it\. Retake the city/);
     expect(lost.vpRetake).toBe(true);

@@ -280,7 +280,7 @@ describe('split counterattack reports', () => {
       { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Spearman', at } as Event];
     const lines = formatEvents(events, context);
     expect(lines.map((l) => l.text)).toEqual([
-      "Hollow Crown's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites; its counterattack was split, −7 each",
+      "Hollow Crown's Spearman was destroyed at Tessitura in a combined assault by your 3 Spartan Hoplites; the attackers shared its counterattack: −7 each",
     ]);
     expect(lines[0].tone).toBe('good');
     expect(lines[0].details).toHaveLength(3);
@@ -289,7 +289,7 @@ describe('split counterattack reports', () => {
   it('shows the remainder going to one attacker and a defender that held', () => {
     const lines = formatEvents(assault([7, 11], [11, 10], 12, spearman), context);
     expect(lines.map((l) => l.text)).toEqual([
-      "Hollow Crown's Spearman held at Tessitura against a combined assault by your Spartan Hoplite and Pikeman; its counterattack was split, −11, −10 (12 health left)",
+      "Hollow Crown's Spearman held at Tessitura against a combined assault by your Spartan Hoplite and Pikeman; the attackers shared its counterattack: −11, −10 (12 health left)",
     ]);
   });
 
@@ -300,7 +300,7 @@ describe('split counterattack reports', () => {
       { type: 'CityCaptured', city: 1, from: 2, to: 0 }];
     const lines = formatEvents(events, context);
     expect(lines.map((l) => l.text)).toEqual([
-      'Tithe Station fell to a combined assault by your 3 Spartan Hoplites; its garrison was destroyed and the city captured. Its counterattack was split, −5 each',
+      'Tithe Station fell to a combined assault by your 3 Spartan Hoplites; its garrison was destroyed and the city captured. The attackers shared its counterattack: −5 each',
     ]);
     expect(lines.some((l) => /\d+,\s*\d+/.test(l.text))).toBe(false);
   });
@@ -503,11 +503,11 @@ describe('event formatting', () => {
     expect(lines[0].details.join(' ')).toContain('no fortification');
     const theirs = formatEvents([{ ...leaving, attacker: 7, attacker_owner: 0, defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' } },
       { ...moved, unit: 9, owner: 2 }], ctx);
-    expect(theirs[0].text).toBe('Your Spearman hit the retreating Archer (−38 health). The Archer got away with 20 health. Needs orders.');
+    expect(theirs[0].text).toBe('Your Spearman hit the retreating Archer (−38 health). The Archer got away with 20 health.');
     expect(theirs[0].tone).toBe('good');
     const advanced = formatEvents([{ ...leaving, attacker: 7, attacker_owner: 0, defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' } },
       { ...moved, unit: 9, owner: 2 }, { ...moved, unit: 7, owner: 0, from: { q: 2, r: 1 }, to: { q: 3, r: 1 } }], ctx);
-    expect(advanced[0].text).toBe('Your Spearman hit the retreating Archer (−38 health) and moved into its tile. The Archer got away with 20 health. Needs orders.');
+    expect(advanced[0].text).toBe('Your Spearman hit the retreating Archer (−38 health) and took its tile. The Archer got away with 20 health.');
     expect(advanced[0].details.join(' ')).toContain('It finished its move, and the attacker took its old tile.');
     const stopped = formatEvents([{ ...leaving, attacker: 7, attacker_owner: 0, defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' } }], ctx);
     expect(stopped[0].text).toBe('Your Spearman hit the retreating Archer (−38 health). The Archer was stopped with 20 health. Needs orders.');
@@ -844,7 +844,7 @@ it('reads a city that had to stop or skip a build as city news with what happens
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Spearman: No room for the new unit: move a unit away from the city; kept in queue' }, cities).text)
     .toBe("Hymnal's queued Spearman is waiting: no room for the new unit. It stays in the queue and starts by itself once it can.");
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Hymnal skipped queued Pikeman: No Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron; kept in queue' }, cities).text)
-    .toBe("Hymnal's queued Pikeman is waiting: no Iron to spare: all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron. It stays in the queue and starts by itself once it can.");
+    .toBe("Hymnal's queued Pikeman is waiting: no Iron to spare, all 6 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron. It stays in the queue and starts by itself once it can.");
 });
 
 it('reads the supply events: found, short and restored', () => {

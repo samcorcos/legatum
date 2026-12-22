@@ -189,6 +189,11 @@ fn plain_blocker(reason: &str) -> String {
         }
         _ => text,
     };
+    // The caller's sentence already has its colon.
+    let text = match text.split_once(" to spare: ") {
+        Some((what, rest)) if what.starts_with("no ") => format!("{what} to spare, {rest}"),
+        _ => text,
+    };
     text.trim_end_matches('.').to_string()
 }
 
