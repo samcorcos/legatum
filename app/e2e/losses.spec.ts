@@ -220,3 +220,44 @@ test('320: the phone notice and its × fit the window', async ({ page }) => {
   expect(box!.x + box!.width).toBeLessThanOrEqual(320);
   await page.screenshot({ path: `${art}/320x568-toast.png` });
 });
+
+// An alarm waits for your fights (#2241). On a phone the dock stays while they play, even with the turn report due to
+// open; the medallion skips to the alarm, and the sheet follows once it closes.
+test.describe('phone', () => {
+  test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+  test('a lost city: the fights, then the plate, then This turn; the dock stays while they play', async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.addInitScript(() => {
+      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
+    });
+    await page.goto('/?client=wasm');
+    await expect(page.locator('button').first()).toBeVisible({ timeout: 60_000 });
+    await inject(page);
+    await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
+    const lose = async () => {
+      await inject(page);
+      await page.evaluate(async () => {
+        const file = '/src/celebrate/alarms.ts';
+        const { alarmsForTurn } = await import(/* @vite-ignore */ file);
+        const s = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.getState();
+        const v = s.views![0]!, city = v.cities.find((c) => c.owner === v.me)!, rival = v.players.find((p) => p.team !== v.team)!;
+        const alarms = alarmsForTurn([{ type: 'CityCaptured', city: city.id, from: v.me, to: rival.id }], v, v);
+        s.set({ report: { ...s.report!, alarms: [alarms] }, alarmSeen: [], alarmStep: {}, reportOpen: true });
+      });
+      await replaySlowly(page);
+    };
+    await lose();
+    const strip = page.getByTestId('fight-strip'), plate = page.getByTestId('alarm-plate'), turn = page.locator('.m-turn');
+    await expect(strip).toBeVisible();
+    await expect(turn).toBeVisible();
+    await expect(page.locator('.m-next')).toBeVisible();
+    await expect(plate).toHaveCount(0);
+    await page.screenshot({ path: `${art}/390x664-dock-while-fights-play.png` });
+    await turn.tap();
+    await expect(strip).toHaveCount(0);
+    await expect(plate).toBeVisible();
+    await plate.getByRole('button', { name: 'Close', exact: true }).tap();
+    await expect(plate).toHaveCount(0);
+    await expect(page.locator('.m-shell')).toHaveAttribute('data-bottom', 'turn');
+  });
+});

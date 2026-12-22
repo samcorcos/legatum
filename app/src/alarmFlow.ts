@@ -4,6 +4,7 @@
 // them all, and the one primary each leads with. The words are `celebrate/alarms.ts`.
 import { useMemo } from 'react';
 import { holdAlarm, nearAlarm, alarmFocus, type Alarm } from './celebrate/alarms';
+import { useStoryWaits } from './celebrate/FightStrip';
 import { contextFromViews, formatEvent, victoryNearLine } from './format';
 import { headNameIfMet } from './empires';
 import { joinButtonLabel, rivalWin } from './rivalWin';
@@ -11,7 +12,10 @@ import { pendingAlarms, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId } from './types';
 import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from './warPrompt';
 
-/** The alarms up for the seat in play: the turn's pending ones, else a victory-hold card reopened from its report line. */
+/**
+ * The alarms up for the seat in play: the turn's pending ones, else a victory-hold card reopened from its report line.
+ * The turn's own wait for your fights (#2241): a full-screen "Lugano has fallen" over the queue hid the fight that took it.
+ */
 export function useAlarmQueue(): { alarms: Alarm[]; pending: Alarm[]; view: PlayerView | null } {
   const report = useGame((s) => s.report);
   const seat = useGame((s) => s.seat);
@@ -21,12 +25,14 @@ export function useAlarmQueue(): { alarms: Alarm[]; pending: Alarm[]; view: Play
   const pending = useMemo(() => pendingAlarms({ report, seat, alarmSeen, alarmStep, views }), [report, seat, alarmSeen, alarmStep, views]);
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const reopen = useGame((s) => s.holdReopen);
+  const fightsFirst = useStoryWaits();
   const alarms = useMemo<Alarm[]>(() => {
+    if (pending.length && fightsFirst) return [];
     if (pending.length || !reopen || !view) return pending;
     if (reopen.near) return [nearAlarm(view, reopen, victoryNearLine(reopen, contextFromViews(null, view)))];
     const line = formatEvent({ type: 'VictoryHoldStarted', team: reopen.team, vp: reopen.vp, target: reopen.target, turns_needed: reopen.turnsNeeded }, contextFromViews(null, view));
     return [holdAlarm(view, reopen, line)];
-  }, [pending, reopen, view]);
+  }, [pending, reopen, view, fightsFirst]);
   return { alarms, pending, view };
 }
 

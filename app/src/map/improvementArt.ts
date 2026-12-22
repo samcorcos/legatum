@@ -331,7 +331,7 @@ function drawFeatheredUnderUnit(
 }
 
 /** Draw after terrain, before resource medallions, unit miniatures and city banners. Returns bounds of banner-displaced paintings so yield clusters stay off them. */
-export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = []): Rect[] {
+export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = [], showAll = false): Rect[] {
   const r = HEX_SIZE * cam.zoom;
   if (improvementDetail(r) !== 'art') return [];
   const W = view.width;
@@ -344,7 +344,8 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   for (let i = 0; i < view.tiles.length; i++) {
     const t = view.tiles[i], imp = t.improvement;
-    if (!imp || !t.explored || fieldsOnly(imp.kind, !!imp.pillaged, !!imp.upgraded, t.terrain)) continue;
+    // The GPU ground doesn't bake fields or loose pieces, so retain their discs.
+    if (!imp || !t.explored || (!showAll && fieldsOnly(imp.kind, !!imp.pillaged, !!imp.upgraded, t.terrain))) continue;
     const x = (centerX(i, W) - cam.x) * cam.zoom + width / 2;
     const y = (centerY(i, W) - cam.y) * cam.zoom + height / 2;
     if (x < -r * 2 || x > width + r * 2 || y < -r * 2 || y > height + r * 2) continue;
