@@ -78,7 +78,9 @@ div.m-vr-row { cursor: default; }
 .m-vr-treaty.alliance { color: var(--good); }
 .m-vr-offer { display: flex; align-items: center; gap: 10px; width: 100%; margin: 10px 0 0; padding: 8px 10px; border: 1px solid var(--ink); border-radius: 12px; background: var(--tip-bg); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
 .m-vr-answer { flex: none; pointer-events: none; }
-.m-vr-price { flex: none; font-weight: 700; }
+/* The relation badge is taller than its line: keep the note clear of its border. */
+.m-vr-deal-sec .m-row-line + small { margin-top: 4px; }
+.m-vr-price { flex: none; font-weight: 700; white-space: nowrap; }
 .m-vr-price.muted { font-weight: 600; font-size: 13px; color: var(--ink-2); }
 .m-vr-free { flex: none; font-weight: 700; color: var(--ink-2); }
 .m-vr-coin { margin-left: 2px; vertical-align: -2px; }

@@ -78,6 +78,6 @@ export function GoldDelta({ n, suffix }: { n: number; suffix?: string }) {
 /** A Quick deals row's price from your side: signed Gold, "a turn" when all it costs is upkeep, else a word. */
 export function DealPrice({ r }: { r: TradeRow }) {
   const tag = priceTag(r);
-  if (tag.gold !== undefined) return <GoldDelta n={tag.gold} suffix={tag.perTurn ? ' a turn' : undefined} />;
+  if (tag.gold !== undefined) return <span className="m-vr-price"><GoldDelta n={tag.gold} suffix={tag.perTurn ? ' a turn' : undefined} /></span>;
   return <span className={`m-vr-price ${tag.tone}`}>{tag.text}</span>;
 }
