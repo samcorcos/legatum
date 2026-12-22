@@ -141,6 +141,10 @@ struct CampaignCardView: View {
                     .foregroundColor(Atlas.bad)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // The card takes the unit tray's place, so it carries the Settle lens's key as the tray does.
+            if let lens = game.snapshot?.lens, lens.settle {
+                SettleTrayKey(lens: lens)
+            }
             HStack(spacing: 8) {
                 Button {
                     if armed {

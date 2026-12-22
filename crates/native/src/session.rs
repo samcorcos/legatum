@@ -2556,7 +2556,13 @@ impl ClientSession {
             air,
             campaigns,
             camps: legatum_render::overlay::camp_marks(view),
-            settle: self.lens.marks(view, unit.map(|u| u.id), &self.plan.orders),
+            // Aiming an aircraft is its own question: a Settle badge could cover a target's ring, and the aim bar has no
+            // room for the lens's key.
+            settle: if self.air_aiming() {
+                Vec::new()
+            } else {
+                self.lens.marks(view, unit.map(|u| u.id), &self.plan.orders)
+            },
         }
     }
 
