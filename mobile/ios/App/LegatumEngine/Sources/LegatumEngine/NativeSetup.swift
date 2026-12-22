@@ -235,7 +235,7 @@ struct SetupView: View {
             ForEach(page.notes, id: \.self) { Hint(text: $0) }
         }
 
-        Disclosure(title: "More options", sub: page.isWatching ? "Watch AI vs AI · map seed" : "Watch the AI play, map seed", open: $more)
+        Disclosure(title: "More options", sub: page.isWatching ? "Watching every AI · map seed" : "Watch the AI play · map seed", open: $more)
         if more {
             // Reachable while watching too, so nothing here says "your" (legatum-ui).
             VStack(alignment: .leading, spacing: 8) {
@@ -594,13 +594,19 @@ private struct CountStepper: View {
     let canRaise: Bool
     /// "opponent", or "empire" while every empire is AI.
     var noun = "opponent"
+
+    /// "1 other empire", "5 opponents": the count as VoiceOver says it.
+    private var spokenCount: String {
+        let one = noun == "empire" ? "other empire" : "opponent"
+        return value == 1 ? "1 \(one)" : "\(value) \(one)s"
+    }
     let onStep: (Bool) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
             step("minus", up: false, enabled: canLower, label: "One fewer \(noun)")
             Text("\(value)").font(Atlas.number(16)).foregroundColor(Atlas.ink).frame(minWidth: 28)
-                .accessibilityLabel("\(value) \(noun == "empire" ? "other empires" : "opponents")")
+                .accessibilityLabel(spokenCount)
             step("plus", up: true, enabled: canRaise, label: "One more \(noun)")
         }
         .background(Capsule().fill(Atlas.vellum))

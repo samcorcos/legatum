@@ -1370,7 +1370,8 @@ extension NativeGame {
             watchTimer?.cancel()
             watchTimer = nil
             Feel.invalid()
-            problem = error.message
+            NSLog("Watch: %@", error.message)
+            problem = "The game stopped working."
         }
     }
 

@@ -534,8 +534,8 @@ Seen by) and Play or Pause, the one filled button, which becomes Back to title a
 goes). Watching, the setup lines say no team or empire is yours ("Each team plays to its own VP target.", "this game
 has 8"), on the web too. Swift keeps the clock: while playing, the snapshot says how long the turn stays
 (the speed's interval, or longer while its fights play; at 8× no fights are drawn), and the session plans the AI's next
-turn on another thread meanwhile. the last 40 turns are kept to step back through (each a save in memory; the web keeps every
-turn) and forward shows them again before new turns are played. Headless in `crates/native/tests/observer.rs`: the
+turn on another thread meanwhile. The last 40 turn states are kept (the one on screen and up to 39 to step back through; each
+a save in memory, where the web keeps every turn) and forward shows them again before new turns are played. Headless in `crates/native/tests/observer.rs`: the
 Watch setup, the engine's own game while playing with the AI planned ahead, back and forward through the same turns,
 Everything and one empire's view, and the stop at the game's end. Not yet: the fights drawn faster at 2× and 4× (the web
 speeds its animations up; native turns at those speeds wait for the fights), tapping a city or unit while watching, the

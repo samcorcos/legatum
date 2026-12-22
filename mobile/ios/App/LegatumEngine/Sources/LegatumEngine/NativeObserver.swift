@@ -95,6 +95,8 @@ private struct ObserverTop: View {
     let watch: WatchSnapshot
     @ObservedObject var game: NativeGame
     @State private var asking = false
+    /// Playback was on when the question opened: Keep watching turns it back on.
+    @State private var resume = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 4) {
@@ -105,6 +107,9 @@ private struct ObserverTop: View {
                         game.stopWatching()
                     } else {
                         Feel.select()
+                        // Nothing moves while the question is open.
+                        resume = watch.playing
+                        if resume { game.watchSend(["m": "play", "on": false]) }
                         asking = true
                     }
                 } label: {
@@ -139,6 +144,13 @@ private struct ObserverTop: View {
             Button("Keep watching", role: .cancel) {}
         } message: {
             Text("This game is not saved.")
+        }
+        // However the question closes (Keep watching, or a tap outside it), playback picks up again; after Stop there is
+        // no watched game left to send to.
+        .onChange(of: asking) { open in
+            guard !open, resume else { return }
+            resume = false
+            game.watchSend(["m": "play", "on": true])
         }
     }
 }
@@ -175,9 +187,11 @@ private struct ObserverPlaybackBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if watch.canBack {
-                control("backward.end.fill", label: "Step back 1 turn") { game.watchSend(["m": "back"]) }
-            }
+            // Step back keeps its slot when it cannot act, so step forward never slides under the thumb.
+            control("backward.end.fill", label: "Step back 1 turn") { game.watchSend(["m": "back"]) }
+                .opacity(watch.canBack ? 1 : 0)
+                .disabled(!watch.canBack)
+                .accessibilityHidden(!watch.canBack)
             if watch.canForward {
                 control("forward.end.fill", label: "Step forward 1 turn") { game.watchSend(["m": "step"]) }
             }
