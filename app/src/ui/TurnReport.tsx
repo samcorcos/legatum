@@ -2,9 +2,9 @@ import { CALENDAR_NOTE, calendarLabel } from '../data';
 import { useCelebration } from '../celebrate/MomentLane';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { laneDrop } from '../celebrate/laneDrop';
-import { stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
+import { isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
 import {
-  CATEGORY_LABEL, contextFromViews, filterLines, groupLines, lineSegments, toneCounts,
+  CATEGORY_LABEL, contextFromViews, filterLines, groupLines, keepTurns, lineSegments, toneCounts,
   type EventCategory, type ReportFilter, type ReportLine, type Tone,
 } from '../format';
 import { EmpireMark } from './EmpireIdentity';
@@ -84,6 +84,8 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const reportFocus = useGame((s) => s.reportFocus);
   const requested = useGame((s) => s.reportOpen);
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  // An observer and an eliminated player have no This Turn panel to name.
+  const observing = useGame(isReadOnlyObserver);
   const { holding } = useCelebration();
   const open = requested && !holding;
   const seat = useGame((s) => s.seat);
@@ -284,7 +286,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
                             ? <b key={k} className={`hp-delta ${p.tone}`}>{p.text}</b>
                             : p.literal
                               ? <span key={k}>{p.text}</span>
-                              : <span key={k}><Amounts text={p.text} /></span>)}
+                              : <span key={k}><Amounts text={keepTurns(p.text)} /></span>)}
                         </span>
                       </span>
                       {l.details.length > 0 && <span className="rline-more">{isOpen ? '−' : '+'}</span>}
@@ -294,7 +296,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
                     {l.reopenEra && <button className="link rline-show-card" onClick={() => useGame.getState().reopenEra(l.reopenEra!.era, l.reopenEra!.first, l.reopenEra!.age)}>{l.reopenEra.age != null ? 'Show score check' : 'Show card'}</button>}
                     {l.openLedger && <button className="link rline-show-card" onClick={() => set({ vpExpanded: true })}>Score ledger</button>}
                     {l.reopenHold && <button className="link rline-show-card" onClick={() => set({ holdReopen: l.reopenHold! })}>Show card</button>}
-                    {l.openInboxTeam !== undefined && <button className="btn primary" onClick={() => set({
+                    {l.openInboxTeam !== undefined && <button className="btn" onClick={() => set({
                       diplomacyOpen: true, diplomacyTeam: l.openInboxTeam!, reportOpen: false,
                     })}>Open Diplomacy</button>}
                     {l.details.length > 0 && (
@@ -310,7 +312,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
             </div>
           ))}
       </div>
-      {!touch && <div className="report-foot muted">Reopen any time: <b>Turn report</b> in This Turn, or <Kbd>L</Kbd></div>}
+      {!touch && <div className="report-foot muted">Reopen any time: <b>Turn report</b>{observing ? '' : ' in This Turn,'} or <Kbd>L</Kbd></div>}
     </aside>
   );
 }

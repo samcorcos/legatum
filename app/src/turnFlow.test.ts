@@ -6,7 +6,7 @@ import { turnFlowFixture } from './test/turnFlowFixture';
 import { describeOrder, refusalLine, unitsNeedingOrders } from './orders';
 import type { Event, Order, PlayerView } from './types';
 import { useGame } from './store';
-import { queueDiplomacy, unqueuedTeams, withoutOrdersTo } from './diplomacy';
+import { queueDiplomacy, teamName, unqueuedTeams, withoutOrdersTo } from './diplomacy';
 import { replacesText } from './offerStatus';
 import { releasedGarrison } from './releasedGarrison';
 import { contextFromViews, releasedGarrisonLines } from './format';
@@ -176,7 +176,7 @@ it('incoming offers lead the decision cycle; only a valid team response clears t
   view.diplomacy.proposals = [offer, { ...offer, id: 31, from: view.team, to: 1, proposer: view.me }];
   const pending = () => pendingDecisions(view, []);
   expect(pending().filter((d) => d.kind === 'diplomacy')).toEqual([
-    { kind: 'diplomacy', id: 30, team: 1, label: `Alliance offer: answer by turn ${view.turn + 2}` },
+    { kind: 'diplomacy', id: 30, team: 1, label: `Alliance offer from ${teamName(view, 1)} · answer by turn ${view.turn + 2}` },
   ]);
   expect(nextDecision(pending(), { kind: 'unit', id: 0 })?.kind).toBe('diplomacy');
   useGame.getState().nextDecision();

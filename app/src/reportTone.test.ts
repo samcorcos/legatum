@@ -497,6 +497,9 @@ describe('victory hold lines', () => {
     expect(formatEvents([broken(2)], allied)[0]).toMatchObject({ tone: 'good', text: "Team 2's hold on 10 VP was broken after 6 of 10 turns" });
     const brokenEarly = ev({ type: 'VictoryHoldBroken', team: 2, turns_held: 3, vp: 9, target: 10 });
     expect(formatEvents([brokenEarly], allied)[0].text).toBe("Team 2's hold on 10 VP was broken after 3 of 10 turns");
+    expect(formatEvents([brokenEarly], allied)[0].details).toEqual(['VP fell to 9, below the 10 needed, so the count is back to zero.']);
+    // An eliminated team can still be at the target.
+    expect(formatEvents([ev({ type: 'VictoryHoldBroken', team: 2, turns_held: 3, vp: 11, target: 10 })], allied)[0].details).toEqual(['The last city fell, so the count is back to zero.']);
   });
 });
 
