@@ -204,7 +204,7 @@ fn the_map_shows_everything_or_one_empires_own_view() {
         "an empire sees its own fog"
     );
     assert_eq!(
-        legatum_native::map::pick_game(CLIENT_OWNER).map(|(h, p)| (h, p)),
+        legatum_native::map::pick_game(CLIENT_OWNER),
         Some((s["map"].as_u64().unwrap() as u32, 2))
     );
     // Its turns go on in its own view; back to Everything.
