@@ -123,7 +123,7 @@ struct UnitOrderButtons: View {
             .accessibilityLabel("More: \(unit.name) details and orders")
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .background(GeometryReader { proxy in
             Color.clear
                 .onAppear { width = proxy.size.width }

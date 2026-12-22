@@ -261,12 +261,10 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
         siege["why_full"],
         "Siege can be added only in your territory."
     );
-    let does = siege["sub"].as_str().unwrap();
-    assert!(
-        does.starts_with("Full damage to Walls up to level "),
-        "{does}"
+    assert_eq!(
+        siege["sub"],
+        "Full damage to Walls up to level I · Uses 1 Iron"
     );
-    assert!(does.ends_with(" Gold"), "{does}");
     assert!(page["call"].is_null());
     // Said in the upgrade's own words above, so it is no row.
     assert!(!listed(&page).contains(&"upgrade".to_string()));
@@ -323,6 +321,7 @@ fn a_missing_supply_is_explained_once_on_the_unit_page() {
     let rows = page["orders"].as_array().unwrap();
     let siege = rows.iter().find(|a| a["key"] == "siege").unwrap();
     assert_eq!(siege["why_full"], "Needs 1 Iron.");
+    assert_eq!(siege["sub"], "Full damage to Walls up to level I");
 }
 
 #[test]

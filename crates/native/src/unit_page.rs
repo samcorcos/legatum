@@ -174,10 +174,19 @@ impl ClientSession {
         if row.key == "siege" {
             let note = legatum_client::unit_facts::siege_note(&self.view, unit);
             let does = sentence(note.strip_prefix("Siege: ").unwrap_or(&note));
-            row.sub = Some(match &action.sub {
-                Some(price) => format!("{} · {price}", does.trim_end_matches('.')),
-                None => does,
-            });
+            let does = does.trim_end_matches('.').to_string();
+            // It takes supply, unless its reason names that already, and Gold when the rules price it.
+            let uses = legatum_core::resources::siege_need()
+                .map(legatum_core::resources::name)
+                .filter(|r| row.why_full.as_ref().is_none_or(|w| !w.contains(r)))
+                .map(|r| format!("Uses 1 {r}"));
+            row.sub = Some(
+                [Some(does), uses, row.sub.take()]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" · "),
+            );
             if row.why_full.is_some() && row.why_full.as_deref() == upgrade_why {
                 row.why_full = row.why.as_deref().map(sentence);
             }
