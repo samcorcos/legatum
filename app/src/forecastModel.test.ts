@@ -9,8 +9,8 @@ describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
   it('says both units survive and who takes more damage, never a bare verdict over 0% / 0%', () => {
     const h = forecastHeadline(base);
     expect(h).toMatchObject({ kind: 'survive', tone: 'even', tradeTone: 'bad', title: 'Both units survive' });
-    expect(h.detail).toBe('You take more damage: you lose 37 health, the Spearman 23.');
-    expect(forecastHeadline({ ...base, youLose: 10, theyLose: 30 })).toMatchObject({ tradeTone: 'good', detail: 'You deal more damage: the Spearman loses 30 health, you 10.' });
+    expect(h.detail).toBe('You take more damage: you lose 37 health; the Spearman loses 23 health.');
+    expect(forecastHeadline({ ...base, youLose: 10, theyLose: 30 })).toMatchObject({ tradeTone: 'good', detail: 'You deal more damage: the Spearman loses 30 health; you lose 10 health.' });
     expect(forecastHeadline({ ...base, youLose: 20, theyLose: 20 }).detail).toBe('An even trade: you each lose 20 health.');
   });
 
@@ -30,14 +30,14 @@ describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
     expect(forecastHeadline({ ...city, win: 100 }).title).toBe('You will capture Lugano');
     expect(forecastHeadline({ ...city, win: 100, sacked: true }).title).toBe('You will sack Lugano');
     expect(forecastHeadline(city).title).toBe('Lugano holds this turn');
-    expect(forecastHeadline({ ...city, youLose: 50, theyLose: 20 }).detail).toBe('You take more damage: you lose 50 health, Lugano 20.');
+    expect(forecastHeadline({ ...city, youLose: 50, theyLose: 20 }).detail).toBe('You take more damage: you lose 50 health; Lugano loses 20 health.');
     expect(forecastHeadline({ ...base, ranged: true, youLose: 0, theyLose: 31 }).detail).toBe('You deal more damage: the Spearman loses 31 health; you lose no health.');
   });
 
   it('at a city on 0 health the damage line names the garrison that takes the hit, never the city (#2167)', () => {
     const fallen = { ...base, cityName: 'Thessalonica', defName: 'Spearman', winLabel: 'capture the city', garrisonHit: true };
-    expect(forecastHeadline({ ...fallen, youLose: 28, theyLose: 32 })).toMatchObject({ title: 'Thessalonica holds this turn', detail: "You deal more damage: Thessalonica's Spearman garrison loses 32 health, you 28." });
-    expect(forecastHeadline({ ...fallen, youLose: 40, theyLose: 12 }).detail).toBe("You take more damage: you lose 40 health, Thessalonica's Spearman garrison 12.");
+    expect(forecastHeadline({ ...fallen, youLose: 28, theyLose: 32 })).toMatchObject({ title: 'Thessalonica holds this turn', detail: "You deal more damage: Thessalonica's Spearman garrison loses 32 health; you lose 28 health." });
+    expect(forecastHeadline({ ...fallen, youLose: 40, theyLose: 12 }).detail).toBe("You take more damage: you lose 40 health; Thessalonica's Spearman garrison loses 12 health.");
     expect(forecastHeadline({ ...fallen, loss: 100, youLose: 60, theyLose: 12 }).detail).toBe("Thessalonica's Spearman garrison loses only 12 health.");
     expect(forecastHeadline({ ...fallen, win: 100, youLose: 10, theyLose: 30 }).title).toBe('You will capture Thessalonica');
     // Occupied capture with little city HP left: no red "You take more damage" mixed signal (#2159).

@@ -4,7 +4,7 @@ import { EarlierTurnDialog } from './EarlierTurnDialog';
 import { openGuide } from './guideState';
 import { SettingsDialog } from './SettingsDialog';
 import { AccountDialog } from './AccountDialog';
-import { accountsEnabled, useAccount } from '../platform/accounts';
+import { accountsEnabled, getCampaignOwner, useAccount } from '../platform/accounts';
 import { loadFromFile, saveToFile } from '../platform/files';
 import { checkSaveText } from '../platform/saveLimits';
 import { hostedRoomId } from '../net/hosting';
@@ -194,9 +194,11 @@ export function GameMenu() {
           <div className="menu-foot">
             {kind !== 'remote'
               ? session && accountsEnabled()
-                ? syncState === 'offline'
-                  ? 'Autosaved each turn · offline'
-                  : 'Autosaved & synced each turn'
+                ? getCampaignOwner(currentCampaign()) !== session.account.id
+                  ? 'Autosaved each turn · not synced'
+                  : syncState === 'offline'
+                    ? 'Autosaved each turn · offline'
+                    : 'Autosaved & synced each turn'
                 : 'Autosaved each turn'
               : hostHere
                 ? 'Online game · you host it: keep this tab open, or save to a file'

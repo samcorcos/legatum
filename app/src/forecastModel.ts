@@ -28,7 +28,7 @@ export function laterAttackText(unitLabel: string, target: string, turns: number
 export type ForecastHeadline = {
   /** What happens, in a few words: "Both units survive", "You will destroy the Spearman". */
   title: string;
-  /** Who takes more damage, with both numbers: "You take more damage: you lose 37 health, the Spearman 23." */
+  /** Who takes more damage, with both numbers: "You take more damage: you lose 37 health; the Spearman loses 23 health." */
   detail: string;
   /** The title's own claim: good when the target dies or the city falls, bad when your unit may die, even otherwise (UI review, PR 157). */
   tone: 'good' | 'bad' | 'even';
@@ -75,23 +75,24 @@ export function forecastHeadline(p: {
   const walls = p.wallsLose ?? 0;
   const theyTotal = p.theyLose + walls;
   const tradeTone: ForecastHeadline['tone'] = p.youLose > theyTotal ? 'bad' : theyTotal > p.youLose ? 'good' : 'even';
-  // A walled city's loss names its Walls: "Berlin loses 9 Walls" (and its health, once a hit gets past them).
+  // A walled city's loss names its Walls as the thing that loses health: "Berlin's Walls lose 9 health" (and the city's own
+  // health, once a hit gets past them). "Berea loses 14 Alpine Redoubt" read as if the city lost a building (#2539).
   const wallsName = p.wallsName ?? 'Walls';
-  const theirs = walls > 0 ? `${target} loses ${walls} ${wallsName}${p.theyLose > 0 ? ` and ${p.theyLose} city health` : ''}` : null;
+  const theirs = walls > 0 ? `${p.cityName ?? target}'s ${wallsName} ${wallsName === 'Walls' ? 'lose' : 'loses'} ${walls} health${p.theyLose > 0 ? ` and the city loses ${p.theyLose} health` : ''}` : null;
   const pooledTake = [walls > 0 ? `${walls} ${wallsName}` : null, p.theyLose > 0 ? `${p.theyLose} city health` : null].filter(Boolean).join(' and ');
   const detail = p.pooled && pooledTake
     // Your unit's own loss is in its column and the city-fire line: the headline says what the whole assault does (#2114 review).
     ? `Your attacks take ${pooledTake}.`
     : walls > 0
     ? p.youLose > theyTotal
-      ? `You take more damage: you lose ${p.youLose} health, ${theirs}.`
+      ? `You take more damage: you lose ${p.youLose} health; ${theirs}.`
       : `You deal more damage: ${theirs}; you lose ${p.youLose > 0 ? p.youLose : 'no'} health.`
     : p.youLose <= 0
     ? `You deal more damage: ${target} loses ${p.theyLose} health; you lose no health.`
     : p.youLose > p.theyLose
-      ? `You take more damage: you lose ${p.youLose} health, ${target} ${p.theyLose}.`
+      ? `You take more damage: you lose ${p.youLose} health; ${target} loses ${p.theyLose} health.`
       : p.theyLose > p.youLose
-        ? `You deal more damage: ${target} loses ${p.theyLose} health, you ${p.youLose}.`
+        ? `You deal more damage: ${target} loses ${p.theyLose} health; you lose ${p.youLose} health.`
         : `An even trade: you each lose ${p.youLose} health.`;
   // Combat has no roll (rules 103): each chance is 0 or 100, so the outcome is certain.
   if (p.intercepted && p.mayPass) {
@@ -260,12 +261,12 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const combinedDetail = combinedRow && combined && !intercept && !killedBeforeContact && !skippedAfterLethal
     ? loss >= 100
       ? combinedRawPotential
-        ? `This attack deals up to ${dealt} damage (raw potential).`
+        ? `This attack can deal up to ${dealt} damage.`
         : `This attack deals ${dealt} damage.`
       : combinedRawPotential
         ? youLose <= 0
-          ? `This attack deals up to ${dealt} damage (raw potential); you lose no health.`
-          : `This attack deals up to ${dealt} damage (raw potential); you lose ${youLose} health.`
+          ? `This attack can deal up to ${dealt} damage; you lose no health.`
+          : `This attack can deal up to ${dealt} damage; you lose ${youLose} health.`
         : youLose <= 0
           ? `This attack deals ${dealt} damage; you lose no health.`
           : `This attack deals ${dealt} damage; you lose ${youLose} health.`

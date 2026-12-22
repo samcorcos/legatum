@@ -158,19 +158,24 @@
 
 /* When a city panel shifts the desktop minimap right into the bottom-center band, lift the minimap
    above the observer toolbar so neither control covers the other (notably at 1000×600). */
-@media (min-width: 961px) {
+@media (min-width: 981px) {
   .game:has(.observer-bar:not(.clean)):has(.city-panel) .minimap {
     bottom: calc(var(--lens-bottom, max(16px, env(safe-area-inset-bottom))) + 52px);
   }
 }
 
-/* Narrower, the bar reaches the corner the minimap sits in, so the minimap and the panel above it move up. */
-@media (min-width: 700px) and (max-width: 960px) {
+/* A long turn report stops above the bar, never over Play, Step and Speed. */
+.game:has(.observer-bar:not(.clean)) { --report-foot: 68px; }
+
+/* Up to 980 px the bar reaches the corner the minimap sits in, so the minimap and the panel above it move up. */
+@media (min-width: 700px) and (max-width: 980px) {
   .game:has(.observer-bar:not(.clean)) { --lens-bottom: 68px; }
+  /* The bar doesn't reach the right-hand corner, so Turn report stays on its row. */
+  .game:has(.observer-bar:not(.clean):not(.spectator-bar)) .right-sidebar { bottom: 16px; }
 }
 /* Up to 760 px a spectator's bar still spans the window above the turn dock. */
 @media (min-width: 700px) and (max-width: 760px) {
-  .game:has(.observer-bar.spectator-bar:not(.clean)) { --lens-bottom: 112px; }
+  .game:has(.observer-bar.spectator-bar:not(.clean)) { --lens-bottom: 112px; --report-foot: 112px; }
 }
 
 @media (max-width: 1120px) {
@@ -199,9 +204,9 @@
   }
 }
 
-/* From 700 to 960 px the bar starts at the minimap's left edge: measured from the Victory race it ran out of room at
-   720 px, wrapped to two rows and touched the window's edge. */
-@media (min-width: 700px) and (max-width: 960px) {
+/* From 700 to 980 px the bar starts at the minimap's left edge: measured from the Victory race it ran out of room at
+   720 px, wrapped to two rows and touched the window's edge, and up to 975 px it ran over the minimap's corner. */
+@media (min-width: 700px) and (max-width: 980px) {
   .observer-bar:not(.clean):not(.spectator-bar) {
     left: 16px;
     right: auto;

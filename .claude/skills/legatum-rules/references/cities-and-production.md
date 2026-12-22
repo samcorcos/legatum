@@ -124,9 +124,10 @@ first (`City::grown_tiles`; the founding ring is not counted).
   tile of the *current ring*, the smallest hex distance from the city among its claim candidates
   (unowned tiles touching its territory, no reach cap). Every claimable tile of a ring goes before
   any tile of the next. Within a ring the best `claim_score` wins: the tile's yields by the city's
-  focus (`economy::tile_score` of `owner_tile_yields`, whether or not it will be worked) plus
-  `CLAIM_PULL_WEIGHT` (4) × `resources::border_pull` toward known unclaimed Iron/Coal. Ties go to the
-  lowest hex (q, then r). Tiles beyond 3 hexes are claimed the same way. They are **unworked** and
+  focus (`economy::tile_score` of `economy::owner_tile_potential`, whether or not it will be worked),
+  plus 200 for a natural wonder, plus `CLAIM_PULL_WEIGHT` (4) × `resources::border_pull` toward known
+  unclaimed strategic deposits (3 on the deposit; 2 on a tile beside one that is within the city's work
+  radius). Ties go to the lowest hex (q, then r). Tiles beyond 3 hexes are claimed the same way. They are **unworked** and
   hatched only if no other city of the same empire can work them after the end-of-turn handoff below.
 - **Settling** (`settle_territory`, run for every city in city-id order by `process_borders`, and
   at once for a ruin's population gift): claims until `grown_tiles` = population − 1, one tile per

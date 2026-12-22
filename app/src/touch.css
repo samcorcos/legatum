@@ -178,8 +178,6 @@
   }
   @media not all and (min-height: 701px) {
     .game:has(.report) .minimap { visibility: hidden; }
-    /* An observer's report still stops above the bar with Play, Step and Speed. */
-    .game:has(.observer-bar:not(.clean)) .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--lens-bottom)); }
   }
   /* A card over an open panel leaves it little height: each loss already opens its own tile, so its button goes. */
   .game .losses-card footer { display: none; }

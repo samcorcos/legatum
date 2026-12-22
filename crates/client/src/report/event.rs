@@ -850,7 +850,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         } => {
             let why = match reason {
                 ExploreStopReason::Complete => "nothing reachable left to explore",
-                ExploreStopReason::Threatened => "known enemy military threatens this unit",
+                ExploreStopReason::Threatened => "an enemy unit you can see could attack it",
                 ExploreStopReason::Damaged => "health below 60",
                 ExploreStopReason::Blocked => "the planned route was blocked",
             };
@@ -2806,13 +2806,13 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                     -g
                 ),
             };
-            // Between two other empires "they ask 40 Gold · they answer" would be two different empires.
+            // Between two other empires "they" could be either one.
             let answer = if p.to == own {
                 "answer"
-            } else if p.gold != 0 && !ours {
-                "answer due"
-            } else {
+            } else if ours {
                 "they answer"
+            } else {
+                "answer due"
             };
             dip(
                 &offer_teams(p),

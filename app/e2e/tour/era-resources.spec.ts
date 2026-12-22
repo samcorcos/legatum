@@ -164,7 +164,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(tip.locator('.bd-title').first()).toContainText('Missing Niter');
     await expect(tip).not.toContainText(/0 of 0/);
     await expect(tip).toContainText('Your gunpowder units and Banks need it.');
-    await expect(tip).toContainText(/One unclaimed Niter deposit lies .* of /);
+    await expect(tip).toContainText(/One Niter deposit is unclaimed, .* of /);
     await expect(tip.getByRole('button', { name: 'Show on map' })).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'e02-era-chip-missing-niter-tip');
