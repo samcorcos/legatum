@@ -596,7 +596,7 @@ describe('wallsLine', () => {
     expect(wallsLine(f({ tier: 1, covered: 0, percent: 50 }), 'Athens', 'Spearman', 1, 18)).toEqual({ text: 'Level I Walls halve this hit: 18 damage, or 36 with Siege.', tone: 'plain' });
     expect(wallsLine(f({ tier: 1, covered: 0, percent: 50 }), 'Athens', 'Spearman', 0, 18)!.text).toBe('Level I Walls halve this hit.');
     // An air strike has no Siege, and Walls don't halve it (#2539).
-    expect(wallsLine(f({ tier: 1, covered: 0, percent: 100 }), 'Athens', 'Bomber', 1, 18)).toEqual({ text: "Air strikes do full damage to Athens's Walls.", tone: 'plain' });
+    expect(wallsLine(f({ tier: 1, covered: 0, percent: 100 }), 'Athens', 'Bomber', 1, 18)).toEqual({ text: "Athens's Walls don't halve air strikes.", tone: 'plain' });
     expect(wallsLine(f({ tier: 2, covered: 1, percent: 75 }), 'Athens', 'Spearman', 1, 27)).toEqual({ text: "Walls II: Siege does full damage only up to level I, so 75% damage to Athens's Walls. Machinery reaches level II.", tone: 'plain' });
     expect(wallsLine(f({ tier: 1, covered: 1, percent: 100 }), 'Athens', 'Spearman', 1, 36)!.tone).toBe('good');
     // Covered, the line says what is ignored; the red City fire row says the city still fires. Never "no Walls penalty" beside a red "Walls: ... fires first".
