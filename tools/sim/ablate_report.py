@@ -108,7 +108,7 @@ ALWAYS_ON = {
     "india_corruption", "byzantium_tagmatic",
     "celts_barbarian_peace", "mongols_moves",
     "mongols_commerce", "mongols_keshig", "mongols_no_terrain",
-    "sparta_veterans", "sparta_no_wounds", "sparta_kill_heal", "sparta_phalanx", "sparta_premium",
+    "sparta_veterans", "sparta_no_wounds", "sparta_phalanx", "sparta_premium",
     "athens_lyceum", "athens_ruins", "athens_weak_markets", "aztecs_flower_wars",
     "aztecs_no_horses",
 }
@@ -138,6 +138,8 @@ def first_applies(rule, games, faction):
     if rule in ("celts_sack", "celts_no_keep"):
         sacks = [g["telemetry"].get("celts_razes", {}).get(str(p["id"]), 0) for g, p in rows.values()]
         return f"first capture; {100 * sum(1 for x in sacks if x) // n}% of seats sack at least once ({statistics.mean(sacks):.1f} per seat)"
+    if rule == "sparta_capture_heal":
+        return "first city capture"
     if rule == "mongols_no_walls":
         ends = [g["telemetry"]["era_entries"].get(str(p["id"]), {}).get("2") for g, p in rows.values()]
         got = [t for t in ends if t is not None]

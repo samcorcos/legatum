@@ -89,7 +89,7 @@ faction_rules! {
     MongolsGoal => ("mongols_goal", Mongols, Strength),
     SpartaVeterans => ("sparta_veterans", Sparta, Strength),
     SpartaNoWounds => ("sparta_no_wounds", Sparta, Strength),
-    SpartaKillHeal => ("sparta_kill_heal", Sparta, Strength),
+    SpartaCaptureHeal => ("sparta_capture_heal", Sparta, Strength),
     SpartaPhalanx => ("sparta_phalanx", Sparta, Strength),
     SpartaPremium => ("sparta_premium", Sparta, Drawback),
     // Keep bit 42 vacant: retired Spartan slow healing.
@@ -302,6 +302,7 @@ impl<'de> Deserialize<'de> for FactionRuleSet {
                     | "celts_ambusher"
                     | "mongols_peace_passage"
                     | "sparta_slow_heal"
+                    | "sparta_kill_heal"
                     | "byzantium_companies"
                     | "byzantium_levy"
             ) {

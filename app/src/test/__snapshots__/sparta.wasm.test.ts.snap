@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Sparta WASM behavior > heals after a military kill 1`] = `
+exports[`Sparta WASM behavior > does not heal after a military kill (#2303) 1`] = `
 [
   {
     "at": {
@@ -65,21 +65,10 @@ exports[`Sparta WASM behavior > heals after a military kill 1`] = `
     "unit": 2,
     "unit_kind": "Scout",
   },
-  {
-    "healer_kinds": [
-      "Spearman",
-    ],
-    "hp_healed": 71,
-    "player": 0,
-    "type": "SpartaKillHeal",
-    "unit": 2,
-    "unit_kind": "Scout",
-    "victim_owner": 1,
-  },
 ]
 `;
 
-exports[`Sparta WASM behavior > heals after a military kill 2`] = `100`;
+exports[`Sparta WASM behavior > does not heal after a military kill (#2303) 2`] = `29`;
 
 exports[`Sparta WASM behavior > heals nearby regiments on capture without a Gold payout 1`] = `
 [
