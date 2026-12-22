@@ -97,6 +97,11 @@ jobs:
             echo "::error title=Native screens::Choose a branch other than master to run screens_of."
             exit 1
           fi
+          # GitHub would look up "a" for "a#b".
+          if [ -n "$SCREENS_OF" ] && { ! git check-ref-format "refs/heads/$SCREENS_OF" || [[ $SCREENS_OF == *[#%]* ]]; }; then
+            echo "::error title=Native screens::screens_of must be a plain branch name."
+            exit 1
+          fi
           # Its commit now, so the engine and the screens come from the same one. refs/heads/ rules out a fork's pull request.
           if [ -n "$SCREENS_OF" ]; then
             sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$SCREENS_OF" --jq .object.sha)

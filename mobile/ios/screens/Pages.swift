@@ -6,6 +6,8 @@
 let tourPages: [TourPage] = [
     // First, so a map that cannot start shows at once.
     TourPage("map", map: true, open: { $0.deselect() }, shown: { $0.snapshot?.selected == nil }),
+    // Close enough for the units' miniatures, improvements and Ha Long Bay.
+    TourPage("map-near", map: true, open: { $0.deselect(); await $0.zoomIn() }, shown: { $0.snapshot?.selected == nil }),
     TourPage("title", save: nil, open: { _ in }, shown: { $0.screen == .title && !$0.refreshing }),
     TourPage("title-continue", open: { $0.backToTitle() }, shown: { $0.screen == .title && $0.saved != nil }),
     TourPage("setup", save: nil, open: { $0.openSetup() }, shown: { $0.screen == .setup && $0.setup.page != nil }),

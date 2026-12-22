@@ -68,10 +68,7 @@ cleanup() {
 trap cleanup EXIT
 app=$build/Screens.app
 mkdir -p "$app/public"
-# The art the shipped app carries, but no sound: this app must stay silent on a developer's Mac.
-tools/release/app-dist.sh --art-only > /dev/null
-cp -R app/public/terrain "$app/public/"
-rsync -a --exclude audio --exclude cinematics app/dist/ "$app/public/"
+mobile/ios/screens/art.sh "$app/public"
 cp -R crates/wasm/tests/fixtures/saves "$app/saves"
 cat > "$app/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -141,7 +138,7 @@ basename "$root" > "$lock/owner"
 failed=0
 for size in "${sizes[@]}"; do
   case $size in
-    # No iPhone that runs these systems is 320 points wide, so the screens are laid out at 320x568 in the top left of an
+    # No iPhone on a current iOS is 320 points wide, so the screens are laid out at 320x568 in the top left of an
     # iPhone SE (same 2x pixels, status bar and lack of a home indicator), and the picture is cut to it.
     320) type=com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation; window=(-width 320 -height 568) ;;
     390) type=com.apple.CoreSimulator.SimDeviceType.iPhone-14; window=() ;;

@@ -21,3 +21,5 @@ PR #2383, issue 2374. `mobile/ios/screens/run.sh` photographs the SwiftUI pages.
 - **A simulator's first start takes about 3 minutes** on GitHub's Mac runners, and can swamp a busy Mac. Keep the devices,
   share them, and start one at a time.
 - **`LEGATUM_ENGINE_LIB` skips building the engine** when a built one is at hand, as in the CI job.
+- **Missing art draws nothing and says nothing.** The tour first carried `terrain` without `wonders`, and Ha Long Bay was a
+  plain hill in every picture. `mobile/ios/screens/art.sh` now lays out all of it, and a test paints the map from that.

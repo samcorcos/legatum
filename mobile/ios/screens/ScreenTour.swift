@@ -45,6 +45,16 @@ extension NativeGame {
         try? await Task.sleep(nanoseconds: 1_000_000_000)
     }
 
+    /// Bring the map twice as close, about a point a third of the way down the screen.
+    func zoomIn() async {
+        try? await Task.sleep(nanoseconds: 2_000_000_000) // the map is centred when it first shows
+        let screen = UIScreen.main
+        var (width, height) = (UserDefaults.standard.double(forKey: "width"), UserDefaults.standard.double(forKey: "height"))
+        if width == 0 { (width, height) = (Double(screen.bounds.width), Double(screen.bounds.height)) }
+        let scale = Double(screen.scale)
+        zoom(factor: 2, x: Float(width * 0.5 * scale), y: Float(height * 0.35 * scale))
+    }
+
     /// The first rival whose page opens, from the race page.
     func firstRival() async -> Int {
         openRivals()
