@@ -6,7 +6,7 @@ import { endTurn } from '../../gameOutcome';
 import { automatedUnits } from '../../automation';
 import { calendarLabel, effectiveTurnLimit, itemName, showsTurnLimit } from '../../data';
 import { feel } from '../../feel';
-import { contextFromViews, filterLines, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
+import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
 import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
 import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
@@ -46,7 +46,7 @@ function ReportRowView({ line, icon, place, onGo }: { line: ReportLine; icon: st
         <span className={`m-row-art m-emblem ${line.tone}`}><Glyph name={icon} size={22} /></span>
         <span className="m-row-text">
           <span className="m-row-line">{lineSegments(line).map((p, k) => p.tone ? <b key={k} className={p.tone === 'good' ? 'm-pos' : p.tone === 'bad' ? 'm-neg' : undefined}>{p.text}</b>
-            : p.literal ? <span key={k}>{p.text}</span> : <span key={k}><Amounts text={p.text} /></span>)}</span>
+            : p.literal ? <span key={k}>{p.text}</span> : <span key={k}><Amounts text={keepTurns(p.text)} /></span>)}</span>
           {place && <small>{place}</small>}
         </span>
         {more ? <span className="m-row-more" aria-hidden="true">{open ? '−' : '+'}</span> : goes ? <Icon name="ui-chevron-down" size={14} className="m-chev" /> : null}

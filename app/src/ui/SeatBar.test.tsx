@@ -11,6 +11,7 @@ import { skipSelected, sleepSelected } from '../commands';
 import { decodeOrders } from '../orderDecoding';
 import { scorchedEarthState, wildState } from '../test/goalActionsFixture';
 import { empireTitle } from '../empires';
+import { teamName } from '../diplomacy';
 
 let root: Root;
 let host: HTMLDivElement;
@@ -75,7 +76,7 @@ it('the incoming-offer primary action and End Turn review open the same inbox', 
     created_turn: view.turn, respond_by: view.turn + 2, relation_version: 0, required_teams: [0, 1] }];
   act(() => useGame.setState({ views: [view], selection: { kind: 'unit', id: 0 } }));
   expect(host.querySelector('.cta-label')?.textContent).toBe('Answer offer');
-  expect(host.querySelector('.cta-sub')?.textContent).toContain(`Answer by T${view.turn + 2}`);
+  expect(host.querySelector('.cta-sub')?.textContent).toBe(`${teamName(view, 1)} · by T${view.turn + 2}`);
   act(() => host.querySelector<HTMLButtonElement>('.cta')!.click());
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, ready: [false] });
   act(() => { useGame.setState({ diplomacyOpen: false }); readyAndPass(); });

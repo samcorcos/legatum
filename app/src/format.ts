@@ -1033,9 +1033,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     const ours = ctx.teamId === p.from;
     return g > 0 ? ` · ${ours ? 'you offer' : 'they offer'} ${g} Gold` : ` · ${ours ? 'you ask' : 'they ask'} ${-g} Gold`;
   };
-  // Between two other empires "they ask 40 Gold · they answer" would be two different empires.
-  const answerWords = (p: { gold?: number; from: number; to: number }) =>
-    ctx.teamId === p.to ? 'answer' : p.gold && ctx.teamId !== p.from ? 'answer due' : 'they answer';
+  // Between two other empires "they" could be either one.
+  const answerWords = (p: { from: number; to: number }) =>
+    ctx.teamId === p.to ? 'answer' : ctx.teamId === p.from ? 'they answer' : 'answer due';
   const peaceWar = (p: { from: number; to: number }) => ctx.teamId === p.from || ctx.teamId === p.to
     ? `your war with ${empire(ctx.teamId === p.from ? p.to : p.from)}`
     : `the war between ${empire(p.from)} and ${empire(p.to)}`;
@@ -2523,6 +2523,9 @@ export function toneCounts(lines: ReportLine[]): Record<Tone, number> {
   for (const l of lines) out[l.tone]++;
   return out;
 }
+
+/** "turn 18" never breaks before its number. */
+export const keepTurns = (text: string) => text.replace(/\bturn (?=\d)/g, 'turn\u00a0');
 
 /** A line's text split around any literal prefix and HP marks, in order. */
 export function lineSegments(l: ReportLine): { text: string; tone?: Tone; literal?: boolean }[] {

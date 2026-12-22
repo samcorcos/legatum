@@ -4,6 +4,7 @@ import { endTurnPrimaryLabel } from './EndTurnConfirmation';
 describe('endTurnPrimaryLabel', () => {
   it('names every pending decision kind without falling through to research', () => {
     expect(endTurnPrimaryLabel({ kind: 'diplomacy', id: 1, team: 2, label: 'Peace offer' }, [])).toBe('Answer offer');
+    expect(endTurnPrimaryLabel({ kind: 'diplomacy', id: 1, team: 2, call: true, label: 'Call to arms' }, [])).toBe('Answer call to arms');
     expect(endTurnPrimaryLabel({ kind: 'siege', id: 1, label: 'Bern is under attack' }, [])).toBe('Go to the city');
     expect(endTurnPrimaryLabel({ kind: 'goal', action: 'Swarm', title: 'Kindle the New Fire', line: '+3 VP, kept for good', label: 'Kindle the New Fire: +3 VP, kept for good' }, [])).toBe('Kindle the New Fire');
     expect(endTurnPrimaryLabel({ kind: 'goal', action: 'Colonia', title: 'Veteran ready: Colonia Victrix', act: 'Select the veteran', line: 'Level 3 melee veteran · +3 VP while you hold it', label: 'Veteran ready: Colonia Victrix' }, [])).toBe('Select the veteran');
