@@ -207,7 +207,9 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(139) | Some(140) | Some(141) | Some(142) | Some(143) | Some(144) | Some(145)
         | Some(146) | Some(147) | Some(148) | Some(149) | Some(150) | Some(151) | Some(152)
         | Some(153) | Some(154) | Some(155) | Some(156) | Some(157) | Some(158) | Some(159)
-        | Some(160) | Some(161) | Some(162) | Some(163) | Some(164) => upgrade_value_from_50(v),
+        | Some(160) | Some(161) | Some(162) | Some(163) | Some(164) | Some(165) => {
+            upgrade_value_from_50(v)
+        }
         Some(49) => upgrade_value_from_49(v),
         Some(n) if n == u64::from(legatum_core::RULES_VERSION) => parse_state(json),
         Some(n) => Err(format!(
@@ -406,7 +408,7 @@ mod tests {
     }
 
     #[test]
-    fn rules_165_saves_round_trip_and_a_version_164_save_is_refused() {
+    fn rules_166_saves_round_trip_and_a_version_165_save_is_refused() {
         // Rules 47: held shots at fallen cities; 48: Egypt's Nile and its Grow project. The save
         // shape only gains the project value, so a city growing on the Nile round-trips at 48,
         // and a 47 save is refused rather than migrated. Rules 49: Egypt starts knowing the Bronze
