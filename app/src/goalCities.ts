@@ -7,6 +7,7 @@
 import { isUnseated } from './capitalMark';
 import { RULES, factionGoalVp } from './data';
 import { empireOfPlayer } from './empires';
+import { verbFor } from './plural';
 import type { CityId, Faction, Hex, Order, PlayerId, PlayerPublic, PlayerView, UnitId } from './types';
 
 export type GoalCityKind = 'colonia' | 'tomb';
@@ -98,11 +99,11 @@ export function goalCityLine(view: HoldView, g: GoalCity): string {
   const vp = goalVp(g.kind), what = goalCityName(view, g);
   if (g.holder === view.me) return `${what}: you score ${vp} VP while you hold it.`;
   if (teamOf(view, g.holder) === view.team) return `${what}: your teammate scores ${vp} VP while holding it.`;
-  const holder = empireOfPlayer(view, g.holder);
-  if (isUnseated(view)) return `${what}: ${holder} scores ${vp} VP while holding it.`;
+  const holder = empireOfPlayer(view, g.holder), scores = verbFor(holder, 'score');
+  if (isUnseated(view)) return `${what}: ${holder} ${scores} ${vp} VP while holding it.`;
   return g.of === view.me
-    ? `${what}: ${holder} scores its ${vp} VP while holding it. Retake the city to score them.`
-    : `${what}: ${holder} scores ${vp} VP while holding it. Take the city to take the points.`;
+    ? `${what}: ${holder} ${scores} its ${vp} VP while holding it. Retake the city to score them.`
+    : `${what}: ${holder} ${scores} ${vp} VP while holding it. Take the city to take the points.`;
 }
 
 /** The goal points a capture of `city` by `captor` would take: one entry per goal city there that a rival team holds now. */

@@ -10,6 +10,7 @@ import { Icon } from './bits';
 import { Tip } from './Tip';
 import { sakokuChip, sakokuLine } from '../sakoku';
 import { tombChip, tombPublicLine, tombShort } from '../goalCities';
+import { possessiveName } from '../plural';
 import { empireVars } from './vpParts';
 import type { VpEmpire, VpModel, VpRow } from '../vpModel';
 import './vpHoldings.css';
@@ -59,7 +60,7 @@ export function TombChip({ members }: { members: VpEmpire[] }) {
       ? `${tombShort(st)}. ${st.working ? 'None of your cities builds or grows while the work is on.' : 'Paused: your cities build and grow; the count is kept.'}`
       : `${m.name}: ${tombPublicLine(st)}`;
     return <Tip key={m.id} hoverOnly content={title}><span className={`vhc-closed vhc-tomb${st.working ? ' working' : ''}`} data-testid="tomb-chip" data-owner={m.id}
-      aria-label={`${m.isMe ? 'Your' : `${m.name}'s`} ${tombShort(st)}${st.working ? '' : ', paused'}`}>
+      aria-label={`${m.isMe ? 'Your' : possessiveName(m.name)} ${tombShort(st)}${st.working ? '' : ', paused'}`}>
       <Icon name="goal-royal-tomb" size={11} />{tombChip(st)}
     </span></Tip>;
   })}</>;
@@ -72,7 +73,7 @@ export function LeadChip({ members, rules = decadenceRules() }: { members: VpEmp
   if (!ahead.length) return null;
   const top = ahead.reduce((a, b) => (b.lead > a.lead ? b : a));
   const says = (m: VpEmpire) => {
-    const who = m.isMe ? 'Your' : `${m.name}'s`, its = m.isMe ? 'your' : 'its';
+    const who = m.isMe ? 'Your' : possessiveName(m.name), its = m.isMe ? 'your' : 'its';
     return `${who} Power is ${m.lead}% above the average empire's. ${m.decadence > 0
       ? `The further ahead an empire is, the more its people grow complacent, so ${its} cities grow ${m.decadence}% slower and lose ${m.decadence}% of their Production, Gold and Science.`
       : `That is too little to cut any yield yet.`}`;
@@ -89,7 +90,7 @@ export function DecadenceChip({ members, rules = decadenceRules() }: { members: 
   const cut = members.filter((m) => m.decadence > 0);
   if (!cut.length) return null;
   const top = cut.reduce((a, b) => (b.decadence > a.decadence ? b : a));
-  const title = cut.map((m) => `${m.isMe ? 'Your' : `${m.name}'s`} cities grow ${m.decadence}% slower (smaller families) and lose ${m.decadence}% of their Production (sloth), Gold (luxury) and Science (complacency).`).join(' ')
+  const title = cut.map((m) => `${m.isMe ? 'Your' : possessiveName(m.name)} cities grow ${m.decadence}% slower (smaller families) and lose ${m.decadence}% of their Production (sloth), Gold (luxury) and Science (complacency).`).join(' ')
     + ` ${DECADENCE_FOOD_RULE}`;
   return <Tip hoverOnly content={title}><span className="vhc-decadence" data-testid="decadence-chip" aria-label={`Decadence: growth ${top.decadence}% slower, Production, Gold and Science cut by ${top.decadence}%`}>
     <Icon name="ui-trend-down" size={9} className="ui-mark" />{top.decadence}%

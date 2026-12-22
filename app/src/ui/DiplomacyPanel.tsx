@@ -28,6 +28,7 @@ import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { shownAiLevel } from '../aiLevel';
 import { publicRelationsModel } from '../relations';
 import { peaceScope } from '../peaceScope';
+import { possessiveName, verbFor } from '../plural';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
 import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
 import { QuickTradeView, TradeCell, useTradeRows } from './QuickTradeView';
@@ -111,7 +112,7 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
   return <div className="diplomacy-action">
     {definition && <p className="treaty-definition"><strong>{action.order.type === 'ProposeTreaty' && treatyLabel(action.order.kind)}:</strong> {definition}</p>}
     {queued ? queuedLine : button}
-    {lostJoins.map((c) => <p key={c.id} className="diplomacy-replaces">Your queued order to join {empireTitle(view, c.ally)}’s war on {empireTitle(view, c.target)} will lapse.</p>)}
+    {lostJoins.map((c) => <p key={c.id} className="diplomacy-replaces">Your queued order to join {possessiveName(empireTitle(view, c.ally))} war on {empireTitle(view, c.target)} will lapse.</p>)}
     {replaces && <p className="diplomacy-replaces" data-testid="diplomacy-replaces"><Icon name="ui-alert" size={12} className="ui-mark" /> {replaces}</p>}
     {join && <p className="diplomacy-join-war" data-testid="join-war"><Icon name="unit-spearman" size={13} className="ui-mark" /> {join}</p>}
     {/* A blocked action's reason is stated once for its empire row, not under each button. */}
@@ -389,7 +390,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
       <div className="offer-top-text">
         <h4 className="offer-headline" id={`offer-${call.id}`}>
           <EmpireMark view={view} team={call.ally} size={26} />
-          <span>Your ally {ally} calls you to war with {target}.</span>
+          <span>{ally} {verbFor(ally, 'call')} you to war with {target}.</span>
         </h4>
         <EmpireWhere view={view} team={call.ally} />
       </div>
@@ -415,7 +416,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
       {!ending && <span className="offer-deadline">Answer by turn {call.respond_by}</span>}
     </div>}
     {!ending && <>
-      {otherJoin && <p className="offer-meaning">You already plan to join {empireTitle(view, otherJoin.ally)}’s war on {target}.</p>}
+      {otherJoin && <p className="offer-meaning">You already plan to join {possessiveName(empireTitle(view, otherJoin.ally))} war on {target}.</p>}
       {join?.blocked_reason && !queuedDecline && <p className="muted">Can’t join now: {join.blocked_reason}</p>}
       <p className="offer-meaning">{ally} declared this war. You may join or decline; your Alliance stands either way. No answer counts as a decline.</p>
       <div className="offer-for-you"><span className="offer-for-you-label">For you</span>
@@ -650,7 +651,7 @@ export function DiplomacyPanel() {
             : <div className="diplo-inbox-empty"><h4 className="diplomacy-section">Needs your decision</h4><p className="muted">No offers waiting.</p></div>}
           {outgoing.map((p) => <SentOffer key={p.id} p={p} view={view} forecastView={forecastView} orders={orders} />)}
           {d.superseded.map((s, i) => <article className="diplomacy-item" key={`superseded-${i}`}>
-            <strong>{name(s.player)}’s order was dropped</strong>
+            <strong>{possessiveName(name(s.player))} order was dropped</strong>
             <p><Amounts text={describeOrder(s.order, { ...view, turn: s.reported_turn - 1 })} /></p>
             <p>{name(s.winner)} had the lower-numbered seat: <Amounts text={describeOrder(s.winner_order, { ...view, turn: s.reported_turn - 1 })} />.</p>
           </article>)}

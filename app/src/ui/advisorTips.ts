@@ -15,6 +15,7 @@ import { effectiveProduction, productionQueue } from '../orders';
 import { isExploring } from '../automation';
 import { clicksTo, clicksToCity, tileCycle } from '../map/tileCycle';
 import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } from '../empires';
+import { pluralName, verbFor } from '../plural';
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { captureForecast, citiesUnderAttack, forceText } from '../siege';
@@ -400,7 +401,9 @@ function enemyCount(v: PlayerView, units: { owner: number }[]): string {
   const n = units.length, noun = `military ${n === 1 ? 'unit' : 'units'}`;
   const onlyOwner = owners.length === 1 ? owners[0] : undefined;
   if (onlyOwner !== undefined && isBarbarian(onlyOwner)) return `Barbarians have ${n} ${noun}`;
-  return onlyOwner !== undefined ? `${empireOfPlayer(v, onlyOwner)} has ${n} ${noun}` : `${n} enemy ${noun} are`;
+  if (onlyOwner === undefined) return `${n} enemy ${noun} are`;
+  const owner = empireOfPlayer(v, onlyOwner);
+  return `${owner} ${pluralName(owner) ? 'have' : 'has'} ${n} ${noun}`;
 }
 const garrisoned = (v: PlayerView, city: CityView, except?: number) =>
   v.units.some((u) => u.owner === v.me && u.military && u.id !== except && hexEq(u.pos, city.pos));
@@ -865,7 +868,7 @@ function buyTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   const owner = empireOfPlayer(v, city.owner);
   const inCity = selection?.kind === 'city' && selection.id === city.id;
   return { key: 'buy', kind: 'buy', title: `You can buy ${city.name}`,
-    why: `${city.name} touches your land and costs ${best.price} Gold. ${owner} gets the Gold, and the city becomes yours when the turn ends.`,
+    why: `${city.name} touches your land and costs ${best.price} Gold. ${owner} ${verbFor(owner, 'get')} the Gold, and the city becomes yours when the turn ends.`,
     current: inCity ? 1 : 0,
     steps: [{ instruction: `${click(touch)} ${city.name}.`, target: tile(city.pos) },
       { instruction: `${click(touch)} Buy ${city.name}.`, target: { kind: 'control', name: 'buyCity' } }] };
