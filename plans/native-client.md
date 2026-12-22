@@ -161,11 +161,12 @@ As built: the city page and the turn report (`crates/native/src/city.rs`, `repor
 `NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
 (`crates/client/src/city.rs`, after `cityStats`), growth, the build and its plan with Change production in the
 bottom-right slot (the picker is a pushed page), tile buying as a list with each tile's yields, defence and buildings. The report is
-built in Rust from the turn's events with every line `format.ts` writes (`crates/client/src/report/`, one arm per
+built in Rust from the turn's events with every event line `format.ts` writes (`crates/client/src/report/`, one arm per
 event with no catch-all; parity `app/src/report.wasm.test.ts`, on the fixture saves' real turns and constructed
 events of every type, and it fails when `format.ts` gains a case Rust lacks). `crates/native/src/report.rs` keeps
-what concerns the player and a rival's public news, files it as War, Your empire or The world the way the web's
-phone does, and leaves moves out; the end-of-turn lines are its first four, fewer when they are long. Not yet: a
+what concerns the player and a rival's public news, files it as War, Your empire or The world by the line's
+category as the web's phone does (except that your own Wars and peaces go under War, and your own finds and eras
+under Your empire), and leaves moves out; the end-of-turn lines are its first four, fewer when they are long. Not yet: a
 line's detail rows and health bars, the Everyone filter and earlier turns' reports, and the phone sheet's lines that
 come from no event (where a Settler could go, a garrison free to leave, an objective or victory close).
 
