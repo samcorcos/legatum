@@ -6,11 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountDialog } from './AccountDialog';
 import { getAccountSession, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
+import { settled } from '../test/settled';
 
 let root: Root;
 let host: HTMLDivElement;
 
-const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+const pause = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+// Time for something that must not appear. To wait for something that must, use `settled`.
+const flush = () => pause(20);
 
 describe('AccountDialog', () => {
   const originalFetch = globalThis.fetch;
@@ -40,6 +43,12 @@ describe('AccountDialog', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
+
+  const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
+  const alertText = () => host.querySelector('[role="alert"]')?.textContent;
+  const status = () => host.querySelector('.account-status')?.textContent;
+  const offered = () => host.querySelector('[data-testid="import-local-save"]')?.textContent;
+  const removeButton = () => host.querySelector<HTMLButtonElement>('.account-save-remove')!;
 
   it('walks through email -> 6-digit code -> signed-in synced games -> sign out', async () => {
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -94,27 +103,24 @@ describe('AccountDialog', () => {
     await act(async () => { setVal(emailInput, 'sam@example.com'); });
     const sendForm = host.querySelector('form')!;
     await act(async () => { sendForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
-    await flush();
 
     // Step 2: Code input appears with dev hint.
-    expect(host.querySelector('[data-testid="dev-code-hint"]')?.textContent).toContain('654321');
+    await settled(() => expect(host.querySelector('[data-testid="dev-code-hint"]')?.textContent).toContain('654321'));
     const codeInput = host.querySelector('#account-code-input') as HTMLInputElement;
     expect(codeInput).toBeTruthy();
     await act(async () => { setVal(codeInput, '654321'); });
     const verifyForm = host.querySelector('form')!;
     await act(async () => { verifyForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
-    await flush();
 
     // Step 3: Signed-in state shows email and synced Athens Turn 18 save.
+    await settled(() => expect(host.querySelector('[data-testid="cloud-saves-list"]')?.textContent).toContain('Athens'));
     expect(host.textContent).toContain('sam@example.com');
-    expect(host.querySelector('[data-testid="cloud-saves-list"]')?.textContent).toContain('Athens');
     expect(host.querySelector('[data-testid="cloud-saves-list"]')?.textContent).toContain('Turn 18');
 
     // Step 4: Sign out returns to Sign in view.
     const signOutBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Sign out')!;
     await act(async () => { signOutBtn.click(); });
-    await flush();
-    expect(host.querySelector('#account-email-input')).toBeTruthy();
+    await settled(() => expect(host.querySelector('#account-email-input')).toBeTruthy());
   });
 
   it('preserves local autosaves and reports an error when a cloud save download fails', async () => {
@@ -149,21 +155,17 @@ describe('AccountDialog', () => {
 
     const onClose = vi.fn();
     await act(async () => root.render(<AccountDialog onClose={onClose} />));
-    await flush();
+    await settled(() => expect(button('Continue')).toBeTruthy());
+    await act(async () => { button('Continue').click(); });
 
-    const continueBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Continue')!;
-    await act(async () => { continueBtn.click(); });
-    await flush();
-
+    await settled(() => expect(alertText()).toContain('Could not download'));
     expect(onClose).not.toHaveBeenCalled();
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Could not download');
   });
 
   const signIn = () => {
     localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'f'.repeat(64), account: { id: 'acc-1', email: 'player@example.com' } }));
     resetAccountStateForTest();
   };
-  const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent === text)!;
 
   it('removes a synced game only on a second click', async () => {
     signIn();
@@ -173,25 +175,23 @@ describe('AccountDialog', () => {
       return Response.json({ saves: [{ campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 }] });
     }) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
-    await flush();
-    const x = host.querySelector<HTMLButtonElement>('.account-save-remove')!;
+    await settled(() => expect(removeButton()).toBeTruthy());
+    const x = removeButton();
     // A double click only arms it.
     await act(async () => { x.click(); x.click(); });
     await flush();
     expect(removed).not.toHaveBeenCalled();
     expect(host.querySelector('.account-save-row')!.textContent).toContain('Click × again to remove this synced game');
-    await act(async () => { await new Promise((r) => setTimeout(r, 380)); });
+    await pause(380);
     await act(async () => x.click());
-    await flush();
     // The server refused: the game stays and the window says so. Asked again, it goes.
-    expect(host.querySelector('[role="alert"]')!.textContent).toBe('Could not remove this synced game. Try again in a moment.');
+    await settled(() => expect(alertText()).toBe('Could not remove this synced game. Try again in a moment.'));
     await act(async () => x.click());
-    await act(async () => { await new Promise((r) => setTimeout(r, 380)); });
+    await pause(380);
     await act(async () => x.click());
-    await flush();
+    await settled(() => expect(host.textContent).toContain('No synced games yet.'));
     expect(removed).toHaveBeenCalledTimes(2);
     expect(host.querySelector('[role="alert"]')).toBeNull();
-    expect(host.textContent).toContain('No synced games yet.');
   });
 
   it('says the list did not load instead of "none yet", until a refresh works', async () => {
@@ -199,13 +199,11 @@ describe('AccountDialog', () => {
     let status = 503;
     globalThis.fetch = vi.fn(async () => Response.json({ saves: [] }, { status })) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
-    await flush();
-    expect(host.textContent).toContain('Could not load your synced games. Click Refresh to try again.');
+    await settled(() => expect(host.textContent).toContain('Could not load your synced games. Click Refresh to try again.'));
     expect(host.textContent).not.toContain('No synced games yet');
     status = 200;
     await act(async () => button('Refresh').click());
-    await flush();
-    expect(host.textContent).toContain('No synced games yet.');
+    await settled(() => expect(host.textContent).toContain('No synced games yet.'));
   });
 
   it.each([
@@ -217,11 +215,10 @@ describe('AccountDialog', () => {
       init?.method === 'DELETE' ? answer() : Promise.resolve(Response.json({ saves: [] }))
     )) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
-    await flush();
+    await settled(() => expect(button('Refresh')).toBeTruthy());
     await act(async () => button('Delete account').click());
     await act(async () => button('Delete permanently').click());
-    await flush();
-    expect(host.querySelector('[role="alert"]')!.textContent).toBe('We could not confirm your account was deleted. Check your connection and try again.');
+    await settled(() => expect(alertText()).toBe('We could not confirm your account was deleted. Check your connection and try again.'));
   });
 
   it.each([
@@ -237,19 +234,20 @@ describe('AccountDialog', () => {
       return Response.json({ error: 'unauthorized' }, { status });
     }) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
-    await flush();
+    await settled(() => expect(button('Refresh')).toBeTruthy());
     await act(async () => button('Delete account').click());
     for (const step of steps) {
       if (step === 'refresh') await act(async () => button('Refresh').click());
       else { status = step; await act(async () => button('Delete permanently').click()); }
-      await flush();
+      // The list is back, or the deletion has answered, before the next step.
+      await settled(() => expect(step === 'refresh' ? button('Refresh') : host.querySelector('[role="alert"]')).toBeTruthy());
+      await settled(() => expect(button('Deleting…')).toBeUndefined());
     }
-    expect(host.querySelector('#account-email-input')).toBeTruthy();
-    expect(host.querySelector('[role="alert"]')!.textContent).toBe(says);
+    await settled(() => expect(host.querySelector('#account-email-input')).toBeTruthy());
+    expect(alertText()).toBe(says);
     // Signing in again starts clean: the question is not still open.
     await act(async () => signIn());
-    await flush();
-    expect(button('Delete account')).toBeTruthy();
+    await settled(() => expect(button('Delete account')).toBeTruthy());
     expect(button('Delete permanently')).toBeUndefined();
   });
 
@@ -267,13 +265,11 @@ describe('AccountDialog', () => {
     await flush();
     await act(async () => button('Delete account').click());
     await act(async () => button('Delete permanently').click());
-    await flush();
+    await settled(() => expect(host.querySelector('[role="alert"]')).toBeTruthy());
     answerList();
-    await flush();
-    expect(host.textContent).toContain('No synced games yet.');
+    await settled(() => expect(host.textContent).toContain('No synced games yet.'));
     await act(async () => button('Delete permanently').click());
-    await flush();
-    expect(host.querySelector('[role="alert"]')!.textContent).toBe('You have been signed out. Your account may already be deleted.');
+    await settled(() => expect(alertText()).toBe('You have been signed out. Your account may already be deleted.'));
   });
 
   it('does not say "Synced" while the first list loads, nor while a game here is in no account', async () => {
@@ -286,11 +282,10 @@ describe('AccountDialog', () => {
     globalThis.fetch = vi.fn(async () => { await listed; return Response.json({ saves: [] }); }) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
     await flush();
-    expect(host.querySelector('.account-status')!.textContent).toBe('Syncing…');
+    expect(status()).toBe('Syncing…');
     answer();
-    await flush();
-    expect(host.querySelector('.account-status')!.textContent).toBe('1 game not synced');
-    expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 7 on this device');
+    await settled(() => expect(status()).toBe('1 game not synced'));
+    expect(offered()).toContain('Turn 7 on this device');
   });
 
   it('offers to sync a game again once its upload learns it was removed on another device', async () => {
@@ -303,11 +298,11 @@ describe('AccountDialog', () => {
     globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => init?.method === 'PUT'
       ? Response.json({ reason: 'deleted' }, { status: 409 }) : Response.json({ saves: [] })) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(status()).toBe('Synced'));
     await flush();
-    expect(host.querySelector('[data-testid="import-local-save"]')).toBeNull();
+    expect(offered()).toBeUndefined();
     await act(async () => { await uploadCloudSave(turn); });
-    await flush();
-    expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 9 on this device');
+    await settled(() => expect(offered()).toContain('Turn 9 on this device'));
   });
 
   // An older game removed from the account on another device, with a turn here never sent.
@@ -327,28 +322,26 @@ describe('AccountDialog', () => {
     let saves: unknown[] = [];
     globalThis.fetch = vi.fn(async () => Response.json({ saves })) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
-    await flush();
-    expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 9 on this device');
+    await settled(() => expect(offered()).toContain('Turn 9 on this device'));
+    await settled(() => expect(button('Refresh')).toBeTruthy());
     saves = [synced(9)];
-    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Refresh')!.click());
-    await flush();
-    expect(host.querySelector('[data-testid="cloud-saves-list"]')!.textContent).toContain('Turn 9');
-    expect(host.querySelector('[data-testid="import-local-save"]')).toBeNull();
-    expect(host.querySelector('.account-status')!.textContent).toBe('Synced');
+    await act(async () => button('Refresh').click());
+    await settled(() => expect(host.querySelector('[data-testid="cloud-saves-list"]')?.textContent).toContain('Turn 9'));
+    await settled(() => expect(offered()).toBeUndefined());
+    expect(status()).toBe('Synced');
   });
 
   it('takes the "not synced yet" row away when that game is removed with ×', async () => {
     await keepRemovedGame();
     globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => Response.json(init?.method === 'DELETE' ? { ok: true } : { saves: [synced(4)] })) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
-    await flush();
-    expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 9 on this device');
-    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
-    await act(async () => { await new Promise((r) => setTimeout(r, 380)); });
-    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
-    await flush();
-    expect(host.querySelector('[data-testid="cloud-saves-list"]')).toBeNull();
-    expect(host.querySelector('[data-testid="import-local-save"]')).toBeNull();
+    await settled(() => expect(offered()).toContain('Turn 9 on this device'));
+    await settled(() => expect(removeButton()).toBeTruthy());
+    await act(async () => removeButton().click());
+    await pause(380);
+    await act(async () => removeButton().click());
+    await settled(() => expect(host.querySelector('[data-testid="cloud-saves-list"]')).toBeNull());
+    await settled(() => expect(offered()).toBeUndefined());
   });
 
   it("offers to sync this device's newest game again once its synced copy is removed with ×", async () => {
@@ -359,14 +352,14 @@ describe('AccountDialog', () => {
     await writeAutosave({ campaign: 'camp-old', turn: 4, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' });
     globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => Response.json(init?.method === 'DELETE' ? { ok: true } : { saves: [synced(4)] })) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(removeButton()).toBeTruthy());
     await flush();
-    expect(host.querySelector('[data-testid="import-local-save"]')).toBeNull();
-    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
-    await act(async () => { await new Promise((r) => setTimeout(r, 380)); });
-    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
-    await flush();
-    expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 4 on this device');
-    expect(host.querySelector('.account-status')!.textContent).toBe('1 game not synced');
+    expect(offered()).toBeUndefined();
+    await act(async () => removeButton().click());
+    await pause(380);
+    await act(async () => removeButton().click());
+    await settled(() => expect(offered()).toContain('Turn 4 on this device'));
+    expect(status()).toBe('1 game not synced');
   });
 
   it('keeps the Sync button when syncing a game here fails', async () => {
@@ -377,10 +370,9 @@ describe('AccountDialog', () => {
     globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => init?.method === 'PUT'
       ? new Response(null, { status: 503 }) : Response.json({ saves: [] })) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
-    await flush();
+    await settled(() => expect(offered()).toBeTruthy());
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="import-local-save"] button')!.click());
-    await flush();
-    expect(host.textContent).toContain('Could not sync this game right now');
+    await settled(() => expect(host.textContent).toContain('Could not sync this game right now'));
     expect(host.querySelector('[data-testid="import-local-save"] button')).not.toBeNull();
   });
 
@@ -389,8 +381,8 @@ describe('AccountDialog', () => {
     let status = 200;
     globalThis.fetch = vi.fn(async () => Response.json({ saves: [{ campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 }] }, { status })) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
-    await flush();
-    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
+    await settled(() => expect(removeButton()).toBeTruthy());
+    await act(async () => removeButton().click());
     expect(host.querySelector('.account-save-row.armed')).toBeTruthy();
     await act(async () => button('Delete account').click());
     // One red question at a time.
@@ -398,11 +390,10 @@ describe('AccountDialog', () => {
     expect(document.activeElement).toBe(button('Cancel'));
     status = 401;
     await act(async () => button('Refresh').click());
-    await flush();
-    expect(host.querySelector('#account-email-input')).toBeTruthy();
+    await settled(() => expect(host.querySelector('#account-email-input')).toBeTruthy());
     status = 200;
     await act(async () => signIn());
-    await flush();
+    await settled(() => expect(button('Delete account')).toBeTruthy());
     expect(button('Delete permanently')).toBeUndefined();
   });
 
@@ -411,8 +402,7 @@ describe('AccountDialog', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} }));
     globalThis.fetch = vi.fn(async () => Response.json({}, { status: 503 })) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
-    await flush();
-    expect(host.textContent).toContain('Tap Refresh to try again.');
+    await settled(() => expect(host.textContent).toContain('Tap Refresh to try again.'));
     expect(host.textContent).not.toContain('Click');
   });
 });
