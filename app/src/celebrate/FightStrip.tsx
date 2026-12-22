@@ -28,7 +28,7 @@ export function useFightsPlaying(): boolean {
 }
 
 /**
- * Whether the turn's story waits for your fights: the queue is live, or held for its sprite sheets before it starts. A
+ * Whether the turn's story and alarms wait for your fights: the queue is live, or held for its sprite sheets before it starts. A
  * replay from the Losses card or the report never holds the story (it is asked for while the story may be up).
  */
 export function useStoryWaits(): boolean {
