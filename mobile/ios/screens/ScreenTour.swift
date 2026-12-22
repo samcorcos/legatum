@@ -75,6 +75,18 @@ extension NativeGame {
 
 @main
 final class ScreenTourApp: UIResponder, UIApplicationDelegate {
+    /// First thing: what the app, the engine, a panic or an exception says goes to the page's log.
+    override init() {
+        super.init()
+        let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        freopen(documents.appendingPathComponent("log").path, "a", stderr)
+        setvbuf(stderr, nil, _IONBF, 0)
+        NSSetUncaughtExceptionHandler { e in
+            fputs("\(e.name.rawValue): \(e.reason ?? "no reason")\n\(e.callStackSymbols.joined(separator: "\n"))\n", stderr)
+        }
+        ScreenTourScene.log("started")
+    }
+
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let configuration = UISceneConfiguration(name: nil, sessionRole: session.role)
@@ -95,8 +107,7 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
             try? files.removeItem(at: files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0])
             if let id = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: id) }
         }
-        // What the app, the engine and a panic say goes to the page's log.
-        freopen(files.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("log").path, "a", stderr)
+        Self.log("cleared")
         Self.refuseCommandBuffers()
         Self.log("launched")
         let game = NativeGame(onClassic: { reason in Self.finish(failed: reason ?? "It left for the classic screens.") })
@@ -132,7 +143,7 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
 
     /// A line in the page's log (run.sh), with the seconds since the app started.
     static func log(_ line: String) {
-        FileHandle.standardError.write(Data(String(format: "%6.1f s  %@\n", ProcessInfo.processInfo.systemUptime - started, line).utf8))
+        fputs(String(format: "%6.1f s  %@\n", ProcessInfo.processInfo.systemUptime - started, line), stderr)
     }
 
     private static let started = ProcessInfo.processInfo.systemUptime

@@ -180,15 +180,18 @@ for size in "${sizes[@]}"; do
         why="the app never answered; what it was doing is in FAILED-$page-$size.txt"
         sample "$pid" 3 -file "$out/FAILED-$page-$size.txt" > /dev/null 2>&1 || true
       else
-        sleep 5 # the report is written after the crash
-        report=$(find ~/Library/Logs/DiagnosticReports -name 'Screens*.ips' -newer "$build/launched" | tail -n 1)
-        why="the app crashed. $([ -z "$report" ] || crash "$report" || true)"
+        why="the app crashed. The Mac wrote no report within 60 seconds."
+        for _ in {1..12}; do # it is written after the crash, later on a busy Mac
+          sleep 5
+          report=$(find ~/Library/Logs/DiagnosticReports -name 'Screens*.ips' -newer "$build/launched" | tail -n 1)
+          [ -z "$report" ] || { why="the app crashed. $(crash "$report" 2>&1 || true)"; break; }
+        done
       fi
       step "FAILED  $page at $size: $why"
       bad=$((bad + 1))
       xcrun simctl io "$udid" screenshot "$out/FAILED-$page-$size.png" > /dev/null 2>&1 || true
     fi
-    sed 's/^/           /' "$documents/log" 2>/dev/null | tail -n 20 || true
+    sed 's/^/           /' "$documents/log" 2>/dev/null | tail -n 60 || true
     if [ $bad -ge 3 ]; then
       step "Three pages in a row failed: the rest at $size are not tried"
       break
