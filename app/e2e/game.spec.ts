@@ -87,7 +87,7 @@ test('Single Player: choose capital production and play six turns with VP visibl
     await expect(vp.getByTestId('leader-ribbon-mine').getByRole('img', { name: /^\d+ of 10 VP$/ })).toBeVisible();
     if (turn === 3) await expect(page.getByRole('button', { name: `Build ${first}`, exact: true })).toHaveAttribute('aria-pressed', 'true');
   }
-  expect(await autosave(page)).toMatchObject({ client: 'wasm', turn: 7 });
+  await expect.poll(() => autosave(page)).toMatchObject({ client: 'wasm', turn: 7 });
 });
 
 test('Single Player: the turn-one capital build is reachable at 1000×600', async ({ page }) => {
@@ -115,6 +115,8 @@ test('Autosave: reload and Continue restore the same turn and exact game state',
   await chooseCapitalProduction(page);
   await endTurn(page, 2);
   await endTurn(page, 3);
+  // The app saves just after it draws the new turn: wait for that save before reading it.
+  await expect.poll(async () => (await autosave(page)).turn).toBe(3);
   const before = await autosave(page);
   expect(before).toMatchObject({ client: 'wasm', turn: 3 });
   expect(before.game.length).toBeGreaterThan(0);
@@ -133,7 +135,7 @@ test('Autosave: reload and Continue restore the same turn and exact game state',
   expect(resumed.game).toBe(before.game);
   expect(resumed.turn).toBe(before.turn);
   await endTurn(page, 4);
-  expect(await autosave(page)).toMatchObject({ client: 'wasm', turn: 4 });
+  await expect.poll(() => autosave(page)).toMatchObject({ client: 'wasm', turn: 4 });
   expect(gpuRequests).toEqual([]);
 });
 

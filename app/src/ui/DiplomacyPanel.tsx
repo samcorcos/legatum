@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { endTurn } from '../gameOutcome';
 import { isReadOnlyObserver, useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
 import { betrayalsBy, blockedByContact, callEnding, endsCall, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction } from '../diplomacy';
@@ -348,7 +349,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
         </>
         : <>
           <p>If you accept now, Peace starts in turn {start}. This turn’s attacks still resolve.{p.gold ? ' The Gold moves when Peace is made. If the payer cannot pay then, the offer ends.' : isNoGoldPlayer(view) ? '' : ' Peace costs no Gold.'}</p>
-          <p>Borders close. Units left inside may stay, but cannot attack, heal or fortify there. Each move must bring them closer to an exit.</p>
+          <p>Borders close. Units left inside may stay, but can’t attack, heal or fortify there. Each move must bring them closer to an exit.</p>
         </>}
       <p>{RESOLUTION_RULE}</p>
       <p className="muted">{TEAMMATE_RULE}</p>
@@ -584,7 +585,7 @@ export function DiplomacyPanel() {
       <div className="diplo-head-title">
         <h2>Diplomacy</h2>
       </div>
-      <div className="diplomacy-tabs" role="tablist" aria-label={`Team diplomacy, turn ${view.turn}`}>
+      <div className="diplomacy-tabs" role="tablist" aria-label={`Team diplomacy, turn ${endTurn(view)}`}>
         <button role="tab" aria-selected={activeTab === 'inbox'} onClick={() => setTab('inbox')}>Empires</button>
         {showTrade && <button role="tab" aria-selected={activeTab === 'trade'} onClick={() => setTab('trade')}>Quick deals</button>}
         <button role="tab" aria-selected={activeTab === 'relations'} onClick={() => setTab('relations')}>Relations</button>

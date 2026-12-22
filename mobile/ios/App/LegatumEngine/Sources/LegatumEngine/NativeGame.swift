@@ -561,11 +561,14 @@ final class NativeGame: ObservableObject {
     }
 
     /// Choose a picker row: build it first in the picker's city, or research it next.
-    func choose(_ row: PickerRow, in picker: PickerSnapshot) {
+    func choose(_ row: PickerRow, in picker: PickerSnapshot) { choose(row.item, in: picker) }
+
+    /// Choose a row's item, or the same build on another of its tiles.
+    func choose(_ item: JSONValue, in picker: PickerSnapshot) {
         if picker.isResearch {
-            send(["m": "research", "tech": row.item.any])
+            send(["m": "research", "tech": item.any])
         } else if let city = picker.city {
-            send(["m": "build", "city": Int(city), "item": row.item.any])
+            send(["m": "build", "city": Int(city), "item": item.any])
         }
     }
 

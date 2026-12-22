@@ -5,15 +5,13 @@
 import { useMemo, useState } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { feel } from '../../feel';
-import { growthMetrics, METRICS, seriesOf, type Metric, type PostGame } from '../../postgame';
+import { growthMetrics, METRICS, seriesOf, storyOf, type Metric, type PostGame } from '../../postgame';
 import type { PlayerId, PlayerView } from '../../types';
 import { Glyph } from '../../ui/glyph';
 import { Icon } from '../../ui/index';
 
 type Part = 'summary' | 'time' | 'battles';
 const PARTS: { id: Part; label: string }[] = [{ id: 'summary', label: 'Summary' }, { id: 'time', label: 'Over time' }, { id: 'battles', label: 'Battles' }];
-/** "Your story" keeps the lines about you and the game's turning points, at most this many. */
-const STORY = 8;
 
 const fmt = (n: number) => Math.abs(n) >= 10_000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US');
 
@@ -35,7 +33,8 @@ export function GameReportPage({ view, pg, leave, onBack, onTitle, onMap }: { vi
     <div className="m-seg" role="tablist">
       {PARTS.map((p) => <button key={p.id} type="button" role="tab" aria-selected={part === p.id} className={part === p.id ? 'on' : undefined} data-part={p.id} onClick={() => { feel.select(); setPart(p.id); }}>{p.label}</button>)}
     </div>
-    <div className="m-gr-body" role="tabpanel" aria-label={PARTS.find((p) => p.id === part)!.label}>
+    {/* A new part starts at its top. */}
+    <div key={part} className="m-gr-body" role="tabpanel" aria-label={PARTS.find((p) => p.id === part)!.label}>
       {part === 'summary' ? <Summary pg={pg} /> : part === 'time' ? <OverTime pg={pg} view={view} /> : <Battles pg={pg} />}
     </div>
     <footer className="m-gr-dock">
@@ -47,7 +46,7 @@ export function GameReportPage({ view, pg, leave, onBack, onTitle, onMap }: { vi
 
 function Summary({ pg }: { pg: PostGame }) {
   const final = new Map(pg.stats.map((r) => [r.empire.id, pg.scored ? r.score : r.vp]));
-  const story = pg.timeline.filter((t) => t.yours || t.major).slice(-STORY);
+  const story = storyOf(pg.timeline);
   return <>
     <ol className="m-gr-rows" aria-label="Final standings" data-testid="report-standings">
       {pg.empires.map((e) => <li key={e.id} className={`${e.mine ? 'mine' : ''}${e.alive ? '' : ' fallen'}`}>
@@ -94,7 +93,7 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
         {lines.filter((l) => !l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={focus !== null && focus !== l.e.id ? 'dim' : undefined} />)}
         {lines.filter((l) => l.e.mine).sort((a, b) => Number(a.e.id === view.me) - Number(b.e.id === view.me)).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={`mine${focus !== null && focus !== l.e.id ? ' dim' : ''}`} />)}
       </svg>
-      <figcaption><span>Turn {pg.firstTurn}</span><span>{target ? `VP each turn · target ${target}` : METRICS[metric].note}</span><span>Turn {pg.lastTurn}</span></figcaption>
+      <figcaption><span>Turn {pg.firstTurn}</span><span>{target ? `VP each turn · target ${target}` : `${metric === 'vp' && pg.decidedOnScore ? 'The score decided the game. ' : ''}${METRICS[metric].note}`}</span><span>Turn {pg.lastTurn}</span></figcaption>
     </figure>
     <ol className="m-gr-rows compact" aria-label="At the end">
       {[...lines].sort((a, b) => final(b.values) - final(a.values)).map((l) => <li key={l.e.id} className={l.e.mine ? 'mine' : undefined}>

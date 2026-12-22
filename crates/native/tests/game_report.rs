@@ -19,7 +19,9 @@ fn call(s: &mut ClientSession, request: serde_json::Value) -> Snapshot {
 fn open(save: &str) -> (ClientSession, GameReport) {
     let mut s = ClientSession::open_file(save).unwrap();
     let snap = call(&mut s, json!({ "m": "snapshot" }));
+    let shown = snap.shown_turn;
     let end = snap.moment.expect("a finished game opens on its end");
+    let kicker = end.kicker.clone();
     assert_eq!(
         (end.kind, end.primary.as_str(), end.later, end.later_action),
         ("victory", "Game report", Some("View the map"), None)
@@ -27,7 +29,12 @@ fn open(save: &str) -> (ClientSession, GameReport) {
     assert!(snap.game_report.is_none());
     let snap = call(&mut s, json!({ "m": "dismiss_moment", "act": true }));
     assert!(snap.moment.is_none());
-    (s, snap.game_report.expect("the report is open"))
+    let report = snap.game_report.expect("the report is open");
+    // The map, the plate, the charts and the win's own line name one last turn.
+    let last = report.story.last().unwrap().turn;
+    assert_eq!(kicker, format!("Turn {last}"));
+    assert_eq!((report.measures[0].last_turn, shown), (last, last));
+    (s, report)
 }
 
 #[test]
@@ -68,11 +75,11 @@ fn the_report_holds_the_standings_the_lines_and_the_battles() {
     assert_eq!(
         labels,
         [
-            "Victory points",
+            "VP",
             "Cities",
             "Population",
             "Science",
-            "Techs",
+            "Technologies",
             "Gold",
             "Army points"
         ]
@@ -99,7 +106,7 @@ fn the_report_holds_the_standings_the_lines_and_the_battles() {
     assert_eq!(vp.target, Some(10));
     assert_eq!(
         vp.spoken,
-        "Victory points, turns 1 to 202. You ended with 10. You had the most: 10, on turn 193. The target was 10 VP."
+        "VP, turns 1 to 202. You ended with 10. You had the most: 10, on turn 193. The target was 10 VP."
     );
     // Whole numbers aloud, however long.
     assert_eq!(

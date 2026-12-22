@@ -291,6 +291,16 @@ fn battle_where(ctx: &Ctx, h: Hex) -> String {
     }
 }
 
+/// Where a fight was, after its target's name, with a space before it. A city's name already says it: never "your
+/// city Tara at Tara".
+fn target_where(ctx: &Ctx, b: &Battle) -> String {
+    let place = battle_where(ctx, b.at);
+    match b.target() {
+        Target::City(city) if place == format!("at {}", ctx.city(city)) => String::new(),
+        _ => format!(" {place}"),
+    }
+}
+
 /// The attacker's name; an aircraft whose hangar the player can't see is "air strike".
 fn striker(ctx: &Ctx, unit: UnitId, b: &Battle) -> String {
     if b.air_strike && ctx.unit_kind(unit).is_none() {
@@ -556,7 +566,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
     let atk = striker(ctx, attacker, b);
     let def = target_name(ctx, b);
     let from = from_where(ctx, b);
-    let place = battle_where(ctx, b.at);
+    let place = target_where(ctx, b);
     let comma_from = if from.is_empty() {
         String::new()
     } else {
@@ -611,7 +621,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
             } else {
                 format!(" ({})", from.trim())
             };
-            return base(category, format!("{atk} destroyed {def} {place}{from}."));
+            return base(category, format!("{atk} destroyed {def}{place}{from}."));
         }
         let hp = b.defender_hp_after;
         let outcome = match (&def_loss, strike) {
@@ -631,7 +641,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
         };
         return base(
             Category::Combat,
-            format!("{atk} bombarded {def} {place}{comma_from}: {outcome}"),
+            format!("{atk} bombarded {def}{place}{comma_from}: {outcome}"),
         )
         .whole(def_marked);
     }
@@ -660,7 +670,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
         .chain(atk_loss.map(|n| format!("attacker −{n} health")))
         .collect();
     let losses = losses.join(", ");
-    let fight = format!("{atk} {verb} {def} {place}{comma_from}");
+    let fight = format!("{atk} {verb} {def}{place}{comma_from}");
     if both {
         let next = if attacking || (b.meeting && defending) {
             " Needs orders."
@@ -737,20 +747,20 @@ fn retreat(
     }
     let name = ctx.unit_name(unit, owner, Some(kind));
     let advanced = if steps().any(|s| s.unit == attacker && s.to == Some(b.at)) {
-        " and moved into its tile"
+        " and took its tile"
     } else {
         ""
     };
+    let hp = b.defender_hp_after;
     let end = if reached.is_some() {
-        "got away"
+        format!("got away with {hp} health")
     } else {
-        "was stopped"
+        format!("was stopped and has {hp} health left")
     };
     base(
         Category::Combat,
         format!(
-            "{atk} hit the retreating {name}{from} (−{loss} health){advanced}. The {name} {end} with {} health. Needs orders.",
-            b.defender_hp_after
+            "{atk} hit the retreating {name}{from} (−{loss} health){advanced}. The {name} {end}."
         ),
     )
 }
@@ -849,9 +859,9 @@ pub fn volley_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
             Category::Combat
         },
         format!(
-            "{} {verb} {target} {}: {result}",
+            "{} {verb} {target}{}: {result}",
             cap(&force(ctx, group)),
-            battle_where(ctx, b.at)
+            target_where(ctx, b)
         ),
     )
     .at(b.at)
@@ -867,7 +877,10 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
     let owner = b.defender_owner();
     let hp_after = group.iter().map(|b| b.defender_hp_after).min().unwrap_or(0);
     let force = force(ctx, group);
-    let split = format!("its counterattack was split, {}", counter_split(group));
+    let split = format!(
+        "the attackers shared its counterattack: {}",
+        counter_split(group)
+    );
     let text = match *b.defender {
         Defender::City { city, .. } => {
             let strikes: Vec<_> = group.iter().map(|b| city_strike(ctx, b)).collect();
@@ -887,13 +900,13 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
                 format!(" ({hp_after} health left)")
             };
             format!(
-                "{}{} {} a combined assault by {force}; {split}{left}",
+                "{}{} {} a combined assault by {force}; {split}",
                 if owner == ctx.me() { "Your city " } else { "" },
                 ctx.city(city),
                 if hp_after <= 0 {
-                    "fell to 0 health under"
+                    "fell to 0 health under".into()
                 } else {
-                    "held against"
+                    format!("held{left} against")
                 }
             )
         }
@@ -912,7 +925,7 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
                     cap(&name)
                 ),
                 None => format!(
-                    "{} held {place} against a combined assault by {force}; {split} ({hp_after} health left)",
+                    "{} held {place} ({hp_after} health left) against a combined assault by {force}; {split}",
                     cap(&name)
                 ),
             }

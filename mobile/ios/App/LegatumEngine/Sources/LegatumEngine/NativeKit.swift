@@ -18,6 +18,10 @@ struct PageFrame<Content: View, Dock: View>: View {
     let kicker: String?
     let dismiss: PageDismiss
     let showsDock: Bool
+    /// Controls under the title that stay put while the body scrolls.
+    let pinned: AnyView?
+    /// Which part of the page shows: a new one starts at its top.
+    let part: String
     let onBack: () -> Void
     let content: () -> Content
     let dock: () -> Dock
@@ -25,12 +29,14 @@ struct PageFrame<Content: View, Dock: View>: View {
     @Environment(\.advisorPageTip) private var tip
 
     init(title: String, kicker: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
-         onBack: @escaping () -> Void,
+         pinned: AnyView? = nil, part: String = "", onBack: @escaping () -> Void,
          @ViewBuilder content: @escaping () -> Content, @ViewBuilder dock: @escaping () -> Dock) {
         self.title = title
         self.kicker = kicker
         self.dismiss = dismiss
         self.showsDock = showsDock
+        self.pinned = pinned
+        self.part = part
         self.onBack = onBack
         self.content = content
         self.dock = dock
@@ -67,6 +73,11 @@ struct PageFrame<Content: View, Dock: View>: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
+            if let pinned {
+                pinned
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+            }
             Rectangle().fill(Atlas.rule).frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -75,6 +86,7 @@ struct PageFrame<Content: View, Dock: View>: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .id(part)
             let docked = dock()
             let hasDock = showsDock && !(docked is EmptyView)
             if hasDock || tip != nil {
@@ -148,7 +160,8 @@ struct Meter: View {
 }
 
 /// The rows of a picker (production or research): what can be chosen first, with its turns, then what cannot yet,
-/// greyed with the reason. A tap chooses.
+/// greyed with the reason. A tap chooses. A wonder or an improvement says which tile it goes on, and a menu under it
+/// builds it on another.
 struct PickerList: View {
     let picker: PickerSnapshot
     let game: NativeGame
@@ -156,7 +169,11 @@ struct PickerList: View {
     /// The row's right-hand figure: its turns, nothing for a project (it runs until changed), "—" when unknown.
     private func turns(_ row: PickerRow) -> String {
         if row.isProject { return "" }
-        guard let n = row.turns else { return "—" }
+        return count(row.turns)
+    }
+
+    private func count(_ turns: Int?) -> String {
+        guard let n = turns else { return "—" }
         return n == 1 ? "1 turn" : "\(n) turns"
     }
 
@@ -164,6 +181,29 @@ struct PickerList: View {
     private var advised: Int? {
         guard let card = game.snapshot?.advisor, card.ringed == "build" || card.ringed == "tech" else { return nil }
         return card.row
+    }
+
+    /// The other tiles of a row's build, in a menu: choosing one builds it there.
+    private func otherTiles(_ row: PickerRow) -> some View {
+        Menu {
+            Section("Build it on another tile") {
+                ForEach(Array(row.sites.dropFirst().enumerated()), id: \.offset) { _, site in
+                    Button("\(site.place)\n\(site.note) · \(count(site.turns))") { game.choose(site.item, in: picker) }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text("Another tile")
+                    .font(Atlas.body(14))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundColor(Atlas.ink)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Build \(row.name) on another tile")
     }
 
     var body: some View {
@@ -198,6 +238,11 @@ struct PickerList: View {
                                     .font(Atlas.body(12))
                                     .foregroundColor(Atlas.muted)
                                     .fixedSize(horizontal: false, vertical: true)
+                            } else if let site = row.sites.first {
+                                Text("On \(site.place)\n\(site.note)")
+                                    .font(Atlas.body(12))
+                                    .foregroundColor(Atlas.muted)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         Spacer(minLength: 8)
@@ -224,6 +269,7 @@ struct PickerList: View {
                     .allowsHitTesting(false).accessibilityHidden(true) : nil)
                 .disabled(row.blocked != nil)
                 .id(index)
+                if row.blocked == nil, row.sites.count > 1 { otherTiles(row) }
             }
         }
     }

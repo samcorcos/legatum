@@ -20,6 +20,8 @@ struct GameReportStanding: Decodable {
     let fate: String?
     /// "10 VP" or "Score 1,240".
     let value: String
+    /// `value` is a score, not VP.
+    let score: Bool
     let mine: Bool
     let alive: Bool
 }
@@ -102,10 +104,8 @@ struct GameReportPage: View {
 
     var body: some View {
         // Back leads to the result the report was opened from.
-        PageFrame(title: "Game report", onBack: { game.send(["m": "show_end"]) }) {
-            HStack(spacing: 6) {
-                ForEach(GameReportPart.allCases, id: \.self) { segment($0) }
-            }
+        PageFrame(title: "Game report", pinned: AnyView(segments), part: part.rawValue,
+                  onBack: { game.send(["m": "show_end"]) }) {
             switch part {
             case .summary: summary
             case .time: GameReportOverTime(measures: report.measures)
@@ -125,6 +125,12 @@ struct GameReportPage: View {
                 }
                 .buttonStyle(AtlasButtonStyle(filled: true))
             }
+        }
+    }
+
+    private var segments: some View {
+        HStack(spacing: 6) {
+            ForEach(GameReportPart.allCases, id: \.self) { segment($0) }
         }
     }
 
@@ -167,7 +173,8 @@ struct GameReportPage: View {
                         Spacer(minLength: 8)
                         Text(row.value)
                             .font(Atlas.number(15))
-                            .foregroundColor(Atlas.ink)
+                            // VP is gold, as on the end plate; a score is ink.
+                            .foregroundColor(row.score ? Atlas.ink : Atlas.vp)
                             .fixedSize()
                     }
                     .modifier(GameReportRow())
@@ -332,7 +339,7 @@ private struct GameReportOverTime: View {
                 VStack(spacing: 0) {
                     ForEach(Array(measure.lines.enumerated()), id: \.offset) { index, line in
                         if index > 0 { RowSeparator() }
-                        row(line)
+                        row(line, vp: measure.label == "VP")
                     }
                 }
                 .rowGroup()
@@ -342,7 +349,7 @@ private struct GameReportOverTime: View {
         }
     }
 
-    private func row(_ line: GameReportLine) -> some View {
+    private func row(_ line: GameReportLine, vp: Bool) -> some View {
         let on = focus == line.style
         return Button {
             Feel.select()
@@ -366,7 +373,9 @@ private struct GameReportOverTime: View {
                         .foregroundColor(Atlas.accent)
                         .accessibilityHidden(true)
                 }
-                Text(line.last).font(Atlas.number(15))
+                Text(line.last)
+                    .font(Atlas.number(15))
+                    .foregroundColor(vp ? Atlas.vp : Atlas.ink)
             }
             .foregroundColor(Atlas.ink)
             .modifier(GameReportRow())

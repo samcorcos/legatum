@@ -2,6 +2,7 @@
 // turn at its head, then one 52 px row per place to go. Nothing in it is the next action, so it has no filled button;
 // leaving the game is a quiet row at the end. Rows that open a dialog or page put the sheet away first.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { endTurn } from '../../gameOutcome';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { calendarLabel, factionName } from '../../data';
 import { feel } from '../../feel';
@@ -149,7 +150,7 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
           : <span className="m-menu-portrait" />}
         <span className="m-menu-who">
           <h2>{faction ? factionName(faction) : 'Menu'}</h2>
-          <span className="m-mut">Turn {view.turn} · {calendarLabel(view.turn)}</span>
+          <span className="m-mut">Turn {endTurn(view)} · {calendarLabel(endTurn(view))}</span>
           <span className="m-mut" data-testid="menu-kept">{keptLine(kind, hostHere, signedIn, syncState)}</span>
         </span>
         <button type="button" className="m-x" aria-label="Close menu" onClick={onClose}><Icon name="ui-cross" size={16} /></button>

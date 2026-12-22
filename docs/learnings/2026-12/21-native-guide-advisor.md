@@ -61,13 +61,13 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
   the label, the advisor's cards and the Guide now share the one rule (`a_scout_and_a_unit_at_sea_sleep_as_their_tray_says`).
 - Each review round found more false native Guide lines because the guard only caught words someone had listed. What
   worked: a read of every native sentence holding breakdown, card, alarm, fills, lists, shows or opens, checked against
-  the Swift and session code (a world wonder, for example, needs a tile the native picker cannot choose: its row is
-  blocked "Choose a tile for this wonder"). A parity PR (deals #2389, moments #2355) also turns "is in the classic
+  the Swift and session code (a world wonder's tile, for example, could not be chosen on native
+  until #2538). A parity PR (deals #2389, moments #2355, the build list #2538) also turns "is in the classic
   screens" lines false; recheck them at each merge. Check the web Guide stays byte-identical by rendering master's
   `GuideContent.tsx` beside the branch's for every `phone`/touch combination.
 - A session the advisor is off in must not send its blank memory: the phone saves `advisor_memory` from every snapshot, so an online seat's default memory would wipe what the player learned. The snapshot sends `advisor_memory: null` online. (2026-12-22, #2354)
 - The online advisor is its own work: after Ready the turn button reads Keep planning (a ring on it un-readies), online it reads Ready not End turn, and a seat that joins mid-turn needs a plan at once. Off online until those are handled. (2026-12-22, advisor review of #2354)
-- The native turn report (`crates/native/src/report.rs`) tells fewer events than the web's: no interceptions, victory-count resets, wonder refunds, Royal Tomb work or failed orders. A Guide line that says "the turn report says" needs checking against its `Event::` arms; the bombardment population notches and siege gear are also web-only marks. (2026-12-22, UI review of #2354 r6)
+- Since #2378 the native turn report has the web's line for every event, but `crates/native/src/report.rs` still leaves some out: moves, a teammate's lines, most of a rival's own news, and the separate battles of a siege. Check a Guide line that says "the turn report says" against what that file keeps. The bombardment population notches and siege gear are web-only marks. (2026-12-22, #2354)
 - With the Settle lens on, the top three sites are ringed too, and a Roman veteran brings gold Colonia rings: the advisor's step names its own mark by what it is, "the tile the advisor rings", never by a colour (`crates/client/src/advisor.rs`). One mark, one colour word. (2026-12-22, #2354)
 - A public fact in the player view is not proof the native screens show it: the web's "every empire is told who paid" and "every empire sees the tomb's work" rest on web notices that the native report and moments lack. Walk the native Guide one block at a time with a file:line for each claim, and cut what has none. (2026-12-22, UI review of #2354 r7)
 - The Settle lens's strategic count is within `WORK_RADIUS` (3) tiles and skips deposits a rival owns (`crates/core/src/settlement.rs::site_strategic`); the web Guide had said "within two tiles". (2026-12-22, #2354)

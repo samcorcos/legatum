@@ -12,7 +12,7 @@ use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-/// "Your story" keeps the lines about you and the game's turning points, at most this many (the last ones).
+/// "Your story" is at most this many lines.
 const STORY: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -36,6 +36,8 @@ pub struct Standing {
     pub fate: Option<String>,
     /// "10 VP", or "Score 1,240" in a score game.
     pub value: String,
+    /// `value` is a score, not VP.
+    pub score: bool,
     /// On your team.
     pub mine: bool,
     pub alive: bool,
@@ -116,13 +118,10 @@ pub fn game_report(view: &PlayerView, ink: impl Fn(PlayerId) -> String) -> Optio
     let last_turn = h.first_turn + turns - 1;
     let score_game = is_score_game(view);
     let empires = empires(view, h, last_turn, score_game);
-    let timeline: Vec<Told> = h.chronicle.iter().map(|c| tell(c, view)).collect();
-    let mut story: Vec<Entry> = timeline
-        .iter()
-        .filter(|t| t.yours || t.major)
-        .map(|t| t.entry.clone())
-        .collect();
-    story.drain(..story.len().saturating_sub(STORY));
+    let mut timeline: Vec<Told> = h.chronicle.iter().map(|c| tell(c, view)).collect();
+    if let Some(at) = winning_hold(&h.chronicle) {
+        timeline[at].size = 0;
+    }
     let value = |e: &Empire| match score_game {
         true => i64::from(e.score),
         false => last(series(h, e.id, |s| ints(&s.vp))),
@@ -147,11 +146,12 @@ pub fn game_report(view: &PlayerView, ink: impl Fn(PlayerId) -> String) -> Optio
                     fell => fell.map(|turn| format!("Fell on turn {turn}")),
                 },
                 value: figure(value(e)),
+                score: score_game,
                 mine: e.mine,
                 alive: e.alive,
             })
             .collect(),
-        story,
+        story: story(&h.chronicle, &timeline),
         measures: measures(view, h, &empires, last_turn, ink),
         tallies: empires.iter().filter_map(|e| tally(e, h)).collect(),
         battles: timeline
@@ -204,9 +204,7 @@ fn empires(view: &PlayerView, h: &GameHistory, last_turn: u32, score_game: bool)
 /// Each measure's label, note and series, in the switcher's order (TS `METRICS`, `GROWTH_METRICS`).
 type Series = fn(&EmpireHistory) -> Vec<i64>;
 const MEASURES: [(&str, &str, Series); 9] = [
-    ("Victory points", "VP at the end of each turn", |s| {
-        ints(&s.vp)
-    }),
+    ("VP", "VP at the end of each turn", |s| ints(&s.vp)),
     ("Cities", "Cities held at the end of each turn", |s| {
         ints(&s.cities)
     }),
@@ -224,9 +222,11 @@ const MEASURES: [(&str, &str, Series); 9] = [
     ("Science", "Science produced each turn", |s| {
         ints(&s.science)
     }),
-    ("Techs", "Technologies known at the end of each turn", |s| {
-        ints(&s.techs)
-    }),
+    (
+        "Technologies",
+        "Technologies known at the end of each turn",
+        |s| ints(&s.techs),
+    ),
     (
         "Gold",
         "Gold in the treasury at the end of each turn",
@@ -306,7 +306,7 @@ fn measures(
             Some(Measure {
                 label,
                 note: if vp && on_score {
-                    format!("Decided on score. {note}")
+                    format!("The score decided the game. {note}")
                 } else {
                     (*note).into()
                 },
@@ -355,7 +355,8 @@ fn tally(e: &Empire, h: &GameHistory) -> Option<Tally> {
                 taken += usize::from(*by == e.id);
                 lost += usize::from(*from == e.id);
             }
-            // A city razed on its owner's order was taken before; one bombarded to ruins was never taken.
+            // A city razed on its owner's order was taken before, and nobody took it from them; one bombarded to ruins
+            // was never taken.
             Chronicle::Razed {
                 by,
                 from,
@@ -364,7 +365,7 @@ fn tally(e: &Empire, h: &GameHistory) -> Option<Tally> {
                 ..
             } => {
                 taken += usize::from(!ordered && !bombed && *by == e.id);
-                lost += usize::from(*(if *ordered { by } else { from }) == e.id);
+                lost += usize::from(!ordered && *from == e.id);
             }
             _ => {}
         }
@@ -398,6 +399,42 @@ struct Told {
     major: bool,
     /// A war, or a city taken or razed.
     battle: bool,
+    /// How big a moment it is: 0 the ending and the hold that won it, 1 what you won and lost, 2 your wars and the world's turning points,
+    /// 3 the rest.
+    size: u8,
+}
+
+/// Where the hold that won the game starts: the last one its winner started, when a hold decided it.
+fn winning_hold(chronicle: &[Chronicle]) -> Option<usize> {
+    let winner = chronicle.iter().find_map(|c| match c {
+        Chronicle::Won { team, reason, .. } if reason.contains(" VP for ") => Some(*team),
+        _ => None,
+    })?;
+    chronicle
+        .iter()
+        .rposition(|c| matches!(c, Chronicle::HoldStarted { team, .. } if *team == winner))
+}
+
+/// "Your story" (TS `storyOf`): the biggest moments about you or the whole game, in turn order. Among moments of one
+/// size the first of each kind comes before any second (the first city taken before the fifth), then the earlier turn.
+fn story(chronicle: &[Chronicle], timeline: &[Told]) -> Vec<Entry> {
+    let mut seen = Vec::new();
+    let mut picks: Vec<_> = chronicle
+        .iter()
+        .zip(timeline)
+        .filter(|(_, t)| t.yours || t.major)
+        .enumerate()
+        .map(|(at, (c, t))| {
+            let kind = (std::mem::discriminant(c), t.entry.tone);
+            let nth = seen.iter().filter(|k| **k == kind).count();
+            seen.push(kind);
+            (t.size, nth, at, &t.entry)
+        })
+        .collect();
+    picks.sort_by_key(|(size, nth, at, _)| (*size, *nth, *at));
+    picks.truncate(STORY);
+    picks.sort_by_key(|(_, _, at, _)| *at);
+    picks.into_iter().map(|(.., entry)| entry.clone()).collect()
 }
 
 fn tell(c: &Chronicle, view: &PlayerView) -> Told {
@@ -539,7 +576,7 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
         } => {
             let yours = mine(*player);
             let text = format!(
-                "{} scored the {} with {}: +{} VP",
+                "{} scored the {} with {} (+{} VP)",
                 name(*player),
                 in_sentence(*era, "Age"),
                 objective.split(':').next().unwrap_or_default(),
@@ -550,7 +587,13 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
         Chronicle::Goal { turn, player } => {
             let yours = mine(*player);
             let goal = crate::ledger::goal_name(view.faction_of(*player));
-            let text = format!("{} completed {goal}", name(*player));
+            let who = name(*player);
+            let whose = match who.as_str() {
+                "You" => "your",
+                _ if plural_people(&who) => "their",
+                _ => "its",
+            };
+            let text = format!("{who} completed {whose} goal: {goal}");
             (*turn, text, yours, tone(yours))
         }
         Chronicle::Eliminated { turn, player } => {
@@ -572,16 +615,13 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
         }
         Chronicle::HoldStarted { turn, team: t } => (
             *turn,
-            format!("{} reached the VP target and began to hold it", team(*t)),
+            format!("{} reached the VP target and started holding it", team(*t)),
             ours(*t),
             if ours(*t) { "mine" } else { "against" },
         ),
         Chronicle::HoldBroken { turn, team: t } => (
             *turn,
-            format!(
-                "{} dropped below the VP target: the hold was broken",
-                team(*t)
-            ),
+            format!("{} fell below the VP target, so the hold ended", team(*t)),
             ours(*t),
             if ours(*t) { "against" } else { "neutral" },
         ),
@@ -624,6 +664,26 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
             c,
             Chronicle::War { .. } | Chronicle::Captured { .. } | Chronicle::Razed { .. }
         ),
+        size: match c {
+            Chronicle::Won { .. } | Chronicle::Drawn { .. } => 0,
+            Chronicle::Eliminated { player, .. } if *player == view.me => 0,
+            Chronicle::Captured { .. }
+            | Chronicle::Razed { ordered: false, .. }
+            | Chronicle::Objective { .. }
+            | Chronicle::Eliminated { .. }
+            | Chronicle::HoldStarted { .. }
+            | Chronicle::HoldBroken { .. }
+            | Chronicle::GreatWork { .. }
+            | Chronicle::Goal { .. } => {
+                if yours {
+                    1
+                } else {
+                    2
+                }
+            }
+            Chronicle::War { .. } | Chronicle::Era { first: true, .. } => 2,
+            _ => 3,
+        },
     }
 }
 

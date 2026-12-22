@@ -2306,6 +2306,8 @@ dialog.settings-modal {
 /* A phone slip is at most 280px wide (phone-native/02-spec.md, "Slip"). */
 .m-phone .tip-bubble.tip-pinned {
   max-width: 280px;
+  min-height: 46px;
+  padding-right: 44px;
   /* A shadow at the bottom edge while a long breakdown has more to scroll; the first layer scrolls with the text and covers it at the end. */
   background:
     linear-gradient(to top, var(--tip-bg) 40%, transparent) bottom / 100% 36px no-repeat local,
@@ -2324,6 +2326,14 @@ dialog.settings-modal {
   background: none;
   border: 1px solid transparent;
   cursor: pointer;
+}
+/* On a phone the × has the right margin to itself: it stays put while a long breakdown scrolls, and adds no height to a short one. */
+.m-phone .tip-pinned > .tip-close {
+  position: sticky;
+  top: -12px; /* sticky counts from inside the tip's 12px padding */
+  width: 44px;
+  height: 44px;
+  margin: -12px -44px -32px 0;
 }
 @media (hover: hover) {
   .tip-close:hover {

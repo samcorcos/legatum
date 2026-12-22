@@ -859,6 +859,115 @@ fn pickers_list_the_citys_builds_and_the_research_in_the_factions_names() {
     );
 }
 
+/// One row per wonder and per improvement, on its best tile, with every other tile in `sites`.
+#[test]
+fn a_build_that_takes_a_tile_is_one_row_with_its_tiles() {
+    let mut s = game(&[0]);
+    let c = city(&mut s, 0, hex(4, 4));
+    let me = PlayerId(0);
+    s.player_mut(me).techs.insert(TechId::Masonry);
+    // One Desert tile (1 Gold) at the edge of the city, among Grassland.
+    let desert = hex(4, 4)
+        .within(1)
+        .into_iter()
+        .rfind(|h| *h != hex(4, 4))
+        .unwrap();
+    for h in hex(4, 4).within(1) {
+        let t = s.map.get_mut(h).unwrap();
+        t.owner = Some(me);
+        t.city = Some(c);
+    }
+    s.map.get_mut(desert).unwrap().terrain = Terrain::Desert;
+    let view = view_of(s.clone(), 0);
+    let detail = view.cities[0].detail.as_ref().unwrap();
+    let offered = detail
+        .options
+        .iter()
+        .filter(|o| matches!(o.item, ProductionItem::Wonder { .. }))
+        .count();
+    assert!(offered > 1, "the core offers the wonder once per tile");
+    let rows = production_rows(&view, c);
+    let open: Vec<&str> = rows
+        .iter()
+        .filter(|r| r.blocked.is_none())
+        .map(|r| r.name.as_str())
+        .collect();
+    let names: BTreeSet<&str> = open.iter().copied().collect();
+    assert_eq!(names.len(), open.len(), "{open:?}");
+    let at = rows.iter().position(|r| r.name == "Marib Dam").unwrap();
+    let mut dam = rows[at].clone();
+    assert_eq!(dam.sites.len(), offered);
+    let wonder = |tile| ProductionItem::Wonder {
+        building: BuildingKind::MaribDam,
+        tile,
+    };
+    assert_eq!(dam.item, wonder(desert), "the tile that gives up least");
+    assert_eq!(dam.sites[0].note, "Gives up 1 Gold");
+    assert_eq!(dam.sites[1].note, "Gives up 2 Food");
+    // The tile in hand leads, and the rest keep their order.
+    let other = dam.sites[2].item;
+    let rest: Vec<_> = dam
+        .sites
+        .iter()
+        .map(|x| x.item)
+        .filter(|x| *x != other)
+        .collect();
+    assert!(dam.covers(other));
+    dam.show(other);
+    assert_eq!(dam.item, other);
+    assert_eq!(dam.sites[0].item, other);
+    assert_eq!(
+        dam.sites[1..].iter().map(|x| x.item).collect::<Vec<_>>(),
+        rest
+    );
+    // Two tiles that read the same are one choice, and the tile in hand is the one that stays.
+    let mut twins = dam.clone();
+    twins.sites[1].place = twins.sites[0].place.clone();
+    twins.sites[1].note = twins.sites[0].note.clone();
+    twins.merge_alike();
+    assert_eq!(twins.sites.len(), dam.sites.len() - 1);
+    assert_eq!(twins.sites[0].item, other);
+    // Progress on a tile makes that tile the suggestion, while it is the build in hand and once it is banked.
+    let kept = other;
+    let suggested = |s: &GameState| {
+        production_rows(&view_of(s.clone(), 0), c)
+            .into_iter()
+            .find(|r| r.name == "Marib Dam")
+            .unwrap()
+            .item
+    };
+    let city = s.cities.get_mut(&c).unwrap();
+    city.producing = Some(kept);
+    city.production_stored = 40;
+    assert_eq!(suggested(&s), kept);
+    s.cities.get_mut(&c).unwrap().switch_production(None);
+    assert_eq!(suggested(&s), kept);
+}
+
+/// A Mine on Iron says the supply it adds, also for Egypt, whose tiles give no Production.
+#[test]
+fn a_mine_on_iron_says_the_supply_it_adds() {
+    for (faction, note) in [
+        (Faction::Egypt, "Adds 1 Iron supply"),
+        (Faction::Sparta, "Adds 2 Production · 1 Iron supply"),
+    ] {
+        let mut s = game_with(&[0], &[faction], RelationState::War);
+        let c = city(&mut s, 0, hex(4, 4));
+        let me = PlayerId(0);
+        s.player_mut(me)
+            .techs
+            .extend([TechId::BronzeWorking, TechId::IronWorking]);
+        let t = s.map.get_mut(hex(5, 4)).unwrap();
+        t.owner = Some(me);
+        t.city = Some(c);
+        t.terrain = Terrain::Hills;
+        t.resource = Some(legatum_core::resources::Resource::Iron);
+        let rows = production_rows(&view_of(s, 0), c);
+        let mine = rows.iter().find(|r| r.name == "Mine").unwrap();
+        assert_eq!(mine.sites[0].note, note, "{faction:?}");
+    }
+}
+
 // ---- envelope ----
 
 #[test]

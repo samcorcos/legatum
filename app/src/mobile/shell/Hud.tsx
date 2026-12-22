@@ -1,6 +1,7 @@
 // The phone's floating instruments over the map: treasury, the victory race, research and the menu across the top,
 // strategic supplies down the left edge, and one chip, red for a city under attack and amber for an army closing on it (02-spec.md, section 5).
 import { useMemo, type ReactNode } from 'react';
+import { endTurn } from '../../gameOutcome';
 import { pointsAvailable } from '../../pointsAvailable';
 import { TECH_NAME } from '../../data';
 import { hoardReadout } from '../../factionReadouts';
@@ -110,7 +111,7 @@ function Race({ view }: { view: PlayerView }) {
 /** Blitz: "12/40", the turn out of the limit. The last five turns wear the plaque's warning ring. */
 function TurnCounter({ view }: { view: PlayerView }) {
   const limit = view.turn_limit ?? scoreTurnLimit();
-  const shown = view.finished && !view.continued_after_victory ? Math.min(view.turn, limit) : view.turn;
+  const shown = endTurn(view);
   const last = shown > limit - 5;
   return <span className={`m-fl m-plq m-limit${last ? ' warn' : ''}`} role="img" aria-label={`Turn ${shown} of ${limit}`} data-testid="turn-counter">
     <b aria-hidden="true">{shown}<span className="m-of">/{limit}</span></b>

@@ -362,6 +362,8 @@ enum Planner {
 #[derive(Debug, Serialize)]
 pub struct Snapshot {
     pub turn: u32,
+    /// The turn the map names: a finished game's is the one it ended on (`moments::end_turn`).
+    pub shown_turn: u32,
     pub me: PlayerId,
     pub faction: String,
     pub finished: bool,
@@ -2645,13 +2647,24 @@ impl ClientSession {
             }
         });
         let decisions = self.decisions();
+        let advice = self.advice_now();
+        // The picker item the advisor's current step says to tap.
+        let advised = advice
+            .as_ref()
+            .and_then(|a| match &a.steps.get(a.current)?.target {
+                Some(AdvisorTarget::Control {
+                    name: Control::Build | Control::Tech,
+                    value: Some(value),
+                }) => Some(value.clone()),
+                _ => None,
+            });
         let picker = self.picker.map(|p| match p {
             Picker::Production(city) => {
                 let head = self.plan.production_queue(view, city).first().copied();
                 // As the web phone's cards (`cityCards.ts`): of the rows it cannot build, none that
                 // already stands somewhere ("The Yam Relay Station already stands in …") and none this
                 // people can never build. A row it can build is always listed.
-                let rows: Vec<_> = production_rows(view, city)
+                let mut rows: Vec<_> = production_rows(view, city)
                     .into_iter()
                     .filter(|r| match r.blocked.as_deref() {
                         None => true,
@@ -2661,7 +2674,22 @@ impl ClientSession {
                         }
                     })
                     .collect();
-                let current = rows.iter().position(|r| Some(r.item) == head);
+                // The build in hand shows the tile it stands on, not the row's own suggestion.
+                let current = head.and_then(|head| {
+                    let at = rows.iter().position(|r| r.covers(head))?;
+                    rows[at].show(head);
+                    Some(at)
+                });
+                // The row the advisor says to tap builds on the tile it planned.
+                if let Some(item) = advised
+                    .clone()
+                    .and_then(|v| serde_json::from_value::<ProductionItem>(v).ok())
+                    && let Some(at) = rows.iter().position(|r| r.covers(item))
+                    && Some(at) != current
+                {
+                    rows[at].show(item);
+                }
+                rows.iter_mut().for_each(PickerRow::merge_alike);
                 PickerSnapshot::Production {
                     city,
                     rows,
@@ -2688,6 +2716,7 @@ impl ClientSession {
         };
         Ok(Snapshot {
             turn: view.turn,
+            shown_turn: crate::moments::end_turn(view),
             me: view.me,
             faction: format!("{faction:?}"),
             finished: view.finished,
@@ -2779,19 +2808,11 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
-            advisor: self.advice_now().map(|suggestion| {
-                let row =
-                    suggestion
-                        .steps
-                        .get(suggestion.current)
-                        .and_then(|step| match &step.target {
-                            Some(AdvisorTarget::Control {
-                                name: Control::Build | Control::Tech,
-                                value: Some(value),
-                            }) => picker_rows.iter().position(|item| item == value),
-                            _ => None,
-                        });
-                AdvisorCard { suggestion, row }
+            advisor: advice.map(|suggestion| AdvisorCard {
+                row: advised
+                    .as_ref()
+                    .and_then(|value| picker_rows.iter().position(|item| item == value)),
+                suggestion,
             }),
             advisor_pending: matches!(self.advice, Advice::Running(_)),
             advisor_memory: self.online.is_none().then(|| self.advisor.clone()),
@@ -3725,6 +3746,48 @@ fn name_orbs_under_more(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A wonder is one row for all its tiles (#2538): the advisor's ring finds that row, and tapping it builds on
+    /// the tile the plan chose, not the row's own suggestion.
+    #[test]
+    fn the_advised_wonder_row_shows_the_planned_tile() {
+        let setup = solo_setup(7, Faction::Switzerland);
+        let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        let city = s.view.cities[0].id;
+        let open = json!({ "m": "open_production", "city": city }).to_string();
+        let rows = |snap: &Snapshot| match &snap.picker {
+            Some(PickerSnapshot::Production { rows, .. }) => rows.clone(),
+            _ => panic!("the city's picker opens"),
+        };
+        let mut planned = None;
+        for _ in 0..60 {
+            s.call(r#"{"m":"research","tech":"Masonry"}"#).unwrap();
+            s.call(r#"{"m":"end_turn"}"#).unwrap();
+            let snap = s.call(&open).unwrap();
+            let dam = rows(&snap)
+                .into_iter()
+                .find(|r| r.name.contains("Marib") && r.blocked.is_none() && r.sites.len() > 1);
+            if let Some(dam) = dam {
+                planned = dam.sites.last().map(|site| (dam.item, site.item));
+                break;
+            }
+        }
+        let (suggested, planned) = planned.expect("Masonry opens the Marib Dam");
+        assert_ne!(suggested, planned);
+        s.advice = Advice::Ready(vec![Order::SetProduction {
+            city,
+            item: planned,
+        }]);
+        s.advisor.enabled = true;
+        let snap = s.call(&open).unwrap();
+        let row = snap
+            .advisor
+            .as_ref()
+            .and_then(|a| a.row)
+            .expect("the row has the ring");
+        assert_eq!(rows(&snap)[row].item, planned);
+    }
 
     /// Every advised orb under More is named through More by its label, a shot's Ranged Attack included.
     #[test]

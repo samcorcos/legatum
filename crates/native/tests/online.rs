@@ -786,7 +786,7 @@ fn both_phones_open_the_game_report_when_an_online_game_ends() {
                 .is_some_and(|s| s.iter().any(|r| r["name"] == "You")),
             "{report}"
         );
-        assert_eq!(report["measures"][0]["label"], "Victory points");
+        assert_eq!(report["measures"][0]["label"], "VP");
     }
 }
 

@@ -107,7 +107,10 @@ Pull requests, each shipped and tested on its own:
    current choice marked and its turns beside "Building now"), a refused choice is said under its title and the picker stays open, and a map tap
    while it is open only puts it away; the city page's Change production opens it (phase 2b; step 5 had a city tray), the research line on the top bar opens research,
    and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
-   Picker items go back to the session as the JSON it sent.
+   Picker items go back to the session as the JSON it sent. A wonder or an improvement is one row, not one per tile
+   (#2530): the row names the tile it goes on (kept progress first; then a wonder takes a tile off a resource that gives up
+   least, and an improvement takes a resource tile first, then the one that adds most; the row the advisor points at shows the planned tile first), "Another tile" under it is a menu of
+   the rest, and the city page names the tile being built on. The web places wonders on the map instead.
 6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
    Rust (`crates/native/src/saves.rs`, tested on Linux), files in Application Support/Autosaves, each save the
    web's envelope text plus a small record (the web's `AutosaveRecord` less its text), written to a temporary

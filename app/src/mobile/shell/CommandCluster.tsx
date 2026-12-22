@@ -1,6 +1,7 @@
 // The thumb zone when nothing is selected: the turn medallion (what still needs you) and one plaque that walks to
 // the next decision and becomes End turn only when nothing is left (02-spec.md, section 5).
 import { goalShortName, nextWords } from '../../decisionWords';
+import { endTurn } from '../../gameOutcome';
 import { feel } from '../../feel';
 import { canResolveToEnd, isSeatEliminated, useGame } from '../../store';
 import { nextStep, pendingDecisions } from '../../turnFlow';
@@ -67,8 +68,8 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
     </button>;
   }
   return <div data-overlay-slot="turn-dock" data-pending-decisions={decisions.length} style={{ display: 'contents' }}>
-    <button type="button" className="m-fl m-turn" aria-label={`This Turn: turn ${view.turn}${decisions.length ? `, ${decisions.length} still need you` : ''}`} aria-haspopup="dialog" onClick={() => { onOpenTurn(); feel.select(); }}>
-      <span><small>{clock ? <span role="timer">{clock}</span> : 'Turn'}</small><b data-testid="turn-number">{view.turn}</b></span>
+    <button type="button" className="m-fl m-turn" aria-label={`This Turn: turn ${endTurn(view)}${decisions.length ? `, ${decisions.length} still need you` : ''}`} aria-haspopup="dialog" onClick={() => { onOpenTurn(); feel.select(); }}>
+      <span><small>{clock ? <span role="timer">{clock}</span> : 'Turn'}</small><b data-testid="turn-number">{endTurn(view)}</b></span>
       {decisions.length > 0 && !ready && <i className="m-badge alert" aria-hidden="true">{decisions.length}</i>}
     </button>
     {plaque}
