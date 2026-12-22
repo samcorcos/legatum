@@ -456,7 +456,7 @@
     },
     {
      "k": "p",
-     "t": "A building or unit uses its supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more."
+     "t": "Each building or unit that needs a resource uses 1 supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more."
     },
     {
      "k": "p",
@@ -464,7 +464,7 @@
     },
     {
      "k": "p",
-     "t": "Each revealed strategic resource has a coin under the top bar showing its spare supply. A red mark means it is short or missing. Tap a coin to see what uses that supply, and tap a row to see it on the map. For a resource you lack, the page names who holds the deposits you have seen, and Show on map goes to the nearest one you could take."
+     "t": "Each revealed strategic resource has a coin under the top bar showing its spare supply. A red mark means it is short or missing. Tap a coin to see what uses that supply, and tap a row to see it on the map. If something of yours needs a resource you have none of, its page names who holds the deposits you have seen. Show on map then goes to the nearest one you could take."
     },
     {
      "k": "p",

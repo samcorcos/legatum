@@ -44,7 +44,9 @@ struct SupplyPageInfo: Decodable {
     let resource: String
     let name: String
     let title: String
+    /// When missing: who needs it (in red), then who holds the deposits (muted).
     let missing: String?
+    let holders: String?
     let nearest: HexPos?
     let shortNote: String?
     let goes: String?
@@ -141,7 +143,7 @@ struct SupplyRail: View {
                             }
                         Text("\(coin.spare)")
                             .font(Atlas.number(14))
-                            .foregroundColor(coin.alert ? Atlas.bad : Atlas.ink)
+                            .foregroundColor(Atlas.ink)
                             .fixedSize()
                     }
                     .padding(.horizontal, 6)
@@ -152,7 +154,7 @@ struct SupplyRail: View {
                 .plaque(corner: 22, edge: coin.alert ? Atlas.bad : Atlas.ink.opacity(0.85))
                 .coversMap()
                 .accessibilityLabel(coin.spoken)
-                .accessibilityHint("What uses it")
+                .accessibilityHint("Shows its supply")
             }
             Spacer(minLength: 0)
         }
@@ -174,6 +176,7 @@ struct SupplyPageView: View {
     var body: some View {
         PageFrame(title: page.title, kicker: "\(page.name) supply", onBack: { game.closePage() }) {
             if let missing = page.missing { note(missing, colour: Atlas.bad) }
+            if let holders = page.holders { note(holders) }
             if let short = page.shortNote { note(short, colour: Atlas.bad) }
             if let goes = page.goes {
                 VStack(alignment: .leading, spacing: 8) {
@@ -257,16 +260,16 @@ struct SupplyPageView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The needs, the shortage and the spare, as the web's tip totals them.
+    /// The needs and what supplies them when short (nothing is spare then), else the spare.
     private var sums: some View {
         VStack(spacing: 0) {
             if let totals = page.totals, totals.count == 2 {
                 line("Needs", "\(totals[0])", colour: Atlas.bad)
                 RowSeparator()
                 line("Supplies", "\(totals[1])")
-                RowSeparator()
+            } else {
+                line("Spare", "\(page.spare)", bold: true)
             }
-            line("Spare", "\(page.spare)", bold: true)
         }
         .rowGroup()
     }

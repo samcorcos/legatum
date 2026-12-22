@@ -48,13 +48,14 @@ fn a_supply_you_lack_says_who_holds_it_and_shows_the_nearest_deposit() {
         call(&mut s, json!({ "m": "open_supply", "resource": "Iron" }))["supply"]["page"].clone();
     assert_eq!(page["title"], "Missing Iron");
     let missing = page["missing"].as_str().unwrap();
-    assert!(
-        missing.starts_with("Your Classical and Medieval units, Forges and Universities need it. "),
-        "{missing}"
+    assert_eq!(
+        missing,
+        "Your Classical and Medieval units, Forges and Universities need it."
     );
+    let holders = page["holders"].as_str().unwrap();
     assert!(
-        missing.contains(" Iron deposits are unclaimed, the nearest "),
-        "{missing}"
+        holders.contains(" Iron deposits are unclaimed, the nearest "),
+        "{holders}"
     );
     // Nothing to list while you have none: the dock shows the nearest deposit you could take.
     assert!(page["goes"].is_null() && rows(&page).is_empty());
@@ -71,6 +72,11 @@ fn a_supply_you_lack_says_who_holds_it_and_shows_the_nearest_deposit() {
             .as_str()
             .unwrap()
             .starts_with("Each Iron deposit inside your borders supplies 2 Iron, 3 with a Mine.")
+    );
+    // Only the rule's first sentence: the rest is in the Guide.
+    assert_eq!(
+        page["rule"],
+        "Each Iron deposit inside your borders supplies 2 Iron, 3 with a Mine."
     );
 
     // A supply not revealed yet has no coin and no page.
@@ -125,5 +131,10 @@ fn each_user_of_a_supply_shows_its_place_on_the_map() {
         "{deposits:?}"
     );
     assert_eq!(page["supplied_total"], 5);
-    assert!(page["missing"].is_null() && page["nearest"].is_null() && page["short_note"].is_null());
+    assert!(
+        page["missing"].is_null()
+            && page["holders"].is_null()
+            && page["nearest"].is_null()
+            && page["short_note"].is_null()
+    );
 }

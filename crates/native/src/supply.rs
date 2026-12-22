@@ -5,7 +5,9 @@
 //! the session, like `economy.rs`. Nothing here is an order: online it reads the seat's own view the same way.
 
 use super::ClientSession;
-use legatum_client::supply::{SupplyTarget, UsedEntry, chip_supplies, supply_chip, supply_tip};
+use legatum_client::supply::{
+    SupplyTarget, UsedEntry, chip_supplies, supply_chip, supply_rule_text, supply_tip,
+};
 use legatum_core::Hex;
 use legatum_core::resources::{self, Resource, UNSUPPLIED_STRENGTH_PERCENT};
 use serde::{Deserialize, Serialize};
@@ -67,10 +69,12 @@ pub struct DepositRow {
 pub struct SupplyPage {
     pub resource: Resource,
     pub name: String,
-    /// "3 of 6 Iron at work, 1 idle", or "Missing Iron".
+    /// "3 of 6 Iron at work, 1 idle", "No Iron yet", or "Missing Iron".
     pub title: String,
-    /// When missing: who needs it, then who holds the deposits you have seen (or the Levy).
+    /// When missing: who needs it.
     pub missing: Option<String>,
+    /// When missing: who holds the deposits you have seen (or that the Levy takes it).
+    pub holders: Option<String>,
     /// The nearest deposit you could take, for the dock's Show on map.
     pub nearest: Option<Hex>,
     /// When short: what idle means (the title already says how many are idle).
@@ -141,6 +145,11 @@ impl ClientSession {
 
     pub(super) fn supply_snapshot(&self) -> SupplySnapshot {
         let view = &self.view;
+        let faction = view
+            .players
+            .iter()
+            .find(|p| p.id == view.me)
+            .map(|p| p.faction);
         let chips = chip_supplies(view);
         let coins = chips
             .iter()
@@ -188,19 +197,19 @@ impl ClientSession {
                     resource: s.resource,
                     title: if missing {
                         format!("Missing {name}")
+                    } else if idle == 0 && s.supplied.total == 0 {
+                        format!("No {name} yet")
                     } else if idle > 0 {
                         format!("{} of {} {name} at work, {idle} idle", tip.at_work, s.supplied.total)
                     } else {
                         format!("{} of {} {name} at work", tip.at_work, s.supplied.total)
                     },
-                    missing: tip
-                        .missing
-                        .as_ref()
-                        .map(|m| format!("{} {}", m.users, m.holders)),
+                    missing: tip.missing.as_ref().map(|m| m.users.clone()),
+                    holders: tip.missing.as_ref().map(|m| m.holders.clone()),
                     nearest: tip.missing.as_ref().and_then(|m| m.target),
                     short_note: (idle > 0).then(|| {
                         format!(
-                            "An idle building yields nothing, and an idle unit fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker. The newest go idle first."
+                            "Idle buildings yield nothing, and idle units fight {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns."
                         )
                     }),
                     goes: (!missing).then(|| format!("Where your {name} goes")),
@@ -209,7 +218,9 @@ impl ClientSession {
                     rows: if missing { Vec::new() } else { rows },
                     totals: (idle > 0).then_some((s.used.total, s.supplied.total)),
                     spare: tip.spare,
-                    spare_text: (!missing && idle == 0).then(|| tip.spare_text.clone()),
+                    // With no deposit and nothing using it, the no-deposit line already says the fix.
+                    spare_text: (!missing && idle == 0 && tip.no_deposit.is_none())
+                        .then(|| tip.spare_text.clone()),
                     supplied: format!("{name} supplied"),
                     deposits: tip
                         .deposits
@@ -228,7 +239,8 @@ impl ClientSession {
                         .collect(),
                     supplied_total: tip.deposits.total,
                     no_deposit: tip.no_deposit.clone(),
-                    rule: tip.rule.clone(),
+                    // The rule's first sentence: the web tip's other two are in the Guide.
+                    rule: supply_rule_text(s.resource, faction),
                     name,
                 }
             });

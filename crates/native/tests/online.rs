@@ -538,8 +538,10 @@ fn a_guest_sees_its_supply() {
     assert_eq!(coins[0]["resource"], "Iron", "{coins}");
     let page =
         w.play(1, json!({ "m": "open_supply", "resource": "Iron" }))["supply"]["page"].clone();
-    assert_eq!(page["title"], "0 of 0 Iron at work", "{page}");
+    assert_eq!(page["title"], "No Iron yet", "{page}");
     assert!(page["no_deposit"].is_string(), "{page}");
+    // The no-deposit line says the fix: it is not said again under the spare.
+    assert!(page["spare_text"].is_null(), "{page}");
 }
 
 #[test]
