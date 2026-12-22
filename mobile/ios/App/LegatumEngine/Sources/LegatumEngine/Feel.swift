@@ -13,8 +13,13 @@ enum Feel {
     static func turnResolved() { impact(.soft, "turnResolved") }
     static func invalid() {
         NativeSound.shared.play("invalid")
+        notify(.warning)
+    }
+
+    /// A moment's success, warning or error buzz, with no sound of its own.
+    static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
         guard NativeSettingsStore.shared.vibration else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        UINotificationFeedbackGenerator().notificationOccurred(type)
     }
 
     private static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle, _ sound: String) {

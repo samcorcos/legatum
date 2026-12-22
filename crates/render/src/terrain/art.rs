@@ -15,6 +15,7 @@ use rayon::prelude::*;
 use super::raster::Image;
 use super::sprite::Sprite;
 use super::towns::CityArt;
+use crate::files;
 use crate::noise::HEX_SIZE;
 
 /// A loose piece: its sprite and its drawn size in world units (foot at the bottom centre).
@@ -59,7 +60,7 @@ pub struct Library {
 const TOWN_HOUSE_WORLD: f64 = 8.8;
 
 fn sprite(path: &Path) -> Result<Sprite, String> {
-    let img = image::open(path)
+    let img = files::image(path)
         .map_err(|e| format!("{}: {e}", path.display()))?
         .to_rgba8();
     let (w, h) = img.dimensions();
@@ -199,7 +200,7 @@ pub fn detail_from(mut px: Vec<u8>) -> Vec<u8> {
 }
 
 fn load(path: &Path) -> Result<Image, String> {
-    let img = image::open(path)
+    let img = files::image(path)
         .map_err(|e| format!("{}: {e}", path.display()))?
         .to_rgba8();
     let (w, h) = img.dimensions();
@@ -211,7 +212,7 @@ impl TerrainArt {
     /// ([`CityArt::locate`]).
     pub fn load(terrain: &Path) -> Result<TerrainArt, String> {
         let g = terrain.join("ground");
-        let rock = image::open(terrain.join("library/rock/rock-512.webp"))
+        let rock = files::image(&terrain.join("library/rock/rock-512.webp"))
             .map_err(|e| format!("rock: {e}"))?
             .to_rgba8();
         let rock = if rock.dimensions() == (512, 512) {

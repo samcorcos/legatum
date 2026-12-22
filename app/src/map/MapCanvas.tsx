@@ -71,7 +71,7 @@ import { hasVisibleSmoulder } from './smoulder';
 import { holdAt, marchOf, momentTime, momentsLive, type March } from './momentFx';
 import { atWar, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
 
-import { emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
+import { clampCamera, emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
 import { retapsPreview, sameOrderContext, tapOrder, type PreviewTap, type TapOrder } from './tapOrders';
 import { deskShellOn } from '../desktop/flag';
 import { pendingRenameOrder, setUnitOrder } from '../orders';
@@ -1438,7 +1438,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       lastHoverBoxes = hoverNow;
       hoverDirty.current = false;
       dirty.current = false;
-      clampCamera(cam.current, f.view, size.current.w, size.current.h);
+      clampCamera(cam.current, worldBounds(f.view), size.current);
       let unitPos = new Map<number, { x: number; y: number }>();
       let unitShift: Map<number, { x: number; y: number }> | undefined;
       let unitMotion: Map<number, FxUnitMotion> | undefined;
@@ -2194,14 +2194,4 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       )}
     </div>
   );
-}
-
-function clampCamera(c: Camera, view: PlayerView, w: number, h: number) {
-  const b = worldBounds(view);
-  const halfW = w / 2 / c.zoom;
-  const halfH = h / 2 / c.zoom;
-  const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
-  // Allow panning a bit past the edge so edge tiles can be centered under panels.
-  c.x = clamp(c.x, b.minX - halfW * 0.6 + 40, b.maxX + halfW * 0.6 - 40);
-  c.y = clamp(c.y, b.minY - halfH * 0.6 + 40, b.maxY + halfH * 0.6 - 40);
 }

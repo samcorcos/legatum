@@ -8,6 +8,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe(`Wonder 
 
   test('the advisor stays in one row and map banners cannot show through the HUD', async ({ page }) => {
     const fixture = improvementCity({ techs: ['Masonry', 'IronWorking'] });
+    // The advisor follows the Hard planner, which starts no wonder before turn 80 with fewer than five cities.
+    fixture.turn = 85;
     await loadFixture(page, coreFixture(fixture), fixture.turn, true);
     await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState();

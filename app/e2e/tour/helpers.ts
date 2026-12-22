@@ -233,7 +233,10 @@ export async function openReport(page: Page) {
   const report = page.getByRole('complementary', { name: 'Turn report' });
   await expect.poll(async () => {
     const open = page.getByTestId('moment-lane').getByRole('button', { name: 'Turn report', exact: true });
+    // With no story up, the report opens from its button in This Turn.
+    const lastTurn = page.locator('button.last-turn[aria-expanded="false"]').first();
     if (await open.isVisible()) await open.click();
+    else if (await lastTurn.isVisible()) await lastTurn.click();
     return report.isVisible();
   }).toBe(true);
   // Opening the report used to scroll the app root (.game was overflow:hidden), which shifted the whole HUD up
