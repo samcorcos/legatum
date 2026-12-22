@@ -47,5 +47,10 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
       await slip.getByRole('button', { name: 'Close breakdown' }).tap();
       await expect(slip).toHaveCount(0);
     }
+    // A supply coin's slip still opens under the coin while the tray is up, never over the top row.
+    const coin = (await page.locator('.m-coin').first().boundingBox())!;
+    await page.locator('.m-coin').first().tap();
+    await expect(slip).toHaveCount(1);
+    expect((await slip.boundingBox())!.y, 'the slip opens under its coin').toBeGreaterThanOrEqual(coin.y + coin.height);
   });
 });

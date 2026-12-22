@@ -403,6 +403,8 @@ function avoidBoxes(trigger: HTMLElement | null, near = false): Box[] {
   for (const el of document.querySelectorAll(PRIMARY)) {
     // Behind a modal, the page's controls don't matter.
     if (modal && !modal.contains(el)) continue;
+    // A phone tray is kept clear only by its own tips: one from the top of the screen would jump over the top row.
+    if (el.matches('.m-tray') && !el.contains(trigger)) continue;
     // A hover-only label may cover the area it sits in (the sidebar), never a control elsewhere.
     if (near && el.contains(trigger)) continue;
     const r = el.getBoundingClientRect();
