@@ -715,7 +715,12 @@ impl ClientSession {
     fn lone_strike_forecast(&self, plane: UnitId, at: Hex) -> Option<BattleForecast> {
         if let Some(remote) = &self.online {
             // Online, the host forecasts it (an online seat holds no game).
-            return remote.forecast(Self::strike_ask(plane, at));
+            let ask = Self::strike_ask(plane, at);
+            let forecast = remote.forecast(ask.clone());
+            if self.air.target == Some(at) {
+                remote.ask_first(&ask);
+            }
+            return forecast;
         }
         let answer = self
             .with_game(|g| g.forecast_json(self.me, plane.0, at.q, at.r, "Ranged"))

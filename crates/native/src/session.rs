@@ -901,6 +901,7 @@ impl ClientSession {
             session.queue_moments(vec![fallen]);
         }
         crate::online::publish_view(session.handle, &session.view);
+        session.drop_campaign_orders();
         // A finished game has no orders to give.
         if !session.view.finished {
             let first = next_unit_needing_orders(&session.view, &session.plan.orders, None);
@@ -908,6 +909,40 @@ impl ClientSession {
         }
         session.publish_marks();
         Ok(session)
+    }
+
+    /// The plan, when it is the list the host held for this seat, back to the player's own orders. A list sent at
+    /// Ready also carries the campaigns' orders for their members, and left in the plan they would read as the
+    /// player's: each member would leave its campaign at the next Ready. They are taken out, with the leave orders
+    /// Ready adds, only when Ready on what is left gives the held list again; any other list is the plan as it was
+    /// (a member's order there is the player's). Automated builds and exploring steps stay: Ready replaces them.
+    fn drop_campaign_orders(&mut self) {
+        let held = self.plan.orders.clone();
+        let acts = |unit: UnitId| held.iter().any(|o| unit_action(o) == Some(unit));
+        let member = |unit: UnitId| {
+            let set = held.iter().rev().find_map(|o| match o {
+                Order::SetCampaign { unit: u, city } if *u == unit => Some(*city),
+                _ => None,
+            });
+            let before = || self.view.units.iter().find(|u| u.id == unit)?.campaign;
+            set.unwrap_or_else(before).is_some()
+        };
+        let own: Vec<Order> = held
+            .iter()
+            .filter(|o| match o {
+                Order::SetCampaign { unit, city: None } => !acts(*unit),
+                o => !unit_action(o).is_some_and(member),
+            })
+            .cloned()
+            .collect();
+        if own.len() == held.len() {
+            return;
+        }
+        self.plan.orders = own;
+        let ready = self.orders_to_submit();
+        if ready.len() != held.len() || !held.iter().all(|o| ready.contains(o)) {
+            self.plan.orders = held;
+        }
     }
 
     /// An online game's next view from the host: a new turn (with the report of the one that ended), or the same turn
@@ -927,10 +962,12 @@ impl ClientSession {
         if new_turn {
             remote.new_turn();
         }
+        let mut held = false;
         match resync {
             Some(orders) if new_turn => {
                 remote.sent = Some(orders.clone());
                 self.plan = Plan::new(orders);
+                held = true;
             }
             // The same turn after a reconnect: this phone's plan stands, and goes to the host again. Joining clears Ready.
             Some(_) => {
@@ -946,6 +983,9 @@ impl ClientSession {
             None => {}
         }
         let before = std::mem::replace(&mut self.view, view);
+        if held {
+            self.drop_campaign_orders();
+        }
         if new_turn {
             self.notice = None;
             self.quotes.borrow_mut().clear();
@@ -2421,6 +2461,9 @@ impl ClientSession {
 
     /// What the screens draw now.
     pub fn snapshot(&self) -> Result<Snapshot, String> {
+        if let Some(remote) = &self.online {
+            remote.new_asks();
+        }
         let view = &self.view;
         let orders = &self.plan.orders;
         let faction = view.faction_of(view.me);
