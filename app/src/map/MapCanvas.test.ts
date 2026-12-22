@@ -2,8 +2,10 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createMapSurface, type MapSurface } from './mapSurface';
 import { MapCanvas } from './MapCanvas';
-import { draw, HEX_SIZE, type Camera } from './render';
+import { tileOnScreen } from './screenPos';
+import { clearPerspectiveTerrain, draw, HEX_SIZE, type Camera } from './render';
 import { hexEq, hexToPixel, neighbors, tileIndex } from '../hex';
 import { useGame } from '../store';
 import * as cityFire from '../cityFire';
@@ -16,7 +18,8 @@ import { hexAt } from '../hex';
 import { setOverlay } from './overlays';
 import { Game } from '../wasm-pkg/legatum.js';
 
-vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
+vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
+vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), clearPerspectiveTerrain: vi.fn(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
 
 let root: Root;
 let map: HTMLCanvasElement;
@@ -47,7 +50,7 @@ beforeEach(async () => {
   preference = Object.assign(new EventTarget(), { matches: false }) as MediaQueryList;
   vi.spyOn(window, 'matchMedia').mockReturnValue(preference);
   // A frame for the hover alone clips the map canvas before it draws (the draw itself is mocked): give that canvas a context to clip.
-  const clip = { save() {}, restore() {}, setTransform() {}, beginPath() {}, rect() {}, clip() {} } as unknown as CanvasRenderingContext2D;
+  const clip = { save() {}, restore() {}, setTransform() {}, resetTransform() {}, clearRect() {}, beginPath() {}, rect() {}, clip() {} } as unknown as CanvasRenderingContext2D;
   // Cast: three's types add a WebGPU overload of getContext that a 2D mock cannot match.
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) { return this.classList.contains('map-canvas') ? clip : null; } as never);
   const client = new FixtureClient();
@@ -70,6 +73,135 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+function mapMode(detail: '2d' | '3d') {
+  act(() => { window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail })); });
+}
+
+it('presents only ready frames and returns to the same game on device loss', async () => {
+  const gpu = { draw: vi.fn().mockReturnValueOnce(false).mockReturnValue(true), dispose: vi.fn() };
+  const open = vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
+  const before = useGame.getState();
+  expect(open).not.toHaveBeenCalled();
+  mapMode('3d');
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+  frame(performance.now());
+  expect(map.dataset.mapMode).toBe('2d');
+  frame(performance.now());
+  expect(map.dataset.mapMode).toBe('3d');
+  expect(gpu.draw.mock.lastCall![0]).toBe(vi.mocked(draw).mock.lastCall![1]);
+  expect(document.querySelector('[data-map-surface]')).toBe(open.mock.calls[0][0]);
+  open.mock.calls[0][1]();
+  frame(performance.now());
+  expect(gpu.dispose).toHaveBeenCalledTimes(1);
+  expect(document.querySelector('[data-map-surface]')).toBeNull();
+  expect(map.dataset.mapMode).toBe('2d');
+  expect(vi.mocked(draw).mock.lastCall![2]).toBe(false);
+  expect(useGame.getState().client).toBe(before.client);
+  expect(useGame.getState().selection).toEqual(before.selection);
+  expect(useGame.getState().orders).toEqual(before.orders);
+  open.mockResolvedValueOnce(gpu);
+  mapMode('3d');
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+  frame(performance.now());
+  expect(map.dataset.mapMode).toBe('3d');
+  expect(open.mock.calls[1][0]).not.toBe(open.mock.calls[0][0]);
+});
+
+it('keeps both visible layers together until the GPU can draw the latest camera', async () => {
+  const gpu = { draw: vi.fn().mockReturnValue(true), dispose: vi.fn() };
+  const open = vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
+  mapMode('3d');
+  await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+  frame(performance.now());
+  const layer = document.querySelector('[data-map-surface]');
+  expect(layer).not.toBeNull();
+  const redraw = () => (window as unknown as { legatumMap: { redraw(): void } }).legatumMap.redraw();
+  vi.mocked(draw).mockClear();
+  gpu.draw.mockReturnValueOnce('defer');
+  capture();
+  const unit = useGame.getState().views![0].units[0];
+  const shown = tileOnScreen(unit.pos)!;
+  act(() => useGame.getState().select(null));
+  camera().x += HEX_SIZE * Math.sqrt(3);
+  redraw();
+  frame(performance.now());
+  expect(draw).not.toHaveBeenCalled();
+  expect(map.dataset.mapMode).toBe('3d');
+  expect(document.querySelector('[data-map-surface]')).toBe(layer);
+  expect(tileOnScreen(unit.pos)).toEqual(shown);
+  mouse('pointerdown', unit.pos);
+  mouse('pointerup', unit.pos);
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: unit.id });
+  camera().x += 1;
+  frame(performance.now());
+  expect(tileOnScreen(unit.pos)!.x).not.toBe(shown.x);
+  expect(draw).toHaveBeenCalledOnce();
+  expect(vi.mocked(draw).mock.lastCall![2]).toBe(true);
+  expect(vi.mocked(draw).mock.lastCall![1]).toBe(gpu.draw.mock.lastCall![0]);
+});
+
+it('evicts painted chunks before recording a fogged seat with the same player id', () => {
+  const state = useGame.getState();
+  expect(state.views![0].me).toBe(0);
+  act(() => useGame.setState({ observer: { ...state.observer, active: true, perspective: 'god' } }));
+  frame(performance.now());
+  const clear = vi.mocked(clearPerspectiveTerrain);
+  clear.mockClear();
+  vi.mocked(draw).mockClear();
+  map.toggleAttribute('data-map-recording', true);
+  const filtered = { ...state.views![0] };
+  act(() => useGame.setState({ observer: { ...state.observer, active: true, perspective: 0 }, views: [filtered] }));
+  expect(clear).toHaveBeenCalledOnce();
+  expect(draw).toHaveBeenCalled();
+  expect(clear.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(draw).mock.invocationCallOrder[0]);
+  expect(vi.mocked(draw).mock.calls[0][1].view).toBe(filtered);
+});
+
+it('records the current ground behind the marks only during capture and after successful presentation', async () => {
+  const gpu = { draw: vi.fn().mockReturnValue(true), dispose: vi.fn() };
+  const open = vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
+  const ctx = map.getContext('2d')!;
+  const copy = vi.fn<(source: CanvasImageSource, x: number, y: number) => void>(() => {
+    expect(ctx.globalCompositeOperation).toBe('destination-over');
+  });
+  ctx.drawImage = copy;
+  mapMode('3d');
+  await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+  frame(performance.now());
+  expect(copy).not.toHaveBeenCalled();
+  map.toggleAttribute('data-map-recording', true);
+  map.dispatchEvent(new Event('legatum-map-recording'));
+  expect(copy).not.toHaveBeenCalled();
+  frame(performance.now());
+  expect(copy).toHaveBeenCalledWith(open.mock.calls[0][0], 0, 0);
+  expect(copy).toHaveBeenCalledOnce();
+  gpu.draw.mockReturnValueOnce(false);
+  map.dispatchEvent(new Event('legatum-map-recording'));
+  copy.mockClear();
+  frame(performance.now());
+  expect(copy).not.toHaveBeenCalled();
+  frame(performance.now());
+  expect(copy).toHaveBeenCalledOnce();
+  map.toggleAttribute('data-map-recording', false);
+  map.dispatchEvent(new Event('legatum-map-recording'));
+  frame(performance.now());
+  expect(copy).toHaveBeenCalledOnce();
+});
+
+it('disposes a late surface without drawing it after opt-out', async () => {
+  let resolve!: (gpu: MapSurface) => void;
+  const open = vi.mocked(createMapSurface).mockReturnValueOnce(new Promise<MapSurface>((done) => { resolve = done; }));
+  const gpu = { draw: vi.fn(), dispose: vi.fn() };
+  mapMode('3d');
+  await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+  mapMode('2d');
+  resolve(gpu);
+  await vi.waitFor(() => expect(gpu.dispose).toHaveBeenCalledOnce());
+  frame(performance.now());
+  expect(gpu.draw).not.toHaveBeenCalled();
+  expect(map.dataset.mapMode).toBe('2d');
 });
 
 it.each([
