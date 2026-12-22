@@ -134,7 +134,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           </>
         )}
         {mine && unit.sight != null && (
-          <Tip content={`${sightSentence(unit.sight, onHills)} Units on Hills see over Forest and Hills; Mountains still block.`} className="up-stat">
+          <Tip content={onHills ? `${sightSentence(unit.sight, true)} From here it sees over Forest and Hills.` : `Sees ${unit.sight} tiles. On Hills it sees 1 more, and over Forest and Hills.`} className="up-stat">
             <span className="lbl"><RingMedallion icon="effect-insight" tone="neutral" size={22} />Sight</span>
             <b>{unit.sight}</b>
           </Tip>
