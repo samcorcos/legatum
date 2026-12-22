@@ -5,4 +5,4 @@ one row for all its tiles, so a plan for any tile but the row's first matched no
 built on another tile. Both branches passed their own tests, and the files merged without a conflict there.
 
 The picker now shows the planned tile first in the row the advisor says to tap (`PickerRow::show` in
-`crates/native/src/session.rs`). When rows are grouped, check everything that finds a row by its item.
+`crates/client/src/pickers.rs`, called from `crates/native/src/session.rs`). When rows are grouped, check everything that finds a row by its item.
