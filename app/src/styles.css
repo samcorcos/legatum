@@ -1128,6 +1128,10 @@ dialog.settings-modal {
 .supply-tip .supply-idle-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 1px 0; }
 .supply-tip .supply-show-map { flex: none; font-size: 12px; }
 .supply-tip .supply-totals { color: var(--bad); }
+/* The sum under the users is set off, so it never reads as another user (a phone shows it above them). */
+.supply-tip .supply-used + .supply-totals { margin-top: 4px; border-top: 1px solid var(--frame); }
+.m-phone .supply-tip .supply-used + .supply-totals { margin-top: 0; border-top: 0; }
+.supply-tip .supply-missing-note { margin-bottom: 6px; }
 .supply-tip .supply-used { min-width: 0; }
 .supply-tip .supply-row-idle { font-weight: 600; white-space: nowrap; }
 .supply-tip .supply-user > .supply-count { min-width: 24px; text-align: right; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
@@ -1141,7 +1145,6 @@ dialog.settings-modal {
 .m-phone .supply-tip .supply-user > .supply-show-cell { width: 100%; text-align: left; }
 .m-phone .supply-tip .supply-user > .supply-show-cell:empty { display: none; }
 /* The tap area is taller than the words: underline the words, not the area. */
-.m-phone .supply-tip .supply-missing-note { margin-bottom: 6px; }
 /* The negative margins keep that area from opening a gap around the words. */
 .m-phone .supply-tip .supply-missing-note .supply-show-map { position: relative; margin-block: -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
 /* Positioned, so the next row doesn't take the taps on the part it overlaps. */
