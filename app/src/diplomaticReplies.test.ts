@@ -41,4 +41,6 @@ it('names every part of the score in the table and leaves out the notes', () => 
   // Declined on a passing score: the table must not claim the score decided it.
   expect(replyScore(reply(false, 12, 'Base score: -10', 'Shared enemy: +22'))?.decided).toBe(false);
   expect(replyScore(reply(false, null, 'The proposer is too close to victory'))).toBeNull();
+  // A reply saved before the AI listed its score this way.
+  expect(replyScore(reply(true, 19, 'Base score: -10', 'Shared enemy: +25', 'Their army it keeps off us: +9; wars it forecloses: -60', 'Fee 0 Gold and 4 Gold/turn upkeep: score -4'))).toBeNull();
 });

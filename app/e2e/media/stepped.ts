@@ -232,7 +232,7 @@ export async function resolveTurn(page: Page, turn: number, orders: any[] = []) 
   const now = await page.evaluate(() => Date.now());
   await page.clock.pauseAt(now + 3000);
   await cinemaOff(page, true);
-  const covers = page.locator('.alarm-screen, .era-takeover, .moment-card.unlock, .promo-modal');
+  const covers = page.locator('.alarm-screen, .era-takeover, .moment-card.unlock, .promo-modal, .unit-intro');
   for (let i = 0; i < 8 && ((await covers.count()) > 0 || !(await page.locator('[data-overlay-slot="turn-dock"]').count())); i++) {
     await page.keyboard.press('Escape');
     await page.clock.runFor(400);

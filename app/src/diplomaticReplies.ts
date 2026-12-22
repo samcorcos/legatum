@@ -62,7 +62,7 @@ export function replyReason(reply: Reply): string | null {
   return best && (reply.accepted ? rest : -rest) <= best.size ? best.line : null;
 }
 
-/** The AI's score part by part, or null when it saved none. `decided` is false when something else settled the answer. */
+/** The AI's score part by part, or null when it saved none, or an older game's parts don't add up. `decided` is false when something else settled the answer. */
 export function replyScore(reply: Reply): { table: Breakdown; decided: boolean } | null {
   const { score, reasons } = reply.proposal.explanation ?? { score: null, reasons: [] };
   if (score === null) return null;
@@ -70,5 +70,6 @@ export function replyScore(reply: Reply): { table: Breakdown; decided: boolean }
     const [, label, value] = SCORED.exec(reason) ?? [];
     return label ? [[SCORE_LINES[label]?.name ?? 'Everything else', Number(value)]] : [];
   });
+  if (parts.reduce((sum, [, value]) => sum + value, 0) !== score) return null;
   return { table: { parts, total: score }, decided: reply.accepted === score >= 0 };
 }
