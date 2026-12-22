@@ -135,9 +135,7 @@ final class NativeSound {
         })
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification,
                                             object: nil, queue: .main) { [weak self] _ in
-            // Not every interruption reports its end.
-            self?.interrupted = false
-            self?.resumeMusic()
+            self?.appReturned()
         })
     }
 
@@ -303,6 +301,16 @@ final class NativeSound {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.silence, execute: work)
     }
 
+    /// Not every interruption reports its end, so the app's return ends one too, unless a call still has the sound: then
+    /// the session cannot start, and the music waits for the call's end or the next return.
+    private func appReturned() {
+        if interrupted {
+            guard (try? AVAudioSession.sharedInstance().setActive(true)) != nil else { return }
+            interrupted = false
+        }
+        resumeMusic()
+    }
+
     private func volumeChanged() {
         let gain = NativeSettingsStore.shared.musicGain
         guard gain != musicGain else { return }
@@ -310,9 +318,9 @@ final class NativeSound {
         if gain == 0 {
             pauseMusic()
         } else if let track, track.isPlaying {
-            track.setVolume(gain, fadeDuration: 0)
+            track.setVolume(gain, fadeDuration: 0.05) // No crackle under a dragged slider.
         } else if audible {
-            sound(fadingIn: false)
+            sound(fadingIn: true)
         }
     }
 }
