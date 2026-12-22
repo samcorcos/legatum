@@ -74,8 +74,8 @@ private struct PeoplePainting<Framed: View>: View {
     }
 }
 
-/// A people's round portrait with an ink edge, for a row; nil is an empire not met yet or a random people, the
-/// dashed "?".
+/// A people's round portrait with an ink edge, for a row or a heading; nil is an empire not met yet, a random people,
+/// or an open or closed online seat, the dashed "?".
 struct PeoplePortrait: View {
     let faction: String?
     var size: CGFloat = 40

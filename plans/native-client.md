@@ -402,14 +402,15 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   borders, victory points), the capture celebration (`celebrate/mapEffect.ts`) and the Map animations setting.
 
 As built: the peoples' paintings (`NativePortraits.swift`). `PeoplePortrait` is the web phone's round portrait (40 pt in
-a row, 56 pt in the people picker, a dashed "?" for an empire not met or a random people); `PeopleBanner` is the wide
+a row, 56 pt in the people picker, 28 pt beside a deal heading; a dashed "?" for an empire not met, a random people, or
+an open or closed online seat); `PeopleBanner` is the wide
 strip over the New game page's "You play" card and a rival's page (the painting's top half, at most 430 pt wide,
 or 260 on a phone on its side, where the web cuts 18% down, so both faces are whole in every painting). The race rows show the portrait where the rank was, and the rank moves
 under the name ("2nd · War"). The pictures are the repository's 512 px paintings as JPEGs, copied by
 `tools/release/native-portraits.sh` (run by `app-dist.sh`; 1.1 MB) and scaled to their place off the main thread;
 `crates/native/tests/people_art.rs` fails when a people has no painting or emblem in the app. The web's phone rows show
-paintings, never emblems, so these rows have none. The deal table's two headings (28 pt), the Score ledger's name and
-every online seat (the room, a game's free seats and the Players page) show it too; an open seat and a random people are the dashed "?" (#2463). Not yet: portraits on
+paintings, never emblems, so these rows have none. The portrait also stands beside the deal table's two headings, the
+Score ledger's name and every online seat (the room, a game's free seats and the Players page; #2463). Not yet: portraits on
 the end's podium and on the moments' plates that name a people (they can use `PeoplePortrait`), the web's emblem on the race chip, and the web's portraits on the game menu, the faction
 goal's plate and the free technologies page, and the web's short identity line ("Alpine stewards of coin") under each name in the
 people picker: those lines are only in `app/src/factionSheets.ts` today.

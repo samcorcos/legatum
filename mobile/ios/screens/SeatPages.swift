@@ -70,16 +70,19 @@ private extension NativeGame {
     /// The room: a seat with a people, one with random people, an open one and an AI. `playing`: a game under way, with
     /// the seats that can be taken.
     func showOnlineRoom(host: Bool, playing: Bool = false) {
-        func seat(_ n: Int, _ title: String, _ who: String, kind: String, faction: String?, mine: Bool = false, open: Bool = false) -> String {
+        func seat(_ n: Int, _ title: String, _ who: String, kind: String, faction: String?, mine: Bool = false, open: Bool = false,
+                  guest: Bool = false) -> String {
             """
             {"index":\(n),"title":"\(title)","who":"\(who)","team":"Team \(n + 1)","team_id":\(n),"kind":"\(kind)","faction":\(faction.map { "\"\($0)\"" } ?? "null"),
-             "ready":\(n == 0 && !mine),"mine":\(mine),"open":\(open),"can_take":\(open && !host),"can_remove":false,"can_open":false,"occupant":null}
+             "ready":\(guest || (n == 0 && !mine)),"mine":\(mine),"open":\(open),"can_take":\(open && !host),"can_remove":\(guest && host),"can_open":false,"occupant":\(guest ? "\"\(who)\"" : "null")}
             """
         }
         let seats = [seat(0, "Switzerland", host ? "You · host" : "Ada · host", kind: host ? "you" : "human", faction: "Switzerland", mine: host),
                      seat(1, "Open seat", "Waiting for a player", kind: "human", faction: nil, open: true),
                      seat(2, "Byzantium", "AI", kind: "ai", faction: "Byzantium"),
-                     seat(3, "Random people", "AI", kind: "ai", faction: nil)]
+                     seat(3, "Random people", "AI", kind: "ai", faction: nil),
+                     // The fullest row for the host: a long name, Ready and the seat's menu.
+                     seat(4, "Switzerland", "Maximiliana the Great", kind: "human", faction: "Switzerland", guest: true)]
         let free = """
             [{"seat":1,"name":"Bo","people":"Switzerland","people_adjective":"Swiss","faction":"Switzerland"},
              {"seat":2,"name":"Maximiliana the Great","people":"Byzantium","people_adjective":"Byzantine","faction":"Byzantium"}]
