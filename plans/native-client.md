@@ -217,7 +217,8 @@ Read more, the Game report and One more turn.
 
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
-orders and More. Found city (for a founder) or Ranged Attack (with a target in reach) is the first orb, filled; then
+orders and More. Found city (when the founder can found here) or Ranged Attack (with a target in reach) is the first orb, filled
+(a soldier's blocked Found city ranks last); then
 Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a city, Add a
 stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; once ordered it stays pressed
 in the tray) and orders that cannot be given now, with the reason, are in More. A waiting promotion takes the tray's
