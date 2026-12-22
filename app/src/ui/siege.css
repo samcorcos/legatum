@@ -42,8 +42,32 @@
 .siege-forecast .icon { margin-top: 2px; flex: none; }
 .siege-card.holding .siege-forecast, .siege-card.quiet .siege-forecast { color: var(--ink); }
 .siege-go { flex: none; min-height: 28px; padding: 3px 8px; border-color: var(--siege); font-weight: 700; white-space: nowrap; }
-.siege-rest { display: grid; gap: 4px; }
-.siege-rest .link { text-align: left; color: var(--bad); }
+.siege-rest { display: grid; border-bottom: 1px solid var(--rule-2); }
+.siege-row-tip { display: block; }
+.siege-row {
+  --siege: var(--bad);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 0;
+  border-top: 1px solid var(--rule-2);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+.siege-row.approach { --siege: var(--y-production); }
+.siege-row:hover { background: color-mix(in srgb, var(--siege) 9%, var(--panel)); }
+:root .siege-row:focus-visible { outline-width: 2px; outline-offset: -2px; }
+.siege-row .siege-mark { width: 16px; height: 16px; box-shadow: none; }
+.siege-row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.siege-row b { text-decoration: underline; text-underline-offset: 2px; }
 .siege-compact-tip, .siege-compact-facts, .siege-go-short, .siege-empire { display: none; }
 
 /* At the 1000x600 laptop size the race panel needs four rows. Keep the deciding siege facts
