@@ -8,6 +8,6 @@ Small saves taken from playtest games and regenerated (`*.current.legatum`) at t
 - `p893-unseen-attacker-2119.current.legatum` (border-visibility regression; `unseen_attacker.rs`)
 - `p893-zoom-scout-t34.current.legatum` (a Mongol Scout on a coast, turn 34; the wheel-zoom spec)
 - `p894-rects-t36.current.legatum` (Mongols, turn 37; water drawn on land, a Mac WebKit canvas race; `current_browser_fixtures.rs` and `tools/ui/webkit-mac`)
-- `lists-long.current.legatum` (made from `p893-unseen-attacker-2119`, not a playtest moment: 45 units, some hurt, named, sleeping or moving, and eight cities, four with long names and two idle; the native lists of cities and units, `crates/native/src/lists.rs` and `mobile/ios/screens/ListsPages.swift`)
+- `lists-long.current.legatum` (made from `p893-unseen-attacker-2119`, not a playtest moment: 45 units, some hurt, named, sleeping or moving, a Biplane, and eight cities, four with long names, two idle and one that lost a wonder race; the native lists of cities and units, `crates/native/src/lists.rs` and `mobile/ios/screens/ListsPages.swift`)
 
 The fixtures keep their serialized game and archive data, so each regression exercises the same game JSON the app passes to WASM.

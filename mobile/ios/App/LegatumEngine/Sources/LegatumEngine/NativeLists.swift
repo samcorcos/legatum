@@ -105,7 +105,7 @@ struct ListsLayer: View {
             }
         } dock: {
             dock(page.rows.first { $0.id == page.next }.map { row in
-                ("Choose production", "Choose what \(row.name) builds", { game.openProduction(row.id) })
+                ("Choose production", "Choose production in \(row.name)", { game.openProduction(row.id) })
             })
         }
     }
@@ -139,7 +139,7 @@ struct ListsLayer: View {
                     .foregroundColor(row.bad ? Atlas.bad : Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 0) {
                 Text("\(row.production)")
                     .font(Atlas.number(16))
@@ -149,6 +149,7 @@ struct ListsLayer: View {
                     .foregroundColor(Atlas.muted)
             }
             .fixedSize()
+            opens("chevron.right")
         }
         .listRow()
     }
@@ -177,9 +178,14 @@ struct ListsLayer: View {
             }
         } dock: {
             dock(page.rows.first { $0.id == page.next }.map { row in
-                ("Give orders", "Give orders to \(row.named ?? "your \(row.name)")", { game.showUnit(row) })
+                ("Give orders", orders(row), { game.showUnit(row) })
             })
         }
+    }
+
+    /// What VoiceOver says for Give orders: which unit, and where it is.
+    private func orders(_ row: ArmyListRow) -> String {
+        ["Give orders to \(row.named ?? "your \(row.name)")", row.place].compactMap { $0 }.joined(separator: ", ")
     }
 
     private func status(_ row: ArmyListRow) -> String {
@@ -203,20 +209,29 @@ struct ListsLayer: View {
                     .foregroundColor(row.waits ? Atlas.ink : Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 4)
+            Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 3) {
                 Text("Health \(row.hp)")
                     .font(Atlas.number(13))
                     .foregroundColor(Atlas.ink)
                 Meter(value: row.hp, max: 100, colour: Atlas.health(Double(row.hp) / 100))
-                    .frame(width: 64)
+                    .frame(width: 72)
             }
             .fixedSize()
+            opens("map")
         }
         .listRow()
     }
 
     // MARK: Parts
+
+    /// The mark at a row's end that a tap opens something: a page, or the map.
+    private func opens(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 13))
+            .foregroundColor(Atlas.muted)
+            .accessibilityHidden(true)
+    }
 
     private func note(_ text: String) -> some View {
         Text(text)

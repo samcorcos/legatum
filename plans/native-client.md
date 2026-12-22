@@ -242,12 +242,13 @@ As built (2026-12-21): the lists of your cities and your units (`crates/client/s
 `app/src/client.wasm.test.ts`; `crates/native/src/lists.rs`, `NativeLists.swift`), the web phone's Cities and Army list
 as two pages, opened by Cities and Army in the game menu. Both keep the web's Needs you order, with this turn's decisions
 ahead of the rest, and the army counts them ("4 need orders") where the web counts idle units. A city's row is its
-name, what it makes with its turns (red when it needs you) and its Production, and opens the city's page; a unit's is
-its name, its status and place, and its health, and selects it on the map. The dock answers the top row when it is a
-decision (Choose production, Give orders), with the accent outline on it, else Back to the map. Not yet: the web's
-other sorts, a city's other numbers (they are on its page), the row pictures, the upgrades (the
-"1 can upgrade" count, the row's "To" line, its Upgrade button and a queued upgrade's × Cancel; Upgrade is in the unit's
-tray, one tap away) and aircraft (with the air lane, #2362; the page says they are in Classic screens).
+name, what it makes with its turns (red when it needs you, "Wonder lost" included) and its Production, and opens the
+city's page; a unit's is its name, its status and place, and its health, and selects it on the map. The dock answers the
+top row when it is a decision (Choose production, Give orders), with the accent outline on it, else Back to the map. Not
+yet: the web's other sorts, a city's other numbers (they are on its page), the upgrades (the "1 can upgrade" count, the
+row's "To" line, its Upgrade button and a queued upgrade's × Cancel; Upgrade is in the unit's tray, one tap away) and
+aircraft (with the air lane, #2362; the page says they are in Classic screens). Also not yet: pictures on the rows, and
+back to the list after a city (#2442).
 
 As built (2026-12-21): the music (`crates/client/src/music.rs`, `NativeSound.swift`; parity with `feel/sound.ts` in
 `app/src/music.wasm.test.ts`). The snapshot says what the music is for (War or Peace, your people, your era), and Rust
