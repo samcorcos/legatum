@@ -530,7 +530,12 @@ pub(crate) fn air_orders_with_offense(
                 return;
             }
             if let Some(f) = forecast_attack_mode(view, plane.id, pos, AttackMode::Ranged) {
-                let stopped = f.air_defence.is_some() && !drawn.contains(&pos);
+                let duel = f.air_defence.as_ref().filter(|_| !drawn.contains(&pos));
+                // Never give an aircraft away to draw the defence.
+                if duel.is_some_and(|d| d.loss_chance >= 100) {
+                    return;
+                }
+                let stopped = duel.is_some();
                 // A fallen enemy city with nobody in it (rules 141): the strike kills population
                 // before the turn's movement, so it never hits a city our own melee can walk
                 // into this turn; otherwise it is worth a little per population, more for the
@@ -1388,10 +1393,20 @@ mod tests {
     }
 
     #[test]
-    fn one_bomber_draws_the_air_defence_for_those_after_it() {
-        use UnitKind::{Bomber, StealthBomber};
+    fn a_jet_bomber_that_survives_it_draws_the_air_defence_for_those_after_it() {
+        use UnitKind::{Bomber, JetBomber, StealthBomber};
         let city = off(10, 8);
+        // The defence destroys a new Bomber, so none is sent to draw it.
         let v = defended_city(&[Bomber, Bomber], false);
+        assert!(strikes(&air_orders(&v, true)).is_empty());
+        let veterans = |planes: &[UnitKind]| {
+            let mut v = defended_city(planes, false);
+            for a in &mut v.aircraft {
+                a.level = 2;
+            }
+            v
+        };
+        let v = veterans(&[JetBomber, JetBomber]);
         let orders = air_orders(&v, true);
         assert_eq!(strikes(&orders), [(30, city), (31, city)]);
         // The drawn strike is not remembered as a Fighter's work; the one that landed is watched.
@@ -1419,9 +1434,9 @@ mod tests {
         let (_, kept) = memory.strikes.unwrap();
         assert_eq!(kept.iter().map(|s| s.0.0).collect::<Vec<_>>(), [31]);
         // A Stealth Bomber gains nothing from it, and a badly hurt Bomber will not follow.
-        let v = defended_city(&[Bomber, StealthBomber], false);
+        let v = veterans(&[JetBomber, StealthBomber]);
         assert_eq!(strikes(&air_orders(&v, true)), [(31, city)]);
-        let mut v = defended_city(&[Bomber, Bomber], false);
+        let mut v = veterans(&[JetBomber, JetBomber]);
         v.aircraft[1].hp = REST_BELOW_HP - 1;
         assert!(strikes(&air_orders(&v, true)).is_empty());
     }

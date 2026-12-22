@@ -25,6 +25,8 @@ struct Game {
     /// Strikes ordered at a city whose Air Defence stops them, and those ordered after one there.
     defence_stopped: u32,
     defence_passed: u32,
+    /// Aircraft those stopped strikes cost.
+    defence_losses: u32,
     rebases: u32,
 }
 
@@ -54,10 +56,11 @@ fn replay(path: &std::path::Path) -> Result<Game, String> {
                 }
             }
         }
+        let mut stopped = Vec::new();
         for (player, list) in &t.orders {
             // The Air Defence meets the lowest aircraft id (other empires' strikes
             // and Wars declared this turn not counted).
-            let mut at: BTreeMap<_, u32> = BTreeMap::new();
+            let mut at: BTreeMap<_, Vec<_>> = BTreeMap::new();
             for o in list {
                 if let Order::AirStrike { plane, target } = o
                     && planes
@@ -65,13 +68,19 @@ fn replay(path: &std::path::Path) -> Result<Game, String> {
                         .is_some_and(|k| *k != UnitKind::StealthBomber)
                     && air_defence_at(&state, *player, *target, &Default::default()).is_some()
                 {
-                    *at.entry(*target).or_default() += 1;
+                    at.entry(*target).or_default().push(*plane);
                 }
             }
             g.defence_stopped += at.len() as u32;
-            g.defence_passed += at.values().map(|n| n - 1).sum::<u32>();
+            g.defence_passed += at.values().map(|p| p.len() as u32 - 1).sum::<u32>();
+            stopped.extend(at.values().filter_map(|p| p.iter().min()));
         }
         let (next, events) = resolve_turn(&state, &t.orders);
+        // An aircraft whose city fell the same turn counts as lost here too.
+        g.defence_losses += stopped
+            .iter()
+            .filter(|p| !next.aircraft.iter().any(|a| a.id == **p))
+            .count() as u32;
         for e in &events {
             match e {
                 Event::TechResearched {
@@ -170,8 +179,9 @@ fn main() {
         total(&|g| g.interceptions)
     );
     println!(
-        "strikes at a city with an Air Defence: {} stopped, {} let through by an earlier one   (in {})",
+        "strikes at a city with an Air Defence: {} stopped ({} aircraft lost), {} let through by an earlier one   (in {})",
         total(&|g| g.defence_stopped),
+        total(&|g| g.defence_losses),
         total(&|g| g.defence_passed),
         pct(share(&|g| g.defence_stopped > 0))
     );
