@@ -494,22 +494,20 @@ impl Overlays {
                 sites.push((t, b, k));
             }
             // `cityArtCovers` (explored towns, at the placement `cityRing` gives them).
-            if tiles[ct].explored {
-                if let Some((town, town_scale)) =
-                    art.cities.as_ref().and_then(|ca| town_cover(view, ca, c))
-                {
-                    o.covers.push(town);
-                    o.cover_tiles.push(ct);
-                    o.ref_covers.push(layout::reference_banner_cover(
-                        view,
-                        &seats,
-                        &art.pieces,
-                        c,
-                        town_scale,
-                        landmarks::REF_ZOOM,
-                    ));
-                    o.ref_covers.push(town);
-                }
+            if let Some((town, town_scale)) =
+                art.cities.as_ref().and_then(|ca| town_cover(view, ca, c))
+            {
+                o.covers.push(town);
+                o.cover_tiles.push(ct);
+                o.ref_covers.push(layout::reference_banner_cover(
+                    view,
+                    &seats,
+                    &art.pieces,
+                    c,
+                    town_scale,
+                    landmarks::REF_ZOOM,
+                ));
+                o.ref_covers.push(town);
             }
             let near = |f: &dyn Fn(usize) -> bool| {
                 f(ct) || (0..6).any(|e| neighbor_index(ct, e, w, h).is_some_and(f))

@@ -3,10 +3,11 @@
 //! orders, the selected unit's route with its turn roundels (in attack ink for an attack, the last roundel inverted
 //! while a tap waits for its second tap), and the selection mark (`drawSelection`, held still).
 //!
-//! The marks come from the player's session ([`Marks`], plain data); nothing here reads the game. Lines and washes are
-//! a [`Mesh`] in world pixels, rebuilt only when the marks or the zoom change (their widths are screen pixels, as on
-//! the web); the roundels and the selection mark are painted on the CPU like the pieces ([`crate::pieces::ink`]) and
-//! shown as sprites. None of it touches the land chunks: a new selection never repaints the map.
+//! It also draws the dashed hex on each barbarian camp the player knows. The marks come from the player's session
+//! ([`Marks`], plain data); only [`camp_marks`] reads the player's view. Lines and washes are a [`Mesh`] in world
+//! pixels, rebuilt only when the marks or the zoom change (their widths are screen pixels, as on the web); the
+//! roundels and the selection mark are painted on the CPU like the pieces ([`crate::pieces::ink`]) and shown as
+//! sprites. None of it touches the land chunks: a new selection never repaints the map.
 //!
 //! The web draws these between its land and its units, and the native map does the same (over the painted chunks and
 //! their static layers, under units and banners), so a selected unit stands on its mark.

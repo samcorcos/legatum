@@ -52,9 +52,10 @@ Each phase ships on its own and is tested before the next starts.
 - A natural wonder's bonus (`crates/render/src/pieces/wonders.rs`: "+25%" and the yield's icon on a pill clear of
   banners and towns, over a unit that would hide it; zoomed out, a seal with a pip in the yield's colour), the dashed
   red hex on a barbarian camp (`overlay.rs` `CampMark`) and the screen's soft dark edge (`shader.wgsl`, drawn with
-  painted land). Golden cases in `crates/render/tests/marks.rs`. Three differences from the web: the pill's text stays
-  12 px where the web shrinks it to 10; the pill draws over a route or reach edge, not under it; and the dark edge
-  lies over the names of seas and ranges, which are painted into the land.
+  painted land). Golden cases in `crates/render/tests/marks.rs`. Four differences from the web: the pill's text
+  stays 12 px where the web shrinks it to 10; the pill draws over a route or reach edge, not under it; the camp's wash
+  and dashes lie over its painting, not under it; and the dark edge lies over the names of seas and ranges (painted
+  into the land) and under the badges, camp hexes, air rings and Settle washes, which the web darkens.
 - Still to port from the web map: wonders' name labels (Georgia, not shipped), the Yam Relay Station's rhumb lines
   and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
   finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, the selection

@@ -1,4 +1,4 @@
-//! Where the web map puts its units and city banners for a camera (the parts of `render.ts` `draw` that place
+//! Where the web map puts its units, city banners and wonders' badges for a camera (the parts of `render.ts` `draw` that place
 //! them: `cityBanners`, `bannerBlock`, `placeFarNames`, the unit loop with its stacks, city drop and banner lift), in
 //! the order it draws them: far seals, units, far names, then the zoomed-in banners over everything.
 
