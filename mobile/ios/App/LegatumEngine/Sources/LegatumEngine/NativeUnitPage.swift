@@ -4,7 +4,8 @@ import SwiftUI
 // its rule and what makes it up on a tap (pillar 5), its level and promotions, its upgrade with its price, its rules, and
 // the orders that did not fit the tray. The session sends it as the snapshot's `unit_page` while it is open
 // (crates/native/src/unit_page.rs). An order given here puts it away: Upgrade, Siege, Pillage and Disband show pressed in
-// the tray; Heal, Explore and Auto-fire move on to the next unit waiting; each keeps its row over the turn button.
+// the tray; Heal, Explore and Auto-fire move on to the next unit waiting; each keeps its row over the turn button
+// once no unit is selected.
 
 struct UnitPageSnapshot: Decodable {
     let name: String
@@ -228,7 +229,7 @@ struct UnitPageView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(UnitOrderOrbStyle())
-        .accessibilityLabel(tile.key == "ranged" ? "Ranged strength \(tile.value), \(tile.word)" : "\(tile.value) \(tile.word)")
+        .accessibilityLabel(tile.key == "ranged" ? "Ranged strength \(tile.value), \(tile.word)" : "\(tile.word.capitalized) \(tile.value)")
         .accessibilityHint(tile.parts.isEmpty ? "Shows what it means" : "Shows what it means and what adds up to it")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

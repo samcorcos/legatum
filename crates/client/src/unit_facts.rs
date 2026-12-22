@@ -372,7 +372,7 @@ pub fn upgrade_after(view: &PlayerView, unit: &UnitView) -> String {
     let healed = if castrum { (100 - unit.hp).min(50) } else { 0 };
     if healed > 0 {
         format!(
-            "Castrum restores {healed} health. Keeps its promotions. It can act again next turn."
+            "Castrum restores {healed} health. It keeps its promotions and can act again next turn."
         )
     } else {
         "Keeps its health and promotions. It can act again next turn.".into()
@@ -490,7 +490,9 @@ mod tests {
             upgrade_after(&view, unit)
         };
         let walls = Some(BuildingKind::Walls);
-        assert!(after(30, walls).starts_with("Castrum restores 50 health. Keeps its promotions."));
+        assert!(
+            after(30, walls).starts_with("Castrum restores 50 health. It keeps its promotions")
+        );
         assert!(after(80, walls).starts_with("Castrum restores 20 health."));
         assert!(after(100, walls).starts_with("Keeps its health and promotions."));
         assert!(after(30, None).starts_with("Keeps its health and promotions."));

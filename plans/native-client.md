@@ -204,8 +204,8 @@ offer; the next form with what it gains, its price step by step, the supply it u
 class rule and what holds where the unit stands; its city; and the orders that did not fit the tray. The dock's button
 is Promote (it brings back the tray's chooser), else Upgrade, else Back to the map. An order given from the page is the
 tray's own (`unit_order`) and puts the page away: Upgrade, Siege, Pillage and Disband show pressed in the tray; Heal,
-Explore and Auto-fire move on to the next unit waiting; each keeps its row over the turn button. The figures' rules, the
-class, the level, the record and the notes are the web's words, checked against its TypeScript for every unit in sight
+Explore and Auto-fire move on to the next unit waiting; each keeps its row over the turn button once no unit is
+selected. The figures' rules, the class, the level, the record and the notes are the web's words, checked against its TypeScript for every unit in sight
 but barbarians on the fixture saves (`app/src/client.wasm.test.ts`); one figure differs on purpose: the moves count a
 road's or the Coast's extra moves, which the web's tile leaves out. The upgrade says the health a Roman unit's Castrum
 restores (`unit_facts::upgrade_after`).
