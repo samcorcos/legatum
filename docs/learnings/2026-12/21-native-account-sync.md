@@ -28,8 +28,17 @@ Signing in and cloud saves for the iPhone app's own screens (`crates/native/src/
   list it may only have been pushed out). A delete that lands between that list and the upload can still be undone; only
   the server can close that (#2441).
 - **The autosaves keep two games, so a third one can delete turns that were never sent.** Reading the list before every
-  upload made it likelier: with no connection, no upload file is written. A game with something unsent is now copied
-  aside once another game is played. A copy at upload time would be too late: the prune comes first, with the autosave.
+  upload made it likelier: with no connection, no upload file is written. The first fix copied such a game aside when
+  the native screens played another, and missed the classic screens, whose autosaves go through `legatum_saves_keep`
+  and never reach `cloud.rs`. So the rule is where games are dropped: `saves::keep` keeps the newest turn of every
+  game named in `unsent.json`, which `cloud.rs` writes with its own list. It also has to be written in time: marking a
+  turn waited behind the network queue, so with one request hanging, two new games could still drop the first. A turn
+  is now marked under a lock, on the engine thread, right after it is kept.
+- **A game removed from the account can be the only copy of turns the server refused.** Removing the synced copy, here
+  or on another device, now leaves those turns on the phone, listed with a Sync button, and never sends them unasked.
+- **"Continue" is the native title's only way back to a game.** Offering a newer synced game in its place hid the
+  phone's own newest one when that was never synced or was refused. It is offered only if the Account page could open
+  the phone's game again.
 - **"Continue" must ask what only this phone has, not which game was played last.** Unsent turns of an older game were
   lost when another game was the newest here and a second device had played the older one on.
 - **The iOS Keychain outlives the app.** Deleting the app leaves the session token, so a reinstall would come up signed

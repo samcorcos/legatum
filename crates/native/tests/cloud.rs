@@ -2,6 +2,7 @@
 //! the accounts server that keeps `infra/accounts`' upload rules (`handlePutSave`).
 
 use legatum_native::cloud::Cloud;
+use legatum_native::saves::game_turns;
 use legatum_native::session::ClientSession;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -333,7 +334,7 @@ fn each_turn_goes_up_and_going_back_replaces_the_later_turn() {
     let page = phone.page();
     assert_eq!(
         (&page["status"], &page["local"]),
-        (&json!("Synced"), &Value::Null)
+        (&json!("Synced"), &json!([]))
     );
     assert_eq!(page["games"][0]["name"], "Egypt");
 
@@ -397,7 +398,10 @@ fn a_game_goes_only_to_its_own_account_and_only_when_asked() {
     phone.keep(&mut s, 2_000, &mut server);
     assert!(server.saves.is_empty());
     let page = phone.page();
-    assert_eq!(page["local"], json!({"turn": 2, "name": "Egypt"}));
+    assert_eq!(
+        page["local"],
+        json!([{"campaign": s.campaign(), "turn": 2, "name": "Egypt"}])
+    );
     assert_eq!(page["status"], "1 game not synced");
     // The player's Sync sends it.
     let campaign = phone.ok(json!({"m": "sync_local"}))["campaign"].clone();
@@ -409,7 +413,7 @@ fn a_game_goes_only_to_its_own_account_and_only_when_asked() {
     phone.push(&mut server);
     phone.ok(synced);
     assert_eq!(server.saves[s.campaign()].turn, 2);
-    assert_eq!(phone.page()["local"], Value::Null);
+    assert_eq!(phone.page()["local"], json!([]));
     assert!(phone.ask(json!({"m": "sync_local"})).is_err());
 
     // Another account on the same phone never gets it, nor is it offered.
@@ -419,7 +423,7 @@ fn a_game_goes_only_to_its_own_account_and_only_when_asked() {
     end_turn(&mut s);
     phone.keep(&mut s, 3_000, &mut theirs);
     assert!(theirs.saves.is_empty());
-    assert_eq!(phone.page()["local"], Value::Null);
+    assert_eq!(phone.page()["local"], json!([]));
     // Back on the first account, its first list sends the turns played meanwhile.
     phone.sign_in("acc-1");
     phone.list(&server);
@@ -434,7 +438,7 @@ fn a_game_goes_only_to_its_own_account_and_only_when_asked() {
     end_turn(&mut s);
     phone.keep(&mut s, 4_000, &mut server);
     assert!(server.saves.is_empty());
-    assert_eq!(phone.page()["local"]["turn"], 4);
+    assert_eq!(phone.page()["local"][0]["turn"], 4);
 }
 
 /// Going back to an earlier turn while signed out, or signed in to another account, still counts once signed in again:
@@ -782,7 +786,7 @@ fn a_new_account_for_the_same_address_shows_the_old_one_is_gone() {
     let file = format!("Cloud/{}.sending", back.campaign());
     assert!(!phone.root.join(file).exists());
     assert!(!phone.everything_written().contains("acc-1"));
-    assert_eq!(phone.page()["local"]["turn"], 3);
+    assert_eq!(phone.page()["local"][0]["turn"], 3);
 }
 
 /// What an earlier delete left unknown is settled by an answer to this account's session, and by nothing else.
@@ -891,8 +895,7 @@ fn continue_never_drops_turns_only_this_phone_has() {
     three.keep(&mut mine, 1_500, &mut Server::default());
     three.sign_in("acc-1");
     three.list(&server);
-    let offer = three.page()["offer"].clone();
-    assert_ne!(offer["campaign"], campaign);
+    assert_eq!(three.page()["offer"], Value::Null);
 }
 
 /// A game removed on another device stays removed: playing on here does not send it up again, unless the player syncs it.
@@ -927,7 +930,7 @@ fn a_game_removed_on_another_device_does_not_come_back() {
     assert!(server.saves.is_empty());
     // The player sees that it is only on this phone, and can sync it again.
     let page = phone.page();
-    assert_eq!(page["local"]["turn"], 2);
+    assert_eq!(page["local"][0]["turn"], 2);
     assert_eq!(page["status"], "1 game not synced");
     assert!(
         !phone
@@ -959,11 +962,12 @@ fn a_list_that_fails_removes_nothing() {
     s.autosave(&phone.saves(), 2_000).unwrap();
     let note = serde_json::from_str(&s.cloud_note()).unwrap();
     phone.ok(note);
-    for (status, body) in [
-        (0, ""),
-        (503, r#"{"saves":[]}"#),
-        (200, "<html>"),
-        (200, "{}"),
+    for (status, body, says) in [
+        (0, "", "Offline"),
+        (503, r#"{"saves":[]}"#, "1 game not synced"),
+        (429, "", "1 game not synced"),
+        (200, "<html>", "1 game not synced"),
+        (200, "{}", "1 game not synced"),
     ] {
         phone.ok(json!({"m": "list", "keep_held": true}));
         let v = phone.ok(json!({"m": "listed", "status": status, "body": body}));
@@ -971,13 +975,29 @@ fn a_list_that_fails_removes_nothing() {
         let page = phone.page();
         assert_eq!(
             (&page["status"], &page["local"]),
-            (&json!("Offline"), &Value::Null)
+            (&json!(says), &json!([]))
         );
     }
     phone.list(&server);
     assert_eq!(phone.push(&mut server), 1);
     assert_eq!(server.saves[s.campaign()].turn, 2);
     assert_eq!(phone.page()["status"], "Synced");
+
+    // With nothing unsent, and an upload the server is too busy for.
+    phone.ok(json!({"m": "listed", "status": 503, "body": ""}));
+    let page = phone.page();
+    assert_eq!(
+        (&page["status"], &page["settings"]),
+        (&json!("Could not refresh"), &json!("Could not refresh"))
+    );
+    phone.list(&server);
+    end_turn(&mut s);
+    phone.keep_offline(&mut s, 3_000);
+    assert_eq!(phone.page()["status"], "Offline");
+    let request = phone.ok(json!({"m": "next"}));
+    let busy = json!({"m": "sent", "campaign": request["campaign"], "status": 429, "body": ""});
+    assert_eq!(phone.ok(busy)["stop"], true);
+    assert_eq!(phone.page()["status"], "1 game not synced");
 }
 
 /// The server refused this phone's turns; the player removes the synced copy and presses Sync: it goes at once.
@@ -1058,14 +1078,16 @@ fn a_third_game_does_not_lose_unsent_turns() {
             game()
         };
         one.keep_offline(&mut third, 4_000);
-        assert!(legatum_native::saves::game_turns(&one.saves(), x.campaign()).is_empty());
+        assert_eq!(game_turns(&one.saves(), x.campaign()).len(), 1);
         one.restart("acc-1");
         assert_eq!(one.page()["status"], "3 games not synced");
         assert_eq!(one.list_and_push(&mut server), 3);
         assert_eq!(server.saves[x.campaign()].text, x.save(2_000).unwrap());
         assert_eq!(server.saves[y.campaign()].turn, 1);
         assert_eq!(one.page()["status"], "Synced");
-        assert!(!one.root.join("Cloud/Unsent").join(x.campaign()).exists());
+        // Synced, it is dropped like any other.
+        one.keep_offline(&mut game(), 5_000);
+        assert!(game_turns(&one.saves(), x.campaign()).is_empty());
     }
 
     // Refused: still there to be seen, and tried again after each list.
@@ -1083,6 +1105,163 @@ fn a_third_game_does_not_lose_unsent_turns() {
     phone.push(&mut server);
     assert_eq!(phone.page()["status"], "1 game not synced");
     assert_eq!(server.saves[x.campaign()].turn, 1);
+}
+
+/// The classic screens' autosaves (`legatum_saves_keep`) do not drop them either.
+#[test]
+fn a_classic_game_does_not_drop_unsent_turns() {
+    let (mut phone, mut server) = (Phone::new("classic"), Server::default());
+    phone.sign_in("acc-1");
+    let mut x = game();
+    phone.keep(&mut x, 1_000, &mut server);
+    end_turn(&mut x);
+    phone.keep_offline(&mut x, 2_000);
+    let dir = std::ffi::CString::new(phone.saves().to_str().unwrap()).unwrap();
+    for (id, ms) in [("web-1", 3_000), ("web-2", 4_000), ("web-3", 5_000)] {
+        let text = game().save(ms).unwrap();
+        let meta = json!({"campaign": id, "turn": 1, "label": "Player",
+                          "savedAt": legatum_client::envelope::iso_timestamp(ms)});
+        let meta = std::ffi::CString::new(meta.to_string()).unwrap();
+        // SAFETY: valid strings, and the text's own length.
+        let kept = unsafe {
+            let (dir, meta) = (dir.as_ptr(), meta.as_ptr());
+            legatum_native::session::legatum_saves_keep(dir, meta, text.as_ptr(), text.len())
+        };
+        assert_eq!(kept, 1);
+    }
+    assert!(game_turns(&phone.saves(), "web-1").is_empty());
+    phone.list_and_push(&mut server);
+    assert_eq!(server.saves[x.campaign()].text, x.save(2_000).unwrap());
+}
+
+/// Removing the synced copy, here or on another device, leaves this phone's own unsent turns, however many games came
+/// after them. They go up only when the player syncs that game.
+#[test]
+fn removing_the_synced_copy_leaves_the_only_other_one() {
+    for elsewhere in [false, true] {
+        let (mut phone, mut server) = (Phone::new("only-copy"), Server::default());
+        phone.sign_in("acc-1");
+        let mut x = game();
+        phone.keep(&mut x, 1_000, &mut server);
+        let campaign = x.campaign().to_string();
+        server.saves.get_mut(&campaign).unwrap().revision = 7;
+        end_turn(&mut x);
+        phone.keep(&mut x, 2_000, &mut server);
+        for ms in [3_000, 4_000] {
+            phone.keep(&mut game(), ms, &mut server);
+        }
+        server.saves.remove(&campaign);
+        if !elsewhere {
+            phone.ok(json!({"m": "removed", "campaign": campaign, "status": 200}));
+        }
+        assert_eq!(phone.list_and_push(&mut server), 0);
+        phone.keep(&mut game(), 5_000, &mut server);
+        phone.restart("acc-1");
+        assert_eq!(phone.list_and_push(&mut server), 0);
+        let page = phone.page();
+        assert_eq!(page["status"], "1 game not synced");
+        assert_eq!(
+            page["local"],
+            json!([{"campaign": campaign, "turn": 2, "name": "Egypt"}])
+        );
+        phone.ok(json!({"m": "sync_local", "campaign": campaign}));
+        assert_eq!(phone.list_and_push(&mut server), 1);
+        assert_eq!(server.saves[&campaign].text, x.save(2_000).unwrap());
+        assert_eq!(phone.page()["status"], "Synced");
+    }
+}
+
+/// The title opens only this phone's newest game, so Continue offers another one only if the Account page can open the
+/// phone's again.
+#[test]
+fn continue_never_hides_a_game_nothing_else_opens() {
+    let mut server = Server::default();
+    let mut two = Phone::new("hides-two");
+    two.sign_in("acc-1");
+    let mut newer = game();
+    two.keep(&mut newer, 9_000, &mut server);
+
+    // Never synced, until the player syncs it.
+    let mut one = Phone::new("hides-new");
+    let mut x = game();
+    one.keep(&mut x, 1_000, &mut server);
+    one.sign_in("acc-1");
+    one.list(&server);
+    let page = one.page();
+    assert_eq!(
+        (&page["offer"], &page["strands"]),
+        (&Value::Null, &json!(true))
+    );
+    one.ok(json!({"m": "sync_local"}));
+    one.push(&mut server);
+    one.list(&server);
+    let page = one.page();
+    assert_eq!(page["offer"]["campaign"], newer.campaign());
+    assert_eq!(page["strands"], false);
+
+    // Refused: its row says so.
+    server.saves.get_mut(x.campaign()).unwrap().revision = 7;
+    end_turn(&mut x);
+    one.keep(&mut x, 2_000, &mut server);
+    one.list(&server);
+    one.push(&mut server);
+    let page = one.page();
+    assert_eq!(
+        (&page["offer"], &page["strands"], &page["status"]),
+        (&Value::Null, &json!(true), &json!("1 game not synced"))
+    );
+    let games = page["games"].as_array().unwrap();
+    let detail = |c: &str| {
+        let row = games.iter().find(|g| g["campaign"] == c).unwrap();
+        row["detail"].as_str().unwrap()
+    };
+    assert_eq!(detail(x.campaign()), "Turn 2 on this phone is not synced");
+    assert_eq!(detail(newer.campaign()), "4000 BC · Today");
+
+    // Refused with no copy on the server at all: a row of its own, with Sync.
+    let mut new = game();
+    new.autosave(&one.saves(), 3_000).unwrap();
+    let note = serde_json::from_str(&new.cloud_note()).unwrap();
+    one.ok(note);
+    let request = one.ok(json!({"m": "next"}));
+    assert_eq!(request["campaign"], new.campaign());
+    one.ok(json!({"m": "sent", "campaign": new.campaign(), "status": 413, "body": ""}));
+    let page = one.page();
+    assert_eq!(page["status"], "2 games not synced");
+    assert_eq!(page["local"][0]["campaign"], new.campaign());
+    one.ok(json!({"m": "sync_local", "campaign": new.campaign()}));
+    one.push(&mut server);
+    assert_eq!(server.saves[new.campaign()].turn, 1);
+}
+
+/// A game with other human players, from the classic screens, is not these screens' to sync or to continue.
+#[test]
+fn a_game_with_other_players_is_not_offered_for_syncing() {
+    let (mut phone, mut server) = (Phone::new("other-players"), Server::default());
+    phone.sign_in("acc-1");
+    let mut mine = game();
+    phone.keep(&mut mine, 9_000, &mut server);
+    let mut fresh = Phone::new("other-players-2");
+    let mut save: Value = serde_json::from_str(&game().save(1_000).unwrap()).unwrap();
+    save["names"] = json!(["Ada", "Ben"]);
+    let meta = legatum_native::saves::SaveMeta {
+        campaign: "web-1".into(),
+        turn: 1,
+        saved_at: legatum_client::envelope::iso_timestamp(1_000),
+        label: "Ada & Ben".into(),
+        faction: None,
+        humans: None,
+    };
+    legatum_native::saves::keep(&fresh.saves(), &meta, &save.to_string()).unwrap();
+    fresh.sign_in("acc-1");
+    fresh.list(&server);
+    let page = fresh.page();
+    assert_eq!(
+        (&page["local"], &page["strands"]),
+        (&json!([]), &json!(false))
+    );
+    assert_eq!(page["offer"]["campaign"], mine.campaign());
+    assert!(fresh.ask(json!({"m": "sync_local"})).is_err());
 }
 
 /// The Account page says what opening a synced game costs whenever turns here were never synced.

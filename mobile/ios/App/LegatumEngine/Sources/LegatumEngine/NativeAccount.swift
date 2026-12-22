@@ -18,8 +18,11 @@ struct AccountState: Decodable, Equatable {
     let settings: String
     let listed: Bool
     let games: [SyncedGame]
-    let local: LocalGame?
+    /// Games only this phone has, each with its Sync.
+    let local: [LocalGame]
     let offer: Offer?
+    /// Once another game is opened, this phone's newest one could not be opened again here.
+    let strands: Bool
 
     struct SyncedGame: Decodable, Equatable {
         let campaign: String
@@ -34,8 +37,8 @@ struct AccountState: Decodable, Equatable {
         let blocked: String?
     }
 
-    /// The newest game this phone keeps, when no account has it.
     struct LocalGame: Decodable, Equatable {
+        let campaign: String
         let turn: Int
         let name: String
     }
@@ -72,7 +75,8 @@ final class NativeAccount: ObservableObject {
 
     /// What the player is waiting for.
     enum Work: Equatable {
-        case sendingCode, signingIn, syncing, deleting
+        case sendingCode, signingIn, deleting
+        case syncing(String)
         case removing(String)
         case opening(String)
     }
@@ -82,19 +86,32 @@ final class NativeAccount: ObservableObject {
     @Published var email = ""
     @Published var code = ""
     @Published private(set) var work: Work?
+    /// The wait can still be ended with nothing done (`cancel`).
+    @Published private(set) var cancellable = false
+    /// A newer code was sent from the code step.
+    @Published private(set) var sentAgain = false
     @Published private(set) var refreshing = false
     /// Why the player's last action failed.
     @Published var problem: String?
+    /// On the Account page: the synced game tapped, and what was tapped once and acts on a second tap (a campaign, or
+    /// `deleteKey`).
+    @Published var chosen: String?
+    @Published var armed: String?
+    static let deleteKey = "delete account"
 
     var signedIn: Bool { state?.email != nil }
 
     /// Everything below runs here, one exchange at a time, off the main and engine threads.
     private let queue = DispatchQueue(label: "legatum.account", qos: .utility)
     private let http = AccountHTTP()
-    // Used on `queue` only.
+    /// Rust's side, one call at a time (`cloudLock`): the engine thread marks a turn without waiting for a request.
     private var cloud: OpaquePointer?
+    private let cloudLock = NSLock()
+    // Used on `queue` only.
     private var token: String?
     // Main thread only.
+    /// The number of the player's last request: a cancelled one's answer no longer counts.
+    private var asked = 0
     /// The Keychain has been read for a session from before.
     private var loaded = false
     /// Sign out was pressed and is not finished: a page read before it is not shown.
@@ -112,9 +129,11 @@ final class NativeAccount: ObservableObject {
         guard !loaded, let server = Self.server, UIApplication.shared.isProtectedDataAvailable else { return }
         loaded = true
         queue.async { [self] in
+            cloudLock.lock()
             cloud = NativeSaves.folder.path.withCString { saves in
                 Self.folder.path.withCString { legatum_cloud_new(saves, $0) }
             }
+            cloudLock.unlock()
             guard let kept = AccountKeychain.read(for: server) else { return }
             token = kept.token
             _ = ask(["m": "session", "account": ["id": kept.id, "email": kept.email]])
@@ -137,11 +156,13 @@ final class NativeAccount: ObservableObject {
     }
 
     /// A game was just kept in the autosaves (`EngineSide.cloudNote`): it goes up if it is this account's. Told signed
-    /// out too, so that going back to an earlier turn still counts at the next sign-in.
+    /// out too, so that going back to an earlier turn still counts at the next sign-in. It is marked before the next
+    /// autosave, not after a request under way: the autosaves drop an older game that is not marked.
     func kept(_ note: String?) {
         guard Self.enabled, let note else { return }
+        let marked = !call(note).isEmpty
         queue.async { [self] in
-            _ = call(note)
+            if !marked { _ = call(note) } // before `load`
             guard token != nil else { return }
             show(syncing: true)
             push()
@@ -178,28 +199,40 @@ final class NativeAccount: ObservableObject {
 
     // MARK: Signing in
 
+    /// Send a code, or on the code step a newer one.
     func sendCode() {
         let email = self.email
-        act(.sendingCode) { [self] in
+        let again = step == .code
+        sentAgain = false
+        act(.sendingCode, done: {
+            self.step = .code
+            self.code = ""
+            self.sentAgain = again
+        }) { [self] _ in
             try exchange(["m": "send_code", "email": email], then: "code_sent")
-            DispatchQueue.main.async { self.step = .code }
         }
     }
 
     func changeEmail() {
         step = .email
         code = ""
+        sentAgain = false
         problem = nil
     }
 
     func signIn() {
         guard let server = Self.server else { return }
         let (email, code) = (self.email, self.code)
-        act(.signingIn) { [self] in
+        act(.signingIn) { [self] id in
             let v = try exchange(["m": "verify", "email": email, "code": code], then: "verified")
             guard let token = v["token"] as? String, let id = v["id"] as? String,
                   let address = v["email"] as? String else { throw EngineError("Unexpected reply from the accounts service.") }
             self.token = token
+            // Cancelled as the answer came in: end the session it began.
+            guard !http.left(id) else {
+                http.begin(0)
+                return endSession()
+            }
             guard AccountKeychain.keep(.init(server: server.absoluteString, token: token, id: id, email: address)) else {
                 endSession()
                 // The code is used up, so trying again starts from a new one.
@@ -210,6 +243,7 @@ final class NativeAccount: ObservableObject {
                 self.code = ""
                 self.email = ""
                 self.step = .email
+                self.sentAgain = false
                 self.refresh()
             }
         }
@@ -238,42 +272,43 @@ final class NativeAccount: ObservableObject {
     }
 
     func deleteAccount() {
-        act(.deleting) { [self] in
+        act(.deleting) { [self] _ in
             try exchange(["m": "delete_account"], then: "account_deleted")
         }
     }
 
     // MARK: Synced games
 
-    /// Sync the newest game on this phone that no account has.
-    func syncLocal() {
-        act(.syncing) { [self] in
-            let local = try ask(["m": "sync_local"]).get()
+    /// Sync a game that only this phone has.
+    func syncLocal(_ campaign: String) {
+        act(.syncing(campaign)) { [self] _ in
+            _ = try ask(["m": "sync_local", "campaign": campaign]).get()
             push()
-            _ = try ask(["m": "local_synced", "campaign": local["campaign"] ?? ""]).get()
+            _ = try ask(["m": "local_synced", "campaign": campaign]).get()
         }
     }
 
     func remove(_ campaign: String) {
-        act(.removing(campaign)) { [self] in
+        act(.removing(campaign)) { [self] _ in
             try exchange(["m": "remove", "campaign": campaign], then: "removed", ["campaign": campaign])
         }
     }
 
     /// Download a synced game and open it in place of any game open (kept first in the autosaves), as Open a saved
     /// file does. `fromTitle`: Continue asked for it, so a failure is said on the title and Continue goes back to
-    /// the game on this phone.
+    /// the game on this phone. Until the download is in, `cancel` leaves everything as it was.
     func open(_ campaign: String, in game: NativeGame, fromTitle: Bool = false) {
-        guard !game.busy, !game.refreshing, work == nil else { return }
-        work = .opening(campaign)
-        problem = nil
+        guard !game.busy, !game.refreshing, !game.isOnline, work == nil else { return }
+        let id = start(.opening(campaign), cancellable: true)
         let failed: (String) -> Void = { [self] why in
-            work = nil
+            guard asked == id else { return }
+            finishWork()
             if fromTitle { game.problem = why } else { problem = why }
-            Feel.invalid()
         }
         queue.async { [self] in
             do {
+                http.begin(id)
+                defer { http.begin(0) }
                 let request = try ask(["m": "download", "campaign": campaign]).get()
                 let reply = send(request)
                 let answer = ask(["m": "downloaded", "status": reply.status])
@@ -281,11 +316,13 @@ final class NativeAccount: ObservableObject {
                 let v = try answer.get()
                 if let ended = v["error"] as? String { throw EngineError(ended) }
                 DispatchQueue.main.async {
+                    guard self.asked == id else { return }
+                    self.cancellable = false
                     game.launch(then: { error in
                         if let error {
                             failed(error.message)
                         } else {
-                            self.work = nil
+                            self.finishWork()
                             game.sidePage = nil
                         }
                     }) { engine in
@@ -298,37 +335,63 @@ final class NativeAccount: ObservableObject {
                     }
                 }
             } catch {
-                if fromTitle { opened(campaign, ok: false) }
+                if fromTitle, !http.left(id) { opened(campaign, ok: false) }
                 let why = (error as? EngineError)?.message ?? ""
-                DispatchQueue.main.async { failed(why) }
+                DispatchQueue.main.async {
+                    // A game that did not open has its haptic from `launch`.
+                    if self.asked == id { Feel.invalid() }
+                    failed(why)
+                }
             }
         }
     }
 
     private func opened(_ campaign: String, ok: Bool) {
-        queue.async { [self] in
-            _ = ask(["m": "opened", "campaign": campaign, "ok": ok])
-            show()
-        }
+        _ = ask(["m": "opened", "campaign": campaign, "ok": ok])
+        show()
     }
 
     // MARK: Plumbing
 
-    /// Run one thing the player asked for; a failure is said on the page.
-    private func act(_ kind: Work, _ body: @escaping () throws -> Void) {
-        guard work == nil else { return }
+    private func start(_ kind: Work, cancellable: Bool) -> Int {
+        asked += 1
         work = kind
+        self.cancellable = cancellable
         problem = nil
+        return asked
+    }
+
+    private func finishWork() {
+        work = nil
+        cancellable = false
+    }
+
+    /// Stop waiting for a code, a sign-in or a download: its request ends now, and nothing it brings is used.
+    func cancel() {
+        guard cancellable else { return }
+        http.leave(asked)
+        asked += 1
+        finishWork()
+    }
+
+    /// Run one thing the player asked for (`body` gets its number), then `done`; a failure is said on the page. The
+    /// button that asked gave its own haptic.
+    private func act(_ kind: Work, done: (() -> Void)? = nil, _ body: @escaping (Int) throws -> Void) {
+        guard work == nil else { return }
+        let id = start(kind, cancellable: kind == .sendingCode || kind == .signingIn)
         queue.async { [self] in
             var failure: String?
-            do { try body() } catch { failure = (error as? EngineError)?.message }
+            http.begin(id)
+            do { try body(id) } catch { failure = (error as? EngineError)?.message }
+            http.begin(0)
             show {
-                self.work = nil
+                guard self.asked == id else { return }
+                self.finishWork()
                 if let failure {
                     self.problem = failure
                     Feel.invalid()
-                } else if kind != .sendingCode {
-                    Feel.commit()
+                } else {
+                    done?()
                 }
             }
         }
@@ -373,6 +436,8 @@ final class NativeAccount: ObservableObject {
     }
 
     private func call(_ request: String) -> String {
+        cloudLock.lock()
+        defer { cloudLock.unlock() }
         guard let cloud, let answer = request.withCString({ legatum_cloud_call(cloud, $0) }) else { return "" }
         defer { legatum_engine_free(answer) }
         return String(cString: answer)
@@ -431,6 +496,9 @@ private final class AccountHTTP: NSObject, URLSessionDataDelegate {
     private var limit = 0
     private var reply = Reply.none
     private var closed = false
+    /// The player's request being sent (0: none), and the last one he left.
+    private var asking = 0
+    private var leftOne = 0
     private let done = DispatchSemaphore(value: 0)
 
     private lazy var session: URLSession = {
@@ -450,7 +518,7 @@ private final class AccountHTTP: NSObject, URLSessionDataDelegate {
     func send(_ request: URLRequest, limit: Int) -> Reply {
         let task = session.dataTask(with: request)
         lock.lock()
-        if closed {
+        if closed || asking != 0 && asking <= leftOne {
             lock.unlock()
             task.cancel()
             return .unsent
@@ -481,6 +549,27 @@ private final class AccountHTTP: NSObject, URLSessionDataDelegate {
         lock.lock()
         defer { lock.unlock() }
         closed = false
+    }
+
+    /// What is sent from here on is for the player's request `id`.
+    func begin(_ id: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        asking = id
+    }
+
+    /// The player no longer waits for `id`: it ends as unanswered, and nothing else does.
+    func leave(_ id: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        leftOne = id
+        if asking == id { task?.cancel() }
+    }
+
+    func left(_ id: Int) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return id <= leftOne
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,

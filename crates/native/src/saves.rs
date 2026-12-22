@@ -13,6 +13,9 @@
 //! the game before the newest one keeps its turns too (`CAMPAIGNS`): one side's game is never deleted by
 //! the other side's, so switching between the classic and the native screens loses nothing.
 //!
+//! A game with turns the accounts server has not had (`UNSENT`, written by `crate::cloud`) also keeps its newest turn,
+//! however many games come after it, whichever side's screens write them.
+//!
 //! The store touches no game, so any thread may call it; one lock keeps writes and reads in order.
 
 use serde::{Deserialize, Serialize};
@@ -24,6 +27,9 @@ use std::sync::Mutex;
 pub const SLOTS: usize = 3;
 /// Games kept: the newest, and the one before it.
 pub const CAMPAIGNS: usize = 2;
+
+/// The campaigns that have something to send (`protect`), in the store's own folder.
+const UNSENT: &str = "unsent.json";
 
 static LOCK: Mutex<()> = Mutex::new(());
 
@@ -107,6 +113,24 @@ fn remove(dir: &Path, meta: &SaveMeta) {
     let _ = fs::remove_file(with_ext(&stem, ".save"));
 }
 
+/// Keep the newest turn of each of these games until the next call, whatever else is kept.
+pub(crate) fn protect(dir: &Path, campaigns: &[&str]) -> Result<(), String> {
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if unsent(dir) == campaigns {
+        return Ok(());
+    }
+    fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
+    let text = serde_json::to_string(campaigns).map_err(|e| e.to_string())?;
+    write_atomic(&dir.join(UNSENT), text.as_bytes())
+}
+
+fn unsent(dir: &Path) -> Vec<String> {
+    fs::read_to_string(dir.join(UNSENT))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
 /// Keep one turn's save, then drop what the store no longer keeps (see the module comment).
 pub fn keep(dir: &Path, meta: &SaveMeta, text: &str) -> Result<(), String> {
     check_campaign(&meta.campaign)?;
@@ -125,6 +149,7 @@ pub fn keep(dir: &Path, meta: &SaveMeta, text: &str) -> Result<(), String> {
     // Newest first; the game just written is the newest, so it is counted first.
     let mut games: Vec<(&str, usize)> = vec![(meta.campaign.as_str(), 0)];
     let all = list(dir);
+    let unsent = unsent(dir);
     for m in &all {
         if m.campaign == meta.campaign && m.turn > meta.turn {
             remove(dir, m);
@@ -138,7 +163,11 @@ pub fn keep(dir: &Path, meta: &SaveMeta, text: &str) -> Result<(), String> {
             }
         };
         games[index].1 += 1;
-        if index >= CAMPAIGNS || games[index].1 > SLOTS {
+        let slots = match index {
+            0..CAMPAIGNS => SLOTS,
+            _ => usize::from(unsent.contains(&m.campaign)),
+        };
+        if games[index].1 > slots {
             remove(dir, m);
         }
     }

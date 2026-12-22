@@ -66,8 +66,9 @@ struct AccountPage: View {
         .onAppear { account.refresh() }
     }
 
+    /// A wait can always be left: what can be cancelled is, and the rest ends by itself.
     private func back() {
-        guard account.work == nil else { return }
+        account.cancel()
         account.problem = nil
         onBack()
     }
@@ -95,6 +96,7 @@ private struct SignInPage: View {
                     TextField("Email address", text: $account.email,
                               prompt: Text(verbatim: "you@example.com").foregroundColor(Atlas.muted))
                         .tint(Atlas.ink)
+                        .disabled(waiting)
                         .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
@@ -107,21 +109,24 @@ private struct SignInPage: View {
             case .code:
                 hint("Enter the 6\u{2011}digit code sent to \(account.email.trimmingCharacters(in: .whitespaces)).")
                 field("6-digit code") {
-                    HStack(spacing: 8) {
-                        TextField("6-digit code", text: $account.code,
-                                  prompt: Text(verbatim: "000000").foregroundColor(Atlas.muted))
-                            .tint(Atlas.ink)
-                            .textContentType(.oneTimeCode)
-                            .keyboardType(.numberPad)
-                            .font(Atlas.number(20))
-                            .focused($focus, equals: .code)
-                            .accessibilityLabel("6-digit code")
-                        // The number pad has no return key (see the map seed, NativeSetup.swift).
-                        if focus == .code {
-                            Button("Done") { focus = nil }
-                                .buttonStyle(AtlasButtonStyle())
-                        }
+                    TextField("6-digit code", text: $account.code,
+                              prompt: Text(verbatim: "000000").foregroundColor(Atlas.muted))
+                        .tint(Atlas.ink)
+                        .disabled(waiting)
+                        .textContentType(.oneTimeCode)
+                        .keyboardType(.numberPad)
+                        .font(Atlas.number(20))
+                        .focused($focus, equals: .code)
+                        .accessibilityLabel("6-digit code")
+                }
+                HStack(spacing: 8) {
+                    Button(account.work == .sendingCode ? "Sending…" : "Send a new code") {
+                        Feel.select()
+                        account.sendCode()
                     }
+                    .buttonStyle(AtlasButtonStyle())
+                    .disabled(waiting)
+                    if account.sentAgain { hint("New code sent.") }
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
@@ -139,7 +144,9 @@ private struct SignInPage: View {
             VStack(alignment: .trailing, spacing: 8) {
                 if let problem = account.problem { DockLine(text: problem, colour: Atlas.bad) }
                 HStack(spacing: 8) {
-                    if account.step == .code {
+                    if waiting {
+                        CancelButton(account: account)
+                    } else if account.step == .code {
                         Button("Change email") {
                             Feel.select()
                             account.changeEmail()
@@ -151,13 +158,15 @@ private struct SignInPage: View {
                         Text(label).frame(minWidth: 100)
                     }
                     .buttonStyle(AtlasButtonStyle(filled: true))
+                    .disabled(waiting)
                 }
-                .disabled(waiting)
             }
         }
-        .disabled(waiting)
-        // A field cannot take the keyboard while the page is disabled, so this step's field takes it once the answer is in.
+        // A field cannot take the keyboard while it is disabled, so this step's field takes it once the answer is in.
         .onChange(of: waiting) { if !$0 { DispatchQueue.main.async(execute: focusField) } }
+        .onChange(of: account.sentAgain) { sent in
+            if sent { UIAccessibility.post(notification: .announcement, argument: "New code sent.") }
+        }
         // The keyboard comes up once the page has slid in.
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: focusField) }
     }
@@ -169,7 +178,7 @@ private struct SignInPage: View {
     private var label: String {
         switch account.step {
         case .email: return waiting ? "Sending…" : "Send code"
-        case .code: return waiting ? "Signing in…" : "Sign in"
+        case .code: return account.work == .signingIn ? "Signing in…" : "Sign in"
         }
     }
 
@@ -206,6 +215,21 @@ private struct SignInPage: View {
     }
 }
 
+/// Ends the wait for a code, a sign-in or a download.
+struct CancelButton: View {
+    @ObservedObject var account: NativeAccount
+
+    var body: some View {
+        if account.cancellable {
+            Button("Cancel") {
+                Feel.select()
+                account.cancel()
+            }
+            .buttonStyle(AtlasButtonStyle())
+        }
+    }
+}
+
 /// A line in the dock above its button: a refusal, or what the button does.
 private struct DockLine: View {
     let text: String
@@ -228,15 +252,15 @@ private struct SyncedGamesPage: View {
     let leaveLabel: String
     let onLeave: () -> Void
     let onBack: () -> Void
-    @State private var chosen: String?
-    /// What was tapped once and acts on a second tap: a game's campaign, or `deleteKey`.
-    @State private var armed: String?
     @State private var armedAt = Date.distantPast
-    private static let deleteKey = "delete account"
 
     private var games: [AccountState.SyncedGame] { account.state?.games ?? [] }
-    private var local: AccountState.LocalGame? { account.state?.local }
-    private var pick: AccountState.SyncedGame? { games.first { $0.campaign == chosen } }
+    private var local: [AccountState.LocalGame] { account.state?.local ?? [] }
+    private var pick: AccountState.SyncedGame? { games.first { $0.campaign == account.chosen } }
+    /// Why the chosen game cannot be opened now.
+    private var blocked: String? {
+        pick.flatMap { $0.blocked ?? (game.isOnline ? "Leave your online game before you open this one." : nil) }
+    }
     private var waiting: Bool { account.work != nil }
 
     var body: some View {
@@ -245,7 +269,10 @@ private struct SyncedGamesPage: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         SectionHeading(title: "Synced games")
-                        Text(account.state?.status ?? "").font(Atlas.body(14)).foregroundColor(Atlas.muted)
+                        // "Synced" under "Synced games" says nothing.
+                        if let status = account.state?.status, status != "Synced" {
+                            Text(status).font(Atlas.body(14)).foregroundColor(Atlas.muted)
+                        }
                     }
                     Spacer(minLength: 0)
                     Button(account.refreshing ? "Refreshing…" : "Refresh") {
@@ -261,15 +288,15 @@ private struct SyncedGamesPage: View {
                         .foregroundColor(Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if !games.isEmpty || local != nil {
+                if !games.isEmpty || !local.isEmpty {
                     VStack(spacing: 0) {
                         ForEach(Array(games.enumerated()), id: \.element.campaign) { index, row in
                             if index > 0 { RowSeparator() }
                             gameRow(row)
                         }
-                        if let local {
-                            if !games.isEmpty { RowSeparator() }
-                            localRow(local)
+                        ForEach(Array(local.enumerated()), id: \.element.campaign) { index, row in
+                            if index > 0 || !games.isEmpty { RowSeparator() }
+                            localRow(row)
                         }
                     }
                     .rowGroup()
@@ -281,31 +308,33 @@ private struct SyncedGamesPage: View {
                     account.signOut()
                 }
                 RowSeparator()
-                let arming = armed == Self.deleteKey
+                let arming = account.armed == NativeAccount.deleteKey
                 accountRow(account.work == .deleting ? "Deleting…" : arming ? "Tap again to delete your account" : "Delete account",
                            arming ? "Your synced saves go too. Games on this phone stay." : "Your synced saves go too",
                            danger: arming) {
-                    secondTap(Self.deleteKey, seconds: 5) { account.deleteAccount() }
+                    secondTap(NativeAccount.deleteKey, seconds: 5) { account.deleteAccount() }
                 }
             }
             .rowGroup()
         } dock: {
             VStack(alignment: .trailing, spacing: 8) {
                 if let problem = account.problem { DockLine(text: problem, colour: Atlas.bad) }
-                if let pick, pick.blocked == nil {
+                if let pick, blocked == nil {
                     if let line = cost(of: pick) { DockLine(text: line) }
-                    Button {
-                        Feel.select()
-                        account.open(pick.campaign, in: game)
-                    } label: {
-                        Text(account.work == .opening(pick.campaign) ? "Loading…" : "Continue turn \(pick.turn)")
-                            .frame(minWidth: 132)
+                    HStack(spacing: 8) {
+                        CancelButton(account: account)
+                        Button {
+                            account.open(pick.campaign, in: game)
+                        } label: {
+                            Text(account.work == .opening(pick.campaign) ? "Loading…" : "Continue turn \(pick.turn)")
+                                .frame(minWidth: 132)
+                        }
+                        .buttonStyle(AtlasButtonStyle(filled: true))
+                        .disabled(waiting)
+                        .accessibilityLabel("Continue \(pick.name), turn \(pick.turn)")
                     }
-                    .buttonStyle(AtlasButtonStyle(filled: true))
-                    .disabled(waiting)
-                    .accessibilityLabel("Continue \(pick.name), turn \(pick.turn)")
                 } else {
-                    if let blocked = pick?.blocked { DockLine(text: blocked) }
+                    if let blocked { DockLine(text: blocked) }
                     Button {
                         Feel.select()
                         account.problem = nil
@@ -318,6 +347,10 @@ private struct SyncedGamesPage: View {
                 }
             }
         }
+        .onAppear {
+            account.chosen = nil
+            account.armed = nil
+        }
     }
 
     /// Why no synced game is listed: "none yet" only once the list has loaded.
@@ -326,37 +359,47 @@ private struct SyncedGamesPage: View {
             return account.refreshing ? "Looking for synced games…"
                 : "Could not load your synced games. Tap Refresh to try again."
         }
-        return games.isEmpty && local == nil ? "No synced games yet. Your games sync after each turn." : nil
+        return games.isEmpty && local.isEmpty ? "No synced games yet. Your games sync after each turn." : nil
     }
 
-    /// What opening it costs on this phone; over another game, that the game stays.
+    /// What opening it costs on this phone; over another game, whether that one can be opened again here.
     private func cost(of row: AccountState.SyncedGame) -> String? {
-        row.forecast ?? (game.snapshot == nil || row.newest_here ? nil : "Your current game stays saved on this phone.")
+        var other: String?
+        if !row.newest_here {
+            if account.state?.strands == true {
+                other = "Sync your current game first, or you can't open it again here."
+            } else if row.forecast == nil, game.snapshot != nil {
+                other = "Your current game stays saved on this phone."
+            }
+        }
+        let lines = [row.forecast, other].compactMap { $0 }
+        return lines.isEmpty ? nil : lines.joined(separator: " ")
     }
 
     /// Run `act` on the second tap; the first arms the row for a few seconds. A double tap never completes it: a second
     /// tap within 0.35 s does nothing (the web's `useTwoTap`).
     private func secondTap(_ key: String, seconds: Double, _ act: () -> Void) {
-        if armed == key {
+        if account.armed == key {
             guard Date().timeIntervalSince(armedAt) > 0.35 else { return }
-            armed = nil
+            account.armed = nil
+            Feel.commit()
             act()
         } else {
             Feel.select()
             let now = Date()
-            armed = key
+            account.armed = key
             armedAt = now
-            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if armedAt == now { armed = nil } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if armedAt == now { account.armed = nil } }
         }
     }
 
     private func gameRow(_ row: AccountState.SyncedGame) -> some View {
-        let on = row.campaign == chosen
-        let arming = armed == row.campaign
+        let on = row.campaign == account.chosen
+        let arming = account.armed == row.campaign
         return HStack(spacing: 0) {
             Button {
                 Feel.select()
-                chosen = on ? nil : row.campaign
+                account.chosen = on ? nil : row.campaign
                 account.problem = nil
             } label: {
                 HStack(spacing: 8) {
@@ -388,7 +431,7 @@ private struct SyncedGamesPage: View {
             .accessibilityAddTraits(on ? [.isSelected] : [])
             Button {
                 secondTap(row.campaign, seconds: 4) {
-                    if on { chosen = nil }
+                    if on { account.chosen = nil }
                     account.remove(row.campaign)
                 }
             } label: {
@@ -416,9 +459,9 @@ private struct SyncedGamesPage: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            Button(account.work == .syncing ? "Syncing…" : "Sync") {
+            Button(account.work == .syncing(local.campaign) ? "Syncing…" : "Sync") {
                 Feel.select()
-                account.syncLocal()
+                account.syncLocal(local.campaign)
             }
             .buttonStyle(AtlasButtonStyle())
             .disabled(waiting)

@@ -142,6 +142,7 @@ struct TitleView: View {
                     }
                     .buttonStyle(AtlasButtonStyle(filled: true))
                     .disabled(waiting)
+                    CancelButton(account: account)
                 } else if let save = game.saved {
                     Button {
                         game.continueGame()

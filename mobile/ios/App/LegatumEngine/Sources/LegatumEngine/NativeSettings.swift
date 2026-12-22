@@ -3,7 +3,7 @@ import UIKit
 
 // Settings on the native screens (plans/native-client.md, Phase 2b): the web's phone Settings page
 // (app/src/mobile/pages/SettingsPage.tsx) less what means nothing here (Full screen, Install, campaigns and map
-// animations, which the native screens do not have yet). Sound, Play, Account (NativeAccountPage.swift), then the
+// animations, which the native screens do not have yet). Account (NativeAccountPage.swift), Sound, Play, then the
 // version line.
 
 /// The native screens' preferences, kept in UserDefaults. One store for every lane: a new preference is a new
@@ -191,6 +191,8 @@ struct SettingsPage: View {
 
     private var page: some View {
         PageFrame(title: "Settings", dismiss: .close, onBack: onClose) {
+            // First: on a small phone the page looks finished before its end.
+            SettingsAccountSection { accountOpen = true }
             VStack(alignment: .leading, spacing: 8) {
                 SectionHeading(title: "Sound")
                 VStack(spacing: 0) {
@@ -218,7 +220,6 @@ struct SettingsPage: View {
                 }
                 .rowGroup()
             }
-            SettingsAccountSection { accountOpen = true }
             Text(version)
                 .font(Atlas.body(13))
                 .foregroundColor(Atlas.muted)

@@ -106,6 +106,10 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - A two-tap action never completes from a double tap. Ignore a second tap within about 350 ms of arming, whether the control was armed in place (`mobile/kit/useTwoTap.ts`) or the surface opened already armed (400 ms: This turn opened by a review). When an armed state adds a line to a sheet's foot, keep the row it is about in view.
     - Say "Offline" only when the server could not be reached; a refused upload says "not synced".
     - An empty list says "none yet" only after it has loaded.
+    - A native Continue never replaces a game the player can't reach another way.
+    - A "not synced" state names the game on its row and gives the next step.
+    - An error that tells the player to do something has a control for it on that page.
+    - A wait on the network can always be left.
     - A confirm that orders something (the faction goal) is a plate: your leader over the era's painting, the question as the title, gains and costs as short icon lines, a row per city it touches, `Not now` quiet and one filled button that names the order.
     - An error plate puts the safe choice first and filled (Save and report); the destructive one is quiet and says what it does (End the turn with my orders cleared); × at the top right and Escape close it; its painting is greyed.
     - A plate's quiet link (`PlateLink`) is ink by default; red (`danger`) only for the destructive choice. A safe "Not now" is never red.

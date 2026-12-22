@@ -277,13 +277,17 @@ out, and Delete account and each game's × on a second tap. A game started, or o
 after each End turn and after going back to an earlier turn; the title's Continue opens a synced game newer than the
 phone's. On the Account page, opening a synced game takes two steps, as Load an earlier turn does: a tap chooses it, and the dock says which
 turns are played again before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
-turns here the server refused or has not had yet: only the Account page does, with that cost. An upload is kept on
+turns here the server refused or has not had yet: only the Account page does, with that cost. Nor does it offer
+another game while the phone's newest one could not be opened again from the Account page. The autosaves
+(`saves.rs`) keep the newest turn of every game with something unsent, however many games follow, also when the
+classic screens write them. Removing a synced game leaves such turns here, with a Sync button. An online game is not
+synced: its host keeps it. An upload is kept on
 the phone until it is answered and sent again byte for byte if it was not, so a lost answer never looks like another
 device's save. Headless in `crates/native/tests/cloud.rs`; signing in has worked in an iPhone simulator against a
 local server (`mobile/ios/screens/AccountTour.swift`), and has not been tried on an iPhone. Not yet: a game removed on another device still comes
 back if it is removed between this phone's list and its next upload, or if the account lists 10 games again (#2441
-fixes it on the server); the leader's portrait on a synced game's row;
-opening one with other human players (the row says so); one sign-in for the native and the classic screens (each keeps
+fixes it on the server); the leader's portrait on a synced game's row; hiding Refresh;
+"On this phone" on rows that look alike; ignoring a tap on the title's Continue in its first 400 ms; opening one with other human players (the row says so); one sign-in for the native and the classic screens (each keeps
 its own); the game menu's own Account row (it is in Settings).
 
 As built (2026-12-21): the music (`crates/client/src/music.rs`, `NativeSound.swift`; parity with `feel/sound.ts` in

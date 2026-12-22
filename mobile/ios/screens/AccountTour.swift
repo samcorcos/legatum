@@ -9,10 +9,24 @@ let accountTourPages: [TourPage] = [
     TourPage("account-email", save: nil, open: { $0.openAccount() },
              shown: { $0.account.step == .email && !$0.keychainHasSignIn && Keyboard.up }),
     TourPage("account-code", save: nil, open: { await $0.sendCode() }, shown: { $0.account.step == .code && Keyboard.up }),
-    TourPage("account", open: { await $0.signIn(); $0.account.syncLocal(); await $0.playTurn() },
+    TourPage("account-wrong-code", save: nil,
+             open: { await $0.sendCode(); $0.account.code = "000000"; $0.account.signIn() },
+             shown: { $0.account.work == nil && $0.account.step == .code && $0.account.problem != nil && Keyboard.up }),
+    TourPage("account", open: { await $0.signIn(); await $0.syncThisGame(); await $0.playTurn() },
              shown: { $0.keychainHasSignIn && $0.account.state?.games.first?.turn == 21 && $0.account.state?.status == "Synced" }),
     TourPage("account-relaunched", save: nil, keeps: true, open: { await $0.reopenAccount() },
              shown: { $0.account.signedIn && $0.account.state?.games.first?.turn == 21 }),
+    TourPage("account-chosen", save: nil, keeps: true,
+             open: { await $0.reopenAccount(); $0.account.chosen = $0.account.state?.games.first?.campaign },
+             shown: { $0.account.chosen != nil && $0.account.state?.games.first?.forecast != nil }),
+    TourPage("account-offer", save: nil, keeps: true, open: { await $0.playOnAnotherPhone(); $0.account.refresh() },
+             shown: { $0.screen == .title && $0.account.state?.offer?.turn == 21 }),
+    TourPage("account-refused", save: nil, keeps: true,
+             open: { game in game.continueGame(); await game.wait { game.screen == .game }; await game.playTurn(); game.openAccount() },
+             shown: { $0.account.state?.games.first?.detail == "Turn 22 on this phone is not synced" && !$0.account.refreshing }),
+    TourPage("account-delete", save: nil, keeps: true,
+             open: { await $0.reopenAccount(); $0.account.armed = NativeAccount.deleteKey },
+             shown: { $0.account.armed == NativeAccount.deleteKey }),
     TourPage("account-signed-out", save: nil, keeps: true,
              open: { game in await game.wait { game.account.signedIn }; game.openAccount(); game.account.signOut() },
              shown: { !$0.account.signedIn && $0.account.state != nil && !$0.keychainHasSignIn && Keyboard.up }),
@@ -55,18 +69,56 @@ private extension NativeGame {
         ScreenTourScene.log("Code asked for: \(account.problem ?? "sent")")
     }
 
-    /// The app never shows the test server's code, so ask for a newer one here and type that.
+    /// Ask the test server something the app does not.
+    func ask(_ method: String, _ path: String, token: String? = nil, base: Int? = nil,
+             _ body: [String: Any]? = nil) async -> [String: Any] {
+        guard let server = NativeAccount.server else { return [:] }
+        var request = URLRequest(url: server.appendingPathComponent(path))
+        request.httpMethod = method
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        if let base { request.setValue(String(base), forHTTPHeaderField: "X-Save-Base-Revision") }
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        }
+        guard let (data, answer) = try? await URLSession.shared.data(for: request),
+              (answer as? HTTPURLResponse)?.statusCode == 200,
+              let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            ScreenTourScene.log("The test server refused \(method) \(path)")
+            return [:]
+        }
+        return reply
+    }
+
+    /// A code the test server gives away; the app never shows it.
+    func newCode() async -> String {
+        await ask("POST", "v1/auth/request-code", ["email": "screens@example.com"])["dev_code"] as? String ?? ""
+    }
+
+    func syncThisGame() async {
+        await wait { self.account.state?.local.isEmpty == false }
+        if let campaign = account.state?.local.first?.campaign { account.syncLocal(campaign) }
+    }
+
+    /// Another phone, signed in to the same account, keeps this phone's newest synced game a moment later.
+    func playOnAnotherPhone() async {
+        await wait { self.account.state?.listed == true }
+        guard let game = account.state?.games.first else { return }
+        let session = await ask("POST", "v1/auth/verify-code", ["email": "screens@example.com", "code": await newCode()])
+        let token = session["token"] as? String
+        let rows = await ask("GET", "v1/saves", token: token)["saves"] as? [[String: Any]] ?? []
+        let base = rows.first { $0["campaignId"] as? String == game.campaign }?["revision"] as? Int
+        var save = await ask("GET", "v1/saves/\(game.campaign)", token: token)
+        let time = ISO8601DateFormatter()
+        time.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        save["savedAt"] = time.string(from: Date())
+        _ = await ask("PUT", "v1/saves/\(game.campaign)", token: token, base: base, save)
+    }
+
     func signIn() async {
         await sendCode()
-        guard let server = NativeAccount.server else { return }
-        var request = URLRequest(url: server.appendingPathComponent("v1/auth/request-code"))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data(#"{"email":"screens@example.com"}"#.utf8)
-        guard let (data, _) = try? await URLSession.shared.data(for: request),
-              let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let code = reply["dev_code"] as? String else { return ScreenTourScene.log("The test server gave no code") }
-        account.code = code
+        // A newer code than the one the app asked for.
+        account.code = await newCode()
         account.signIn()
         await wait { self.account.work == nil && !self.account.refreshing }
         ScreenTourScene.log("Signed in: \(account.signedIn), \(account.problem ?? "no problem"), Keychain \(keychainStatus)")

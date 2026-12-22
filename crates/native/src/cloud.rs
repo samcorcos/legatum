@@ -13,10 +13,11 @@
 //! exact bytes are sent again, which the server recognises, so a lost answer is never mistaken for a newer save from
 //! another device. (The web keeps the sent turn's hash instead, because its older turns may be gone.)
 //!
-//! A game with something unsent also has its newest turn copied to `Unsent/<campaign>` once another game is played,
-//! because the autosaves keep only two games.
+//! The autosaves keep only two games, so they are told which games have something unsent (`saves::protect`), and keep
+//! the newest turn of those too, also when the classic screens write them.
 //!
-//! One thread at a time: the app calls this from one serial queue.
+//! One call at a time (the app holds a lock). A turn is marked as soon as it is kept, without waiting for a request
+//! under way, so a `Mark` or `Opened` may come between any request and its answer.
 
 use crate::saves::{self, SaveMeta};
 use legatum_client::account::{self, Account, CloudSave};
@@ -55,6 +56,7 @@ const OTHER_VERSION: &str =
 const OTHER_PLAYERS: &str = "This game has other players. Tap Classic screens on the title screen, then host it from Account.";
 const REMOVE_FAILED: &str = "Could not remove this synced game. Try again in a moment.";
 const DELETE_FAILED: &str = "Could not delete your account. Try again.";
+const NOT_REFRESHED: &str = "Could not refresh";
 const SYNC_FAILED: &str = "Could not sync this game right now. Try again in a moment.";
 
 /// One request for the app to send to the accounts server.
@@ -143,8 +145,11 @@ enum Request {
         campaign: String,
         note: Note,
     },
-    /// The player's Sync on the newest game this phone keeps that no account has.
-    SyncLocal,
+    /// The player's Sync on a game of `Page::local` (the first, if none is named).
+    SyncLocal {
+        #[serde(default)]
+        campaign: Option<String>,
+    },
     /// Did that Sync reach the server?
     LocalSynced {
         campaign: String,
@@ -224,11 +229,22 @@ struct Game {
     /// An upload whose answer has not come: its bytes are in `<campaign>.sending`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sending: Option<Sending>,
+    /// Its synced copy was removed while this phone had unsent turns: they are kept, and go up only if the player syncs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    removed: bool,
 }
 
 impl Game {
     fn unsent(&self) -> bool {
         self.pending.is_some() || self.sending.is_some()
+    }
+
+    /// The server no longer has the game.
+    fn take_off(&mut self) {
+        self.revision = None;
+        self.sending = None;
+        self.pending = Some(Pending::default());
+        self.removed = true;
     }
 }
 
@@ -251,14 +267,17 @@ struct Sending {
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Page {
     pub email: Option<String>,
-    /// Beside the title: "Synced", "Syncing…", "Offline" or "1 game not synced".
+    /// Under the title: "Synced", "Syncing…", "Offline", "Could not refresh" or "1 game not synced".
     pub status: String,
     /// Under the email on Settings' row.
     pub settings: String,
     pub listed: bool,
     pub games: Vec<GameRow>,
-    pub local: Option<LocalRow>,
+    /// Games only this phone has, each with its Sync.
+    pub local: Vec<LocalRow>,
     pub offer: Option<Offer>,
+    /// Once another game is opened, this phone's newest one could not be opened again here.
+    pub strands: bool,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -266,7 +285,7 @@ pub struct GameRow {
     pub campaign: String,
     pub name: String,
     pub turn: u32,
-    /// "3690 BC · Today".
+    /// "3690 BC · Today", or that this phone has a turn of it that is not synced.
     pub detail: String,
     /// What opening it costs, when this phone has the same game at that turn or a later one, or never synced.
     pub forecast: Option<String>,
@@ -276,9 +295,10 @@ pub struct GameRow {
     pub blocked: Option<&'static str>,
 }
 
-/// The newest game this phone keeps, when no account has it.
+/// A game on this phone that the account does not have.
 #[derive(Debug, PartialEq, Serialize)]
 pub struct LocalRow {
+    pub campaign: String,
     pub turn: u32,
     pub name: String,
 }
@@ -299,8 +319,10 @@ pub struct Cloud {
     account: Option<Account>,
     list: Vec<CloudSave>,
     listed: bool,
-    /// The last exchange failed.
+    /// The server could not be reached last time.
     offline: bool,
+    /// The server answered the last request for the list with something else.
+    unrefreshed: bool,
     /// The game being downloaded, and the revision it was listed at then: a list read since may name a later one.
     downloading: Option<(String, Option<u64>)>,
     /// The account whose session ended while it was not known whether it was deleted.
@@ -342,7 +364,7 @@ impl Cloud {
                 l
             })
             .unwrap_or_default();
-        Cloud {
+        let cloud = Cloud {
             saves: saves.into(),
             dir: dir.into(),
             ledger,
@@ -350,18 +372,29 @@ impl Cloud {
             list: Vec::new(),
             listed: false,
             offline: false,
+            unrefreshed: false,
             downloading: None,
             doubted: None,
             held: BTreeSet::new(),
             failed: BTreeSet::new(),
-        }
+        };
+        let _ = cloud.protect();
+        cloud
+    }
+
+    /// Tell the autosaves which games they must not drop.
+    fn protect(&self) -> Result<(), String> {
+        let unsent = self.ledger.games.iter().filter(|g| g.unsent());
+        let unsent: Vec<&str> = unsent.map(|g| g.campaign.as_str()).collect();
+        saves::protect(&self.saves, &unsent)
     }
 
     fn write(&mut self) -> Result<(), String> {
         let excess = self.ledger.games.len().saturating_sub(MAX_GAMES);
         for game in self.ledger.games.drain(..excess).collect::<Vec<_>>() {
-            self.drop_files(&game.campaign);
+            self.drop_sending(&game.campaign);
         }
+        self.protect()?;
         fs::create_dir_all(&self.dir).map_err(|e| e.to_string())?;
         let text = serde_json::to_string(&self.ledger).map_err(|e| e.to_string())?;
         saves::write_atomic(&self.dir.join("sync.json"), text.as_bytes())
@@ -375,38 +408,12 @@ impl Cloud {
         let _ = fs::remove_file(self.sending_file(campaign));
     }
 
-    /// Nothing of the game is to be sent any more.
-    fn drop_files(&self, campaign: &str) {
-        self.drop_sending(campaign);
-        let _ = fs::remove_dir_all(self.unsent_dir(campaign));
-    }
-
-    fn unsent_dir(&self, campaign: &str) -> PathBuf {
-        self.dir.join("Unsent").join(campaign)
-    }
-
-    /// The autosaves keep the last two games only. Copy the newest turn of every other game that has something to
-    /// send, while it is still there, so that a third game does not lose it.
-    fn keep_unsent(&self, playing: &str) {
-        let others = self.ledger.games.iter().filter(|g| g.campaign != playing);
-        for campaign in others.filter(|g| g.unsent()).map(|g| &g.campaign) {
-            let copies = self.unsent_dir(campaign);
-            let kept = saves::game_turns(&self.saves, campaign).into_iter().next();
-            let Some(kept) = kept else { continue };
-            if saves::game_turns(&copies, campaign).first() == Some(&kept) {
-                continue;
-            }
-            if let Ok(text) = saves::read(&self.saves, &kept) {
-                let _ = saves::keep(&copies, &kept, &text);
-            }
-        }
-    }
-
     fn set_account(&mut self, account: Option<Account>) {
         self.account = account;
         self.list.clear();
         self.listed = false;
         self.offline = false;
+        self.unrefreshed = false;
         self.held.clear();
         self.failed.clear();
         self.downloading = None;
@@ -445,23 +452,15 @@ impl Cloud {
                 revision: None,
                 pending: None,
                 sending: None,
+                removed: false,
             });
         }
         Ok(self.mine(campaign))
     }
 
-    /// This phone's newest turn of a game, and the folder it is in: the autosaves, else the copy of what is unsent.
-    fn newest_save(&self, campaign: &str) -> Option<(PathBuf, SaveMeta)> {
-        [self.saves.clone(), self.unsent_dir(campaign)]
-            .into_iter()
-            .find_map(|dir| {
-                let newest = saves::game_turns(&dir, campaign).into_iter().next()?;
-                Some((dir, newest))
-            })
-    }
-
+    /// This phone's newest turn of a game.
     fn newest_turn(&self, campaign: &str) -> Option<SaveMeta> {
-        self.newest_save(campaign).map(|(_, meta)| meta)
+        saves::game_turns(&self.saves, campaign).into_iter().next()
     }
 
     /// Put a save the server confirmed at the head of the list.
@@ -505,7 +504,7 @@ impl Cloud {
     /// a phone that cannot write only keeps the ids.
     fn forget_account(&mut self, id: &str) {
         for game in self.ledger.games.iter().filter(|g| g.account == id) {
-            self.drop_files(&game.campaign);
+            self.drop_sending(&game.campaign);
         }
         self.ledger.games.retain(|g| g.account != id);
         if self.ledger.deleting.as_deref() == Some(id) {
@@ -607,12 +606,17 @@ impl Cloud {
                 body,
             } => self.sent(&campaign, status, &body),
             Request::Mark { campaign, note } => self.mark(&campaign, note),
-            Request::SyncLocal => {
-                let local = self.local_to_sync().ok_or(SYNC_FAILED)?;
+            Request::SyncLocal { campaign } => {
+                let mut local = self.only_local().into_iter();
+                let local = local.find(|m| campaign.as_ref().is_none_or(|c| *c == m.campaign));
+                let local = local.ok_or(SYNC_FAILED)?;
                 // The player asks, so one the server refused before goes at once.
                 self.held.remove(&local.campaign);
                 let game = self.claim(&local.campaign)?.ok_or(SYNC_FAILED)?;
-                game.pending = Some(Pending::default());
+                game.removed = false;
+                if !game.unsent() {
+                    game.pending = Some(Pending::default());
+                }
                 self.write().map_err(|_| SYNC_FAILED.to_string())?;
                 Ok(json!({ "campaign": local.campaign }))
             }
@@ -647,10 +651,9 @@ impl Cloud {
             Request::Removed { campaign, status } => match self.ended(status) {
                 Some(over) => Ok(over),
                 None if ok(status) => {
-                    // The game on this phone stays, and is no account's: it is not synced again unasked.
+                    // The game on this phone stays, and is not synced again unasked.
                     if self.mine(&campaign).is_some() {
-                        self.ledger.games.retain(|g| g.campaign != campaign);
-                        self.drop_files(&campaign);
+                        self.off_server(&campaign);
                     }
                     self.list.retain(|s| s.campaign != campaign);
                     // The server has done it, whether or not this can be written.
@@ -705,18 +708,32 @@ impl Cloud {
             return Ok(over);
         }
         let Some(saves) = ok(status).then(|| account::read_saves(body)).flatten() else {
-            self.offline = true;
+            self.offline = status == 0;
+            self.unrefreshed = !self.offline;
             return Ok(json!({ "stop": true }));
         };
         self.offline = false;
+        self.unrefreshed = false;
         self.listed = true;
         self.list = saves;
         self.drop_deleted(body);
         Ok(json!({}))
     }
 
-    /// Games the server had and no longer lists were removed on another device. Sending one would bring it back, so it
-    /// is no account's now, as after Remove here. A full list says nothing: the server drops the oldest from it.
+    /// The server no longer has a game of this account. It is no account's now; but with turns here that the server
+    /// never had, it stays listed as such, for the player to sync if he wants it back.
+    fn off_server(&mut self, campaign: &str) {
+        self.drop_sending(campaign);
+        self.held.remove(campaign);
+        let kept = self.newest_turn(campaign).is_some();
+        match self.mine(campaign) {
+            Some(game) if kept && game.unsent() => game.take_off(),
+            _ => self.ledger.games.retain(|g| g.campaign != campaign),
+        }
+    }
+
+    /// Games the server had and no longer lists were removed on another device. Sending one would bring it back, so
+    /// that waits for the player, as after Remove here. A full list says nothing: the server drops the oldest from it.
     fn drop_deleted(&mut self, body: &str) {
         let reply: Value = serde_json::from_str(body).unwrap_or_default();
         let rows = reply["saves"].as_array().map_or(&[][..], |a| a);
@@ -731,9 +748,8 @@ impl Cloud {
             return;
         }
         for campaign in &gone {
-            self.drop_files(campaign);
+            self.off_server(campaign);
         }
-        self.ledger.games.retain(|g| !gone.contains(&g.campaign));
         let _ = self.write();
     }
 
@@ -743,7 +759,6 @@ impl Cloud {
         if !account::is_id(campaign) {
             return Ok(json!({}));
         }
-        self.keep_unsent(campaign);
         if note == Note::New && self.account.is_some() {
             self.claim(campaign)?;
         }
@@ -765,7 +780,7 @@ impl Cloud {
             .ledger
             .games
             .iter()
-            .filter(|g| g.account == id && (g.sending.is_some() || g.pending.is_some()))
+            .filter(|g| g.account == id && g.unsent() && !g.removed)
             .map(|g| g.campaign.clone())
             .filter(|c| !self.held.contains(c))
             .collect();
@@ -805,10 +820,10 @@ impl Cloud {
 
     /// Write a game's newest kept turn to its `.sending` file. False if there is none, or it cannot be sent.
     fn prepare(&mut self, campaign: &str, rewind: bool) -> Result<bool, String> {
-        let kept = self.newest_save(campaign);
+        let kept = self.newest_turn(campaign);
         // Unreadable, or bigger than the server takes: it stays unsent, and visible as such.
         let stuck = kept.is_some();
-        let packed = match kept.and_then(|(dir, m)| Some((saves::read(&dir, &m).ok()?, m))) {
+        let packed = match kept.and_then(|m| Some((saves::read(&self.saves, &m).ok()?, m))) {
             Some((text, meta)) if text.len() <= MAX_SAVE_BYTES => {
                 Some((gzip(&text)?, meta)).filter(|(bytes, _)| bytes.len() <= MAX_GZIP_SAVE_BYTES)
             }
@@ -870,19 +885,14 @@ impl Cloud {
             }
             // No answer, or one that says nothing certain: the same bytes go again later.
             _ => {
-                self.offline = true;
+                self.offline = status == 0;
                 return Ok(json!({ "stop": true }));
             }
         };
-        let mut more = false;
         if let Some(game) = self.mine(campaign) {
             game.sending = None;
-            more = game.unsent();
         }
         self.drop_sending(campaign);
-        if !more {
-            self.drop_files(campaign);
-        }
         self.write()?;
         if settled {
             self.offline = false;
@@ -909,17 +919,52 @@ impl Cloud {
             revision,
             pending: None,
             sending: None,
+            removed: false,
         });
         self.held.remove(campaign);
-        self.drop_files(campaign);
+        self.drop_sending(campaign);
         self.write()?;
         Ok(json!({}))
     }
 
+    /// The newest game this phone keeps, if these screens can play it: not one with other human players.
+    fn newest_here(&self) -> Option<SaveMeta> {
+        saves::latest(&self.saves).filter(|m| m.humans.is_none_or(|n| n < 2))
+    }
+
     /// The newest game this phone keeps, when no account has it (TS `findImportableLocalSave`).
-    fn local_to_sync(&self) -> Option<SaveMeta> {
-        saves::latest(&self.saves)
+    fn unclaimed(&self) -> Option<SaveMeta> {
+        self.newest_here()
             .filter(|m| !self.ledger.games.iter().any(|g| g.campaign == m.campaign))
+    }
+
+    /// The games the account does not have: that one, and its own with something unsent and no synced copy.
+    fn only_local(&self) -> Vec<SaveMeta> {
+        if self.account.is_none() {
+            return self.unclaimed().into_iter().collect();
+        }
+        let unlisted = self
+            .games()
+            .filter(|g| g.unsent() && !self.list.iter().any(|s| s.campaign == g.campaign));
+        let unlisted = unlisted.filter_map(|g| self.newest_turn(&g.campaign));
+        self.unclaimed().into_iter().chain(unlisted).collect()
+    }
+
+    /// Whether the Account page can open the game as this phone has it.
+    fn reopens(&self, campaign: &str) -> bool {
+        let listed = self.list.iter().any(|s| {
+            s.campaign == campaign
+                && !s.has_other_players()
+                && !self.failed.contains(&(s.campaign.clone(), s.revision))
+        });
+        listed && self.games().any(|g| g.campaign == campaign) && !self.only_here(campaign)
+    }
+
+    /// Whether opening another game would leave this phone's newest one where nothing here opens it again: the title
+    /// opens only the newest, and the Account page only synced ones.
+    fn strands(&self) -> bool {
+        self.newest_here()
+            .is_some_and(|m| !self.reopens(&m.campaign))
     }
 
     /// Whether this phone has progress in a game that the server has not confirmed, or may not have.
@@ -930,7 +975,7 @@ impl Cloud {
     }
 
     /// TS TitleScreen `newestCloud`: the synced game Continue opens when it is newer than what this phone keeps.
-    /// Never one that would drop progress only this phone has: the Account page says what that costs. The next one that
+    /// Never one that would drop progress only this phone has, or `strands` a game: the Account page says what that costs. The next one that
     /// costs nothing is taken instead.
     fn offer(&self) -> Option<Offer> {
         let top = self.list.iter().find(|s| {
@@ -950,7 +995,7 @@ impl Cloud {
                     }
                 }
             }
-            Some(local) => top.saved_ms > local.when(),
+            Some(local) => top.saved_ms > local.when() && !self.strands(),
         };
         newer.then(|| Offer {
             campaign: top.campaign.clone(),
@@ -960,13 +1005,14 @@ impl Cloud {
     }
 
     pub fn page(&self, now_ms: i64, utc_offset_s: i32, syncing: bool) -> Page {
-        let local = self.local_to_sync();
+        let local = self.only_local();
         const KEPT: &str = "Your games are kept across devices";
         // While the server cannot be reached, only what it will not take is more than "Offline".
-        let unsent = self.games().filter(|g| g.unsent());
+        let unsent = self.games().filter(|g| g.unsent() && !g.removed);
         let stuck = unsent.filter(|g| !self.offline || self.held.contains(&g.campaign));
         let stuck = stuck.count();
-        let waiting = match stuck + usize::from(local.is_some()) {
+        let left = self.games().filter(|g| g.removed).count() + self.unclaimed().iter().count();
+        let waiting = match stuck + left {
             1 => "1 game not synced".to_string(),
             n => format!("{n} games not synced"),
         };
@@ -976,7 +1022,9 @@ impl Cloud {
             (waiting.clone(), waiting)
         } else if self.offline {
             ("Offline".into(), "Offline".into())
-        } else if local.is_some() {
+        } else if self.unrefreshed {
+            (NOT_REFRESHED.into(), NOT_REFRESHED.into())
+        } else if left > 0 {
             (waiting, KEPT.into())
         } else {
             ("Synced".into(), KEPT.into())
@@ -984,15 +1032,22 @@ impl Cloud {
         let newest = saves::latest(&self.saves).map(|m| m.campaign);
         let games = self.list.iter().map(|s| {
             let here = self.newest_turn(&s.campaign).map(|m| m.turn);
+            let unsynced = here.filter(|h| {
+                let game = self.games().find(|g| g.campaign == s.campaign);
+                game.is_some_and(Game::unsent) || *h > s.turn && self.only_here(&s.campaign)
+            });
             GameRow {
                 campaign: s.campaign.clone(),
                 name: account::peoples_label(s),
                 turn: s.turn,
-                detail: format!(
-                    "{} · {}",
-                    legatum_core::calendar::calendar_label(s.turn),
-                    account::saved_day(s.saved_ms, now_ms, utc_offset_s)
-                ),
+                detail: match unsynced {
+                    Some(h) => format!("Turn {h} on this phone is not synced"),
+                    None => format!(
+                        "{} · {}",
+                        legatum_core::calendar::calendar_label(s.turn),
+                        account::saved_day(s.saved_ms, now_ms, utc_offset_s)
+                    ),
+                },
                 forecast: here.and_then(|h| match h.cmp(&s.turn) {
                     Ordering::Greater => Some(savefile::earlier_turn_forecast(s.turn, h)),
                     Ordering::Equal => Some(format!(
@@ -1015,18 +1070,23 @@ impl Cloud {
             settings,
             listed: self.listed,
             games: games.collect(),
-            local: local.map(|m| LocalRow {
-                turn: m.turn,
-                name: account::peoples_label(&CloudSave {
+            local: local
+                .into_iter()
+                .map(|m| LocalRow {
                     campaign: m.campaign.clone(),
-                    revision: None,
                     turn: m.turn,
-                    saved_ms: m.when(),
-                    label: m.label.clone(),
-                    faction: m.faction.clone().unwrap_or_default(),
-                }),
-            }),
+                    name: account::peoples_label(&CloudSave {
+                        revision: None,
+                        turn: m.turn,
+                        saved_ms: m.when(),
+                        campaign: m.campaign,
+                        label: m.label,
+                        faction: m.faction.unwrap_or_default(),
+                    }),
+                })
+                .collect(),
             offer: self.offer(),
+            strands: self.strands(),
         }
     }
 }
