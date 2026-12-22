@@ -799,7 +799,7 @@ function allyTip(v: PlayerView, touch: boolean, phone: boolean, orders: readonly
   const gold = goldAsked(dealPrice(offer.to, 'Alliance'));
   const act = dealAct(touch, 'Alliance', gold);
   const action = v.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === offer.to && a.order.kind === 'Alliance');
-  // What they ask and the signing fee are both paid now, so they read as one sum.
+  // What they ask is paid now; the upkeep follows each turn.
   const cost = action ? allianceCost({ ...action, cost: action.cost + gold }) : gold ? `${gold} Gold now` : '';
   return { key: `ally:${offer.to}`, kind: 'ally', title: `Ally with ${name}`, why: `${why}${cost ? ` It costs ${cost}.` : ''}`,
     ...diplomacySteps(touch, offer.to, name, 'Alliance with', thenAct(act), shell,
