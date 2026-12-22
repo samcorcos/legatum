@@ -2301,6 +2301,10 @@ dialog.settings-modal {
   pointer-events: auto;
   overscroll-behavior: contain;
 }
+/* A phone slip is at most 280px wide (phone-native/02-spec.md, "Slip"). */
+.m-phone .tip-bubble.tip-pinned {
+  max-width: 280px;
+}
 .tip-close {
   float: right;
   display: grid;

@@ -4,6 +4,7 @@
  * why its offers wait, which recent offers were turned down or lapsed, and which queued order a new
  * one would replace (one ordinary order per empire, one reply per call).
  */
+import { replyReason } from './diplomaticReplies';
 import type { Event, Order, PeaceProposal, PlayerView, TeamId } from './types';
 import { diplomacySlot, sameDiplomaticAction, treatyLabel } from './diplomacy';
 import { empireTitle } from './empires';
@@ -51,11 +52,12 @@ export const OUTSTANDING = 'You already have an open offer with them';
 /** How many turns a turned-down or lapsed offer stays on its empire's row. */
 export const OUTCOME_TURNS = 5;
 
-export interface OfferOutcome { turn: number; text: string; kind: 'rejected' | 'lapsed' | 'ended' }
+export interface OfferOutcome { turn: number; text: string; kind: 'declined' | 'lapsed' | 'ended';
+  /** Why an AI declined an Alliance, in one plain line. */ why?: string | null }
 
 /**
  * Our recent offers to `team` that ended without a deal, newest first, from the session's turn reports
- * (`reportHistory`, this seat's events): "Rejected your Open Borders offer · turn 5". Each shows for
+ * (`reportHistory`, this seat's events): "Declined your Open Borders offer · turn 5". Each shows for
  * `OUTCOME_TURNS` turns after it, and not once a newer offer of the same kind is open.
  */
 export function recentOfferOutcomes(view: PlayerView, reports: readonly { events: Event[][] }[], seat: number, team: TeamId): OfferOutcome[] {
@@ -67,7 +69,7 @@ export function recentOfferOutcomes(view: PlayerView, reports: readonly { events
     if (p.from !== view.team || p.to !== team || e.effective_turn + OUTCOME_TURNS <= view.turn) continue;
     if (open && open.from === view.team && (open.kind ?? 'Peace') === (p.kind ?? 'Peace')) continue;
     const kind = treatyLabel(p.kind);
-    out.push(e.type === 'ProposalRejected' ? { turn: e.effective_turn, kind: 'rejected', text: `Rejected your ${kind} offer · turn ${e.effective_turn}` }
+    out.push(e.type === 'ProposalRejected' ? { turn: e.effective_turn, kind: 'declined', text: `Declined your ${kind} offer · turn ${e.effective_turn}`, why: replyReason({ proposal: p, accepted: false }) }
       : e.type === 'ProposalExpired' ? { turn: e.effective_turn, kind: 'lapsed', text: `Didn’t answer your ${kind} offer · turn ${e.effective_turn}` }
       : { turn: e.effective_turn, kind: 'ended', text: `Your ${kind} offer ended: ${e.type === 'ProposalInvalidated' ? e.reason : 'no deal'} · turn ${e.effective_turn}` });
   }

@@ -709,6 +709,7 @@ it('scopes diplomacy reports to the involved teams and only announces arrivals t
   // The line names the other empire by faction and seat, and carries it for the color mark.
   const named = formatEvent(offer, { ...recipient, playerFaction: () => 'Celts', playerName: (id) => `AI ${id}` });
   expect(named.text).toBe('Alliance offer from Celts arrived · respond by turn 4');
+  expect(formatEvent({ type: 'ProposalRejected', proposal: offer.proposal, effective_turn: 5 }, recipient).text).toMatch(/ declined · turn 5$/);
   expect(formatEvent({ type: 'ProposalAccepted', proposal: offer.proposal, effective_turn: 5 }, { ...recipient, playerFaction: () => 'Celts', playerName: (id) => `AI ${id}` }).text)
     .toBe('Alliance offer from Celts accepted · turn 5');
   expect(named.empire).toBe(1);
