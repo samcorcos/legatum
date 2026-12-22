@@ -661,9 +661,9 @@ fn an_automated_city_chooses_its_build_at_ready() {
     );
 }
 
-/// A 24 x 16 grassland game of two humans on one team (the host Switzerland in seat 0, the guest Byzantium in seat
-/// 1) and AI empires, staged by
-/// `build`, hosted from its save, with the guest in seat 1: the shipped "host a save" path (TS `fromSave`).
+/// A 24 x 16 grassland game of two humans on one team (the host, Switzerland, in seat 0; the guest, Byzantium, in
+/// seat 1) and AI empires, staged by `build` and hosted from its save, with the guest in its seat: the shipped
+/// "host a save" path (TS `fromSave`).
 fn staged_online(war: bool, build: impl FnOnce(&mut GameState)) -> World {
     let mut setup = GameSetup::standard(1, [Faction::Switzerland, Faction::Byzantium]);
     setup.players[1].is_human = true;
