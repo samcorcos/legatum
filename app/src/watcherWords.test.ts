@@ -44,6 +44,8 @@ describe('words for someone who only watches', () => {
   const tiles: [string, PlayerView][] = [
     ['an unclaimed wonder', view({ wonder: 'Uluru' })],
     ['a wonder in a city', view({ wonder: 'Uluru', owner: 0 }, { cities: [city({ detail: { territory: [hex], yields: { sources: [] } } } as unknown as Partial<CityView>)] })],
+    ['an unclaimed deposit', view({ resource: 'Iron' }, { research: { known: [] } })],
+    ['a deposit an empire holds', view({ resource: 'Iron', owner: 0 }, { research: { known: [] } })],
     ['a camp', view({}, { barbarian_camps: [{ pos: hex, visible: true }] })],
     ['an original capital', view({ owner: 0 }, { cities: [city()] })],
   ];
