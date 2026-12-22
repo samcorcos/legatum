@@ -21,7 +21,7 @@ function useWhereToBuild(item: ProductionItem): Where | null {
 function siteNote(s: BuildSite, cost: number): ReactNode {
   if (s.state === 'blocked' || s.state === 'elsewhere') return <span className="wtb-reason">{s.reason}</span>;
   const parts: ReactNode[] = [];
-  parts.push(s.turns === null ? <span key="t" className="wtb-turns none">No output</span> : <b key="t" className="wtb-turns">{turnsWord(s.turns)}</b>);
+  parts.push(s.turns === null ? <span key="t" className="wtb-turns none">Makes nothing</span> : <b key="t" className="wtb-turns">{turnsWord(s.turns)}</b>);
   if (s.state === 'later') parts.push(<span key="s" className="wtb-sub">once researched</span>);
   else if (s.state === 'building') parts.push(<span key="s" className="wtb-sub">{s.pending ? 'chosen, starts when the turn ends' : 'building it now'}</span>);
   else if (s.state === 'queued') parts.push(<span key="s" className="wtb-sub">queued #{s.position}</span>);
@@ -98,7 +98,7 @@ export function WhereToBuildLine({ item }: { item: ProductionItem }) {
       <div className="uc-vs">Where to build it</div>
       <p><b>{summary.text}</b></p>
       <ul>
-        {shown.map((s) => <li key={s.cityId}>{s.name}: {s.turns !== null ? turnsWord(s.turns) : s.reason ?? 'No output'}</li>)}
+        {shown.map((s) => <li key={s.cityId}>{s.name}: {s.turns !== null ? turnsWord(s.turns) : s.reason ?? 'Makes nothing'}</li>)}
         {w.sites.length > shown.length && <li>and {w.sites.length - shown.length} more</li>}
       </ul>
     </div>

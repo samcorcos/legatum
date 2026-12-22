@@ -23,7 +23,7 @@ pub struct CityRow {
     pub id: CityId,
     pub name: String,
     pub capital: bool,
-    /// What it is doing: "Granary", "Granary · No output", "Idle", "Automated".
+    /// What it is doing: "Granary", "Granary · Makes nothing", "Idle", "Automated".
     pub doing: String,
     /// Turns until the build is done, when it has a count.
     pub turns: Option<i32>,
@@ -222,7 +222,7 @@ fn doing(
     let edited = plan.production_edited(city.id);
     let changed = edited && d.producing != Some(item);
     if tomb_working(view) {
-        return with("Waits for the tomb", false);
+        return with("Waits for the Royal Tomb", false);
     }
     let waiting = !edited && d.producing.is_none();
     if !waiting
@@ -238,7 +238,7 @@ fn doing(
     if waiting {
         return match wait_reason(d, item) {
             Some(why) => with(&why, true),
-            None => with("starts at turn end", false),
+            None => with("starts when you end the turn", false),
         };
     }
     if let ProductionItem::Project { project } = item {
@@ -259,7 +259,7 @@ fn doing(
             turns: Some(n),
             bad: false,
         },
-        None => with("No output", true),
+        None => with("Makes nothing", true),
     }
 }
 

@@ -8,7 +8,7 @@ import { placeName } from '../../empires';
 import { tombOnAfterOrders } from '../../goalCities';
 import { armyRows, type ArmyOffer } from '../../armyUpgrades';
 import type { Order, OrderError, PlayerView, ProductionItem, UnitKind } from '../../types';
-import { cityNow } from '../trays/cityCards';
+import { cityNow, STARTS_ON_END } from '../trays/cityCards';
 
 /** The orders a tap on the city list's sort control steps through, each in its natural direction (the desktop
  * table's: names and what needs you run up, the numbers down). Gold is left out for a people with no Gold. */
@@ -32,7 +32,7 @@ export function nextCitySort(key: CitySortKey, noGold: boolean): CitySortKey {
 export const DEFAULT_PHONE_CITY_SORT: CitySortKey = DEFAULT_CITY_SORT.key;
 
 /** What a city is doing, short, in the city tray's own words (trays/cityCards.ts::cityNow). `bad` is a city that needs
- * you: idle, stalled, under attack, with no output, or waiting on something only you can fix. The list draws those rows
+ * you: idle, stalled, under attack, making nothing, or waiting on something only you can fix. The list draws those rows
  * red, counts them ("2 need you"), and puts them first under Needs you. */
 export interface CityDoing { item: ProductionItem | null; text: string; turns: number | null; bad: boolean }
 
@@ -44,9 +44,9 @@ export function doingOf(now: { item: ProductionItem | null; name: string; status
   if (!now.item) return automated ? { item: null, text: 'Automated', turns: null, bad: false } : { item: null, text: 'Idle', turns: null, bad: true };
   const turns = /^(\d+) turns?$/.exec(now.status);
   if (turns) return { item: now.item, text: now.name, turns: Number(turns[1]), bad: false };
-  // A queued build that starts when the turn ends is not a problem; any other wait, a stall or no output is.
+  // A queued build that starts when the turn ends is not a problem; any other wait, a stall or making nothing is.
   const status = now.status.replace(/^Waiting: /, '');
-  return { item: now.item, text: status ? `${now.name} · ${status}` : now.name, turns: null, bad: status !== 'starts at turn end' && /^(Stalled|Under attack|No output|Waiting)/.test(now.status) };
+  return { item: now.item, text: status ? `${now.name} · ${status}` : now.name, turns: null, bad: status !== STARTS_ON_END && /^(Stalled|Under attack|Makes nothing|Waiting)/.test(now.status) };
 }
 
 export interface CityListRow { row: CityRow; doing: CityDoing }

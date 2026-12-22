@@ -8,6 +8,7 @@ import { cancelSelected, disbandSelected, renameUnit } from '../../commands';
 import { ARTILLERY_HEADLINE, builtInSiege, factionGoalVp, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted, itemName } from '../../data';
 import { feel } from '../../feel';
 import { COLONIA_REACH, isColoniaFounder } from '../../goalCities';
+import { tileIndex } from '../../hex';
 import { perkName, perkSummary } from '../../promotion';
 import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
 import { UNSUPPLIED_STRENGTH_PERCENT } from '../../resources';
@@ -37,7 +38,8 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
 
   const art = unitCardUrl(unit.kind as UnitKind, m.madeBy);
   const name = m.veteranName ?? m.fromLabel;
-  const tiles = statTiles(unit, { moves: m.moves, moveBonus: m.moveBonus, fullStrength: m.fullStrength, idleLoss: m.idleLoss, level: m.level, mine: m.mine, woundsIgnored: ignoresWounds(m.owner?.faction, unit.kind) });
+  const onHills = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.terrain === 'Hills';
+  const tiles = statTiles(unit, { moves: m.moves, moveBonus: m.moveBonus, fullStrength: m.fullStrength, idleLoss: m.idleLoss, level: m.level, mine: m.mine, onHills, woundsIgnored: ignoresWounds(m.owner?.faction, unit.kind) });
   const { rank, next } = rankLine(unit, m.owner?.faction);
   const perks = unit.promotions ?? [];
   const move = moveOrb(m, unit);
