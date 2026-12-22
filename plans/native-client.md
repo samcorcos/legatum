@@ -117,7 +117,7 @@ Pull requests, each shipped and tested on its own:
    and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
    Picker items go back to the session as the JSON it sent. A wonder or an improvement is one row, not one per tile
    (#2530): the row names the tile it goes on (kept progress first; then a wonder takes a tile off a resource that gives up
-   least, and an improvement takes a resource tile first, then the one that adds most), "Another tile" under it is a menu of
+   least, and an improvement takes a resource tile first, then the one that adds most; the row the advisor points at shows the planned tile first), "Another tile" under it is a menu of
    the rest, and the city page names the tile being built on. The web places wonders on the map instead.
 6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
    Rust (`crates/native/src/saves.rs`, tested on Linux), files in Application Support/Autosaves, each save the
@@ -203,6 +203,24 @@ for each kind of news; folding routine rows; a line's detail rows and health bar
 turns' reports; and the phone sheet's lines that come from no event (where a Settler could go, a garrison free to leave,
 an objective or victory close).
 
+As built: How to Play and the advisor (`NativeGuide.swift`, `NativeAdvisor.swift`; `crates/client/src/advisor.rs`).
+The Guide has one source: `GuideContent.tsx` rendered with the phone and touch wording becomes
+`app/public/guide/phone.json` (`app/src/ui/guideExport.ts`), which the app bundles and SwiftUI reads. A vitest
+test fails when the file drifts from the TSX. The advisor's next tip is decided in Rust from the web's
+`advisorSuggestion` (the lessons, the build and research tips, unit moves, Found, Sleep, End turn, and practice
+for three turns), worded for taps and pointing at native controls: a gilt ring on the map tile, on the dock button,
+the top-bar research line or the menu, and on the advised picker row. The Hard AI plan it follows runs on a
+background thread. Since #2360 it teaches the tray's orders by their labels (Fortify or Sleep, Skip turn, Heal,
+Upgrade, Explore, Ranged Attack). Not ported yet: strategy tips, discovery lessons, the new-era card and the economy
+orders (`docs/design/advisor-discovery.md`, Native screens). The tip is spec §6's one line with
+your seal and ×. The native Guide names only controls the SwiftUI screens have: `GuideContent.tsx` takes `native`,
+and `guideExport.test.tsx` fails on any word for a control native lacks. Each lane that lands a feature natively
+(#2360 unit orders, #2363 online, #2359 economy; Settings and saves, #2352, have landed) writes its native Guide lines in the same
+change and takes its words off that guard (#2359 and #2360 add native Buy and Upgrade lines). Links in the
+Guide print their address after their text, so Credits keep each licence and source readable. Not yet: the
+native Guide's pictures (unlock paintings, resource icons, wonder thumbnails), and the advisor's cream "place"
+ring variant on the map (only the gilt ring is drawn).
+
 As built (2026-12-21): the lists of your cities and your units (`crates/client/src/empire_lists.rs`, parity in
 `app/src/client.wasm.test.ts`; `crates/native/src/lists.rs`, `NativeLists.swift`), the web phone's Cities and Army
 list as two pages, opened by Cities and Army in the game menu. Both keep the web's Needs you order, with this turn's
@@ -251,8 +269,9 @@ out, and Delete account and each game's × on a second tap. A game started, or o
 after each End turn and after going back to an earlier turn; the title's Continue opens a synced game newer than the
 phone's. On the Account page, opening a synced game takes two steps, as Load an earlier turn does: a tap chooses it, and the dock says which
 turns are played again before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
-turns here the server refused or has not had yet: only the Account page does, with that cost. Nor does it offer
-another game while the phone's newest one could not be opened again from the Account page. The autosaves
+turns here the server refused or has not had yet, or orders for a turn not ended yet: only the Account page does,
+with that cost. Nor does it offer
+another game while the phone's newest one holds such orders or could not be opened again from the Account page. The autosaves
 (`saves.rs`) keep the newest turn of every synced game with turns still to send, however many games follow, also when
 the classic screens write them; a game never synced is kept only while it is one of the two newest. Removing a synced
 game leaves its unsent turns here, with a Sync button. Sync never replaces a copy on the server that this phone has not

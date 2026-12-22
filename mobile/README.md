@@ -44,7 +44,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     posts each one to the app), so Continue opens whichever game was played last (signed in, a newer synced game takes its
     place). The newest game keeps 3 turns and the game before it is kept too; an
     older synced game with turns still to send keeps its newest one. Not yet the other way: the classic screens do not see a game played here;
-  - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
+  - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select (a repeat tap on a tile goes round its units, then its city), preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
     or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are on the unit page
     that More opens, with its strength and what makes it up, health, moves, promotions and upgrade
@@ -133,7 +133,13 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     sheet; neither in an online game) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged, has older rules or has
     other human players is refused in the web's words). Fields of a web save the phone does not use ride through
     its saves unchanged;
-  - no Guide or advisor yet: use the classic screens.
+  - How to Play and the advisor (`NativeGuide.swift`, `NativeAdvisor.swift`, `crates/client/src/advisor.rs`): How to
+    Play is on the title and in the game menu and reads `guide/phone.json`, the web Guide rendered by
+    `app/src/ui/guideExport.test.tsx` with its `native` wording (a test keeps it to controls native has); the
+    advisor is a one-line tip with your seal and × (spec §6) that rings the control or map tile to use next (Settings
+    turns it off). It teaches the tray's orders by their labels (Fortify or Sleep, Skip turn, Heal, Upgrade,
+    Explore, Ranged Attack). Not ported: strategy tips, discovery lessons, the new-era card and the economy orders
+    (`docs/design/advisor-discovery.md`, Native screens).
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap
   with a JSON snapshot (`NativeSnapshot.swift` decodes the fields used). Every engine and map call runs on one

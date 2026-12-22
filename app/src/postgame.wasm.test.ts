@@ -19,7 +19,7 @@ interface Engine {
 interface Entry { turn: number; text: string; tone: string }
 type Marked = Entry & { mark: string };
 interface Report {
-  team_total: string | null;
+  team_total: { name: string; value: string } | null;
   standings: { name: string; fate: string | null; value: string; mine: boolean; alive: boolean }[];
   story: Entry[];
   measures: { label: string; note: string; first_turn: number; last_turn: number; target: number | null; high: number; spoken: string; lines: { name: string; mine: boolean; values: number[]; last: string }[] }[];
@@ -218,13 +218,13 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     };
     const vp = view.history!.empires.map((e) => e.vp.at(-1)!);
     const won = report({ winner: 0 });
-    expect(won.team_total).toBe(`Your team: ${vp[0]! + vp[1]!} VP`);
+    expect(won.team_total).toEqual({ name: 'Your team', value: `${vp[0]! + vp[1]!} VP` });
     expect(won.measures[0]!.target).toBeNull();
     expect(won.measures[0]!.spoken).not.toContain('target');
-    expect(report({ winner: 1 }).team_total).toMatch(new RegExp(`^.+ & .+: ${vp[2]! + vp[3]!} VP$`));
-    expect(report({ winner: null }).team_total).toBe(won.team_total);
+    expect(report({ winner: 1 }).team_total).toEqual({ name: expect.stringMatching(/^.+ & .+$/), value: `${vp[2]! + vp[3]!} VP` });
+    expect(report({ winner: null }).team_total).toEqual(won.team_total);
     view.players.forEach((p) => { p.score = [['Cities', 1, 600 + p.id]]; });
-    expect(report({ winner: 0 }).team_total).toBe('Your team: Score 1,201');
+    expect(report({ winner: 0 }).team_total).toEqual({ name: 'Your team', value: 'Score 1,201' });
   });
 
   it('marks gains and losses, but not a war you declared', () => {

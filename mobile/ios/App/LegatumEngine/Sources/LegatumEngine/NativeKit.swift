@@ -25,6 +25,8 @@ struct PageFrame<Content: View, Dock: View>: View {
     let onBack: () -> Void
     let content: () -> Content
     let dock: () -> Dock
+    /// The advisor's tip, set by the game over its pages: it sits in the dock, above the call to action.
+    @Environment(\.advisorPageTip) private var tip
 
     init(title: String, kicker: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
          pinned: AnyView? = nil, part: String = "", onBack: @escaping () -> Void,
@@ -86,10 +88,16 @@ struct PageFrame<Content: View, Dock: View>: View {
             }
             .id(part)
             let docked = dock()
-            if showsDock, !(docked is EmptyView) {
-                HStack {
-                    Spacer(minLength: 0)
-                    docked
+            let hasDock = showsDock && !(docked is EmptyView)
+            if hasDock || tip != nil {
+                VStack(spacing: 10) {
+                    if let tip { tip }
+                    if hasDock {
+                        HStack {
+                            Spacer(minLength: 0)
+                            docked
+                        }
+                    }
                 }
                 .padding(16)
                 .background(Atlas.paper)
@@ -148,6 +156,35 @@ struct Meter: View {
         }
         .frame(height: 6)
         .accessibilityHidden(true)
+    }
+}
+
+extension NativeGame {
+    /// The picker row the advisor points at (its step's "build" or "tech").
+    var advisedRow: Int? {
+        guard let card = snapshot?.advisor, card.ringed == "build" || card.ringed == "tech" else { return nil }
+        return card.row
+    }
+}
+
+/// Scrolls a `PickerList`'s advised row into view, when the list opens and when the advice comes later. It goes around
+/// the scroll view that holds the list: a reader inside it finds no scroll view to move.
+struct AdvisedRowReveal<Content: View>: View {
+    let game: NativeGame
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            content()
+                .onAppear { reveal(proxy) }
+                .onChange(of: game.advisedRow) { _ in reveal(proxy) }
+        }
+    }
+
+    private func reveal(_ proxy: ScrollViewProxy) {
+        guard let row = game.advisedRow else { return }
+        let glide: Animation? = UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2)
+        DispatchQueue.main.async { withAnimation(glide) { proxy.scrollTo(row, anchor: .center) } }
     }
 }
 
@@ -236,7 +273,11 @@ struct PickerList: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(RowStyle())
+                // Inside the row's own edge: the group clips anything outside it.
+                .overlay(game.advisedRow == index ? RoundedRectangle(cornerRadius: 10).stroke(Atlas.gilt, lineWidth: 3).padding(3)
+                    .allowsHitTesting(false).accessibilityHidden(true) : nil)
                 .disabled(row.blocked != nil)
+                .id(index)
                 if row.blocked == nil, row.sites.count > 1 { otherTiles(row) }
             }
         }
