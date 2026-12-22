@@ -9,6 +9,7 @@
 
 use legatum_ai::search::{SearchBrain, SearchConfig};
 use legatum_ai::{Brain, ScriptedBrain};
+use legatum_core::kind_set::KindSet;
 use legatum_core::{
     AiDifficulty, BuildingKind, CityId, Event, Faction, GameSetup, GameState, Hex, Order, PlayerId,
     TeamId, TechId, Terrain, UnitKind,
@@ -193,7 +194,7 @@ fn build_arena(spec: &ArenaSpec, seed: u64) -> (GameState, CityId) {
     }
 
     let id = s.alloc_city_id();
-    let mut buildings = std::collections::BTreeSet::new();
+    let mut buildings = KindSet::new();
     if spec.walls {
         buildings.insert(BuildingKind::Walls);
     }

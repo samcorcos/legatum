@@ -3,7 +3,8 @@ import UIKit
 
 // Settings on the native screens (plans/native-client.md, Phase 2b): the web's phone Settings page
 // (app/src/mobile/pages/SettingsPage.tsx) less what means nothing here (Full screen, Install, campaigns and map
-// animations, which the native screens do not have yet). Sound, then Play, then the version line.
+// animations, which the native screens do not have yet). Account (NativeAccountPage.swift), Sound, Play, then the
+// version line.
 
 /// The native screens' preferences, kept in UserDefaults. One store for every lane: a new preference is a new
 /// property here and a row on `SettingsPage`. The advisor's switch and its "Show every step again" act on the
@@ -80,7 +81,7 @@ final class NativeSettingsStore: ObservableObject {
         defaults.set(text, forKey: Self.advisorKey)
     }
 
-    /// Read the advisor's memory again: a game may have changed it (the advisor's own Turn off).
+    /// Read the advisor's memory again: a game may have changed it (lessons seen, routines practised).
     func refreshAdvisor() {
         let memory = Self.advisorMemory(defaults)
         advisor = memory["enabled"] as? Bool ?? true
@@ -114,10 +115,14 @@ final class NativeSettingsStore: ObservableObject {
 /// button goes back where the player came from (`leaveLabel`: "Back to the map" or "Back to the title").
 struct SettingsPage: View {
     @ObservedObject var settings = NativeSettingsStore.shared
+    let game: NativeGame
     let leaveLabel: String
     let onClose: () -> Void
     /// Show every step again was pressed: the row says so for a moment.
     @State private var resetDone = false
+    /// The Account page is open over this one.
+    @State private var accountOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Show every step again (shown once the advisor has stopped showing a step), then its confirmation.
     private var resetRow: some View {
@@ -174,7 +179,20 @@ struct SettingsPage: View {
     }
 
     var body: some View {
+        ZStack {
+            page.accessibilityHidden(accountOpen)
+            if accountOpen {
+                AccountPage(game: game, leaveLabel: leaveLabel, onLeave: onClose) { accountOpen = false }
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+            }
+        }
+        .animation(.easeOut(duration: 0.22), value: accountOpen)
+    }
+
+    private var page: some View {
         PageFrame(title: "Settings", dismiss: .close, onBack: onClose) {
+            // First: on a small phone the page looks finished before its end.
+            SettingsAccountSection { accountOpen = true }
             VStack(alignment: .leading, spacing: 8) {
                 SectionHeading(title: "Sound")
                 VStack(spacing: 0) {

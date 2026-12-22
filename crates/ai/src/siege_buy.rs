@@ -12,6 +12,7 @@
 
 use crate::scripted::Planner;
 use legatum_core::data;
+use legatum_core::kind_set::KindSet;
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{Order, PlayerView, UnitId, UnitKind};
 
@@ -36,8 +37,7 @@ pub(crate) struct CoverUse {
 impl<'a> Planner<'a> {
     /// Whether we know a siege technology at all: Siege can be bought.
     pub(crate) fn siege_useful(&self) -> bool {
-        let known: std::collections::BTreeSet<_> =
-            self.view().research.known.iter().copied().collect();
+        let known: KindSet<_> = self.view().research.known.iter().copied().collect();
         data::siege_tier(&known) > 0
     }
 

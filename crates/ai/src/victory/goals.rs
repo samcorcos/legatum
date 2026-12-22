@@ -2,6 +2,7 @@
 //! Plans are recomputed each turn; a captured city or blocked route invalidates the plan.
 
 use crate::scripted::Planner;
+use legatum_core::kind_set::KindSet;
 use legatum_core::view::CityView;
 use legatum_core::{
     AiDifficulty, BuildingKind, CityId, Faction, Order, ProductionItem, TechId, UnitKind, data,
@@ -67,11 +68,11 @@ impl Planner<'_> {
     }
 
     /// Technologies the pending goal's items wait on, with their unresearched prerequisites.
-    pub(crate) fn goal_techs(&self) -> &std::collections::BTreeSet<legatum_core::TechId> {
+    pub(crate) fn goal_techs(&self) -> &KindSet<legatum_core::TechId> {
         self.goal_techs.get_or_init(|| {
             let known = &self.view().research.known;
             let (items, named) = self.goal_items();
-            let mut techs = std::collections::BTreeSet::new();
+            let mut techs = KindSet::new();
             let rules = self.view().rule_experiments;
             for tech in items
                 .into_iter()

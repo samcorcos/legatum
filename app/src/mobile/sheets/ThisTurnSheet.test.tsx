@@ -5,6 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../../store';
+import { diplomacyState } from '../../test/diplomacyFixture';
 import { FixtureClient } from '../../test/fixtureEngine';
 import { scorchedEarthState } from '../../test/goalActionsFixture';
 import { requestReady } from '../../turnReady';
@@ -66,4 +67,17 @@ it('armed in place, a second tap 80 ms later does not end the turn; one past the
   expect(endButton().textContent).toMatch(/^Tap again to/);
   tapAt(2400);
   expect(onClose).toHaveBeenCalled();
+});
+
+it("an offer's row shows the treaty mark, not an empty circle", () => {
+  const client = new FixtureClient();
+  const state = diplomacyState(16, { met: true });
+  state.diplomacy!.next_proposal_id = 1;
+  state.diplomacy!.proposals = [{ id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 16, respond_by: 18, relation_version: 0 }];
+  client.load(JSON.stringify(state));
+  const view = client.view(0);
+  useGame.setState({ client, views: [view], orders: [[]] });
+  act(() => root.render(<ThisTurnSheet onClose={onClose} />));
+  const row = [...host.querySelectorAll('.m-row')].find((r) => /offers /.test(r.textContent ?? ''));
+  expect(row?.querySelector('.m-emblem .rm-star')).toBeTruthy();
 });

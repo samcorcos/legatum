@@ -10,17 +10,21 @@ scripts/build-web.sh "$@"
 rm -rf app/dist/media app/dist/_headers app/dist/404.html
 # The game-upload server the web build was made with (scripts/build-web.sh checked it), for the iPhone app's own game
 # screens, which send games the way the web build does (mobile/ios/.../NativeUploads.swift). Empty: no uploads.
+# The accounts server likewise, for its sign-in and synced games (NativeAccount.swift). Empty: no accounts.
 # Its own online games (mobile/ios/.../OnlineGame.swift) need the relay and the build label as the web build has them
 # (worked out as scripts/build-web.sh does), so the lobby lists the app's games and the website's together.
 games_url="${LEGATUM_GAMES_URL:-}"
+accounts_url="${LEGATUM_ACCOUNTS_URL:-}"
 relay_url="${LEGATUM_RELAY_URL:-https://relay.playlegatum.com}"
 [ "$relay_url" = none ] && relay_url=""
 version="$(node -p "require('./app/package.json').version")"
 commit="$(git rev-parse --short=7 HEAD 2>/dev/null || true)"
 build_label="${LEGATUM_BUILD_LABEL:-Version $version${commit:+ · web $commit}}"
-GAMES_URL="${games_url%/}" RELAY_URL="${relay_url%/}" BUILD_LABEL="$build_label" node -e '
+GAMES_URL="${games_url%/}" ACCOUNTS_URL="${accounts_url%/}" RELAY_URL="${relay_url%/}" BUILD_LABEL="$build_label" node -e '
   const e = process.env;
-  process.stdout.write(JSON.stringify({ gamesUrl: e.GAMES_URL, relayUrl: e.RELAY_URL, buildLabel: e.BUILD_LABEL }) + "\n");
+  process.stdout.write(JSON.stringify({
+    gamesUrl: e.GAMES_URL, accountsUrl: e.ACCOUNTS_URL, relayUrl: e.RELAY_URL, buildLabel: e.BUILD_LABEL,
+  }) + "\n");
 ' > app/dist/app-config.json
 node tools/release/bundle-films.mjs app/dist
 # The native map (crates/render, the iPhone app) paints towns from the same city art the web map imports

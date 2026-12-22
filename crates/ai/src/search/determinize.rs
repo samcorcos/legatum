@@ -20,6 +20,8 @@ use crate::winchance::WinFacts;
 use legatum_core::bitset::BitSet;
 use legatum_core::data;
 use legatum_core::diplomacy::DiplomacyState;
+use legatum_core::flat_map::FlatMap;
+use legatum_core::kind_set::KindSet;
 use legatum_core::rng::Rng;
 use legatum_core::rules::barbarians::{BarbarianState, Camp};
 use legatum_core::state::{City, CityMemory, Map, TileMemory, Unit};
@@ -28,7 +30,7 @@ use legatum_core::{
     AiDifficulty, BuildingKind, CityId, GameSetup, GameState, Hex, PlayerId, PlayerSetup,
     PlayerView, TeamId, TechId, UnitId, UnitKind, game, mapgen,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// RNG stream for determinization draws.
 const STREAM: u64 = 0x5EA4_C401;
@@ -110,7 +112,7 @@ pub(crate) fn determinize_with(
     for tile in &mut map.tiles {
         tile.wonder = None;
     }
-    let my_techs: BTreeSet<TechId> = view.research.known.iter().copied().collect();
+    let my_techs: KindSet<TechId> = view.research.known.iter().copied().collect();
     let mut any_road = false;
     for (i, t) in view.tiles.iter().enumerate().take(n) {
         let tile = &mut map.tiles[i];
@@ -234,7 +236,7 @@ pub(crate) fn determinize_with(
     // Teammates share our research view only through what's public: treat like rivals.
 
     // Cities: our own with full detail, every other city we see or remember.
-    let mut cities: BTreeMap<CityId, City> = BTreeMap::new();
+    let mut cities: FlatMap<CityId, City> = FlatMap::new();
     for c in &view.cities {
         cities.insert(c.id, city_from_view(c, view.turn, view.me));
     }
@@ -310,7 +312,7 @@ pub(crate) fn determinize_with(
                     wonder_lost: None,
                     last_purchase_turn: None,
                     bought: None,
-                    buildings: BTreeSet::new(),
+                    buildings: KindSet::new(),
                     walls_level: 0,
                     walls_upgrades: 0,
                     walls_damage: 0,
@@ -875,7 +877,7 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
 }
 
 pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
-    let mut buildings: BTreeSet<BuildingKind> = BTreeSet::new();
+    let mut buildings: KindSet<BuildingKind> = KindSet::new();
     if c.walls {
         buildings.insert(BuildingKind::Walls);
     }
@@ -1042,7 +1044,7 @@ fn army_value(state: &GameState, u: &Unit) -> i32 {
 /// as close as possible to what we know of its owner (anywhere unseen if nothing).
 fn city_site(
     state: &GameState,
-    cities: &BTreeMap<CityId, City>,
+    cities: &FlatMap<CityId, City>,
     anchors: &[Hex],
     visible: &impl Fn(Hex) -> bool,
     view: &PlayerView,

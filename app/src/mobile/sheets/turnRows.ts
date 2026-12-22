@@ -121,7 +121,9 @@ export function short(line: ReportLine): ReportLine {
   if (line.hp?.length || line.literalPrefix || line.text.length <= 72) return line;
   const cut = line.text.indexOf('. ');
   if (cut < 0 || cut > 90) return line;
-  return { ...line, text: line.text.slice(0, cut + 1), details: [line.text.slice(cut + 2), ...line.details] };
+  const rest = line.text.slice(cut + 2);
+  // "Needs orders." alone is not worth a tap to open: the row then goes straight to the unit.
+  return { ...line, text: line.text.slice(0, cut + 1), details: rest === 'Needs orders.' ? line.details : [rest, ...line.details] };
 }
 
 /** A row's place, unless its sentence already names that place or its city ("Lucerne completed Granary" needs no

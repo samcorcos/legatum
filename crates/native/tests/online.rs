@@ -469,6 +469,11 @@ fn two_humans_play_turns_through_the_relay() {
     );
     assert!(s["last_turn"]["lines"].is_array(), "{}", s["last_turn"]);
     assert_eq!(s["online"]["ready"], false);
+    // The advisor is off in online games for now, and leaves the phone's memory alone.
+    assert!(
+        s["advisor"].is_null() && s["advisor_memory"].is_null(),
+        "{s}"
+    );
 
     // Ready can be taken back before everyone is Ready.
     w.play(0, json!({ "m": "end_turn" }));

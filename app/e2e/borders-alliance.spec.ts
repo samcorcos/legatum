@@ -53,7 +53,7 @@ for (const size of SIZES) {
       s.diplomacy!.next_proposal_id = 1;
       s.diplomacy!.proposals = [{ id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 9, respond_by: 12, relation_version: 0 }];
       await load(page, coreFixture(s), 10);
-      await page.getByRole('button', { name: /Respond to offer/ }).first().click();
+      await page.getByRole('button', { name: /Answer offer/ }).first().click();
       const card = page.locator('.offer-card');
       await expect(card).toBeVisible();
       await expect(card).toContainText('Upkeep 1 Gold a turn');
