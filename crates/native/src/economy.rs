@@ -621,6 +621,12 @@ impl ClientSession {
             }
         }
         rows.extend(self.plan.orders.iter().filter_map(|o| self.unit_trace(o)));
+        rows.extend(
+            self.plan
+                .orders
+                .iter()
+                .filter_map(|o| self.veteran_trace(o)),
+        );
         for b in self.city_buying() {
             rows.push(queued_row(
                 format!("Buying {} for {} Gold at turn end", b.name, b.price),
@@ -695,6 +701,64 @@ impl ClientSession {
                 json!({ "m": "cancel_order", "unit": id }),
                 format!("Cancel {cancel}"),
             )
+        })
+    }
+
+    /// The trace of a free order to a unit or an aircraft of yours, which neither the map nor its order shows: a
+    /// promotion, a new name, and an aircraft's disband (a unit's is `unit_trace`'s).
+    fn veteran_trace(&self, order: &Order) -> Option<StripRow> {
+        let view = &self.view;
+        let id = match order {
+            Order::PromoteUnit { unit, .. } | Order::RenameUnit { unit, .. } => *unit,
+            Order::DisbandUnit { unit } if view.aircraft.iter().any(|a| a.id == *unit) => *unit,
+            _ => return None,
+        };
+        // Its name before this turn's (the row says the new one), and what a tap on the row opens.
+        let (name, open) = match self.own_unit(id) {
+            Some(u) => (
+                u.name
+                    .clone()
+                    .unwrap_or_else(|| unit_name(view, u.owner, u.kind).to_string()),
+                json!({ "m": "select_unit", "unit": id }),
+            ),
+            None => {
+                let a = view
+                    .aircraft
+                    .iter()
+                    .find(|a| a.id == id && a.owner == view.me)?;
+                let kind = unit_name(view, a.owner, a.kind);
+                let base = view.cities.iter().find(|c| c.id == a.city)?;
+                (
+                    a.name
+                        .clone()
+                        .unwrap_or_else(|| format!("{kind} in {}", base.name)),
+                    json!({ "m": "open_air", "plane": id }),
+                )
+            }
+        };
+        let (line, cancel, label) = match order {
+            Order::PromoteUnit { perk, .. } => (
+                format!(
+                    "Takes {} at turn end",
+                    legatum_core::rules::promotion::perk_name(*perk)
+                ),
+                json!({ "m": "cancel_promotion", "unit": id }),
+                format!("Cancel promoting {name}"),
+            ),
+            Order::RenameUnit { name: new, .. } => (
+                format!("Named “{new}” at turn end"),
+                json!({ "m": "cancel_rename", "unit": id }),
+                format!("Cancel renaming {name}"),
+            ),
+            _ => (
+                "Disbands at turn end".into(),
+                json!({ "m": "cancel_air_order", "plane": id }),
+                format!("Cancel disbanding {name}"),
+            ),
+        };
+        Some(StripRow {
+            line: Some(line),
+            ..queued_row(name, Some(open), cancel, label)
         })
     }
 
@@ -919,6 +983,18 @@ mod tests {
         assert_eq!(snap.notice, None, "a success is not a refusal");
         assert_eq!(actions(&snap).len(), 1, "{:?}", snap.orders);
         snap
+    }
+
+    #[test]
+    fn a_finished_game_takes_no_order() {
+        let mut s = session(Faction::Rome);
+        let research = json!({ "m": "research", "tech": "Masonry" });
+        let ordered = call(&mut s, research.clone()).orders.len();
+        assert!(ordered > 0, "a game that goes on takes it");
+        let mut s = edited(&mut s, |st| st.finished = true);
+        let snap = call(&mut s, research);
+        assert_eq!(snap.notice.as_deref(), Some("The game is over."));
+        assert!(snap.orders.is_empty(), "{:?}", snap.orders);
     }
 
     #[test]

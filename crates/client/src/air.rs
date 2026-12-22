@@ -511,11 +511,8 @@ pub fn upgrade_effect(to: UnitKind) -> String {
     use UnitKind::*;
     let siege = data::siege_city_bonus(to);
     match to {
-        Fighter | JetFighter => format!(
-            "Guards {} tiles; strikes {} tiles away",
-            fighter_guard_radius(to),
-            strike_range(to)
-        ),
+        // One distance for both: a fighter guards as far as it strikes (the test below holds it).
+        Fighter | JetFighter => format!("Guards and strikes {} tiles", strike_range(to)),
         Bomber | JetBomber => format!(
             "Strikes {} tiles away, +{siege} against city health",
             strike_range(to)
@@ -903,8 +900,15 @@ mod tests {
     fn upgrade_effects_say_the_new_reach() {
         assert_eq!(
             upgrade_effect(UnitKind::Fighter),
-            "Guards 5 tiles; strikes 5 tiles away"
+            "Guards and strikes 5 tiles"
         );
+        for kind in [UnitKind::Fighter, UnitKind::JetFighter] {
+            assert_eq!(
+                fighter_guard_radius(kind),
+                strike_range(kind),
+                "{kind:?}: one distance"
+            );
+        }
         assert!(upgrade_effect(UnitKind::Bomber).starts_with("Strikes 8 tiles away, +"));
     }
 }

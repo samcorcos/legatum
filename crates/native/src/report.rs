@@ -2,7 +2,8 @@
 //! events the player saw. The lines are the web's, word for word (`legatum_client::report`, the port of
 //! `app/src/format.ts`); this puts them in the phone report's three sections, after a Victory race section of
 //! its own, most important first (`app/src/mobile/sheets/turnRows.ts::reportSections`). The end-of-turn summary is
-//! a city of the player's about to fall, then the major news, then the routine news.
+//! a city of the player's about to fall, then a victory hold or the game's end, then the major news, then the
+//! routine news.
 //!
 //! It lists the lines that concern the player, the ones that concern everyone, and a few public ones about a rival
 //! (`public`). Moves are left out, as on the web's phone screens.
@@ -44,6 +45,9 @@ pub struct Row {
     /// A city of the player's under attack and at 0 health: it falls to the next unit that enters it.
     #[serde(skip)]
     falling: bool,
+    /// A victory hold, its end or the game's end.
+    #[serde(skip)]
+    race: bool,
 }
 
 /// A line of the end-of-turn summary: a row's text and its mark.
@@ -134,6 +138,7 @@ pub fn report(
                     }
                 },
                 falling,
+                race: part == Part::Victory && event.is_some_and(|e| leads(view, e)),
                 text: text.into(),
                 more: more.map(Into::into),
                 tone: l.tone,
@@ -163,18 +168,19 @@ pub fn report(
 const SUMMARY_ROWS: usize = 5;
 const ROW_CHARS: usize = 34;
 
-/// The lines the end-of-turn summary shows: the player's cities about to fall, then the report's other major news
-/// in its sections' order, then its routine news. Each is its row's text, never cut, so the ones that would cover
-/// too much of the map are left to the report; the first, and a second city about to fall, always show.
+/// The lines the end-of-turn summary shows: the player's cities about to fall, then a victory hold or the game's
+/// end, then the report's other major news in its sections' order, then its routine news. Each is its row's text,
+/// never cut, so the ones that would cover too much of the map are left to the report; the first, a second city
+/// about to fall, and a hold or the game's end always show (pillar 4: the race is always visible).
 pub fn summary(report: &Report, most: usize) -> Vec<SummaryLine> {
     let mut news: Vec<&Row> = report.sections.iter().flat_map(|s| &s.rows).collect();
-    news.sort_by_key(|r| (!r.falling, r.weight < 2));
+    news.sort_by_key(|r| (!r.falling, !r.race, r.weight < 2));
     let mut rows = 0;
     news.into_iter()
         .enumerate()
-        .take_while(|(i, r)| {
+        .filter(|(i, r)| {
             rows += r.text.chars().count().div_ceil(ROW_CHARS);
-            *i == 0 || (r.falling && *i < 2) || (*i < most && rows <= SUMMARY_ROWS)
+            *i == 0 || (r.falling && *i < 2) || r.race || (*i < most && rows <= SUMMARY_ROWS)
         })
         .map(|(_, r)| SummaryLine {
             text: r.text.clone(),
@@ -376,6 +382,7 @@ mod tests {
                 at: None,
                 weight: 0,
                 falling: false,
+                race: false,
             });
             let report = Report {
                 turn: 1,
@@ -497,7 +504,8 @@ mod tests {
     }
 
     /// A city about to fall is the summary's first line, before the Victory race's, and shows whatever its
-    /// length; of three, the first two do.
+    /// length; of three, the first two do. A victory hold shows after them, whatever the space; other Victory
+    /// race news does not.
     #[test]
     fn the_first_two_cities_about_to_fall_lead_the_summary() {
         let row = |text: &str, falling: bool| Row {
@@ -507,12 +515,13 @@ mod tests {
             at: None,
             weight: if falling { 3 } else { 2 },
             falling,
+            race: text == "h",
         };
         let section = |title, rows| Section { title, rows };
         let r = Report {
             turn: 1,
             sections: vec![
-                section("Victory race", vec![row("v", false)]),
+                section("Victory race", vec![row("v", false), row("h", false)]),
                 section(
                     "War",
                     vec![
@@ -526,7 +535,7 @@ mod tests {
         };
         let shown = summary(&r, 4);
         let first: Vec<&str> = shown.iter().map(|l| &l.text[..1]).collect();
-        assert_eq!(first, ["a", "b"]);
+        assert_eq!(first, ["a", "b", "h"]);
     }
 
     /// An offer of Peace to the player is War news, and any offer to it comes before routine news in the summary.
