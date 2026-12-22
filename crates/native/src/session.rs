@@ -2752,6 +2752,7 @@ impl ClientSession {
             screen: self.advisor_screen(),
             memory: &self.advisor,
             skipped: &self.advisor_skipped,
+            extra: &self.air_decisions(),
         })
         .map(|suggestion| self.advice_in_tray(suggestion))
     }

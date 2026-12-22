@@ -14,7 +14,7 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
 - **Native wording goes through a `native` flag, never the JSON.** The web phone layout reads the same `phone`
   lines, so where the native screens differ (the turn button instead of Next and This Turn, research as a list, a
   city's page from the map) `GuideContent.tsx` takes `native` (only the export passes it) and branches there.
-  Lines about screens native has not built (This Turn, queues, the Pay button, aircraft orders, supply) are replaced by
+  Lines about screens native has not built (This Turn, queues, supply) are replaced by
   a line that points at the classic screens, or left out. The guard test bans UI nouns as well as control names
   (key hints, "panel", "chip", "tooltip", "side card", "unit rotation", "Hangar line"): wrong facts hid behind words
   the first guard did not list.
@@ -68,4 +68,6 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
 - A session the advisor is off in must not send its blank memory: the phone saves `advisor_memory` from every snapshot, so an online seat's default memory would wipe what the player learned. The snapshot sends `advisor_memory: null` online. (2026-12-22, #2354)
 - The online advisor is its own work: after Ready the turn button reads Keep planning (a ring on it un-readies), online it reads Ready not End turn, and a seat that joins mid-turn needs a plan at once. Off online until those are handled. (2026-12-22, advisor review of #2354)
 - The native turn report (`crates/native/src/report.rs`) tells fewer events than the web's: no interceptions, victory-count resets, wonder refunds, Royal Tomb work or failed orders. A Guide line that says "the turn report says" needs checking against its `Event::` arms; the bombardment population notches and siege gear are also web-only marks. (2026-12-22, UI review of #2354 r6)
-- With the Settle lens on, the top three sites are ringed too, so the advisor's step names its own ring: "the gold-ringed tile" (`crates/client/src/advisor.rs`). (2026-12-22, #2354)
+- With the Settle lens on, the top three sites are ringed too, and a Roman veteran brings gold Colonia rings: the advisor's step names its own mark by what it is, "the tile the advisor rings", never by a colour (`crates/client/src/advisor.rs`). One mark, one colour word. (2026-12-22, #2354)
+- A public fact in the player view is not proof the native screens show it: the web's "every empire is told who paid" and "every empire sees the tomb's work" rest on web notices that the native report and moments lack. Walk the native Guide one block at a time with a file:line for each claim, and cut what has none. (2026-12-22, UI review of #2354 r7)
+- The Settle lens's strategic count is within `WORK_RADIUS` (3) tiles and skips deposits a rival owns (`crates/core/src/settlement.rs::site_strategic`); the web Guide had said "within two tiles". (2026-12-22, #2354)

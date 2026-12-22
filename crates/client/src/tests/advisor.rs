@@ -31,6 +31,7 @@ fn ask(
         screen,
         memory,
         skipped: &[],
+        extra: &[],
     })
 }
 
@@ -125,6 +126,7 @@ fn a_city_after_the_first_decision_is_reached_through_its_page() {
         screen: Screen::default(),
         memory: &schooled(),
         skipped: &[format!("unit:{}", u.0)],
+        extra: &[],
     })
     .unwrap();
     assert_eq!(card.title, "Build Settler in City 1");
@@ -163,7 +165,10 @@ fn a_unit_is_moved_with_two_taps_then_its_button() {
     assert_eq!(card.title, "Move your Spearman");
     assert_eq!(card.why, "Keeps it near City 1.");
     assert_eq!(card.steps[0].instruction, "Tap your Spearman.");
-    assert_eq!(card.steps[1].instruction, "Tap the gold-ringed tile twice.");
+    assert_eq!(
+        card.steps[1].instruction,
+        "Tap the tile the advisor rings twice."
+    );
     assert_eq!(ring(&card, 1), Some(&AdvisorTarget::Tile { hex: to }));
 
     let held = Screen {
@@ -187,7 +192,7 @@ fn a_unit_is_moved_with_two_taps_then_its_button() {
     assert_eq!(card.current, 2);
     assert_eq!(
         card.steps[2].instruction,
-        "Tap Move, or tap the gold-ringed tile again."
+        "Tap Move, or tap the tile the advisor rings again."
     );
     assert_eq!(control_of(&card, 2), Some(Control::Confirm));
 }
@@ -740,6 +745,48 @@ fn free_technologies_are_left_to_their_own_page() {
 }
 
 #[test]
+fn aircraft_are_left_to_their_own_page() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let view = view_of(s, 0);
+    let air = [crate::plan::Decision::Air {
+        id: UnitId(99),
+        label: "Aircraft ready".into(),
+    }];
+    let ask_with = |orders: &[Order], memory: &AdvisorMemory| {
+        advisor_suggestion(&AdvisorInput {
+            view: &view,
+            orders,
+            plan: Some(&[]),
+            screen: Screen::default(),
+            memory,
+            skipped: &[],
+            extra: &air,
+        })
+    };
+    // With an idle city as well, the card is about the city.
+    let card = ask_with(&[], &schooled()).expect("a card");
+    assert_eq!(card.id, format!("city:{}", c.0));
+    // With only the aircraft left, the advisor is quiet: never "Tap End turn." while the turn button says
+    // "Aircraft ready", even for a player who has not ended a turn yet.
+    let orders = [
+        Order::SetProduction {
+            city: c,
+            item: spearman(),
+        },
+        Order::SetResearch {
+            tech: view.research.available[0].tech,
+        },
+    ];
+    let memory = schooled();
+    assert!(!memory.learned(Some(PracticeKind::EndTurn)));
+    assert_eq!(ask_with(&orders, &memory), None);
+    // Without the aircraft, the same moment teaches End turn.
+    let end = ask(&view, &orders, Some(&[]), Screen::default(), &memory).expect("End turn");
+    assert_eq!(end.steps[0].instruction, "Tap End turn.");
+}
+
+#[test]
 fn a_scout_and_a_unit_at_sea_sleep_as_their_tray_says() {
     // The web's `canUnitFortify`: a Scout or a unit at sea sleeps, so the native tray says Sleep.
     let mut s = game(&[0, 1]);
@@ -777,7 +824,7 @@ fn a_roman_soldier_fortifies_and_founds_from_its_tray() {
     );
     city(&mut s, 0, hex(3, 3));
     let spear = unit(&mut s, 0, UnitKind::Spearman, hex(8, 7));
-    let view = view_of(s, 0);
+    let view = view_of(s.clone(), 0);
     let sleep = [Order::SleepUnit {
         unit: spear,
         until_healed: false,
@@ -796,4 +843,23 @@ fn a_roman_soldier_fortifies_and_founds_from_its_tray() {
     let card = ask(&view, &[], Some(&found), Screen::default(), &schooled()).unwrap();
     assert_eq!(card.steps[1].instruction, "Tap Found city.");
     assert_eq!(control_of(&card, 1), Some(Control::Found));
+    // A veteran that founds the Colonia Victrix brings the Settle lens's gold Colonia rings: the move step names the
+    // advisor's own ring by what it is, never by its colour.
+    let to = hex(10, 7);
+    let walk = [Order::MoveUnit { unit: spear, to }];
+    s.units.get_mut(&spear).unwrap().xp = legatum_core::data::PROMOTION_XP[2] as u32;
+    let view = view_of(s, 0);
+    assert!(
+        view.actions
+            .colonia
+            .as_ref()
+            .is_some_and(|c| c.founders.contains(&spear))
+    );
+    let card = ask(&view, &[], Some(&walk), Screen::default(), &schooled()).unwrap();
+    let words = format!("{card:?}");
+    assert!(words.contains("the tile the advisor rings"), "{words}");
+    assert!(
+        !words.contains("gold") && !words.contains("gilt"),
+        "{words}"
+    );
 }
