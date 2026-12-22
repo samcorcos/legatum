@@ -7,7 +7,7 @@ use std::io::Read;
 
 const HUMAN: PlayerId = PlayerId(0);
 
-/// Turn 172 of a Hard game with aircraft on both sides, the human in seat 0.
+/// Turn 172 of a Hard game in the air era, the human in seat 0.
 fn air_era_game() -> Session {
     let save = include_bytes!("../../../app/e2e/saves/p895-athens-bomber-1916.current.legatum.gz");
     let mut text = String::new();
