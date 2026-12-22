@@ -183,8 +183,9 @@ its battles, or by the capture if the city fell; a city of yours at 0 health lea
 names you, goal and Age actions included, goes in the Victory race section, not The world. That section leads the
 report, with a victory hold and the game's end first. An offer of Peace to you is under War. The end-of-turn lines are
 your cities at 0 health, the first two whatever their length, then a victory hold or the game's end, which always
-show, then the report's other major news, any offer to you included, then its routine news (your cities' own shots, and goal steps that win or lose no VP, are routine): four at
-most, fewer when they are long, marked ▲ or ▼, for 4 seconds from when no game moment covers them. Not yet: a teammate's
+show, then the report's other major news, any offer to you included, then its routine news (your cities' own shots,
+and goal steps that win or lose no VP, are routine): four at most (more only if the lines that always show run past
+that), fewer when they are long, marked ▲ or ▼, for 4 seconds from when no game moment covers them. Not yet: a teammate's
 lines, which are dropped (the web's phone defaults to Team; settle this before native team or online games), except that
 a teammate's besieged city is listed and reads like yours; any sign of how many lines the summary left out; short rows
 without a place can't be tapped; what each attacker lost to the city's defence, which the web's details show; an emblem

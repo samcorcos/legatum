@@ -2832,7 +2832,7 @@ fn risk_text(view: &PlayerView, risk: &RouteRisk) -> (String, bool) {
     (text, false)
 }
 
-/// The most the end-of-turn summary says; the report page has the rest.
+/// The most the end-of-turn summary says, but for the lines that always show; the report page has the rest.
 const TURN_LINES: usize = 4;
 
 /// The report of the turn `result` resolved, from the events the player saw.
