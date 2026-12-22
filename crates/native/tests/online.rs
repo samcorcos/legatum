@@ -874,12 +874,9 @@ fn both_phones_show_the_end_of_an_online_game() {
 fn a_fallen_guest_can_leave_the_game() {
     let mut w = staged_online(false, |state| {
         for (player, column) in [(PlayerId(0), 3), (FOE, 18)] {
-            spawn_unit(
-                state,
-                player,
-                UnitKind::Settler,
-                Hex::from_offset(column, 6),
-            );
+            let at = Hex::from_offset(column, 6);
+            let settler = spawn_unit(state, player, UnitKind::Settler, at);
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
         }
     });
     w.play(1, json!({ "m": "end_turn" }));
