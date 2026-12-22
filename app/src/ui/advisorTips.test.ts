@@ -660,7 +660,7 @@ describe('diplomacy tips from the Hard plan', () => {
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
     expect(tip).toMatchObject({ id: `tip:ally:${friend}`, steps: [{ instruction: expect.stringMatching(/then click Make a deal and pick Alliance\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
     expect(tip.steps).toHaveLength(1);
-    expect(tip.why).toMatch(/^Race leader: (.+), 12 of 20 VP\. Ally with .+ so you can stop \1 together\.);
+    expect(tip.why).toMatch(/^Race leader: (.+), 12 of 20 VP\. Ally with .+ so you can stop \1 together\./);
     // A leader you haven't met stays unnamed, as in the Victory race.
     v.diplomacy.met = v.diplomacy.met!.filter((t) => t !== leader);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/ would help you if you are attacked\./);

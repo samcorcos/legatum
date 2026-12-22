@@ -42,10 +42,11 @@ describe('treaty offers in the advisor’s plan', () => {
 
   it('with deals on, names what they ask and the button that fills it in', () => {
     const game = humanGame('p892-race-panel-t203', 2, 0);
-    const view = JSON.parse(game.view(2)) as PlayerView;
+    const base = JSON.parse(game.view(2)) as PlayerView;
     const plan: Order[] = [{ type: 'ProposeTreaty', to: 7, kind: 'Peace' }];
-    const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== 'peace').map((k) => [k, view.turn - TIP_GAP]));
-    const asks = (gold: number, shell: Parameters<typeof strategyTip>[10]) => strategyTip(view, log, !!shell, null, [], null, {}, [], plan, !!shell, shell, null,
+    const log = Object.fromEntries(Object.keys(TIP_COOLDOWN).filter((k) => k !== 'peace').map((k) => [k, base.turn - TIP_GAP]));
+    // A fresh view each time: the price is remembered for the view it was asked on.
+    const asks = (gold: number, shell: Parameters<typeof strategyTip>[10], view = structuredClone(base)) => strategyTip(view, log, !!shell, null, [], null, {}, [], plan, !!shell, shell, null,
       (team, kind) => dealPrice({ suggestDealGold: () => ({ acceptable: true, gold, affordable: gold <= view.economy.gold }) }, view, [], team, kind));
     const desk = asks(10, null)!;
     expect(desk.id).toBe('tip:peace:7');
@@ -55,7 +56,7 @@ describe('treaty offers in the advisor’s plan', () => {
     // They would pay you: nothing to add.
     expect(asks(-50, null)!.why).not.toContain('They ask');
     // More than your free Gold: a sure refusal.
-    expect(asks(view.economy.gold + 1, null)?.id).not.toBe('tip:peace:7');
+    expect(asks(base.economy.gold + 1, null)?.id).not.toBe('tip:peace:7');
   });
 
   it('teaches no Open Borders or Trade offer the plan holds', () => {
