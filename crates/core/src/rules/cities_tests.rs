@@ -3804,7 +3804,7 @@ fn player_facing_messages_never_contain_camel_case_identifiers() {
     for tech in &TechId::ALL {
         let name = data::tech_name(*tech);
         let era = crate::eras::era_of_tech(*tech);
-        let mut earlier = BTreeSet::new();
+        let mut earlier = KindSet::new();
         for t in TechId::ALL {
             if crate::eras::era_of_tech(t) < era {
                 earlier.insert(t);
@@ -3812,9 +3812,9 @@ fn player_facing_messages_never_contain_camel_case_identifiers() {
         }
         let cases = [
             // Already known.
-            (BTreeSet::from([*tech]), Order::SetResearch { tech: *tech }),
+            (KindSet::from([*tech]), Order::SetResearch { tech: *tech }),
             (
-                BTreeSet::from([*tech]),
+                KindSet::from([*tech]),
                 Order::SetResearchQueue { techs: vec![*tech] },
             ),
             // In the current era, but twice in the plan.

@@ -11354,7 +11354,6 @@ mod coastal_fish_tests {
         use crate::production::Tally;
         use crate::scripted::Planner;
         use legatum_core::CityId;
-        use std::collections::BTreeSet;
 
         let mut v = ViewBuilder::new(24, 18)
             .faction(Faction::Inca)
@@ -11380,7 +11379,7 @@ mod coastal_fish_tests {
                 building: BuildingKind::MaribDam,
                 host: CityId(1),
                 steps: vec![(CityId(1), BuildingKind::MaribDam)],
-                research: BTreeSet::new(),
+                research: Default::default(),
                 turns: 20,
             });
             p
@@ -11468,7 +11467,6 @@ mod coastal_fish_tests {
         use crate::production::Tally;
         use crate::scripted::Planner;
         use legatum_core::CityId;
-        use std::collections::BTreeSet;
 
         let mut v = ViewBuilder::new(24, 18)
             .faction(Faction::Athens)
@@ -11497,7 +11495,7 @@ mod coastal_fish_tests {
                 building: BuildingKind::MaribDam,
                 host: CityId(1),
                 steps: vec![(CityId(1), BuildingKind::MaribDam)],
-                research: BTreeSet::new(),
+                research: Default::default(),
                 turns: 20,
             });
             p

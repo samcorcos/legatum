@@ -120,7 +120,8 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (m.fire && m.strike) rules.push({ key: 'city-fire-how', text: `A city fires at the unit with the least health in range. ${m.strike.details}${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` });
   else if (m.strike) rules.push({ key: 'city-fire-how', lead: 'City fire', text: m.strike.details });
   // With the whole-fight block the capture rule is still there to open, even when the spill destroys the unit.
-  if (city && (m.assault || !f.spill?.destroys)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged) });
+  // A strike Air Defence stops reaches nothing, so how to take the city is beside the point (#2539). A "may" strike keeps it.
+  if (city && (m.assault || !f.spill?.destroys) && !(f.air_defence && !f.air_defence_teammate)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged) });
   if (!o.ranged) {
     rules.push({ key: 'pursuit', text: outrider ? `If it rides away, your ${m.unitLabel} stops where it is and needs orders. If it stays, your ${m.unitLabel} attacks once.`
       : `One attack this turn, then your ${m.unitLabel} needs orders.${!city && m.defUnit ? ` It targets the ${m.defName}, not its tile. If the ${m.defName} moves, your ${m.unitLabel} follows it and attacks where it stops, if it can reach it.` : ''}` });
