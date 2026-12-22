@@ -907,7 +907,9 @@ mod tests {
             .iter()
             .find_map(
                 |e| match e.objectives.first().and_then(|c| c.price.as_ref()) {
-                    Some(Price::Gold { amount }) => Some((e.era, *amount as i32)),
+                    Some(legatum_core::objectives::Price::Gold { amount }) => {
+                        Some((e.era, *amount as i32))
+                    }
                     _ => None,
                 },
             )
