@@ -141,8 +141,9 @@ extension NativeGame {
         case "wonder_lost":
             note.notificationOccurred(.warning)
         case "hold":
-            // Your own target reached is a triumph; anyone else's is a warning.
-            note.notificationOccurred(moment.tone == "good" ? .success : .warning)
+            // Your own target reached is a triumph (greatWork); anyone else's is the alarm of a war on you (warDeclared).
+            note.notificationOccurred(moment.tone == "good" ? .success : .error)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
         default:
             Feel.commit()
         }

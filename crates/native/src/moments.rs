@@ -457,7 +457,10 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
             .collect()
     };
     let faction = after.faction_of(me);
+    let alive = after.players.iter().any(|p| p.id == me && p.alive);
     let mut out = Vec::new();
+    // Shown after the rest, so nothing waiting covers the race page that See the race opens.
+    let mut holds = Vec::new();
     for (i, e) in events.iter().enumerate() {
         match e {
             Event::EraEntered { player, era, first } if *player == me => {
@@ -727,14 +730,14 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                 m.at = city_pos(*capital);
                 out.push(m);
             }
-            // Public: every player is told that a team can now win (`alarms.ts` `victoryHold`).
+            // Public: every living player is told that a team can now win (`alarms.ts` `victoryHold`).
             Event::VictoryHoldStarted {
                 team,
                 target,
                 turns_needed,
                 ..
-            } if !after.finished => {
-                out.push(hold_moment(before, after, *team, *target, *turns_needed));
+            } if !after.finished && alive => {
+                holds.push(hold_moment(before, after, *team, *target, *turns_needed));
             }
             Event::PlayerEliminated { player, .. } if *player == me && !after.finished => {
                 let mut m = Moment::new(
@@ -765,6 +768,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
             _ => {}
         }
     }
+    out.append(&mut holds);
     if after.finished && !before.finished {
         let won = events.iter().find_map(|e| match e {
             Event::GameWon { reason, .. } => Some(reason.as_str()),
@@ -796,13 +800,29 @@ fn hold_moment(
                 && ((r.a == view.team && r.b == team) || (r.b == view.team && r.a == team))
         })
     };
-    let name = team_label(after, team);
-    let many = after.players.iter().filter(|p| p.team == team).count() > 1 || plural_people(&name);
-    let have = if many && !unmet(after, team) {
-        "have"
-    } else {
-        "has"
+    // One empire by its adjective ("The Roman empire has"): a people's name never takes a singular verb.
+    let members: Vec<_> = after.players.iter().filter(|p| p.team == team).collect();
+    let many = members.len() > 1 && !unmet(after, team);
+    let name = match members.as_slice() {
+        [p] if !unmet(after, team) => {
+            let empire = format!(
+                "the {} empire",
+                legatum_core::data::faction_adjective(p.faction)
+            );
+            // Two empires of one people: the player's name tells them apart, as in `team_label`.
+            if after
+                .players
+                .iter()
+                .any(|q| q.id != p.id && q.faction == p.faction)
+            {
+                format!("{empire} ({})", p.name)
+            } else {
+                empire
+            }
+        }
+        _ => team_label(after, team),
     };
+    let have = if many { "have" } else { "has" };
     let (kicker, title, tone, lines) = if team == after.team {
         let you = you(after);
         (
@@ -849,7 +869,7 @@ fn hold_moment(
     m.art = Some(era_art(world_era(after)));
     m.primary = "See the race".into();
     m.action = Some("race");
-    m.later = Some("Later");
+    m.later = Some("Continue");
     m
 }
 
@@ -1424,7 +1444,7 @@ mod tests {
         let m = one(&view, rival_team);
         assert_eq!((m.kind, m.tone, m.action), ("hold", "bad", Some("race")));
         assert_eq!(m.kicker, "A rival nears victory");
-        assert_eq!(m.title, "Rome has 10 VP");
+        assert_eq!(m.title, "The Roman empire has 10 VP");
         assert_eq!(
             m.lines,
             [
@@ -1452,8 +1472,24 @@ mod tests {
         let m = one(&ally, rival_team);
         assert_eq!(
             (m.tone, m.title.as_str()),
-            ("neutral", "Rome, your ally, has 10 VP")
+            ("neutral", "The Roman empire, your ally, has 10 VP")
         );
+
+        // Shown after the turn's other moments; never to a player whose empire has fallen.
+        let age = Event::AgeBegan {
+            era: 2,
+            first: rival,
+        };
+        let out = moments(&view, &view, &[start(rival_team), age]);
+        assert_eq!(
+            out.iter().map(|m| m.kind).collect::<Vec<_>>(),
+            ["age", "hold"]
+        );
+        let mut fallen = view.clone();
+        for p in &mut fallen.players {
+            p.alive = p.id != fallen.me;
+        }
+        assert!(moments(&view, &fallen, &[start(rival_team)]).is_empty());
 
         view.finished = true;
         assert!(moments(&view, &view, &[start(rival_team)]).is_empty());
