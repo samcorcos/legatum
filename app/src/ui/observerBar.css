@@ -168,6 +168,10 @@
 @media (min-width: 700px) and (max-width: 960px) {
   .game:has(.observer-bar:not(.clean)) { --lens-bottom: 68px; }
 }
+/* Up to 760 px a spectator's bar still spans the window above the turn dock. */
+@media (min-width: 700px) and (max-width: 760px) {
+  .game:has(.observer-bar.spectator-bar:not(.clean)) { --lens-bottom: 112px; }
+}
 
 @media (max-width: 1120px) {
   .observer-bar:not(.clean):not(.spectator-bar) {

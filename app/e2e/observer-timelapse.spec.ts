@@ -10,6 +10,26 @@ function rectsOverlap(a: Box, b: Box): boolean {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
+test('720x600: a spectator\'s bar does not cover the minimap', async ({ browser, baseURL, watchErrors }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 720, height: 600 } });
+  watchErrors(context);
+  await context.addInitScript(skipPeopleIntro);
+  const page = await context.newPage();
+  await page.goto('/?client=wasm');
+  await page.getByRole('button', { name: /^Single Player/ }).click();
+  await setMapSeed(page, '424242');
+  await page.getByRole('button', { name: /^Start game/ }).click();
+  await expect(page.locator('.minimap')).toBeVisible({ timeout: 60_000 });
+  // The bar an eliminated player gets, without playing a game to elimination.
+  await page.evaluate(() => {
+    const store = (window as unknown as GameWindow).legatum;
+    store.setState((s) => ({ spectator: { ...s.spectator, unlocked: true, perspective: 'god' } }));
+  });
+  await expect(page.getByTestId('spectator-bar')).toBeVisible();
+  await expect.poll(async () => rectsOverlap((await page.locator('.minimap').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
+  await context.close();
+});
+
 test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
   test('selected city keeps minimap clear of the observer bar, and Clean hides minimap/report until Escape', async ({ browser, baseURL, watchErrors }) => {
     const context = await browser.newContext({ baseURL, viewport: { width: 1000, height: 600 } });
@@ -27,7 +47,12 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
     await expect(page.locator('.loading-screen')).toHaveCount(0);
 
     // An observer's Turn report control stands alone over the map, so it carries its own backing (#2535).
-    expect(await page.locator('.turn-action-dock > .last-turn').evaluate((e) => getComputedStyle(e).backgroundColor)).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    const reopen = page.locator('.turn-action-dock > .last-turn');
+    const backing = () => reopen.evaluate((e) => getComputedStyle(e).backgroundColor);
+    expect(await backing()).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    await reopen.hover();
+    expect(await backing(), 'the backing stays under the pointer').not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    await page.mouse.move(0, 0);
 
     // 0. Clicking 1x speed select keeps focus on the select (regression: returnFocusAfterPointer used to steal focus)
     const speedSel = page.getByTestId('obs-speed');

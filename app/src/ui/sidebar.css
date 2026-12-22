@@ -311,11 +311,13 @@ h3.sidebar-section-link { margin: 0 0 4px; }
 }
 /* An observer has no turn button, so the report's reopen control stands alone over the map and takes the same backing. */
 .right-sidebar .turn-action-dock > .last-turn {
-  align-self: flex-end;
   background: var(--tip-bg);
   border: 1px solid var(--rule);
   box-shadow: 0 2px 8px #211b171f;
 }
+/* A quiet button loses its fill on hover: this one keeps it. Beside Game report it stretches to the same width. */
+.right-sidebar .turn-action-dock > .last-turn:hover:not(:disabled) { background: var(--tip-bg); }
+.right-sidebar .turn-action-dock > .last-turn:only-child { align-self: flex-end; }
 .right-sidebar .ping-row {
   pointer-events: auto;
 }
