@@ -6,8 +6,8 @@
 
 use legatum_client::empire_lists::{ArmyRow, CityRow, army_list, city_list};
 use legatum_client::{Plan, pending_decisions};
-use legatum_core::view::{CityView, PlayerView};
-use legatum_core::{CityId, Order, UnitId};
+use legatum_core::view::PlayerView;
+use legatum_core::{CityId, Order, ProductionItem, UnitId};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -34,11 +34,17 @@ pub fn cities_page(view: &PlayerView, plan: &Plan) -> CitiesPage {
     let mut rows = city_list(view, plan, &pending_decisions(view, &plan.orders));
     // A lost wonder race stops the city until you choose again, whatever its queue holds: say why it asks.
     for row in rows.iter_mut().filter(|r| r.waits) {
-        let lost = |c: &CityView| {
-            c.id == row.id && c.detail.as_ref().is_some_and(|d| d.wonder_lost.is_some())
-        };
-        if view.cities.iter().any(lost) {
-            row.doing = "Wonder lost".into();
+        let city = view.cities.iter().find(|c| c.id == row.id);
+        let lost = city.and_then(|c| c.detail.as_ref()?.wonder_lost.as_ref());
+        if let Some(lost) = lost {
+            let build = ProductionItem::Building {
+                building: lost.building,
+            };
+            row.doing = format!(
+                "{} lost to {}",
+                legatum_client::pickers::item_name(&build, None),
+                legatum_client::founding::empire_of_player(view, lost.winner)
+            );
             row.turns = None;
             row.bad = true;
         }
@@ -177,7 +183,7 @@ mod tests {
         let row = &page.rows[0];
         assert_eq!(
             (row.name.as_str(), row.doing.as_str(), row.turns),
-            ("Kyoto", "Wonder lost", None)
+            ("Kyoto", "Great Library lost to Germany", None)
         );
         assert!(row.bad && row.waits);
         assert_eq!(page.next, Some(row.id));
@@ -187,7 +193,7 @@ mod tests {
         let page = call(&mut s, json!({ "m": "open_cities" }))
             .cities_page
             .unwrap();
-        assert!(page.rows.iter().all(|r| r.doing != "Wonder lost"));
+        assert!(page.rows.iter().all(|r| !r.doing.contains("lost to")));
         assert_eq!(page.next, None);
         assert_eq!(page.summary.as_deref(), Some("8 cities · 2 need you"));
     }
