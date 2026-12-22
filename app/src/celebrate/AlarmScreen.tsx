@@ -22,13 +22,13 @@ import { AlarmToneMark, HoldDetail, NearDetail } from './HoldDetail';
 import './alarm.css';
 import './hold.css';
 
-/** Keys wait this long after the screen appears, so a Return already on its way (ending the turn) can't skip it. */
+/** Keys wait this long after the screen appears, so a Return (ending the turn) or an Esc (skipping the fights) already on its way can't close it. */
 const ALARM_ARM_MS = 600;
 
 /**
  * Civ 6's leader screen for the moments a player must never miss (playtest 6): a war declared on
  * your team, and lighter versions for a treaty broken against you, a lost city and an ally's war.
- * It comes before the turn report and the celebrations, once per local seat. One primary action
+ * It comes after your fights have played (`alarmFlow.ts::useAlarmQueue`) and before the celebrations, once per local seat. One primary action
  * (Return) closes it and centres the map on the threat; Esc closes it where it is.
  */
 export function AlarmScreen() {
@@ -97,8 +97,9 @@ export function AlarmScreen() {
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat || e.isComposing) return;
-      if (e.key === 'Escape') { dismissAll(); return; }
+      // Escape waits too: the fight strip before it offers Skip Esc, so a second Esc must not close it unseen.
       if (!armed) return;
+      if (e.key === 'Escape') { dismissAll(); return; }
       if (e.key === 'Enter') toArms();
     };
     window.addEventListener('keydown', key, true);

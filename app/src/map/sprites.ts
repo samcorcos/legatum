@@ -63,13 +63,14 @@ function canvas(w: number, h: number, dpr: number): [HTMLCanvasElement, CanvasRe
 }
 
 /** Draw text with manual tracking (canvas letterSpacing is not everywhere). Returns the width. */
-function spaced(g: CanvasRenderingContext2D, text: string, x: number, y: number, track: number, draw = true): number {
+function spaced(g: CanvasRenderingContext2D, text: string, x: number, y: number, track: number, draw = true, outline = false): number {
   let w = 0;
   for (const ch of text) w += g.measureText(ch).width + track;
   w -= track;
   if (!draw) return w;
   let cx = x;
   for (const ch of text) {
+    if (outline) g.strokeText(ch, cx, y);
     g.fillText(ch, cx, y);
     cx += g.measureText(ch).width + track;
   }
@@ -1183,10 +1184,11 @@ export function drawLabel(
   scale: number,
   dpr: number,
   draw = true,
+  outline = false,
 ): Rect {
   const F = FONTS[look];
   const px = Math.round((kind === 'sea' ? 20 : 13) * scale);
-  const sp = cached(`lab|${look}|${kind}|${text}|${color}|${px}|${dpr}`, () => {
+  const sp = cached(`lab|${outline}|${look}|${kind}|${text}|${color}|${px}|${dpr}`, () => {
     const font = kind === 'sea' ? `italic ${500} ${px}px ${F.display}` : `600 ${px}px ${F.sans}`;
     const track = kind === 'sea' ? px * (0.3) : px * 0.6;
     const [, m] = canvas(1, 1, 1);
@@ -1196,7 +1198,12 @@ export function drawLabel(
     const [c, g] = canvas(w + 8, h, dpr);
     g.font = font;
     g.fillStyle = color;
-    spaced(g, text, 4, px * 1.12, track);
+    if (outline) {
+      g.strokeStyle = 'rgba(242,244,218,0.86)';
+      g.lineJoin = 'round';
+      g.lineWidth = 2.5;
+    }
+    spaced(g, text, 4, px * 1.12, track, true, outline);
     return { c, ax: (w + 8) / 2, ay: h / 2, w: w + 8, h };
   });
   if (draw) {

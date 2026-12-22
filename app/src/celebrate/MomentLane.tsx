@@ -69,8 +69,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const motionOff = useReducedMotion();
   const animationsOn = useCombatFx((s) => s.enabled);
   const reduced = motionStill(motionOff, animationsOn);
-  // A war declared on you (or another alarm) takes the whole screen first: the story and the
-  // report wait for it, and a moment it already announced (a lost city) is not told twice.
+  // A war declared on you (or another alarm) takes the whole screen after your fights (`alarmFlow.ts`): the story
+  // waits for it, and a moment it already announced (a lost city) is not told twice.
   const alarmUp = useGame((s) => pendingAlarms(s).length > 0);
   const reopened = useGame((s) => s.unlockReopen);
   const reopenedEra = useGame((s) => s.eraReopen);

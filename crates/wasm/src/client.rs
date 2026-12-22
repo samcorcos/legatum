@@ -83,6 +83,8 @@ enum Request {
     },
     /// The Score ledger's pages (`legatum_client::ledger::ledger`).
     Ledger,
+    /// What the music is for (`legatum_client::music::music_for_view`).
+    Music,
 }
 
 /// Answer one request about `view` as JSON.
@@ -204,6 +206,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             }
         }
         Request::Ledger => json!(legatum_client::ledger::ledger(&view)),
+        Request::Music => json!(legatum_client::music::music_for_view(&view)),
     };
     Ok(answer.to_string())
 }

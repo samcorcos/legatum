@@ -82,8 +82,8 @@ struct GameView: View {
             }
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
-        .onAppear { NativeSound.shared.playMusic(people: game.snapshot?.faction) }
-        .onChange(of: game.snapshot?.faction) { NativeSound.shared.playMusic(people: $0) }
+        .onAppear { NativeSound.shared.playMusic(game.snapshot?.music) }
+        .onChange(of: game.snapshot?.music) { NativeSound.shared.playMusic($0) }
         .modifier(FeedbackConsent(feedback: game.feedback))
     }
 }
