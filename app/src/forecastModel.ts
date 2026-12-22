@@ -347,7 +347,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     : attackers === 1 ? null
       // None of the counterattack reaches you: no line, or "you lose 0 health" reads against a headline loss from city fire (#2114 review).
       : sharedCounter === 0 ? null
-      : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? '' : 's'}, so you share the counterattack. ${sharedCounter === null
+      : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so you share the counterattack. ${sharedCounter === null
         ? 'Until your share is known, this card shows this attack alone.'
         : sharedCounter >= fullCounter ? `You lose ${Math.min(sharedCounter, f.attacker_hp)} health to it.`
         : `You lose ${Math.min(sharedCounter, f.attacker_hp)} health, not ${fullCounter}.`}`;
