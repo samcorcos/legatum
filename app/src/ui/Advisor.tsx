@@ -826,19 +826,6 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
     measure();
     return () => cancelAnimationFrame(frame);
   }, [hidden, suggestion?.id, suggestion?.current, modal, inPlacement, selection, view, cardTop, cardLeft]);
-  useLayoutEffect(() => {
-    const el = card.current, game = document.querySelector<HTMLElement>('.game');
-    if (!el || !game) return;
-    // Revealing supplies moves the phone card without resizing it. Let its offset follow the strip.
-    const measure = () => {
-      const rect = el.getBoundingClientRect();
-      game.style.setProperty('--hint-bottom', shell ? `calc(var(--story-top) + ${rect.height}px)` : `${rect.bottom - game.getBoundingClientRect().top}px`);
-    };
-    measure();
-    const resize = new ResizeObserver(measure);
-    resize.observe(el);
-    return () => { resize.disconnect(); game.style.removeProperty('--hint-bottom'); };
-  }, [hidden, suggestion?.id, suggestion?.current, modal, inPlacement, shell]);
   if (hidden || !suggestion) return null;
   const asked = suggestion.steps[suggestion.current];
   const step = asked && shell ? shellMoveStep(asked, mode === 'move') : asked;
