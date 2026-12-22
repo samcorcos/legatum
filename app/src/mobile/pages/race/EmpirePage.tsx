@@ -3,7 +3,7 @@
 // stand; an offer awaiting your answer; what it would agree to now, each with its price from your side, and what it
 // would refuse folded into one line; Give Gold in place; a treaty's ending; and Declare War last, below a rule. The
 // dock holds Make a deal, the one filled action unless an offer waits for your answer or the Give Gold panel is open.
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
 import { isNoGoldPlayer } from '../../../data';
 import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient } from '../../../deals';
@@ -20,7 +20,7 @@ import { playerInk } from '../../../theme';
 import type { DiplomaticAction, Order, PlayerView, TeamId } from '../../../types';
 import { buildVpModel } from '../../../vpModel';
 import { useTradeRows } from '../../../ui/dealQuotes';
-import { Icon } from '../../../ui/index';
+import { BreakdownTable, Icon } from '../../../ui/index';
 import { openDeal } from './RacePage';
 import { DealNotes, DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
 import { rankWord } from './raceRows';
@@ -131,7 +131,14 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           return <p key={`res-${i}`} className={supplying ? 'm-neg' : 'm-pos'} data-testid="active-resource-deal">{supplying ? `You supply ${r.amount} ${r.resource}` : `You get ${r.amount} ${r.resource}`} for {r.turns_left} more {r.turns_left === 1 ? 'turn' : 'turns'}</p>;
         })}
         {betrayalsBy(view, team).map((b) => <p key={`${b.against}-${b.turn}`} className="m-neg">Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : empireTitle(view, b.against)} won’t ally until turn {b.until}</p>)}
-        {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <p key={`${o.turn}-${o.text}`} data-testid="offer-outcome">{o.text}{o.why && <><br />{o.why}</>}</p>)}
+        {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <Fragment key={`${o.turn}-${o.text}`}>
+          <p data-testid="offer-outcome">{o.text}{o.why && <><br />{o.why}</>}</p>
+          {o.score && <details className="m-ep-score" data-testid="offer-score">
+            <summary aria-label={`How they decided: ${name}, turn ${o.turn}`} onClick={() => feel.select()}>How they decided<Icon name="ui-chevron-down" size={14} className="m-chev-v" /></summary>
+            <BreakdownTable b={o.score.table} signedLabels={o.score.table.parts.map(([label]) => label)} />
+            <p>{o.score.decided ? 'They accept at 0 or more.' : 'Something else settled their answer.'}</p>
+          </details>}
+        </Fragment>)}
         {unmet && <p className="m-vr-why">{notMetText(unmet.blocked_reason!, name)}</p>}
       </div>
 
@@ -179,7 +186,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
             <button type="button" className="m-row m-ep-no" data-testid={`empire-deal-${k}`} onClick={() => openDeal(team, k, null)}>
               <span className="m-row-art m-emblem"><TreatyMark kind={k} size={24} /></span>
               <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(k)}</b></span><small>{r.reason ?? 'Would refuse right now.'}</small></span>
-              <span className="m-vr-ask">See why</span>
+              <Icon name="ui-chevron-down" size={14} className="m-chev" />
             </button>
           </li>)}
         </ul>}

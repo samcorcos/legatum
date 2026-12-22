@@ -5,7 +5,7 @@ The core never chooses a build for an automated city: the client adds the picks 
 `plan.rs` leaves an automated city out of the decision list, so a native online seat that sent its bare plan at
 Ready left the city idle with no prompt.
 
-Fix: `ClientSession::online_ready` computes the submit list (`explore_orders(orders_with_automation())`) and keeps
+Fix: `ClientSession::online_ready` computes the submit list (since #2362 `orders_to_submit()`, shared with End turn) and keeps
 it with the plan it was made from (`RemoteTurn.submit`); `remote_plan()` sends it while the plan is unchanged, and
 any later edit sends the bare plan and clears Ready as before. Test: `an_automated_city_chooses_its_build_at_ready`
 in `crates/native/tests/online.rs`.

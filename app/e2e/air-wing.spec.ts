@@ -297,7 +297,7 @@ for (const size of SIZES) {
         await page.waitForTimeout(150);
       }
       const bomber = plane(page, 900);
-      await expect(bomber).toContainText(/Ready: \d+ targets? within 8 tiles/);
+      await expect(bomber).toContainText(/\d+ targets? within 8 tiles/);
       // Return opened the strike picker with the targets listed; nothing blocks the Bomber's shot.
       await expect(bomber.getByRole('button', { name: /^Strike/ })).toHaveAttribute('aria-expanded', 'true');
       const row = bomber.locator('.air-target').first();
@@ -330,7 +330,7 @@ for (const size of SIZES) {
       await page.keyboard.press('Escape');
       await expect(asking).toBeHidden();
       const bomber = plane(page, 900);
-      await expect(bomber).toContainText('Ready: 3 targets within 8 tiles');
+      await expect(bomber).toContainText('3 targets within 8 tiles');
       await expect(bomber.getByRole('button', { name: /^Strike/ })).toHaveClass(/primary/);
       // The targets are ringed on the map and listed with their forecasts.
       await expect.poll(async () => (await page.evaluate(() => (window as unknown as GameWindow).legatumMap.air))?.candidates.length).toBe(3);
@@ -369,7 +369,7 @@ for (const size of SIZES) {
       expect(marks.wings[setup.own]).toBe('ranged');
       await shot(page, size.name, 'bomber-struck-moved-on');
       const fighter = plane(page, 901);
-      await expect(fighter).toContainText(/Ready: 2 targets within 5 tiles/);
+      await expect(fighter).toContainText(/2 targets within 5 tiles/);
       await expect(fighter).toContainText('stay on guard to intercept');
       await shot(page, size.name, 'fighter-ready');
       await fighter.getByRole('button', { name: 'Stay on guard' }).click();
@@ -400,7 +400,7 @@ for (const size of SIZES) {
       const fighter = plane(page, 901);
       await expect(fighter).toHaveAttribute('data-air-state', 'guard');
       await expect(fighter.getByRole('button', { name: /^Strike/ })).toHaveClass(/primary/);
-      await expect(fighter).toContainText('not at War with you: declare War to strike');
+      await expect(fighter).toContainText('within reach, but at Peace: declare War to strike');
       await expect(fighter).not.toContainText('Nothing to strike');
       await shot(page, size.name, 'fighter-peace-target');
       await fighter.getByRole('button', { name: 'Skip this turn' }).click();
@@ -507,7 +507,7 @@ test.describe('the 8.9.2 save', () => {
         await expect(page.getByTestId('air-watch')).toContainText('Fighter on guard');
       } else {
         // Enemies in reach: it asks, in the Return queue and when ending the turn.
-        await expect(card).toContainText(/Ready: \d+ targets? within 5 tiles/);
+        await expect(card).toContainText(/\d+ targets? within 5 tiles/);
         await page.keyboard.press('Shift+Enter');
         await expect(page.getByRole('dialog', { name: 'End turn with decisions pending?' })).toContainText(/Fighter in Lucerne: \d+ targets? within 5 tiles, strike or stay on guard/);
         await page.keyboard.press('Escape');
