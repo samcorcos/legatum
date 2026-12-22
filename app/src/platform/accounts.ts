@@ -1076,7 +1076,8 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
     // Re-check session generation AFTER reading the body so an account switch between headers and body never leaks saves.
     if (!isCurrentSession(gen, current.account.id)) return null;
-    // Asked after that deletion and answered: the account is still there. A list asked for before it proves nothing.
+    // Asked after that deletion got no answer, and answered: the account was still there then. A list asked for
+    // earlier proves nothing.
     if (deleteInDoubt === doubt) deleteInDoubt = null;
     updateSnapshot({ cloudSaves: Array.isArray(data.saves) ? data.saves : [], listed: Array.isArray(data.saves) });
     await settleKeptGames(current, gen);
