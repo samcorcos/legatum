@@ -157,7 +157,7 @@ export async function addCampaignOrders(view: PlayerView, orders: Order[]): Prom
 /**
  * After a page reload or a reconnect, the host hands back the list this seat last sent. After Ready that includes the
  * campaigns' orders, which would read as the player's own and take each member out of its campaign. They are the
- * campaigns' again only when planning without them gives the same orders; otherwise the player gave them, and they stay so.
+ * campaigns' again only when planning without them gives the same orders; otherwise they stay the player's.
  * Returns whether any were.
  */
 export async function restoreCampaignOrders(view: PlayerView, held: Order[]): Promise<boolean> {
