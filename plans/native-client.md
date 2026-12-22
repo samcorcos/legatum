@@ -250,8 +250,12 @@ As built:
 Not yet:
 
 - Selection, reach, orders, lenses, animation and every other map input; the minimap does not follow this map.
-- What the native map also lacks: the natural wonders' badges (their only mark zoomed out) and the edge vignette, and
-  the marks listed as still to port under Phase 1c.
+- What the native map also lacks: the natural wonders' badges (their only mark zoomed out) and their "+25%" labels,
+  the dashed red hex around a barbarian camp, the edge vignette, and the marks listed as still to port under Phase 1c
+  (a city under attack shows no alarm).
+- Names and resource medallions are painted into the chunks, so between two chunk levels they shrink a little (at zoom
+  1.8 a medallion is three quarters of the TypeScript map's size). The TypeScript map keeps their size at every zoom.
+- The opening view is centred on the whole window; the TypeScript map allows for the panels around it.
 - Painting on a second worker: a chunk painted while the map moves holds up that frame.
 - Building it in CI and the deploy, with its crates in the third-party notices.
 - One browser adapter: PR #2358 has its own for the 3D terrain (`crates/map-web`, `?map3d=1`). Whichever lands second
