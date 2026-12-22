@@ -2,13 +2,24 @@
 import { awayPlayers } from './awayPlayers';
 import { readySelected } from './commands';
 import { feel } from './feel';
-import { canResolveToEnd, isSeatEliminated, seatSpectator, useGame, type Seat } from './store';
+import { canResolveToEnd, isSeatEliminated, pendingAlarms, seatSpectator, useGame, type Seat } from './store';
 import { pendingDecisions } from './turnFlow';
 import { pointsAvailable, pointsKey } from './pointsAvailable';
 
 /** Mark this browser's seat Ready. */
 export function readyAndPass() {
   requestReady(useGame.getState().seat);
+}
+
+/**
+ * An alarm this seat has yet to see (it waits for your fights, or behind a dialog: `alarmFlow.ts`) comes before the end
+ * of the turn, or the next turn would replace it unseen (#2241): what is left of the fights plays at once and it shows.
+ */
+function alarmFirst(seat: Seat): boolean {
+  const s = useGame.getState();
+  if (seat !== s.seat || s.ready[seat] || !pendingAlarms(s).length) return false;
+  s.skipFights();
+  return true;
 }
 
 /** Every user-facing Ready/End Turn entry point must pass through this review gate. */
@@ -23,6 +34,7 @@ export function requestReady(seat: Seat) {
     if (canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec)) commitReady(seat);
     return;
   }
+  if (alarmFirst(seat)) return;
   // Ready asks first when the turn still needs decisions, or when another player is away (their seat no
   // longer holds the turn, so it can end without them), or once for each new chance to score VP left unclaimed.
   const seatOrders = s.orders[seat] ?? [];
@@ -56,6 +68,7 @@ export function commitReady(seat: Seat) {
   if (isSeatEliminated(view, spec) && !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec)) {
     return;
   }
+  if (alarmFirst(seat)) return;
   if (s.client?.kind === 'remote') {
     readySelected();
     return;

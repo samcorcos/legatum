@@ -4,7 +4,7 @@ import { siegeFixture } from './test/siegeFixture';
 import { alarmedCities, captureForecast, citiesUnderAttack, cityHits, forceText } from './siege';
 import { pendingDecisions, nextDecision } from './turnFlow';
 import { contextFromViews, formatEvents, groupLines } from './format';
-import { fromOffset } from './hex';
+import { distance, fromOffset } from './hex';
 import { useGame } from './store';
 import { whoLine } from './ui/SiegeAlerts';
 import { unitStatsFor } from './data';
@@ -40,6 +40,26 @@ describe('cities under attack', () => {
     expect(alarms[0]).toMatchObject({ kind: 'attack', cityId: own, name: 'Waypost Seven', hp: 120, maxHp: 200, attackedLastTurn: true, force: '3 Spearmen' });
     expect(alarms[0].attackers).toHaveLength(3);
     expect(alarmedCities(alarms).get(own)).toBeDefined();
+  });
+
+  it('lists the soonest to fall first at the same danger level, whatever their health', () => {
+    const { fixture } = siegeFixture({ alarms: 4 });
+    fixture.cities.find((c) => c.name === 'Granary Bend')!.hp = 100;
+    const client = new FixtureClient();
+    client.load(JSON.stringify(fixture));
+    const alarms = citiesUnderAttack(client.view(0), null);
+    expect(alarms).toHaveLength(4);
+    const level = (name: string) => alarms.find((a) => a.name === name)!.forecast.level;
+    expect(level('Copper Hill')).toBe(level('Granary Bend'));
+    expect(alarms.map((a) => a.name)).toEqual(['Waypost Seven', 'Copper Hill', 'Granary Bend', 'Northwatch']);
+    // Archers alone never take a city, but one they will wear down to 0 health still comes before one that is only holding.
+    fixture.cities.find((c) => c.name === 'Granary Bend')!.hp = 150;
+    const hill = fixture.cities.find((c) => c.name === 'Copper Hill')!;
+    for (const u of fixture.units) if (u.owner === 1 && distance(u.pos, hill.pos) <= 1) u.kind = 'Archer';
+    client.load(JSON.stringify(fixture));
+    const worn = citiesUnderAttack(client.view(0), null);
+    expect(worn.find((a) => a.name === 'Copper Hill')!.forecast.short).toMatch(/0 health in/);
+    expect(worn.map((a) => a.name)).toEqual(['Waypost Seven', 'Copper Hill', 'Granary Bend', 'Northwatch']);
   });
 
   it('is quiet with no enemy near and no damage last turn', () => {
