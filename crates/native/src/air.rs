@@ -1355,7 +1355,7 @@ mod tests {
         let (first, second) = (w.bomber, second.unwrap());
         assert!(first < second);
         let city = at(9, 5);
-        let mut row = |w: &mut World, plane: UnitId| {
+        let row = |w: &mut World, plane: UnitId| {
             let open = json!({"m": "open_air", "plane": plane.0});
             let page = call(&mut w.session, open).air_page.expect("its page");
             let row = page.targets.into_iter().find(|t| t.at == city).unwrap();
