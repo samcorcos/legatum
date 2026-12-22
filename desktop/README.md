@@ -37,5 +37,6 @@ npx electron-builder --dir           # an unpacked app in release/; LEGATUM_DESK
 ## Pinned build packages
 
 `overrides` in `package.json` replaces four packages electron-builder 26 uses while packaging (`tar`, `minimatch`,
-`plist`, `semver`) with versions that have no known vulnerabilities. None of them is in the finished app. When moving to
-electron-builder 27, remove the overrides and run `npm audit`.
+`plist`, `semver`) with versions that have no known vulnerabilities. None of them is in the finished app. `plist` 5 needs
+Node 22.12 or later. When moving to electron-builder 27, remove each override it no longer needs and check that
+`npm audit` stays clean (27.0.0-alpha.18 still pins the old `plist`).
