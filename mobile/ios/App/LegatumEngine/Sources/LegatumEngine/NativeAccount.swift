@@ -35,6 +35,8 @@ struct AccountState: Decodable, Equatable {
         let newest_here: Bool
         /// Why this phone cannot open it.
         let blocked: String?
+        /// What the second tap on its × costs, when the row tells the player to remove it.
+        let removal: String?
     }
 
     struct LocalGame: Decodable, Equatable {

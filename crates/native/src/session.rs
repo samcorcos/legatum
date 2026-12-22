@@ -1379,6 +1379,7 @@ impl ClientSession {
                 .join(" & "),
             faction: (!faction.is_empty()).then_some(faction),
             humans: None,
+            orders: false,
         };
         crate::saves::keep(dir, &meta, &text)
     }
@@ -3742,6 +3743,7 @@ mod tests {
             label: "Player".into(),
             faction: Some("Egypt".into()),
             humans: None,
+            orders: false,
         };
         crate::saves::keep(&dir, &record, &text).unwrap();
         let w = ClientSession::continue_newest(&dir).unwrap();

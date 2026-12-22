@@ -93,10 +93,9 @@ private struct SignInPage: View {
                 hint("Keep your games across devices. We email you a 6\u{2011}digit code: no password.")
                 field("Email address") {
                     // `verbatim`: SwiftUI draws an address in a plain placeholder as a blue link.
-                    TextField("Email address", text: $account.email,
+                    TextField("Email address", text: typed(\.email),
                               prompt: Text(verbatim: "you@example.com").foregroundColor(Atlas.muted))
                         .tint(Atlas.ink)
-                        .disabled(waiting)
                         .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
@@ -110,10 +109,9 @@ private struct SignInPage: View {
                 hint("Enter the 6\u{2011}digit code sent to \(account.email.trimmingCharacters(in: .whitespaces)).")
                 field("6-digit code") {
                     HStack(spacing: 8) {
-                        TextField("6-digit code", text: $account.code,
+                        TextField("6-digit code", text: typed(\.code),
                                   prompt: Text(verbatim: "000000").foregroundColor(Atlas.muted))
                             .tint(Atlas.ink)
-                            .disabled(waiting)
                             .textContentType(.oneTimeCode)
                             .keyboardType(.numberPad)
                             .font(Atlas.number(20))
@@ -170,13 +168,21 @@ private struct SignInPage: View {
                 }
             }
         }
-        // A field cannot take the keyboard while it is disabled, so this step's field takes it once the answer is in.
+        // The answer may have changed the step: its field takes the keyboard.
         .onChange(of: waiting) { if !$0 { DispatchQueue.main.async(execute: focusField) } }
         .onChange(of: account.sentAgain) { sent in
             if sent { UIAccessibility.post(notification: .announcement, argument: "New code sent.") }
         }
         // The keyboard comes up once the page has slid in.
         .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: focusField) }
+    }
+
+    /// A field's text. It stays enabled during a wait, or its keyboard would drop and come back, but what is typed then
+    /// does not count: the field is drawn again as it was.
+    private func typed(_ text: ReferenceWritableKeyPath<NativeAccount, String>) -> Binding<String> {
+        Binding(get: { account[keyPath: text] }, set: { new in
+            if waiting { account.objectWillChange.send() } else { account[keyPath: text] = new }
+        })
     }
 
     private func focusField() {
@@ -197,6 +203,8 @@ private struct SignInPage: View {
         case .email: account.sendCode()
         case .code: account.signIn()
         }
+        // The keyboard's own Send key takes it away.
+        DispatchQueue.main.async(execute: focusField)
     }
 
     private func hint(_ text: String) -> some View {
@@ -420,7 +428,7 @@ private struct SyncedGamesPage: View {
                             .foregroundColor(Atlas.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(account.work == .removing(row.campaign) ? "Removing…"
-                             : arming ? "Tap × again to remove this synced game" : row.detail)
+                             : arming ? row.removal ?? "Tap × again to remove this synced game" : row.detail)
                             .font(Atlas.body(13))
                             .foregroundColor(arming ? Atlas.bad : Atlas.muted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -452,7 +460,7 @@ private struct SyncedGamesPage: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel(arming ? "Tap again to remove \(row.name)" : "Remove \(row.name), turn \(row.turn)")
+            .accessibilityLabel(arming ? row.removal ?? "Tap again to remove \(row.name)" : "Remove \(row.name), turn \(row.turn)")
         }
         .disabled(waiting)
     }

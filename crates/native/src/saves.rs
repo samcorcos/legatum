@@ -51,6 +51,9 @@ pub struct SaveMeta {
     /// with one, as the web's title only continues such a game locally.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub humans: Option<u32>,
+    /// The save holds orders for a turn not ended yet (the store sets it, as `humans`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub orders: bool,
 }
 
 impl SaveMeta {
@@ -137,6 +140,9 @@ pub fn keep(dir: &Path, meta: &SaveMeta, text: &str) -> Result<(), String> {
     let envelope = legatum_client::envelope::parse_envelope(text)?;
     let meta = &SaveMeta {
         humans: Some(u32::try_from(envelope.names.len()).unwrap_or(u32::MAX)),
+        orders: envelope
+            .pending_orders()
+            .is_some_and(|seats| seats.iter().any(|seat| !seat.is_empty())),
         ..meta.clone()
     };
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -238,6 +244,7 @@ mod tests {
             label: "Player 1".into(),
             faction: Some("Switzerland".into()),
             humans: None,
+            orders: false,
         };
         keep(dir, &meta, &text).expect("kept");
     }
@@ -312,6 +319,7 @@ mod tests {
             label: String::new(),
             faction: None,
             humans: None,
+            orders: false,
         };
         assert!(keep(&dir, &meta, "{}").is_err());
         let meta = SaveMeta {

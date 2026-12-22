@@ -1371,6 +1371,7 @@ fn a_game_with_other_players_is_not_offered_for_syncing() {
         label: "Ada & Ben".into(),
         faction: None,
         humans: None,
+        orders: false,
     };
     legatum_native::saves::keep(&fresh.saves(), &meta, &save.to_string()).unwrap();
     fresh.sign_in("acc-1");
@@ -1695,6 +1696,7 @@ fn the_advice_to_remove_a_synced_game_leaves_a_row_with_sync() {
                     label: "Ada & Ben".into(),
                     faction: None,
                     humans: None,
+                    orders: false,
                 };
                 legatum_native::saves::keep(&two.saves(), &meta, &save.to_string()).unwrap();
             }
@@ -1716,6 +1718,12 @@ fn the_advice_to_remove_a_synced_game_leaves_a_row_with_sync() {
         let keeps = matches!(case, "newest" | "refused");
         let says = if keeps { ADVICE } else { PLAIN };
         assert_eq!(detail(&mut two, &campaign), says, "{case}");
+        // Where it is said, the second tap names what the account loses.
+        let costs = keeps.then_some("Tap × again. Turn 1 is removed from your account.");
+        let page = two.page();
+        let mut rows = page["games"].as_array().unwrap().iter();
+        let row = rows.find(|g| g["campaign"] == campaign).unwrap();
+        assert_eq!(row["removal"], json!(costs), "{case}");
         assert_eq!(remove(&mut two, &mut server, &campaign), keeps, "{case}");
         if keeps {
             two.ok(json!({"m": "sync_local", "campaign": campaign}));
@@ -1723,4 +1731,53 @@ fn the_advice_to_remove_a_synced_game_leaves_a_row_with_sync() {
             assert_eq!(server.saves[&campaign].turn, 2, "{case}");
         }
     }
+}
+
+/// Orders for a turn not ended yet are only on this phone: the title's Continue never drops them, and the Account page
+/// says so. Leaving the game with none given changes nothing.
+#[test]
+fn continue_never_drops_orders_without_a_word() {
+    let mut server = Server::default();
+    let (mut one, mut two) = (Phone::new("orders-one"), Phone::new("orders-two"));
+    one.sign_in("acc-1");
+    let mut s = game();
+    one.keep(&mut s, 1_000, &mut server);
+    let campaign = s.campaign().to_string();
+    // Another device plays the same game on.
+    two.sign_in("acc-1");
+    two.list(&server);
+    let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
+    two.opened(&campaign, true);
+    end_turn(&mut t);
+    two.keep(&mut t, 5_000, &mut server);
+
+    // The app left the screen with no orders given.
+    s.autosave(&one.saves(), 2_000).unwrap();
+    one.list(&server);
+    let page = one.page();
+    assert_eq!(page["offer"]["turn"], 2);
+    assert_eq!(page["games"][0]["forecast"], Value::Null);
+
+    s.call(r#"{"m":"next_unit"}"#).unwrap();
+    s.call(r#"{"m":"skip"}"#).unwrap();
+    s.autosave(&one.saves(), 3_000).unwrap();
+    let page = one.page();
+    assert_eq!(page["offer"], Value::Null);
+    assert_eq!(
+        page["games"][0]["forecast"],
+        "Orders you gave on this phone in turn 1 are lost."
+    );
+    assert_eq!(page["status"], "Synced");
+
+    // Nor is another game offered in its place: this one would open again without them.
+    let mut other = game();
+    two.keep(&mut other, 8_000, &mut server);
+    one.list(&server);
+    assert_eq!(one.page()["offer"], Value::Null);
+
+    // The orders taken back (or the turn ended): there is nothing to lose.
+    let mut fresh = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
+    one.opened(&campaign, true);
+    one.keep(&mut fresh, 6_000, &mut server);
+    assert_eq!(one.page()["offer"]["campaign"], other.campaign());
 }

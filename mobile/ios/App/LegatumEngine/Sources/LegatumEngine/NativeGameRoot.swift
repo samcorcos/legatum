@@ -135,6 +135,9 @@ struct TitleView: View {
                 }
                 // A synced game newer than what this phone keeps takes Continue's place, as on the web's title.
                 if let offer = account.state?.offer {
+                    // Above Continue: the menu stands at the foot of the screen, so nothing under it moves as Cancel
+                    // comes and goes, and a late tap on it starts nothing.
+                    CancelButton(account: account)
                     Button {
                         account.open(offer.campaign, in: game, fromTitle: true)
                     } label: {
@@ -151,7 +154,6 @@ struct TitleView: View {
                     }
                     .buttonStyle(AtlasButtonStyle(filled: true))
                     .disabled(waiting)
-                    CancelButton(account: account)
                 } else if let save = game.saved {
                     Button {
                         game.continueGame()
