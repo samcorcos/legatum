@@ -84,18 +84,19 @@ export const TILE_PRIORITY_INFO = {
 
 /** What a tile's score counts most under each focus (`economy.rs::tile_score`: a weighted sum, not a strict order). */
 const FOCUS_PICKS = {
-  Balanced: 'Food counts a little more than Production',
-  Growth: 'Food counts far more than anything else',
-  Production: 'Production counts far more than anything else',
+  Balanced: 'favours Food a little over Production',
+  Growth: 'favours Food far above anything else',
+  Production: 'favours Production far above anything else',
 };
 
-/** How the city chooses its next claim: said once per breakdown, not under every yield. An Egyptian city always claims for Food. */
+/** How the city chooses its next claim: said once per breakdown, not under every yield. An Egyptian city always claims for Food.
+ *  A natural wonder or a deposit adds to the tile's score (`cities.rs::claim_score`), so either can win over the focus. */
 export const tileFocusNoteText = (focus: CityYields['focus'], egypt = false) =>
-  `When the city grows, it claims one of the nearest unowned tiles. ${egypt ? 'Egyptian cities pick mostly for Food, whatever they build' : `Its ${focus} focus picks which: ${FOCUS_PICKS[focus]}`}.`;
+  `When the city grows, it claims one of the nearest unowned tiles. ${egypt ? 'Egyptian cities pick mostly for Food, whatever they build' : `Its ${focus} focus ${FOCUS_PICKS[focus]}`}. A natural wonder or an unclaimed strategic deposit can come first.`;
 
 export function TileFocusNote({ yields }: { yields: CityYields }) {
   const egypt = useGame((s) => { const v = s.views?.[s.seat]; return v?.players.find((p) => p.id === v.me)?.faction === 'Egypt'; });
-  return <div className="bd-note">{tileFocusNoteText(yields.focus, egypt)}</div>;
+  return <div className="bd-note tile-focus-note">{tileFocusNoteText(yields.focus, egypt)}</div>;
 }
 
 /** The decadence explanation once per breakdown, whenever one of the city's lines is a Decadence line. */

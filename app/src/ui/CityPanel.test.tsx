@@ -686,7 +686,7 @@ it('the focus note says an Egyptian city claims for Food, whatever it builds', (
     act(() => root.render(<TileFocusNote yields={{ focus: 'Production' } as never} />));
     return container.textContent;
   };
-  expect(as('Sparta')).toContain('Its Production focus picks which: Production counts far more');
+  expect(as('Sparta')).toContain('Its Production focus favours Production far above anything else. A natural wonder or an unclaimed strategic deposit can come first.');
   expect(as('Egypt')).toContain('Egyptian cities pick mostly for Food, whatever they build.');
   act(() => root.render(null));
 });

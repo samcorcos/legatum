@@ -1134,11 +1134,13 @@ dialog.settings-modal {
 .supply-tip .supply-user > .supply-show-cell { flex: none; width: 112px; text-align: right; }
 .supply-tip .supply-user .supply-show-map { font-size: 13px; }
 /* A phone slip is too narrow for a name beside its link: the link goes under the name. */
-.m-phone .supply-tip .supply-user { flex-wrap: wrap; row-gap: 0; }
+/* A long name that wraps keeps its lines close, so it reads as one entry. */
+.m-phone .supply-tip .supply-user { flex-wrap: wrap; row-gap: 0; padding-block: 3px; line-height: 18px; }
 .m-phone .supply-tip .supply-user > .supply-show-cell { width: 100%; text-align: left; }
 .m-phone .supply-tip .supply-user > .supply-show-cell:empty { display: none; }
 /* The tap area is taller than the words: underline the words, not the area. */
-.m-phone .supply-tip .supply-missing-note .supply-show-map { border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
+/* The negative margins keep that area from opening a gap around the words. */
+.m-phone .supply-tip .supply-missing-note .supply-show-map { position: relative; margin-block: -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
 /* Positioned, so the next row doesn't take the taps on the part it overlaps. */
 .m-phone .supply-tip .supply-user .supply-show-map { position: relative; margin-block: -16px -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
 /* A phone's slip has room for a few lines: the first title says how much is at work, so the users follow it at once. */
@@ -2486,6 +2488,7 @@ dialog.settings-modal {
   font: italic 400 14px/18px var(--display);
   color: var(--ink-2);
 }
+.tile-focus-note { margin-bottom: 8px; }
 
 /* ---------- Victory race ---------- */
 .game .vp { top: var(--race-top); width: var(--race-width); }
