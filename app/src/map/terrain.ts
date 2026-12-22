@@ -430,7 +430,7 @@ export class TerrainCache {
   /** Which border look this cache draws (dev switch; see borderVariant.ts). */
   readonly variant: BorderVariant;
 
-  constructor(view: PlayerView, style: MapStyle, dpr: number, variant: BorderVariant = getBorderVariant()) {
+  constructor(view: PlayerView, style: MapStyle, dpr: number, variant: BorderVariant = getBorderVariant(), private readonly marksOnly = false) {
     this.variant = variant;
     this.w = view.width;
     this.h = view.height;
@@ -448,6 +448,15 @@ export class TerrainCache {
     this.fy0 = this.bounds.minY - MARGIN;
     this.fw = Math.ceil((this.bounds.maxX - this.bounds.minX + 2 * MARGIN) / G) + 1;
     this.fh = Math.ceil((this.bounds.maxY - this.bounds.minY + 2 * MARGIN) / G) + 1;
+    // The GPU surface only needs the tile and town indexes. It never builds
+    // the painted map's sampling grid, relief fields or chunk backing stores.
+    if (marksOnly) {
+      this.sampleTileIdx = new Int32Array();
+      this.field = new Float32Array();
+      this.edgeSum = new Int32Array();
+      this.update(view);
+      return;
+    }
     this.sampleTileIdx = new Int32Array(this.fw * this.fh);
     for (let y = 0; y < this.fh; y++)
       for (let x = 0; x < this.fw; x++)
@@ -491,6 +500,13 @@ export class TerrainCache {
       const constantinople = Boolean(city && isBuildingConstantinopleWalls(view, city));
       // Walls being built become level I: their footings are the Ancient ring's (or Constantinople's).
       wallAt.set(site.tile, { bastion, constantinople, building: true, ring: ringEraOf(1) });
+    }
+    if (this.marksOnly) {
+      this.tiles = view.tiles;
+      this.cityAt = cityAt;
+      this.wallAt = wallAt;
+      this.ownerEra = ownerEra;
+      return;
     }
     let regions: Regions | null = null;
     if (this.organic) regions = computeRegions(this.w, this.h, (i) => (view.tiles[i].explored ? organicKind(view.tiles[i].terrain) : null));
@@ -1044,6 +1060,24 @@ export class TerrainCache {
   static levelFor(eff: number): number {
     for (let i = 0; i < LEVELS.length; i++) if (LEVELS[i] >= eff * LEVEL_SLACK) return i;
     return LEVELS.length - 1;
+  }
+
+  /** The same strategic marks over a depth-tested surface. The GPU already
+   * supplied ground, rivers and fog. Remembered towns retain their faded ink. */
+  drawMarks(g: CanvasRenderingContext2D, cam: FrameCam, w: number, h: number) {
+    const s = this.dpr * cam.zoom, px = 1 / cam.zoom;
+    const x = cam.x - w * px / 2, y = cam.y - h * px / 2;
+    const tiles = tilesInRect(x - 84, y - 84, x + w * px + 84, y + h * px + 84, this.w, this.h);
+    this.chunkZoom = cam.zoom;
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+    g.setTransform(s, 0, 0, s, -x * s, -y * s);
+    this.drawGrid(g, tiles, px);
+    this.drawTowns(g, tiles, s, false);
+    this.drawTerritory(g, tiles, x, y, s, px);
+    this.drawTowns(g, tiles, s, true);
+    g.restore();
   }
 
   /**
@@ -2711,7 +2745,8 @@ export class TerrainCache {
       else owners.set(own, [i]);
     }
     if (!owners.size) return;
-    const blur = S.border.blur > 0 && canvasFilterSupported();
+    // The blur scratch canvas is sized for a single painted chunk.
+    const blur = !this.marksOnly && S.border.blur > 0 && canvasFilterSupported();
     for (const [owner, idx] of owners) {
       const col = mapPlayerColor(owner);
       const area = new Path2D();

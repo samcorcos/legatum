@@ -15,6 +15,8 @@ export { openPoints } from '../ui/ageCard/openPoints';
  * (mobile/moments/). Both stay where they are: the desktop takeovers use the same ones. */
 export { Cinematic } from '../celebrate/Cinematic';
 export { useCelebration };
+/** Your fights are still playing: the turn's story and alarms come after them. */
+export { useStoryWaits } from '../celebrate/FightStrip';
 
 /** The turn's story, or a card that asks for a choice, is on screen (This turn waits: it would cover their buttons). */
 export function useStoryHolds(): boolean {
