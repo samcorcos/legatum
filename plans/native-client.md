@@ -252,7 +252,10 @@ tray's own (`unit_order`) and puts the page away: Upgrade, Siege, Pillage and Di
 Explore and Auto-fire move on to the next unit waiting; each keeps its row over the turn button once no unit is
 selected. The figures' rules, the class, the level, the record and the notes are the web's words, checked against its
 TypeScript for every unit in sight but barbarians on the fixture saves (`app/src/client.wasm.test.ts`). The upgrade says
-the health a Roman unit's Castrum restores (`unit_facts::upgrade_after`).
+the health a Roman unit's Castrum restores (`unit_facts::upgrade_after`). Why an upgrade or Siege is refused is the
+core's reason said under that order's name (`plain_reason`: "Needs Mathematics."), not compared with the web, whose
+page words it with the order's name in it ("Upgrade needs 1 Iron.") and whose Siege says "equipped only in your own
+territory".
 
 Not yet (unit page): naming a veteran (Rename), the unit's painting, its one-line description, the tally marks beside
 the record, "No battles yet", a campaign member's section (#2362), Sparta's Retire reason, the occupation-lock line, the

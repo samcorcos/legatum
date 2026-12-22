@@ -296,7 +296,7 @@ fn record_line(unit: &UnitView) -> Option<String> {
 }
 
 /// TS `siegeNote`.
-fn siege_note(view: &PlayerView, unit: &UnitView) -> String {
+pub fn siege_note(view: &PlayerView, unit: &UnitView) -> String {
     if data::built_in_siege(unit.kind) {
         return format!(
             "Siege built in: full damage to Walls up to level {}.",

@@ -21,8 +21,9 @@ pub mod unit_page;
 use legatum_client::doomed::{city_fire_is_lethal, upgrade_saves};
 use legatum_client::unit_orders::{
     RazeOffer, RazeStep, exploring_units, heal_blocker, heal_forecast, is_exploring, join_route,
-    may_shoot, pending_promotion, pillage_gain, promotion_note, raze_offered, raze_step, route_leg,
-    set_promotion, set_raze, shoots_on_tap, short_blocker, turns_to_heal, waypoint_route,
+    may_shoot, pending_promotion, pillage_gain, plain_reason, promotion_note, raze_offered,
+    raze_step, route_leg, sentence, set_promotion, set_raze, shoots_on_tap, short_blocker,
+    turns_to_heal, waypoint_route,
 };
 use legatum_core::rules::promotion::{perk_name, perk_summary};
 use legatum_core::{Automation, StandingOrder, TeamId, VeteranPerk};
@@ -137,8 +138,12 @@ impl UnitAction {
     }
 
     fn refused(mut self, why: Option<String>) -> Self {
-        self.why = why.as_deref().map(short_blocker);
-        self.why_full = why;
+        self.why_full = why.as_deref().map(plain_reason);
+        self.why = why.as_deref().map(|w| match short_blocker(w).as_str() {
+            // The core names the unit first ("Upgrading to Pikeman needs Mathematics"): try without it.
+            "Not now" => short_blocker(&plain_reason(w)),
+            short => short.into(),
+        });
         self
     }
 }
@@ -1194,19 +1199,6 @@ fn one_sentence(text: &str) -> String {
         .unwrap_or(text)
         .trim_end_matches('.');
     sentence(first)
-}
-
-/// A core refusal as a sentence: capital first, a full stop last.
-fn sentence(text: &str) -> String {
-    let mut chars = text.chars();
-    let mut out: String = match chars.next() {
-        Some(c) => c.to_uppercase().chain(chars).collect(),
-        None => return String::new(),
-    };
-    if !out.ends_with(['.', '!', '?']) {
-        out.push('.');
-    }
-    out
 }
 
 /// What the unit was told this turn, or stands doing, in words (None: it waits for orders).

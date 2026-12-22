@@ -833,8 +833,5 @@ fn a_guests_unit_page_says_what_an_upgrade_needs() {
     let snap = w.play(1, json!({ "m": "unit_order", "do": "page" }));
     // The phone cannot ask the core, so the page reads the missing technology from the view.
     let why = snap["unit_page"]["upgrade"]["why"].as_str();
-    assert!(
-        why.is_some_and(|w| w.ends_with("needs Mathematics.")),
-        "{why:?}"
-    );
+    assert!(why.is_some_and(|w| w == "Needs Mathematics."), "{why:?}");
 }

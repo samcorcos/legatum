@@ -10,6 +10,8 @@ import SwiftUI
 struct UnitPageSnapshot: Decodable {
     let name: String
     let kicker: String
+    /// What it was told this turn, or stands doing.
+    let status: String?
     let tiles: [UnitPageTile]
     let classRule: UnitPageClass?
     let rank: String?
@@ -86,13 +88,13 @@ struct UnitPageView: View {
 
     var body: some View {
         PageFrame(title: page.name, kicker: page.kicker, dismiss: .close, onBack: { game.closePage() }) {
-            if let status = snapshot.selected?.status {
+            if let status = page.status {
                 line(status)
             }
             figures
+            rules
             promotions
             if let upgrade = page.upgrade { upgradeSection(upgrade) }
-            rules
             if let city = page.city { cityRow(city) }
             if !page.orders.isEmpty { orders }
         } dock: {
@@ -121,9 +123,11 @@ struct UnitPageView: View {
     @ViewBuilder private var dockButton: some View {
         if let call = page.call {
             Button {
+                // Promote opens the tray's chooser and gives no order, so nothing else would answer the tap.
+                if call.key == "show_promotion" { Feel.select() }
                 game.runUnitOrder(call)
             } label: {
-                Text(call.label).frame(minWidth: 132)
+                Text([call.label, call.sub].compactMap { $0 }.joined(separator: " · ")).frame(minWidth: 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
             .disabled(game.busy)
@@ -196,9 +200,7 @@ struct UnitPageView: View {
                         .fixedSize(horizontal: false, vertical: true)
                     sources(tile.parts, signs: true)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .rowGroup()
+                .modifier(UnitPageCard(answered: false))
             }
         }
     }
@@ -285,7 +287,7 @@ struct UnitPageView: View {
                 // One step costs what the price above says.
                 if upgrade.steps.count > 1 { sources(upgrade.steps, signs: false) }
                 if let why = upgrade.why {
-                    note(why, Atlas.bad)
+                    note(why)
                 } else if !upgrade.queued {
                     note(upgrade.after)
                 }
@@ -348,9 +350,12 @@ struct UnitPageView: View {
 
     private func orderRow(_ action: UnitOrderAction) -> some View {
         let refused = action.why != nil
-        let detail = refused ? action.whyFull ?? action.why : action.sub ?? action.whyFull
+        // What it does or costs, then why it can't be given now.
+        let details = [action.sub ?? (refused ? nil : action.whyFull), refused ? action.whyFull ?? action.why : nil]
+            .compactMap { $0 }
         return Button {
             if action.confirm != nil {
+                Feel.select()
                 asking = action
             } else {
                 game.runUnitOrder(action)
@@ -359,8 +364,9 @@ struct UnitPageView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(action.label)
                     .font(Atlas.body(16))
-                    .foregroundColor(refused ? Atlas.muted : Atlas.ink)
-                if let detail { note(detail, refused ? Atlas.bad : Atlas.muted) }
+                    // Red: asked first, because it can't be undone.
+                    .foregroundColor(refused ? Atlas.muted : action.confirm != nil ? Atlas.bad : Atlas.ink)
+                ForEach(details, id: \.self) { note($0) }
             }
             .padding(.vertical, 10)
             .padding(.horizontal, 12)
@@ -370,7 +376,7 @@ struct UnitPageView: View {
         .buttonStyle(RowStyle())
         .disabled(refused || game.busy)
         .accessibilityLabel(action.label)
-        .accessibilityValue(detail ?? "")
+        .accessibilityValue(details.joined(separator: ". "))
     }
 }
 

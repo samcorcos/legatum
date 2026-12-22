@@ -251,7 +251,22 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
     // Away from home the page says why; the refused order leaves it open.
     select(&mut s, away);
     let page = order(&mut s, "page")["unit_page"].clone();
-    assert!(page["upgrade"]["why"].is_string());
+    assert_eq!(
+        page["upgrade"]["why"],
+        "Units upgrade only in your territory."
+    );
+    let rows = page["orders"].as_array().unwrap();
+    let siege = rows.iter().find(|a| a["key"] == "siege").unwrap();
+    assert_eq!(
+        siege["why_full"],
+        "Siege can be added only in your territory."
+    );
+    let does = siege["sub"].as_str().unwrap();
+    assert!(
+        does.starts_with("Full damage to Walls up to level "),
+        "{does}"
+    );
+    assert!(does.ends_with(" Gold"), "{does}");
     assert!(page["call"].is_null());
     // Said in the upgrade's own words above, so it is no row.
     assert!(!listed(&page).contains(&"upgrade".to_string()));
@@ -261,6 +276,53 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
     assert!(snap["unit_page"].is_object());
     // Selecting another unit puts it away.
     assert!(select(&mut s, home)["unit_page"].is_null());
+}
+
+/// The card shows the price, so the page gives the order too while the dock answers the promotion.
+#[test]
+fn an_upgrade_waits_beside_a_promotion_on_the_unit_page() {
+    let mut unit = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        unit = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+        state.units.get_mut(&unit).unwrap().xp = 20;
+        let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
+        mine.resource = Some(legatum_core::resources::Resource::Iron);
+        mine.improved = true;
+        let p = state.player_mut(ME);
+        p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+        p.gold = 500;
+    });
+    select(&mut s, unit);
+    let page = order(&mut s, "page")["unit_page"].clone();
+    assert_eq!(page["call"]["key"], "show_promotion");
+    let rows = page["orders"].as_array().unwrap();
+    let upgrade: Vec<_> = rows.iter().filter(|o| o["key"] == "upgrade").collect();
+    assert_eq!(upgrade.len(), 1, "{page}");
+    assert_eq!(upgrade[0]["sub"], page["upgrade"]["price"]);
+    let snap = order(&mut s, "upgrade");
+    assert!(has_order(&snap, "UpgradeUnit"), "{}", snap["notice"]);
+}
+
+/// Upgrade and Siege short of the same Iron: the card says it in full, Siege's row in short.
+#[test]
+fn a_missing_supply_is_explained_once_on_the_unit_page() {
+    let mut unit = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        unit = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+        let p = state.player_mut(ME);
+        p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+        p.gold = 500;
+    });
+    select(&mut s, unit);
+    let page = order(&mut s, "page")["unit_page"].clone();
+    let why = "Needs 1 Iron, and you have none. Bring an Iron deposit inside your borders.";
+    assert_eq!(page["upgrade"]["why"], why);
+    assert!(page["upgrade"]["uses"].is_null());
+    let rows = page["orders"].as_array().unwrap();
+    let siege = rows.iter().find(|a| a["key"] == "siege").unwrap();
+    assert_eq!(siege["why_full"], "Needs 1 Iron.");
 }
 
 #[test]
@@ -297,7 +359,7 @@ fn the_unit_page_names_what_the_upgrade_still_needs() {
     let page = order(&mut s, "page")["unit_page"].clone();
     assert!(page["upgrade"]["price"].is_null());
     let why = page["upgrade"]["why"].as_str().unwrap();
-    assert!(why.contains("needs"), "{why}");
+    assert_eq!(why, "Needs Mathematics.");
     assert!(page["city"]["name"].is_string());
 }
 
@@ -831,11 +893,14 @@ fn a_roman_melee_unit_keeps_fortify_beside_found_city() {
 /// A wounded Roman soldier cannot found: the orders it can give keep their places and the dashed Found city goes to More.
 #[test]
 fn a_blocked_found_city_never_takes_a_roman_soldiers_other_orders() {
-    let mut soldier = UnitId(0);
+    let (mut soldier, mut settler) = (UnitId(0), UnitId(0));
     let mut s = staged(false, |state| {
         state.player_mut(ME).faction = Faction::Rome;
         soldier = spawn_unit(state, ME, UnitKind::Spearman, at(8, 8));
         state.units.get_mut(&soldier).unwrap().hp = 50;
+        // A Settler too close to a city.
+        city(state, ME, at(12, 8));
+        settler = spawn_unit(state, ME, UnitKind::Settler, at(13, 8));
     });
     let snap = select(&mut s, soldier);
     assert_eq!(keys(&snap, "actions"), ["heal", "explore", "sleep", "skip"]);
@@ -844,7 +909,17 @@ fn a_blocked_found_city_never_takes_a_roman_soldiers_other_orders() {
     let page = order(&mut s, "page")["unit_page"].clone();
     let found = page["orders"].as_array().unwrap();
     let found = found.iter().find(|o| o["key"] == "found").unwrap();
-    assert!(found["why_full"].is_string(), "{found}");
+    let why = found["why_full"].as_str().unwrap();
+    assert!(why.ends_with('.'), "{found}");
+    // Once, under its own name: the line at the top is only for what the unit was told.
+    assert_eq!(page.to_string().matches(why).count(), 1, "{page}");
+    assert!(page["status"].is_null());
+    // In the tray (nothing else to do there), it is on the page all the same.
+    let snap = select(&mut s, settler);
+    assert!(keys(&snap, "actions").contains(&"found".to_string()));
+    let page = order(&mut s, "page")["unit_page"].clone();
+    let rows = page["orders"].as_array().unwrap();
+    assert!(rows.iter().any(|o| o["key"] == "found"), "{page}");
 }
 
 /// Orders the map does not draw keep a row over the turn button once their unit is put down: a tap selects the unit,

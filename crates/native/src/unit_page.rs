@@ -59,6 +59,8 @@ pub struct UnitPage {
     pub name: String,
     /// Its kind (under an earned name), class and era.
     pub kicker: String,
+    /// What it was told this turn, or stands doing; None while it waits for orders.
+    pub status: Option<String>,
     #[serde(flatten)]
     pub facts: UnitFacts,
     pub perks: Vec<HeldPerk>,
@@ -70,7 +72,8 @@ pub struct UnitPage {
     /// The order the dock's filled button gives ("show_promotion", which brings back the tray's chooser, or
     /// "upgrade"); None: Back to the map.
     pub call: Option<UnitAction>,
-    /// The orders that did not fit the tray, the call and a blocked upgrade (said above) left out.
+    /// The orders that did not fit the tray, an upgrade that is not the call, and a Found city it can't give yet with
+    /// the reason. The call and a blocked upgrade (said above) are left out.
     pub orders: Vec<UnitAction>,
 }
 
@@ -105,6 +108,7 @@ impl ClientSession {
         let choices = promotion.map(|p| p.choices).unwrap_or_default();
         let find = |key: &str| actions.iter().chain(&more).find(|a| a.key == key);
         let upgrade = self.upgrade_line(unit, find("upgrade"));
+        let blocked = upgrade.as_ref().and_then(|u| u.why.clone());
         // One call to action: a waiting promotion first (it is free), else an upgrade the unit has no other order over.
         let call = if view.finished {
             None
@@ -118,10 +122,15 @@ impl ClientSession {
         let orders = if view.finished {
             Vec::new()
         } else {
-            more.iter()
+            // The upgrade's card shows its price, so its order is on the page too when the dock answers something else.
+            let upgrade = find("upgrade").filter(|a| a.why.is_none() && !a.on);
+            let found = actions.iter().find(|a| a.key == "found" && a.why.is_some());
+            upgrade
+                .into_iter()
+                .chain(found)
+                .chain(more.iter().filter(|a| a.key != "upgrade"))
                 .filter(|a| call.as_ref().is_none_or(|c| c.key != a.key))
-                .filter(|a| a.key != "upgrade" || a.why.is_none())
-                .cloned()
+                .map(|a| self.order_row(unit, a, blocked.as_deref()))
                 .collect()
         };
         Some(UnitPage {
@@ -130,6 +139,12 @@ impl ClientSession {
                 None => facts.class_words.clone(),
             },
             name: unit.name.clone().unwrap_or_else(|| kind_name.into()),
+            status: status_line(
+                view,
+                unit,
+                self.plan.pending_unit_order(id),
+                &self.plan.orders,
+            ),
             facts,
             perks,
             choices,
@@ -147,6 +162,31 @@ impl ClientSession {
         })
     }
 
+    /// `action` as a row of the page. Siege says what it does and costs, and gives its reason in short when the
+    /// upgrade's card just said the same in full (`upgrade_why`).
+    fn order_row(
+        &self,
+        unit: &UnitView,
+        action: &UnitAction,
+        upgrade_why: Option<&str>,
+    ) -> UnitAction {
+        let mut row = action.clone();
+        if row.key == "siege" {
+            let note = legatum_client::unit_facts::siege_note(&self.view, unit);
+            let does = sentence(note.strip_prefix("Siege: ").unwrap_or(&note));
+            row.sub = Some(match &action.sub {
+                Some(price) => format!("{} · {price}", does.trim_end_matches('.')),
+                None => does,
+            });
+            if row.why_full.is_some() && row.why_full.as_deref() == upgrade_why {
+                row.why_full = row.why.as_deref().map(sentence);
+            }
+        } else if row.why.is_some() {
+            row.sub = None;
+        }
+        row
+    }
+
     /// The upgrade as the tray offers it (`action`), or, before its technology is known, the next form and what it needs.
     fn upgrade_line(&self, unit: &UnitView, action: Option<&UnitAction>) -> Option<UpgradeLine> {
         let view = &self.view;
@@ -157,29 +197,32 @@ impl ClientSession {
             None => legatum_core::data::unit_stats(unit.kind).upgrades_to?,
         };
         let name = |kind| unit_name(view, unit.owner, kind);
+        let why = match action {
+            Some(a) => a.why.as_ref().and(a.why_full.clone()),
+            // Online only the host can refuse an order, so the missing technology is read from the view.
+            None => self
+                .refusal(Order::UpgradeUnit { unit: unit.id })
+                .map(|why| plain_reason(&why))
+                .or_else(|| {
+                    let tech = legatum_core::data::unit_stats(to).requires?;
+                    (!view.research.known.contains(&tech))
+                        .then(|| format!("Needs {}.", legatum_core::data::tech_name(tech)))
+                }),
+        };
         Some(UpgradeLine {
             name: name(to).into(),
             gain: upgrade_gain(view, unit, to),
             price: action.and_then(|a| a.sub.clone()),
             uses: unit
                 .upgrade_need
-                .map(|r| format!("Uses 1 {}", legatum_core::resources::name(r))),
+                .map(legatum_core::resources::name)
+                // Its reason names the supply already.
+                .filter(|r| why.as_ref().is_none_or(|w| !w.contains(r)))
+                .map(|r| format!("Uses 1 {r}")),
             steps: upgrade_steps(view, unit),
             queued: action.is_some_and(|a| a.on),
             after: upgrade_after(view, unit),
-            why: match action {
-                Some(a) => a.why.as_ref().and(a.why_full.clone()),
-                // Online only the host can refuse an order, so the missing technology is read from the view.
-                None => self
-                    .refusal(Order::UpgradeUnit { unit: unit.id })
-                    .or_else(|| {
-                        let tech = legatum_core::data::unit_stats(to).requires?;
-                        (!view.research.known.contains(&tech)).then(|| {
-                            let tech = legatum_core::data::tech_name(tech);
-                            format!("Upgrading to {} needs {tech}.", name(to))
-                        })
-                    }),
-            },
+            why,
             held_back: unit.upgrade_held_back.as_ref().map(|h| {
                 format!(
                     "{} needs {}, and you have none to spare.",
