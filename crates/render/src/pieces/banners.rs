@@ -1,10 +1,14 @@
-//! A city as the web map letters it (`sprites.ts` `atlasBanner`, `metersSprite`, `sealSprite`, `nameSprite`, and
-//! the health bar `render.ts` `draw` hangs under a hurt city's banner).
+//! A city as the web map letters it (`sprites.ts` `atlasBanner`, `metersSprite`, `sealSprite`, `nameSprite`, the
+//! health bar `render.ts` `draw` hangs under a hurt city's banner, and the alarm of a city under attack,
+//! `siegeMark.ts`).
 //!
 //! Zoomed in: a vellum banner with diamond end caps, the three heads and the population on the owner's tint, the
 //! faction glyph, the name in small capitals, the Walls mark with its level and upgrade pips, and an original
 //! capital's star seal in place of the right end cap; under it, an own city's growth and production meters and a
-//! hurt city's bar. Zoomed out: a parchment seal ringed in the owner's colour, and the name beside it.
+//! hurt city's bar. Zoomed out: a parchment seal ringed in the owner's colour, and the name beside it. A city under
+//! attack wears a wide bar with its numbers, a ring and a crossed-swords badge. The bar, the ring and the badge are
+//! pieces of their own ([`BarLook`], [`AlarmLook`]): a banner faded over a unit behind it keeps them at least 78%
+//! opaque (`BANNER_HEALTH_MIN_ALPHA`).
 
 use tiny_skia::{LineCap, LineJoin};
 
@@ -81,7 +85,52 @@ pub struct BannerLook {
     pub fs2: u32,
     pub spec: Spec,
     pub meters: Vec<Meter>,
+    /// The hurt city's bar (painted as its own [`BarLook`]).
     pub bar: Option<Bar>,
+    /// Under attack: the wide siege bar takes the hurt bar's place, and the meters hang under it.
+    pub siege: bool,
+}
+
+/// `SIEGE_BAR_H`, `SIEGE_BAR_GAP`.
+pub const SIEGE_BAR_H: f64 = 12.0;
+pub const SIEGE_BAR_GAP: f64 = 2.0;
+/// `siegeMark.ts`'s inks.
+const SIEGE_RED: Ink = Ink::hex(0xc1271b);
+const HALO: Ink = Ink::hex(0xfffaf0);
+/// `POPULATION_EMBER`.
+const EMBER: Ink = Ink::hex(0xb9772f);
+
+/// Which bar hangs under a city.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BarKind {
+    /// A hurt city's 4 px bar under its banner.
+    Hurt,
+    /// The 12 px siege bar with its numbers under a banner under attack.
+    Siege,
+    /// The 6 px siege bar under a seal, zoomed out.
+    SealSiege,
+}
+
+/// A city's bar, its anchor at the bar's top centre.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct BarLook {
+    pub bar: Bar,
+    pub kind: BarKind,
+    /// The bar's width in half CSS px.
+    pub w2: u32,
+    /// At 0 health with nobody inside (rules 141): the population the next hits kill, as notches.
+    pub exposed: u8,
+    /// The owner's name for the Walls ("Alpine Redoubt").
+    pub walls_name: String,
+}
+
+/// The ring and badge of a city under attack, held still (the web's ring breathes unless motion is reduced).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AlarmLook {
+    /// Round a banner block of this size in half CSS px, its anchor the block's top-left.
+    Banner { w2: u32, h2: u32 },
+    /// Round a seal of this radius in half CSS px, its anchor the seal's centre.
+    Seal { r2: u32 },
 }
 
 /// A zoomed-out city seal (`sealSprite`).
@@ -571,6 +620,17 @@ pub struct Block {
     hurt: bool,
 }
 
+/// The room under the plate for the bar (`bannerBlock`'s `damageH`).
+pub fn damage_height(look: &BannerLook) -> f64 {
+    if look.siege {
+        SIEGE_BAR_H + SIEGE_BAR_GAP + 3.0
+    } else if look.bar.is_some() {
+        6.0
+    } else {
+        0.0
+    }
+}
+
 /// `bannerRect` and `bannerCoverLayout` for a block anchored at whole CSS px.
 pub fn block(art: &PieceArt, look: &BannerLook) -> Block {
     let fs = look.fs2 as f64 / 2.0;
@@ -578,7 +638,7 @@ pub fn block(art: &PieceArt, look: &BannerLook) -> Block {
     let (px, py) = (js_round(-ax), js_round(-ay));
     let (mw, mh) = meters_size(art, &look.meters);
     let meters_h = if mh > 0.0 { mh + 1.0 } else { 0.0 };
-    let damage_h = if look.bar.is_some() { 6.0 } else { 0.0 };
+    let damage_h = damage_height(look);
     let mleft = if mw > 0.0 { js_round(-mw / 2.0) } else { px };
     let left = px.min(mleft);
     let right = (px + tw).max(if mw > 0.0 { mleft + mw } else { px + tw });
@@ -597,30 +657,81 @@ pub fn paint_banner(art: &PieceArt, look: &BannerLook, dpr: f64) -> Pen {
     let (cx, cy, cw, ch) = b.cover;
     let mut pen = Pen::new(cx - 14.0, cy - 2.0, cx + cw + 4.0, cy + ch + 24.0, dpr);
     plate(&mut pen, art, &look.spec, fs, b.origin.0, b.origin.1);
-    let (_, py, pw, ph) = b.plate;
+    let (_, py, _, ph) = b.plate;
     let bottom = py + ph;
     if !look.meters.is_empty() {
         let (mw, _) = meters_size(art, &look.meters);
-        let top = bottom + if b.hurt { 6.0 } else { 1.0 };
+        let top = bottom
+            + if look.siege {
+                SIEGE_BAR_GAP + SIEGE_BAR_H + 4.0
+            } else if b.hurt {
+                6.0
+            } else {
+                1.0
+            };
         meters(&mut pen, art, &look.meters, js_round(-mw / 2.0), top);
     }
-    if let Some(bar) = look.bar {
-        let f = (bar.value as f64 / bar.max.max(1) as f64).max(0.0);
-        let bw = (pw - 16.0).min(72.0);
-        let (bx, by) = (-bw / 2.0, bottom + 1.0);
+    pen
+}
+
+/// Where the bar hangs under a banner of `look` anchored at (0, 0), and how wide it is (its top centre is the
+/// banner's anchor's x): the siege bar 2 px under the plate, the hurt bar 1 px under it.
+pub fn bar_spot(art: &PieceArt, look: &BannerLook) -> Option<(BarKind, f64, f64)> {
+    let b = block(art, look);
+    let (_, py, pw, ph) = b.plate;
+    if look.siege {
+        Some((
+            BarKind::Siege,
+            py + ph + SIEGE_BAR_GAP,
+            (pw - 8.0).clamp(64.0, 128.0),
+        ))
+    } else {
+        look.bar
+            .map(|_| (BarKind::Hurt, py + ph + 1.0, (pw - 16.0).min(72.0)))
+    }
+}
+
+/// `drawPopulationNotches`: the population a fallen, empty city has left, as separate pips on its empty bar.
+fn notches(pen: &mut Pen, x: f64, y: f64, w: f64, h: f64, population: u8) {
+    let big = h >= 6.0;
+    let inset = if big { 2.0 } else { 1.0 };
+    let ph = (h - inset * 2.0).max(2.0);
+    let pw = if big { 4.0 } else { 3.0 };
+    let gap = if big { 3.0 } else { 2.0 };
+    let fits = ((w - inset * 2.0 + gap) / (pw + gap)).floor().max(0.0) as u32;
+    for i in 0..(population as u32).min(fits) {
         pen.fill(
-            ink::rect(bx, by, bw, 4.0),
+            ink::rect(x + inset + i as f64 * (pw + gap), y + inset, pw, ph),
+            EMBER,
+        );
+    }
+}
+
+/// A city's bar, its top centre at (0, 0): the hurt bar (`draw`'s 4 px bar with the Walls icon), or the siege bar
+/// (`drawSiegeBar`: halo, dark track, red or stone fill with a hard edge, ink rim and "120/200").
+pub fn paint_bar(art: &PieceArt, look: &BarLook, dpr: f64) -> Pen {
+    let w = look.w2 as f64 / 2.0;
+    let bar = look.bar;
+    let f = (bar.value as f64 / bar.max.max(1) as f64).clamp(0.0, 1.0);
+    if look.kind == BarKind::Hurt {
+        let mut pen = Pen::new(-w / 2.0 - 13.0, -4.0, w / 2.0 + 2.0, 9.0, dpr);
+        let (bx, by) = (-w / 2.0, 0.0);
+        pen.fill(
+            ink::rect(bx, by, w, 4.0),
             if bar.walls { A::WALLS_TRACK } else { A::PAPER },
         );
         pen.fill(
-            ink::rect(bx, by, bw * f, 4.0),
+            ink::rect(bx, by, w * f, 4.0),
             if bar.walls {
                 A::WALLS_STONE
             } else {
                 ink::health_color(f)
             },
         );
-        pen.stroke(ink::rect(bx, by, bw, 4.0), A::INK, 0.8);
+        if !bar.walls {
+            notches(&mut pen, bx, by, w, 4.0, look.exposed);
+        }
+        pen.stroke(ink::rect(bx, by, w, 4.0), A::INK, 0.8);
         if bar.walls {
             let icon = if bar.constantinople {
                 "building-wallsofconstantinople"
@@ -631,8 +742,85 @@ pub fn paint_banner(art: &PieceArt, look: &BannerLook, dpr: f64) -> Pen {
                 pen.image(&ic, bx - 11.0, by - 3.0, 10.0, 10.0, 1.0);
             }
         }
+        return pen;
+    }
+    let text = look.kind == BarKind::Siege;
+    let h = if text { SIEGE_BAR_H } else { 6.0 };
+    let x = js_round(-w / 2.0);
+    let mut pen = Pen::new(x - 3.0, -3.0, x + w + 3.0, h + 3.0, dpr);
+    pen.fill(ink::rect(x - 1.5, -1.5, w + 3.0, h + 3.0), HALO);
+    pen.fill(ink::rect(x, 0.0, w, h), A::WALLS_TRACK);
+    if !bar.walls && bar.value <= 0 {
+        notches(&mut pen, x, 0.0, w, h, look.exposed);
+    }
+    let fill = js_round(w * f);
+    pen.fill(
+        ink::rect(x, 0.0, fill, h),
+        if bar.walls { A::WALLS_STONE } else { SIEGE_RED },
+    );
+    // A hard edge at the fill's end, so the remaining health is a length, not a shade.
+    if f > 0.0 && f < 1.0 {
+        pen.fill(ink::rect(x + fill - 1.0, 0.0, 1.5, h), HALO);
+    }
+    pen.stroke(ink::rect(x + 0.5, 0.5, w - 1.0, h - 1.0), A::INK, 1.0);
+    if text && let Some(faces) = &art.faces {
+        let numbers = format!("{}/{}", bar.value, bar.max);
+        let named = format!("{} {numbers}", look.walls_name);
+        let label = if bar.walls && faces.sans.width(&named, 10.0) <= w - 10.0 {
+            named
+        } else {
+            numbers
+        };
+        pen.text(
+            &faces.sans,
+            &label,
+            0.0,
+            h / 2.0 + 0.5,
+            10.0,
+            Align::Center,
+            Baseline::Middle,
+            HALO,
+            Some((A::INK, 3.0)),
+        );
     }
     pen
+}
+
+/// `drawSiegeBadge`: crossed swords on a red disc with a white rim, centred at (`cx`, `cy`).
+fn siege_badge(pen: &mut Pen, art: &PieceArt, cx: f64, cy: f64, r: f64) {
+    pen.fill(ink::circle(cx, cy, r + 2.0), HALO);
+    pen.fill(ink::circle(cx, cy, r), SIEGE_RED);
+    pen.stroke(ink::circle(cx, cy, r), A::INK, 1.0);
+    let size = js_round(r * 1.5);
+    if let Some(ic) = art.tinted("ui-siege", HALO, size * pen.dpr) {
+        pen.image(&ic, cx - size / 2.0, cy - size / 2.0, size, size, 1.0);
+    }
+}
+
+/// The alarm of a city under attack (`drawSiegeRing` or `drawSiegeSealRing` held still, then `drawSiegeBadge`): a
+/// white halo under a red ring round the banner block or the seal, and the badge on its corner.
+pub fn paint_alarm(art: &PieceArt, look: &AlarmLook, dpr: f64) -> Pen {
+    match *look {
+        AlarmLook::Banner { w2, h2 } => {
+            let (w, h) = (w2 as f64 / 2.0, h2 as f64 / 2.0);
+            let mut pen = Pen::new(-10.0, -15.0, w + 15.0, h + 10.0, dpr);
+            let ring = ink::round_rect(-4.0, -4.0, w + 8.0, h + 8.0, 5.0);
+            pen.stroke(ring.clone(), HALO, 5.5);
+            pen.stroke(ring, SIEGE_RED, 3.0);
+            siege_badge(&mut pen, art, w, 0.0, 11.0);
+            pen
+        }
+        AlarmLook::Seal { r2 } => {
+            let r = r2 as f64 / 2.0;
+            let e = r + 4.0 + 3.0;
+            let mut pen = Pen::new(-e, -e - 3.0, e + 3.0, e, dpr);
+            let rr = r + 4.0;
+            pen.stroke(ink::circle(0.0, 0.0, rr), HALO, 5.5);
+            pen.stroke(ink::circle(0.0, 0.0, rr), SIEGE_RED, 3.0);
+            siege_badge(&mut pen, art, r * 0.85, -r * 0.85, 8.0);
+            pen
+        }
+    }
 }
 
 /// The seal's half size (`sealSprite`'s `ax`, `ay`, which are equal): `pad + q`.

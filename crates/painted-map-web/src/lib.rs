@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use legatum_client::intent::{TapMode, TapOrder};
 use legatum_client::map_tap::map_tap;
-use legatum_client::marks::{Picked, Pointer, own_unit, turn_marks};
+use legatum_client::marks::{Picked, Pointer, TargetTag, own_unit, turn_marks_with};
 use legatum_core::view::PlayerView;
 use legatum_core::{Hex, Order};
 use legatum_render::pieces::Focus;
@@ -62,6 +62,10 @@ struct Turn {
     mode: TapMode,
     /// A touch screen.
     touch: bool,
+    /// The indices of the orders that will fail: no line, and their units' badges say so.
+    errors: Vec<usize>,
+    /// The phone's target tags, which the page works out from the forecasts (`map/targetTags.ts`).
+    tags: Vec<TargetTag>,
 }
 
 /// A tap ([`RustMap::tap`]): what is in hand, the seat, the tile, and whether to order at once (a right-click).
@@ -210,7 +214,7 @@ impl RustMap {
     }
 
     /// What the player has in hand (JSON: `orders`, `selected` as `{kind: "unit" | "city", id}`, `tap`, `hover`,
-    /// `mode`, `touch`): the marks and the banners' fade follow it.
+    /// `mode`, `touch`, `errors`, `tags`): the marks and the banners' fade follow it.
     pub fn turn(&mut self, turn: &str) -> Result<(), JsError> {
         self.turn = serde_json::from_str(turn).map_err(js)?;
         self.mark();
@@ -253,10 +257,14 @@ impl RustMap {
             hover: t.hover.filter(|_| !t.touch),
             mode: t.mode,
         };
-        self.overlay.set(Marks {
+        let turn = turn_marks_with(view, &t.orders, &t.errors, &pointer, |_| None)
+            .with_tags(t.tags.clone());
+        let marks = Marks {
             camps: legatum_render::overlay::camp_marks(view),
-            ..Marks::of_turn(turn_marks(view, &t.orders, &pointer, |_| None))
-        });
+            ..Marks::of_turn(turn)
+        };
+        let on_units = Focus::of_marks(&marks);
+        self.overlay.set(marks);
         if let Some((_, pieces)) = &mut self.land {
             pieces.set_focus(Focus {
                 selected_unit: match t.selected {
@@ -269,6 +277,7 @@ impl RustMap {
                 },
                 hover: pointer.hover,
                 touch: t.touch,
+                ..on_units
             });
         }
     }

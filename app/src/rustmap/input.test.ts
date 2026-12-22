@@ -25,7 +25,13 @@ it('hands the worker the seat’s orders and a unit or city in hand, never an ai
   useGame.setState({ selection: { kind: 'unit', id: 1 } });
   expect(turnOf(useGame.getState(), tap, at, false)).toEqual({
     orders: [{ type: 'SkipUnit', unit: 2 }], selected: { kind: 'unit', id: 1 }, tap, hover: at, mode: 'normal', touch: false,
+    errors: [], tags: [],
   });
+  // An order that will fail is named by its index, so the worker draws no line for it and marks its unit.
+  useGame.setState({ errors: [[{ index: 0, message: 'No.' }]] });
+  expect(turnOf(useGame.getState(), tap, at, false).errors).toEqual([0]);
+  // Outside the phone shell, or with no game client to forecast, no target tags.
+  expect(turnOf(useGame.getState(), tap, at, true, true).tags).toEqual([]);
   expect(turnOf(useGame.getState(), tap, at, true).hover).toBeNull();
   useGame.setState({ selection: { kind: 'air', id: 3 } });
   expect(turnOf(useGame.getState(), null, null, false).selected).toBeNull();

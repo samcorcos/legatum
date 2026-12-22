@@ -401,6 +401,13 @@ impl NativeMap {
         if moving {
             marks.reach.clear();
         }
+        // The orders' badges, the strength cue and the target tags are drawn on the units.
+        if let Land::Ready(land) = &mut self.land {
+            land.1.set_focus(legatum_render::pieces::layout::Focus {
+                touch: true,
+                ..legatum_render::pieces::layout::Focus::of_marks(&marks)
+            });
+        }
         self.overlay.set(marks);
     }
 

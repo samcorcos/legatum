@@ -60,8 +60,9 @@ Each phase ships on its own and is tested before the next starts.
 - Still to port from the web map: wonders' name labels (Georgia, not shipped), the Yam Relay Station's rhumb lines
   and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
   finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, the selection
-  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), previews, siege rings and bars, veteran name
-  ribbons, the strength cue, occupation padlocks, Rome's Colonia and Egypt's tomb seals; yields; and
+  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), previews, veteran name
+  ribbons, Rome's Colonia and Egypt's tomb seals; yields; the siege ring's breathing (it is drawn still, as under
+  reduced motion); and
   animation other than a turn's fights (below): plain moves, idle life and the map's other moments.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
   colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
@@ -594,6 +595,13 @@ As built:
   refusals, the War question). Its wrapper carries `data-game-map`, so the advisor's ring finds tiles on it, barbarian camps
   wear their dashed hex, and a city's banner fades over a unit behind it
   (`bannerUnitOverlapAlpha`, now in `crates/render`).
+- It draws the turn's marks on the units and banners (#2618), worked out in `legatum_client::marks` for the iPhone
+  too: each own unit's order badge (`pendingMarksFor`, a failing order's included), the ▲/▼ strength cue on the
+  enemies the selected military unit could attack, the phone's target tags (the page works them out from the
+  forecasts and hands them to the worker; the iPhone's session from its own), the selected unit's queued shot as an
+  outline on its target, lines to the other units' standing destinations and none for an order that will fail, the
+  padlock of a unit held in place, and a city under attack drawn alarmed (wide bar, ring, crossed-swords badge; at
+  both zooms). A banner faded over a unit keeps its bar and alarm at least 78% opaque: they are pieces of their own.
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
   valid frame times yet.
@@ -609,15 +617,11 @@ Not yet:
   yet open the way for the preview.
 - Animation (the iPhone's combat and capture effects, #2381, are not played here yet); the minimap, the lens buttons
   and the compass rose.
-- A faded banner fades as one picture: the ordinary map keeps a besieged city's health bar at least 78% opaque.
-- What the native map also lacks: the marks listed as still to port under Phase 1c (a city under attack shows no
-  alarm).
+- What the native map also lacks: the marks still to port under Phase 1c.
 - What the ordinary map draws for a selected unit that this one does not yet: the touch confirm card on the first tap
   (the waiting tap lives only in `RustMap.tsx`; the fix is to keep it in the store that `MapCanvas`'s touch card
-  reads), the ▲/▼ strength marks and the −N pills on enemies, a queued shot's outline on its target tile and the order
-  badge on the shooter, and the target mark when hovering an enemy in range.
-- Order lines: no line yet to another unit's standing destination (`goto`), and an order that will fail still draws
-  one; the ordinary map does the reverse on both.
+  reads), and the target mark when hovering an enemy in range. The target tags keep clear of city banners but not
+  yet of the phone shell's floating chrome (`tagKeepOut`).
 - Names and resource medallions are painted into the chunks, so between two chunk levels they shrink a little (at zoom
   1.8 a medallion is three quarters of the TypeScript map's size). The TypeScript map keeps their size at every zoom.
 - The opening view is centred on the whole window; the TypeScript map allows for the panels around it.

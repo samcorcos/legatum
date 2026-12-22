@@ -136,6 +136,10 @@ pub fn paint(art: &TerrainArt, piece: &Piece, dpr: f64) -> Painted {
         Piece::Name(n) => banners::paint_name(pa, n, dpr),
         Piece::Wing(w) => banners::paint_wing(pa, w, dpr),
         Piece::Wonder(w) => wonders::paint(pa, w, dpr),
+        Piece::Bar(b) => banners::paint_bar(pa, b, dpr),
+        Piece::Alarm(a) => banners::paint_alarm(pa, a, dpr),
+        Piece::Lock(w2) => units::paint_lock(pa, *w2, dpr),
+        Piece::Tag(t) => units::paint_tag(pa, t, dpr),
     };
     let (pixels, origin) = pen.finish();
     Painted { pixels, origin }
@@ -149,6 +153,8 @@ fn family(piece: &Piece) -> (Piece, f64) {
             Piece::Unit(units::UnitLook {
                 q2: 0,
                 hp: 0,
+                badge: units::Badge::None,
+                strength: None,
                 ..u.clone()
             }),
             u.q2 as f64,
@@ -163,6 +169,7 @@ fn family(piece: &Piece) -> (Piece, f64) {
                 },
                 meters: Vec::new(),
                 bar: None,
+                siege: false,
             }),
             b.fs2 as f64,
         ),
@@ -170,8 +177,21 @@ fn family(piece: &Piece) -> (Piece, f64) {
             Piece::Seal(banners::SealLook { r2: 0, ..s.clone() }),
             s.r2 as f64,
         ),
-        Piece::Pip(p) => (Piece::Pip(units::PipLook { hp: 0, ..p.clone() }), 1.0),
-        Piece::Name(_) | Piece::Wing(_) | Piece::Wonder(_) => (piece.clone(), 1.0),
+        Piece::Pip(p) => (
+            Piece::Pip(units::PipLook {
+                hp: 0,
+                strength: None,
+                ..p.clone()
+            }),
+            1.0,
+        ),
+        Piece::Name(_)
+        | Piece::Wing(_)
+        | Piece::Wonder(_)
+        | Piece::Bar(_)
+        | Piece::Alarm(_)
+        | Piece::Lock(_)
+        | Piece::Tag(_) => (piece.clone(), 1.0),
     }
 }
 
@@ -233,7 +253,11 @@ impl Pieces {
 
     /// What the player has in hand, for the banners' fade. True if it changed.
     pub fn set_focus(&mut self, focus: layout::Focus) -> bool {
-        std::mem::replace(&mut self.focus, focus) != focus
+        if self.focus == focus {
+            return false;
+        }
+        self.focus = focus;
+        true
     }
 
     /// Show this view from now on.
@@ -393,7 +417,13 @@ impl Pieces {
     fn request(&mut self, piece: Piece) {
         self.pending.insert(piece.clone());
         let (art, dpr, tx) = (self.art.clone(), self.dpr, self.tx.clone());
-        if self.background {
+        // The small marks (a bar, an alarm, a padlock, a tag) paint here at once: one that appears or changes never
+        // leaves a gap for a frame, and there is no earlier painting of it to stand in.
+        let small = matches!(
+            piece,
+            Piece::Bar(_) | Piece::Alarm(_) | Piece::Lock(_) | Piece::Tag(_)
+        );
+        if self.background && !small {
             crate::work::spawn_first(move || {
                 let painted = paint(&art, &piece, dpr);
                 let _ = tx.send((piece, painted));

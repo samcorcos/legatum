@@ -148,6 +148,7 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
 
   // What the player has in hand: the worker draws its marks. A new selection, seat or turn drops a waiting tap.
   const orders = useGame((s) => s.orders[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]);
   const selection = useGame((s) => s.selection);
   const mode = useGame((s) => s.mode);
   const turn = view?.turn;
@@ -155,9 +156,11 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
     tap.current = null;
   }, [selection, seat, turn, mode]);
   useEffect(() => {
-    tell.current = () => send.current({ type: 'turn', json: JSON.stringify(turnOf(useGame.getState(), tap.current, hover.current, touch.current)) });
+    // The phone shell tags what the selected unit can hit (MapCanvas finds the shell the same way).
+    const shell = () => !!wrap.current?.closest('.game')?.querySelector('.m-shell');
+    tell.current = () => send.current({ type: 'turn', json: JSON.stringify(turnOf(useGame.getState(), tap.current, hover.current, touch.current, shell())) });
     tell.current();
-  }, [view, orders, selection, mode, client, seat, eyes, webgl, onFail]);
+  }, [view, orders, errors, selection, mode, client, seat, eyes, webgl, onFail]);
 
   useEffect(() => {
     if (!focus) return;
