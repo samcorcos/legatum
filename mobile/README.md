@@ -59,9 +59,9 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     technologies; the research goal and, after the last technology, the Science conversion on the research
     picker; Byzantium's offer for a rival city, from a tap on it;
   - the turn report (`NativeReport.swift`, `crates/native/src/report.rs`), from the game menu or the end-of-turn
-    lines: last turn's events in three sections (War, Your empire, The world), most important first; a line with a
-    place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns
-    and movement are still only in the classic screens' report;
+    lines: last turn's events in up to four sections (Victory race, War, Your empire, The world), most important
+    first; a line with a place shows it on the map. The lines are the web's; it lists the ones that concern you or
+    everyone and a few public ones about a rival. Moves are left out;
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
   - the victory race and diplomacy (`NativeRivals.swift`, `crates/native/src/rivals.rs`): your VP of your target and
     the leader's at the right of the top bar's research line (scores in a score game); a tap opens the race (living teams ranked, Peace, War

@@ -1,7 +1,8 @@
 //! The turn report of the native screens (`plans/native-client.md` Phase 2b): what the last turn did, from the
 //! events the player saw. The lines are the web's, word for word (`legatum_client::report`, the port of
-//! `app/src/format.ts`); this puts them in the phone report's three sections, most important first
-//! (`app/src/mobile/sheets/turnRows.ts::reportSections`). The end-of-turn summary is its first few lines.
+//! `app/src/format.ts`); this puts them in the phone report's three sections, after a Victory race section of
+//! its own, most important first (`app/src/mobile/sheets/turnRows.ts::reportSections`). The end-of-turn summary is
+//! its first few lines.
 //!
 //! It lists the lines that concern the player, the ones that concern everyone, and a few public ones about a rival
 //! (`public`). Moves are left out, as on the web's phone screens.
