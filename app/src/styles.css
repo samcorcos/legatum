@@ -4214,7 +4214,7 @@ dialog.gameover::backdrop {
 .cp-buyline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 2px 4px; margin: 1px 10px; border-block: 1px solid var(--rule); }
 .purchase-status { margin: 3px 14px; padding: 4px 0; border-block: 1px solid var(--rule); font-size: 11px; line-height: 1.35; color: var(--ink-2); }
 .cp-buyline .purchase-status { margin: 0; border: 0; }
-/* A tall window has room for wider gaps around the money line; at 800 px and under they would cost a whole build choice. */
+/* A tall window has room for wider gaps around the money line; at 800 px and under the height goes to the build list. */
 @media (min-height: 801px) {
   .cp-buyline { margin-block: 3px; }
   .city-panel .cp-sub { margin-top: 4px; }
