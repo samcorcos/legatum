@@ -95,7 +95,7 @@ function SiegeCard({ a }: { a: CityAlarm }) {
       <header className="siege-head">
         <span className="siege-mark" aria-hidden="true"><Icon name={a.kind === 'attack' ? 'ui-siege' : 'ui-alert'} size={20} /></span>
         <h4 className="siege-title">{title}</h4>
-        {a.kind === 'attack' && <span className="siege-empire"> · {a.from}</span>}
+        {a.kind === 'attack' && a.from && <span className="siege-empire"> · {a.from}</span>}
       </header>
       {a.kind === 'attack' && <div className="siege-hp" role="img" aria-label={`${now} of ${max} ${unit}${walled ? (a.hit?.wallsLost ? `, ${a.hit.wallsLost} lost last turn` : '') : (a.hit ? `, ${a.hit.lost} lost last turn` : '')}`} data-walls={walled || undefined}>
         <span className="siege-bar" aria-hidden="true">

@@ -333,7 +333,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
     .filter((m): m is { u: UnitView; mode: 'ranged' | 'melee' } => m.mode !== null);
   const later = [...modes, ...joiners];
   const at = (t: number) => (t <= 1 ? modes : later);
-  if (!modes.length) return { perTurn: 0, wallsPerTurn: 0, forecast: { turns: null, level: 'quiet', text: 'No enemy can strike it now', short: 'no enemy can strike it', detail: `${city.name} regains ${CITY_HEAL} health a turn while no enemy stands next to it.` } };
+  if (!modes.length) return { perTurn: 0, wallsPerTurn: 0, forecast: { turns: null, level: 'quiet', text: 'No enemy in reach', short: 'no enemy in reach', detail: `${city.name} regains ${CITY_HEAL} health a turn while no enemy stands next to it.` } };
   const wound = (h: number) => idiv(CITY_HP - h, 20);
   const defense = (hp: number) => Math.max(1, city.strength + wound(city.hp) - wound(hp));
   const melee = modes.some((m) => m.mode === 'melee');
@@ -432,7 +432,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   if (!melee && zeroTurn !== null) {
     const when = zeroTurn <= 1 ? 'next turn' : `in about ${zeroTurn} turns`;
     return { perTurn: first, wallsPerTurn: wallLoss, forecast: { turns: null,
-      short: city.hp <= 0 ? 'at 0 health' : `${potential ? 'could reach ' : ''}0 health ${zeroTurn <= 1 ? 'next turn' : `in ${zeroTurn} turns`}`,
+      short: city.hp <= 0 ? 'at 0 health' : `${potential ? 'could reach ' : ''}0 health ${zeroTurn <= 1 ? 'next turn' : `in about ${zeroTurn} turns`}`,
       text: city.hp <= 0 ? 'At 0 health; no melee unit to take it yet' : potential ? `Could drop to 0 health ${when} if attacked; no melee unit to take it yet` : `Drops to 0 health ${when}; no melee unit to take it yet`,
       detail, level: zeroTurn <= 1 ? 'soon' : 'holding' } };
   }

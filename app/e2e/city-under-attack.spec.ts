@@ -203,7 +203,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     await expect(alerts.locator('.siege-card')).toHaveCount(1);
     const rows = alerts.locator('.siege-row');
     // Soonest to fall first; a city that is holding comes after it.
-    await expect(rows).toHaveText([/^Copper Hill · Falls in about \d+ turns›$/, /^Granary Bend · Holds for now›$/, 'Northwatch · No enemy can strike it now›']);
+    await expect(rows).toHaveText([/^Copper Hill · Falls in about \d+ turns›$/, /^Granary Bend · Holds for now›$/, 'Northwatch · No enemy in reach›']);
     await shot(page, size.name, '07-several-alarms');
     const layout = await page.locator('.right-sidebar .turn-details').evaluate((el) => ({
       bottom: el.getBoundingClientRect().bottom,
