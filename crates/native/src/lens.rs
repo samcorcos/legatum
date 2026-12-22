@@ -178,10 +178,10 @@ impl LensState {
     }
 }
 
-/// TS `COLONIA_RING_KEY`.
+/// TS `COLONIA_RING_KEY`, saying "Gold" where the web says "Gilt": on the phone one mark has one colour word.
 fn colonia_ring_key() -> String {
     format!(
-        "Gilt ring: founds your Colonia Victrix (+{} VP)",
+        "Gold ring: founds your Colonia Victrix (+{} VP)",
         legatum_core::goals::spec(Faction::Rome).vp
     )
 }

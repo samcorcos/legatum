@@ -17,8 +17,8 @@ const STORY: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct GameReport {
-    /// The winning team's total ("Your team: 20 VP"; yours after a draw), when that team is more than one empire.
-    pub team_total: Option<String>,
+    /// The winning team's total (yours after a draw), when that team is more than one empire.
+    pub team_total: Option<TeamTotal>,
     /// Best first: the winner, then by score in a score game, then by VP.
     pub standings: Vec<Standing>,
     pub story: Vec<Entry>,
@@ -27,6 +27,14 @@ pub struct GameReport {
     pub tallies: Vec<Tally>,
     /// The wars and the cities taken or razed, in order.
     pub battles: Vec<Entry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct TeamTotal {
+    /// "Your team".
+    pub name: String,
+    /// "20 VP" or "Score 1,240".
+    pub value: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -135,7 +143,10 @@ pub fn game_report(view: &PlayerView, ink: impl Fn(PlayerId) -> String) -> Optio
     Some(GameReport {
         team_total: (side.len() > 1).then(|| {
             let total = side.iter().map(|e| value(e)).sum();
-            format!("{}: {}", team_of(view, first), figure(total))
+            TeamTotal {
+                name: team_of(view, first),
+                value: figure(total),
+            }
         }),
         standings: empires
             .iter()

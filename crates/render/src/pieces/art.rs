@@ -264,3 +264,22 @@ pub fn unit_icon(kind: UnitKind, faction: Option<Faction>) -> String {
 pub fn faction_slug(f: Faction) -> String {
     format!("{f:?}").to_lowercase()
 }
+
+/// A faction's seal (`heraldry/glyph-<faction>.svg`, the web's `faction-<faction>` icon) as a PNG of
+/// `px` device pixels square: white, its shape in the alpha, for the native screens to tint (the
+/// advisor's tip line). `terrain` as for [`PieceArt::locate`].
+pub fn seal_png(terrain: &Path, faction: Faction, px: u32) -> Option<Vec<u8>> {
+    let art = PieceArt::locate(terrain);
+    let path = art
+        .icons
+        .get(&format!("faction-{}", faction_slug(faction)))?;
+    let pm = rasterise(&std::fs::read(path).ok()?, px.max(8))?;
+    let mut rgba = Vec::with_capacity(pm.data().len());
+    for p in pm.data().as_chunks::<4>().0 {
+        rgba.extend_from_slice(&[255, 255, 255, p[3]]);
+    }
+    let img = image::RgbaImage::from_raw(pm.width(), pm.height(), rgba)?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png).ok()?;
+    Some(out.into_inner())
+}

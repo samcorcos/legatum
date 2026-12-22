@@ -14,6 +14,10 @@
 
 use crate::GAMES;
 use crate::playback::{self, Playback};
+use legatum_client::advisor::{
+    AdvisorInput, AdvisorMemory, AdvisorTarget, Control, Screen, Suggestion, advisor_suggestion,
+};
+use legatum_client::cycle::{CycleEntry, next_in_cycle};
 #[path = "unit_orders.rs"]
 pub mod unit_orders;
 
@@ -189,6 +193,24 @@ pub enum Request {
         city: CityId,
         tile: Hex,
     },
+    /// What the advisor remembers, as the phone kept it (`advisor_memory` in the snapshot).
+    AdvisorMemory {
+        memory: AdvisorMemory,
+    },
+    /// The advisor's lesson `id` is acknowledged (Got it).
+    AdvisorSeen {
+        id: String,
+    },
+    /// Not now: the advisor leaves suggestion `id` for this turn.
+    AdvisorSkip {
+        id: String,
+    },
+    /// Turn the advisor on or off.
+    AdvisorOn {
+        on: bool,
+    },
+    /// Show every step again: forget the routines practised.
+    AdvisorReset,
     // Aircraft and campaigns (`air.rs`).
     /// Open the air wing page for an aircraft (its base's hangar with it).
     OpenAir {
@@ -322,6 +344,14 @@ enum Page {
     GameReport,
 }
 
+/// The Hard plan the advisor explains, for this seat and turn (the web's `advisor_orders`), worked out on a
+/// background thread by a brain kept across turns.
+enum Advice {
+    Idle,
+    Running(JoinHandle<(Box<dyn legatum_ai::Brain>, Vec<Order>)>),
+    Ready(Vec<Order>),
+}
+
 enum Planner {
     Off,
     /// On, nothing planned for this turn yet (or the plan was refused).
@@ -378,6 +408,13 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// The advisor's next step, if it has one (`legatum_client::advisor`).
+    pub advisor: Option<AdvisorCard>,
+    /// The advisor's plan for this turn is still being worked out: ask again shortly for its advice.
+    pub advisor_pending: bool,
+    /// What the advisor remembers, for the phone to keep. None in an online game, where the advisor is off, so the
+    /// phone's memory is never overwritten by the session's blank one.
+    pub advisor_memory: Option<AdvisorMemory>,
     /// The finished game's report, when open.
     pub game_report: Option<legatum_client::postgame::GameReport>,
     /// The open list of your cities, or of your units.
@@ -411,6 +448,14 @@ pub struct Snapshot {
     pub moments_waiting: usize,
     /// What the music is for: War or Peace, your people, your era.
     pub music: legatum_client::music::MusicChoice,
+}
+
+/// The advisor's suggestion, with the picker row its current step rings when that picker is open.
+#[derive(Debug, Serialize)]
+pub struct AdvisorCard {
+    #[serde(flatten)]
+    pub suggestion: Suggestion,
+    pub row: Option<usize>,
 }
 
 #[derive(Debug, Serialize)]
@@ -546,6 +591,11 @@ pub struct ClientSession {
     /// The game's autosaves share this id (`crate::saves`): a new one for a new or loaded game, the save's own
     /// on Continue.
     campaign: String,
+    advisor: AdvisorMemory,
+    /// Suggestions put off with Not now this turn.
+    advisor_skipped: Vec<String>,
+    advice: Advice,
+    advisor_brain: Option<Box<dyn legatum_ai::Brain>>,
     /// How this game came to be, until its first `cloud_note` tells the synced games (`crate::cloud`).
     cloud_note: crate::cloud::Note,
     /// The game moments still to show (`crate::moments`), the one on screen first.
@@ -852,6 +902,10 @@ impl ClientSession {
             planner: Planner::Idle,
             turn_save: None,
             campaign: new_campaign(),
+            advisor: AdvisorMemory::default(),
+            advisor_skipped: Vec::new(),
+            advice: Advice::Idle,
+            advisor_brain: None,
             cloud_note: crate::cloud::Note::New,
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
@@ -884,6 +938,7 @@ impl ClientSession {
                 .collect();
         }
         session.start_planner()?;
+        session.start_advice();
         session.publish_marks();
         Ok(session)
     }
@@ -927,6 +982,11 @@ impl ClientSession {
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
             next_moment: 1,
+            // The advisor is off in online games for now (`advice_now`).
+            advisor: AdvisorMemory::default(),
+            advisor_skipped: Vec::new(),
+            advice: Advice::Idle,
+            advisor_brain: None,
             lens: Default::default(),
             online: Some(remote),
         };
@@ -1439,13 +1499,15 @@ impl ClientSession {
         let request: Request =
             serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
         let done = self.handle_request(request);
+        self.collect_advice();
         self.publish_marks();
         done?;
         self.snapshot()
     }
 
     pub fn handle_request(&mut self, request: Request) -> Result<(), String> {
-        // A redraw is not the player's act: what the host just refused stays said until they do something.
+        // A snapshot is a poll (the advisor's, while its plan is worked out) or a redraw, not the player's act: what
+        // they were told, a refusal from the host included, stays said until they do something.
         if !matches!(request, Request::Snapshot) {
             self.notice = None;
         }
@@ -1633,6 +1695,7 @@ impl ClientSession {
                     self.picker = None;
                     self.tap = None;
                     self.page = Some(Page::Report);
+                    self.advisor.mark_seen("report");
                 } else {
                     self.notice = Some("No turn has ended yet.".into());
                 }
@@ -1647,6 +1710,21 @@ impl ClientSession {
                     self.notice = Some("That city is not yours.".into());
                 }
             }
+            Request::AdvisorMemory { memory } => {
+                self.advisor = memory;
+                self.start_advice();
+            }
+            Request::AdvisorSeen { id } => self.advisor.mark_seen(&id),
+            Request::AdvisorSkip { id } => {
+                if !self.advisor_skipped.contains(&id) {
+                    self.advisor_skipped.push(id);
+                }
+            }
+            Request::AdvisorOn { on } => {
+                self.advisor.enabled = on;
+                self.start_advice();
+            }
+            Request::AdvisorReset => self.advisor.practice.clear(),
             request @ (Request::OpenAir { .. }
             | Request::AimAir { .. }
             | Request::StopAim
@@ -2051,39 +2129,28 @@ impl ClientSession {
         }
     }
 
-    /// Select what the player owns on `hex`: a unit (the next one there on a repeat tap, one waiting for
-    /// orders first), else the city, else nothing.
+    /// Select what the player owns on `hex`: a repeat tap goes round its units (military first), then the
+    /// city, and wraps (`legatum_client::cycle`, the web's `tileCycle`); a lone unit stays selected.
     fn select_at(&mut self, hex: Hex) {
-        let waiting: Vec<UnitId> = units_needing_orders(&self.view, &self.plan.orders)
-            .iter()
-            .map(|u| u.id)
-            .collect();
-        let mut here: Vec<&UnitView> = self
-            .view
-            .units
-            .iter()
-            .filter(|u| u.owner == self.view.me && u.pos == hex && !self.view.finished)
-            .collect();
-        here.sort_by_key(|u| (!waiting.contains(&u.id), u.id));
-        let current = here
-            .iter()
-            .position(|u| Some(Selection::Unit(u.id)) == self.selected);
-        let unit = match current {
-            Some(i) if here.len() > 1 => Some(here[(i + 1) % here.len()].id),
-            Some(_) => None,
-            None => here.first().map(|u| u.id),
+        let current = match self.selected {
+            Some(Selection::Unit(u)) => Some(CycleEntry::Unit(u)),
+            Some(Selection::City(c)) => Some(CycleEntry::City(c)),
+            None => None,
         };
-        let city = self
-            .view
-            .cities
-            .iter()
-            .find(|c| c.owner == self.view.me && c.pos == hex)
-            .map(|c| c.id);
+        // A finished game selects no unit (`own_unit`): only the city on the tile.
+        let next = if self.view.finished {
+            self.view
+                .cities
+                .iter()
+                .find(|c| c.owner == self.view.me && c.pos == hex)
+                .map(|c| CycleEntry::City(c.id))
+        } else {
+            next_in_cycle(&self.view, hex, current)
+        };
         // A running campaign's target city (its ring on the map) selects the campaign's first unit.
         let campaign = self.campaign_first_unit_at(hex);
         // Byzantium: a rival city it may buy opens its offer.
-        if unit.is_none()
-            && city.is_none()
+        if next.is_none()
             && campaign.is_none()
             && let Some(rival) = self.buyable_city_at(hex)
         {
@@ -2091,12 +2158,10 @@ impl ClientSession {
             self.economy.page = Some(economy::EconomyPage::CityBuy(rival));
             return;
         }
-        self.select(match (unit, city) {
-            (Some(u), _) => Some(Selection::Unit(u)),
-            (None, Some(c)) => Some(Selection::City(c)),
-            (None, None) if campaign.is_some() => campaign.map(Selection::Unit),
-            (None, None) if current.is_some() => self.selected,
-            _ => None,
+        self.select(match next {
+            Some(CycleEntry::Unit(u)) => Some(Selection::Unit(u)),
+            Some(CycleEntry::City(c)) => Some(Selection::City(c)),
+            None => campaign.map(Selection::Unit),
         });
     }
 
@@ -2137,10 +2202,9 @@ impl ClientSession {
                 self.notice = Some("You are at Peace with them: declare War first.".into());
             }
             PointerIntent::None => {
-                if hex != pos {
-                    self.tap = None;
-                    self.select_at(hex);
-                }
+                // Another tap on the unit's own tile goes on to what else is there (its city).
+                self.tap = None;
+                self.select_at(hex);
             }
         }
         Ok(())
@@ -2321,6 +2385,13 @@ impl ClientSession {
         let after = self.with_game(|g| g.player_view(self.me))?;
         let before = std::mem::replace(&mut self.view, after);
         let view_ms = ms(step);
+        // The routines this turn practised (TS `practise`), then the new turn's advice.
+        let practised = legatum_client::advisor::practised(&before, &self.plan.orders);
+        self.advisor.practise(&practised);
+        self.advisor_skipped.clear();
+        if let Advice::Running(_) = std::mem::replace(&mut self.advice, Advice::Idle) {
+            // A plan still running is let go (its brain with it): End turn never waits for advice.
+        }
         self.plan = Plan::default();
         self.reset_unit_orders();
         self.selected = None;
@@ -2335,6 +2406,7 @@ impl ClientSession {
         let step = Instant::now();
         self.start_planner()?;
         let plan_start_ms = ms(step);
+        self.start_advice();
         let events = result["events_by_player"][self.me.to_string()].take();
         let step = Instant::now();
         playback::publish(self.handle, Playback::of(&events, &before, &self.view));
@@ -2466,9 +2538,16 @@ impl ClientSession {
                 })
             })
             .collect();
+        let advisor = self
+            .advice_now()
+            .and_then(|s| match s.steps.get(s.current)?.target {
+                Some(AdvisorTarget::Tile { hex }) => Some(hex),
+                _ => None,
+            });
         let air = self.air_marks();
         let campaigns = self.campaign_targets();
         Marks {
+            advisor,
             selected,
             reach_from: unit.filter(|u| u.max_moves > 0).map(|u| u.pos),
             reach,
@@ -2624,6 +2703,17 @@ impl ClientSession {
             }
         });
         let decisions = self.decisions();
+        let advice = self.advice_now();
+        // The picker item the advisor's current step says to tap.
+        let advised = advice
+            .as_ref()
+            .and_then(|a| match &a.steps.get(a.current)?.target {
+                Some(AdvisorTarget::Control {
+                    name: Control::Build | Control::Tech,
+                    value: Some(value),
+                }) => Some(value.clone()),
+                _ => None,
+            });
         let picker = self.picker.map(|p| match p {
             Picker::Production(city) => {
                 let head = self.plan.production_queue(view, city).first().copied();
@@ -2646,6 +2736,15 @@ impl ClientSession {
                     rows[at].show(head);
                     Some(at)
                 });
+                // The row the advisor says to tap builds on the tile it planned.
+                if let Some(item) = advised
+                    .clone()
+                    .and_then(|v| serde_json::from_value::<ProductionItem>(v).ok())
+                    && let Some(at) = rows.iter().position(|r| r.covers(item))
+                    && Some(at) != current
+                {
+                    rows[at].show(item);
+                }
                 rows.iter_mut().for_each(PickerRow::merge_alike);
                 PickerSnapshot::Production {
                     city,
@@ -2660,6 +2759,17 @@ impl ClientSession {
                 PickerSnapshot::Research { rows, current }
             }
         });
+        let picker_rows: Vec<Value> = match &picker {
+            Some(PickerSnapshot::Production { rows, .. }) => rows
+                .iter()
+                .map(|r| serde_json::to_value(r.item).unwrap_or(Value::Null))
+                .collect(),
+            Some(PickerSnapshot::Research { rows, .. }) => rows
+                .iter()
+                .map(|r| serde_json::to_value(r.item).unwrap_or(Value::Null))
+                .collect(),
+            None => Vec::new(),
+        };
         Ok(Snapshot {
             turn: view.turn,
             shown_turn: crate::moments::end_turn(view),
@@ -2754,6 +2864,14 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
+            advisor: advice.map(|suggestion| AdvisorCard {
+                row: advised
+                    .as_ref()
+                    .and_then(|value| picker_rows.iter().position(|item| item == value)),
+                suggestion,
+            }),
+            advisor_pending: matches!(self.advice, Advice::Running(_)),
+            advisor_memory: self.online.is_none().then(|| self.advisor.clone()),
             game_report: match self.page {
                 Some(Page::GameReport) => {
                     let seats = legatum_render::pieces::Seats::of(view);
@@ -2785,6 +2903,124 @@ impl ClientSession {
             economy: self.economy_snapshot(),
             music: legatum_client::music::music_for_view(view),
         })
+    }
+
+    /// What is in the player's hand, for the advisor.
+    fn advisor_screen(&self) -> Screen {
+        Screen {
+            selected_unit: match self.selected {
+                Some(Selection::Unit(u)) => Some(u),
+                _ => None,
+            },
+            city_page: match self.page {
+                Some(Page::City(c)) => Some(c),
+                _ => None,
+            },
+            production_picker: match self.picker {
+                Some(Picker::Production(c)) => Some(c),
+                _ => None,
+            },
+            research_picker: self.picker == Some(Picker::Research),
+            report_open: self.page == Some(Page::Report),
+            rivals_open: matches!(self.page, Some(Page::Rivals | Page::Empire(_))),
+            war_prompt: self.unit_orders.war_prompt_open(),
+            preview: self.tap.map(|t| (t.unit, t.target)),
+        }
+    }
+
+    /// The advisor's suggestion for this moment.
+    fn advice_now(&self) -> Option<Suggestion> {
+        // The advisor is off in online games for now.
+        if self.online.is_some() {
+            return None;
+        }
+        let plan = match &self.advice {
+            Advice::Ready(orders) => Some(orders.as_slice()),
+            _ => None,
+        };
+        advisor_suggestion(&AdvisorInput {
+            view: &self.view,
+            orders: &self.plan.orders,
+            plan,
+            screen: self.advisor_screen(),
+            memory: &self.advisor,
+            skipped: &self.advisor_skipped,
+            extra: &self.air_decisions(),
+        })
+        .map(|suggestion| self.advice_in_tray(suggestion))
+    }
+
+    /// A unit step whose orb the tray has no room for is under More (`unit_orders::split_actions`): it says so
+    /// ("Tap More, then Explore."), and the More orb carries the ring.
+    fn advice_in_tray(&self, mut suggestion: Suggestion) -> Suggestion {
+        let Some(id) = suggestion
+            .id
+            .strip_prefix("unit:")
+            .and_then(|n| n.parse().ok())
+            .map(UnitId)
+        else {
+            return suggestion;
+        };
+        let Some(unit) = self.own_unit(id) else {
+            return suggestion;
+        };
+        let tray = self.unit_orders_of(unit);
+        name_orbs_under_more(&mut suggestion.steps, &tray.more);
+        suggestion
+    }
+
+    /// Ask the advisor's Hard brain for this turn's plan on a background thread, while the advisor is on.
+    fn start_advice(&mut self) {
+        if !self.advisor.enabled
+            || self.view.finished
+            || self.online.is_some()
+            || !matches!(self.advice, Advice::Idle)
+        {
+            return;
+        }
+        let view = self.view.clone();
+        let faction = view.faction_of(view.me);
+        let brain = self
+            .advisor_brain
+            .take()
+            .unwrap_or_else(|| legatum_wasm::advisor_brain(&view, faction));
+        let spawned = std::thread::Builder::new()
+            .name("legatum-advisor".into())
+            .spawn(move || {
+                let mut brain = brain;
+                let orders = brain.orders(&view);
+                (brain, orders)
+            });
+        // No thread, no plan: the advisor still teaches the decisions, without the Hard choice.
+        self.advice = match spawned {
+            Ok(thread) => Advice::Running(thread),
+            Err(_) => Advice::Ready(Vec::new()),
+        };
+    }
+
+    /// Take the advisor's plan once it is ready.
+    fn collect_advice(&mut self) {
+        if !matches!(&self.advice, Advice::Running(t) if t.is_finished()) {
+            return;
+        }
+        if let Advice::Running(thread) = std::mem::replace(&mut self.advice, Advice::Idle) {
+            self.advice = match thread.join() {
+                Ok((brain, orders)) => {
+                    self.advisor_brain = Some(brain);
+                    Advice::Ready(orders)
+                }
+                Err(_) => Advice::Ready(Vec::new()),
+            };
+        }
+    }
+
+    /// Block until the advisor's plan for this turn is ready (tests).
+    pub fn wait_for_advice(&mut self) {
+        while matches!(&self.advice, Advice::Running(t) if !t.is_finished()) {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        self.collect_advice();
+        self.publish_marks();
     }
 
     /// What still needs a decision: the web's 2a subset, then aircraft with a target in reach.
@@ -3426,6 +3662,39 @@ pub unsafe extern "C" fn legatum_client_last_note(client: *mut ClientSession) ->
     }
 }
 
+/// Write your people's seal as a PNG of `px` device pixels to `out_path` (white, its shape in the alpha, for the
+/// advisor's tip line to tint), from the art beside `terrain_dir` (the web build's `terrain/` folder). 1 if
+/// written, else 0.
+///
+/// # Safety
+/// `client` must come from `legatum_client_new`, `_load` or `_continue` and not be freed; `terrain_dir` and
+/// `out_path` must be NUL-terminated strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_seal(
+    client: *mut ClientSession,
+    terrain_dir: *const c_char,
+    px: u32,
+    out_path: *const c_char,
+) -> i32 {
+    if client.is_null() || terrain_dir.is_null() || out_path.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a live session and NUL-terminated strings.
+    let (session, terrain, out) = unsafe {
+        (
+            &*client,
+            std::ffi::CStr::from_ptr(terrain_dir),
+            std::ffi::CStr::from_ptr(out_path),
+        )
+    };
+    let (Ok(terrain), Ok(out)) = (terrain.to_str(), out.to_str()) else {
+        return 0;
+    };
+    let faction = session.view.faction_of(session.view.me);
+    legatum_render::pieces::art::seal_png(std::path::Path::new(terrain), faction, px)
+        .is_some_and(|png| std::fs::write(out, png).is_ok()) as i32
+}
+
 /// End the session and close its game.
 ///
 /// # Safety
@@ -3554,9 +3823,126 @@ pub(crate) fn head_turns(city: &legatum_core::view::CityView, head: ProductionIt
         .and_then(|o| (o.turns > 0).then_some(o.turns))
 }
 
+/// A step whose orb the tray has no room for says so: "Tap More, then Ranged Attack.", by the orb's own label.
+fn name_orbs_under_more(
+    steps: &mut [legatum_client::advisor::AdvisorStep],
+    more: &[unit_orders::UnitAction],
+) {
+    for step in steps {
+        let key = match &step.target {
+            Some(AdvisorTarget::Control { name, .. }) => match name {
+                Control::Explore => "explore",
+                Control::Heal => "heal",
+                Control::Upgrade => "upgrade",
+                Control::Aim => "aim",
+                Control::Found => "found",
+                _ => continue,
+            },
+            _ => continue,
+        };
+        if let Some(action) = more.iter().find(|a| a.key == key) {
+            step.instruction = format!("Tap More, then {}.", action.label);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A wonder is one row for all its tiles (#2538): the advisor's ring finds that row, and tapping it builds on
+    /// the tile the plan chose, not the row's own suggestion.
+    #[test]
+    fn the_advised_wonder_row_shows_the_planned_tile() {
+        let setup = solo_setup(7, Faction::Switzerland);
+        let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        let city = s.view.cities[0].id;
+        let open = json!({ "m": "open_production", "city": city }).to_string();
+        let rows = |snap: &Snapshot| match &snap.picker {
+            Some(PickerSnapshot::Production { rows, .. }) => rows.clone(),
+            _ => panic!("the city's picker opens"),
+        };
+        let mut planned = None;
+        for _ in 0..60 {
+            s.call(r#"{"m":"research","tech":"Masonry"}"#).unwrap();
+            s.call(r#"{"m":"end_turn"}"#).unwrap();
+            let snap = s.call(&open).unwrap();
+            let dam = rows(&snap)
+                .into_iter()
+                .find(|r| r.name.contains("Marib") && r.blocked.is_none() && r.sites.len() > 1);
+            if let Some(dam) = dam {
+                planned = dam.sites.last().map(|site| (dam.item, site.item));
+                break;
+            }
+        }
+        let (suggested, planned) = planned.expect("Masonry opens the Marib Dam");
+        assert_ne!(suggested, planned);
+        s.advice = Advice::Ready(vec![Order::SetProduction {
+            city,
+            item: planned,
+        }]);
+        s.advisor.enabled = true;
+        let snap = s.call(&open).unwrap();
+        let row = snap
+            .advisor
+            .as_ref()
+            .and_then(|a| a.row)
+            .expect("the row has the ring");
+        assert_eq!(rows(&snap)[row].item, planned);
+    }
+
+    /// Every advised orb under More is named through More by its label, a shot's Ranged Attack included.
+    #[test]
+    fn an_orb_under_more_is_reached_through_more() {
+        use legatum_client::advisor::AdvisorStep;
+        let orb = |key: &'static str, label: &str| unit_orders::UnitAction {
+            key,
+            label: label.into(),
+            sub: None,
+            why: None,
+            why_full: None,
+            on: false,
+            confirm: None,
+            primary: false,
+        };
+        let more = [
+            orb("aim", "Ranged Attack"),
+            orb("explore", "Explore"),
+            orb("heal", "Heal"),
+            orb("upgrade", "Upgrade"),
+            // A Roman melee unit's full tray puts Found city under More.
+            orb("found", "Found city"),
+        ];
+        for (control, said) in [
+            (Control::Aim, "Tap More, then Ranged Attack."),
+            (Control::Explore, "Tap More, then Explore."),
+            (Control::Heal, "Tap More, then Heal."),
+            (Control::Upgrade, "Tap More, then Upgrade."),
+            (Control::Found, "Tap More, then Found city."),
+            (Control::Sleep, "Tap it."),
+        ] {
+            let mut steps = vec![AdvisorStep {
+                instruction: "Tap it.".into(),
+                target: Some(AdvisorTarget::Control {
+                    name: control,
+                    value: None,
+                }),
+            }];
+            name_orbs_under_more(&mut steps, &more);
+            assert_eq!(steps[0].instruction, said);
+        }
+        // An orb on the tray keeps its plain step.
+        let mut steps = vec![AdvisorStep {
+            instruction: "Tap Ranged Attack.".into(),
+            target: Some(AdvisorTarget::Control {
+                name: Control::Aim,
+                value: None,
+            }),
+        }];
+        name_orbs_under_more(&mut steps, &more[1..]);
+        assert_eq!(steps[0].instruction, "Tap Ranged Attack.");
+    }
 
     /// A camp's dashed hex reaches the map: seen ones and remembered ones.
     #[test]
