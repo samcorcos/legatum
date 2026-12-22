@@ -20,5 +20,4 @@ PR #2383, issue 2374. `mobile/ios/screens/run.sh` photographs the SwiftUI pages.
   the package's internals, so the shipped app needs no test hook.
 - **A simulator's first start takes about 3 minutes** on GitHub's Mac runners, and can swamp a busy Mac. Keep the devices,
   share them, and start one at a time.
-- **The engine always rebuilds:** `crates/wasm/build.rs` watches the branch's ref file, which a worktree does not have, so
-  cargo reruns it every time. `LEGATUM_ENGINE_LIB` skips it.
+- **`LEGATUM_ENGINE_LIB` skips building the engine** when a built one is at hand, as in the CI job.

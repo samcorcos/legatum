@@ -116,7 +116,7 @@ cat > "$build/app.xcent" <<EOF
 EOF
 xcrun derq query -f xml -i "$build/app.xcent" -o "$build/app.der" --raw
 # The page lists of every file here, as one.
-echo "let allTourPages: [TourPage] = $(sed -n 's/^let \([A-Za-z]*\): \[TourPage\].*/\1/p' mobile/ios/screens/*.swift | paste -sd + -)" > "$build/Lists.swift"
+echo "let allTourPages: [TourPage] = $(sed -n 's/^let \([A-Za-z0-9_]*\): \[TourPage\].*/\1/p' mobile/ios/screens/*.swift | paste -sd + -)" > "$build/Lists.swift"
 step "Compiling the screens"
 ${LEGATUM_BUILD_QUEUE:-} xcrun --sdk iphonesimulator swiftc -parse-as-library -swift-version 5 -Onone -module-name Screens \
   -target arm64-apple-ios15.0-simulator -I crates/native/include "$lib" -lc++ \

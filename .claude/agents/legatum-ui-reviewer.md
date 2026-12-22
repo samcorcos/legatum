@@ -33,8 +33,10 @@ The branch or commit you are given (default: master). If it's a branch, focus on
    ios-testflight.yml --branch <branch>`), check that its `headSha` is the commit you review, then `gh run download <run id>
    --name native-screens --dir <scratch folder>`. On the Mac, `mobile/ios/screens/run.sh <page>...` takes them locally
    (`mobile/README.md`). Never judge a native screen from its code alone. Compare against the same job's pictures from
-   another recent pull request, if there are any, to see what changed. A new page with no line in
-   `mobile/ios/screens/Pages.swift`, or a page the job reports FAILED, is a blocker. What the pictures do not show (the game
+   another recent pull request, if there are any, to see what changed. For a `screens_of`
+   run, `headSha` is the branch that has the job; check the log line "Photographing <branch> at <sha>" in both `ios-engine`
+   and `screens` instead. A new page with no `TourPage` line in `mobile/ios/screens/` (`Pages.swift`, or the branch's own
+   file beside it), or a page the job reports FAILED, is a blocker. What the pictures do not show (the game
    menu, content below the fold, motion, VoiceOver) you still check in the code, and say so in the report. Judge them by the
    phone checks above and the native page kit rules in `legatum-ui`.
 

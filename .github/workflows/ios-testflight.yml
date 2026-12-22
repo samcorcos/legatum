@@ -17,7 +17,7 @@ name: iPhone test build
 #                  the repository is public; no secrets)
 #   upload         signs that archive and sends it to TestFlight (the only job that reads the key)
 #
-# All of them run, from master only, when:
+# All of them but `screens` run, from master only, when:
 #   - a merge changes the phone interface (app/src/mobile/), the shell (mobile/) or the Rust the app links
 #     (crates/native/, and the renderer, client and engine crates it builds on);
 #   - the nightly run finds the game changed in the last day (`changed` below), so phone work that lives
@@ -82,6 +82,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       build: ${{ steps.check.outputs.build }}
+      screens_sha: ${{ steps.check.outputs.screens_sha }}
     steps:
       # Only the nightly run can be skipped: every other trigger is already a reason to build.
       - name: Skip the nightly run when the game has not changed in the last day
@@ -95,6 +96,11 @@ jobs:
           if [ -n "$SCREENS_OF" ] && [ "$GITHUB_REF" = "refs/heads/master" ]; then
             echo "::error title=Native screens::Choose a branch other than master to run screens_of."
             exit 1
+          fi
+          # Its commit now, so the engine and the screens come from the same one. refs/heads/ rules out a fork's pull request.
+          if [ -n "$SCREENS_OF" ]; then
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$SCREENS_OF" --jq .object.sha)
+            echo "screens_sha=$sha" >> "$GITHUB_OUTPUT"
           fi
           if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
@@ -177,7 +183,8 @@ jobs:
         if: inputs.screens_of
         env:
           SCREENS_OF: ${{ inputs.screens_of }}
-        run: mobile/ios/screens/merge-branch.sh "$SCREENS_OF"
+          SCREENS_SHA: ${{ needs.changed.outputs.screens_sha }}
+        run: mobile/ios/screens/merge-branch.sh "$SCREENS_OF" "$SCREENS_SHA"
 
       - name: Install pinned Rust toolchain
         run: rustup show
@@ -294,9 +301,9 @@ jobs:
     # For reviewers, so on pull requests (or by hand, for `screens_of`) only. Mac runners cost nothing only while the
     # repository is public: this job does nothing in a private one.
     if: (github.event_name == 'pull_request' || inputs.screens_of) && !github.event.repository.private
-    needs: ios-engine
+    needs: [changed, ios-engine]
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -306,7 +313,8 @@ jobs:
         if: inputs.screens_of
         env:
           SCREENS_OF: ${{ inputs.screens_of }}
-        run: mobile/ios/screens/merge-branch.sh "$SCREENS_OF"
+          SCREENS_SHA: ${{ needs.changed.outputs.screens_sha }}
+        run: mobile/ios/screens/merge-branch.sh "$SCREENS_OF" "$SCREENS_SHA"
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -315,7 +323,7 @@ jobs:
 
       - name: Take a picture of every page at 320x568 and 390x844
         # Shorter than the job's limit, so the pictures taken so far are still uploaded.
-        timeout-minutes: 35
+        timeout-minutes: 55
         run: |
           LEGATUM_ENGINE_LIB="$(find "$RUNNER_TEMP/engine" -path '*simulator*' -name liblegatum_native.a)"
           export LEGATUM_ENGINE_LIB

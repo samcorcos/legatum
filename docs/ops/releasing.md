@@ -128,7 +128,7 @@ A build is cut on its own (maintainer, 2026-12-16):
   next night looks back 25 hours again, so run the workflow by hand after fixing it.
 
 To cut one by hand: Actions → **iPhone test build** → Run workflow, on `master`. The version field is optional
-(default: `version` in `app/package.json`). `.github/workflows/ios-testflight.yml` then runs five jobs (a sixth, `screens`, runs only on pull requests):
+(default: `version` in `app/package.json`). `.github/workflows/ios-testflight.yml` then runs five jobs (a sixth, `screens`, runs only on pull requests and on a by-hand run with `screens_of`):
 
 1. `web` builds `app/dist` through the shared `app-dist.yml` workflow (`tools/release/app-dist.sh`, the same files
    the desktop app gets): `scripts/build-web.sh` as the website's deploy runs it, less the files only the website
@@ -153,8 +153,8 @@ To cut one by hand: Actions → **iPhone test build** → Run workflow, on `mast
 
 `screens` is for reviewers: on a pull request it opens every native page in the iOS Simulator, on the engine
 `ios-engine` built, and keeps the pictures for a week as the `native-screens` artifact (`mobile/README.md`). It can
-also be run by hand to photograph another branch (`screens_of`); such a run is refused on `master` and skips every job
-that builds or uploads the app. It reads no secrets, and does nothing if the repository is private, where Mac runners cost money.
+also be run by hand to photograph another branch (`screens_of`); such a run is refused on `master`, runs only
+`ios-engine` and `screens`, and builds no app to sign or upload. It reads no secrets, and does nothing if the repository is private, where Mac runners cost money.
 
 Apple processes an upload for a few minutes before it shows in TestFlight. A pull request that changes `mobile/`,
 the workflow, `app-dist.yml`, `tools/release/app-dist.sh`, `tools/release/bundle-films.mjs` or the native engine runs jobs 1 to 4 and `screens` only, as a build check. Without the secrets below the upload is skipped with a
