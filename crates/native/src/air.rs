@@ -472,8 +472,7 @@ impl ClientSession {
                 let disbanding = pending.is_some_and(|o| matches!(o, Order::DisbandUnit { .. }));
                 if pending.is_some() && !disbanding {
                     // Its one order this turn is given: Disband would replace it without a word.
-                    self.notice =
-                        Some("It already has its order this turn. Cancel that order first.".into());
+                    self.notice = Some("Cancel its order first.".into());
                 } else if disbanding {
                     self.edit_plan(|plan, view| {
                         set_air_order(view, &mut plan.orders, plane, None)

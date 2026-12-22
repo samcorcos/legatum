@@ -330,7 +330,15 @@ impl ClientSession {
                 self.toggle(id, &pending, Order::UpgradeSiege { unit: id }, false)?
             }
             UnitRequest::Disband => {
-                self.toggle(id, &pending, Order::DisbandUnit { unit: id }, false)?
+                if pending
+                    .as_ref()
+                    .is_some_and(|o| !matches!(o, Order::DisbandUnit { .. }))
+                {
+                    // Disband would replace its order without a word.
+                    self.notice = Some("Cancel its order first.".into());
+                } else {
+                    self.toggle(id, &pending, Order::DisbandUnit { unit: id }, false)?
+                }
             }
             UnitRequest::Pillage => {
                 self.toggle(id, &pending, Order::Pillage { unit: id }, false)?
@@ -958,7 +966,8 @@ impl ClientSession {
             );
         }
         all.extend(found_last);
-        if !locked {
+        // Hidden while another order is queued: Disband would replace it (Cancel order first).
+        if !locked && pending.is_none_or(|o| matches!(o, Order::DisbandUnit { .. })) {
             // Once ordered it stays in the tray, pressed: a second tap takes it back.
             let disbanding = matches!(pending, Some(Order::DisbandUnit { .. }));
             let mut disband = UnitAction::new("disband", "Disband").on(disbanding);

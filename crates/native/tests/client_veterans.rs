@@ -371,10 +371,7 @@ fn an_aircraft_is_disbanded_from_its_page_and_kept_again() {
     );
     assert!(snap["notice"].is_null(), "{}", snap["notice"]);
     let snap = call(&mut s, json!({"m": "disband_aircraft", "plane": bomber.0}));
-    assert_eq!(
-        snap["notice"],
-        "It already has its order this turn. Cancel that order first."
-    );
+    assert_eq!(snap["notice"], "Cancel its order first.");
     let rebase = json!({"type": "Rebase", "plane": bomber.0, "to": second.0});
     assert_eq!(orders_of(&snap), vec![rebase]);
     call(&mut s, json!({"m": "cancel_air_order", "plane": bomber.0}));

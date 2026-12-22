@@ -322,6 +322,8 @@ struct PerkCards: View {
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
+                    // Side by side, both cards take the taller one's height.
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
                     .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Atlas.ink : Atlas.rule, lineWidth: on ? 2 : 1))
                     .contentShape(RoundedRectangle(cornerRadius: 12))
@@ -331,6 +333,7 @@ struct PerkCards: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

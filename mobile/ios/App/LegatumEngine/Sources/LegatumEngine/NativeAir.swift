@@ -372,7 +372,7 @@ struct AirWingPageView: View {
             .stroke(perkPicked != nil && draft == nil && !over ? Atlas.accent : Atlas.rule, lineWidth: 1))
     }
 
-    /// Its perks and its name, below the orders, as on the unit page.
+    /// Its perks and its name, below the orders.
     private var veteran: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Promotions")
