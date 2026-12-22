@@ -5,6 +5,7 @@
 //! Each module mirrors the TypeScript it will replace, named in its doc comment; the parity test
 //! `app/src/client.wasm.test.ts` checks the two agree on real saves until each TS copy is gone.
 
+pub mod alarms;
 pub mod city;
 pub mod coalition;
 pub mod deals;
@@ -16,6 +17,7 @@ pub mod founding;
 pub mod goals;
 pub mod intent;
 pub mod ledger;
+pub mod lens;
 pub mod lobby;
 pub mod music;
 pub mod path;

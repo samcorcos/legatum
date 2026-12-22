@@ -18,6 +18,7 @@ pub mod city;
 pub mod deal;
 pub mod feedback;
 pub mod lists;
+pub mod lens;
 pub mod map;
 pub mod moments;
 pub mod online;
@@ -25,6 +26,7 @@ pub mod report;
 pub mod rivals;
 pub mod saves;
 pub mod session;
+pub mod worldmap;
 
 use legatum_wasm::Game;
 use serde_json::{Value, json};
