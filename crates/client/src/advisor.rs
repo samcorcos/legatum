@@ -1147,7 +1147,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
             screen.production_picker == Some(*id) || screen.city_page == Some(*id)
         }
         Decision::Unit { id, .. } => screen.selected_unit == Some(*id),
-        Decision::Diplomacy { .. } | Decision::FreeTechs { .. } => false,
+        Decision::Diplomacy { .. } | Decision::FreeTechs { .. } | Decision::Air { .. } => false,
     };
     let ordered = decisions
         .iter()
@@ -1223,6 +1223,8 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
             Decision::Diplomacy { .. } => continue,
             // Free technologies are their own decision on the turn button, with their own page.
             Decision::FreeTechs { .. } => continue,
+            // Aircraft are not taught yet: their air wing page says what each order does.
+            Decision::Air { .. } => continue,
         }
     }
     if !decisions.is_empty() || memory.learned(Some(PracticeKind::EndTurn)) {

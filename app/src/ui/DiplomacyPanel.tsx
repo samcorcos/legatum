@@ -115,7 +115,7 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
     {join && <p className="diplomacy-join-war" data-testid="join-war"><Icon name="unit-spearman" size={13} className="ui-mark" /> {join}</p>}
     {/* A blocked action's reason is stated once for its empire row, not under each button. */}
     {!action.blocked_reason && !queued && <span>{spends.length || deal !== 0 || dealGpt !== 0 || short || (allianceOffer && (action.cost > 0 || (action.upkeep ?? 0) > 0)) ? '' : 'Free · '}{action.effective_turn === view.turn ? 'Takes effect this turn'
-      : action.order.type === 'ProposeTreaty' ? `If they accept, it starts on turn ${action.effective_turn}.` : `Takes effect turn ${action.effective_turn}`}</span>}
+      : action.order.type === 'ProposeTreaty' ? `If they accept, it can start on turn ${action.effective_turn}.` : `Takes effect turn ${action.effective_turn}`}</span>}
     {lines.length > 0 && <Terms items={lines} className="diplomacy-action-lines" />}
   </div>;
 }

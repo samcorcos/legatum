@@ -830,7 +830,7 @@
     },
     {
      "k": "p",
-     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Each uses 1 Oil supply while it exists, including when waiting in a city's hangar. You need spare Oil to start building one; without enough Oil, its strikes and interceptions are 25% weaker until supply returns. You build aircraft like units, but they live in a city's hangar (2 per city). Aircraft orders are in the classic screens (Menu → Classic screens). They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you queue a Rebase to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city."
+     "t": "Flight unlocks the Biplane. Air Power, in the World War era, unlocks the Fighter and the Bomber. Jet Engines, in the Modern era, unlocks the Jet Fighter and the Jet Bomber. Each uses 1 Oil supply while it exists, including when waiting in a city's hangar. You need spare Oil to start building one; without enough Oil, its strikes and interceptions are 25% weaker until supply returns. You build aircraft like units, but they live in a city's hangar (2 per city). A city’s page lists its aircraft; tap one to open its air wing page. Under Strike it lists the targets in reach with what each strike would do, then Scout, Move to another city and Upgrade. Pick one, then tap the button at the bottom right. Choose on the map shows its range: tap a target for the forecast, then tap it again to strike. Any aircraft with a target in reach is a decision for the turn button. They are never a garrison, cannot be attacked on a tile, never capture and cost no Gold upkeep. They are lost with their city when it is destroyed, unless you queue a Rebase to another of your cities with hangar room on its final turn. If the destination is full or also being destroyed this turn, they are lost with the city."
     },
     {
      "k": "p",
@@ -850,7 +850,7 @@
     },
     {
      "k": "p",
-     "t": "**Fighter.** On guard it intercepts enemy air strikes within 5 tiles of its city, except a Stealth Bomber’s: the strike fails and the two aircraft trade damage. Every Fighter guards as far as it strikes. A Stealth Fighter also stops Stealth Bombers. Each Fighter intercepts one strike a turn, and a Fighter's own strike can be intercepted too. You can instead order it to strike a visible enemy unit or city within 5 tiles, with its own strength and no city bonus. A Fighter that strikes does not intercept that turn."
+     "t": "**Fighter.** On guard it intercepts enemy air strikes within 5 tiles of its city, except a Stealth Bomber’s: the strike fails and the two aircraft trade damage. Every Fighter guards as far as it strikes. A Stealth Fighter also stops Stealth Bombers. Each Fighter intercepts one strike a turn, and a Fighter's own strike can be intercepted too. You can instead order it to strike a visible enemy unit or city within 5 tiles, with its own strength and no city bonus. A Fighter that strikes does not intercept that turn. On its page, Stay on guard keeps it guarding this turn."
     },
     {
      "k": "p",
@@ -863,6 +863,10 @@
     {
      "k": "p",
      "t": "Once you know Stealth Technology, Jet Fighters upgrade to Stealth Fighters and Jet Bombers to Stealth Bombers. A Stealth Fighter strikes and guards 7 tiles around its city. A Stealth Bomber strikes visible enemies and scouts anywhere on the map, with +34 against city health. Both use Silicon instead of Oil. Only a Stealth Fighter can intercept a Stealth Bomber, and your hangars hold 3 aircraft. An aircraft can move to any other of your cities that has room, at any distance. It cannot strike that turn."
+    },
+    {
+     "k": "p",
+     "t": "**Sight and Scout.** Every aircraft lets your team see every tile within 4 tiles of its city, terrain or not, so a strike at that range needs no scout on the ground. To strike farther out, scout first: on its air wing page, under Scout, pick a place, or tap Choose on the map and tap any tile within its range. You see the 2 tiles around it next turn only. Then order the strike. Scouting uses the aircraft’s order, so it cannot strike that turn, and a Fighter that scouts still guards. A strike scouts the same way: you see the 2 tiles around its target next turn, so you can strike there again without scouting."
     },
     {
      "k": "h",
@@ -934,7 +938,7 @@
     },
     {
      "k": "p",
-     "t": "**Air promotions.** At levels 1, 2 and 3, an aircraft also picks one of two air perks, as a free action. The pairs are Dogfighter or Dive Bomber, then Precision Bombing or Ground Crew, then Ace or Pathfinder. Dogfighter and Ace make it stronger in interceptions, when a Fighter or an Air Defence meets a strike. Dive Bomber, Precision Bombing and Pathfinder make its strikes stronger. Ground Crew repairs it faster in its hangar. Every aircraft keeps a battle record. Its third perk gives it a name from its people's own history, as if painted on its nose. A Biplane, Fighter or Bomber gets a propeller name; later aircraft get a jet name. Renaming it is in the classic screens (Menu → Classic screens). The perks and the name stay through upgrades."
+     "t": "**Air promotions.** At levels 1, 2 and 3, an aircraft also picks one of two air perks, as a free action. The pairs are Dogfighter or Dive Bomber, then Precision Bombing or Ground Crew, then Ace or Pathfinder. Dogfighter and Ace make it stronger in interceptions, when a Fighter or an Air Defence meets a strike. Dive Bomber, Precision Bombing and Pathfinder make its strikes stronger. Ground Crew repairs it faster in its hangar. Every aircraft keeps a battle record. Its third perk gives it a name from its people's own history, as if painted on its nose. A Biplane, Fighter or Bomber gets a propeller name; later aircraft get a jet name. Choosing its perks and renaming it are in the classic screens (Menu → Classic screens). The perks and the name stay through upgrades."
     },
     {
      "k": "p",
@@ -1031,6 +1035,14 @@
     {
      "k": "h",
      "t": "Campaigns"
+    },
+    {
+     "k": "p",
+     "t": "A campaign hands a group of your land military units one enemy city to take, one you are at War with. Send a unit at an enemy city and its tray offers **Start campaign**, or **Join campaign** if one already attacks that city. From turn 100 or the Medieval era, when 3 of your units are headed for the same enemy city, the game offers a campaign at the bottom of the screen; × is Not now, which asks again only when another unit is sent there. Each turn, when you end it, every member gets its order from the AI: it marches on the city and attacks it until it falls. A member in one of your cities marches too. Two rings mark the campaign’s city on the map; tap it to select the campaign’s first unit. A member’s card replaces its tray: it shows the stage (March, Gather, Assault, Taken), the army and the city’s health."
+    },
+    {
+     "k": "p",
+     "t": "When every member ends a turn within 3 tiles of the city, the army has gathered. It gains a **Prepared assault**: +25% strength on its attacks for its first 2 turns of fighting. Members do not wait for each other, so a scattered army fights without it. A campaign never spends Gold, upgrades or disbands a unit. Leave campaign on a member’s card takes it out; Call off ends the campaign for all. The campaign ends when the city falls or is destroyed, when its owner makes Peace with you, or when its army is gone."
     },
     {
      "k": "h",

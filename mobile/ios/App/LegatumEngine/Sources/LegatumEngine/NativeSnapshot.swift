@@ -47,6 +47,13 @@ struct Snapshot: Decodable {
     let advisorPending: Bool?
     /// What the advisor remembers, kept on the phone (`AdvisorStore`).
     let advisorMemory: JSONValue?
+    /// Aircraft and campaigns (NativeAir.swift, NativeCampaign.swift); optional so an older session still decodes.
+    let airPage: AirWingPage?
+    let airAim: AirAimState?
+    let aircraft: [AirLine]?
+    let campaign: CampaignCard?
+    let campaignOffer: CampaignOffer?
+    let campaigns: [CampaignRow]?
     /// The map's lens and what the Lens sheet says (NativeMapTools.swift).
     let lens: LensSnapshot?
     /// The world map's alarms and your capital (NativeMapTools.swift).

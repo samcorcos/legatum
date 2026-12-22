@@ -217,7 +217,7 @@ fn cases() -> Vec<Value> {
             to: far,
             attack: enemy_at(&view, far),
         }],
-        settle: Vec::new(),
+        ..Marks::default()
     };
     let mid = |a: Hex, b: Hex| {
         let (pa, pb) = (
@@ -386,7 +386,7 @@ fn changing_the_marks_repaints_no_chunk() {
                 confirm: i % 2 == 0,
             }),
             pending: Vec::new(),
-            settle: Vec::new(),
+            ..Marks::default()
         }));
         let t = Instant::now();
         let rebuilt = frame(&mut chunks, &mut overlay, &mut gpu);

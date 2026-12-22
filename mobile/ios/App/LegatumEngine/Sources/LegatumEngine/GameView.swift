@@ -12,7 +12,8 @@ struct GameView: View {
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
-            || game.snapshot?.empire != nil || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
+            || game.snapshot?.empire != nil || game.snapshot?.airPage != nil
+            || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
             || (game.onlineSeatsOpen && game.snapshot?.online != nil)
             || game.snapshot?.warPrompt != nil || momentOpen
@@ -26,6 +27,8 @@ struct GameView: View {
         if game.guideOpen || momentOpen || !game.summary.isEmpty { return nil }
         // The Lens sheet and the world map are tools the player opened: the tip waits until they close.
         if mapTool != nil { return nil }
+        // Aiming an aircraft, or the campaign offer, is the one surface at the foot: the tip waits.
+        if game.snapshot?.airAim != nil || game.snapshot?.campaignOffer != nil { return nil }
         // A promotion being chosen takes the tray's place: the tip waits.
         if let selected = game.snapshot?.selected, selected.isUnit, selected.promotion?.open == true { return nil }
         return game.snapshot?.advisor
@@ -111,6 +114,8 @@ struct GameView: View {
                 } else if let snapshot = game.snapshot, let prompt = snapshot.warPrompt {
                     // Declare War, asked when a unit attacks an empire at Peace (UnitOrders.swift).
                     UnitOrderWarPage(prompt: prompt, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, let page = snapshot.airPage {
+                    AirWingPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil
                             || snapshot.deal != nil || snapshot.ledger != nil {
                     // The race and diplomacy pages (NativeRivals.swift).
@@ -319,17 +324,11 @@ struct Foot: View {
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
 
-    /// A surface over the turn button: the open picker, the forecast strip or a unit's tray (the branches below). The
-    /// map tools (NativeMapTools.swift) hide while one shows, so a new foot surface is added here too. The goal strip
-    /// does not count: the tools stay above it.
-    static func hasSurface(_ s: Snapshot) -> Bool {
-        s.picker != nil || s.preview != nil || s.selected?.isUnit == true
-    }
-
     private var trayLeads: Bool {
         // Once the game is over, Final standings leads.
         if snapshot.finished { return false }
         if snapshot.picker != nil || snapshot.preview != nil { return true }
+        if snapshot.airAim?.target != nil || snapshot.campaignOffer != nil { return true }
         // The unit tray's filled orb (Found city, Ranged Attack) leads.
         if let selected = snapshot.selected, selected.isUnit, selected.actions?.contains(where: { $0.primary }) == true {
             return true
@@ -337,6 +336,38 @@ struct Foot: View {
         // The promotion chooser's Choose is the tray's call to action.
         if let selected = snapshot.selected, selected.isUnit, selected.promotion?.open == true { return true }
         return false
+    }
+
+    /// Whether the foot shows a bottom surface: the picker, a previewed move or attack, an aim, a campaign offer or
+    /// a selected unit's tray (`surface`'s chain). The goal strip is left out on purpose: the map tools stay above
+    /// it. Anything that shows or hides by "nothing at the foot" (NativeMapTools.swift) asks this.
+    static func hasSurface(_ s: Snapshot) -> Bool {
+        if s.picker != nil || s.preview != nil || s.airAim != nil || s.campaignOffer != nil { return true }
+        if let selected = s.selected, selected.isUnit { return true }
+        return false
+    }
+
+    /// The one bottom surface, in `hasSurface`'s order.
+    @ViewBuilder private var surface: some View {
+        if let picker = snapshot.picker {
+            PickerSheet(picker: picker, snapshot: snapshot, game: game)
+        } else if let preview = snapshot.preview {
+            ForecastStrip(preview: preview, game: game)
+        } else if let aim = snapshot.airAim {
+            AirAimBar(aim: aim, game: game)
+        } else if let offer = snapshot.campaignOffer {
+            CampaignOfferPlate(offer: offer, game: game)
+        } else if let selected = snapshot.selected, selected.isUnit {
+            // Your city opens its page (NativeCity.swift), not a tray. A waiting promotion is the tray; a campaign's
+            // member shows its campaign.
+            if let promotion = selected.promotion, promotion.open {
+                UnitOrderPromotionTray(unit: selected, promotion: promotion, game: game)
+            } else if let card = snapshot.campaign, card.member {
+                CampaignCardView(card: card, unit: selected, game: game)
+            } else {
+                UnitTray(unit: selected, game: game, campaign: snapshot.campaign)
+            }
+        }
     }
 
     /// The turn button's words: the first decision left, in the web's words, or End turn.
@@ -357,6 +388,8 @@ struct Foot: View {
             return ("Choose production", name)
         case "research":
             return ("Choose research", nil)
+        case "air":
+            return ("Aircraft ready", first.label)
         case "free_techs":
             return ("Choose free technologies", nil)
         case "diplomacy":
@@ -373,17 +406,9 @@ struct Foot: View {
             if snapshot.picker == nil, let line = snapshot.notice ?? game.problem {
                 NoticeLine(text: line)
             }
-            if let picker = snapshot.picker {
-                PickerSheet(picker: picker, snapshot: snapshot, game: game)
-            } else if let preview = snapshot.preview {
-                ForecastStrip(preview: preview, game: game)
-            } else if let selected = snapshot.selected, selected.isUnit {
-                // Your city opens its page (NativeCity.swift), not a tray. A waiting promotion is the tray.
-                if let promotion = selected.promotion, promotion.open {
-                    UnitOrderPromotionTray(unit: selected, promotion: promotion, game: game)
-                } else {
-                    UnitTray(unit: selected, game: game)
-                }
+            // One bottom surface: an offer that asks a question takes the tray's place, never stacks above it.
+            if Foot.hasSurface(snapshot) {
+                surface
             } else if let rows = snapshot.economy?.strip, !snapshot.finished, GoalStrip.shows(rows) {
                 // The faction goal's action and the queued orders, over the turn button (NativeEconomy.swift).
                 GoalStrip(rows: rows, game: game)
@@ -539,6 +564,8 @@ struct CloseButton: View {
 struct UnitTray: View {
     let unit: Selected
     let game: NativeGame
+    /// A unit sent at an enemy city can start (or join) a campaign against it (NativeCampaign.swift).
+    var campaign: CampaignCard? = nil
 
     private var stats: String {
         let hp = unit.hp ?? 0
@@ -566,9 +593,16 @@ struct UnitTray: View {
                 Spacer()
                 CloseButton { game.deselect() }
             }
-            Text(unit.status ?? unit.order.map(orderLine) ?? stats)
+            Text(campaign.map { "Headed for \($0.cityName)" } ?? unit.status ?? unit.order.map(orderLine) ?? stats)
                 .font(Atlas.body(14))
-                .foregroundColor(unit.status == nil && unit.order == nil ? Atlas.ink : Atlas.muted)
+                .foregroundColor(campaign == nil && unit.status == nil && unit.order == nil ? Atlas.ink : Atlas.muted)
+            if let campaign, !campaign.member, unit.order != nil {
+                Button(campaign.joining ? "Join campaign" : "Start campaign") {
+                    game.setCampaign([unit.id], city: campaign.city)
+                }
+                .buttonStyle(AtlasButtonStyle())
+                .accessibilityHint("Joins the campaign against \(campaign.cityName)")
+            }
             // A founder in hand brings the Settle lens: its key (NativeMapTools.swift).
             if let lens = game.snapshot?.lens, lens.settle {
                 SettleTrayKey(lens: lens)
