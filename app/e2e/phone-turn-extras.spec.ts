@@ -186,6 +186,8 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
 
     // Ordering it: the row then says it is ordered, with × to cancel.
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ goalDialog: 'Tomb' }));
+    // Ready marks the plate settled: while it rises, its buttons are still moving.
+    await expect(plate).toHaveAttribute('data-ready', 'true');
     await uncovered(confirm);
     await confirm.tap();
     await expect(plate).toHaveCount(0);
