@@ -86,7 +86,8 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
       orbs.push({ key: 'autoFire', label: firing ? 'Stop auto-fire' : 'Auto-fire', icon: 'mark-autofire', onClick: toggleAutoFireSelected, on: firing });
     }
     if (m.joinCampaign) { const join = m.joinCampaign; orbs.push({ key: 'campaign', label: 'Join', sub: join.city, icon: 'mark-campaign', onClick: join.run }); }
-    if (!m.canFound) orbs.push({ key: 'rest', label: m.canFortify ? 'Fortify' : 'Sleep', icon: m.canFortify ? 'fortify' : 'mark-sleep', onClick: sleepSelected, on: m.standing === 'Sleep' && !m.released, target: 'fortify' });
+    // A Settler founds and never rests; a Roman melee unit can found a city and is still a soldier.
+    if (!m.canFound || unit.military) orbs.push({ key: 'rest', label: m.canFortify ? 'Fortify' : 'Sleep', icon: m.canFortify ? 'fortify' : 'mark-sleep', onClick: sleepSelected, on: m.standing === 'Sleep' && !m.released, target: 'fortify' });
     orbs.push({ key: 'skip', label: 'Skip turn', icon: 'mark-skip', onClick: skipSelected, on: pending?.type === 'SkipUnit' });
     if (m.veteran) {
       const retiring = m.retiring, blocker = m.veteran.blocker;

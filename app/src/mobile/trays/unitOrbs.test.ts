@@ -62,6 +62,14 @@ describe('unitOrbs', () => {
     expect(rest.map((o) => o.key)).toEqual(['pillage', 'explore', 'campaign']);
   });
 
+  it('keeps Fortify beside Found city for a Roman melee unit, and gives a Settler no idle orb but Skip turn (#2431)', () => {
+    const founder = card({ canFound: true, foundLabel: 'Found city', foundBlocked: 'Needs a promotion.' });
+    const soldier = { ...unit, pillage: null, siege_offer: null } as unknown as UnitView;
+    expect(splitOrbs(unitOrbs(founder, soldier, view)).shown.map((o) => o.label)).toEqual(['Heal', 'Found city', 'Fortify', 'Skip turn']);
+    const settler = { ...soldier, kind: 'Settler', military: false } as unknown as UnitView;
+    expect(unitOrbs(founder, settler, view).map((o) => o.key)).not.toContain('rest');
+  });
+
   it("offers a campaign member Leave campaign, without repeating the city the status line names", () => {
     const o = unitOrbs(card({ campaignCity: 7, campaignName: 'Sardis' }), unit, view).find((o) => o.key === 'campaign');
     expect(o).toMatchObject({ label: 'Leave campaign' });

@@ -847,7 +847,8 @@ impl ClientSession {
                     UnitAction::new("stops", if adding { "Done" } else { "Add a stop" }).on(adding),
                 );
             }
-            if !is_founder_candidate(view, unit) {
+            // A Settler founds and never rests; a Roman melee unit can found a city and is still a soldier.
+            if !is_founder_candidate(view, unit) || unit.military {
                 let resting = matches!(
                     pending,
                     Some(Order::SleepUnit {
