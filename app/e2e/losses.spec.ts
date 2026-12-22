@@ -192,7 +192,7 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
     await page.getByRole('button', { name: /^Choose production/ }).click();
     await expect(report).toBeHidden();
     await expect(city).toBeVisible();
-    // A rival's era notice takes the same spot: an open report has that news, so the notice never covers its close button.
+    // A rival's era notice takes the same spot: it waits while the report is open, so it never covers the close button.
     await page.evaluate(() => {
       const store = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum, s = store.getState(), v = s.views![s.seat]!;
       const rival = v.players.find((p) => p.team !== v.team)!.id;
@@ -204,6 +204,8 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
     await report.getByRole('button', { name: 'Close report' }).click({ trial: true, timeout: 3_000 });
     await expect(notice).toBeHidden();
     await page.screenshot({ path: `${art}/${width}x${height}-22-narrow-report-notice.png` });
+    await page.keyboard.press('l');
+    await expect(notice, 'the notice comes back once the report closes').toBeVisible();
   });
 }
 

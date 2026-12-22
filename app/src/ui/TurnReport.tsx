@@ -65,6 +65,9 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   );
 }
 
+/** Up to 960 px the report takes the left column: over the unit and city panel (touch.css), where rivals' notices also sit. */
+export const reportTakesColumn = () => !!globalThis.matchMedia?.('(min-width: 700px) and (max-width: 960px)').matches;
+
 /** Drawer with a turn's events, grouped and filterable, steppable through recent turns; click a line to jump there. */
 export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const report = useGame(viewedReport);
@@ -123,12 +126,12 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     if (!requested) set({ reportTurn: null, reportArrow: null });
   }, [requested, set]);
-  // Up to 960 px the report hides the unit and city panel (touch.css), so choosing something closes it. Picking the
-  // same thing again counts: `select` always makes a new selection.
+  // Choosing something closes the report where it hides the panel. Picking the same thing again counts: callers pass
+  // `select` a new object.
   useEffect(() => {
     if (!open || embedded) return;
     return useGame.subscribe((s, prev) => {
-      if (s.reportOpen && s.selection && s.selection !== prev.selection && globalThis.matchMedia?.('(min-width: 700px) and (max-width: 960px)').matches) set({ reportOpen: false });
+      if (s.reportOpen && s.selection && s.selection !== prev.selection && reportTakesColumn()) set({ reportOpen: false });
     });
   }, [open, embedded, set]);
   useEffect(() => { setExpanded(null); }, [report]);

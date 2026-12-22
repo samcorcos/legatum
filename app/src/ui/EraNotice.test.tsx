@@ -84,6 +84,21 @@ describe('the banner', () => {
     expect(host.querySelector('[data-testid="era-notice"]')!.textContent).toContain('entered the Renaissance era');
   });
 
+  it('waits for a report in the same column to close, then runs its full time (#2504)', () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    show([levy, { type: 'EraEntered', player: 2, era: 4, first: false }]);
+    act(() => useGame.setState({ reportOpen: true }));
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(banner()).toBeNull();
+    expect(host.querySelector('[data-testid="era-notice"]')).toBeNull();
+    act(() => useGame.setState({ reportOpen: false }));
+    expect(banner()).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(8_900); });
+    expect(banner()).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(200); });
+    expect(host.querySelector('[data-testid="era-notice"]')).not.toBeNull();
+  });
+
   it('a click or its close button moves on at once', () => {
     show([levy]);
     act(() => { banner()!.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click(); });
