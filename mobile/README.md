@@ -37,7 +37,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - New game (`NativeSetup.swift`): your people, Standard or Blitz, the opponents (count, people, teams), the AI
     level, the map size and the map seed, with Start game bottom right. The rules are the web's, ported to Rust
     (`crates/client/src/lobby.rs`, called through the engine's `lobby_call`) and kept in step with
-    `app/src/lobby.ts` by `app/src/lobby.wasm.test.ts`; watching an all-AI game is not offered yet;
+    `app/src/lobby.ts` by `app/src/lobby.wasm.test.ts`. Under More options, First empire is Play or Watch;
+  - watching an all-AI game (`NativeObserver.swift`, `crates/native/src/observer.rs`, `crates/client/src/observer.rs`): the map with the turn and the four empires with the most VP on top, and a playback bar (step back and forward, speed ½× to 8×, Seen by Everything or one empire, Play or Pause). A watched game is not saved;
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
     after a game starts, after each turn, when the app goes to the background and on Back to title (this
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`

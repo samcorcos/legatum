@@ -39,11 +39,14 @@ struct LobbyPage: Decodable {
     let opponents: String
     let sharedTeams: Bool
     let teamCount: Int
+    /// Every empire is AI: the game is watched, not played (the first empire set to Watch).
+    let watching: Bool?
     let seats: [Seat]
     let maxPlayers: Int
     let minSeats: Int
 
     var isBlitz: Bool { lobby.blitz == true }
+    var isWatching: Bool { watching == true }
 }
 
 /// The lobby being set up. Each change goes through the shared rules and comes back as a new page; the lobby itself
@@ -135,9 +138,9 @@ struct SetupView: View {
 
     var body: some View {
         if let seat = picking, let page = setup.page {
-            PeoplePicker(game: game, title: seat == 0 ? "Your people" : "Choose an opponent",
+            PeoplePicker(game: game, title: page.isWatching ? "Choose an empire" : seat == 0 ? "Your people" : "Choose an opponent",
                          allowsRandom: seat != 0, chosen: page.lobby.slots[seat].faction) { faction in
-                if seat == 0 { game.faction = faction }
+                if seat == 0, !page.isWatching { game.faction = faction }
                 setup.change(["m": "set_slot", "seat": seat, "patch": ["faction": faction]])
                 picking = nil
             } onClose: { picking = nil }
@@ -170,7 +173,8 @@ struct SetupView: View {
                 PeopleBanner(faction: you.faction)
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("You play").font(Atlas.body(13)).foregroundColor(Atlas.muted)
+                        Text(page.isWatching ? "An AI plays this empire" : "You play")
+                            .font(Atlas.body(13)).foregroundColor(Atlas.muted)
                         Text(game.name(of: you.faction)).font(Atlas.title(22)).foregroundColor(Atlas.ink)
                     }
                     Spacer()
@@ -196,10 +200,10 @@ struct SetupView: View {
             }
         }
 
-        SetupSection(title: "Opponents", trailing: AnyView(
+        SetupSection(title: page.isWatching ? "Other empires" : "Opponents", trailing: AnyView(
             CountStepper(value: page.lobby.slots.count - 1,
                     canLower: page.lobby.slots.count > page.minSeats,
-                    canRaise: page.lobby.slots.count < page.maxPlayers) { up in
+                    canRaise: page.lobby.slots.count < page.maxPlayers, noun: page.isWatching ? "empire" : "opponent") { up in
                 setup.change(up ? ["m": "add_slot"] : ["m": "remove_slot", "seat": page.lobby.slots.count - 1])
             })) {
             Row(title: page.opponents) {
@@ -231,8 +235,17 @@ struct SetupView: View {
             ForEach(page.notes, id: \.self) { Hint(text: $0) }
         }
 
-        Disclosure(title: "Map seed", open: $more)
+        Disclosure(title: "More options", sub: page.isWatching ? "Watching every AI · map seed" : "Watch the AI play · map seed", open: $more)
         if more {
+            // Reachable while watching too, so nothing here says "your" (legatum-ui).
+            VStack(alignment: .leading, spacing: 8) {
+                SectionHeading(title: "First empire")
+                Segments(options: [Choice(id: "Play", line: "A person leads it"), Choice(id: "Watch", line: "Every empire is AI")],
+                         chosen: page.isWatching ? "Watch" : "Play") { id in
+                    setup.change(["m": "set_slot", "seat": 0, "patch": ["kind": id == "Watch" ? "ai" : "you"]])
+                }
+                SectionHeading(title: "Map seed")
+            }
             HStack(spacing: 8) {
                 TextField("Map seed", text: $seedText)
                     .keyboardType(.numberPad)
@@ -273,7 +286,7 @@ struct SetupView: View {
                 game.newGame()
             } label: {
                 VStack(spacing: 1) {
-                    Text(game.busy ? "Starting…" : "Start game")
+                    Text(game.busy ? "Starting…" : setup.page?.isWatching == true ? "Watch AI vs AI" : "Start game")
                     if let page = setup.page {
                         Text("\(page.isBlitz ? "Blitz · " : "")\(page.empires) empires · \(page.mapLabel.lowercased()) map")
                             .font(.system(size: 12))
@@ -298,7 +311,7 @@ struct OpponentsView: View {
     let onDone: () -> Void
 
     var body: some View {
-        PageFrame(title: "Opponents", onBack: onDone) {
+        PageFrame(title: setup.page?.isWatching == true ? "Other empires" : "Opponents", onBack: onDone) {
             if let page = setup.page {
                 VStack(spacing: 0) {
                     Toggle(isOn: Binding(get: { setup.teamsOn }, set: { on in
@@ -359,7 +372,7 @@ struct OpponentsView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                         HStack(spacing: 4) {
-                            Text(i == 0 ? "You" : "Opponent \(i)").font(Atlas.body(13))
+                            Text(page.isWatching ? "Empire \(i + 1)" : i == 0 ? "You" : "Opponent \(i)").font(Atlas.body(13))
                             // At 320 pt the name has no room for it beside the team button.
                             if setup.teamsOn {
                                 Image(systemName: "chevron.right")
@@ -579,14 +592,22 @@ private struct CountStepper: View {
     let value: Int
     let canLower: Bool
     let canRaise: Bool
+    /// "opponent", or "empire" while every empire is AI.
+    var noun = "opponent"
+
+    /// "1 other empire", "5 opponents": the count as VoiceOver says it.
+    private var spokenCount: String {
+        let one = noun == "empire" ? "other empire" : "opponent"
+        return value == 1 ? "1 \(one)" : "\(value) \(one)s"
+    }
     let onStep: (Bool) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            step("minus", up: false, enabled: canLower, label: "One fewer opponent")
+            step("minus", up: false, enabled: canLower, label: "One fewer \(noun)")
             Text("\(value)").font(Atlas.number(16)).foregroundColor(Atlas.ink).frame(minWidth: 28)
-                .accessibilityLabel("\(value) opponents")
-            step("plus", up: true, enabled: canRaise, label: "One more opponent")
+                .accessibilityLabel(spokenCount)
+            step("plus", up: true, enabled: canRaise, label: "One more \(noun)")
         }
         .background(Capsule().fill(Atlas.vellum))
         .overlay(Capsule().stroke(Atlas.rule, lineWidth: 1))
