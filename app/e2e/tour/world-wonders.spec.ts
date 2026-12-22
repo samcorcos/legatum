@@ -96,7 +96,7 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     await expect(cta).toHaveCount(0);
   });
 
-  test('a city building a wonder a met rival is also building warns with both paces', async ({ page }) => {
+  test('a city building a wonder a met rival also builds warns with both paces', async ({ page }) => {
     const fixture = improvementCity({ techs: ['Masonry'] });
     await loadFixture(page, coreFixture(fixture), 12);
     const city = fixture.cities[0];
