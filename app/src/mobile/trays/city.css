@@ -69,7 +69,13 @@
 .m-build-pic { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--rule-2); }
 .m-build-facts { flex: 1 1 auto; min-width: 0; }
 .m-build-class { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-tiles.m-build-tiles { margin-top: 2px; }
+/* Up to five figures beside the painting: each tile is as wide as its figure, and at 320 px the last ones take a second
+   line. The clip hides the divider of the tile that starts it. */
+.m-tiles.m-build-tiles { margin-top: 2px; flex-wrap: wrap; overflow-x: clip; }
+:root:root .m-build-tiles .m-tile { flex: 1 1 auto; padding: 4px 1px; }
+.m-build-tiles .m-tile + .m-tile::after { left: -1px; }
+.m-build-tiles .m-tile-num { gap: 3px; }
+.m-build-tiles .m-tile-num b { font-size: 17px; }
 .m-build-effect { margin: 2px 0 0; font-size: 13px; line-height: 1.25; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .m-build-acts { display: flex; gap: 6px; margin-top: 6px; }
 .m-build-acts .m-btn { padding: 0 10px; font-size: 14px; gap: 3px; }

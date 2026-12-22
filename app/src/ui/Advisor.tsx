@@ -349,6 +349,8 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   if (target.name === 'research' && inShell()) {
     return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true };
   }
+  // Improve's rows (Upgrade, Siege) sit right under their heading in a small window: the ring lies on the button's edge.
+  if (el?.closest('.improve-row')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, tile: false, inset: true };
   // An Age card's Pay button fills its card under the card's last line: the ring is drawn on the button, not around it,
   // light on the gilt fill with a gilt line just outside it (#2147).
   if (target.name === 'ageCardPay' && el?.matches('.agc-pay')) return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true, onFill: true };
