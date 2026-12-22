@@ -11,6 +11,7 @@ struct GameView: View {
     private var pageOpen: Bool {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
             || game.snapshot?.empire != nil || game.snapshot?.airPage != nil
+            || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
             || game.snapshot?.warPrompt != nil || momentOpen
     }
@@ -73,7 +74,8 @@ struct GameView: View {
                     UnitOrderWarPage(prompt: prompt, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let page = snapshot.airPage {
                     AirWingPageView(page: page, snapshot: snapshot, game: game)
-                } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil {
+                } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil
+                            || snapshot.deal != nil || snapshot.ledger != nil {
                     // The race and diplomacy pages (NativeRivals.swift).
                     RivalsLayer(snapshot: snapshot, game: game)
                 }

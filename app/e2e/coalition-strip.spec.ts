@@ -1,5 +1,5 @@
 // The coalition strip under a runaway leader's row in the Victory race: once a rival leads the next team by 3 VP, its row
-// says so and offers one action, "Join the coalition against …", which declares War and offers an Alliance to every
+// says so and offers one action, "Declare War and join", which declares War and offers an Alliance to every
 // empire already at War with it in one confirmation, and pledges to the coalition pact (rules 97). With nobody to ally
 // with, Join the coalition is the pledge alone. Staged on a real turn-20 save (render only: standings, one War and the
 // pact the core would show against that leader).
@@ -62,7 +62,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     // The strip sits right under the leader's row.
     await expect(page.locator(`.rivals [data-rival-team="${leader}"] + [data-testid="coalition-strip"]`)).toHaveCount(1);
     const join = strip.getByTestId('join-coalition');
-    await expect(join).toHaveText('Join the coalition');
+    await expect(join).toHaveText('Declare War and join');
     await expect(join).toBeInViewport();
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-01-strip.png` });
     await join.click();
@@ -139,7 +139,7 @@ test('joining from the near-victory alarm keeps an Alliance offer you already se
   }, { terms, leader });
   const screen = page.getByTestId('alarm-screen');
   await expect(screen).toBeVisible();
-  const primary = screen.getByRole('button', { name: /^Join the coalition/ });
+  const primary = screen.getByRole('button', { name: /^(Declare War and join|Join the coalition)/ });
   await expect(primary).toBeVisible();
   await primary.click();
   // The plate offers an Alliance only to the empire with no offer queued yet.
