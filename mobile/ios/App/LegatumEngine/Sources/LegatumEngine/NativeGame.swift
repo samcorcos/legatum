@@ -537,6 +537,8 @@ final class NativeGame: ObservableObject {
             adviseAfter(next)
             trackAdvisor(next)
         case .failure(let error):
+            // A background answer (the advisor's poll, a Settings change) that failed changes nothing on screen.
+            if keepsProblem { return }
             // A request the session could not read is a bug, not a refusal: say so rather than fail silently.
             Feel.invalid()
             problem = error.message

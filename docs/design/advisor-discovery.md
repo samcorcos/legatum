@@ -142,21 +142,25 @@ The native advisor is a port of the core of `advisorSuggestion`, drawn as spec Â
 | What it teaches | Trigger and target | Coverage |
 | --- | --- | --- |
 | Turn report, then how to win | Turn 2+ (menu, then Turn report); turn 3+ once the report is read (a lesson, Ã— is Got it) | `lessons_come_first_and_end_turn_last` |
-| Production | A city without a build: the turn button (Choose production) when it is the turn's first decision, else the city on the map (counting the tap cycle's taps: "Tap Bern twice." with a unit in it), Change production on its page, then the advised row, scrolled into view | `turn_one_teaches_the_capitals_build_through_the_turn_button`, `a_city_with_a_unit_in_it_counts_the_taps`, the 12-turn walk |
+| Production | A city without a build: the turn button (Choose production) when it is the turn's first decision, else the city on the map (counting the tap cycle's taps: "Tap Bern twice." with a unit in it, "Tap Bern twice more." or "Tap Bern again." from a unit on its tile), Change production on its page, then the advised row, scrolled into view | `turn_one_teaches_the_capitals_build_through_the_turn_button`, `a_city_with_a_unit_in_it_counts_the_taps`, `a_city_behind_two_units_counts_down_the_taps`, the 12-turn walk |
 | Research | The turn button (Choose research), else the research line at the top, then the advised row | `research_goes_through_the_turn_button_or_the_research_line` |
-| Move and attack | The unit, then its destination twice (or Move or Attack on the forecast strip) | `a_unit_is_moved_with_two_taps_then_its_button`, `an_attack_names_its_target` |
-| Found city, Sleep | The unit, then Found city or Sleep on its tray | `found_sleep_and_orders_native_screens_cannot_give` |
+| Move and attack | The unit (its taps counted on a shared tile: "Tap your Settler twice."), then its destination twice (or Move or Attack on the forecast strip) | `a_unit_is_moved_with_two_taps_then_its_button`, `an_attack_names_its_target`, `a_unit_on_a_shared_tile_counts_the_taps` |
+| A ranged shot | The unit, then the tray's Ranged Attack (it previews the nearest target; another target is tapped), then Ranged Attack on the forecast strip | `heal_upgrade_and_a_shot_use_the_trays_names` |
+| Found city, Fortify or Sleep, Skip turn, Heal, Upgrade, Explore | The unit, then the tray's orb by the label it shows (Fortify for a military unit, Sleep for any other); an orb the tray has no room for is "Tap More, then Explore." with the ring on More. Explore is a routine: three turns of exploring quiet it | `found_sleep_and_orders_native_screens_cannot_give`, `heal_upgrade_and_a_shot_use_the_trays_names`, `exploring_is_taught_through_its_button`; the 12-turn walk checks each line against the tray's labels |
 | A Settler's city site | The ring on the Hard plan's destination when the taps can't get there (a tile your own unit holds), else no ring | the same test |
 | End turn | The turn button, once every decision is made; quiet after three turns of practice | `routines_stop_after_three_turns_of_practice` |
 
+The tip is silent on the turn report, the race and rival pages, the Declare War page (`Screen::rivals_open`, `Screen::war_prompt`), Settings, saves and the economy pages, and while a promotion is being chosen (the chooser takes the tray's place).
+
 Not on the native screens yet, each for its reason:
 
-- **Strategy tips** (`advisorTips.ts`: army, war, support, second defender, heal under threat, Gold, resource): each needs a control native lacks (Buy, Heal, Support) or a page (the race's army figures) to point at. Port each with its control.
-- **Discovery lessons** (`advisorDiscovery.ts`): they teach optional controls (Auto-explore, automation, queues, Heal, Pillage, Upgrade, Siege) that the native tray does not have yet.
+- **Strategy tips** (`advisorTips.ts`: army, war, support, second defender, heal under threat, Gold, resource): each needs a page native lacks (the race's army figures, the Gold forecast) or a trigger not yet ported. Heal and Upgrade are taught when the Hard plan orders them; port the rest with their pages.
+- **Discovery lessons** (`advisorDiscovery.ts`): they teach optional orders the plan rarely gives (Pillage, Siege, Auto-fire, Add a stop, Disband). Pillage, Disband and Auto-fire plan orders get the plain "Give your unit an order" step on purpose (`pillage_disband_and_auto_fire_get_the_plain_step`).
 - **The new-era card**: native has no era moment yet (the moments lane).
-- **Ranged attacks, Pillage and promotions**: the native unit tray has none of these orders yet (the unit orders lane, #2360). A ranged plan order gets the plain "Give your unit an order" step.
-- **Automation and Auto-explore**: no Automate or Explore button natively; an Explore plan order says "Tap a tile near the dark edge, twice." with no ring, because the plan names no tile. Moving the unit by hand is what native practises: three turns of moves quiet the step (`exploring_by_hand_quiets_the_explore_step`). The race and rival pages get no tip (`Screen::rivals_open`), as the report does; a unit on a shared tile counts its taps ("Tap your Settler twice.", `a_unit_on_a_shared_tile_counts_the_taps`).
-- **Queues**: native production and research pick one item; there is no + Queue.
+- **Promotions**: the chooser explains itself, and the tip waits while it is open.
+- **Economy orders (#2359), deliberately not taught yet**: each is optional and the Hard plan's choice would read as an order, so each waits for its own trigger. Buy beside the build: an established city with spare Gold and a long build. City Automate: a city idle for 3 turns. Faction goal actions: the goal's row over the turn button already asks. The research goal: once the queue has run dry twice. The Science conversion: once every technology is known (its picker asks). Buy a city (Byzantium): a buyable rival city in sight with the Gold to pay.
+- **Queues**: native production and research pick one item, with the research goal for later; no queue is taught.
 - **Buy a tile**: the city page lists tiles to buy, but the Hard plan's tile purchases are not taught.
 - **End turn anyway**: the advisor never teaches ending with decisions left; the turn button's End turn anyway explains itself.
 - **Answering an offer** (`Decision::Diplomacy`): the race page shows the offer waiting; the advisor skips it.
+- **Free technologies** (`Decision::FreeTechs`): the turn button reads Choose N free technologies and opens its own page; the advisor skips it (`free_technologies_are_left_to_their_own_page`).

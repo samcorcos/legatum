@@ -109,8 +109,16 @@ pub enum Control {
     ChangeProduction,
     /// The unit tray's Found city.
     Found,
-    /// The unit tray's Sleep.
+    /// The unit tray's Fortify (a military unit) or Sleep.
     Sleep,
+    /// The unit tray's Explore (or More, then Explore, when the tray has no room for it).
+    Explore,
+    /// The unit tray's Heal (or under More).
+    Heal,
+    /// The unit tray's Ranged Attack, which previews a shot at the nearest target.
+    Aim,
+    /// The unit tray's Upgrade (or under More).
+    Upgrade,
     /// The forecast strip's Move or Attack.
     Confirm,
 }
@@ -163,6 +171,8 @@ pub struct Screen {
     pub report_open: bool,
     /// The victory race or a rival's page is open: none of the advisor's steps can be done there.
     pub rivals_open: bool,
+    /// The Declare War page is open: the player answers it first.
+    pub war_prompt: bool,
     /// A previewed move or attack, waiting for a second tap or its button.
     pub preview: Option<(UnitId, Hex)>,
 }
@@ -644,10 +654,11 @@ fn tap_step(
     let n = taps_to(input.view, at, current, entry);
     let on_tile = current.is_some_and(|c| tile_cycle(input.view, at).contains(&c));
     let instruction = match (on_tile, n) {
+        // Already selected (0): the step is done, and its plain wording stands.
+        (true, 0) | (false, 0 | 1) => format!("Tap {what}."),
         (true, 1) => format!("Tap {what} again."),
         (true, 2) => format!("Tap {what} twice more."),
         (true, n) => format!("Tap {what} {n} more times."),
-        (false, 0 | 1) => format!("Tap {what}."),
         (false, 2) => format!("Tap {what} twice."),
         (false, n) => format!("Tap {what} {n} times."),
     };
@@ -846,7 +857,11 @@ fn unit_suggestion(
             format!("Give your {name} an order"),
             why,
             vec![step(
-                "Tap Sleep, or move it, or tap Skip.",
+                if unit.military {
+                    "Tap Fortify or Skip turn, or move it."
+                } else {
+                    "Tap Sleep or Skip turn, or move it."
+                },
                 control(Control::Sleep),
             )],
             current,
@@ -920,16 +935,86 @@ fn unit_suggestion(
                 current,
             ))
         }
+        // The tray's Heal: it sleeps until healed.
+        Order::SleepUnit {
+            until_healed: true, ..
+        } => Some(base(
+            format!("Heal your {name}"),
+            "Healing keeps it in place until it is back to full health.".into(),
+            vec![step("Tap Heal.", control(Control::Heal))],
+            current,
+        )),
+        // The tray names it Fortify for a military unit, Sleep for any other.
+        Order::SleepUnit { .. } if unit.military => Some(base(
+            format!("Fortify your {name}"),
+            if can_fortify(view, unit) {
+                "Fortifying keeps it in place: it defends better and heals.".into()
+            } else {
+                "Fortifying keeps it in place. A nearby enemy can wake it.".into()
+            },
+            vec![step("Tap Fortify.", control(Control::Sleep))],
+            current,
+        )),
         Order::SleepUnit { .. } => Some(base(
             format!("Put your {name} to sleep"),
-            if can_fortify(view, unit) {
-                "Sleeping keeps it in place: it defends better and heals.".into()
-            } else {
-                "Sleeping keeps this unit in place. A nearby enemy can wake it.".into()
-            },
+            "Sleeping keeps this unit in place. A nearby enemy can wake it.".into(),
             vec![step("Tap Sleep.", control(Control::Sleep))],
             current,
         )),
+        Order::UpgradeUnit { .. } => Some(base(
+            format!("Upgrade your {name}"),
+            "An upgrade turns it into the newer unit of its line, for Gold.".into(),
+            vec![step("Tap Upgrade.", control(Control::Upgrade))],
+            current,
+        )),
+        // A shot: tap the target, then the forecast strip's Ranged Attack (or the target again).
+        Order::RangedAttack { target: at, .. } => {
+            let at = *at;
+            let target = match (
+                view.cities
+                    .iter()
+                    .find(|c| c.pos == at && other_side(view, c.owner)),
+                view.units
+                    .iter()
+                    .find(|u| u.pos == at && other_side(view, u.owner)),
+            ) {
+                (Some(c), _) => c.name.clone(),
+                (None, Some(e)) => format!("the {}", unit_name(view, e.owner, e.kind)),
+                _ => "the ringed tile".into(),
+            };
+            let title = format!("Fire with your {name}");
+            let why = "A ranged attack hits without moving and takes no damage back.".to_string();
+            // The orb previews the nearest target; another one is aimed at with a tap on it.
+            let aimed = input.screen.preview.filter(|(u, _)| *u == unit.id);
+            if aimed.is_some_and(|(_, t)| t != at) {
+                return Some(base(
+                    title,
+                    why,
+                    vec![step(format!("Tap {target}."), tile(at))],
+                    current,
+                ));
+            }
+            if aimed.is_some() {
+                return Some(base(
+                    title,
+                    why,
+                    vec![
+                        step(format!("Tap {target}."), tile(at)),
+                        step(
+                            format!("Tap Ranged Attack, or tap {target} again."),
+                            control(Control::Confirm),
+                        ),
+                    ],
+                    2,
+                ));
+            }
+            Some(base(
+                title,
+                why,
+                vec![step("Tap Ranged Attack.", control(Control::Aim))],
+                current,
+            ))
+        }
         Order::FoundCity { .. } => Some(base(
             "Found a new city".into(),
             "A new city gives your empire more room to grow.".into(),
@@ -942,10 +1027,11 @@ fn unit_suggestion(
         } => Some(base(
             format!("Explore with your {name}"),
             "Exploring finds city sites, ruins and rivals.".into(),
-            vec![step("Tap a tile near the dark edge, twice.", None)],
+            vec![step("Tap Explore.", control(Control::Explore))],
             current,
         )),
-        // Orders the native screens cannot give yet: the plain step.
+        // Orders the advisor does not teach (Pillage, Disband, Auto-fire, Siege, a stop on a route):
+        // the plain step.
         _ => Some(idle("Each unit needs an order this turn.".into(), None)),
     }
 }
@@ -1012,7 +1098,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
     }
     let skipped = |id: &str| input.skipped.iter().any(|s| s == id);
     // The report teaches itself once open; the race and rival pages name none of its controls.
-    if screen.report_open || screen.rivals_open {
+    if screen.report_open || screen.rivals_open || screen.war_prompt {
         return None;
     }
     if view.turn > 1 && !memory.seen("report") && !screen.picker_open() {
@@ -1125,12 +1211,6 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                         && !plan.is_some_and(|p| opens_war(view, p, o))
                 });
                 let kind = match choice {
-                    // The native screens have no Auto-explore: the player explores by moving the
-                    // unit, so moving is what is practised and what quiets the step.
-                    Some(Order::SetAutomation {
-                        automation: Some(legatum_core::Automation::Explore),
-                        ..
-                    }) => Some(PracticeKind::Move),
                     Some(o) => practice_kind(Some(o), view),
                     None if unit.kind == UnitKind::Settler => None,
                     None => Some(PracticeKind::Move),

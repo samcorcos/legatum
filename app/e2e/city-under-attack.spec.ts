@@ -181,6 +181,10 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     await expect(card.locator('.siege-head')).toContainText(/Waypost Seven is under attack · .+/);
     await expect(card.locator('.siege-compact-facts')).toHaveText('100/100 Walls · Hit last turn · Falls in 4 turns');
     expect(await card.locator('.siege-compact-facts').evaluate((el) => el.scrollWidth <= el.clientWidth), 'the deciding facts fit on the compact line').toBe(true);
+    // A short window shows the two-line card, a taller one the full card (#2320).
+    const short = size.height <= 640;
+    await expect(card.locator('.siege-compact-facts')).toBeVisible({ visible: short });
+    await expect(card.locator('.siege-who')).toBeVisible({ visible: !short });
     const pos = await cityHex(page, setup.own);
     await page.evaluate(({ hex }) => (window as unknown as GameWindow).legatum.getState().jumpTo(hex), { hex: pos });
     await page.waitForTimeout(700);
@@ -213,7 +217,12 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     await expect(card).toBeVisible();
     await expect(card).toHaveAttribute('data-kind', 'approach');
     await expect(card).toContainText('Army closing on Waypost Seven');
-    await expect(card.locator('.siege-head')).toHaveText('Army closing on Waypost Seven · 2 turns away');
+    await expect(card.locator('.siege-head')).toHaveText('Army closing on Waypost Seven');
+    // The short window's card keeps when it arrives and who is coming, whole (#2320).
+    const facts = card.locator('.siege-compact-facts');
+    await expect(facts).toBeVisible({ visible: size.height <= 640 });
+    await expect(facts).toHaveText(/^2 turns away · 2 Spearmen from .+ within 3 tiles$/);
+    expect(await card.evaluate((el) => [el, ...el.querySelectorAll('.siege-head, .siege-compact-facts')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.className)), 'nothing runs off the card').toEqual([]);
     await expect(card.locator('.siege-who')).toContainText(/2 Spearmen from .+ within 3 tiles/);
     await expect(card.locator('.siege-forecast')).toContainText('Reaches it');
     // Not a siege: the banner stays calm and nothing becomes a pending decision.

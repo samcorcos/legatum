@@ -678,44 +678,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   if (!isFar(hexPx) && vc.besideImprovement.size) {
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => vc.besideImprovement.has(tile) && view.tiles[tile]?.visible === true);
   }
-  // Constructed wonders stand on their chosen tile (landmarks.ts); one being built this turn waits for its construction.
-  const building = moments && CONSTRUCTION_ANIMATION ? moments.plan.builds.filter((b) => b.wonder && moments.t < b.t + buildPhases(b).done) : [];
-  drawLandmarks(ctx, view, toScreen, hexPx, w, h, dpr, building.length ? (l) => building.some((b) => b.city === l.city) : undefined, fixedLandmarkBoxes, (g, near) => terrain.stampTowns(g, cam, w, h, dpr, near));
-  // A completion removes the site from the after-view. Keep its old state until the finish begins,
-  // then let the moment draw it alone; otherwise two semi-transparent cranes ghost over each other.
-  const activeSites = !CONSTRUCTION_ANIMATION ? [] : moments?.plan.builds.filter((b) => (b.wonder || b.walls) && moments.t >= b.t && moments.t < b.t + buildPhases(b).done) ?? [];
-  const currentSiteCities = new Set(sitesOf(view).map((s) => s.city));
-  const oldSites: ConstructionSite[] = !CONSTRUCTION_ANIMATION ? [] : moments?.plan.builds.filter((b) => (b.wonder || b.walls) && b.to >= 1 && moments.t < b.t && !currentSiteCities.has(b.city)).map((b) => ({
-    city: b.city, owner: b.owner, tile: b.tile, hex: b.at,
-    building: b.item.kind === 'Building' || b.item.kind === 'Wonder' ? b.item.building : 'Walls',
-    era: Math.max(0, (view.players.find((p) => p.id === b.owner)?.era ?? 1) - 1),
-    k: b.from, stage: constructionStage(b.from), seed: b.seed, walls: b.walls,
-  })) ?? [];
-  drawConstructionSites(ctx, view, toScreen, hexPx, w, h, dpr, moments?.hold.sites, fixedLandmarkBoxes, oldSites, new Set(activeSites.map((b) => b.city)));
-  // Egypt's Royal Tomb, staged while the work is on, then standing beside its capital (tombLandmark.ts).
-  drawTombs(ctx, view, toScreen, hexPx, w, h, dpr, fixedLandmarkBoxes);
-  // A town being founded or growing, walls going up, land changing hands: drawn into the land, under everything else.
-  if (moments && momentView) drawMomentGround(ctx, moments.plan, moments.t, momentView);
-  if (inp.lensTiles?.length) drawLens(ctx, inp.lensTiles, cam, w, h, view.width, dpr, look);
-  // Yield icons draw over the Settle tint, so the lens does not hide them.
-  // Tile yields sit under every unit and banner: quiet enough to leave on.
-  // A unit resting on a wonder's tile covers its middle: the bonus keeps clear of its counter.
-  const tokenCovers = isFar(hexPx) || !vc.wonderUnits.length ? [] : vc.wonderUnits.map((u) => {
-    const p = toScreen(inp.unitPos.get(u.id) ?? hexToPixel(u.pos, HEX_SIZE)), t = tokenHalf(hexPx);
-    return { x: p.x - t, y: p.y - t, w: t * 2, h: t * 2 };
-  });
-  // Where the yield icons show and there is room, a wonder tile's "+25%" folds into its cluster (after the boosted yield) and
-  // the tile gets no pill; a cramped or unit-covered cluster leaves the bonus to the pill (foldedBonuses).
-  const yieldCovers = displacedImpCovers.length ? [...mapCovers, ...displacedImpCovers] : mapCovers;
-  const folded = overlays.yields ? foldedBonuses(inp.yieldTiles ?? [], cam, w, h, view.width, yieldCovers, tokenCovers) : new Set<number>();
-  const yieldTiles = (inp.yieldTiles ?? []).map((t) => t.bonus && !folded.has(t.index) ? { ...t, bonus: undefined } : t);
-  if (yieldTiles.length) drawYieldIcons(ctx, yieldTiles, cam, w, h, view.width, dpr, look, inp.lens === 'settle', yieldCovers);
   const hxCenter = (hx: Hex) => hexToPixel(hx, HEX_SIZE);
   const S2 = (hx: Hex) => {
     const p = hxCenter(hx);
     return worldToScreen(cam, w, h, p.x, p.y);
   };
-  // Roads: above terrain, below towns/walls, resource medallions, banners and units.
+  // The lens tints the land under the roads, so a road stays whole across tinted tiles.
+  if (inp.lensTiles?.length) drawLens(ctx, inp.lensTiles, cam, w, h, view.width, dpr, look);
+  // Roads: above terrain, natural wonders and improvements, below towns, built wonders and their sites, yield icons,
+  // resource medallions, banners and units.
   const paintRoads = (ctx: CanvasRenderingContext2D) => {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -739,6 +710,37 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   } else {
     paintRoads(ctx);
   }
+  // Constructed wonders stand on their chosen tile (landmarks.ts); one being built this turn waits for its construction.
+  const building = moments && CONSTRUCTION_ANIMATION ? moments.plan.builds.filter((b) => b.wonder && moments.t < b.t + buildPhases(b).done) : [];
+  drawLandmarks(ctx, view, toScreen, hexPx, w, h, dpr, building.length ? (l) => building.some((b) => b.city === l.city) : undefined, fixedLandmarkBoxes, (g, near) => terrain.stampTowns(g, cam, w, h, dpr, near));
+  // A completion removes the site from the after-view. Keep its old state until the finish begins,
+  // then let the moment draw it alone; otherwise two semi-transparent cranes ghost over each other.
+  const activeSites = !CONSTRUCTION_ANIMATION ? [] : moments?.plan.builds.filter((b) => (b.wonder || b.walls) && moments.t >= b.t && moments.t < b.t + buildPhases(b).done) ?? [];
+  const currentSiteCities = new Set(sitesOf(view).map((s) => s.city));
+  const oldSites: ConstructionSite[] = !CONSTRUCTION_ANIMATION ? [] : moments?.plan.builds.filter((b) => (b.wonder || b.walls) && b.to >= 1 && moments.t < b.t && !currentSiteCities.has(b.city)).map((b) => ({
+    city: b.city, owner: b.owner, tile: b.tile, hex: b.at,
+    building: b.item.kind === 'Building' || b.item.kind === 'Wonder' ? b.item.building : 'Walls',
+    era: Math.max(0, (view.players.find((p) => p.id === b.owner)?.era ?? 1) - 1),
+    k: b.from, stage: constructionStage(b.from), seed: b.seed, walls: b.walls,
+  })) ?? [];
+  drawConstructionSites(ctx, view, toScreen, hexPx, w, h, dpr, moments?.hold.sites, fixedLandmarkBoxes, oldSites, new Set(activeSites.map((b) => b.city)));
+  // Egypt's Royal Tomb, staged while the work is on, then standing beside its capital (tombLandmark.ts).
+  drawTombs(ctx, view, toScreen, hexPx, w, h, dpr, fixedLandmarkBoxes);
+  // A town being founded or growing, walls going up, land changing hands: drawn into the land, under everything else.
+  if (moments && momentView) drawMomentGround(ctx, moments.plan, moments.t, momentView);
+  // Yield icons draw over the Settle tint, so the lens does not hide them.
+  // Tile yields sit under every unit and banner: quiet enough to leave on.
+  // A unit resting on a wonder's tile covers its middle: the bonus keeps clear of its counter.
+  const tokenCovers = isFar(hexPx) || !vc.wonderUnits.length ? [] : vc.wonderUnits.map((u) => {
+    const p = toScreen(inp.unitPos.get(u.id) ?? hexToPixel(u.pos, HEX_SIZE)), t = tokenHalf(hexPx);
+    return { x: p.x - t, y: p.y - t, w: t * 2, h: t * 2 };
+  });
+  // Where the yield icons show and there is room, a wonder tile's "+25%" folds into its cluster (after the boosted yield) and
+  // the tile gets no pill; a cramped or unit-covered cluster leaves the bonus to the pill (foldedBonuses).
+  const yieldCovers = displacedImpCovers.length ? [...mapCovers, ...displacedImpCovers] : mapCovers;
+  const folded = overlays.yields ? foldedBonuses(inp.yieldTiles ?? [], cam, w, h, view.width, yieldCovers, tokenCovers) : new Set<number>();
+  const yieldTiles = (inp.yieldTiles ?? []).map((t) => t.bonus && !folded.has(t.index) ? { ...t, bonus: undefined } : t);
+  if (yieldTiles.length) drawYieldIcons(ctx, yieldTiles, cam, w, h, view.width, dpr, look, inp.lens === 'settle', yieldCovers);
   // Banner positions are known up front so the resource medallions below them can keep clear.
   const bannerMotion = moments?.hold.banner;
   // Known resources, on every lens (as in Civ): top of the hex, under units and banners.

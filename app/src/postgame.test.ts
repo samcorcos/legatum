@@ -53,6 +53,19 @@ describe('postGame', () => {
     expect(postGame({ ...view(history), history: undefined })).toBeNull();
   });
 
+  it('ranks a score game by final score on every tab, and draws no VP target', () => {
+    const v = view(history, { winner: 1 });
+    const score = [300, 900, 0];
+    v.players = v.players.map((p, i) => ({ ...p, alive: true, score: [['Cities', 1, score[i]]] })) as PlayerPublic[];
+    v.players.push({ ...v.players[0], id: 3, team: 3, faction: 'Rome', score: [['Cities', 5, 500]] } as PlayerPublic);
+    v.history = { ...history, empires: [...history.empires, empire([0, 0, 0, 0, 0, 0])] };
+    const pg = postGame(v)!;
+    // Rome (500, no VP) outranks Switzerland (300, 10 VP).
+    expect(pg.stats.map((r) => [r.empire.id, r.score])).toEqual([[1, 900], [3, 500], [0, 300], [2, 0]]);
+    expect(pg).toMatchObject({ scored: true, target: null });
+    expect(postGame(view(history))).toMatchObject({ scored: false, target: 10 });
+  });
+
   it('orders empires winner first, then by final VP, and names the viewer You', () => {
     const pg = postGame(view(history))!;
     expect(pg.empires.map((e) => e.id)).toEqual([0, 1, 2]);

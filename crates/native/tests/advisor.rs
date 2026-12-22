@@ -65,11 +65,32 @@ fn follow(s: &mut ClientSession, snap: &Value) {
                 call(s, json!({"m": "research", "tech": item}));
             }
         }
-        (Some("control"), Some("found")) => {
-            call(s, json!({"m": "found"}));
-        }
-        (Some("control"), Some("sleep")) => {
-            call(s, json!({"m": "sleep"}));
+        (
+            Some("control"),
+            Some(key @ ("found" | "sleep" | "skip" | "explore" | "heal" | "upgrade" | "aim")),
+        ) => {
+            // The step names the orb as the selected unit's tray shows it ("Tap Fortify.", or "Tap More, then
+            // Explore." when the tray has no room for it).
+            let selected = &snap["selected"];
+            let find = |list: &str| {
+                selected[list]
+                    .as_array()
+                    .and_then(|a| a.iter().find(|o| o["key"] == key).cloned())
+            };
+            let instruction = step["instruction"].as_str().unwrap();
+            let said = match (find("actions"), find("more")) {
+                (Some(orb), _) => format!("Tap {}.", orb["label"].as_str().unwrap()),
+                (None, Some(orb)) => format!("Tap More, then {}.", orb["label"].as_str().unwrap()),
+                _ => panic!("no {key} orb on the tray: {card} {selected}"),
+            };
+            assert!(
+                instruction.starts_with(&said[..said.len() - 1]),
+                "{instruction} / {said}"
+            );
+            match key {
+                "found" | "sleep" | "skip" => call(s, json!({"m": key})),
+                _ => call(s, json!({"m": "unit_order", "do": key})),
+            };
         }
         (Some("control"), Some("confirm")) => {
             call(s, json!({"m": "confirm"}));

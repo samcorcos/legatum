@@ -14,13 +14,17 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
 - **Native wording goes through a `native` flag, never the JSON.** The web phone layout reads the same `phone`
   lines, so where the native screens differ (the turn button instead of Next and This Turn, research as a list, a
   city's page from the map) `GuideContent.tsx` takes `native` (only the export passes it) and branches there.
-  Lines about screens native has not built (This Turn, queues, goal actions, the Pay button) are replaced by a line that points at the classic screens, or read as the web's.
+  Lines about screens native has not built (This Turn, queues, the Pay button, aircraft orders, supply) are replaced by
+  a line that points at the classic screens, or left out. The guard test bans UI nouns as well as control names
+  (key hints, "panel", "chip", "tooltip", "side card", "unit rotation", "Hangar line"): wrong facts hid behind words
+  the first guard did not list.
 - **The advisor's choice is Rust; the wording is for taps.** `crates/client/src/advisor.rs` ports the core of
-  `advisorSuggestion` (lessons, build, research, moves, Found, Sleep, End turn, three turns of practice) against
-  native controls. Each step names a target (a tile, or a control such as `turn`, `changeProduction`, `research`,
-  `menu`, `found`, `sleep`, `confirm`, or a picker row by item). The session turns that into a gilt ring on the map
-  and a row index; Swift rings the matching control. Strategy tips, discovery lessons, the new-era card, ranged
-  attacks, pillage, promotions and automation are not ported.
+  `advisorSuggestion` (lessons, build, research, moves and shots, the tray's Found city, Fortify or Sleep, Skip turn,
+  Heal, Upgrade and Explore, End turn, three turns of practice) against native controls. Each step names a target (a
+  tile, or a control such as `turn`, `changeProduction`, `research`, `menu`, a tray orb's key, `confirm`, or a
+  picker row by item). The session turns that into a gilt ring on the map and a row index, and rewrites a step whose
+  orb is under More ("Tap More, then Explore."); Swift rings the matching control. Strategy tips, discovery lessons,
+  the new-era card and the economy orders are not ported (`docs/design/advisor-discovery.md`, Native screens).
 - **Plan off the main thread, keep the brain.** The advisor follows a Hard AI plan for the player's seat
   (`legatum_wasm::advisor_brain`, shared with the web). The native session runs it on a background thread that
   takes the boxed `Brain` (it is `Send`) and returns it, so the brain's memory carries across turns. Snapshots say
@@ -49,3 +53,6 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
   pending). Assert "pending or present", or `wait_for_advice` first; never assert the plan is still running.
 - Settings (#2352) and the session share one stored memory (`legatum.native.advisor.v1`); Settings may write a
   partial object (`{"enabled": false}`), which `AdvisorMemory`'s `#[serde(default)]` fills in.
+- When a lane lands a native control the advisor names (#2360's tray: Explore, "Fortify" for military units,
+  "Skip turn"), the advisor's step wording and its ring follow in the same change: the ring is keyed by the orb's
+  key (`found`, `sleep`, `explore`), so a renamed or new orb needs a matching `Control`.

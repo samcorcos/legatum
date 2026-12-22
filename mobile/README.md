@@ -41,8 +41,10 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     posts each one to the app), so Continue opens whichever game was played last. The newest game keeps 3 turns
     and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
   - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select (a repeat tap on a tile goes round its units, then its city), preview and confirm on a
-    second tap), turn, Gold and Science on top (the research line opens research), the unit tray (Found city,
-    Skip, Sleep, Cancel order), the research picker, the forecast strip for a previewed move or attack, and one
+    second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
+    or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are in More; a waiting
+    promotion takes the tray's place; a ranged unit fires on a tap at a target; attacking an empire at Peace opens a
+    Declare War page; a captured city's page has Raze; `UnitOrders.swift`, `crates/native/src/unit_orders.rs`), the research picker, the forecast strip for a previewed move or attack, and one
     turn button that names the first decision left ("Choose production", "Choose research", "2 units need orders")
     and goes to it, with End turn anyway beside it, then End turn; a few lines about the turn that ended, which open
     the turn report;
@@ -94,8 +96,9 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     Play is on the title and in the game menu and reads `guide/phone.json`, the web Guide rendered by
     `app/src/ui/guideExport.test.tsx` with its `native` wording (a test keeps it to controls native has); the
     advisor is a one-line tip with your seal and × (spec §6) that rings the control or map tile to use next (Settings
-    turns it off). Not ported: strategy tips, discovery lessons, the new-era card, ranged attacks, pillage,
-    promotions and automation (`docs/design/advisor-discovery.md`, Native screens).
+    turns it off). It teaches the tray's orders by their labels (Fortify or Sleep, Skip turn, Heal, Upgrade,
+    Explore, Ranged Attack). Not ported: strategy tips, discovery lessons, the new-era card and the economy orders
+    (`docs/design/advisor-discovery.md`, Native screens).
 
   The Rust session (`crates/native/src/session.rs`) owns the selection, previews and orders and answers each tap
   with a JSON snapshot (`NativeSnapshot.swift` decodes the fields used). Every engine and map call runs on one

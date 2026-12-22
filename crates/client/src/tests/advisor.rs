@@ -235,11 +235,13 @@ fn found_sleep_and_orders_native_screens_cannot_give() {
         until_healed: false,
     }];
     let card = ask(&view, &[], Some(&sleep), Screen::default(), &schooled()).unwrap();
-    assert_eq!(card.title, "Put your Spearman to sleep");
+    // The tray names it Fortify for a military unit.
+    assert_eq!(card.title, "Fortify your Spearman");
     assert_eq!(
         card.why,
-        "Sleeping keeps it in place: it defends better and heals."
+        "Fortifying keeps it in place: it defends better and heals."
     );
+    assert_eq!(card.steps[1].instruction, "Tap Fortify.");
     assert_eq!(control_of(&card, 1), Some(Control::Sleep));
 
     // A Hard skip teaches waiting for reasons the card cannot show: the plain step instead.
@@ -248,7 +250,7 @@ fn found_sleep_and_orders_native_screens_cannot_give() {
     assert_eq!(card.title, "Give your Spearman an order");
     assert_eq!(
         card.steps[1].instruction,
-        "Tap Sleep, or move it, or tap Skip."
+        "Tap Fortify or Skip turn, or move it."
     );
 }
 
@@ -313,6 +315,12 @@ fn lessons_come_first_and_end_turn_last() {
         ..Default::default()
     };
     assert_eq!(ask(&view, &[], None, race, &memory), None);
+    // And the Declare War page, which is answered first.
+    let war = Screen {
+        war_prompt: true,
+        ..Default::default()
+    };
+    assert_eq!(ask(&view, &[], None, war, &memory), None);
 
     memory.mark_seen("report");
     let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();
@@ -492,9 +500,9 @@ fn the_tile_cycle_goes_round_and_keeps_a_lone_unit() {
 }
 
 #[test]
-fn exploring_by_hand_quiets_the_explore_step() {
-    // The native screens have no Auto-explore: a Scout the plan sends exploring is moved by hand,
-    // and three turns of that quiet its step.
+fn exploring_is_taught_through_its_button() {
+    // The tray's Explore orb is rung until the player has explored on 3 different turns;
+    // moving by hand is Move practice, not exploring.
     let mut s = game(&[0, 1]);
     let c = city(&mut s, 0, hex(3, 3));
     let scout = unit(&mut s, 0, UnitKind::Scout, hex(5, 5));
@@ -518,14 +526,15 @@ fn exploring_by_hand_quiets_the_explore_step() {
         to: hex(5, 6),
     }];
     let mut memory = schooled();
+    memory.practise(&practised(&view, &moved));
+    memory.practise(&practised(&view, &moved));
+    memory.practise(&practised(&view, &moved));
     for turn in 0..PRACTICE_TURNS {
         let card = ask(&view, &orders, Some(&plan), Screen::default(), &memory).expect("a card");
         assert_eq!(card.id, format!("unit:{}", scout.0), "turn {turn}");
-        assert_eq!(
-            card.steps[1].instruction,
-            "Tap a tile near the dark edge, twice."
-        );
-        memory.practise(&practised(&view, &moved));
+        assert_eq!(card.steps[1].instruction, "Tap Explore.");
+        assert_eq!(control_of(&card, 1), Some(Control::Explore));
+        memory.practise(&practised(&view, &plan));
     }
     assert_eq!(
         ask(&view, &orders, Some(&plan), Screen::default(), &memory),
@@ -562,4 +571,170 @@ fn a_unit_on_a_shared_tile_counts_the_taps() {
         ..Default::default()
     };
     assert_eq!(first(held), "Tap your Settler again.");
+    // With the Settler itself in hand, nothing is left to tap: the plain wording, never "0 more times".
+    let settled = Screen {
+        selected_unit: Some(settler),
+        ..Default::default()
+    };
+    let card = ask(&view, &orders, Some(&plan), settled, &schooled()).expect("a card");
+    assert_eq!(card.steps[0].instruction, "Tap your Settler.");
+}
+
+#[test]
+fn heal_upgrade_and_a_shot_use_the_trays_names() {
+    let mut s = game(&[0, 1]);
+    city(&mut s, 0, hex(3, 3));
+    let w = unit(&mut s, 0, UnitKind::Spearman, hex(8, 7));
+    let settler = unit(&mut s, 0, UnitKind::Settler, hex(4, 7));
+    let archer = unit(&mut s, 0, UnitKind::Archer, hex(6, 5));
+    let foe = unit(&mut s, 1, UnitKind::Spearman, hex(6, 6));
+    let view = view_of(s, 0);
+    // The other units have their orders: the card is about the planned one.
+    let first = |plan: &[Order], screen: Screen| {
+        let planned = crate::plan::unit_action(&plan[0]);
+        let orders: Vec<Order> = [w, settler, archer]
+            .into_iter()
+            .filter(|u| Some(*u) != planned)
+            .map(|unit| Order::SkipUnit { unit })
+            .collect();
+        ask(&view, &orders, Some(plan), screen, &schooled()).expect("a card")
+    };
+    let heal = [Order::SleepUnit {
+        unit: w,
+        until_healed: true,
+    }];
+    let card = first(&heal, Screen::default());
+    assert_eq!(card.steps[1].instruction, "Tap Heal.");
+    assert_eq!(control_of(&card, 1), Some(Control::Heal));
+    let upgrade = [Order::UpgradeUnit { unit: w }];
+    let card = first(&upgrade, Screen::default());
+    assert_eq!(card.steps[1].instruction, "Tap Upgrade.");
+    assert_eq!(control_of(&card, 1), Some(Control::Upgrade));
+    // A civilian sleeps.
+    let sleep = [Order::SleepUnit {
+        unit: settler,
+        until_healed: false,
+    }];
+    let card = first(&sleep, Screen::default());
+    assert_eq!(card.steps[1].instruction, "Tap Sleep.");
+    // A shot: the tray's Ranged Attack previews it, then the strip's button fires.
+    let at = view
+        .units
+        .iter()
+        .find(|u| u.id == foe)
+        .expect("the foe")
+        .pos;
+    let shot = [Order::RangedAttack {
+        unit: archer,
+        target: at,
+    }];
+    let card = first(&shot, Screen::default());
+    assert_eq!(card.steps[1].instruction, "Tap Ranged Attack.");
+    assert_eq!(control_of(&card, 1), Some(Control::Aim));
+    let aimed = Screen {
+        selected_unit: Some(archer),
+        preview: Some((archer, at)),
+        ..Default::default()
+    };
+    let card = first(&shot, aimed);
+    assert_eq!(
+        card.steps[card.current].instruction,
+        "Tap Ranged Attack, or tap the Spearman again."
+    );
+    assert_eq!(control_of(&card, card.current), Some(Control::Confirm));
+}
+
+#[test]
+fn pillage_disband_and_auto_fire_get_the_plain_step() {
+    // The advisor does not teach these: the plain step for a waiting unit.
+    let mut s = game(&[0, 1]);
+    city(&mut s, 0, hex(3, 3));
+    let w = unit(&mut s, 0, UnitKind::Spearman, hex(8, 7));
+    let view = view_of(s, 0);
+    for order in [
+        Order::Pillage { unit: w },
+        Order::DisbandUnit { unit: w },
+        Order::SetAutoFire {
+            unit: w,
+            enabled: true,
+            target: None,
+        },
+    ] {
+        let card = ask(
+            &view,
+            &[],
+            Some(std::slice::from_ref(&order)),
+            Screen::default(),
+            &schooled(),
+        )
+        .unwrap();
+        assert_eq!(card.title, "Give your Spearman an order", "{order:?}");
+        assert_eq!(
+            card.steps[1].instruction,
+            "Tap Fortify or Skip turn, or move it."
+        );
+    }
+}
+
+#[test]
+fn a_city_behind_two_units_counts_down_the_taps() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let a = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
+    let b = unit(&mut s, 0, UnitKind::Spearman, hex(3, 3));
+    // A unit waiting elsewhere: the city is not the turn's first decision, so it is reached on the map.
+    let _other = unit(&mut s, 0, UnitKind::Spearman, hex(8, 8));
+    let view = view_of(s, 0);
+    let plan = [
+        Order::SetProduction {
+            city: c,
+            item: spearman(),
+        },
+        Order::SkipUnit { unit: a },
+        Order::SkipUnit { unit: b },
+    ];
+    let mut memory = schooled();
+    memory.practice.insert(PracticeKind::Move, PRACTICE_TURNS);
+    let orders = [Order::SkipUnit { unit: a }, Order::SkipUnit { unit: b }];
+    let tap_city = |held: UnitId| {
+        let screen = Screen {
+            selected_unit: Some(held),
+            ..Default::default()
+        };
+        let card = ask(&view, &orders, Some(&plan), screen, &memory).expect("a card");
+        assert_eq!(card.id, format!("city:{}", c.0));
+        card.steps[card.current].instruction.clone()
+    };
+    assert_eq!(tap_city(a), "Tap City 1 twice more.");
+    assert_eq!(tap_city(b), "Tap City 1 again.");
+}
+
+#[test]
+fn free_technologies_are_left_to_their_own_page() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    s.players[0].free_techs_pending = 2;
+    let view = view_of(s, 0);
+    assert!(view.actions.free_techs.is_some());
+    // With an idle city and research to choose, the card is about those, never the free technologies.
+    let card = ask(&view, &[], None, Screen::default(), &schooled()).expect("a card");
+    assert_eq!(card.id, format!("city:{}", c.0));
+    assert!(!format!("{card:?}").to_lowercase().contains("free tech"));
+    // With only the free technologies left, the advisor is quiet.
+    let tech = view.research.available[0].tech;
+    let orders = [
+        Order::SetProduction {
+            city: c,
+            item: spearman(),
+        },
+        Order::SetResearch { tech },
+    ];
+    let mut memory = schooled();
+    memory
+        .practice
+        .insert(PracticeKind::EndTurn, PRACTICE_TURNS);
+    assert_eq!(
+        ask(&view, &orders, Some(&[]), Screen::default(), &memory),
+        None
+    );
 }
