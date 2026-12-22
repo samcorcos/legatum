@@ -72,7 +72,7 @@
 /* Up to five figures beside the painting: each tile is as wide as its figure, and at 320 px the last ones take a second
    line. The clip hides the divider of the tile that starts it. */
 .m-tiles.m-build-tiles { margin-top: 2px; flex-wrap: wrap; overflow-x: clip; }
-:root:root .m-build-tiles .m-tile { flex: 1 1 auto; padding: 4px 1px; }
+:root:root .m-build-tiles .m-tile { flex: 1 1 auto; padding: 4px 0; }
 .m-build-tiles .m-tile + .m-tile::after { left: -1px; }
 .m-build-tiles .m-tile-num { gap: 3px; }
 .m-build-tiles .m-tile-num b { font-size: 17px; }

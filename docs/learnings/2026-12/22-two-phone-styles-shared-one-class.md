@@ -1,8 +1,9 @@
 # Two phone styles shared the class `m-tile` (2026-12-22, #2522)
 
 The people roster before a game (`mobile/pregame/pregame.css`) and the stat tiles in a game (`mobile/kit/mobile.css`)
-both used `.m-tile`. Every stylesheet is loaded in every screen, so the roster's border and rounded box were drawn on
-the unit, aircraft and build figures, and the kit's padding won on the roster.
+both used `.m-tile`. A stylesheet stays loaded once it has loaded, and a phone's title screen preloads the setup screen
+(`App.tsx`), so the roster's border and rounded box were drawn on the unit, aircraft and build figures, and the kit's
+padding won on the roster.
 
 - **It looked deliberate.** The boxes were seen in reviews; only a cost cut off at 320 px led to the cause.
 - **The roster is now `m-person`,** with the values it was really drawn with written out, so it looks the same.

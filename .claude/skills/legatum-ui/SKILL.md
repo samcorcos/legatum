@@ -86,6 +86,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - An older sheet mounted inside a phone host (not straight in `.m-shell`) gets an e2e that opens it, checks it docks at the foot clear of `.m-top`, and closes it with × and Escape.
     - Assert a phone surface's height and clear map on its tallest real state (a build and a queue, the advisor's line in its foot, a late save), at the real floors, never with a loosened margin.
     - Text on a strip card or a stat tile is never wider than its box: a rate is icon + number, and the e2e `sideways()` check measures text inside cards.
+    - Figures that may wrap on a phone are checked at 320 px with the most common builds (Settler, Scout, Warrior), not only the one with the most figures. A single figure alone on a second line is a finding (#2522).
     - On a phone, G17's what-happened line and Undo sit in the bottom surface's status line; the floating notice steps back while that surface is up.
     - The unit-line rule holds on phone strips and pages: one card per unit line (the best buildable, then a newer unit short of supply), older units only on the page, folded under their line; buildings, improvements and wonders go before outdated units.
     - A can't-start-yet reason the player can still queue behind (its prerequisite is already queued) is muted ink, not red: red is only for something the player must fix.

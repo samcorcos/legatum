@@ -282,6 +282,11 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
       return figure.left < box.left || figure.right > box.right || box.right > row.right + 0.5;
     }).map((el) => el.textContent));
     expect(spilled).toEqual([]);
+    // A Settler's four share one line, at 320 px too.
+    await page.getByTestId('build-detail-back').tap();
+    await page.locator('[data-testid="build-card"][data-item="u:Settler"]').tap();
+    await expect(tiles).toHaveCount(4);
+    expect(new Set(await tiles.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))).size).toBe(1);
   });
 
   test('with the advisor on, its ring follows a card the strip has scrolled away, and the tray stays within its height', async ({ page }) => {
