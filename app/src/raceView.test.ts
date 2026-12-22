@@ -1,0 +1,16 @@
+import { expect, it } from 'vitest';
+import { holdWords } from './raceView';
+import type { VpRow } from './vpModel';
+
+const row = (label: string, over: Partial<VpRow> = {}): VpRow =>
+  ({ team: 1, label, members: [{}], vp: 10, target: 10, rank: 1, isMine: false, unmet: false, tokens: [], pendingGoals: [], capitalStands: true, hold: { left: 4 }, ...over }) as unknown as VpRow;
+
+it('the countdown verb agrees with the empire’s name', () => {
+  expect(holdWords(row('Mongols'))).toBe('Mongols win in 4 turns');
+  expect(holdWords(row('Inca · Sam'), { short: true })).toBe('win in 4');
+  expect(holdWords(row('Rome'))).toBe('Rome wins in 4 turns');
+  expect(holdWords(row('Rome'), { short: true })).toBe('wins in 4');
+  expect(holdWords(row('Rome & Egypt', { members: [{}, {}] as VpRow['members'] }))).toBe('Rome & Egypt win in 4 turns');
+  // How many peoples an unmet empire has is not public.
+  expect(holdWords(row('Unknown', { unmet: true, members: [{}, {}] as VpRow['members'] }))).toMatch(/ wins in 4 turns$/);
+});

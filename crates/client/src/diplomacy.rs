@@ -47,6 +47,13 @@ pub fn empire_name(view: &PlayerView, team: TeamId) -> String {
         .join(" & ")
 }
 
+/// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.
+pub fn plural_people(name: &str) -> bool {
+    ["Mongols", "Celts", "Aztecs", "Inca"]
+        .iter()
+        .any(|p| name.starts_with(p))
+}
+
 /// One empire's name (TS `empireOfPlayer`): its people, with the player's own name when another team plays the
 /// same people.
 pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {

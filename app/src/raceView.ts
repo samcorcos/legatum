@@ -3,6 +3,7 @@
 // with, one line per way to score. Pure: no JSX, no store.
 import { relationWith, warDeclaration } from './diplomacy';
 import { RULES } from './data';
+import { pluralPeople } from './plural';
 import type { Faction, Order, OrderError, PlayerView } from './types';
 import { UNMET_NAME, type Progress, type VpEmpire, type VpModel, type VpRow } from './vpModel';
 
@@ -41,13 +42,17 @@ export function rowRelation(
   };
 }
 
-/** The countdown wording, one place: "You win in 7 turns" / "Mongols Kin wins in 1 turn" / "wins this turn". */
+/** Whether an empire's name takes a plural verb: several peoples, or one named in the plural ("Mongols win"). */
+export const rowIsPlural = (row: Pick<VpRow, 'label' | 'members' | 'unmet'>) => !row.unmet && (row.members.length > 1 || pluralPeople(row.label));
+
+/** The countdown wording, one place: "You win in 7 turns" / "Rome wins in 1 turn" / "Mongols win this turn". */
 export function holdWords(row: VpRow, { short = false }: { short?: boolean } = {}): string {
   const left = row.hold!.left;
   const when = left === 0 ? 'this turn' : `in ${left} turn${left === 1 ? '' : 's'}`;
-  if (short) return left === 0 ? 'wins now' : `wins in ${left}`;
+  const wins = rowIsPlural(row) ? 'win' : 'wins';
+  if (short) return left === 0 ? `${wins} now` : `${wins} in ${left}`;
   // An unmet holder's name is not public: only its VP is.
-  return `${row.isMine ? (row.members.length > 1 ? 'Your team wins' : 'You win') : `${row.unmet ? UNMET_NAME : row.label} wins`} ${when}`;
+  return `${row.isMine ? (row.members.length > 1 ? 'Your team wins' : 'You win') : `${row.unmet ? UNMET_NAME : row.label} ${wins}`} ${when}`;
 }
 
 /** The countdown with the fact first, for a narrow strip that must never cut it: "Wins in 7 turns", "You win in 1 turn". */

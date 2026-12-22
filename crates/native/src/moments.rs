@@ -8,6 +8,7 @@
 //! film when the web has one. Smaller events (a city founded, a technology) stay in the turn report.
 
 use crate::report::cap;
+use legatum_client::diplomacy::plural_people;
 use legatum_client::pickers::item_name;
 use legatum_core::view::PlayerView;
 use legatum_core::{
@@ -236,13 +237,6 @@ fn the(name: &str) -> String {
     } else {
         format!("the {name}")
     }
-}
-
-/// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.
-fn plural_people(name: &str) -> bool {
-    ["Mongols", "Celts", "Aztecs", "Inca"]
-        .iter()
-        .any(|p| name.starts_with(p))
 }
 
 /// This seat has not met `team` (`empires.ts` `unmetTeam`): it is never named.
@@ -1017,10 +1011,12 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
                 }
             )
         } else {
-            let many = view.players.iter().filter(|p| p.team == hold.team).count() > 1;
+            let name = team_label(view, hold.team);
+            let many = view.players.iter().filter(|p| p.team == hold.team).count() > 1
+                || plural_people(&name);
             format!(
                 "{} {} {} VP and {} in {turns} unless someone stops them.",
-                cap(&team_label(view, hold.team)),
+                cap(&name),
                 if many { "hold" } else { "holds" },
                 hold.vp,
                 if many { "win" } else { "wins" }
