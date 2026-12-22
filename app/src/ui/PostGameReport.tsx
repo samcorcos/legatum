@@ -163,7 +163,7 @@ const COLS: { key: keyof Omit<StatRow, 'empire'>; label: string; icon?: string; 
   { key: 'science', label: 'Science', icon: 'yield-science', title: 'Science produced over the whole game' },
   { key: 'techs', label: 'Technologies', icon: METRICS.techs.icon, title: 'Technologies known at the end' },
   { key: 'peakArmy', label: 'Army', icon: METRICS.army.icon, title: `Army: ${POSTGAME_ARMY_TEXT}` },
-  { key: 'founded', label: 'Founded', icon: 'emblem-founded', title: 'Cities founded' },
+  { key: 'founded', label: 'Founded', icon: 'mark-found', title: 'Cities founded' },
   { key: 'captured', label: 'Taken', icon: 'emblem-captured', title: 'Cities captured or razed' },
   { key: 'lost', label: 'Lost', icon: 'ui-alert', title: 'Cities lost to capture or razing' },
   { key: 'wars', label: 'Wars', icon: 'ui-tally-battle', title: 'Wars fought' },
@@ -205,7 +205,7 @@ function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof 
           </tbody>
         </table>
       </div>
-      <p className="pg-note">Cities: held at the end / most ever held. {pg.scored ? '' : 'Peak VP: most VP held at any point. '}{production ? 'Production and Science: made' : 'Science: produced'} over the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
+      <p className="pg-note">Cities: held at the end / most ever held. {pg.scored ? '' : 'Peak VP: most VP held at any point. '}{production ? 'Production and Science: totals' : 'Science: total'} for the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
     </div>
   );
 }

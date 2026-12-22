@@ -352,7 +352,7 @@
     },
     {
      "k": "p",
-     "t": "Population is territory. A new city owns its centre and the tiles around it, and works them all from the first turn. Every time it grows, it claims one more unowned tile next to its border. It claims the nearest tiles first, filling each ring (all the tiles at the same distance from the city) before starting the next. Within a ring it takes the best tile for the city’s focus, and known strategic deposits pull harder. A border can reach as far as growth takes it, but a city only works tiles within 3 tiles. At the end of a turn, an out-of-reach tile goes to the nearest city of the same empire that can work it. Tiles no city can work remain yours and block rivals, but give nothing."
+     "t": "Population is territory. A new city owns its centre and the tiles around it, and works them all from the first turn. Every time it grows, it claims one more unowned tile next to its border. It claims the nearest tiles first, filling each ring (all the tiles at the same distance from the city) before starting the next. Within a ring it takes the best tile for the city’s focus, but leans strongly toward natural wonders and strategic deposits you know of. A border can reach as far as growth takes it, but a city only works tiles within 3 tiles. At the end of a turn, an out-of-reach tile goes to the nearest city of the same empire that can work it. Tiles no city can work remain yours and block rivals, but give nothing."
     },
     {
      "k": "p",
@@ -2130,7 +2130,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: The Imperial Granaries: Hold at least +100 net Food surplus per turn across all owned cities combined (after population and Mit'a army Food upkeep) (+2 VP while held)."
+     "t": "Goal: The Imperial Granaries: Have a total surplus of 100 Food a turn across all your cities, after feeding your people and army (+2 VP while held)."
     }
    ]
   },

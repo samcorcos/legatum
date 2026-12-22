@@ -353,8 +353,7 @@ Used by `rules/battle.rs::ranged_target`, the melee step classification in
 `rules/movement.rs::movement_round`, and `forecast.rs::forecast_attack_mode`. `BattleForecast.garrison`
 (`forecast.rs::GarrisonForecast`, omitted when absent) reports the visible garrison and
 `shielded`; `forecast::city_attack_target(view, hex)` answers "what does an
-attack on this city tile damage" for AI scoring. Client display uses `app/src/combat.ts::cityTileDefender`; WASM behavior checks in `app/src/test/cityStrike.wasm.test.ts`. UI: the forecast headline says "The city absorbs
-damage first. The hit that empties its health carries on to the garrison with the part of its damage the city did not absorb; later hits strike the garrison in full" (`app/src/ui/forecastWarnings.ts::garrisonHeadline`),
+attack on this city tile damage" for AI scoring. Client display uses `app/src/combat.ts::cityTileDefender`; WASM behavior checks in `app/src/test/cityStrike.wasm.test.ts`. UI: the forecast note says the short rule, "<City> takes damage first, then its <Unit> garrison." (a melee attacker's card adds "A melee attacker captures if the garrison falls."; the Guide holds how a hit carries over) (`app/src/ui/forecastWarnings.ts::garrisonHeadline`),
 the win line says what a win does (`forecastWinLabel`), and the Guide's combat entry explains it.
 Split counterattack and overflow in the UI (`app/src/forecastModel.ts::forecastModel`): with
 other friendly melee orders on the same defender this turn, the forecast says "2 other units also

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { laneDrop } from '../celebrate/laneDrop';
 import { isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
 import {
-  CATEGORY_LABEL, contextFromViews, filterLines, groupLines, lineSegments, toneCounts,
+  CATEGORY_LABEL, contextFromViews, filterLines, groupLines, keepTurns, lineSegments, toneCounts,
   type EventCategory, type ReportFilter, type ReportLine, type Tone,
 } from '../format';
 import { EmpireMark } from './EmpireIdentity';
@@ -286,7 +286,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
                             ? <b key={k} className={`hp-delta ${p.tone}`}>{p.text}</b>
                             : p.literal
                               ? <span key={k}>{p.text}</span>
-                              : <span key={k}><Amounts text={p.text} /></span>)}
+                              : <span key={k}><Amounts text={keepTurns(p.text)} /></span>)}
                         </span>
                       </span>
                       {l.details.length > 0 && <span className="rline-more">{isOpen ? '−' : '+'}</span>}
@@ -296,7 +296,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
                     {l.reopenEra && <button className="link rline-show-card" onClick={() => useGame.getState().reopenEra(l.reopenEra!.era, l.reopenEra!.first, l.reopenEra!.age)}>{l.reopenEra.age != null ? 'Show score check' : 'Show card'}</button>}
                     {l.openLedger && <button className="link rline-show-card" onClick={() => set({ vpExpanded: true })}>Score ledger</button>}
                     {l.reopenHold && <button className="link rline-show-card" onClick={() => set({ holdReopen: l.reopenHold! })}>Show card</button>}
-                    {l.openInboxTeam !== undefined && <button className="btn primary" onClick={() => set({
+                    {l.openInboxTeam !== undefined && <button className="btn" onClick={() => set({
                       diplomacyOpen: true, diplomacyTeam: l.openInboxTeam!, reportOpen: false,
                     })}>Open Diplomacy</button>}
                     {l.details.length > 0 && (

@@ -99,7 +99,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - On a phone, G17's what-happened line and Undo sit in the bottom surface's status line; the floating notice steps back while that surface is up.
     - The unit-line rule holds on phone strips and pages: one card per unit line (the best buildable, then a newer unit short of supply), older units only on the page, folded under their line; buildings, improvements and wonders go before outdated units.
     - A can't-start-yet reason the player can still queue behind (its prerequisite is already queued) is muted ink, not red: red is only for something the player must fix.
-    - An information line or block on a forecast card (who takes the hit, the Walls, the whole-fight block, a route note) has a quiet rule beside it (`--rule-2`), never the accent: the accent is red, and a red bar reads as a warning (#2539). A damage comparison says your own loss of nothing as "you lose no health", never "you none".
+    - An information line or block on a forecast card (who takes the hit, the Walls, the whole-fight block, a route note) has a quiet rule beside it (`--rule-2`), never the accent: the accent is red, and a red bar reads as a warning (#2539). A damage comparison says your own loss of nothing as "you lose no health", never "you none". Each side of the comparison keeps its verb ("the Spearman loses 40 health; you lose 19 health", never "…, you 19"), Walls lose health under their own name ("Berea's Alpine Redoubt loses 14 health", never "Berea loses 14 Alpine Redoubt"), and a card says a rule once: a ranged attacker's "can't capture" is never repeated in the garrison line; the card's foot says it, or the whole-fight block when there is one (#2539).
     - The filled button is never the destructive one: when a choice would set work aside (Build now over a build in progress), the safe action (+ Queue) is filled and the destructive one is quiet.
   - *Phone combat (2026-12-16, issue 2112, `map/targetTags.ts`, `mobile/trays/ForecastStrip.tsx`, `mobile/trays/AirTray.tsx`):*
     - An order whose known outcome is bad for you never shows entirely in the green of an accepted order (a strike an Air Defence stops is red). Every number in a short comparison says whose it is ("your strength 43 against 84"). A test that a line-clamped text isn't cut checks `scrollHeight`, with the longest line it can carry (#2519).
@@ -130,6 +130,8 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - An empty list says "none yet" only after it has loaded.
     - A native Continue never replaces a game the player can't reach another way.
     - A "not synced" state names the game on its row and gives the next step.
+    - A synced game removed on another device stops syncing here and is kept like any unsynced game: while it is the newest game on this device, the Account page offers to sync it on its "not synced yet" row.
+    - A "synced" line in a game's menu is about that game: it checks that the open game belongs to the signed-in account, not only that the last sync worked.
     - An error that tells the player to do something has a control for it on that page.
     - A wait on the network can always be left.
     - A confirm that orders something (the faction goal) is a plate: your leader over the era's painting, the question as the title, gains and costs as short icon lines, a row per city it touches, `Not now` quiet and one filled button that names the order.
