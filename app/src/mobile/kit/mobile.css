@@ -332,7 +332,8 @@ div.m-row { cursor: default; }
 .m-unit-record .record-tally { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13.5px; }
 .m-unit-page .m-rows { margin-top: 8px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 .m-unit-rules { margin: 10px 0 4px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
-.m-unit-orbs { padding-top: 10px; justify-content: flex-start; }
+/* A page holds more orders than the tray's five: they go on to a second row, never past the edge. */
+.m-unit-orbs { padding-top: 10px; justify-content: flex-start; flex-wrap: wrap; row-gap: 10px; }
 .m-unit-foot { display: flex; align-items: center; gap: 12px; margin-top: 6px; border-top: 1px solid var(--rule); }
 .m-unit-foot .m-mut { white-space: normal; }
 /* The red link keeps one line (armed, it reads longer); the hint beside it wraps instead. */

@@ -1,4 +1,4 @@
-# A long `:is()` list outranks a class rule (2026-12-22, issue 2417)
+# An `:is()` list takes its strongest member's specificity (2026-12-22, issue 2417)
 
 `touch.css` gives every control `min-width: 44px` through `:root :is(button, …, input:not([type='checkbox']):not([type='radio']), …)`.
 An `:is()` takes the specificity of its strongest member, here two attributes, so for a plain button the rule counts as three

@@ -81,5 +81,23 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
       expect(right - left, 'each order keeps room for its 48 px circle').toBeGreaterThanOrEqual(48);
       if (i) expect(left, 'orders do not overlap').toBeGreaterThanOrEqual(orbs[i - 1]![1]);
     }
+    // The unit page has no limit of five: six orders, two with long reasons, wrap instead of running past the edge.
+    await tray.getByRole('button', { name: 'More' }).tap();
+    const page6 = page.locator('.m-unit-orbs');
+    await expect(page6).toBeVisible();
+    await page6.evaluate((row) => {
+      const labels = [['Move', ''], ['Explore', ''], ['Auto-fire', ''], ['Join', 'Lucerne'], ['Upgrade', 'Needs Military Engineering'], ['Siege', 'Not in your territory']];
+      const one = row.querySelector('.m-orb')!;
+      row.replaceChildren(...labels.map(([label, why]) => {
+        const orb = one.cloneNode(false) as HTMLElement, small = document.createElement('small');
+        orb.append(one.querySelector('u')!.cloneNode(true), label!); small.textContent = why!;
+        if (why) orb.append(small);
+        return orb;
+      }));
+    });
+    const right = await page6.locator('.m-orb').evaluateAll((els) => Math.max(...els.map((el) => el.getBoundingClientRect().right)));
+    expect(right, 'every order is on screen').toBeLessThanOrEqual(size.width - 8);
+    expect(await page.locator('.m-unit-page .m-sheet-body').evaluate((el) => el.scrollWidth - el.clientWidth), 'the page never scrolls sideways').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: info.outputPath(`six-orders-${size.width}.png`) });
   });
 });
