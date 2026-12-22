@@ -12,8 +12,11 @@ struct GameView: View {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
             || game.snapshot?.empire != nil || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
             || game.snapshot?.citiesPage != nil || game.snapshot?.armyPage != nil
-            || game.snapshot?.warPrompt != nil
+            || game.snapshot?.warPrompt != nil || momentOpen
     }
+
+    /// A game moment covers everything, pages included (NativeMoments.swift).
+    private var momentOpen: Bool { game.snapshot?.moment != nil }
 
     var body: some View {
         ZStack {
@@ -77,13 +80,20 @@ struct GameView: View {
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            .accessibilityHidden(momentOpen)
             if let snapshot = game.snapshot, let techs = snapshot.economy?.goalTechs {
                 // Pushed from the research picker: it enters from the side.
                 EconomyResearchGoalPage(techs: techs, snapshot: snapshot, game: game)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+                    .accessibilityHidden(momentOpen)
+            }
+            if let snapshot = game.snapshot, let moment = snapshot.moment {
+                MomentView(moment: moment, waiting: snapshot.momentsWaiting ?? 0, game: game)
+                    .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
+        .animation(.easeOut(duration: 0.22), value: game.snapshot?.moment?.id)
         .onAppear { NativeSound.shared.playMusic(game.snapshot?.music) }
         .onChange(of: game.snapshot?.music) { NativeSound.shared.playMusic($0) }
         .modifier(FeedbackConsent(feedback: game.feedback))
@@ -173,7 +183,7 @@ struct TopBar: View {
                     FeedbackMenuItems(feedback: game.feedback)
                 }
                 Section {
-                    Button("Back to the title") { game.backToTitle() }
+                    Button("Back to title") { game.backToTitle() }
                     Button("Classic screens") { game.useClassicScreens() }
                 }
                 if let goal = snapshot.economy?.goalMenu {
@@ -259,6 +269,7 @@ struct Foot: View {
     /// The turn button's words: the first decision left, in the web's words, or End turn.
     private var turnLabel: (title: String, sub: String?) {
         if game.busy { return ("Ending turn…", nil) }
+        if snapshot.finished { return ("Final standings", nil) }
         guard let first = snapshot.decisions.first else { return ("End turn", nil) }
         switch first.kind {
         case "city":
@@ -281,9 +292,6 @@ struct Foot: View {
             // A refusal inside the open picker is said there, under its title.
             if snapshot.picker == nil, let line = snapshot.notice ?? game.problem {
                 NoticeLine(text: line)
-            }
-            if snapshot.finished {
-                NoticeLine(text: "The game is over.")
             }
             if let picker = snapshot.picker {
                 PickerSheet(picker: picker, snapshot: snapshot, game: game)
@@ -342,7 +350,12 @@ struct Foot: View {
             }
             Spacer(minLength: 0)
             Button {
-                game.next()
+                // After the game ends, the filled button shows the end again (NativeMoments.swift).
+                if snapshot.finished {
+                    game.momentShowEnd()
+                } else {
+                    game.next()
+                }
             } label: {
                 HStack(spacing: 8) {
                     if game.busy { ProgressView().tint(trayLeads ? Atlas.ink : Atlas.paper) }
@@ -358,7 +371,7 @@ struct Foot: View {
                 .frame(minWidth: 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: !trayLeads))
-            .disabled(game.busy || snapshot.finished)
+            .disabled(game.busy)
         }
     }
 }
