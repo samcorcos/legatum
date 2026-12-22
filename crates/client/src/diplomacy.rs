@@ -437,10 +437,23 @@ pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
         .sum()
 }
 
-/// The Gold left to promise: the treasury less what queued orders already promise. The native screens buy
-/// nothing yet, so there are no purchases to count first (TS `freeGold` counts them).
+/// The Gold left to promise: the treasury less this turn's purchases (unit upgrades, items and tiles bought, which
+/// the core pays first, `gifts::apply_gifts`) and what queued orders already promise (TS `freeGold`, whose
+/// `goldAfterPurchases` counts the same purchases).
 pub fn free_gold(view: &PlayerView, orders: &[Order]) -> i32 {
-    view.economy.gold - promised_gold(view, orders)
+    let purchases: Vec<Order> = orders
+        .iter()
+        .filter(|o| {
+            matches!(
+                o,
+                Order::UpgradeUnit { .. } | Order::BuyItem { .. } | Order::BuyTile { .. }
+            )
+        })
+        .cloned()
+        .collect();
+    view.economy.gold
+        - crate::purchase::spent_elsewhere(view, &purchases, None)
+        - promised_gold(view, orders)
 }
 
 /// The empire on `team` a gift goes to: its first living member that uses Gold (TS `giftRecipient`).

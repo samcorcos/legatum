@@ -547,6 +547,7 @@ impl ClientSession {
                 .find(|c| c.id == id)
                 .map_or_else(|| "your city".to_string(), |c| c.name.clone())
         };
+        let mut gifted = std::collections::HashSet::new();
         for o in &self.plan.orders {
             match o {
                 Order::BuyItem { city, item } => {
@@ -582,8 +583,11 @@ impl ClientSession {
                     rows.push(row);
                 }
                 // A gift of Gold, to a teammate or a rival (`team.rs`): its own row, so it can be taken back here.
-                Order::GiveGold { to, amount } => {
-                    let name = legatum_client::founding::empire_of_player(&self.view, *to);
+                // Gifts to one empire fold into one row, whose × takes them all back.
+                Order::GiveGold { to, .. } => {
+                    if !gifted.insert(*to) {
+                        continue;
+                    }
                     let mate = self
                         .view
                         .players
@@ -600,13 +604,14 @@ impl ClientSession {
                             .map(|p| p.team);
                         json!({ "m": "open_empire", "team": team })
                     };
+                    let title = super::team::gift_title(&self.view, &self.plan.orders, *to);
                     let mut row = queued_row(
-                        format!("Gold to {name}"),
+                        title.clone(),
                         Some(open),
                         json!({ "m": "cancel_gift_to", "to": to }),
-                        format!("Cancel the Gold to {name}"),
+                        format!("Cancel: {title}"),
                     );
-                    row.line = Some(format!("{amount} Gold at turn end"));
+                    row.line = Some("At turn end".into());
                     rows.push(row);
                 }
                 // An aircraft's upgrade spends Gold and has no mark on the map (strikes, recon and rebases do).

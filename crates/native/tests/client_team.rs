@@ -85,23 +85,24 @@ fn gold_goes_to_a_teammate_from_your_team_and_comes_back_with_its_x() {
     let tm = &given["team"]["teammate"];
     assert_eq!(tm["queued"], 5);
     assert_eq!(tm["free"].as_i64().unwrap(), free - 5);
-    assert_eq!(tm["queued_line"], "5 Gold to Egypt when you end the turn.");
+    assert_eq!(tm["queued_line"], "Giving 5 Gold to Egypt.");
 
     // Its row in the queued strip names them and takes it back.
     let strip = given["economy"]["strip"].as_array().unwrap();
     let row = strip
         .iter()
-        .find(|r| r["title"] == "Gold to Egypt")
+        .find(|r| r["title"] == "Giving 5 Gold to Egypt")
         .unwrap_or_else(|| panic!("a strip row: {strip:?}"));
-    assert_eq!(row["line"], "5 Gold at turn end");
+    assert_eq!(row["line"], "At turn end");
     assert_eq!(row["open"], json!({ "m": "open_teammate", "player": mate }));
-    assert_eq!(row["cancel_label"], "Cancel the Gold to Egypt");
+    assert_eq!(row["cancel_label"], "Cancel: Giving 5 Gold to Egypt");
 
     // Back on the race, the teammate's row keeps the trace.
     let race = call(&mut s, json!({ "m": "open_rivals" }));
+    assert_eq!(race["rivals"]["team"][0]["queued"], "Giving 5 Gold");
     assert_eq!(
-        race["rivals"]["team"][0]["queued"],
-        "5 Gold to them at turn end"
+        race["rivals"]["team"][0]["cancel_label"],
+        "Cancel: Giving 5 Gold to Egypt"
     );
 
     let cancelled = call(&mut s, row["cancel"].clone());
@@ -111,7 +112,7 @@ fn gold_goes_to_a_teammate_from_your_team_and_comes_back_with_its_x() {
             .as_array()
             .unwrap()
             .iter()
-            .all(|r| r["title"] != "Gold to Egypt")
+            .all(|r| r["cancel"] != row["cancel"])
     );
 
     // Given again and the turn ended: the Gold reaches them.
@@ -220,9 +221,17 @@ fn an_age_card_is_paid_later_from_the_race() {
     assert_eq!(payment.len(), 1, "one payment a turn");
     assert_eq!(payment[0]["action"]["era"], era);
     assert_eq!(payment[0]["action"]["units"].is_array(), triumph);
-    // Back on the race, which no longer offers the card; its row in the strip takes it back.
+    // Back on the race, which no longer offers a card while one is paid: under your own row is the payment's trace,
+    // whose × takes it back, as its row in the strip does.
     assert!(paid["team"]["age_pay"].is_null());
-    assert!(paid["rivals"]["age_card"].is_null(), "{}", paid["rivals"]);
+    let trace = &paid["rivals"]["age_card"];
+    assert_eq!(trace["queued"], true, "{trace}");
+    assert_eq!(trace["era"], era);
+    assert!(
+        trace["line"].as_str().unwrap().starts_with("Paying ")
+            && trace["line"].as_str().unwrap().ends_with(" at turn end"),
+        "{trace}"
+    );
     let strip = paid["economy"]["strip"].as_array().unwrap();
     let row = strip
         .iter()
@@ -237,6 +246,7 @@ fn an_age_card_is_paid_later_from_the_race() {
             .any(|o| o["type"] == "Action")
     );
     assert_eq!(back["rivals"]["age_card"]["era"], era, "offered again");
+    assert_eq!(back["rivals"]["age_card"]["queued"], false);
 }
 
 #[test]

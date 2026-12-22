@@ -926,14 +926,19 @@ fn era_moment(view: &PlayerView, era: u8, first: bool) -> Moment {
     m
 }
 
-/// A new Age's score check (`AgePlate`): your VP as the target's boxes, where you stand, the Age's card. `era` is
-/// 1-based.
 /// `age_moment` for the session's tests.
 #[cfg(test)]
 pub(crate) fn age_moment_for_tests(view: &PlayerView, era: u8) -> Moment {
     age_moment(view, era)
 }
 
+/// The painting of the Age `era` (1-based), as its score check shows it: the Pay page's art (`team.rs`).
+pub(crate) fn age_art(era: u8) -> String {
+    era_art(usize::from(era.saturating_sub(1)))
+}
+
+/// A new Age's score check (`AgePlate`): your VP as the target's boxes, where you stand, the Age's card. `era` is
+/// 1-based.
 fn age_moment(view: &PlayerView, era: u8) -> Moment {
     let era_view = view.eras.iter().find(|x| x.era == era);
     let name = era_view.map_or_else(

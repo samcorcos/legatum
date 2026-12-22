@@ -188,6 +188,8 @@ struct QueuedTrace: View {
     let text: String
     var detail: String? = nil
     var spoken: String? = nil
+    /// The ×'s VoiceOver label when "Cancel: " and the text would not name what it cancels.
+    var cancelSpoken: String? = nil
     let cancel: () -> Void
 
     var body: some View {
@@ -220,7 +222,7 @@ struct QueuedTrace: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("Cancel: \(text)")
+            .accessibilityLabel(cancelSpoken ?? "Cancel: \(text)")
         }
     }
 }

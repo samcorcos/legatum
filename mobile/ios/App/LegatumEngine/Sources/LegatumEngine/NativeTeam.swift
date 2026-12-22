@@ -21,14 +21,22 @@ struct TeammateRowInfo: Decodable {
     let name: String
     let faction: String
     let gold: Int
-    /// "5 Gold to them at turn end", with its ×.
+    /// "Giving 50 Gold", with its ×.
     let queued: String?
+    /// The ×'s label: "Cancel: Giving 50 Gold to the Mongols".
+    let cancelLabel: String?
 }
 
-/// Your Age card that can be paid now, under your own row (`RaceCard`).
+/// Your Age card that can be paid now, under your own row, or this turn's payment already queued (`RaceCard`).
 struct RaceAgeCard: Decodable {
     let era: Int
+    /// "Age card: 450 Gold for +1 VP", or "Paying Tribute at turn end".
     let line: String
+    /// The line before its VP, "Age card: 450 Gold for".
+    let lead: String
+    let vp: Int
+    /// A payment already queued: the row is its trace, with ×.
+    let queued: Bool
 }
 
 /// A teammate's page (`TeammatePage`).
@@ -39,6 +47,8 @@ struct TeammatePageInfo: Decodable {
     let stats: EmpireStats
     let free: Int
     let theirGold: Int
+    /// Their name to start a sentence: "The Mongols".
+    let them: String
     let queued: Int
     let queuedLine: String?
     let rule: String
@@ -63,6 +73,8 @@ struct AgePayVeteran: Decodable {
 /// An Age card's Pay page (`AgePayPage`).
 struct AgePayInfo: Decodable {
     let era: Int
+    /// The Age's painting, a path inside the app's web folder.
+    let art: String
     let kicker: String
     let title: String
     let cost: String
@@ -74,6 +86,8 @@ struct AgePayInfo: Decodable {
     let pickLine: String?
     let risk: String
     let blocker: String?
+    /// "Replaces your payment for the Tribute." when another Age's payment is queued.
+    let replaces: String?
     let button: String
     let spoken: String
 }
@@ -87,6 +101,7 @@ extension NativeGame {
     func openAgePay(_ era: Int) { send(["m": "open_age_pay", "era": era]) }
     func pickVeteran(_ unit: Int) { send(["m": "pick_veteran", "unit": unit]) }
     func payAgeCard() { send(["m": "pay_age_card"]) }
+    func cancelAgePayment() { send(["m": "cancel_age_payment"]) }
 }
 
 private func grouped(_ n: Int) -> String {
@@ -109,22 +124,34 @@ private struct TeamNote: View {
     }
 }
 
-/// A page's dock: the refusal of the last tap above the buttons, then the filled button bottom right.
+/// A page's dock: the refusal of the last tap above the buttons (else the page's own muted note: what blocks the
+/// action, or what it replaces), then the filled button bottom right.
 private struct TeamDock<Buttons: View>: View {
     let notice: String?
+    var note: String? = nil
     @ViewBuilder let buttons: () -> Buttons
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
-            if let notice {
-                Text(notice)
+            if let line = notice ?? note {
+                Text(line)
                     .font(Atlas.body(14))
-                    .foregroundColor(Atlas.bad)
+                    .foregroundColor(notice != nil ? Atlas.bad : Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: 8) { buttons() }
         }
+    }
+}
+
+/// One VP, as the score check's boxes draw it: a small gold square.
+private struct VpGlyph: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(Atlas.vp)
+            .frame(width: 13, height: 13)
+            .accessibilityHidden(true)
     }
 }
 
@@ -169,7 +196,7 @@ struct TeamSection: View {
                         .accessibilityLabel("\(row.name), your teammate, \(grouped(row.gold)) Gold")
                         .accessibilityHint("Give Gold")
                         if let queued = row.queued {
-                            QueuedTrace(text: queued) { game.cancelGiftTo(row.player) }
+                            QueuedTrace(text: queued, cancelSpoken: row.cancelLabel) { game.cancelGiftTo(row.player) }
                                 .padding(.leading, 62)
                                 .padding(.trailing, 4)
                         }
@@ -181,22 +208,28 @@ struct TeamSection: View {
     }
 }
 
-/// The Age card you can pay now, under your own row: its price and VP, and Pay, which opens its Pay page.
+/// The Age card you can pay now, under your own row: its price and VP, opening its Pay page; or, once one is paid
+/// this turn, that payment's trace with its × (one payment a turn: the race never offers a second).
 struct RaceAgeCardLine: View {
     let card: RaceAgeCard
     @ObservedObject var game: NativeGame
 
     var body: some View {
+        if card.queued {
+            QueuedTrace(text: card.line, cancelSpoken: "Cancel the payment") { game.cancelAgePayment() }
+                .padding(.trailing, 4)
+        } else {
+            offer
+        }
+    }
+
+    private var offer: some View {
         Button { game.openAgePay(card.era) } label: {
             HStack(spacing: 8) {
-                Text(card.line)
+                (Text(card.lead).foregroundColor(Atlas.ink) + Text(" +\(card.vp) VP").foregroundColor(Atlas.vp))
                     .font(Atlas.body(14))
-                    .foregroundColor(Atlas.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Text("Pay")
-                    .font(Atlas.title(14))
-                    .foregroundColor(Atlas.accent)
                 Image(systemName: "chevron.right")
                     .font(Atlas.body(12))
                     .foregroundColor(Atlas.muted)
@@ -223,7 +256,9 @@ struct TeamLayer: View {
         if let pay = team.agePay {
             AgePayPageView(page: pay, snapshot: snapshot, game: game)
         } else if let mate = team.teammate {
+            // A new teammate's page starts afresh (its amount is the page's own state).
             TeammatePageView(page: mate, snapshot: snapshot, game: game)
+                .id(mate.player)
         }
     }
 }
@@ -255,9 +290,9 @@ struct TeammatePageView: View {
                     TeamNote(text: "You have no Gold to give.")
                 } else {
                     stepper
-                    TeamNote(text: "You keep \(grouped(page.free - n)) Gold. \(page.name) will have \(grouped(page.theirGold + n)) Gold.")
+                    TeamNote(text: "You keep \(grouped(page.free - n)) Gold. \(page.them) will have \(grouped(page.theirGold + n)) Gold.")
                 }
-                TeamNote(text: page.rule)
+                if page.queued == 0 { TeamNote(text: page.rule) }
             }
         } dock: {
             TeamDock(notice: snapshot.notice ?? game.problem) {
@@ -287,7 +322,15 @@ struct TeammatePageView: View {
                 .font(Atlas.number(17))
                 .foregroundColor(Atlas.gold)
                 .frame(minWidth: 96)
-                .accessibilityLabel("\(grouped(n)) Gold to give")
+                .accessibilityLabel("Gold to give")
+                .accessibilityValue("\(grouped(n)) Gold")
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: amount = min(page.free, n + step)
+                    case .decrement: amount = max(1, n - step)
+                    @unknown default: break
+                    }
+                }
             Button { amount = min(page.free, n + step) } label: { Text("+").frame(width: 20) }
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(n >= page.free)
@@ -326,21 +369,50 @@ struct AgePayPageView: View {
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
 
+    /// The Age's painting, decoded once (never in `body`).
+    @State private var painting: UIImage?
+
     var body: some View {
         PageFrame(title: page.title, kicker: page.kicker, dismiss: .back, onBack: { game.closePage() }) {
+            art
             side(head: "You pay", value: page.cost, valueColour: Atlas.bad, rows: page.rows.map { ($0.label, $0.value, $0.tone) })
-            side(head: "You get", value: "+\(page.vp) VP", valueColour: Atlas.good,
-                 rows: [("Your VP", page.vpLine, "pos"), ("When", page.when, nil)])
+            side(head: "You get", value: "+\(page.vp) VP", valueColour: Atlas.vp, glyph: true,
+                 rows: [("Your VP", page.vpLine, "vp"), ("When", page.when, nil)])
             if !page.veterans.isEmpty { veterans }
             TeamNote(text: page.risk)
         } dock: {
-            TeamDock(notice: snapshot.notice ?? game.problem) {
-                Button { game.payAgeCard() } label: { Text(page.button).frame(minWidth: 132) }
-                    .buttonStyle(AtlasButtonStyle(filled: true))
-                    .disabled(page.blocker != nil)
-                    .accessibilityLabel(page.spoken)
-                    .accessibilityValue(page.blocker ?? "")
+            // The blocker leads: a choice still to make is the dock's line, above a quiet Pay that says it again.
+            TeamDock(notice: snapshot.notice ?? game.problem, note: page.blocker ?? page.replaces) {
+                if page.blocker != nil {
+                    Button { game.payAgeCard() } label: { Text(page.button).frame(minWidth: 132) }
+                        .buttonStyle(AtlasButtonStyle())
+                        .accessibilityLabel(page.spoken)
+                        .accessibilityHint(page.blocker ?? "")
+                } else {
+                    Button { game.payAgeCard() } label: { Text(page.button).frame(minWidth: 132) }
+                        .buttonStyle(AtlasButtonStyle(filled: true))
+                        .accessibilityLabel(page.spoken)
+                }
             }
+        }
+        .onAppear { painting = MomentPaintingCache.image(page.art) }
+        .onChange(of: page.art) { painting = MomentPaintingCache.image($0) }
+    }
+
+    /// The Age's painting at the top, faded into the page, as the teammate's page shows its people.
+    @ViewBuilder private var art: some View {
+        if let painting {
+            Color.clear
+                .aspectRatio(2, contentMode: .fit)
+                .overlay(Image(uiImage: painting).resizable().scaledToFill(), alignment: .center)
+                .clipped()
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+                .frame(maxWidth: 430)
+                .frame(maxWidth: .infinity)
+                .padding([.horizontal, .top], -16)
+                .padding(.bottom, -24)
+                .accessibilityHidden(true)
         }
     }
 
@@ -348,15 +420,18 @@ struct AgePayPageView: View {
         switch tone {
         case "neg": return Atlas.bad
         case "pos": return Atlas.good
+        case "vp": return Atlas.vp
         default: return Atlas.ink
         }
     }
 
-    private func side(head: String, value: String, valueColour: Color, rows: [(String, String, String?)]) -> some View {
+    private func side(head: String, value: String, valueColour: Color, glyph: Bool = false,
+                      rows: [(String, String, String?)]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text(head).font(Atlas.title(17)).foregroundColor(Atlas.ink)
                 Spacer(minLength: 8)
+                if glyph { VpGlyph().alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 } }
                 Text(value).font(Atlas.number(17)).foregroundColor(valueColour)
                     .multilineTextAlignment(.trailing)
             }
@@ -373,7 +448,7 @@ struct AgePayPageView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Atlas.rule, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Atlas.ink, lineWidth: 1))
     }
 
     /// A Triumph's veterans, most promoted first: a tap chooses or puts one back; the count is the heading's line.

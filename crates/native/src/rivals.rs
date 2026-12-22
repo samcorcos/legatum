@@ -381,6 +381,8 @@ pub struct Gift {
     pub free: i32,
     /// Gold already queued to them.
     pub queued: i32,
+    /// "Giving 80 Gold to the Mongols." (`team::gift_line`), with its ×.
+    pub line: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -906,6 +908,7 @@ pub fn empire_page(
             Gift {
                 free: free_gold(view, orders),
                 queued,
+                line: crate::session::team::gift_line(view, orders, to),
             }
         });
     let endings = view

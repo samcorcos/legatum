@@ -139,6 +139,8 @@ struct OfferRow: Decodable {
 struct GiftState: Decodable {
     let free: Int
     let queued: Int
+    /// "Giving 80 Gold to the Mongols." (`team::gift_line`).
+    let line: String?
 }
 
 struct EndingRow: Decodable {
@@ -682,7 +684,7 @@ struct EmpirePageView: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Give Gold")
             if gift.queued > 0 {
-                QueuedLine(text: "\(thousands(gift.queued)) Gold to \(page.name) when you end the turn") {
+                QueuedLine(text: gift.line ?? "Giving \(thousands(gift.queued)) Gold") {
                     game.cancelGift(team: page.team)
                 }
             } else if gift.free < 1 {

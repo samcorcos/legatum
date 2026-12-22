@@ -9,14 +9,15 @@
 
 use super::{ClientSession, Page};
 use legatum_client::age_cards::{
-    AgeCard, PayRow, Status, age_cards, first_veterans, pay_age_card, pay_blocker, pay_rows,
-    price_words, recommended_card, risk_line, toggle_veteran, vp_after,
+    AgeCard, PayRow, Status, age_cards, first_veterans, pay_age_card, pay_blocker, pay_era,
+    pay_rows, price_words, recommended_card, risk_line, toggle_veteran, vp_after,
 };
 use legatum_client::deals::thousands;
 use legatum_client::diplomacy::{
     GIFT_ARRIVES, can_gift_to, free_gold, gift_recipient, gift_teammates,
 };
 use legatum_client::founding::empire_of_player;
+use legatum_client::report::with_the;
 use legatum_core::objectives::Price;
 use legatum_core::view::PlayerView;
 use legatum_core::{Faction, Order, PlayerId, UnitId};
@@ -28,7 +29,8 @@ use serde::{Deserialize, Serialize};
 pub(super) enum TeamRequest {
     /// A teammate's page, from the Rivals page's Your team.
     OpenTeammate { player: PlayerId },
-    /// Give Gold to a teammate, or to a rival empire's member a gift can reach.
+    /// Give Gold to a teammate, or to a rival empire's member a gift can reach; a second gift to them adds to the
+    /// first, so one order (and one row with its ×) stands for both.
     GiveGoldTo { to: PlayerId, amount: i32 },
     /// Drop this turn's gifts to `to` (its row in the queued strip).
     CancelGiftTo { to: PlayerId },
@@ -47,8 +49,10 @@ pub struct TeammateRow {
     pub name: String,
     pub faction: Faction,
     pub gold: i32,
-    /// "50 Gold to them at turn end", with its ×.
+    /// "Giving 50 Gold" (the Gold that arrives), with its ×.
     pub queued: Option<String>,
+    /// The ×'s VoiceOver label: "Cancel: Giving 50 Gold to the Mongols".
+    pub cancel_label: Option<String>,
 }
 
 /// The teammates a gift can reach, as the Rivals page lists them.
@@ -57,14 +61,15 @@ pub fn teammate_rows(view: &PlayerView, orders: &[Order]) -> Vec<TeammateRow> {
         .into_iter()
         .filter_map(|id| {
             let p = view.players.iter().find(|p| p.id == id)?;
-            let queued = gift_queued(orders, id);
+            let queued = gift_queued(orders, id) > 0;
+            let arrives = thousands(gift_arrives(view, orders, id));
             Some(TeammateRow {
                 player: id,
                 name: empire_of_player(view, id),
                 faction: p.faction,
                 gold: p.gold,
-                queued: (queued > 0)
-                    .then(|| format!("{} Gold to them at turn end", thousands(queued))),
+                queued: queued.then(|| format!("Giving {arrives} Gold")),
+                cancel_label: queued.then(|| format!("Cancel: {}", gift_title(view, orders, id))),
             })
         })
         .collect()
@@ -77,36 +82,60 @@ pub struct TeammatePage {
     pub name: String,
     pub faction: Faction,
     pub stats: crate::rivals::Stats,
-    /// Gold you can still give this turn.
+    /// Gold you can still give this turn, after this turn's purchases (which the core pays first).
     pub free: i32,
     /// Their Gold before the gift: the page adds the amount chosen.
     pub their_gold: i32,
+    /// Their name to start a sentence: "The Mongols" (… will have 650 Gold).
+    pub them: String,
     /// Gold already queued to them, with what arrives when purchases come first.
     pub queued: i32,
     pub queued_line: Option<String>,
-    /// "It arrives next turn, after this turn's purchases."
+    /// "It arrives next turn, after this turn's purchases." (shown while nothing is queued).
     pub rule: &'static str,
 }
 
-/// A row in the Rivals page's Victory race: your Age card that can be paid now, under your own row.
+/// A row in the Rivals page's Victory race, under your own row: your Age card that can be paid now, or this turn's
+/// payment already queued (one a turn: the race never offers a second while one waits).
 #[derive(Debug, Serialize)]
 pub struct RaceCard {
     pub era: u8,
-    /// "Age card: 450 Gold for +1 VP".
+    /// "Age card: 450 Gold for +1 VP", or the queued payment's trace, "Paying Tribute at turn end".
     pub line: String,
+    /// The line before its VP, "Age card: 450 Gold for" (the page draws the VP in its own colour).
+    pub lead: String,
+    /// The VP it scores; 0 for a queued payment.
+    pub vp: u32,
+    /// A payment already queued: the row is its trace, and its × cancels it (`cancel_age_payment`).
+    pub queued: bool,
 }
 
-/// The card the race offers to pay now (the web phone's `RaceList` line), none in a finished game.
+/// The card the race offers to pay now (the web phone's `RaceList` line), none in a finished game or one continued
+/// after a victory (`RacePage.tsx`'s `live`); while a payment is queued, its trace instead.
 pub fn race_card(view: &PlayerView, orders: &[Order]) -> Option<RaceCard> {
-    if view.finished || !alive(view) {
+    if view.finished || view.continued_after_victory || !alive(view) {
         return None;
+    }
+    if let Some(era) = orders.iter().find_map(pay_era) {
+        let (line, _) = crate::moments::pay_trace(view, era);
+        return Some(RaceCard {
+            era,
+            lead: line.clone(),
+            line,
+            vp: 0,
+            queued: true,
+        });
     }
     let cards = age_cards(view, orders);
     let card = recommended_card(view, &cards)?;
     let price = card.price.as_ref()?;
+    let lead = format!("Age card: {} for", price_words(price));
     Some(RaceCard {
         era: card.era,
-        line: format!("Age card: {} for +{} VP", price_words(price), card.vp),
+        line: format!("{lead} +{} VP", card.vp),
+        lead,
+        vp: card.vp,
+        queued: false,
     })
 }
 
@@ -127,6 +156,8 @@ pub struct VeteranRow {
 #[derive(Debug, Serialize)]
 pub struct AgePayPage {
     pub era: u8,
+    /// The Age's painting (a path inside the app's web folder), as its score check shows it.
+    pub art: String,
     /// "Classical Age card · kept for good".
     pub kicker: String,
     /// "Pay the Tribute?".
@@ -146,6 +177,8 @@ pub struct AgePayPage {
     pub risk: String,
     /// Why it can't be paid with these picks ("Choose 2 units to retire."); none when it can.
     pub blocker: Option<String>,
+    /// Another Age's payment already queued, which Pay would replace: "Replaces your payment for the Tribute.".
+    pub replaces: Option<String>,
     /// "Pay 450 Gold".
     pub button: String,
     /// What the dock's button says to VoiceOver.
@@ -195,7 +228,7 @@ fn can_give(view: &PlayerView, to: PlayerId) -> bool {
 
 /// The Gold a queued gift to `to` delivers: the core pays gifts in list order after this turn's purchases and Buy
 /// a city, each capped at the Gold left then (`gifts::apply_gifts`; TS `GiftControl`'s `arrives`).
-fn gift_arrives(view: &PlayerView, orders: &[Order], to: PlayerId) -> i32 {
+pub(super) fn gift_arrives(view: &PlayerView, orders: &[Order], to: PlayerId) -> i32 {
     let promised = gift_queued(orders, to);
     let Some(first) = orders
         .iter()
@@ -222,6 +255,36 @@ fn gift_arrives(view: &PlayerView, orders: &[Order], to: PlayerId) -> i32 {
     promised.min(left.max(0))
 }
 
+/// A queued gift in words, in the present tense until the turn ends: "Giving 50 Gold to the Mongols" (the Gold that
+/// arrives), the title of its row in the queued strip and of its ×.
+pub(super) fn gift_title(view: &PlayerView, orders: &[Order], to: PlayerId) -> String {
+    format!(
+        "Giving {} Gold to {}",
+        thousands(gift_arrives(view, orders, to)),
+        with_the(&empire_of_player(view, to))
+    )
+}
+
+/// A gift queued on a page (a teammate's or a rival's): "Giving 80 Gold to the Mongols.", or, when this turn's
+/// purchases leave less, "Giving 80 of 120 Gold to the Mongols: your purchases are paid first."; none when nothing
+/// is queued to them.
+pub fn gift_line(view: &PlayerView, orders: &[Order], to: PlayerId) -> Option<String> {
+    let queued = gift_queued(orders, to);
+    (queued > 0).then(|| {
+        let arrives = gift_arrives(view, orders, to);
+        let them = with_the(&empire_of_player(view, to));
+        if arrives < queued {
+            format!(
+                "Giving {} of {} Gold to {them}: your purchases are paid first.",
+                thousands(arrives),
+                thousands(queued)
+            )
+        } else {
+            format!("Giving {} Gold to {them}.", thousands(queued))
+        }
+    })
+}
+
 fn teammate_page(view: &PlayerView, orders: &[Order], player: PlayerId) -> Option<TeammatePage> {
     gift_teammates(view).contains(&player).then_some(())?;
     let p = view.players.iter().find(|p| p.id == player)?;
@@ -233,7 +296,7 @@ fn teammate_page(view: &PlayerView, orders: &[Order], player: PlayerId) -> Optio
         .sum();
     let queued = gift_queued(orders, player);
     let name = empire_of_player(view, player);
-    let them = legatum_client::report::with_the(&name);
+    let them = cap(&with_the(&name));
     Some(TeammatePage {
         player,
         name,
@@ -245,23 +308,26 @@ fn teammate_page(view: &PlayerView, orders: &[Order], player: PlayerId) -> Optio
             cities: p.cities,
             science: p.science,
         },
-        free: free_gold(view, orders),
+        free: free_gold(view, orders).max(0),
         their_gold: p.gold,
+        them,
         queued,
-        queued_line: (queued > 0).then(|| {
-            let arrives = gift_arrives(view, orders, player);
-            if arrives < queued {
-                format!(
-                    "{} Gold to {them} when you end the turn. Purchases are paid first, so not all {}.",
-                    thousands(arrives),
-                    thousands(queued)
-                )
-            } else {
-                format!("{} Gold to {them} when you end the turn.", thousands(queued))
-            }
-        }),
+        queued_line: gift_line(view, orders, player),
         rule: GIFT_ARRIVES,
     })
+}
+
+/// Queue `amount` Gold to `to`, added to a gift already queued to them so one order (one row, one ×) stands for it.
+pub(super) fn add_gift(orders: &mut Vec<Order>, to: PlayerId, amount: i32) {
+    for o in orders.iter_mut() {
+        if let Order::GiveGold { to: t, amount: a } = o
+            && *t == to
+        {
+            *a += amount;
+            return;
+        }
+    }
+    orders.push(Order::GiveGold { to, amount });
 }
 
 fn veteran_rows(card: &AgeCard, picked: &[UnitId]) -> Vec<VeteranRow> {
@@ -302,7 +368,12 @@ fn cap(s: &str) -> String {
         .unwrap_or_default()
 }
 
-fn age_pay_page(view: &PlayerView, card: &AgeCard, picked: &[UnitId]) -> AgePayPage {
+fn age_pay_page(
+    view: &PlayerView,
+    orders: &[Order],
+    card: &AgeCard,
+    picked: &[UnitId],
+) -> AgePayPage {
     let cost = card
         .price
         .as_ref()
@@ -318,8 +389,23 @@ fn age_pay_page(view: &PlayerView, card: &AgeCard, picked: &[UnitId]) -> AgePayP
         risk.push_str(&format!(" Next Age it costs {}.", price_words(next)));
     }
     let button = format!("Pay {cost}");
+    let replaces = orders
+        .iter()
+        .find_map(pay_era)
+        .filter(|e| *e != card.era)
+        .map(|e| {
+            let name = view
+                .eras
+                .iter()
+                .find(|x| x.era == e)
+                .and_then(|x| x.objectives.first())
+                .map_or_else(|| "Age card".to_string(), |c| c.name.clone());
+            format!("Replaces your payment for the {name}.")
+        });
     AgePayPage {
         era: card.era,
+        art: crate::moments::age_art(card.era),
+        replaces,
         kicker: format!("{} card · kept for good", card.age),
         title: format!("Pay the {}?", card.name),
         cost: cap(&cost),
@@ -387,7 +473,7 @@ impl ClientSession {
                 } else if amount > free_gold(&self.view, &self.plan.orders) {
                     self.notice = Some("You don't have that much Gold to give.".into());
                 } else {
-                    self.edit_plan(|plan, _| plan.orders.push(Order::GiveGold { to, amount }))?;
+                    self.edit_plan(|plan, _| add_gift(&mut plan.orders, to, amount))?;
                 }
             }
             TeamRequest::CancelGiftTo { to } => {
@@ -474,7 +560,7 @@ impl ClientSession {
             },
             age_pay: self
                 .open_pay_card()
-                .map(|card| age_pay_page(view, &card, &self.team.picked)),
+                .map(|card| age_pay_page(view, orders, &card, &self.team.picked)),
         }
     }
 }
@@ -489,6 +575,123 @@ mod tests {
 
     fn call(s: &mut ClientSession, request: Value) -> Snapshot {
         s.call(&request.to_string()).unwrap()
+    }
+
+    /// `s`'s game with its state edited, reloaded.
+    fn edited(s: &mut ClientSession, edit: impl FnOnce(&mut GameState)) -> ClientSession {
+        let mut save: Value = serde_json::from_str(&s.game_save().unwrap()).unwrap();
+        let fields = save.as_object_mut().unwrap();
+        fields.remove("archive");
+        fields.remove("ai_opponent_memory");
+        let mut state: GameState = legatum_wasm::json::state_from_value(save, true).unwrap();
+        edit(&mut state);
+        let text = legatum_wasm::json::state_to_value(&state).to_string();
+        let mut s = ClientSession::load(&text).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        s
+    }
+
+    /// You (Rome) and an AI teammate (Egypt, player 1) with `gold` in your treasury; your capital builds a unit.
+    fn team_game(
+        gold: i32,
+    ) -> (
+        ClientSession,
+        legatum_core::CityId,
+        legatum_core::ProductionItem,
+    ) {
+        let mut setup = solo_setup(11, Faction::Rome);
+        setup.players[1].faction = Faction::Egypt;
+        setup.players[1].team = legatum_core::TeamId(0);
+        let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
+        let mut s = edited(&mut s, |st| st.players[0].gold = gold);
+        let city = s
+            .view
+            .cities
+            .iter()
+            .find(|c| c.owner == s.view.me)
+            .unwrap()
+            .id;
+        let snap = call(&mut s, json!({ "m": "open_production", "city": city }));
+        let Some(super::super::PickerSnapshot::Production { rows, .. }) = snap.picker else {
+            panic!("the production picker");
+        };
+        let item = rows
+            .iter()
+            .find(|r| {
+                r.blocked.is_none() && matches!(r.item, legatum_core::ProductionItem::Unit { .. })
+            })
+            .expect("a unit to build")
+            .item;
+        call(&mut s, json!({ "m": "build", "city": city, "item": item }));
+        call(&mut s, json!({ "m": "close_picker" }));
+        (s, city, item)
+    }
+
+    /// Purchases are paid before gifts (`gifts::apply_gifts`): with a purchase queued, the teammate's page offers
+    /// only the Gold left after it and refuses more, and a gift queued first says how much of it arrives, on the page
+    /// and in the queued strip.
+    #[test]
+    fn a_teammates_page_counts_the_purchases_paid_first() {
+        let mate = PlayerId(1);
+        // The build's price, from a rich treasury.
+        let (mut rich, city, item) = team_game(5_000);
+        let snap = call(
+            &mut rich,
+            json!({ "m": "buy_item", "city": city, "item": item }),
+        );
+        let price = legatum_client::purchase::spent_elsewhere(&rich.view, &snap.orders, None);
+        assert!(price > 10, "a unit costs Gold: {price}");
+
+        // Enough for the purchase and 4 more: a gift of 10 first, then the purchase.
+        let (mut s, city, item) = team_game(price + 4);
+        call(
+            &mut s,
+            json!({ "m": "give_gold_to", "to": mate, "amount": 10 }),
+        );
+        let snap = call(
+            &mut s,
+            json!({ "m": "buy_item", "city": city, "item": item }),
+        );
+        assert!(
+            snap.orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyItem { .. })),
+            "{:?} {:?}",
+            snap.notice,
+            snap.orders
+        );
+        let snap = call(&mut s, json!({ "m": "open_teammate", "player": mate }));
+        let page = snap.team.teammate.expect("the teammate's page");
+        assert_eq!(page.free, 0, "nothing left to give: {page:?}");
+        assert_eq!(page.queued, 10);
+        assert_eq!(
+            page.queued_line.as_deref(),
+            Some("Giving 4 of 10 Gold to Egypt: your purchases are paid first.")
+        );
+        assert!(
+            snap.economy
+                .strip
+                .iter()
+                .any(|r| r.title == "Giving 4 Gold to Egypt"),
+            "the strip shows what arrives: {:?}",
+            snap.economy.strip
+        );
+        let refused = call(
+            &mut s,
+            json!({ "m": "give_gold_to", "to": mate, "amount": 1 }),
+        );
+        assert_eq!(
+            refused.notice.as_deref(),
+            Some("You don't have that much Gold to give.")
+        );
+        assert_eq!(
+            refused
+                .orders
+                .iter()
+                .filter(|o| matches!(o, Order::GiveGold { .. }))
+                .count(),
+            1
+        );
     }
 
     /// A new game whose Triumph Age has begun for every empire, with three veterans of yours beside your capital:
@@ -596,5 +799,49 @@ mod tests {
             "{:?}",
             paid.economy.strip
         );
+    }
+
+    /// One payment a turn: with another Age's payment queued, the race shows that payment's trace instead of a
+    /// second offer, and the Pay page says above its button that it replaces it; Pay then keeps only the new one.
+    #[test]
+    fn a_second_payment_says_it_replaces_the_first() {
+        let (mut s, era, _) = triumph_game();
+        let other = s
+            .view
+            .eras
+            .iter()
+            .find(|e| e.era != era && !e.objectives.is_empty())
+            .expect("another Age with a card");
+        let (other, name) = (other.era, other.objectives[0].name.clone());
+        s.plan.orders.push(Order::Action {
+            action: Action::PayAgeCard {
+                era: other,
+                units: Vec::new(),
+            },
+        });
+        let race = call(&mut s, json!({ "m": "open_rivals" }));
+        let card = race.rivals.expect("the race").age_card.expect("the trace");
+        assert!(card.queued, "{card:?}");
+        assert_eq!(card.era, other);
+        assert_eq!(card.line, crate::moments::pay_trace(&s.view, other).0);
+
+        let snap = call(&mut s, json!({ "m": "open_age_pay", "era": era }));
+        let page = snap.team.age_pay.expect("the Pay page");
+        assert_eq!(
+            page.replaces.as_deref(),
+            Some(format!("Replaces your payment for the {name}.").as_str())
+        );
+        assert!(
+            page.art.starts_with("art/") || !page.art.is_empty(),
+            "{}",
+            page.art
+        );
+        let paid = call(&mut s, json!({ "m": "pay_age_card" }));
+        let payments: Vec<u8> = paid
+            .orders
+            .iter()
+            .filter_map(ClientSession::age_payment_era)
+            .collect();
+        assert_eq!(payments, vec![era]);
     }
 }

@@ -176,7 +176,11 @@ As built:
   your own numbers, what you get, a Triumph's veterans with a checkmark on each one chosen (the most promoted chosen
   first), the exposure, and Pay with the price. A Triumph's score check says Choose veterans and opens the same page.
   The web's `recommendedCard` prefers the card the Hard advisor would pay; the phone runs no advisor plan, so it offers
-  the oldest card that scores this turn.
+  the oldest ready card that scores this turn, else the oldest ready card. One payment a turn: once one is queued, the
+  race shows its trace under your own row with × instead of offering another, and a Pay page that would replace it
+  says so above Pay. While a Triumph's veterans are still to choose, that reason is the dock's line above a quiet Pay.
+  A gift counts the purchases paid first (`diplomacy::free_gold`), and every surface shows the Gold that arrives
+  ("Giving 50 Gold to the Mongols").
 - The deal table, the coalition's call and the Score ledger (`crates/native/src/deal.rs`, `NativeDeals.swift`; the
   rules in `crates/client/src/{deals,coalition,ledger}.rs`, parity in `app/src/client.wasm.test.ts`, headless in
   `crates/native/tests/client_deals.rs`): a rival's page opens the deal table (agreement chips, Gold, Gold a turn and
@@ -282,7 +286,8 @@ its own); the game menu's own Account row (it is in Settings).
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
 resolved turn's events and queues them, one on screen at a time over everything: your new era (what it brings, the
 era's film, Choose research when nothing is queued), a new Age's score check (your VP as the target's boxes, where
-you stand, the Age card, its price on the filled button when it can be paid now, then a row in the queued strip
+you stand, the Age card, its price on the filled button when it can be paid now (a Triumph says Choose veterans
+and opens its Pay page), then a row in the queued strip
 with a × until the turn ends), a world wonder you built (its film), a wonder race
 lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, any team reaching
 its victory target (the web alarm's words, See the race), your empire's fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
@@ -373,7 +378,7 @@ plate with what it gains and costs and the one filled button; ordered, the row s
 technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
 research goal (a later era's technology, its own list) and, once every technology is known, the Science
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
-build (the web's catalogue Buy); the Age card payment is the moments lane's.
+build (the web's catalogue Buy).
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is

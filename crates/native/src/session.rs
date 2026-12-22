@@ -1609,8 +1609,18 @@ impl ClientSession {
                 match legatum_client::diplomacy::gift_recipient(&self.view, team)
                     .filter(|_| legatum_client::diplomacy::can_gift_to(&self.view, team))
                 {
+                    // Purchases are paid first (`diplomacy::free_gold`), as on a teammate's page.
+                    Some(_)
+                        if amount
+                            > legatum_client::diplomacy::free_gold(
+                                &self.view,
+                                &self.plan.orders,
+                            ) =>
+                    {
+                        self.notice = Some("You don't have that much Gold to give.".into());
+                    }
                     Some(to) if amount > 0 => {
-                        self.edit_plan(|plan, _| plan.orders.push(Order::GiveGold { to, amount }))?;
+                        self.edit_plan(|plan, _| team::add_gift(&mut plan.orders, to, amount))?;
                     }
                     Some(_) => self.notice = Some("Choose how much Gold to give.".into()),
                     None => self.notice = Some(crate::rivals::gift_refusal(&self.view, team)),
