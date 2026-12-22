@@ -115,8 +115,8 @@
   .game .left-dock:has(> .refined-unit-panel) { bottom: var(--lens-bottom, 16px); }
   .game:has(.left-dock > .refined-unit-panel) .minimap { left: calc(16px + var(--dock-width, 352px) + 12px); }
 }
-/* There a report covers the shifted minimap up to 1290 px, as beside a city panel (minimap.css): hide it, never leave a strip. */
-@media (min-width: 961px) and (max-width: 1290px) and (pointer: fine), (min-width: 961px) and (max-width: 1290px) and (max-height: 700px) {
+/* There a report covers the shifted minimap up to 1399 px, as beside a city panel (minimap.css): hide it, never leave a strip. */
+@media (min-width: 961px) and (max-width: 1399px) and (pointer: fine), (min-width: 961px) and (max-width: 1399px) and (max-height: 700px) {
   .game:not(.desk-game):has(.report):has(.left-dock > .refined-unit-panel) .minimap { visibility: hidden; }
 }
 @media (min-width: 961px) and (max-height: 700px) {
