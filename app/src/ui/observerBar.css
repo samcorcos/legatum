@@ -156,10 +156,10 @@
   display: none !important;
 }
 
-/* When a city panel shifts the desktop minimap right into the bottom-center band, lift the minimap
+/* When a city or unit panel shifts the desktop minimap right into the bottom-center band, lift the minimap
    above the observer toolbar so neither control covers the other (notably at 1000×600). */
 @media (min-width: 981px) {
-  .game:has(.observer-bar:not(.clean)):has(.city-panel) .minimap {
+  .game:has(.observer-bar:not(.clean)):has(.city-panel, .unit-panel) .minimap {
     bottom: calc(var(--lens-bottom, max(16px, env(safe-area-inset-bottom))) + 52px);
   }
 }
@@ -203,7 +203,7 @@
 /* From 700 to 980 px the bar starts at the minimap's left edge: measured from the Victory race it ran out of room at
    720 px, wrapped to two rows and touched the window's edge, and up to 975 px it ran over the minimap's corner. */
 @media (min-width: 700px) and (max-width: 980px) {
-  .observer-bar:not(.clean) {
+  .game .observer-bar:not(.clean) {
     left: 16px;
     right: auto;
     bottom: 16px;

@@ -28,6 +28,14 @@ test('720x600: a spectator\'s bar covers neither the minimap nor the turn dock',
   await expect(page.getByTestId('spectator-bar')).toBeVisible();
   await expect.poll(async () => rectsOverlap((await page.locator('.minimap').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
   expect(rectsOverlap((await page.getByTestId('turn-action-dock').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
+  // At 1000 px an open unit panel moves the minimap right, over the bar's place: the minimap lifts.
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+    s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me)!.id });
+  });
+  await expect(page.locator('.unit-panel')).toBeVisible();
+  await expect.poll(async () => rectsOverlap((await page.locator('.minimap').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
   await context.close();
 });
 
@@ -99,6 +107,10 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
         const bar = (await page.locator('.observer-bar').boundingBox())!;
         return bar.height < 50 && bar.x >= 12 && bar.x + bar.width <= width - 12;
       }, { message: `${width}: the observer bar is one row, inside the window` }).toBe(true);
+      // Pinned at both ends it cut Rec off at 720 px and left blank paper after it in wider windows.
+      const spare = await page.locator('.observer-bar').evaluate((e) => e.getBoundingClientRect().right - e.lastElementChild!.getBoundingClientRect().right);
+      expect(spare, `${width}: the bar ends just after its last control`).toBeGreaterThan(0);
+      expect(spare, `${width}: the bar ends just after its last control`).toBeLessThan(14);
       await expect.poll(async () => {
         const [city, map, bar] = await Promise.all(['.city-panel', '.minimap', '.observer-bar'].map((q) => page.locator(q).boundingBox()));
         return rectsOverlap(map!, bar!) || rectsOverlap(city!, map!);

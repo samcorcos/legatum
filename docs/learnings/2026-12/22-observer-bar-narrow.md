@@ -11,10 +11,13 @@
   "Ready anyway" (`sidebar.css`).
 - **The spectator bar is an observer bar too.** `.game:has(.observer-bar:not(.clean))` matches an eliminated player's
   spectator bar. Up to 760 px that bar had its own place, across the window, and covered "End turn"; nobody saw it
-  because no test compared it with the turn dock. Since the same day it stands where the observer bar does, with no
-  rules of its own for its place. Compare a floating bar with every control on its row, not only the last one it hit.
+  because no test compared it with the turn dock. Since the same day, up to 980 px, it stands where the observer
+  bar does, with no rules of its own for its place. Compare a floating bar with every control on its row, not only the last one it hit.
 - **Rules for windows under 700 px in a desktop component are dead.** Those windows get the phone shell, which never
   mounts the observer or spectator bar.
+- **A shorter selector can lose to an earlier rule.** Dropping `:not(.spectator-bar)` so one rule placed both bars made
+  it weaker than the 1120 px rule above it, which kept its `right`. The observer bar, pinned at both ends, cut off Rec
+  at 720 px. Measure the component you did not mean to change, before and after.
 - **A breakpoint copied from the page layout is not where a box runs out of room.** The bar's switch sat at 960 px,
   where the panels change, but the bar still ran over the minimap's corner up to about 975 px. Its own switch is now at
   980 px. Measure the overlap at each side of a breakpoint, not only at the usual window sizes.
