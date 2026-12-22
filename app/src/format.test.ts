@@ -296,7 +296,7 @@ describe('split counterattack reports', () => {
   it('says what brings a lost goal back', () => {
     const lost = (faction: Faction, player: number) => formatEvents([{ type: 'FactionGoalLost', player, faction, vp: 2 } as Event], context)[0].text;
     expect(lost('Germany', context.me)).toMatch(/ until you have a Ruhr Foundry in every city again \(at least 4 cities\)$/);
-    expect(lost('Inca', 2)).toMatch(/ until they have a total surplus of 100 Food a turn again$/);
+    expect(lost('Inca', 2)).toMatch(/ until they make at least 100 surplus Food a turn again$/);
   });
 
   it('tells an ally whose campaign stalled, and gives only its owner the advice', () => {

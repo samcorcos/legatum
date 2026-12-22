@@ -31,6 +31,8 @@ pub mod economy;
 use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
+use legatum_client::map_tap::{MapTap, confirmed_order, map_tap};
+use legatum_client::marks::Picked;
 use legatum_client::pickers::{PickerRow, item_name, production_rows, research_rows, unit_name};
 use legatum_client::plan::{Decision, next_unit_needing_orders, unit_action};
 use legatum_client::route::{RoutePreview, RouteRisk};
@@ -45,7 +47,7 @@ use legatum_core::{
     AiDifficulty, CityId, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
     ProductionItem, TeamId, TechId, UnitId,
 };
-use legatum_render::overlay::{Marks, PendingLine, Route, RouteStep};
+use legatum_render::overlay::Marks;
 use legatum_wasm::{Game, PlannedTurn};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -2207,39 +2209,38 @@ impl ClientSession {
             self.select_at(hex);
             return Ok(());
         };
-        let (id, pos) = (unit.id, unit.pos);
-        match pointer_intent(&self.view, Some(unit), hex, TapMode::Normal) {
-            PointerIntent::Select => self.select_at(hex),
-            PointerIntent::Move | PointerIntent::Attack => {
-                let context = TapOrder {
-                    unit: id,
-                    seat: self.me,
-                    turn: self.view.turn,
-                    mode: TapMode::Normal,
-                    target: hex,
-                };
-                match tap_order(self.tap.as_ref(), Some(context), Some(pos), hex) {
-                    TapAction::Select => self.select_at(hex),
-                    TapAction::Preview { order } => {
-                        if self.route(id, hex).path.is_some() {
-                            self.tap = Some(order);
-                        } else {
-                            self.tap = None;
-                            self.notice = Some("It can't get there.".into());
-                        }
-                    }
-                    TapAction::Confirm { .. } => self.confirm()?,
+        let id = unit.id;
+        let intent = pointer_intent(&self.view, Some(unit), hex, TapMode::Normal);
+        let tap = map_tap(
+            &self.view,
+            &self.plan.orders,
+            Some(unit),
+            self.tap.as_ref(),
+            self.me,
+            TapMode::Normal,
+            hex,
+            false,
+        );
+        match tap {
+            // Another tap on the unit's own tile goes on to what else is there (its city).
+            MapTap::Select => {
+                if intent == PointerIntent::None {
+                    self.tap = None;
                 }
+                self.select_at(hex);
             }
-            PointerIntent::Peaceful => {
+            MapTap::Preview { order } => self.tap = Some(order),
+            MapTap::Order { order } => self.give(id, order)?,
+            MapTap::Unreachable => {
+                self.tap = None;
+                self.notice = Some("It can't get there.".into());
+            }
+            MapTap::Peaceful => {
                 self.tap = None;
                 self.notice = Some("You are at Peace with them: declare War first.".into());
             }
-            PointerIntent::None => {
-                // Another tap on the unit's own tile goes on to what else is there (its city).
-                self.tap = None;
-                self.select_at(hex);
-            }
+            // Shots are the unit orders' (`unit_order_tap`); nothing here clears an order.
+            MapTap::NoShot | MapTap::Clear => {}
         }
         Ok(())
     }
@@ -2261,34 +2262,10 @@ impl ClientSession {
             self.notice = Some("Tap where it should go first.".into());
             return Ok(());
         };
-        if tap.mode == TapMode::Ranged {
-            return self.give(
-                tap.unit,
-                Order::RangedAttack {
-                    unit: tap.unit,
-                    target: tap.target,
-                },
-            );
-        }
-        let route = self.route(tap.unit, tap.target);
-        let Some(path) = route.path else {
+        let Some(order) = confirmed_order(&self.view, &self.plan.orders, &tap) else {
             self.tap = None;
             self.notice = Some("It can't get there.".into());
             return Ok(());
-        };
-        // TS `commands.ts::moveSelected`: a confirmed route of more than one step is followed as previewed.
-        let order = if path.len() > 1 {
-            Order::MoveUnitPath {
-                unit: tap.unit,
-                to: tap.target,
-                path,
-                stop_on_block: false,
-            }
-        } else {
-            Order::MoveUnit {
-                unit: tap.unit,
-                to: tap.target,
-            }
         };
         self.give(tap.unit, order)
     }
@@ -2481,127 +2458,50 @@ impl ClientSession {
     }
 
     /// The overlay's marks for this moment: the selection, the selected unit's reach and its previewed (or ordered)
-    /// route, and lines to where the other units' pending orders go (`MapCanvas.tsx` `pathInfo`, `pendingLines`).
+    /// route, or standing destination, and lines to where the other units' pending orders go (`MapCanvas.tsx` `pathInfo`, `pendingLines`).
     pub fn marks(&self) -> Marks {
-        let view = &self.view;
-        let unit = self.selected_unit();
-        let selected = match self.selected {
-            Some(Selection::Unit(_)) => unit.map(|u| u.pos),
-            Some(Selection::City(id)) => view.cities.iter().find(|c| c.id == id).map(|c| c.pos),
-            None => None,
+        let pointer = legatum_client::marks::Pointer {
+            selected: self.selected.map(|s| match s {
+                Selection::Unit(id) => Picked::Unit(id),
+                Selection::City(id) => Picked::City(id),
+            }),
+            tap: self.tap,
+            hover: None,
+            mode: TapMode::Normal,
         };
-        let w = view.width.max(1) as usize;
-        let reach = unit
-            .filter(|u| u.max_moves > 0)
-            .map(|u| {
-                reach_tiles(view, u, None)
-                    .into_iter()
-                    .map(|i| Hex::from_offset((i % w) as i32, (i / w) as i32))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let route = unit.and_then(|u| {
-            let (to, confirm) = match self.tap {
-                Some(tap) if tap.unit == u.id && tap.mode == TapMode::Ranged => return None,
-                Some(tap) if tap.unit == u.id => (tap.target, true),
-                _ => match self.plan.pending_unit_order(u.id) {
-                    Some(Order::MoveUnitPath {
-                        path,
-                        stop_on_block: true,
-                        ..
-                    }) => {
-                        let steps = legatum_client::unit_orders::route_steps(view, u, path);
-                        let end = *path.last()?;
-                        return (!steps.is_empty()).then(|| Route {
-                            from: u.pos,
-                            steps: steps
-                                .iter()
-                                .map(|s| RouteStep {
-                                    hex: s.hex,
-                                    turn: s.turn,
-                                    ends_turn: s.ends_turn,
-                                })
-                                .collect(),
-                            attack: legatum_client::intent::enemy_at(view, end),
-                            confirm: false,
-                        });
-                    }
-                    Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) => {
-                        (*to, false)
-                    }
-                    _ => return None,
-                },
-            };
-            let preview = self.route(u.id, to);
-            (preview.path.is_some() && !preview.steps.is_empty()).then(|| Route {
-                from: u.pos,
-                steps: preview
-                    .steps
-                    .iter()
-                    .map(|s| RouteStep {
-                        hex: s.hex,
-                        turn: s.turn,
-                        ends_turn: s.ends_turn,
-                    })
-                    .collect(),
-                attack: preview.attack,
-                confirm,
-            })
-        });
-        let pending = self
-            .plan
-            .orders
-            .iter()
-            .filter_map(|o| {
-                let (id, to, ranged) = match o {
-                    Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
-                        (*unit, *to, false)
-                    }
-                    Order::RangedAttack { unit, target } => (*unit, *target, true),
-                    // An aircraft's order is drawn from its base (`air.rs`).
-                    o @ (Order::AirStrike { .. }
-                    | Order::AirRecon { .. }
-                    | Order::Rebase { .. }) => {
-                        return self.air_pending_line(o);
-                    }
-                    _ => return None,
-                };
-                // The selected unit's route is drawn above; its queued shot is a line like the others'.
-                let u = self
-                    .own_unit(id)
-                    .filter(|u| ranged || Some(u.id) != unit.map(|s| s.id))?;
-                Some(PendingLine {
-                    from: u.pos,
-                    to,
-                    attack: ranged || legatum_client::intent::enemy_at(view, to),
-                })
-            })
-            .collect();
+        // An aircraft's order is drawn from its base (`air.rs`).
+        let turn = legatum_client::marks::turn_marks(
+            &self.view,
+            &self.plan.orders,
+            &pointer,
+            |o| match o {
+                Order::AirStrike { .. } | Order::AirRecon { .. } | Order::Rebase { .. } => {
+                    self.air_pending_line(o)
+                }
+                _ => None,
+            },
+        );
+        let unit = self.selected_unit();
         let advisor = self
             .advice_now()
             .and_then(|s| match s.steps.get(s.current)?.target {
                 Some(AdvisorTarget::Tile { hex }) => Some(hex),
                 _ => None,
             });
-        let air = self.air_marks();
-        let campaigns = self.campaign_targets();
         Marks {
             advisor,
-            selected,
-            reach_from: unit.filter(|u| u.max_moves > 0).map(|u| u.pos),
-            reach,
-            route,
-            pending,
-            air,
-            campaigns,
-            camps: legatum_render::overlay::camp_marks(view),
+            air: self.air_marks(),
+            campaigns: self.campaign_targets(),
+            camps: legatum_render::overlay::camp_marks(&self.view),
             // Aiming an aircraft is its own question: a Settle badge could cover a target's ring, and the aim bar has no
             // room for the lens's key.
             settle: if self.air_aiming() {
                 Vec::new()
             } else {
-                self.lens.marks(view, unit.map(|u| u.id), &self.plan.orders)
+                self.lens
+                    .marks(&self.view, unit.map(|u| u.id), &self.plan.orders)
             },
+            ..Marks::of_turn(turn)
         }
     }
 
@@ -4568,6 +4468,8 @@ mod tests {
             "nothing selected yet"
         );
 
+        // The advisor's plan comes from its own thread, and its tile is a mark: not between the calls below.
+        s.wait_for_advice();
         let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
         let Some(Selected::Unit { id, pos, .. }) = snap.selected else {
             panic!("a unit is selected");

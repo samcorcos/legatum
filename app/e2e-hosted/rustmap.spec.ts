@@ -6,12 +6,14 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { clearOverlays } from './clearOverlays';
+import { setMapSeed } from '../e2e/mapSeed';
 import type { useGame } from '../src/store';
 
 type Stats = { backend: string; frames: number; settled: boolean };
+type Hex = { q: number; r: number };
 type MapWindow = Window & {
   legatum: typeof useGame;
-  legatumRustMap?: { camera: { x: number; y: number; zoom: number }; redraw(): void; stats: Stats };
+  legatumRustMap?: { camera: { x: number; y: number; zoom: number }; redraw(): void; stats: Stats; toScreen(h: Hex): { x: number; y: number } };
 };
 
 const save = readFileSync(new URL('../../crates/wasm/tests/fixtures/saves/p892-sea-rect-t141.current.legatum', import.meta.url), 'utf8');
@@ -97,6 +99,129 @@ for (const [query, backend] of [['webgl2', 'webgl2'], ...(webgpu ? [['1', 'webgp
     expect(errors).toEqual([]);
   });
 }
+
+/** One of your units with moves and no order, off any city, and an open tile of plain land beside it, on screen. */
+async function aUnitToMove(page: Page) {
+  const pick = await page.evaluate(() => {
+    const s = (window as unknown as MapWindow).legatum.getState();
+    const v = s.views![s.seat];
+    const ordered = new Set((s.orders[s.seat] ?? []).map((o) => ('unit' in o ? o.unit : -1)));
+    const taken = (h: Hex) => v.units.some((u) => u.pos.q === h.q && u.pos.r === h.r) || v.cities.some((c) => c.pos.q === h.q && c.pos.r === h.r);
+    const land = (h: Hex) => {
+      const col = h.q + (h.r - (h.r & 1)) / 2;
+      const t = h.r >= 0 && h.r < v.height && col >= 0 && col < v.width ? v.tiles[h.r * v.width + col] : null;
+      return !!t?.visible && !!t.terrain && !['Coast', 'Ocean', 'Mountains', 'Lake'].includes(t.terrain);
+    };
+    for (const u of v.units) {
+      if (u.owner !== v.me || !u.military || u.moves_left < u.max_moves || ordered.has(u.id) || u.occupation_lock != null) continue;
+      if (v.cities.some((c) => c.pos.q === u.pos.q && c.pos.r === u.pos.r) || v.units.filter((x) => x.pos.q === u.pos.q && x.pos.r === u.pos.r).length > 1) continue;
+      for (const [dq, dr] of [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]) {
+        const to = { q: u.pos.q + dq, r: u.pos.r + dr };
+        if (land(to) && !taken(to)) return { unit: u.id, from: u.pos, to };
+      }
+    }
+    return null;
+  });
+  expect(pick).not.toBeNull();
+  // Bring it to the middle of the map.
+  await page.evaluate(({ from }) => {
+    const map = (window as unknown as MapWindow).legatumRustMap!;
+    const box = document.querySelector('[data-rust-map]')!.getBoundingClientRect();
+    const p = map.toScreen(from);
+    map.camera.x += (p.x - box.width / 2) / map.camera.zoom;
+    map.camera.y += (p.y - box.height / 2) / map.camera.zoom;
+    map.redraw();
+  }, pick!);
+  const at = (h: Hex) => page.evaluate((h) => {
+    const box = document.querySelector('[data-rust-map]')!.getBoundingClientRect();
+    const p = (window as unknown as MapWindow).legatumRustMap!.toScreen(h);
+    return { x: box.left + p.x, y: box.top + p.y };
+  }, h);
+  return { ...pick!, at };
+}
+
+const orderOf = (page: Page, unit: number) => page.evaluate((unit) => {
+  const s = (window as unknown as MapWindow).legatum.getState();
+  return (s.orders[s.seat] ?? []).find((o) => 'unit' in o && o.unit === unit && (o.type === 'MoveUnit' || o.type === 'MoveUnitPath')) ?? null;
+}, unit);
+
+test('selects a unit with a click and moves it with a right-click', async ({ page }) => {
+  test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+  const errors = await open(page, '&rustmap=webgl2');
+  await settled(page);
+  await clearOverlays(page);
+  // Only the map takes the clicks.
+  await page.addStyleTag({ content: '.game > *:not(.map-wrap) { visibility: hidden !important; }' });
+  await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
+  const { unit, from, to, at } = await aUnitToMove(page);
+  const here = await at(from);
+  await page.mouse.click(here.x, here.y);
+  await expect.poll(() => page.evaluate(() => (window as unknown as MapWindow).legatum.getState().selection)).toEqual({ kind: 'unit', id: unit });
+  // The hover draws the route; a right-click orders it at once.
+  const there = await at(to);
+  await page.mouse.move(there.x, there.y);
+  await page.mouse.click(there.x, there.y, { button: 'right' });
+  await expect.poll(() => orderOf(page, unit)).toMatchObject({ unit, to });
+  expect(errors).toEqual([]);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+  test('a tap selects, a tap on a tile previews the route, and a second tap orders it', async ({ page }) => {
+    test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+    const errors = await open(page, '&rustmap=webgl2');
+    await settled(page);
+    await clearOverlays(page);
+    await page.addStyleTag({ content: '.game > *:not(.map-wrap) { visibility: hidden !important; }' });
+    await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
+    const { unit, from, to, at } = await aUnitToMove(page);
+    const here = await at(from);
+    await page.touchscreen.tap(here.x, here.y);
+    await expect.poll(() => page.evaluate(() => (window as unknown as MapWindow).legatum.getState().selection)).toEqual({ kind: 'unit', id: unit });
+    const there = await at(to);
+    await page.touchscreen.tap(there.x, there.y);
+    // A preview orders nothing yet.
+    await page.waitForTimeout(500);
+    expect(await orderOf(page, unit)).toBeNull();
+    await page.touchscreen.tap(there.x, there.y);
+    await expect.poll(() => orderOf(page, unit)).toMatchObject({ unit, to });
+    expect(errors).toEqual([]);
+  });
+});
+
+test("the advisor's ring finds a tile on it in a new game", async ({ page }) => {
+  test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // Without the people's introduction, which waits for Begin (`e2e/fixtures.ts` `skipPeopleIntro`).
+  await page.addInitScript(() => { if (location.protocol.startsWith('http')) localStorage.setItem('legatum.intro.v1', 'off'); });
+  await page.goto('/?client=wasm&rustmap=webgl2');
+  await page.getByRole('button', { name: /^Single Player/ }).click();
+  await setMapSeed(page, '424242');
+  await page.getByRole('button', { name: /^Start game/ }).click();
+  await settled(page);
+  // Step through the advisor's opening lessons until one rings a tile on the map.
+  const card = page.getByTestId('advisor'), ring = page.locator('[data-testid="advisor-ring"].map-target');
+  await expect(card).toBeVisible({ timeout: 60_000 });
+  const steps: string[] = [];
+  for (let step = 0; step < 12 && !(await ring.count()); step++) {
+    steps.push(await card.innerText());
+    const button = card.getByRole('button').first();
+    if (await button.count()) await button.click();
+    await page.waitForTimeout(800);
+  }
+  await expect(ring, `a lesson rings a tile; saw: ${steps.join(' | ')}`).toBeVisible({ timeout: 10_000 });
+  const box = (await ring.boundingBox())!, map = (await page.locator('[data-rust-map]').boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  expect(x > map.x && y > map.y && x < map.x + map.width && y < map.y + map.height).toBe(true);
+  // Every map surface carries the map's name and its hairline focus frame (`map/mapLabel.ts`, styles.css).
+  await expect(page.locator('[data-rust-map]')).toHaveAccessibleName(/^World map\. /);
+  await page.locator('[data-rust-map]').focus();
+  await page.keyboard.press('Shift');
+  expect(await page.locator('[data-rust-map]').evaluate((el) => el.matches(':focus-visible') ? getComputedStyle(el).outlineWidth : '1px')).toBe('1px');
+  expect(errors).toEqual([]);
+});
 
 test('a lost graphics context gives way to the ordinary map', async ({ page, browser }) => {
   test.skip(!built, 'scripts/build-rustmap.sh has not made the package');

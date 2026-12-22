@@ -4102,7 +4102,8 @@ dialog.gameover::backdrop {
 }
 /* The map holds focus for most of a keyboard game (Return is the main key), so its ring is a thin,
    faint hairline: a full-viewport 3px red frame read as an alarm (pre-launch UX review, 2026-11-21). */
-:root .map-canvas:focus-visible {
+:root .map-canvas:focus-visible,
+:root .map-wrap[data-rust-map]:focus-visible {
   outline: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   outline-offset: -2px;
 }
