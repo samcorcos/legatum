@@ -657,6 +657,44 @@ fn a_blocked_founder_says_why_in_short_on_the_orb_and_in_full_above() {
     assert_eq!(snap["selected"]["status"], full);
 }
 
+/// Any Roman melee unit can found a city, and the advisor may still say "Tap Fortify" (#2431).
+#[test]
+fn a_roman_melee_unit_keeps_fortify_beside_found_city() {
+    let (mut soldier, mut settler) = (UnitId(0), UnitId(0));
+    let mut s = staged(false, |state| {
+        state.player_mut(ME).faction = Faction::Rome;
+        soldier = spawn_unit(state, ME, UnitKind::Spearman, at(8, 8));
+        settler = spawn_unit(state, ME, UnitKind::Settler, at(12, 8));
+    });
+    let snap = select(&mut s, soldier);
+    let shown = keys(&snap, "actions");
+    for key in ["found", "sleep", "skip"] {
+        assert!(shown.iter().any(|k| k == key), "no {key} in {shown:?}");
+    }
+    assert_eq!(action(&snap, "sleep")["label"], "Fortify");
+    let snap = call(&mut s, json!({"m": "sleep"}));
+    assert!(has_order(&snap, "SleepUnit"), "{}", snap["orders"]);
+    // The order given, the tray moves on to the Settler.
+    assert_eq!(snap["selected"]["id"], settler.0);
+    assert!(!keys(&snap, "actions").contains(&"sleep".to_string()));
+    let snap = select(&mut s, soldier);
+    assert_eq!(action(&snap, "sleep")["on"], true);
+}
+
+/// A wounded Roman soldier cannot found: the orders it can give keep their places and the dashed Found city goes to More.
+#[test]
+fn a_blocked_found_city_never_takes_a_roman_soldiers_other_orders() {
+    let mut soldier = UnitId(0);
+    let mut s = staged(false, |state| {
+        state.player_mut(ME).faction = Faction::Rome;
+        soldier = spawn_unit(state, ME, UnitKind::Spearman, at(8, 8));
+        state.units.get_mut(&soldier).unwrap().hp = 50;
+    });
+    let snap = select(&mut s, soldier);
+    assert_eq!(keys(&snap, "actions"), ["heal", "explore", "sleep", "skip"]);
+    assert!(keys(&snap, "more").contains(&"found".to_string()));
+}
+
 /// Orders the map does not draw keep a row over the turn button once their unit is put down: a tap selects the unit,
 /// and the × takes the order back whatever is selected.
 #[test]
@@ -781,4 +819,24 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
     let rows = snap["economy"]["queued"]["rows"].as_array().unwrap();
     let snap = call(&mut s, rows[0]["open"].clone());
     assert!(snap["economy"]["queued"].is_null(), "the list closes");
+}
+
+/// The tray names the order by the web's `canUnitFortify`: a Scout or a unit at sea sleeps.
+#[test]
+fn a_scout_and_a_unit_at_sea_show_sleep() {
+    let (mut scout, mut afloat) = (UnitId(0), UnitId(0));
+    let mut s = staged(false, |state| {
+        scout = spawn_unit(state, ME, UnitKind::Scout, at(8, 8));
+        state.map.get_mut(at(12, 8)).unwrap().terrain = Terrain::Coast;
+        afloat = spawn_unit(state, ME, UnitKind::Spearman, at(12, 8));
+    });
+    for unit in [scout, afloat] {
+        let snap = select(&mut s, unit);
+        assert_eq!(
+            action(&snap, "sleep")["label"],
+            "Sleep",
+            "{}",
+            snap["selected"]
+        );
+    }
 }

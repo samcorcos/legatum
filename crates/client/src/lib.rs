@@ -7,13 +7,16 @@
 
 pub mod advisor;
 pub mod city;
+pub mod coalition;
 pub mod cycle;
+pub mod deals;
 pub mod diplomacy;
 pub mod doomed;
 pub mod envelope;
 pub mod founding;
 pub mod goals;
 pub mod intent;
+pub mod ledger;
 pub mod lobby;
 pub mod music;
 pub mod path;
@@ -32,5 +35,7 @@ pub use plan::{Decision, Plan, pending_decisions, units_needing_orders};
 pub use reach::reach_tiles;
 pub use route::{RoutePreview, preview_route};
 
+#[cfg(test)]
+mod deal_tests;
 #[cfg(test)]
 mod tests;

@@ -36,6 +36,9 @@ struct Snapshot: Decodable {
     let race: RaceStrip?
     let rivals: RivalsPage?
     let empire: EmpirePage?
+    /// The deal table and the Score ledger when open (NativeDeals.swift).
+    let deal: DealPage?
+    let ledger: ScoreLedger?
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?

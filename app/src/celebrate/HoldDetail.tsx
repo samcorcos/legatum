@@ -71,7 +71,7 @@ export function HoldDetail({ alarm: a, view, named }: { alarm: Alarm; view: Play
 function RivalAlarmActions({ alarm: a, view }: { alarm: Alarm; view: PlayerView }) {
   const rival = rivalWin(view, a.team);
   // An unknown empire's card already says it in the headline; its line would only repeat it.
-  // The card's primary (Join the coalition) already offers these Alliances, so they are not repeated here; an Alliance
+  // The card's primary (Declare War and join) already offers these Alliances, so they are not repeated here; an Alliance
   // already queued stays listed (shown as offered).
   const joining = useCoalitionAllies(view, rival);
   return rival ? <RivalWin view={view} rival={{ ...rival, offers: rival.offers.filter((o) => !joining.includes(o.team)) }} declare={false} showSummary={!unmetTeam(view, a.team)} /> : null;

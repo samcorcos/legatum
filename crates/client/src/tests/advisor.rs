@@ -1,7 +1,7 @@
 //! The native advisor (`crate::advisor`): which decision it teaches, in what words, and which
 //! control each step rings.
 
-use super::{city, game, hex, terrain, unit, view_of};
+use super::{city, game, game_with, hex, terrain, unit, view_of};
 use crate::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, PRACTICE_TURNS, PracticeKind, Screen,
     Suggestion, advisor_suggestion, practised,
@@ -765,4 +765,35 @@ fn a_scout_and_a_unit_at_sea_sleep_as_their_tray_says() {
             "Tap Sleep or Skip turn, or move it."
         );
     }
+}
+
+#[test]
+fn a_roman_soldier_fortifies_and_founds_from_its_tray() {
+    // Any Roman melee unit can found a city and is still a soldier: its tray has Fortify and Found city.
+    let mut s = game_with(
+        &[0, 1],
+        &[Faction::Rome, Faction::Switzerland],
+        legatum_core::diplomacy::RelationState::War,
+    );
+    city(&mut s, 0, hex(3, 3));
+    let spear = unit(&mut s, 0, UnitKind::Spearman, hex(8, 7));
+    let view = view_of(s, 0);
+    let sleep = [Order::SleepUnit {
+        unit: spear,
+        until_healed: false,
+    }];
+    let card = ask(&view, &[], Some(&sleep), Screen::default(), &schooled()).unwrap();
+    assert_eq!(card.title, "Fortify your Spearman");
+    assert_eq!(card.steps[1].instruction, "Tap Fortify.");
+    assert_eq!(control_of(&card, 1), Some(Control::Sleep));
+    let skip = [Order::SkipUnit { unit: spear }];
+    let card = ask(&view, &[], Some(&skip), Screen::default(), &schooled()).unwrap();
+    assert_eq!(
+        card.steps[1].instruction,
+        "Tap Fortify or Skip turn, or move it."
+    );
+    let found = [Order::FoundCity { unit: spear }];
+    let card = ask(&view, &[], Some(&found), Screen::default(), &schooled()).unwrap();
+    assert_eq!(card.steps[1].instruction, "Tap Found city.");
+    assert_eq!(control_of(&card, 1), Some(Control::Found));
 }

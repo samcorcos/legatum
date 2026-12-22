@@ -59,3 +59,9 @@ Date: 2026-12-21 (`app/src/ui/guideExport.ts`, `app/public/guide/phone.json`, `c
 - The tray's Fortify/Sleep label follows the web's `canUnitFortify` (`legatum_client::advisor::can_fortify`), not
   `unit.military`: a Scout or a unit at sea only sleeps. The docs review caught the Guide and the tray disagreeing;
   the label, the advisor's cards and the Guide now share the one rule (`a_scout_and_a_unit_at_sea_sleep_as_their_tray_says`).
+- Each review round found more false native Guide lines because the guard only caught words someone had listed. What
+  worked: a read of every native sentence holding breakdown, card, alarm, fills, lists, shows or opens, checked against
+  the Swift and session code (a world wonder, for example, needs a tile the native picker cannot choose: its row is
+  blocked "Choose a tile for this wonder"). A parity PR (deals #2389, moments #2355) also turns "is in the classic
+  screens" lines false; recheck them at each merge. Check the web Guide stays byte-identical by rendering master's
+  `GuideContent.tsx` beside the branch's for every `phone`/touch combination.

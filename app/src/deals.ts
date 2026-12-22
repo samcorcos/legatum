@@ -131,7 +131,7 @@ export function offerGoldForecast(view: PlayerView, gold: number, orders: Order[
   if (g === 0) return null;
   const have = freeGold(view, orders);
   if (g > 0) return {
-    tone: 'cost', text: `You pay ${n(g)} Gold when they accept. You have ${n(have)} Gold.`,
+    tone: 'cost', text: `You pay ${n(g)} Gold when they accept.`,
     ...(g > have ? { error: `You have ${n(Math.max(0, have))} Gold, so offer at most ${n(Math.max(0, have))}.` } : {}),
   };
   return { tone: 'gain', text: `They pay you ${n(-g)} Gold when they accept.` };
