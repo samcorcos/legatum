@@ -290,13 +290,25 @@ export function airDefenceSpent(view: PlayerView, orders: readonly Order[], plan
     && view.aircraft?.some((a) => a.id === o.plane && a.owner === view.me && a.kind !== 'StealthBomber'));
 }
 
+/** A teammate has an aircraft built before `plane` that can reach `target`: a strike by it would meet the Air Defence
+ * first. The view shows a teammate's aircraft but never their air orders (#2532). */
+function teammateMayMeetDefence(view: PlayerView, plane: AircraftView, target: Hex): boolean {
+  return !!view.aircraft?.some((a) => {
+    if (a.owner === view.me || a.id >= plane.id || a.kind === 'StealthBomber') return false;
+    const base = view.cities.find((c) => c.id === a.city);
+    return !!base && distance(base.pos, target) <= strikeRange(a.kind);
+  });
+}
+
 /** What an Air Defence does to a strike you ordered, after "Striking this turn" on its aircraft: the forecast is gone
  * once the order is given, and another strike can change the answer. Null when no Air Defence is in play. */
-function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane: AircraftView, target: Hex): 'stopped' | 'other' | null {
+function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane: AircraftView, target: Hex): 'stopped' | 'may' | 'other' | 'another' | null {
   if (plane.kind === 'StealthBomber' || !view.cities.some((c) => hexEq(c.pos, target) && c.has_air_defence)) return null;
-  return airDefenceSpent(view, orders, plane.id, target) ? 'other' : 'stopped';
+  const teammate = teammateMayMeetDefence(view, plane, target);
+  if (airDefenceSpent(view, orders, plane.id, target)) return teammate ? 'another' : 'other';
+  return teammate ? 'may' : 'stopped';
 }
-const ORDERED_STRIKE = { stopped: ' · Air Defence stops the strike', other: ' · Air Defence stops your other strike', none: '' };
+const ORDERED_STRIKE = { stopped: ' · Air Defence stops the strike', may: ' · Air Defence may stop it', other: ' · Air Defence stops your other strike', another: ' · Air Defence stops another strike', none: '' };
 
 /** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
 export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
@@ -353,8 +365,9 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
     : refused ? describeOrder(refused, view).replace(/^[^:]*: /, '').replace(/^./, (c) => c.toUpperCase()) : '';
   const headline = airHeadline(plane, city, state, view, accepted);
-  // An order that is known to fail reads as bad news, not as an order given.
-  const stopped = state.kind === 'ordered' && state.order.type === 'AirStrike' && orderedStrikeDefence(view, accepted, plane, state.order.target) === 'stopped';
+  // An order that will or may fail reads as bad news, not as an order given.
+  const defence = state.kind === 'ordered' && state.order.type === 'AirStrike' ? orderedStrikeDefence(view, accepted, plane, state.order.target) : null;
+  const stopped = defence === 'stopped' || defence === 'may';
   const range = strikeRange(plane.kind);
   const status = observer
     ? (fighter ? `Based in ${city.name} · guards ${guardRange(plane.kind)} tiles` : `Based in ${city.name}`)

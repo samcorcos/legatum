@@ -126,7 +126,7 @@
     },
     {
      "k": "p",
-     "t": "Peace keeps borders closed to foreign units, except an ally’s, an empire you have Open Borders with, and the land of whoever holds a Yam Relay Station. Crossing like this is not a provocation."
+     "t": "Peace keeps borders closed to foreign units, except an ally’s, an empire you have Open Borders with, and the land of whoever holds a Yam Relay Station. Crossing like this is not a provocation. If Peace leaves your units inside closed land, they may stay, but can’t attack, heal or fortify there. Each move must bring them closer to an exit."
     },
     {
      "k": "p",
@@ -826,7 +826,7 @@
     },
     {
      "k": "p",
-     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 1 of the new era’s resource where the new unit needs it. Select the unit: Upgrade, in its tray or on its page (More), shows the price, or why it cannot upgrade. The page adds up the price step by step."
+     "t": "In your own territory, any unit can upgrade along its line for Gold, plus 1 of the new era’s resource where the new unit needs it. The Inca upgrade only in their own cities, and pay no Gold. Select the unit: Upgrade, in its tray or on its page (More), shows the price, or why it cannot upgrade. The page adds up the price step by step."
     },
     {
      "k": "h",
@@ -862,7 +862,7 @@
     },
     {
      "k": "p",
-     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft trades damage with a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. If several aircraft strike that city, it stops the one built first, whoever owns it. The strike forecast says when Air Defence will stop your strike. It counts your own strikes, but not a teammate’s."
+     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft trades damage with a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. If several aircraft strike that city, it stops the one built first, whoever owns it. The strike forecast says when Air Defence will stop your strike. It counts your own strikes, but not a teammate’s. Once you order a strike, your aircraft says “Air Defence may stop it” if a teammate’s aircraft built before yours can reach that city."
     },
     {
      "k": "p",

@@ -98,6 +98,12 @@ pub struct ForecastAsk {
     pub wars: Vec<legatum_core::TeamId>,
 }
 
+/// Forecast questions a guest may send at once, and each second after. The relay closes a guest that passes 300
+/// messages at once, refilled at 5 a second (`GUEST_RATE` in `infra/relay/src/shared.ts`), and a Stealth Bomber's
+/// page alone asks one for every enemy in sight; orders and Ready need room too.
+const FORECAST_BURST: f64 = 60.0;
+const FORECAST_PER_SEC: f64 = 3.0;
+
 /// What a native session in online mode keeps besides its view and plan: the seats, Ready, what was sent to the
 /// host and what it answered.
 pub struct RemoteTurn {
@@ -121,9 +127,11 @@ pub struct RemoteTurn {
     /// The host's errors for a list of orders.
     errors: Option<(Vec<Order>, Vec<OrderError>)>,
     forecasts: HashMap<ForecastAsk, Option<BattleForecast>>,
-    /// Forecasts the snapshot wanted and the host has not been asked for yet.
+    /// Forecasts the last snapshot wanted and the host has not been asked for yet, first to go first.
     asked: RefCell<Vec<ForecastAsk>>,
     forecast_req: HashMap<u64, ForecastAsk>,
+    /// How many forecast questions may still go, and when that was counted (ms).
+    forecast_room: (f64, f64),
 }
 
 impl RemoteTurn {
@@ -144,6 +152,7 @@ impl RemoteTurn {
             forecasts: HashMap::new(),
             asked: RefCell::new(Vec::new()),
             forecast_req: HashMap::new(),
+            forecast_room: (FORECAST_BURST, 0.0),
         }
     }
 
@@ -167,6 +176,29 @@ impl RemoteTurn {
                 None
             }
         }
+    }
+
+    /// A snapshot starts: only what it asks for waits, so a page that closed leaves no questions behind.
+    pub fn new_asks(&self) {
+        self.asked.borrow_mut().clear();
+    }
+
+    /// This question goes before the others waiting: the target the player chose.
+    pub fn ask_first(&self, ask: &ForecastAsk) {
+        let mut asked = self.asked.borrow_mut();
+        if let Some(i) = asked.iter().position(|a| a == ask) {
+            asked[..=i].rotate_right(1);
+        }
+    }
+
+    /// The waiting questions that may go to the host now; the rest wait for room (`FORECAST_BURST`).
+    fn asks_due(&mut self, now: f64) -> Vec<ForecastAsk> {
+        let (room, at) = self.forecast_room;
+        let room = (room + (now - at).max(0.0) / 1000.0 * FORECAST_PER_SEC).min(FORECAST_BURST);
+        let mut asked = self.asked.borrow_mut();
+        let n = asked.len().min(room as usize);
+        self.forecast_room = (room - n as f64, now);
+        asked.drain(..n).collect()
     }
 
     /// The host has not answered this forecast yet (an answer can also be that there is none).
@@ -1484,6 +1516,7 @@ impl Online {
 
     /// Send the game screen's new orders, Ready and forecast questions.
     fn drain_session(&mut self) {
+        let now = self.now;
         let (Some(session), Some(link)) = (&mut self.session, &mut self.link) else {
             return;
         };
@@ -1506,7 +1539,12 @@ impl Online {
         {
             r.ready = false;
         }
-        let asked: Vec<ForecastAsk> = r.asked.borrow_mut().drain(..).collect();
+        // This phone's own host is not behind the relay.
+        let asked: Vec<ForecastAsk> = if link.local {
+            r.asked.borrow_mut().drain(..).collect()
+        } else {
+            r.asks_due(now)
+        };
         for ask in asked {
             if let Some(id) = link.ask_forecast(&ask) {
                 r.forecast_req.insert(id, ask);
@@ -2139,6 +2177,33 @@ mod tests {
         // The forecast lost in the drop is asked again.
         assert!(r.forecast(ask.clone()).is_none());
         assert_eq!(*r.asked.borrow(), vec![ask]);
+    }
+
+    #[test]
+    fn forecast_questions_go_a_few_at_a_time_and_the_chosen_one_first() {
+        let ask = |q: i32| ForecastAsk {
+            unit: UnitId(1),
+            target: Hex { q, r: 0 },
+            ranged: true,
+            wars: Vec::new(),
+        };
+        let mut r = RemoteTurn::new("g".into(), 1, false);
+        // A Stealth Bomber's page: 200 targets, and the player picks the last.
+        for q in 0..200 {
+            assert!(r.forecast(ask(q)).is_none());
+        }
+        r.ask_first(&ask(199));
+        let first = r.asks_due(1000.0);
+        assert_eq!(first.len(), FORECAST_BURST as usize);
+        assert_eq!(first[..2], [ask(199), ask(0)]);
+        // Nothing more in the same moment; three more a second later.
+        assert!(r.asks_due(1000.0).is_empty());
+        assert_eq!(r.asks_due(2000.0).len(), 3);
+        // The page closes: the next snapshot asks for one forecast, and the old questions are gone.
+        r.new_asks();
+        assert!(r.forecast(ask(500)).is_none());
+        assert_eq!(r.asks_due(3000.0), vec![ask(500)]);
+        assert!(r.asks_due(60_000.0).is_empty());
     }
 
     #[test]

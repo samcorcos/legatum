@@ -7,9 +7,9 @@
 //! Each plate is a kicker, a title and at most three lines, in the web plates' words, with the era painting and a
 //! film when the web has one. Smaller events (a city founded, a technology) stay in the turn report.
 
-use crate::report::cap;
 use legatum_client::diplomacy::plural_people;
 use legatum_client::pickers::item_name;
+use legatum_client::report::cap;
 use legatum_core::view::PlayerView;
 use legatum_core::{
     BuildingKind, CityId, Event, Hex, PlayerId, ProductionItem, TeamId, data::VP_HOLD_TURNS,
@@ -35,7 +35,7 @@ pub struct Moment {
     pub art: Option<String>,
     /// The film that plays first, a path inside the app's web folder (`bundle-films.mjs`).
     pub film: Option<String>,
-    /// Where it happened: the quiet Show on the map.
+    /// Where it happened: the quiet Show on map.
     pub at: Option<Hex>,
     /// The score check's VP: your team's, the target, and the new Age card's VP while it is unpaid.
     pub vp: Option<MomentVp>,
