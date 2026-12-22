@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../../test/fixtureEngine';
+import { NO_CLASS_BONUS, UNIT_STATS } from '../../data';
 import { tileIndex } from '../../hex';
 import { useGame } from '../../store';
-import type { PlayerView, UnitView } from '../../types';
+import type { PlayerView, UnitKind, UnitView } from '../../types';
+import { classRule } from '../../unitNotes';
 import { UnitPage } from '../pages/UnitPage';
 import { UnitTray } from './UnitTray';
 
@@ -55,11 +57,23 @@ it('draws a bonus move in gilt, apart from the ink moves of the allowance', () =
   expect(document.querySelectorAll('.move-pips i.bonus')).toHaveLength(1);
 });
 
-it("a rival's unit says its class before what it is", () => {
+it("a rival's unit names its class, with the class rule behind a tap and out of the line", () => {
   const foe = view.players.find((p) => p.team !== view.team)!;
-  const rival: UnitView = { ...view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!, id: 9_999, owner: foe.id };
-  const v = { ...view, units: [...view.units, rival] };
-  act(() => { useGame.setState({ views: [v] }); });
-  render(<UnitTray unit={rival} view={v} onMore={() => {}} />);
-  expect(document.querySelector('.m-line')?.textContent).toMatch(/^(Melee line|Ranged|Mounted)\. \w/);
+  const own = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
+  const line = (kind: UnitKind, military = true) => {
+    cleanup();
+    const rival: UnitView = { ...own, id: 9_999, owner: foe.id, kind, military };
+    const v = { ...view, units: [...view.units, rival] };
+    act(() => { useGame.setState({ views: [v] }); });
+    render(<UnitTray unit={rival} view={v} onMore={() => {}} />);
+    return document.querySelector('.m-line')!;
+  };
+  expect(line('Spearman').textContent).toBe(`Melee line · ${UNIT_STATS.Spearman.blurb}`);
+  // Every World War class says the same rule, a ranged unit's included.
+  for (const kind of ['Infantry', 'Tank', 'Artillery'] as const) {
+    expect(line(kind).textContent).toBe(`${classRule(kind)!.name} · ${UNIT_STATS[kind].blurb}`);
+    fireEvent.click(document.querySelector('.m-line .tip-trigger')!);
+    expect(document.querySelector('.tip-bubble')?.textContent).toContain(NO_CLASS_BONUS);
+  }
+  expect(line('Settler', false).textContent).toBe(UNIT_STATS.Settler.blurb);
 });
