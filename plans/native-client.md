@@ -173,11 +173,10 @@ bottom-right slot (the picker is a pushed page), tile buying as a list with each
 built in Rust from the turn's events for the subset that concerns the player (`format.ts` has 113 cases; deals,
 campaigns and movement are not ported yet), and the end-of-turn lines are its first four.
 
-As built (2026-12-21): screenshots of the native screens (issue 2374). `mobile/ios/screens/run.sh` opens each page of
-`Pages.swift` from a saved game in the iOS Simulator, at 320x568 and 390x844, on a Mac and in the "Screenshots of the
+As built (2026-12-21): screenshots of the native screens (issue 2374). `mobile/ios/screens/run.sh` opens each page of `Pages.swift` and the page files beside it from a saved game in the iOS Simulator, at 320x568 and 390x844, on a Mac and in the "Screenshots of the
 native screens" job of a pull request; UI reviewers judge those pictures (`mobile/README.md`). Every new native page
 adds its line there. Not yet: the game menu, content below the fold, larger text sizes, the deal
-table, the Score ledger, the goal and free technologies pages, other pages without a line in `Pages.swift`, and pages the
+table, the Score ledger, the goal and free technologies pages, other pages without a `TourPage` line, and pages the
 saved games cannot reach.
 
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same

@@ -151,7 +151,7 @@ To cut one by hand: Actions → **iPhone test build** → Run workflow, on `mast
    and it checks out and installs nothing. It runs only on `master` (a merge, the nightly run or a manual run),
    never for a pull request.
 
-`screens` is for reviewers: on a pull request it opens the native pages listed in `mobile/ios/screens/Pages.swift` in the iOS Simulator, on the engine
+`screens` is for reviewers: on a pull request it opens the native pages listed in the page files of `mobile/ios/screens/` in the iOS Simulator, on the engine
 `ios-engine` built, and keeps the pictures for a week as the `native-screens` artifact (`mobile/README.md`). It can
 also be run by hand to photograph another branch (`screens_of`); such a run is refused on `master`, runs only
 `ios-engine` and `screens`, and builds no app to sign or upload. It reads no secrets, and does nothing if the repository is private, where Mac runners cost money (a by-hand run then builds nothing at all).

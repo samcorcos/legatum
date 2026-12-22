@@ -29,7 +29,7 @@ The branch or commit you are given (default: master). If it's a branch, focus on
 
    **Native iPhone screens (SwiftUI, `mobile/ios/`).** The web tours do not show them. On any branch that touches
    `mobile/ios/App/LegatumEngine/` or what it draws (`crates/native`, `crates/client`, `crates/render`), look at the pictures CI
-   took of the native pages in `Pages.swift` at 320x568 and 390x844 (check any other page in the code, and say so): find the head commit's run (`gh run list --workflow
+   took of the native pages listed in `mobile/ios/screens/` at 320x568 and 390x844 (check any other page in the code, and say so): find the head commit's run (`gh run list --workflow
    ios-testflight.yml --branch <branch>`), check that its `headSha` is the commit you review, then `gh run download <run id>
    --name native-screens --dir <scratch folder>`. On the Mac, `mobile/ios/screens/run.sh <page>...` takes them locally
    (`mobile/README.md`). Never judge a native screen from its code alone. Compare against the same job's pictures from
