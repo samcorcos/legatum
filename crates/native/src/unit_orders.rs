@@ -582,13 +582,13 @@ impl ClientSession {
         Ok(())
     }
 
-    /// Why the unit cannot shoot this turn, in a sentence.
+    /// Why the unit cannot fire this turn, in a sentence.
     fn no_shot(&self, unit: &UnitView) -> String {
         let name = unit_name(&self.view, unit.owner, unit.kind);
         if unit.moves_left <= 0 {
-            format!("{name} has no moves left to shoot this turn.")
+            format!("{name} has no moves left to fire this turn.")
         } else {
-            format!("{name} can't shoot from here.")
+            format!("{name} can't fire from here.")
         }
     }
 
@@ -692,7 +692,7 @@ impl ClientSession {
                 && legatum_core::goals::known_colonia_site(view, unit.pos)
             {
                 found.sub = Some(format!(
-                    "+{} VP",
+                    "+{}\u{a0}VP",
                     legatum_core::goals::spec_in(view.rule_experiments, Faction::Rome).vp
                 ));
             }
@@ -707,7 +707,7 @@ impl ClientSession {
                     shot.why = Some("No target".into());
                     shot.why_full = Some("No enemy in range with a clear shot.".into());
                 } else if !may_shoot(view, unit) {
-                    shot.why = Some("Can't shoot now".into());
+                    shot.why = Some("Can't fire now".into());
                     shot.why_full = Some(self.no_shot(unit));
                 } else {
                     shot.primary = true;
