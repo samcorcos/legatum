@@ -94,9 +94,11 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
       setImportable(null);
       return;
     }
-    void refreshCloudSaves();
     let live = true;
-    void findImportableLocalSave().then((found) => { if (live) setImportable(found); });
+    const look = async () => { const found = await findImportableLocalSave(); if (live) setImportable(found); };
+    void look();
+    // The refresh can learn that this device's game was removed from the account elsewhere: then it can be synced again.
+    void refreshCloudSaves().then(look);
     return () => { live = false; };
   }, [session?.account.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -147,6 +149,11 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     else setError(SYNC_FAILED);
   };
 
+  const refresh = async () => {
+    await refreshCloudSaves();
+    setImportable(getAccountSession() ? await findImportableLocalSave() : null);
+  };
+
   const removeSave = async (id: string) => {
     setError(null);
     // Signed out instead (an expired session): the sign-in page shows, and nothing there is about this game.
@@ -165,6 +172,6 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
 
   return {
     ...account, step, email, setEmail, code, setCode, devCode, busy, resumingId, importable, importing, error,
-    sendCode, submitCode, changeEmail, resume, importLocal, removeSave, removeAccount,
+    sendCode, submitCode, changeEmail, refresh, resume, importLocal, removeSave, removeAccount,
   };
 }
