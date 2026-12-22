@@ -2,7 +2,7 @@ import UIKit
 
 // A city's choices that take a tile, for the screenshot tour (Pages.swift says what each line holds): the end of an idle
 // city's list, with four wonders and two improvements that can each stand on several tiles, then the city page and the
-// list once a wonder is being built on a tile the list did not suggest. Last, a list whose advised row is below the fold.
+// list once a wonder is being built on a tile the list did not suggest. Last, a list whose advised row is far down.
 private let wonders = "p892-sea-rect-t141-air.current.legatum"
 private let idleCity: UInt32 = 14
 private let longList = "lists-long.current.legatum"
@@ -60,7 +60,8 @@ let buildPages: [TourPage] = [
         await game.wait { game.snapshot?.picker != nil }
         await scrollToEnd()
     }, shown: { $0.snapshot?.picker?.current != nil }),
-    // The list opens on the advised row, the eighth, below the fold: over the map, then as the city's page.
+    // The list opens on the advised row, the eighth: below the fold over the map, then as the city's page, where a tall
+    // phone may show it without scrolling.
     TourPage("production-advised-sheet", save: longList, open: { await openAdvised($0) }, shown: { ($0.advisedRow ?? 0) > 5 }),
     TourPage("production-advised-page", save: longList, open: { game in
         game.openCity(advisedCity)
