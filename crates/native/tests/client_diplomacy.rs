@@ -399,6 +399,27 @@ fn an_offer_goes_at_the_price_the_ai_named() {
         (row.state, row.price.as_deref()),
         ("queued", Some(per_turn.as_str()))
     );
+    // Queued with Gold, it keeps its upkeep line beside the price.
+    let with_gold = [Order::ProposeTreaty {
+        to: sparta,
+        kind: TreatyKind::Alliance,
+        gold: 40,
+        gold_per_turn: 0,
+        resources: Vec::new(),
+    }];
+    let (row, _) = offer_row(
+        &view,
+        &with_gold,
+        sparta,
+        TreatyKind::Alliance,
+        &mut |_, _| Some(quote(0)),
+    )
+    .unwrap();
+    assert_eq!(
+        (row.state, row.price.as_deref()),
+        ("queued", Some("You pay 40 Gold"))
+    );
+    assert_eq!(row.upkeep, Some(format!("You pay {upkeep} Gold a turn.")));
 
     // You pay 600 of the treasury: offered. With a gift queued that leaves 599 free: refused with the reason,
     // never queued (the Gold queued orders promise is not yours to offer).

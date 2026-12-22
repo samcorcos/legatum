@@ -17,7 +17,7 @@ import { useGame } from './store';
 import type { DiplomaticAction, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
 import { acceptsAt, useDealQuote, type DealQuote } from './ui/dealQuotes';
 
-export interface SideResource { resource: Resource; amount: number; max: number }
+export interface SideResource { resource: Resource; amount: number; max: number; forecast?: DealForecast }
 export interface AddableResource { resource: Resource; spare: number }
 
 /** Their answer to the terms on the table, in words (pillar 5: no guessing). `strong` leads in bold. */
@@ -77,6 +77,8 @@ export interface DealDraft {
   /** Your Gold and Gold a turn free after the other queued orders (an order to this empire is replaced, so not counted). */
   freeGold: number; freeGpt: number;
   forecasts: DealForecast[];
+  /** The Gold and Gold a turn forecasts on their own, for a table that says each under its term (a lease's is on its `SideResource`). */
+  goldForecast: DealForecast | null; gptForecast: DealForecast | null;
   /** Why the agreement cannot be offered at all. */
   engineBlocked: string | null;
   /** Why these terms cannot be sent (the first reason). */
@@ -93,7 +95,7 @@ export interface DealDraft {
   /** Their price in Gold from your side when they would agree (negative: they pay you); null while not known. */
   price: number | null;
   /** Their price is more Gold than you have free after the other queued orders: What would it take? can't meet it
-   * (the phone disables it then and says so; the desktop's error under the Gold says it after the tap). */
+   * (the phone then says so instead of showing it; the desktop's error under the Gold says it after the tap). */
   overBudget: boolean;
   /** Their answer at these terms: yes, they want more, no; null while it is not known. */
   answer: 'yes' | 'more' | 'no' | null;
@@ -132,11 +134,13 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   };
   const revealed = deals ? mutuallyRevealedResources(view, team, resources) : [];
   const inDeal = new Set(resources.map((t) => t.resource));
+  // One forecast per lease, in the draft's order.
+  const leaseForecast = (t: ResourceTerm) => resForecasts[resources.indexOf(t)];
   const ours = resources.filter((t) => t.amount > 0)
-    .map((t) => ({ resource: t.resource, amount: t.amount, max: Math.max(t.amount, freeExportableResource(view, rest, t.resource), 1) }));
+    .map((t) => ({ resource: t.resource, amount: t.amount, forecast: leaseForecast(t), max: Math.max(t.amount, freeExportableResource(view, rest, t.resource), 1) }));
   const theirs = resources.filter((t) => t.amount < 0).map((t) => {
     const otherTerms = resources.filter((x) => x.resource !== t.resource);
-    return { resource: t.resource, amount: -t.amount, max: Math.max(-t.amount, theirExportableResource(view, team, t.resource, otherTerms), 1) };
+    return { resource: t.resource, amount: -t.amount, forecast: leaseForecast(t), max: Math.max(-t.amount, theirExportableResource(view, team, t.resource, otherTerms), 1) };
   });
   const ourAddable = revealed.filter((r) => !inDeal.has(r)).map((r) => ({ resource: r, spare: freeExportableResource(view, rest, r) })).filter((r) => r.spare > 0);
   const theirAddable = revealed.filter((r) => !inDeal.has(r)).map((r) => ({ resource: r, spare: theirExportableResource(view, team, r, resources) })).filter((r) => r.spare > 0);
@@ -159,13 +163,13 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   const overBudget = !noGoldPrice && price !== null && price > 0 && price > freeGold(view, rest);
   const canAsk = priced && !noGoldPrice;
   const answer = quote.status !== 'done' || supplyError ? null : priced && !noGoldPrice ? (acceptsAt(quote.quote, gold) ? 'yes' : 'more') : 'no';
-  const noGoldVerdict: DealVerdict = { tone: 'no', text: `They want Gold for this; ${isNoGoldPlayer(view) ? 'you use' : `${dealName(view, team)} use`} no Gold.` };
+  const noGoldVerdict: DealVerdict = { tone: 'no', text: `They want Gold for these terms, but ${isNoGoldPlayer(view) ? 'you use no Gold' : `you can’t give Gold to ${dealName(view, team)}`}.` };
   const verdict = kind && !engineBlocked && !supplyError
     ? (noGoldPrice ? noGoldVerdict : dealVerdict(view, team, kind, gold, gpt, resources.length > 0, quote)) : null;
   return {
     kind, setKind, gold, setGold: (n) => setGold(clampDealGold(n)), gpt, setGpt: (n) => setGpt(clampDealGpt(n)), resources, setResource,
     quote, retry, action, freeGold: freeGold(view, rest), freeGpt: freeGpt(view, rest),
-    forecasts: [goldForecast, gptForecast, ...resForecasts].filter((f): f is DealForecast => !!f),
+    forecasts: [goldForecast, gptForecast, ...resForecasts].filter((f): f is DealForecast => !!f), goldForecast, gptForecast,
     engineBlocked, blocked, supplyError, deals, goldBoth, kinds, ours, theirs, ourAddable, theirAddable, consequences, joins, replaces, canAsk, price, overBudget, answer, verdict,
     takeIt: () => { if (price !== null) setGold(clampDealGold(price)); },
     propose: () => {

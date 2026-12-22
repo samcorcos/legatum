@@ -1,17 +1,17 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
 import { betrayalsBy, blockedByContact, callEnding, endsCall, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction } from '../diplomacy';
 import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
-import { replyReason } from '../diplomaticReplies';
+import { replyReason, replyScore } from '../diplomaticReplies';
 import { actionLabel, actionLines, allianceCosts, endingText, fitsRelation, goldTerm, isPeace, joinWarLine, names, offerForecast, offerHeadline, peaceBorders, relationText, respondToCall, respondToOffer, RESOLUTION_RULE, scrollToTopWithin, TEAMMATE_RULE, treatyName, warLines, willJoin, type ForYou } from '../diplomacyTerms';
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
 import { pendingDecisions } from '../turnFlow';
 import { topDismissible } from '../gameplayKeys';
 import { closeTips, Tip } from './Tip';
-import { Icon, Kbd } from './bits';
+import { BreakdownTable, Icon, Kbd } from './bits';
 import { useCoarsePointer } from './useCoarsePointer';
 import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive } from '../empires';
 import { playerColor, playerInk } from '../theme';
@@ -616,7 +616,7 @@ export function DiplomacyPanel() {
                 </button>
                 {/* Where it is (nearest city, Show on map) sits on its own page, not on every row of the list. */}
                 {/* Our recent offers it turned down or let lapse, for a few turns after. */}
-                {recentOfferOutcomes(view, reportHistory, seat, s.team).map((o) => <p className={`offer-outcome ${o.kind}`} data-testid="offer-outcome" key={`${o.turn}-${o.text}`}>{o.text}</p>)}
+                {recentOfferOutcomes(view, reportHistory, seat, s.team).map((o) => <p className={`offer-outcome ${o.kind}`} data-testid="offer-outcome" key={`${o.turn}-${o.text}`}>{o.text}{o.why && <><br />{o.why}</>}</p>)}
                 {/* Public record: an empire that broke an alliance, and how long its victim refuses it. */}
                 {betrayalsBy(view, s.team).filter((b) => isTeamAlive(view, b.against)).map((b) => <p className="betrayal-line" key={`${b.against}-${b.turn}`}>
                   Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : empireTitle(view, b.against)} won't ally until turn {b.until}
@@ -717,7 +717,7 @@ export function DiplomacyPanel() {
               <p className="muted">Explore the map to meet other empires.</p>
             </div>
           </div>}
-          {(d.replies ?? []).length > 0 && <details className="diplomatic-replies"><summary>Recent diplomatic replies</summary>
+          {(d.replies ?? []).length > 0 && <details className="diplomatic-replies" onToggle={showFirstReply}><summary>Recent diplomatic replies</summary>
             {[...(d.replies ?? [])].reverse().slice(0, 8).map((r) => <DiplomaticReply key={`${r.proposal.id}-${r.effective_turn}`} view={view} reply={r} />)}
           </details>}
           {errs.map((e, i) => <p className="order-error" key={i}>{e}</p>)}
@@ -727,14 +727,22 @@ export function DiplomacyPanel() {
   </dialog>;
 }
 
-/** One reply: the answer, why in one line, and the AI's own scoring behind How they decided */
+/** The replies open at the foot of a scrolling stage, often below its fold: bring the newest into view. A score opened inside a reply bubbles here too, and stays put. */
+function showFirstReply(e: SyntheticEvent<HTMLDetailsElement>) {
+  if (e.target === e.currentTarget && e.currentTarget.open) e.currentTarget.querySelector('article')?.scrollIntoView({ block: 'nearest' });
+}
+
+/** One reply: the answer, why in one line, and the AI's score behind How they decided */
 function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable<PlayerView['diplomacy']['replies']>[number] }) {
-  const reason = replyReason(reply);
-  const scoring = reply.proposal.explanation?.reasons ?? [];
+  const { proposal: p, accepted } = reply;
+  const reason = replyReason(reply), score = replyScore(reply);
   return <article className="diplomacy-item">
-    <strong>{teamName(view, reply.proposal.to)} {reply.accepted ? 'accepted' : 'declined'} {treatyName(reply.proposal)} · turn {reply.effective_turn}</strong>
+    <strong><Icon name={accepted ? 'ui-check' : 'ui-cross'} size={12} className={`ui-mark ${accepted ? 'pos' : 'neg'}`} /> {teamName(view, p.to)} {accepted ? 'accepted' : 'declined'} {p.from === view.team ? 'your' : `${teamName(view, p.from)}’s`} {treatyName(p)} offer · turn {reply.effective_turn}</strong>
     {reason && <p>{reason}</p>}
-    {scoring.length > 0 && <details><summary aria-label={`How they decided: ${teamName(view, reply.proposal.to)}, turn ${reply.effective_turn}`}>How they decided</summary>{scoring.map((line, i) => <p key={i}>{line}</p>)}</details>}
+    {score && <details><summary aria-label={`How they decided: ${teamName(view, p.to)}, turn ${reply.effective_turn}`}>How they decided</summary>
+      <BreakdownTable b={score.table} signedLabels={score.table.parts.map(([label]) => label)} />
+      <p className="muted">{score.decided ? 'They accept at 0 or more.' : 'Something else settled their answer.'}</p>
+    </details>}
   </article>;
 }
 

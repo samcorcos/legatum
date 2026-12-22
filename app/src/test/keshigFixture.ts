@@ -42,8 +42,9 @@ export function keshigFixture() {
   const spearman = put(1, 'Spearman', east);
   const far = [at(16, 5), at(16, 6), at(16, 7), at(16, 4)].find(free)!;
   const archer = put(1, 'Archer', far);
-  // A Scout beside the Archer so your side can see it: three hexes is beyond the Keshig's own sight.
-  put(0, 'Scout', neighbors(far).filter(free).sort((a, b) => a.q - b.q)[0]);
+  // A Scout behind the Archer so your side can see it: three hexes is beyond the Keshig's own sight. In front, it would
+  // stand on the Keshig's way and the charge would wait a turn.
+  put(0, 'Scout', neighbors(far).filter(free).sort((a, b) => b.q - a.q)[0]);
   refreshVision(f);
   f.players[0].explored.fill(1);
   return { fixture: f, keshig: keshig.id, spearman: spearman.id, spearmanAt: spearman.pos, archer: archer.id, archerAt: archer.pos, centre: at(15, 6) };

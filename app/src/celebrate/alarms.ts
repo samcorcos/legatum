@@ -11,6 +11,7 @@ import { distance } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
 import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
 import { peaceScope } from '../peaceScope';
+import { pluralPeople } from '../plural';
 
 type AlarmKind = 'war' | 'warByYou' | 'peace' | 'peaceDeclined' | 'peaceExpired' | 'alliance' | 'allianceEnded' | 'callJoined' | 'callDeclined' | 'victoryHold' | 'victoryNear' | 'breach' | 'cityLost' | 'allyWar';
 
@@ -238,11 +239,11 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
  * How a headline names an empire. The desktop names peoples ("the Swiss", always a plural verb); the phone names an
- * empire by the race's label ("Switzerland · AI 2", a singular verb for one empire), one name per empire on its plates.
+ * empire by the race's label, one name per empire on its plates: "Switzerland · AI 2 has", but "Mongols · AI 2 have".
  */
 export interface AlarmNames { name(view: PlayerView, team: TeamId): string; plural(view: PlayerView, team: TeamId): boolean }
 const PEOPLES: AlarmNames = { name: empireHeadName, plural: () => true };
-export const RACE_LABELS: AlarmNames = { name: empireTitle, plural: (view, team) => empireMembers(view, team).length > 1 };
+export const RACE_LABELS: AlarmNames = { name: empireTitle, plural: (view, team) => empireMembers(view, team).length > 1 || pluralPeople(empireTitle(view, team)) };
 
 /** "You have 10 VP", "Your team has 20 VP", "The Swiss have 10 VP". */
 function holdHeadline(view: PlayerView, a: Alarm, names: AlarmNames): string {
@@ -258,7 +259,7 @@ function holdHeadline(view: PlayerView, a: Alarm, names: AlarmNames): string {
 export function holdSubline(a: Alarm): string {
   const h = a.hold!;
   const hold = `hold it for ${turnsWord(h.needed)}`;
-  if (h.stance === 'self') return `Hold it for ${turnsWord(h.needed)} to win; every rival will now come for you.`;
+  if (h.stance === 'self') return `Hold it for ${turnsWord(h.needed)} to win. Your rivals will try to stop you.`;
   if (h.stance === 'ally') return `They must ${hold}. If they do, they win alone: an Alliance does not share victory.`;
   return `They must ${hold} unless someone stops them.`;
 }
@@ -279,7 +280,7 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[], names:
   const firstWar = wars[0];
   const coalition = firstWar?.coalition;
   if (firstWar && coalition) return `The coalition declares War on you: ${andList([firstWar, ...coalition].map((a) => head(a.team)))}`;
-  // Peoples take a plural verb ("The Spartans declare war"); one empire by its label a singular one.
+  // Peoples take a plural verb ("The Spartans declare war"); one empire by its label a singular one, unless the label is a plural people.
   const declared = wars.filter((a) => !a.joined), joined = wars.filter((a) => a.joined);
   if (wars.length > 2) return `${wars.length} empires ${joined.length ? 'are at War with you' : 'declare war on you'}`;
   const named = (list: readonly Alarm[]) => list.map((a) => head(a.team)).join(' and ');

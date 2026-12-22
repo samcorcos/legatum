@@ -216,6 +216,8 @@ it('preserves local autosaves and falls back to local Continue when a cloud down
       return new Response(
         JSON.stringify({
           saves: [
+            // An older game whose turn reached the server last, so the server lists it first.
+            { campaignId: 'late-camp', turn: 30, savedAt: '2026-12-13T09:00:00.000Z', label: 'Sam', faction: 'Egypt', rulesVersion: 148, sizeBytes: 512, updatedAt: 1797163300000 },
             {
               campaignId: 'cloud-camp',
               turn: 9,
@@ -237,7 +239,7 @@ it('preserves local autosaves and falls back to local Continue when a cloud down
   try {
     await show(<TitleScreen />);
     const cloudBtn = host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement | null;
-    expect(cloudBtn).not.toBeNull();
+    expect(cloudBtn?.textContent).toContain('Turn 9 ');
     await press(cloudBtn!);
 
     // Cloud entry failed -> local autosave is untouched and Continue falls back to the local Rome save.

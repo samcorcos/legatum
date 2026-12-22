@@ -638,14 +638,13 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
   });
 }
 
-function unitHpBeforeBattle(e: Battle, unitId: number, owner: PlayerId | undefined, ctx: ReportContext): number | null {
+function unitHpBeforeBattle(e: Battle, unitId: number, ctx: ReportContext): number | null {
   const events = ctx.events ?? [];
   if (events.some((x) => x.type === 'UnitUpgraded' && x.unit === unitId)) return null;
   const idx = events.indexOf(e);
   if (idx > 0) {
     for (let i = idx - 1; i >= 0; i--) {
       const prev = events[i];
-      if (prev.type === 'SpartaKillHeal' && (owner === undefined || prev.player === owner)) return null;
       if (prev.type !== 'Battle') continue;
       if (prev.defender.kind === 'Unit' && prev.defender.unit === unitId) return prev.defender_hp_after;
       if (typeof prev.attacker === 'number' && prev.attacker === unitId) return prev.attacker_hp_after;
@@ -669,12 +668,12 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const def = d.kind === 'Unit' && isBarbarian(d.owner) ? `the ${defName}` : defName;
   const from = battleFrom(e, mine);
   const where = battleWhere(ctx, e.at);
-  const defBeforeHp = d.kind === 'Unit' ? unitHpBeforeBattle(e, d.unit, d.owner, ctx) : null;
+  const defBeforeHp = d.kind === 'Unit' ? unitHpBeforeBattle(e, d.unit, ctx) : null;
   const omitDefDebit = d.kind === 'Unit' && e.defender_hp_after <= 0 && defBeforeHp === null;
   const shownDefDamage = defBeforeHp !== null && e.defender_hp_after <= 0
     ? Math.min(e.damage_to_defender, Math.max(0, defBeforeHp))
     : e.damage_to_defender;
-  const atkBeforeHp = !e.ranged ? unitHpBeforeBattle(e, e.attacker, e.attacker_owner, ctx) : null;
+  const atkBeforeHp = !e.ranged ? unitHpBeforeBattle(e, e.attacker, ctx) : null;
   const omitAtkDebit = !e.ranged && e.attacker_hp_after <= 0 && atkBeforeHp === null;
   const shownAtkDamage = atkBeforeHp !== null && e.attacker_hp_after <= 0
     ? Math.min(e.damage_to_attacker, Math.max(0, atkBeforeHp))
@@ -1273,7 +1272,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'ProposalCreated': return diplomacyLine(`${offer(e.proposal)} ${ctx.teamId === e.proposal.to ? 'arrived' : 'sent'}${dealGold(e.proposal)}${e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · would end ${peaceWar(e.proposal)}` : ''} · respond by turn ${e.proposal.respond_by}`, { weight: 1, details: peaceDetails(e.proposal), ...(ctx.teamId === e.proposal.to ? { openInboxTeam: e.proposal.from } : {}) });
     case 'ProposalAccepted': case 'ProposalRejected': case 'ProposalWithdrawn': case 'ProposalExpired':
-      return diplomacyLine(`${offer(e.proposal)} ${e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
+      return diplomacyLine(`${offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
     case 'ProposalInvalidated': return diplomacyLine(`${offer(e.proposal)} invalidated: ${rename(e.reason)}`, { weight: 1 });
     case 'OrderSuperseded': return diplomacyLine(`${possessive(ctx, e.decision.player)} diplomatic order was dropped; ${whom(ctx, e.decision.winner)} gave the order that was used`, {
       weight: 1, players: [e.decision.player, e.decision.winner], details: [
@@ -1439,29 +1438,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: mine(e.owner) ? 2 : 1,
         tone: mine(e.owner) ? 'bad' : other !== null && mine(other) ? 'good' : 'neutral',
         ...(e.unit_name ? { literalPrefix: e.unit_name } : {}),
-      });
-    }
-    case 'SpartaKillHeal': {
-      // The side that lost the unit sees it too (#2098): the Spartans' sudden full health has a cause.
-      const lost = itemName({ kind: 'Unit', unit: e.unit_kind });
-      const theirs = mine(e.victim_owner) ? `your ${lost}` : `${possessive(ctx, e.victim_owner)} ${lost}`;
-      // Show on map goes to where the unit fell (#2113 review).
-      const fell = (ctx.events ?? []).find((x): x is Extract<Event, { type: 'UnitDestroyed' }> => x.type === 'UnitDestroyed' && x.unit === e.unit);
-      // Name the healer (#2160): "Your Pikeman" when one unit healed, "Your Spartan units" when several shared it.
-      const kinds = e.healer_kinds ?? [];
-      const owner = possessive(ctx, e.player);
-      // The full unit name, as on the combat line above it (#2174): "Sparta's Spartan Hoplite".
-      const kindName = (k: UnitKind) => itemName({ kind: 'Unit', unit: k }, ctx.playerFaction?.(e.player));
-      const healer = kinds.length === 1
-        ? `${owner} ${kindName(kinds[0])}`
-        : kinds.length > 1 ? (e.player === ctx.me ? 'Your Spartan units' : `${owner} units`) : 'Spartan units';
-      const tone: Tone = mine(e.player) ? 'good' : mine(e.victim_owner) ? 'bad' : 'neutral';
-      // The healed amount is coloured like a combat line's health changes: good for the healer's side, bad for the victim's.
-      const gain: HpMark = { text: `+${e.hp_healed} health`, tone };
-      return line('combat', `${cap(healer)} healed ${gain.text} by destroying ${theirs}.`, {
-        ...(fell ? { at: fell.at } : {}), players: [e.player, e.victim_owner], tone, weight: 2, hp: [gain],
-        // One wording for the rule, as on the forecast card's perk line.
-        details: ['A kill heals up to 100 health, shared by the Spartan melee units that hit the target.'],
       });
     }
     case 'UnitAwakened':

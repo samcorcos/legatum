@@ -33,6 +33,9 @@ pub struct Quote {
     pub unavailable: bool,
     #[serde(default)]
     pub reason: Option<String>,
+    /// No price can be asked here (an online game on the phone): the offer row is blocked with `reason`, not refused.
+    #[serde(skip)]
+    pub blocked: bool,
 }
 
 /// The race in one line, always on the top bar: your VP (or score) and the best rival's.
@@ -295,7 +298,7 @@ pub struct EmpirePage {
     pub deal_queued: Option<QueuedDeal>,
 }
 
-/// A queued deal's trace: "Offering Trade" over "40 Gold, 5 Gold a turn ⇄ 2 Iron", the full sentence spoken.
+/// A queued deal's trace: "Offering Trade" over "You give 40 Gold; they give 2 Iron", the full sentence spoken.
 #[derive(Debug, Serialize)]
 pub struct QueuedDeal {
     pub text: String,
@@ -523,14 +526,13 @@ pub fn offer_row(
     if let Some(Order::ProposeTreaty { gold, .. }) = orders.iter().find(
         |o| matches!(o, Order::ProposeTreaty { to, kind: k, .. } if *to == team && *k == kind),
     ) {
-        return Some((
-            row(
-                "queued",
-                Some(price_with_upkeep(*gold, upkeep)),
-                Some("Offered when you end the turn".into()),
-            ),
-            None,
-        ));
+        let mut queued = row(
+            "queued",
+            Some(price_with_upkeep(*gold, upkeep)),
+            Some("Offered when you end the turn".into()),
+        );
+        queued.upkeep = upkeep_note(*gold, upkeep);
+        return Some((queued, None));
     }
     let action = propose_action(view, team, kind)?;
     if let Some(why) = &action.blocked_reason {
@@ -590,6 +592,9 @@ pub fn offer_row(
     let Some(q) = quote(ai, kind) else {
         return Some((row("refused", None, Some(REFUSED.into())), None));
     };
+    if q.blocked {
+        return Some((row("blocked", None, q.reason), None));
+    }
     if q.unavailable || q.no_answer {
         return Some((row("refused", None, Some(REFUSED.into())), None));
     }
@@ -988,7 +993,7 @@ pub fn empire_page(
     })
 }
 
-/// A queued deal's terms in a few words, yours first: "40 Gold, 5 Gold a turn ⇄ 2 Iron".
+/// A queued deal's terms in a few words, yours first: "You give 40 Gold, 5 Gold a turn; they give 2 Iron".
 fn deal_terms_short(order: &Order) -> Option<String> {
     let Order::ProposeTreaty {
         gold,
@@ -1021,7 +1026,7 @@ fn deal_terms_short(order: &Order) -> Option<String> {
         (true, true) => None,
         (false, true) => Some(format!("You give {give}")),
         (true, false) => Some(format!("They give {get}")),
-        (false, false) => Some(format!("{give} \u{21c4} {get}")),
+        (false, false) => Some(format!("You give {give}; they give {get}")),
     }
 }
 

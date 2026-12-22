@@ -180,10 +180,6 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['rival held point lost', ev({ type: 'CapitalLost', player: 2, capital: 5, name: 'Rome' }), 'neutral'],
   ],
   SpartaConquest: [['your regiments healed', ev({ type: 'SpartaConquest', city: 1, player: 0, units_healed: 2 }), 'good']],
-  SpartaKillHeal: [
-    ['your regiments healed by a kill', ev({ type: 'SpartaKillHeal', player: 0, unit: 9, victim_owner: 2, unit_kind: 'Archer', hp_healed: 100 }), 'good'],
-    ['Spartans healed by killing yours', ev({ type: 'SpartaKillHeal', player: 2, unit: 9, victim_owner: 0, unit_kind: 'Archer', hp_healed: 60 }), 'bad'],
-  ],
   CityRazed: [
     ['yours sacked', ev({ type: 'CityRazed', city: 1, from: 0, by: 2, at }), 'bad'],
     ['you sacked', ev({ type: 'CityRazed', city: 1, from: 2, by: 0, at }), 'good'],
@@ -468,37 +464,6 @@ describe('"from where?" on combat lines', () => {
       defKill,
     ], { ...ctx, unitHpBefore: (id) => (id === 9 ? 33 : 100) }).filter((l) => l.category === 'combat');
     expect(upgradedDef.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: attacker −25 health. The defender was destroyed.");
-
-    // Unrelated player's SpartaKillHeal earlier in the turn does not invalidate P2's known prior HP.
-    const [, unrelatedHealMelee] = formatEvents([
-      ev({ type: 'SpartaKillHeal', player: 0, unit: 99, victim_owner: 2, unit_kind: 'Scout', hp_healed: 25 }),
-      defKill,
-    ], { ...ctx, unitHpBefore: (id) => (id === 9 ? 33 : 100) }).filter((l) => l.category === 'combat');
-    expect(unrelatedHealMelee.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: defender −33 health, attacker −25 health. The defender was destroyed.");
-    expect(unrelatedHealMelee.hp).toEqual([{ text: '−33 health', tone: 'good' }, { text: '−25 health', tone: 'bad' }]);
-
-    const rangedKill = battle({
-      ranged: true,
-      attacker_at: { q: 4, r: 1 },
-      damage_to_defender: 37,
-      defender_hp_after: 0,
-      damage_to_attacker: 0,
-      attacker_hp_after: 100,
-    });
-    const [, unrelatedHealRanged] = formatEvents([
-      ev({ type: 'SpartaKillHeal', player: 0, unit: 99, victim_owner: 2, unit_kind: 'Scout', hp_healed: 25 }),
-      rangedKill,
-    ], { ...ctx, unitHpBefore: (id) => (id === 9 ? 33 : 100) }).filter((l) => l.category === 'combat');
-    expect(unrelatedHealRanged.text).toBe("Your Archer bombarded P2's Spearman at Beacon, from 1 tile E: −33 health, destroyed");
-    expect(unrelatedHealRanged.hp).toEqual([{ text: '−33 health', tone: 'good' }]);
-
-    // Same-owner SpartaKillHeal earlier in the turn could have healed the defender, so omit the exact overkill debit.
-    const [, sameOwnerHeal] = formatEvents([
-      ev({ type: 'SpartaKillHeal', player: 2, unit: 99, victim_owner: 0, unit_kind: 'Scout', hp_healed: 25 }),
-      defKill,
-    ], { ...ctx, unitHpBefore: (id) => (id === 9 ? 33 : 100) }).filter((l) => l.category === 'combat');
-    expect(sameOwnerHeal.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: attacker −25 health. The defender was destroyed.");
-    expect(sameOwnerHeal.hp).toEqual([{ text: '−25 health', tone: 'bad' }]);
   });
 });
 

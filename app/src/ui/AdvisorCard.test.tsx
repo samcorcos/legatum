@@ -7,7 +7,7 @@ import { itemKey, TECH_NAME } from '../data';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
-import { Advisor, AdvisorRing, expandForAdvisor, cardEdgePosition, garrisonCardCity, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
+import { Advisor, AdvisorRing, expandForAdvisor, cardCovers, cardEdgePosition, garrisonCardCity, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
@@ -55,6 +55,21 @@ it('uses the clear edge when a tile left of centre leaves no vertical slot at 10
   expect(cardEdgePosition([leftTile], cardWidth, cardHeight, 1000, home)).toBe(744);
   const rightTile = tileCardBlocker(600, 300, 40);
   expect(cardEdgePosition([rightTile], cardWidth, cardHeight, 1000, home)).toBe(256);
+});
+
+it('counts as covering only what it overlaps, so a mark may come right up to the card', () => {
+  const card = new DOMRect(340, 344, 320, 204);
+  expect(cardCovers([new DOMRect(16, 72, 320, 512), new DOMRect(400, 144, 200, 200)], card)).toBe(false);
+  expect(cardCovers([new DOMRect(400, 145, 200, 200)], card)).toBe(true);
+});
+
+it('stands beside an open panel when both map edges are taken', () => {
+  const city = new DOMRect(16, 72, 352, 812), ages = new DOMRect(1128, 252, 296, 341), ribbon = new DOMRect(908, 72, 516, 68);
+  const panels = [city, ages, ribbon];
+  expect(cardEdgePosition(panels, 340, 204, 1440, 76)).toBeNull();
+  expect(cardEdgePosition(panels, 340, 204, 1440, 76, panels)).toBe(368 + 12 + 170);
+  // A tile there leaves no free place.
+  expect(cardEdgePosition([...panels, new DOMRect(400, 76, 700, 200)], 340, 204, 1440, 76, panels)).toBeNull();
 });
 
 it('protects a held city while the garrison card points at Diplomacy', () => {

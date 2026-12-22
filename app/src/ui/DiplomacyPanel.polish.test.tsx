@@ -105,9 +105,18 @@ describe('a turned-down or lapsed offer', () => {
     ] });
     render();
     const lines = [...container.querySelectorAll('.empire-row [data-testid=offer-outcome]')].map((e) => e.textContent);
-    expect(lines).toEqual([`Didn’t answer your Alliance offer · turn ${t}`, `Rejected your Open Borders offer · turn ${t - 1}`]);
+    expect(lines).toEqual([`Didn’t answer your Alliance offer · turn ${t}`, `Declined your Open Borders offer · turn ${t - 1}`]);
     // On that empire's row only.
     expect(container.querySelector('.empire-row.open [data-testid=offer-outcome]')).not.toBeNull();
+  });
+
+  it('says why an AI turned it down, on a line of its own', async () => {
+    const view = await start();
+    const proposal = { ...offer('Alliance', view.turn), explanation: { score: -45, reasons: ['Base score: -10', 'Wars we give up: -35'] } };
+    useGame.setState({ reportHistory: [report(view.turn, [{ type: 'ProposalRejected', proposal, effective_turn: view.turn }])] });
+    render();
+    expect(container.querySelector('.empire-row.open [data-testid=offer-outcome]')!.innerHTML)
+      .toBe(`Declined your Alliance offer · turn ${view.turn}<br>They want to stay free to attack you.`);
   });
 
   it('fades after five turns, ignores other empires and offers made to us, and names why an offer ended', async () => {
@@ -150,7 +159,24 @@ describe('one diplomatic order per empire per turn', () => {
   });
 });
 
-it('gives a reply one plain line and keeps the AI scoring behind How they decided', async () => {
+it('opening the replies brings the newest into view; closing them, or opening a score inside, does not scroll', async () => {
+  const proposal: PeaceProposal = { id: 1, kind: 'Alliance', from: 0, to: 1, proposer: 0, created_turn: 2, respond_by: 5, relation_version: 0 };
+  await start({ edit: (v) => { v.diplomacy.replies = [{ accepted: false, effective_turn: 3, proposal: { ...proposal, explanation: { score: -10, reasons: ['Base score: -10'] } } }, { accepted: false, effective_turn: 4, proposal: { ...proposal, id: 2 } }]; } });
+  render();
+  const replies = container.querySelector<HTMLDetailsElement>('.diplomatic-replies')!, newest = replies.querySelector('article')!;
+  const scroll = newest.scrollIntoView = vi.fn();
+  act(() => { replies.open = true; });
+  expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+  // An older reply's score keeps its place: React bubbles the inner toggle up to the list.
+  const score = replies.querySelector('details')!;
+  act(() => { score.open = true; });
+  act(() => { score.open = false; });
+  expect(scroll).toHaveBeenCalledTimes(1);
+  act(() => { replies.open = false; });
+  expect(scroll).toHaveBeenCalledTimes(1);
+});
+
+it('gives a reply one plain line and keeps the AI score, in plain words, behind How they decided', async () => {
   const explanation = { score: -45, reasons: ['Base score: -10', 'Wars we give up: -35', 'Final score -45; accept at zero or higher'] };
   await start({ edit: (v) => { v.diplomacy.replies = [{ accepted: false, effective_turn: 3, proposal: { id: 1, kind: 'Alliance', from: 0, to: 1, proposer: 0, created_turn: 2, respond_by: 5, relation_version: 0, explanation } }]; } });
   render();
@@ -158,7 +184,11 @@ it('gives a reply one plain line and keeps the AI scoring behind How they decide
   expect([...item.querySelectorAll(':scope > p')].map((p) => p.textContent)).toEqual(['They want to stay free to attack you.']);
   const why = item.querySelector('details')!;
   expect(why.open).toBe(false);
-  expect([...why.querySelectorAll('p')].map((p) => p.textContent)).toEqual(explanation.reasons);
+  expect([...why.querySelectorAll('.bd-row')].map((r) => [...r.children].map((c) => c.textContent))).toEqual([
+    ['Starting score', '−10'], ['Giving up attacks on you', '−35'], ['Total', '−45']]);
+  expect(why.querySelector('p')!.textContent).toBe('They accept at 0 or more.');
+  expect(item.querySelector('strong')!.textContent).toMatch(/ declined your Alliance offer · turn 3$/);
+  expect(item.querySelector('strong .neg')).not.toBeNull();
   // While the replies are closed, Tab goes round past the scoring they hide.
   const tabs = container.querySelector<HTMLElement>('[role=tab]')!, replies = container.querySelector<HTMLElement>('.diplomatic-replies > summary')!;
   const tab = (from: HTMLElement, shiftKey: boolean) => act(() => { from.focus(); from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })); });

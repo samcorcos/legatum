@@ -42,6 +42,14 @@ int32_t legatum_map_set_art(LegatumMap *map, const char *terrain_dir, double dpr
 // 1 while a game is shown, 0 if there is none (never shown, or the game was closed).
 int32_t legatum_map_showing(LegatumMap *map);
 void legatum_map_free(LegatumMap *map);
+// The world map (the phone's minimap, crates/native/src/worldmap.rs): the shown game as its player knows it, fitted
+// into max_w x max_h points at dpr pixels a point, the player's cities under attack ringed and the map's view framed.
+// Opaque RGBA pixels (premultiplied), *width x *height; free with legatum_map_minimap_free. NULL with no game shown.
+uint8_t *legatum_map_minimap(LegatumMap *map, float max_w, float max_h, double dpr, uint32_t *width, uint32_t *height);
+void legatum_map_minimap_free(uint8_t *pixels, uint32_t width, uint32_t height);
+// Centre the map on the point under (x, y) points of the world map drawn at max_w x max_h: eased if animate, else
+// at once (a drag follows the finger).
+void legatum_map_minimap_go(LegatumMap *map, float max_w, float max_h, float x, float y, int32_t animate);
 
 // The native game screens' session (crates/native/src/session.rs): one local game plus the player's
 // selection, previews and this turn's orders. Same thread as the engine calls. Its game is shown by
@@ -96,5 +104,24 @@ char *legatum_client_last_note(LegatumClient *client);
 char *legatum_saves_latest(const char *dir);
 // Keep a save the classic screens made: meta_json is its record less the text, text its len bytes. 1 if kept.
 int32_t legatum_saves_keep(const char *dir, const char *meta_json, const uint8_t *text, size_t len);
+
+// Online games (crates/native/src/online.rs): the game list, hosting on this phone, the game room and the game with
+// other humans. Rust keeps all of it; the app moves bytes and draws. Each answer is {"ok":true,"v":OnlineView}: what
+// to draw, the one WebSocket wanted now ("socket": a new "gen" means close the old one and open this) and the web
+// requests to make ("http"). Free answers with legatum_engine_free. Call everything on the engine thread.
+typedef struct LegatumOnline LegatumOnline;
+// Start from {"relay","build","rules_version","protocol","name","kept"}; NULL if the config cannot be read.
+LegatumOnline *legatum_online_new(const char *config_json);
+// One request ({"m":"tick"}, {"m":"host"}, {"m":"opened","gen":1}, ...), now_ms on any steady clock.
+char *legatum_online_call(LegatumOnline *online, const char *request_json, double now_ms);
+// One message from the socket of generation gen: text for a guest, a binary frame for a host.
+char *legatum_online_receive(LegatumOnline *online, uint32_t gen, const uint8_t *bytes, size_t len, double now_ms);
+// The next message to send on the wanted socket (*len bytes), or NULL; free it with legatum_online_free_bytes.
+uint8_t *legatum_online_take_out(LegatumOnline *online, size_t *len);
+void legatum_online_free_bytes(uint8_t *bytes, size_t len);
+// The game screen's session once the game started, else NULL. The online object owns it: use it with
+// legatum_client_call and the other session calls, never legatum_client_free.
+LegatumClient *legatum_online_client(LegatumOnline *online);
+void legatum_online_free(LegatumOnline *online);
 
 #endif

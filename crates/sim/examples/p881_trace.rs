@@ -183,7 +183,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     | Event::SettlerCaptured { .. }
                     | Event::UnitDisbanded { .. }
                     | Event::SpartaConquest { .. }
-                    | Event::SpartaKillHeal { .. }
                     | Event::ItemBought { .. }
                     | Event::ProductionCompleted { .. }
             );

@@ -72,6 +72,29 @@ async function followRing(page: Page, phone: boolean, target: Locator) {
   await (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
 }
 
+/** The desktop card stands clear of `what`, on screen now. */
+async function expectClearOf(card: Locator, what: Locator, message: string) {
+  await expect.poll(async () => {
+    const c = (await card.boundingBox())!, w = (await what.boundingBox())!;
+    return c.x + c.width <= w.x || c.x >= w.x + w.width || c.y + c.height <= w.y || c.y >= w.y + w.height;
+  }, { message }).toBe(true);
+}
+
+/** How many places the card takes while the map is dragged slowly. */
+async function placesDuringPan(page: Page, card: Locator) {
+  const { width, height } = page.viewportSize()!;
+  const places = new Set<string>();
+  await page.mouse.move(width * 0.55, height * 0.55);
+  await page.mouse.down();
+  for (let i = 1; i <= 40; i++) {
+    await page.mouse.move(width * 0.55 - i * 3, height * 0.55 - i * 1.5);
+    await page.waitForTimeout(30);
+    places.add(JSON.stringify(await card.boundingBox()));
+  }
+  await page.mouse.up();
+  return places.size;
+}
+
 test.describe.configure({ mode: 'parallel' });
 for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () => {
   const { phone } = size;
@@ -159,6 +182,8 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     await press(page.getByTestId('deal-suggest'));
     await expect(page.getByText(/would accept these terms now\./)).toBeVisible();
     await picture(page, 'priced-3-deal');
+    // The phone's Offer deal ignores a double tap for 400 ms.
+    await page.waitForTimeout(500);
     await press(page.getByTestId('deal-propose'));
     await expect.poll(async () => (await queued(page)).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Peace' && o.to === 6 && (o.gold ?? 0) > 0)).toBe(true);
   });
@@ -187,6 +212,10 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     }
     if (phone) await followRing(page, phone, page.locator('.m-race'));
     else await openRivals(page);
+    if (!phone) {
+      await expectClearOf(card, page.locator('.game .leader-ribbon'), 'the card leaves the faces in view');
+      await expectClearOf(card, page.locator('.game .lr-popover'), 'the card leaves the open race table in view');
+    }
     await picture(page, 'coalition-2-race');
     await followRing(page, phone, page.locator('[data-testid="join-coalition"]:visible, [data-advisor-target="coalition"]:visible').first());
     await picture(page, 'coalition-3-confirm');
@@ -207,6 +236,19 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
     const card = page.locator(`[data-testid="advisor"][data-advisor-id="city:${city}"]`);
     await expect(card).toBeVisible();
+    if (!phone) await expectClearOf(card, page.locator('.game .age-cards'), 'the card leaves the Age cards and their Pay button in view');
+    if (!phone) {
+      await expectClearOf(card, page.locator('.game .city-panel'), 'the card leaves the city panel in view');
+      expect(await placesDuringPan(page, card), 'the card keeps its place while the map pans').toBeLessThanOrEqual(5);
+      const full = page.viewportSize()!;
+      await page.setViewportSize({ width: 1000, height: 600 });
+      await expect.poll(async () => {
+        const c = (await card.boundingBox())!;
+        return c.x >= 0 && c.x + c.width <= 1000 && c.y >= 0 && c.y + c.height <= 600;
+      }, { message: 'a smaller window keeps the whole card in view' }).toBe(true);
+      await page.setViewportSize(full);
+      await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
+    }
     await picture(page, 'wonder-1-build');
     const ring = page.getByTestId('advisor-ring');
     /** The ring's centre: it pulses in place, so only its centre stands still. */

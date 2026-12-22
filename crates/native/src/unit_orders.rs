@@ -594,6 +594,17 @@ impl ClientSession {
 
     /// The fight the war prompt's attack would be, with the War on `ask.team` counted as declared.
     fn war_forecast(&self, ask: &WarAsk) -> Option<ForecastSummary> {
+        if let Some(remote) = &self.online {
+            // Online, the host forecasts it (an online seat holds no game).
+            let f = remote.forecast(crate::online::ForecastAsk {
+                unit: ask.unit,
+                target: ask.target,
+                ranged: ask.ranged,
+                wars: vec![ask.team],
+            })?;
+            let u = self.own_unit(ask.unit)?;
+            return Some(forecast_summary(&self.view, u, ask.target, &f));
+        }
         let wars = serde_json::to_string(&[ask.team]).ok()?;
         let mode = if ask.ranged { "Ranged" } else { "Melee" };
         let answer = self
@@ -675,7 +686,8 @@ impl ClientSession {
                 .as_ref()
                 .map(|b| legatum_client::unit_orders::found_short(b).to_string());
             found.why_full = blocker.as_ref().map(|b| found_blocker_text(view, b, false));
-            found.primary = blocker.is_none() && !founding;
+            // Once the game is over the dock's Final standings leads, not an order.
+            found.primary = blocker.is_none() && !founding && !view.finished;
             // Rome's Colonia Victrix: founding here scores its goal, as the web's Found button says.
             if blocker.is_none()
                 && legatum_core::goals::known_colonia_founder(view, unit)
@@ -705,7 +717,7 @@ impl ClientSession {
                     shot.why = Some("Can't fire now".into());
                     shot.why_full = Some(self.no_shot(unit));
                 } else {
-                    shot.primary = true;
+                    shot.primary = !view.finished;
                 }
             }
             if shot.why.is_some() {
@@ -1028,6 +1040,16 @@ impl ClientSession {
 
     /// The forecast of a ranged shot at `to`.
     pub(crate) fn shot_forecast(&self, unit: UnitId, to: Hex) -> Option<ForecastSummary> {
+        if let Some(remote) = &self.online {
+            let f = remote.forecast(crate::online::ForecastAsk {
+                unit,
+                target: to,
+                ranged: true,
+                wars: Vec::new(),
+            })?;
+            let u = self.own_unit(unit)?;
+            return Some(forecast_summary(&self.view, u, to, &f));
+        }
         let answer = self
             .with_game(|g| g.forecast_json(self.me, unit.0, to.q, to.r, "Ranged"))
             .ok()?;

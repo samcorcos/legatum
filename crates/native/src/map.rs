@@ -42,6 +42,8 @@ pub struct NativeMap {
     presented: u64,
     /// The last readout `legatum_map_frame` handed out, kept alive until the next one.
     report: CString,
+    /// The world map of the shown view (`crate::worldmap`).
+    pub(crate) world: crate::worldmap::WorldMap,
 }
 
 impl NativeMap {
@@ -130,6 +132,7 @@ impl NativeMap {
             glide: None,
             presented: 0,
             report: CString::default(),
+            world: Default::default(),
         })
     }
 
@@ -166,6 +169,7 @@ impl NativeMap {
             Poll::Changed(change, view) => (change, Arc::new(*view)),
         };
         self.dims = (view.width, view.height);
+        self.world.set_view(view.clone());
         let painted = matches!(self.land, Land::Ready(_));
         match &mut self.land {
             Land::Ready(land) => {
@@ -318,7 +322,24 @@ impl NativeMap {
 
     /// Centre the camera on a tile, at once or eased over a moment.
     fn focus(&mut self, hex: legatum_core::Hex, animate: bool) {
-        let to = legatum_render::geom::hex_center(hex);
+        self.center_on(legatum_render::geom::hex_center(hex), animate);
+    }
+
+    /// The map's view in world px (centre x and y, width, height), with a game shown.
+    pub(crate) fn viewport(&self) -> Option<[f32; 4]> {
+        self.shown?;
+        let z = self.camera.zoom.max(1e-6);
+        let c = self.camera.center;
+        Some([
+            c[0],
+            c[1],
+            self.config.width as f32 / z,
+            self.config.height as f32 / z,
+        ])
+    }
+
+    /// Centre the camera on world point `to`, at once or eased over a moment.
+    pub(crate) fn center_on(&mut self, to: [f32; 2], animate: bool) {
         self.glide = animate.then(|| Glide {
             from: self.camera.center,
             to,
@@ -473,13 +494,30 @@ fn poll(owner: u32, handle: u32, player: u8, built: u64, force: bool) -> Poll {
                 None => Poll::Same,
             }
         }
-        _ => Poll::Gone,
+        Some(_) => Poll::Gone,
+        // An online game's view, sent by its host (`crate::online`).
+        None if owner == crate::session::CLIENT_OWNER => {
+            match crate::online::shown_view(handle, built, force) {
+                Some(Some((change, view))) if view.me.0 == player => {
+                    Poll::Changed(change, Box::new(view))
+                }
+                Some(Some(_)) | None => Poll::Gone,
+                Some(None) => Poll::Same,
+            }
+        }
+        None => Poll::Gone,
     })
 }
 
 /// The game a native screen shows for web view `owner`: its newest game with a human seat, as that human sees it;
 /// else its newest game, as player 0. The menu's backdrop game has no human seat, so a game being played wins.
 pub fn pick_game(owner: u32) -> Option<(u32, u8)> {
+    // An online game being played wins over any game held here.
+    if owner == crate::session::CLIENT_OWNER
+        && let Some(online) = crate::online::newest_view()
+    {
+        return Some(online);
+    }
     GAMES.with(|g| {
         let games = g.borrow();
         let mut mine: Vec<_> = games.iter().filter(|(_, (o, _))| *o == owner).collect();
@@ -518,7 +556,7 @@ pub unsafe extern "C" fn legatum_map_new(
     }
 }
 
-fn with_map<R: Default>(map: *mut NativeMap, f: impl FnOnce(&mut NativeMap) -> R) -> R {
+pub(crate) fn with_map<R: Default>(map: *mut NativeMap, f: impl FnOnce(&mut NativeMap) -> R) -> R {
     if map.is_null() {
         return R::default();
     }
