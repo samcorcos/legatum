@@ -229,7 +229,7 @@ pub fn pair(a: TeamId, b: TeamId) -> (TeamId, TeamId) {
 /// pair's place is known; any other list is searched.
 pub fn relation_between(relations: &[Relation], a: TeamId, b: TeamId) -> Option<&Relation> {
     let (a, b) = pair(a, b);
-    let teams = (1 + (1 + 8 * relations.len()).isqrt()) / 2;
+    let teams = (1 + 8 * relations.len()).isqrt().div_ceil(2);
     let (i, j) = (usize::from(a.0), usize::from(b.0));
     let place = (i < j && j < teams).then(|| i * (2 * teams - i - 1) / 2 + j - i - 1);
     place
