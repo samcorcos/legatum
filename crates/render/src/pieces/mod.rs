@@ -149,7 +149,7 @@ fn family(piece: &Piece) -> (Piece, f64) {
             }),
             u.q2 as f64,
         ),
-        // Whatever a turn or a blow changes on it too: the first hit adds a bar, and a banner never goes out.
+        // Whatever a turn or a blow changes on it too: the first hit adds a bar.
         Piece::Banner(b) => (
             Piece::Banner(banners::BannerLook {
                 fs2: 0,

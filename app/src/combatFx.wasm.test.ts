@@ -99,6 +99,7 @@ describe.skipIf(!available)('the Rust combat timeline agrees with the web map', 
     let fought = 0;
     for (const name of names) {
       load(name);
+      if (client.view(0).finished) continue; // a finished game has no turn to play
       const seats = client.view(0).players.filter((p) => p.alive && p.id < 64).map((p) => p.id);
       for (let turn = 0; turn < 8; turn++) {
         const before = new Map(seats.map((p) => [p, client.view(p)]));
