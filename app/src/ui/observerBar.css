@@ -50,6 +50,7 @@
 }
 
 .obs-select {
+  text-overflow: ellipsis;
   height: 28px;
   padding: 0 6px;
   font: 600 12px/1 var(--sans);
@@ -160,16 +161,20 @@
    above the observer toolbar so neither control covers the other (notably at 1000×600). */
 @media (min-width: 981px) {
   .game:has(.observer-bar:not(.clean)):has(.city-panel, .unit-panel) .minimap {
-    bottom: calc(var(--lens-bottom, max(16px, env(safe-area-inset-bottom))) + 52px);
+    bottom: calc(var(--lens-bottom, max(16px, env(safe-area-inset-bottom))) + var(--obs-bar-room));
   }
 }
 
 /* A long turn report stops above the bar, never over Play, Step and Speed. */
-.game:has(.observer-bar:not(.clean)) { --report-foot: 68px; }
+.game:has(.observer-bar:not(.clean)) { --obs-bar-room: 52px; --report-foot: calc(16px + var(--obs-bar-room)); }
+/* A touch screen's 44 px controls make the bar 58 px tall. */
+@media (pointer: coarse) {
+  .game:has(.observer-bar:not(.clean)) { --obs-bar-room: 68px; }
+}
 
 /* Up to 980 px the bar reaches the corner the minimap sits in, so the minimap and the panel above it move up. */
 @media (min-width: 700px) and (max-width: 980px) {
-  .game:has(.observer-bar:not(.clean)) { --lens-bottom: 68px; }
+  .game:has(.observer-bar:not(.clean)) { --lens-bottom: calc(16px + var(--obs-bar-room)); }
   /* The bar doesn't reach the right-hand corner, so the turn dock stays on its row. */
   .game:has(.observer-bar:not(.clean)) .right-sidebar { bottom: 16px; }
 }

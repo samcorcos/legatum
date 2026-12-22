@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The top-bar strategic supply chip and tooltip (pillar 5: no hidden math). "Iron 5 / 6" is in use over
+// The top-bar strategic supply chip and tooltip (pillar 5: no hidden math). "1/6" is spare over
 // supplied; a shortage is never colour alone and the tooltip names every deposit, user, held build and idle user.
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
@@ -26,7 +26,8 @@ it('says how many buildings or units are idle when short, and never calls demand
   const html = renderToStaticMarkup(<SupplyTip s={short} />);
   expect(html).toContain('Needs 8, supplies 6');
   expect(html).toContain('Short by 2');
-  expect(html).toContain('Spare');
+  // "Short by 2" already says there is none to spare.
+  expect(html).not.toContain('Spare');
   expect(html).not.toMatch(/in use|−2/);
 });
 
@@ -53,7 +54,7 @@ it('the tooltip lists deposits, what needs them, held builds and idle buildings 
   const html = renderToStaticMarkup(<SupplyTip s={iron({
     used: { total: 7, parts: [['Forge in Lugano', 1], ['Pikeman ×6', 6]] }, idle: ['Pikeman', 'Forge in Bern'], held: ['Forge in Bern'], spare: -2,
   })} />);
-  for (const text of ['Iron near Lugano, with a Mine', 'Iron near Bern', 'Forge in Lugano', 'Pikeman ×6', 'Saved for the Forge in Bern', 'Idle, newest first:', 'Short of Iron: 2 buildings or units are idle', '25% weaker', 'Short by 2', 'Spare']) {
+  for (const text of ['Iron near Lugano, with a Mine', 'Iron near Bern', 'Forge in Lugano', 'Pikeman ×6', 'Saved for the Forge in Bern', 'Idle, newest first:', 'Short of Iron: 2 buildings or units are idle', '25% weaker', 'Short by 2']) {
     expect(html).toContain(text);
   }
   expect(html.replace(/<[^>]*>/g, '')).not.toMatch(/stockpile|stored|a turn|\busers?\b/i);
@@ -274,8 +275,12 @@ it('lacked resources are the revealed ones with none supplied, or short', () => 
 it('the missing tooltip is titled "Missing Niter", not "0 of 0 Niter at work", and offers Show on map to the nearest deposit', () => {
   const s = supplyOf('Niter', { used: { total: 1, parts: [['Bank in Bern', 1]] }, idle: ['Bank in Bern'], spare: -1 });
   const html = renderToStaticMarkup(<SupplyTip s={s} missing={{ users: 'Your gunpowder units and Banks need it.', holders: 'Byzantium holds 1 Niter deposit you have seen.', target: { q: 3, r: 1 } }} />);
-  expect(html).toContain('Missing Niter');
+  expect(html).toContain('Missing Niter, 1 idle');
   expect(html).not.toMatch(/0 of 0|at work/);
+  // One red paragraph: the title counts the idle, and what idling costs comes after the numbers.
+  expect(html.match(/supply-short-note/g)).toHaveLength(1);
+  expect(html).not.toContain('Short of Niter');
+  expect(html.indexOf('25% weaker')).toBeGreaterThan(html.indexOf('Short by 1'));
   expect(html).toContain('Your gunpowder units and Banks need it.');
   expect(html).toContain('Byzantium holds 1 Niter deposit you have seen.');
   expect(html).toContain('Show on map');

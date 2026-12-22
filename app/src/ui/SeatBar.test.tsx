@@ -76,11 +76,11 @@ it('the incoming-offer primary action and End Turn review open the same inbox', 
     created_turn: view.turn, respond_by: view.turn + 2, relation_version: 0, required_teams: [0, 1] }];
   act(() => useGame.setState({ views: [view], selection: { kind: 'unit', id: 0 } }));
   expect(host.querySelector('.cta-label')?.textContent).toBe('Answer offer');
-  expect(host.querySelector('.cta-sub')?.textContent).toContain(`${teamName(view, 1)} · by T${view.turn + 2}`);
+  expect(host.querySelector('.cta-sub')?.textContent).toContain(`${teamName(view, 1)}\u00a0· by\u00a0turn\u00a0${view.turn + 2}`);
   act(() => host.querySelector<HTMLButtonElement>('.cta')!.click());
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, ready: [false] });
   act(() => { useGame.setState({ diplomacyOpen: false }); readyAndPass(); });
-  expect(host.querySelector('dialog li')?.textContent).toBe(`Peace with ${empireTitle(view, 1)}: ends only your war with ${empireTitle(view, 1)}\u00a0· answer by turn\u00a0${view.turn + 2}`);
+  expect(host.querySelector('dialog li')?.textContent).toBe(`Peace with ${empireTitle(view, 1)}: ends only your war with ${empireTitle(view, 1)}\u00a0· answer\u00a0by\u00a0turn\u00a0${view.turn + 2}`);
   act(() => host.querySelector<HTMLButtonElement>('dialog .primary')!.click());
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, endTurnConfirmation: null, ready: [false] });
   act(() => useGame.setState({ orders: [[{ type: 'RespondToProposal', proposal: 30, accept: true }]] }));

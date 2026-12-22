@@ -102,7 +102,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 ## From the 8.9.14 UI review (2026-10-28)
 - **Assert that the footer is in view; don't assume it.** A decision or unlock card's primary button is measured in view at 1000x600 (`getBoundingClientRect().bottom <= innerHeight`); Playwright's "visible" isn't enough. The body scrolls and the footer stays pinned (`flex: none`). The layout audit missed a fully clipped primary inside an `overflow: hidden` card (ledger unlock cards, Education and Industrialization).
 - **The slim 196 px sidebar rail is its own layout** (1000x600 with the unit panel open, the commonest state there). Every row (goal count, "All empires", crowns, race rows) gets an overflow assertion in that mode. Counts never wrap onto the next row: stack them under the name, or leave them to the tooltip.
-- **A dock primary's sub-label wraps, and the key badge never clips.** Keep sub-labels to about two short words ("Answer by T5", "Game report").
+- **A dock primary's sub-label wraps, and the key badge never clips.** Keep sub-labels short ("Sparta · by turn 5", "Game report"); a deadline is written "by turn 5" and never splits (`keepTurns`). Check it with a long name and a three-digit turn ("Switzerland · by turn 122").
 - **After a rename, grep every surface for the old name:** components, `SeatBar` sub-labels, alarm copy. "Signal" survived the rename to "Share the Learning".
 - **A "needs" line separates requirement from stock:** "Iron supply: needs 1 spare, you have none", never "(1 to spare) ✗".
 - **Counts in labels use a plural helper** ("1 order"), enforced by the copy lint.

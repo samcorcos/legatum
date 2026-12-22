@@ -4,12 +4,12 @@
 
 use std::collections::HashMap;
 
-use legatum_client::combat_fx::Pt;
+use legatum_client::combat_fx::{CUE_DRIFT, Cue, Pt, world};
 use legatum_core::data::unit_era_tier;
 use legatum_core::hex::Hex;
 use legatum_core::types::{
     BuildingKind, Faction, ImprovementKind, IndustryProject, PlayerId, ProductionItem,
-    StandingOrder, Terrain,
+    StandingOrder, Terrain, UnitId,
 };
 use legatum_core::view::{CityView, PlayerView};
 
@@ -571,6 +571,83 @@ pub fn reference_banner_cover(
     ]
 }
 
+/// Where the last layout put what damage figures go by (CSS px): where each token stands (a lunge aside), and what each city's banner block (or seal) covers.
+#[derive(Default)]
+pub struct Spots {
+    units: HashMap<UnitId, Pt>,
+    covers: Vec<(Hex, Rect)>,
+}
+
+impl Spots {
+    /// Place `cues` (`cueSpot`, then `spreadCues`): figures `size` px tall that would cover one another step apart, a
+    /// line at a time, away from what they are about. A city's own keeps its place.
+    pub fn place(&self, cues: &mut [Cue], size: f64, cam: &CssCamera) {
+        let city = |c: &Cue| c.unit.is_none() && self.covers.iter().any(|(hex, _)| *hex == c.hex);
+        let (first, rest): (Vec<_>, Vec<_>) = cues.iter_mut().partition(|c| city(c));
+        let mut placed: Vec<(f64, Pt)> = Vec::new();
+        for c in first.into_iter().chain(rest) {
+            let half = c.text.chars().count() as f64 * size * 0.3;
+            let (mut at, down) = self.of_cue(c, size, cam);
+            for _ in 0..6 {
+                let meets = |o: &&(f64, Pt)| {
+                    (o.1.x - at.x).abs() < o.0 + half && (o.1.y - at.y).abs() < size
+                };
+                let Some(hit) = placed.iter().find(meets) else {
+                    break;
+                };
+                at.y = hit.1.y + if down { size } else { -size };
+            }
+            placed.push((half, at));
+            c.spot = Some(at);
+        }
+    }
+
+    /// `cueSpot`: the middle of a damage figure `size` px tall, before its drift, and whether it hangs below what it is
+    /// about. Over the unit that lost the health,
+    /// or above a city's whole banner, or over the tile where a unit fell. A figure over a unit or a tile that would
+    /// meet a banner goes below instead, under the token there (the victor may hold the fallen's tile by now). Zoomed
+    /// out, a city's goes below its seal: above it is the row of its attackers' own figures.
+    fn of_cue(&self, c: &Cue, size: f64, cam: &CssCamera) -> (Pt, bool) {
+        let hex_px = HEX_SIZE * cam.zoom;
+        let far = hex_px < FAR_HEX_PX;
+        let reach = if far {
+            PIP_HALF
+        } else {
+            token_half(hex_px) * 1.85 + 11.0
+        };
+        let unit = c.unit.and_then(|id| self.units.get(&id));
+        let tile = cam.at(world(c.hex));
+        let own = self.covers.iter().find(|(hex, _)| *hex == c.hex);
+        if let (None, Some((_, own))) = (unit, own) {
+            let y = if far {
+                own.1 + own.3 + size / 2.0 + CUE_DRIFT
+            } else {
+                own.1 - size / 2.0 - 5.0
+            };
+            return (Pt::new(tile.x, y), far);
+        }
+        // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
+        let p = unit.copied().unwrap_or_else(|| {
+            let covers: Vec<Rect> = self.covers.iter().map(|c| c.1).collect();
+            let up = banner_lift(tile.x, tile.y, token_half(hex_px), hex_px, &covers);
+            Pt::new(tile.x, if far { tile.y } else { tile.y - up })
+        });
+        let y = p.y - hex_px * CUE_LIFT;
+        let half = c.text.chars().count() as f64 * size * 0.3;
+        let meets = self.covers.iter().any(|&(_, (bx, by, bw, bh))| {
+            p.x + half > bx
+                && p.x - half < bx + bw
+                && y + size / 2.0 > by
+                && y - size / 2.0 - CUE_DRIFT < by + bh
+        });
+        let below = p.y + reach + size / 2.0 + CUE_DRIFT;
+        (Pt::new(p.x, if meets { below } else { y }), meets)
+    }
+}
+
+/// How far over a tile's or a unit's centre its damage figure is (hexes).
+pub(crate) const CUE_LIFT: f64 = 0.95;
+
 /// What the player has in hand: a banner over the selected or hovered unit fades further (`bannerUnitOverlapAlpha`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Focus {
@@ -656,7 +733,8 @@ pub fn banner_unit_overlap_alpha(
 }
 
 /// Everything drawn for units, city banners and natural wonders' badges, in the web's order, for this camera, at a
-/// moment of a playback (`fx`) or at rest, with what the player has in hand (`focus`).
+/// moment of a playback (`fx`) or at rest, with what the player has in hand (`focus`); and where the units and
+/// banners are.
 pub fn layout(
     view: &PlayerView,
     seats: &Seats,
@@ -665,8 +743,12 @@ pub fn layout(
     cam: CssCamera,
     fx: Option<&PieceFx>,
     focus: &Focus,
-) -> Vec<Placed> {
+) -> (Vec<Placed>, Spots) {
     let banners = banner_items(view, seats, art, towns, cam, true, fx);
+    let mut spots = Spots {
+        covers: banners.iter().map(|b| (b.city.pos, b.cover)).collect(),
+        ..Spots::default()
+    };
     let covers: Vec<Rect> = banners.iter().map(|b| b.cover).collect();
     // The wonders' badges go under everything here, except those a unit would hide.
     let (mut out, badges_over) = wonders::place(view, art, towns, cam, &covers, fx);
@@ -686,7 +768,8 @@ pub fn layout(
         .filter(|b| b.far.is_none())
         .map(|b| b.cover)
         .collect();
-    let drawn = units_into(&mut out, view, seats, art, cam, &lift_covers, fx);
+    let units = &mut spots.units;
+    let drawn = units_into(&mut out, units, view, seats, art, cam, &lift_covers, fx);
     out.extend(badges_over);
     for b in &banners {
         if let Some((nx, ny)) = b.name {
@@ -713,7 +796,7 @@ pub fn layout(
         }
     }
     wings_into(&mut out, view, seats, &banners);
-    out
+    (out, spots)
 }
 
 /// Air-wing furniture on the banner edge, after the banners (`render.ts`, `ownAirByCity`): each own city with
@@ -810,8 +893,10 @@ fn place_far_names(items: &mut [BannerItem], art: &PieceArt, me: PlayerId) {
 
 /// The unit loop of `draw`: tokens (or pips) by row, a stack fanned out side by side, units in a city below its
 /// banner, tokens behind a banner raised so their heads show.
+#[allow(clippy::too_many_arguments)]
 fn units_into(
     out: &mut Vec<Placed>,
+    spots: &mut HashMap<UnitId, Pt>,
     view: &PlayerView,
     seats: &Seats,
     art: &PieceArt,
@@ -865,6 +950,7 @@ fn units_into(
         if !far && !in_city {
             y -= banner_lift(x, y, token_half(hex_px), hex_px, lift_covers);
         }
+        spots.insert(u.id, Pt::new(x, y));
         if let Some(fx) = fx {
             let shift = fx.shift(u.id);
             x += shift.x * cam.zoom;

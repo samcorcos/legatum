@@ -440,3 +440,23 @@ it('shows the padlock line on a rival unit held in a city it took from you (#210
   view.units = [{ ...view.units[0], occupation_lock: null }];
   expect(await render(view)).not.toContain('held here');
 });
+
+it('names the empire instead of "your" for someone who only watches (#2535)', async () => {
+  const seat = { ...view('Switzerland'), units: [{ id: 1, owner: 0, kind: 'Spearman', pos: { q: 1, r: 1 }, hp: 100, strength: 20, military: true, fortify: 0 }] } as unknown as PlayerView;
+  seat.tiles.forEach((t) => { t.owner = 0; });
+  const text = async () => {
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(TileCard, { view: seat, hex: { q: 1, r: 1 } })));
+    const said = host.textContent!;
+    await act(async () => root.unmount());
+    return said;
+  };
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  expect(await text()).toMatch(/Your territory.*Your Spearman/);
+  const { observer } = useGame.getState();
+  useGame.setState({ observer: { ...observer, active: true } });
+  expect(await text()).toMatch(/Switzerland.*Swiss Spearman/);
+  expect(await text()).not.toContain('Your');
+  useGame.setState({ observer });
+});

@@ -274,7 +274,7 @@ describe('Observer timelapse state & hotkeys', () => {
 
   it('scales battle cue impact timing with observerAnimElapsedMs at 4x speed through the turn boundary', () => {
     const hex = { q: 2, r: 3 };
-    const cues = [{ hex, text: '−24', tone: 'bad' as const, alpha: 1, rise: 0 }];
+    const cues = [{ hex, unit: null, text: '−24', tone: 'bad' as const, alpha: 1, rise: 0 }];
     const delay = () => 800;
     const anim = { start: 1_000, duration: 500, rate: 4, plan: { total: 1600 } };
 
@@ -296,7 +296,7 @@ describe('Observer timelapse state & hotkeys', () => {
     let now = 1_000;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     const hex = { q: 2, r: 3 };
-    const cues = [{ hex, text: '−24', tone: 'bad' as const, alpha: 1, rise: 0 }];
+    const cues = [{ hex, unit: null, text: '−24', tone: 'bad' as const, alpha: 1, rise: 0 }];
     const cueStart = 1_000;
     try {
       useGame.setState({

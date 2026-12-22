@@ -60,6 +60,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     it makes with its turns and the rest of its plan, buying a tile (each with its yields; a tap queues it, a
     second cancels), defence and buildings; Change production in the bottom-right corner pushes the production
     picker as a page of its own (back returns to the city). Every page shares one frame (`NativeKit.swift`);
+  - supply (`NativeSupply.swift`, `crates/native/src/supply.rs`): a coin under the top bar for each revealed
+    strategic resource, and its page;
   - aircraft (`NativeAir.swift`, `crates/client/src/air.rs`, `crates/native/src/air.rs`): the city page lists its
     aircraft; one opens its air wing page with the targets in reach and each strike's result, Scout, Move to another
     city, Upgrade (the Biplane's Fighter or Bomber choice) and Stay on guard / Wait; the best target is pre-chosen
