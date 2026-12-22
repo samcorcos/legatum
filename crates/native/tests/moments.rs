@@ -177,7 +177,7 @@ fn a_city_lost_and_the_end_fire_when_a_neighbour_takes_everything() {
     assert_eq!(end.lines[0], "Mongols are the last empire standing.");
     assert_eq!(
         (end.primary.as_str(), end.later, end.later_action),
-        ("View the map", Some("Back to title"), Some("title"))
+        ("Game report", Some("View the map"), None)
     );
     // Its place numbers come from the ranking.
     assert_eq!(end.standings[0].rank, 1);
