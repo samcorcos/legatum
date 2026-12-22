@@ -2,7 +2,7 @@
    drawn as a one-line toast, and the moment lane. Scoped to .mobile-game, so the desktop never sees them. */
 .m-shell { display: contents; }
 /* Shared variables, aimed at the shell: nothing is docked at the foot, and the top row is 52 px. */
-:root:root .game.mobile-game { --story-top: calc(var(--m-top) + 50px); --m-surface: 64px; --m-hint: 0px; --m-above: 10px; }
+:root:root .game.mobile-game { --story-left: 8px; --story-right: 8px; --story-top: calc(var(--m-top) + 50px); --m-surface: 64px; --m-hint: 0px; --m-above: 10px; }
 /* The map tools stand above the advisor's line however tall it is (MobileShell publishes --m-hint). */
 .game.mobile-game:has(.advisor-card:not(.welcome, .in-dialog, .in-placement)) { --m-above: calc(var(--m-hint) + 18px); }
 .mobile-game .seat-frame { display: none; }

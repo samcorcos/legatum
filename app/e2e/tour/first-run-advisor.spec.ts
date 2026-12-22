@@ -1,4 +1,7 @@
 // A new player's advisor at both desktop sizes. Each shot keeps the live recommendation and its ring together.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
@@ -259,7 +262,7 @@ test.describe('locked garrison lesson 1000x600', () => {
 });
 
 // Under 960 px wide the side panels stand over much of the map (#2481).
-for (const size of [{ width: 760, height: 600 }, { width: 860, height: 600 }]) test.describe(`first run in a narrow window ${size.width}x${size.height}`, () => {
+for (const size of [{ width: 720, height: 600 }, { width: 760, height: 600 }, { width: 860, height: 600 }]) test.describe(`first run in a narrow window ${size.width}x${size.height}`, () => {
   test.use({ viewport: size });
   test('a tile the advisor names is never left under a side panel', async ({ page }) => {
     await page.goto('/?client=wasm');
@@ -286,4 +289,52 @@ for (const size of [{ width: 760, height: 600 }, { width: 860, height: 600 }]) t
     await expect(card).toContainText('Step 2 of 2');
     await expect(tileRing, 'the tile to move to is marked').toBeVisible();
   });
+});
+
+// Late in a game the race sidebar's rival portraits and Age cards reach the middle of a narrow window (#2504).
+for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { width: 820, height: 1180 }]) test(`late in a game at ${size.width}x${size.height} the advisor uses the free side of the map`, async ({ page }) => {
+  await page.setViewportSize(size);
+  const save = gunzipSync(readFileSync(fileURLToPath(new URL('../saves/sidebar-mid-t117.current.legatum.gz', import.meta.url)))).toString('utf8');
+  await page.addInitScript((save) => {
+    if (!location.protocol.startsWith('http')) return;
+    localStorage.setItem('legatum.autosave.v1', save);
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen: ['welcome'] }));
+  }, save);
+  await page.goto('/?client=wasm');
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page.getByTestId('turn-number')).toHaveText('117', { timeout: 60_000 });
+  // The small windows with nothing selected; the tablet with a city open, which leaves room on the right.
+  await page.evaluate((tablet) => {
+    const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+    s.select(tablet ? { kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id } : null, true);
+  }, size.width === 820);
+  if (size.width === 820) await expect(page.locator('.city-panel')).toBeVisible();
+  await expect(page.getByTestId('advisor')).toBeVisible();
+  const covered = () => page.evaluate(() => {
+    const c = document.querySelector('.advisor-card')!.getBoundingClientRect();
+    return ['.leader-ribbon', '.sidebar-goal', '.age-cards', '.turn-action-dock', '.minimap', '.city-panel'].filter((q) => {
+      const r = document.querySelector(`.game ${q}`)?.getBoundingClientRect();
+      return !!r && r.width > 0 && c.left < r.right && c.right > r.left && c.top < r.bottom && c.bottom > r.top;
+    });
+  });
+  await expect.poll(covered, { message: 'the card covers no side panel' }).toEqual([]);
+  if (size.width !== 720) return;
+  // A tall card about a unit in the middle of the smallest window, with another unit's panel open, never covers that unit.
+  const card = page.getByTestId('advisor');
+  for (let i = 0; i < 6 && !/^unit:/.test((await card.getAttribute('data-advisor-id')) ?? ''); i++) {
+    const id = await card.getAttribute('data-advisor-id');
+    await card.getByRole('button', { name: /^(Not now|Got it)/ }).click();
+    await expect(card).not.toHaveAttribute('data-advisor-id', id!);
+  }
+  const unit = Number((await card.getAttribute('data-advisor-id'))!.split(':')[1]);
+  await page.evaluate((id) => {
+    const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+    s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me && u.id !== id)!.id });
+    s.jumpTo(v.units.find((u) => u.id === id)!.pos);
+  }, unit);
+  await expect(card).toHaveAttribute('data-advisor-id', `unit:${unit}`);
+  await expect(card).toContainText(/Step 1 of 2\s*Click your/);
+  await expect(page.locator('[data-testid="advisor-ring"].map-target'), 'the unit to click is marked').toBeVisible();
+  await page.waitForTimeout(1000);
+  await expect(page.locator('[data-testid="advisor-ring"].map-target'), 'and stays marked').toBeVisible();
 });
