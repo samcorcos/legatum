@@ -20,6 +20,7 @@ use crate::winchance::WinFacts;
 use legatum_core::bitset::BitSet;
 use legatum_core::data;
 use legatum_core::diplomacy::DiplomacyState;
+use legatum_core::flat_map::FlatMap;
 use legatum_core::rng::Rng;
 use legatum_core::rules::barbarians::{BarbarianState, Camp};
 use legatum_core::state::{City, CityMemory, Map, TileMemory, Unit};
@@ -28,7 +29,7 @@ use legatum_core::{
     AiDifficulty, BuildingKind, CityId, GameSetup, GameState, Hex, PlayerId, PlayerSetup,
     PlayerView, TeamId, TechId, UnitId, UnitKind, game, mapgen,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// RNG stream for determinization draws.
 const STREAM: u64 = 0x5EA4_C401;
@@ -234,7 +235,7 @@ pub(crate) fn determinize_with(
     // Teammates share our research view only through what's public: treat like rivals.
 
     // Cities: our own with full detail, every other city we see or remember.
-    let mut cities: BTreeMap<CityId, City> = BTreeMap::new();
+    let mut cities: FlatMap<CityId, City> = FlatMap::new();
     for c in &view.cities {
         cities.insert(c.id, city_from_view(c, view.turn, view.me));
     }
@@ -1042,7 +1043,7 @@ fn army_value(state: &GameState, u: &Unit) -> i32 {
 /// as close as possible to what we know of its owner (anywhere unseen if nothing).
 fn city_site(
     state: &GameState,
-    cities: &BTreeMap<CityId, City>,
+    cities: &FlatMap<CityId, City>,
     anchors: &[Hex],
     visible: &impl Fn(Hex) -> bool,
     view: &PlayerView,

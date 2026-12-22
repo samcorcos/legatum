@@ -21,6 +21,7 @@ use super::determinize;
 use super::{PlanKind, SearchConfig, SearchEvent, SearchOption};
 use crate::ScriptedBrain;
 use legatum_core::data;
+use legatum_core::flat_map::FlatMap;
 use legatum_core::forecast::{AttackMode, forecast_attack_mode, ranged_shot_clear};
 use legatum_core::game::blank_game;
 use legatum_core::rng::Rng;
@@ -286,7 +287,7 @@ impl ViewArena {
         let is_combatant = |owner: PlayerId| owner == me || is_hostile(owner);
 
         // Cities inside the window belonging to me or at-war enemies.
-        let mut cities = BTreeMap::new();
+        let mut cities = FlatMap::new();
         for c in &view.cities {
             if is_combatant(c.owner) && inside(c.pos) {
                 let mut city = determinize::city_from_view(c, view.turn, me);

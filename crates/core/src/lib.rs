@@ -19,6 +19,7 @@ pub mod eras;
 pub mod event_visibility;
 pub mod events;
 pub mod experiments;
+pub mod flat_map;
 pub mod forecast;
 pub mod game;
 pub mod goals;

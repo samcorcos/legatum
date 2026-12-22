@@ -1,5 +1,6 @@
 use crate::bitset::BitSet;
 use crate::data;
+use crate::flat_map::FlatMap;
 use crate::hex::Hex;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
@@ -1186,8 +1187,8 @@ pub struct GameState {
     pub turn: u32,
     pub map: Map,
     pub players: Vec<Player>,
-    pub units: BTreeMap<UnitId, Unit>,
-    pub cities: BTreeMap<CityId, City>,
+    pub units: FlatMap<UnitId, Unit>,
+    pub cities: FlatMap<CityId, City>,
     pub next_unit_id: u32,
     pub next_city_id: u32,
     /// Set when the game ends; `finished` with no winner is a draw.
