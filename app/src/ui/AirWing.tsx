@@ -226,7 +226,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                   <span className="air-sep" aria-hidden="true">·</span>
                   {t.peace ? 'Declare War and strike'
                   : !t.forecast ? 'The strike happens once the War starts'
-                  : t.forecast.air_defence ? <>Air Defence stops it: your {name} {t.forecast.air_defence.loss_chance >= 100 ? 'is destroyed' : <>loses <Amounts text={`${t.forecast.air_defence.expected_damage_to_attacker} health`} /></>} · your strength {t.forecast.air_defence.striker_strength} against {t.forecast.air_defence.interceptor_strength}</>
+                  : t.forecast.air_defence ? <>Air Defence {t.forecast.air_defence_teammate ? 'may stop it. If it does,' : 'stops it:'} your {name} {t.forecast.air_defence.loss_chance >= 100 ? 'is destroyed' : <>loses <Amounts text={`${t.forecast.air_defence.expected_damage_to_attacker} health`} /></>} · your strength {t.forecast.air_defence.striker_strength} against {t.forecast.air_defence.interceptor_strength}</>
                   : <><Amounts text={strikeOutcome(t.forecast, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === t.spot.owner)?.faction))} />{t.forecast.win_chance < 100 && t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
               </button>
             </li>);

@@ -7,7 +7,7 @@
 import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
 import { attacksInMelee, itemName, RULES, unitClass, unitIconName } from './data';
 import {
-  AIR_DEFENCE_SPENT, assaultText, capturedNow, capturePointFor, combinedSummary, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
+  airDefenceSpentText, assaultText, capturedNow, capturePointFor, combinedSummary, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
 } from './forecastModel';
 import { goalCityCaptureLine, goalCityCaptures, GOAL_CITY_ICON } from './goalCities';
 import { distance } from './hex';
@@ -48,7 +48,10 @@ export interface ForecastWhy {
   rules: WhyRule[];
 }
 
-const AIR_DEFENCE_NOTE: WhyNote = { key: 'air-defence', text: AIR_DEFENCE_SPENT, tone: 'good', icon: 'unit-bomber' };
+const airDefenceNote = (f: BattleForecast): WhyNote[] => {
+  const text = airDefenceSpentText(f);
+  return text ? [{ key: 'air-defence', text, tone: 'good', icon: 'unit-bomber' }] : [];
+};
 
 /** "This assumes the Spearman stays fortified (+5 strength)." and what changes if it fires first. */
 export function fortifyText(m: Model): string | null {
@@ -102,7 +105,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt, cityWalls) : null;
   if (walls) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
   if (city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
-  if (f.air_defence_spent) notes.push(AIR_DEFENCE_NOTE);
+  notes.push(...airDefenceNote(f));
   note('counter', m.counterText, 'plain', 'fortify');
   if (m.fire && city && m.strike) note('city-fire', `City fire: ${city.name} ${f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −${m.fire.fire} health to your ${m.unitLabel}${m.strike.deadly ? ', which destroys it' : ''}.`, 'bad', 'city');
   if (m.strike && !m.fire) note('city-fire-elsewhere', m.elsewhereText ?? m.strike.text, 'plain', 'city');
@@ -153,7 +156,7 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const bomb = bombardText(f, city?.name ?? null, air);
   if (f.bombard && bomb) {
     return { title: bomb.title, tone: 'good', detail: bomb.detail, detailTone: 'even', strength: null, health: [], result: null, blocks: [],
-      notes: [...(f.air_defence_spent ? [AIR_DEFENCE_NOTE] : []), ...(bomb.note ? [{ key: 'bombard', text: bomb.note, tone: 'plain' as const, icon: 'ui-alert' }] : [])], rules: [] };
+      notes: [...airDefenceNote(f), ...(bomb.note ? [{ key: 'bombard', text: bomb.note, tone: 'plain' as const, icon: 'ui-alert' }] : [])], rules: [] };
   }
   // A melee route that arrives on a later turn: no fight this turn, so no numbers (#1551); only the shot and the route.
   if (!o.ranged && o.reachTurns && o.reachTurns > 1) {

@@ -185,6 +185,8 @@ export function ForecastCard({
 }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const placed = usePlacedCard<HTMLDivElement>(anchor);
+  // The hover card can't be clicked (`pointer-events: none`), so it leaves out the lines you open.
+  const opens = !anchor;
   if (f.bombard) return <BombardCard f={f} view={view} unit={unit} target={target} placed={placed} />;
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
   const shotM = shot ? forecastModel(shot, true, view, unit, target, orders) : null;
@@ -301,15 +303,15 @@ export function ForecastCard({
         <BreakdownTable b={m.strengths.them} title={m.intercepted ? 'Air Defence strength' : 'Their strength'} />
       </div>
       {n.sack && <div className="forecast-foot" data-testid="forecast-sack">{n.sack.text}</div>}
-      {fire && strike && <details className="forecast-foot forecast-strike"><summary>How city fire works</summary><span className="forecast-strike-math">{rule('city-fire-how')}</span></details>}
+      {opens && fire && strike && <details className="forecast-foot forecast-strike"><summary>How city fire works</summary><span className="forecast-strike-math">{rule('city-fire-how')}</span></details>}
       {n['city-fire-elsewhere'] && <div className="forecast-foot forecast-strike" data-testid="forecast-city-fire-elsewhere">
-        {n['city-fire-elsewhere'].text} <details><summary>How city fire works</summary><span className="forecast-strike-math">{rule('city-fire-how')}</span></details>
+        {n['city-fire-elsewhere'].text} {opens && <details><summary>How city fire works</summary><span className="forecast-strike-math">{rule('city-fire-how')}</span></details>}
       </div>}
       {n['no-city-fire'] && <div className="forecast-foot" data-testid="forecast-no-city-fire">{n['no-city-fire'].text}</div>}
       {rule('visible') && <div className="forecast-foot forecast-note">{rule('visible')}</div>}
       {/* With the whole-fight block the card already says whether the city is captured; the capture rules fold away (they scroll open when wanted). */}
       {city && !m.assault && rule('capture') && <div className={`forecast-foot${ranged || !attacksInMelee(unit.kind) ? '' : ' forecast-note'}`}>{rule('capture')}</div>}
-      {city && m.assault && <details className="forecast-foot forecast-strike forecast-note" data-testid="forecast-capture-rules"><summary>How capture works</summary><span className="forecast-strike-math">{rule('capture')}</span></details>}
+      {opens && city && m.assault && <details className="forecast-foot forecast-strike forecast-note" data-testid="forecast-capture-rules"><summary>How capture works</summary><span className="forecast-strike-math">{rule('capture')}</span></details>}
       {rule('pursuit') && <div className="forecast-foot forecast-pursuit forecast-note">{rule('pursuit')}</div>}
     </div>
   );
