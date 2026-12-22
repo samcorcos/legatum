@@ -156,7 +156,7 @@ it('Make a deal opens the phone deal table: a chip per agreement, Gold on your s
   // The forecast sits under its term, not in the dock; the dock says when it starts, above the buttons.
   expect($('deal-forecast')!.closest('[data-testid="deal-term"]')).not.toBeNull();
   const when = page.querySelector('.m-dl-when')!;
-  expect(when.textContent).toMatch(/^Can start on turn \d+\.$/);
+  expect(when.textContent).toMatch(/^If accepted, can start on turn \d+\.$/);
   expect(when.nextElementSibling!.classList.contains('m-vr-dock-row')).toBe(true);
   expect(page.querySelector('#deal-hint')!.textContent).toMatch(/Sent when you end the turn; .+ answer within 3 turns\. If they accept, it can start on turn \d+\.$/);
   const offer = $('deal-propose')!;
@@ -209,6 +209,12 @@ it('the deal dock follows their answer: What would it take? only when they want 
   expect(buttons()).toEqual(['Offer deal (filled)']);
   act(() => document.querySelector<HTMLButtonElement>('[data-testid="deal-they-give"] .m-dl-remove')!.click());
   // More Gold than you have, a refusal, and Gold that can't change hands: quiet, and the hint leads with the reason.
+  // Their price is out of reach: no button to it, even when the offer is higher still.
+  act(() => $('deal-you-give-add-gold')!.click());
+  for (let i = 0; i < 12; i++) act(() => document.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] [aria-label="10 more"]')!.click());
+  price = { acceptable: true, gold: 160, affordable: true }; show();
+  expect(buttons()).toEqual(['Offer deal']);
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] .m-dl-remove')!.click());
   price = { acceptable: true, gold: 500, affordable: true }; show();
   expect(verdict()).toMatch(/ want 500 Gold from you; you have 120\.$/);
   expect(buttons()).toEqual(['Offer deal']);

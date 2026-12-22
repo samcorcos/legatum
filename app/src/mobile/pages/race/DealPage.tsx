@@ -58,7 +58,7 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
   const short = d.overBudget && d.price !== null;
   const more = d.answer === 'more' && !short;
   // They would take less than you put on the table, or pay you: the quiet button beside Offer deal sets their price.
-  const usePrice = d.deals && d.goldBoth && !d.engineBlocked && d.answer === 'yes' && d.price !== null && clampDealGold(d.price) < d.gold;
+  const usePrice = d.deals && d.goldBoth && !d.engineBlocked && !short && d.answer === 'yes' && d.price !== null && clampDealGold(d.price) < d.gold;
   // Their yes reads green only while the offer can go: a forecast error (more Gold than you have) speaks instead.
   const verdict = d.verdict?.tone === 'yes' && d.blocked ? null : d.verdict;
   const shortText = short ? `${they} want ${d.price!.toLocaleString('en-US')} Gold from you; you have ${d.freeGold.toLocaleString('en-US')}.` : null;
@@ -112,7 +112,7 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
           {verdict.retry && <> <button type="button" className="m-link" onClick={d.retry}>Ask again</button></>}
         </p>}
       {errors.map((e) => <p key={e} className="m-dl-line error" role="alert" data-testid="deal-error">{e}</p>)}
-      {sent && !doomed && <p className="m-dl-when">Can start on turn {d.action!.effective_turn}.</p>}
+      {sent && !doomed && <p className="m-dl-when">If accepted, can start on turn {d.action!.effective_turn}.</p>}
       <div className="m-vr-dock-row">
         {usePrice && <button type="button" className="m-btn grow" data-testid="deal-use-price" onClick={takeIt}>Use their price</button>}
         <button type="button" className={`m-btn grow${more || doomed || d.blocked ? '' : ' pri'}`} data-testid="deal-propose" disabled={!!d.blocked} aria-describedby="deal-hint" ref={offerButton}

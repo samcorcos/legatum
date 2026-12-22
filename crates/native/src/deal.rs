@@ -170,7 +170,7 @@ pub struct DealPage {
     pub offer_filled: bool,
     /// Why Offer deal is quiet or greyed (VoiceOver's value).
     pub offer_why: Option<String>,
-    /// "Can start on turn 34.", above the buttons; none when the terms can't be sent or the offer is doomed.
+    /// "If accepted, can start on turn 34.", above the buttons; none when the terms can't be sent or the offer is doomed.
     pub when: Option<String>,
     /// The whole sentence, for VoiceOver: "Sent when you end the turn; the Spartans answer within 3 turns. …". None when
     /// the terms can't be sent.
@@ -408,6 +408,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
     let use_price = view.diplomacy.deals
         && gold_both
         && engine_blocked.is_none()
+        && !short
         && price.is_some_and(|p| deals::clamp_gold(p) < d.gold);
     let when = action.as_ref().filter(|_| offer_enabled);
     DealPage {
@@ -447,7 +448,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         use_price,
         offer_filled: offer_enabled && !ask && !doomed,
         offer_enabled,
-        when: when.filter(|_| !doomed).map(|a| format!("Can start on turn {}.", a.effective_turn)),
+        when: when.filter(|_| !doomed).map(|a| format!("If accepted, can start on turn {}.", a.effective_turn)),
         when_full: when.map(|a| {
             format!(
                 "Sent when you end the turn; {name} answer within 3 turns. If they accept, it can start on turn {}.",
@@ -935,6 +936,36 @@ mod tests {
             assert!(page.when.is_none(), "a doomed offer promises no start");
             assert!(page.when_full.is_some(), "it can still be sent");
         }
+    }
+
+    #[test]
+    fn use_their_price_shows_only_for_a_lower_price_you_can_pay() {
+        let v = view();
+        let have = free_gold(&v, &[]);
+        let shows = |gold: i32, price: i32| {
+            let d = Draft {
+                team: TeamId(1),
+                kind: Some(TreatyKind::OpenBorders),
+                gold,
+                gpt: 0,
+                resources: Vec::new(),
+            };
+            deal_page(&v, &[], &d, &mut |_, _, _, _| {
+                Some(DealQuote {
+                    acceptable: true,
+                    gold: price,
+                    ..DealQuote::default()
+                })
+            })
+            .use_price
+        };
+        assert!(shows(0, -20), "they would pay you");
+        assert!(!shows(0, 0), "their price is on the table");
+        assert!(!shows(0, 20), "they want more");
+        assert!(
+            !shows(have + 50, have + 10),
+            "a price above your Gold can't be met"
+        );
     }
 
     #[test]

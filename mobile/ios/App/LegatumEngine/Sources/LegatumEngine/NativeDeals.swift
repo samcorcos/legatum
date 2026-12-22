@@ -35,7 +35,7 @@ struct DealPage: Decodable {
     let offerFilled: Bool
     /// Why Offer deal is quiet or greyed.
     let offerWhy: String?
-    /// "Can start on turn 34."
+    /// "If accepted, can start on turn 34."
     let when: String?
     let whenFull: String?
 }
@@ -253,6 +253,7 @@ private struct DealDockLabel: View {
 /// The deal table: pick the agreement, put Gold, Gold a turn and strategic resources on either side (each with what
 /// it means under it), and see their answer before you offer. The dock holds their answer and any term that can't
 /// go, then the buttons: Offer deal filled, or What would it take? filled with a quiet Offer deal when they want more.
+/// A quiet Use their price sits beside the filled Offer deal when they would take less than you offer, or pay you.
 struct DealPageView: View {
     let page: DealPage
     let snapshot: Snapshot

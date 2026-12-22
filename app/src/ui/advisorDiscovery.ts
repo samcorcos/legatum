@@ -302,8 +302,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
             : 'Offer Open Borders, an Alliance, or strategic resources in Diplomacy.')
         : canQuote
         ? (peaceOnly
-            ? 'Offer Peace with Gold or Gold a turn on either side. If they want Gold you can pay, What would it take? fills in their price.'
-            : 'Offer Open Borders or an Alliance with Gold or Gold a turn on either side. If they want Gold you can pay, What would it take? fills in their price.')
+            ? 'Offer Peace, with Gold if you like. If you can pay their price, What would it take? fills it in.'
+            : 'Offer Open Borders or an Alliance, with Gold if you like. If you can pay their price, What would it take? fills it in.')
         : 'Offer a treaty with Gold or Gold a turn on either side.';
       return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
     }

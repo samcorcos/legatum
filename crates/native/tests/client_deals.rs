@@ -70,7 +70,7 @@ fn what_would_it_take_fills_their_price_and_the_offer_is_queued_with_a_trace() {
         deal["when"]
             .as_str()
             .unwrap()
-            .starts_with("Can start on turn "),
+            .starts_with("If accepted, can start on turn "),
         "{}",
         deal["when"]
     );
