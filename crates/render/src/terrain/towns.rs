@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use super::raster::Image;
 use super::sprite::{Canvas, Sprite};
+use crate::files;
 use crate::noise::{HEX_SIZE, neighbor_index};
 use legatum_core::types::Terrain;
 
@@ -123,7 +124,7 @@ impl CityArt {
     /// next to `app/src/assets`), else `<terrain>/cities` and `<terrain>/construction` (an app bundle).
     pub fn locate(terrain: &Path) -> Option<CityArt> {
         let repo = terrain.join("../../src/assets");
-        let base = if repo.join("cities").is_dir() {
+        let base = if files::is_dir(&repo.join("cities")) {
             repo
         } else {
             terrain.to_path_buf()
@@ -134,13 +135,8 @@ impl CityArt {
     /// From the city art folder and the construction folder (wall footings).
     pub fn load(cities: &Path, construction: &Path) -> Option<CityArt> {
         fn walk(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf)>) {
-            let Ok(rd) = std::fs::read_dir(dir) else {
-                return;
-            };
-            for e in rd.flatten() {
-                let p = e.path();
-                let name = e.file_name().to_string_lossy().into_owned();
-                if p.is_dir() {
+            for (name, p) in files::list(dir) {
+                if files::is_dir(&p) {
                     walk(&p, &format!("{rel}{name}/"), out);
                 } else if let Some(stem) = name.strip_suffix(".png") {
                     out.push((format!("{rel}{stem}"), p));
@@ -152,14 +148,11 @@ impl CityArt {
         if list.is_empty() {
             return None;
         }
-        if let Ok(rd) = std::fs::read_dir(construction) {
-            for e in rd.flatten() {
-                let name = e.file_name().to_string_lossy().into_owned();
-                if let Some(stem) = name.strip_suffix(".png")
-                    && stem.contains("-walls-stage1")
-                {
-                    list.push((stem.replace("-walls-stage1", "-walls-footings"), e.path()));
-                }
+        for (name, path) in files::list(construction) {
+            if let Some(stem) = name.strip_suffix(".png")
+                && stem.contains("-walls-stage1")
+            {
+                list.push((stem.replace("-walls-stage1", "-walls-footings"), path));
             }
         }
         let files = list
@@ -295,7 +288,7 @@ impl CityArt {
         let (path, cell) = &self.files[&key];
         let sp = cell
             .get_or_init(|| {
-                let img = image::open(path).ok()?.to_rgba8();
+                let img = files::image(path).ok()?.to_rgba8();
                 let (w, h) = img.dimensions();
                 Some(Arc::new(Sprite::from_straight(
                     w as usize,

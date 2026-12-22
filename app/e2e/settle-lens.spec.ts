@@ -300,8 +300,9 @@ test.describe('site inspector on a 390x844 phone (#1541)', () => {
     const away = settlerAwayFixture();
     await open(page, false, away.fixture);
     await frameSettler(page, 1, { id: away.settler!, at: away.settlerAt });
-    await expect(page.locator('.settle-persistent-legend')).toBeVisible();
-    // The phone shell hides the map tools under the Settler's tray (one bottom surface): put the tray away first.
+    // The phone shell hides the map tools, the Settle key with them, under the Settler's tray (one bottom surface): put
+    // the tray away first.
+    await expect(page.locator('.settle-persistent-legend')).toBeHidden();
     await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
     await showMapOptions(page);
     await page.getByRole('radio', { name: 'Settle', exact: true }).click();
@@ -309,9 +310,11 @@ test.describe('site inspector on a 390x844 phone (#1541)', () => {
     await page.getByRole('button', { name: 'Inspect best spot', exact: true }).click();
     const inspector = page.getByLabel('Settlement suitability').last();
     await expect(inspector.locator('[data-settle-band]')).toBeVisible();
-    // With no Settler selected the card's action selects one here instead of previewing its move.
-    const preview = page.locator('.map-touch-card').getByRole('button', { name: /^(Preview move to this site|Select here)/i });
-    await expect(preview).toBeInViewport({ ratio: 1 });
+    // The whole card is on screen. No Settler is in hand and nobody stands on the site, so it offers no move to preview
+    // and nothing to select: it is there to be read, then closed.
+    const card = page.locator('.map-touch-card');
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await expect(card.getByRole('button')).toHaveText(['Close']);
     // The closed Lens chip and the Settle legend share the card's place at the foot of the map: none of the
     // card is under them, so what a finger hits anywhere on it is the card itself.
     await expect.poll(() => inspector.evaluate((el) => {
@@ -335,16 +338,20 @@ test.describe('site inspector on a 390x844 phone (#1541)', () => {
 // Phone: the always-shown Settle key is its own slip, readable over dark forest and grassland (#1629).
 for (const [width, height] of [[390, 844], [375, 667]] as const) test.describe(`Settle key on a ${width}x${height} phone (#1629)`, () => {
   test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
-  test('the Settle key sits on a slip with the selected Settler', async ({ page }) => {
+  test('the Settle key sits on a slip of its own, and steps aside for the selected Settler\'s tray', async ({ page }) => {
     await open(page);
     await frameSettler(page, 1);
     const legend = page.locator('.settle-persistent-legend');
-    if (height >= 700) {
-      await expect(legend).toBeVisible();
-      const look = await legend.evaluate((el) => { const s = getComputedStyle(el); return { bg: s.backgroundColor, border: s.borderTopStyle }; });
-      expect(look.bg, 'the key has a background of its own').not.toMatch(/^rgba\(0, 0, 0, 0\)$|^transparent$/);
-      expect(look.border).not.toBe('none');
-    }
+    // One bottom surface: the Settler's tray hides the map tools and the key with them (mobile/shell/shared.css).
+    await expect(page.locator('.m-tray')).toBeVisible();
+    await expect(legend).toBeHidden();
+    await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
+    await showMapOptions(page);
+    await page.getByRole('radio', { name: 'Settle', exact: true }).click();
+    await expect(legend).toBeInViewport({ ratio: 1 });
+    const look = await legend.evaluate((el) => { const s = getComputedStyle(el); return { bg: s.backgroundColor, border: s.borderTopStyle }; });
+    expect(look.bg, 'the key has a background of its own').not.toMatch(/^rgba\(0, 0, 0, 0\)$|^transparent$/);
+    expect(look.border).not.toBe('none');
     await shot(page, `${width}x${height}`, '07-phone-settle-key');
   });
 });

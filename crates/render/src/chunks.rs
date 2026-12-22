@@ -114,12 +114,9 @@ impl Chunks {
         }
         let (tx, rx) = mpsc::channel();
         let painter = self.painter.clone();
-        std::thread::Builder::new()
-            .name("legatum map update".into())
-            .spawn(move || {
-                let _ = tx.send(take_in(&painter, &view));
-            })
-            .expect("map update thread");
+        crate::work::spawn_alone("legatum map update", move || {
+            let _ = tx.send(take_in(&painter, &view));
+        });
         self.updating = Some(rx);
     }
 
@@ -254,7 +251,7 @@ impl Chunks {
             let _ = tx.send((generation, key, pixmap));
         };
         if self.background {
-            rayon::spawn(job);
+            crate::work::spawn(job);
         } else {
             job();
         }
