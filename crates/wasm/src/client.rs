@@ -3,8 +3,9 @@
 //! One view parse answers a whole batch of questions.
 
 use legatum_client::intent::TapMode;
+use legatum_core::diplomacy::{ResourceTerm, TreatyKind};
 use legatum_core::view::PlayerView;
-use legatum_core::{CityId, Hex, Order, UnitId};
+use legatum_core::{CityId, Hex, Order, TeamId, UnitId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -60,6 +61,38 @@ enum Request {
         skip_at: Option<f64>,
         times: Vec<f64>,
     },
+    /// The deal table's figures for terms offered to `team` (`legatum_client::deals`).
+    DealTerms {
+        team: TeamId,
+        #[serde(default)]
+        orders: Vec<Order>,
+        #[serde(default)]
+        gold: i32,
+        #[serde(default)]
+        gpt: i32,
+        #[serde(default)]
+        resources: Vec<ResourceTerm>,
+    },
+    /// Their answer to the terms in words, for a given price (`legatum_client::deals::deal_verdict`).
+    DealVerdict {
+        team: TeamId,
+        kind: TreatyKind,
+        #[serde(default)]
+        gold: i32,
+        #[serde(default)]
+        gpt: i32,
+        #[serde(default)]
+        has_resources: bool,
+        /// None: a human empire.
+        quote: Option<legatum_client::deals::DealQuote>,
+    },
+    /// The rival the race asks you to stop and the one move against it (`legatum_client::coalition`).
+    Coalition {
+        #[serde(default)]
+        orders: Vec<Order>,
+    },
+    /// The Score ledger's pages (`legatum_client::ledger::ledger`).
+    Ledger,
     /// What the music is for (`legatum_client::music::music_for_view`).
     Music,
 }
@@ -142,6 +175,61 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             skip_at,
             &times,
         ),
+        Request::DealTerms {
+            team,
+            orders,
+            gold,
+            gpt,
+            resources,
+        } => {
+            use legatum_client::deals as d;
+            let rest = d::without_orders_to(&view, &orders, team);
+            json!({
+                "gold": d::offer_gold_forecast(&view, gold, &rest),
+                "gpt": d::offer_gpt_forecast(&view, gpt, &rest),
+                "resources": d::offer_resources_forecast(&view, team, &resources, &rest),
+                "free_gold": legatum_client::diplomacy::free_gold(&view, &rest),
+                "free_gpt": d::free_gpt(&view, &rest),
+                "revealed": d::mutually_revealed_resources(&view, team, &resources),
+                "kinds": d::deal_kinds(&view, team),
+                "first": d::first_deal_kind(&view, team, None),
+                "target": d::ai_deal_target_for_terms(&view, team, &resources),
+            })
+        }
+        Request::DealVerdict {
+            team,
+            kind,
+            gold,
+            gpt,
+            has_resources,
+            quote,
+        } => {
+            use legatum_client::deals as d;
+            let state = match quote {
+                None => d::QuoteState::Human,
+                Some(q) if q.unavailable => d::QuoteState::Unsupported,
+                Some(q) => d::QuoteState::Done(q),
+            };
+            json!(d::deal_verdict(&view, team, kind, gold, gpt, has_resources, &state))
+        }
+        Request::Coalition { orders } => {
+            use legatum_client::coalition as c;
+            match c::coalition_target(&view) {
+                None => Value::Null,
+                Some(r) => {
+                    let allies = c::coalition_allies(&view, &orders, &r);
+                    json!({
+                        "team": r.team,
+                        "lead": r.lead,
+                        "line": c::coalition_line(&view, &r),
+                        "allies": allies,
+                        "move": c::coalition_move(&view, &r, &allies, &orders),
+                        "pact": c::pact_against(&view, r.team).and_then(|p| c::pact_line(&view, p)),
+                    })
+                }
+            }
+        }
+        Request::Ledger => json!(legatum_client::ledger::ledger(&view)),
         Request::Music => json!(legatum_client::music::music_for_view(&view)),
     };
     Ok(answer.to_string())
