@@ -219,7 +219,7 @@ function AirTargetSheet({ plane, city, view, reach, onClose }: { plane: Aircraft
             const [what, owner] = t.name.split(' · ');
             const relation = t.peace ? relationKindOf(view, t.spot.owner) ?? 'Peace' : 'War';
             const tag = t.forecast ? targetTag(t.forecast, (() => { try { return forecastModel(t.forecast!, true, warView, unit, t.at, orders); } catch { return null; } })()) : null;
-            const result = t.peace ? 'Declare War first' : !t.forecast ? 'When the War starts' : t.forecast.air_defence ? `Air Defence ${t.forecast.air_defence_teammate ? 'may stop' : 'stops'} it` : strikeOutcome(t.forecast, t.spot.city, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === t.spot.owner)?.faction));
+            const result = t.peace ? 'Declare War first' : !t.forecast ? 'When the War starts' : t.forecast.air_defence ? (t.forecast.air_defence_teammate ? 'Air Defence may stop it' : 'Air Defence stops it') : strikeOutcome(t.forecast, t.spot.city, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === t.spot.owner)?.faction));
             return <li key={`${t.at.q},${t.at.r}`}>
               <button type="button" className="m-row" data-testid="air-target-row" data-relation={relation} onClick={() => aimAt(t)}>
                 <span className="m-row-text">
