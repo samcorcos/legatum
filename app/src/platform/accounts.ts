@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { listAutosaves, readAutosaveText, type AutosaveDraft, type AutosaveRecord } from './autosaveStore';
+import { listAutosaves, listNewestTurns, readAutosaveText, type AutosaveDraft, type AutosaveRecord, type AutosaveTurn } from './autosaveStore';
 import { localGet, localSet, safeRemoveItem } from './storage';
 
 /**
@@ -355,6 +355,30 @@ export function clearCampaignOwner(campaignId: string): void {
   }
 }
 
+/** Forget that a deleted account owned any game here, so nothing is kept for it or sent to another account. */
+function forgetAccountGames(accountId: string): void {
+  for (const [campaignId, owner] of Object.entries(readCampaignOwners())) if (owner === accountId) clearCampaignOwner(campaignId);
+  for (const [campaignId, entry] of Object.entries(readPendingSyncMap())) if (entry.accountId === accountId) clearPendingSyncEntry(campaignId);
+}
+
+/**
+ * Whether a game's newest kept turn still has to reach its owner's account, so starting another game must not drop it.
+ * A turn played while signed out leaves no note, only a save the server never acknowledged (syncAfterSignIn sends it).
+ */
+export function unsentTurn(newest: AutosaveTurn): boolean {
+  const owner = getCampaignOwner(newest.campaign);
+  if (!owner) return false;
+  if (readPendingSyncMap()[newest.campaign]?.accountId === owner) return true;
+  return snapshot.session?.account.id !== owner && getRecordBaseRevision(newest.campaign, newest.turn, newest.savedAt) === null;
+}
+
+/** A kept turn with its save text, ready to upload; null when the text is gone. */
+async function keptDraft(turn: AutosaveTurn): Promise<AutosaveDraft | null> {
+  const text = await readAutosaveText(turn.id);
+  const { id: _id, ...meta } = turn;
+  return text === null ? null : { ...meta, text };
+}
+
 /** Claim ownership of a newly created campaign when signed in. */
 export function claimNewCampaignIfSignedIn(campaignId: string): void {
   const session = snapshot.session;
@@ -532,6 +556,7 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
       return { ok: false, error: await readErrorMessage(resp, 'Could not delete your account. Try again.') };
     }
     setSession(null);
+    forgetAccountGames(current.account.id);
     return { ok: true };
   } catch {
     return { ok: false, error: 'Could not reach the accounts service. Check your connection and try again.' };
@@ -906,7 +931,7 @@ async function restorePendingSyncFromLocal(current: AccountSession, gen: number)
   );
   if (ownedEntries.length === 0) return;
   try {
-    const local = await listAutosaves();
+    const local = await listNewestTurns();
     if (!isCurrentSession(gen, current.account.id)) return;
     for (const [campaignId, entry] of ownedEntries) {
       // Restore any persisted uncertain predecessor turn from local IndexedDB if still retained.
@@ -932,16 +957,11 @@ async function restorePendingSyncFromLocal(current: AccountSession, gen: number)
       }
       if (pendingUploads.has(campaignId)) continue;
       const match = local.find((r) => r.campaign === campaignId);
-      if (match) {
+      const draft = match ? await keptDraft(match) : null;
+      if (!isCurrentSession(gen, current.account.id)) return;
+      if (draft && !pendingUploads.has(campaignId)) {
         pendingUploads.set(campaignId, {
-          draft: {
-            campaign: match.campaign,
-            turn: match.turn,
-            savedAt: match.savedAt,
-            label: match.label,
-            faction: match.faction,
-            text: match.text,
-          },
+          draft,
           rewind: entry.rewind,
           baseRevision: entry.baseRevision ?? null,
           accountId: current.account.id,
@@ -1117,7 +1137,7 @@ export async function importLocalSaveToAccount(record: AutosaveRecord): Promise<
 }
 
 /**
- * After signing in, fetch cloud saves and push the newest local autosave ONLY if it is already
+ * After signing in, fetch cloud saves and push the newest local turn of each game ONLY if it is already
  * owned by this exact account (never auto-uploading another account's or an unowned local save).
  */
 export async function syncAfterSignIn(): Promise<void> {
@@ -1126,25 +1146,14 @@ export async function syncAfterSignIn(): Promise<void> {
   const gen = sessionGeneration;
   const cloud = await refreshCloudSaves();
   if (!cloud || !isCurrentSession(gen, current.account.id)) return;
-  try {
-    const local = await listAutosaves();
-    const newestLocal = local[0];
-    if (!newestLocal) return;
-    if (getCampaignOwner(newestLocal.campaign) !== current.account.id) return;
-    const match = cloud.find((c) => c.campaignId === newestLocal.campaign);
-    const localMs = Date.parse(newestLocal.savedAt) || 0;
+  for (const newest of await listNewestTurns()) {
+    if (getCampaignOwner(newest.campaign) !== current.account.id) continue;
+    const match = cloud.find((c) => c.campaignId === newest.campaign);
+    const localMs = Date.parse(newest.savedAt) || 0;
     const cloudMs = match ? Date.parse(match.savedAt) || 0 : 0;
-    if (!match || localMs > cloudMs || newestLocal.turn > match.turn) {
-      await uploadCloudSave({
-        campaign: newestLocal.campaign,
-        turn: newestLocal.turn,
-        savedAt: newestLocal.savedAt,
-        label: newestLocal.label,
-        faction: newestLocal.faction,
-        text: newestLocal.text,
-      });
-    }
-  } catch {
-    // Ignore local IndexedDB issues in private mode.
+    if (match && localMs <= cloudMs && newest.turn <= match.turn) continue;
+    const draft = await keptDraft(newest);
+    if (!isCurrentSession(gen, current.account.id)) return;
+    if (draft) await uploadCloudSave(draft);
   }
 }
