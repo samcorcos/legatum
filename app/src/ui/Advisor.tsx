@@ -670,8 +670,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   useEffect(() => { setCardTop(null); setCardLeft(null); setPlaceRect(null); }, [suggestion?.id, suggestion?.current, inPlacement]);
   // The card that last nudged the map to show the units it names: once per card and screen edge, so the player keeps the camera.
   const panned = useRef<string | null>(null);
-  // The card, step and selection the current place is for, and how much it covers there (0: nothing it keeps clear of).
-  const held = useRef<{ key: string; since: number; covers: number | null } | null>(null);
+  // Where the map's camera was last seen, and when it last moved.
+  const moved = useRef<{ camera: string | null; at: number }>({ camera: null, at: -Infinity });
   // When the current card first showed at this edge: the nudge comes only then, never while the player is panning later.
   const shownAt = useRef<{ id: string; at: number } | null>(null);
   useLayoutEffect(() => {
@@ -766,16 +766,13 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .age-cards, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
         const others = every.filter((r) => !named.includes(r));
-        // While the map pans, the card stays put until it would cover more than it did when it settled there. Its first
-        // moments are free: a panel may still be opening.
-        const key = `${suggestion.id}:${suggestion.current}:${selection?.kind}:${selection?.id}`;
-        if (held.current?.key !== key) held.current = { key, since: performance.now(), covers: null };
-        const place = held.current;
-        const covers = [every, every.filter((r) => r !== tools), others, every.filter(isMust)]
-          .findIndex((rects) => !cardCovers(cardLeft === null ? rects : [...rects, ...panels], box));
-        const settled = performance.now() - place.since > 600;
-        if (settled && place.covers === null) place.covers = covers;
-        if (settled && covers >= 0 && covers <= place.covers!) {
+        // The card keeps its place while it covers nothing. While the map moves it also stays over a banner or the map
+        // tools, never over what the step is about, and is placed afresh once the map rests.
+        const view2d = mapViewport(), camera = view2d ? `${view2d.x},${view2d.y},${view2d.zoom}` : '';
+        if (moved.current.camera !== camera) moved.current = { camera, at: moved.current.camera === null ? -Infinity : performance.now() };
+        const panning = performance.now() - moved.current.at < 400;
+        const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
+        if (inWindow && !cardCovers(panning ? every.filter(isMust) : [...every, ...panels], box)) {
           next = cardTop;
           nextLeft = cardLeft;
         } else if (!slotFits(every)) {
@@ -821,7 +818,6 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
             if (Math.sign(shift) === (nextLeft < innerWidth / 2 ? 1 : -1)) centerOnWorld(viewport.x - shift / viewport.zoom, viewport.y, true);
           }
         }
-        if (next !== cardTop || nextLeft !== cardLeft) held.current.covers = null;
         if (next !== cardTop) setCardTop(next);
         if (nextLeft !== cardLeft) setCardLeft(nextLeft);
       }

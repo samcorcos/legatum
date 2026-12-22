@@ -237,8 +237,14 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     if (!phone) await expectClearOf(card, page.locator('.game .age-cards'), 'the card leaves the Age cards and their Pay button in view');
     if (!phone) {
       await expectClearOf(card, page.locator('.game .city-panel'), 'the card leaves the city panel in view');
-      await page.waitForTimeout(1_000); // The card settles in its first moments.
-      expect(await placesDuringPan(page, card), 'the card keeps its place while the map pans').toBeLessThanOrEqual(2);
+      expect(await placesDuringPan(page, card), 'the card keeps its place while the map pans').toBeLessThanOrEqual(5);
+      const full = page.viewportSize()!;
+      await page.setViewportSize({ width: 1000, height: 600 });
+      await expect.poll(async () => {
+        const c = (await card.boundingBox())!;
+        return c.x >= 0 && c.x + c.width <= 1000 && c.y >= 0 && c.y + c.height <= 600;
+      }, { message: 'a smaller window keeps the whole card in view' }).toBe(true);
+      await page.setViewportSize(full);
       await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
     }
     await picture(page, 'wonder-1-build');
