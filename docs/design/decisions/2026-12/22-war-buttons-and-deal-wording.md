@@ -3,7 +3,7 @@
 **Date:** 2026-12-22 (from the UI review of PR #2389, native diplomacy deals)
 
 **Decision.**
-- **Coalition button:** when a move declares War, the button reads "Declare War and join". "Join the coalition" is only for the pledge with no War, when there is nobody to ally with. This holds on the web and in the iPhone app, which share one constant: `DECLARE_AND_JOIN`.
+- **Coalition button:** when a move declares War, the button reads "Declare War and join". "Join the coalition" is only for the pledge with no War, when there is nobody to ally with. This holds on the web and in the iPhone app, which carry the same constant (`DECLARE_AND_JOIN` in `rivalWin.ts` and `coalition.rs`).
 - **Deal text:** peoples are plural subjects, for example "The Mongols want more." and "Deal with the Mongols".
 - **Gold terms:** Gold terms, prices and forecasts appear only when both sides use Gold. Otherwise the answer says why, as in "They want Gold for this; the Inca use no Gold."
 

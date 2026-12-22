@@ -42,6 +42,8 @@ struct Snapshot: Decodable {
     let report: TurnReport?
     /// The finished game's report, when open (NativeGameReport.swift).
     let gameReport: GameReportInfo?
+    /// An online game's seats and Ready (OnlineGame.swift); nil in a game on this phone alone.
+    let online: OnlineTurnStatus?
     /// The game moment on screen, over everything (NativeMoments.swift), and how many wait behind it.
     let moment: MomentInfo?
     let momentsWaiting: Int?

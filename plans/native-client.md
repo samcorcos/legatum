@@ -149,7 +149,7 @@ loads the web view, and the test switch and the Turn times diagnostic go.
 As built:
 - New game (`NativeSetup.swift`) with your people, Standard or Blitz, opponents (count, people, teams), AI level,
   map size and seed, on the web's lobby rules ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity:
-  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game and Classic screens.
+  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game, Multiplayer and Classic screens.
 - Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
   `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
@@ -180,6 +180,26 @@ uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech
 name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
 iPhone app played (on either screens) were named `native-...` and never uploaded.
 
+As built (2026-12-21): online games (`crates/native/src/online.rs` and `online/`; `OnlineGame.swift`,
+`OnlineScreens.swift`). The title has Multiplayer: your name, the relay's list of games (the website's games too: the
+app announces the web build's label, `buildLabel` and `relayUrl` in `app-config.json` from
+`tools/release/app-dist.sh`), joining (with a private code), and Host a game, which runs the website's own host
+engine (`legatum_wasm::host::net::NetHost`) on the phone behind one relay tunnel. The game room has the seats, your
+people, Ready, and for the host the map size, AI level, seat kinds and teams, Remove (asked first) and Open seat, and Start game; the host's leaving asks "End the game for everyone?" once
+guests are in. A game whose host is away shows a waiting line with a spinner in its room (not a refusal).
+A refused Host a game (the relay's "too fast" wait, or a minute when it names none) stays tappable but quiet and works again by itself once the wait has passed (`Hosting::Failed` in `online.rs`, cleared in `tick`); a running game the relay stops listing shows "Your game is not on the game list right now. Trying again in {n} minutes." (`Refusal::relisting_line`) while the app retries.
+In the game the native session runs in online mode: its view comes from the host, its orders go to the host as they
+change, End turn is Ready (again: Keep planning; Ready sends the plan with the automated cities' builds and exploring units' steps added, as the web's `toggleReady` does, `ClientSession::online_ready`), one hairline line on the map says who is away, and who is still planning once you are Ready (a tap opens the Players page), a Ready that would end the
+turn without away players asks first, and forecasts are asked of the host. A guest reconnects by itself with its
+seat's credential (kept between launches); another device taking the seat stops it; the host can remove a player
+or open a seat, and a late guest takes an open seat from the list. Rust holds the protocol and the screens' state;
+Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Linux against an in-test relay with the
+relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
+taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
+link (the web's link needs the site's address and build id, which the app does not carry), map pings, deal quotes,
+the observer's perspective, hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer row is blocked: "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, that sends the plan again and clears Ready, so the player taps Ready again; the notice says why). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
+leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
+
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
 resolved turn's events and queues them, one on screen at a time over everything: your new era (what it brings, the
 era's film, Choose research when nothing is queued), a new Age's score check (your VP as the target's boxes, where
@@ -188,8 +208,8 @@ with a × until the turn ends), a world wonder you built (its film), a wonder ra
 lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, your empire's
 fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
 plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
-the quiet one beside it; your fall offers View the map, with Back to title as the quiet button, the end the Game report (below), and
-Final standings (the filled turn button once the game is over) shows the end again, without its
+the quiet one beside it; your fall offers View the map, with Back to title as the quiet button,
+the end offers the Game report (below), and Final standings (the filled turn button once the game is over) shows the end again, without its
 film or haptic. Films play once a session,
 letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
 unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
@@ -203,6 +223,9 @@ Battles is each empire's wars and cities taken and lost, then the list. A finish
 plate. Parity: `app/src/postgame.wasm.test.ts`, from every seat of two finished games. Not yet: the people's portraits
 and the measures' icons, a score-by-turn chart for Blitz (the history has no score series; the report gives the final
 scores and says the score decided it), and the desktop report's extras (map replay, eras, the statistics table).
+After an online game the report opens the same way, from the finished view the host sends; its dock says Leave game, and
+a host is asked before that ends the game for everyone. Not yet: online, the end plate does not come up by itself (no
+moment does; the turn button's Final standings opens it).
 
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four

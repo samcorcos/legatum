@@ -108,9 +108,19 @@ struct GameReportPage: View {
                 }
                 .buttonStyle(AtlasButtonStyle())
                 Spacer(minLength: 0)
-                Button("Back to title") { game.backToTitle() }
+                Button(game.isOnline ? "Leave game" : "Back to title") { leave() }
                     .buttonStyle(AtlasButtonStyle(filled: true))
             }
+        }
+    }
+
+    /// The host's leaving closes the game for every player, so it asks first, as the menu does.
+    private func leave() {
+        if game.isOnline { Feel.select() }
+        if game.snapshot?.online?.host == true {
+            game.askEndOnlineGame()
+        } else {
+            game.backToTitle()
         }
     }
 
