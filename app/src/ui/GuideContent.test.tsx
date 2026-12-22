@@ -77,7 +77,9 @@ it('uses the generated Library, Agoge and resource-specific Deep Mine rules', ()
 
 it('teaches the exported era curve, pre-Modern class bonus, Keshig upgrade and barbarian XP cap', () => {
   const combat = renderToStaticMarkup(<GuideContent section="combat" />);
-  expect(combat).toContain(RULES.eraCurve.stepPercent.map((p) => `${p}%`).join(', '));
+  // The Guide gives one figure, so every step must be equal.
+  expect(new Set(RULES.eraCurve.stepPercent).size).toBe(1);
+  expect(combat).toContain(`Each era’s units are ${RULES.eraCurve.stepPercent[0]}% stronger than the last.`);
   expect(combat).toContain(`before the ${RULES.eraNames[RULES.triangleEndsAtEraTier]} era`);
   expect(combat).toContain(`+${RULES.classBonusPercent}% of its strength`);
   expect(combat).toContain('a counter one era behind is reliable only in the early eras');

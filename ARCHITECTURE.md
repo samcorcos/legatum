@@ -31,12 +31,12 @@ Direct dependencies, from the manifests:
 | `wasm` | `core`, `ai`, `client` |
 | `archive` | `wasm` |
 | `analysis` | `core`, `wasm`, `archive` |
-| `sim` | `core`, `ai`, `wasm`, `archive`, `analysis` |
+| `sim` | `core`, `ai`, `wasm`, `archive`, `analysis`, `rl` |
 | `render` | `core`, `client` |
 | `map-web` (wasm32 only) | `core`, `render` |
 | `painted-map-web` (wasm32 only) | `core`, `render`, `client` |
-| `native` | `core`, `wasm`, `render`, `client` |
-| `rl` | `core` |
+| `native` | `core`, `ai`, `wasm`, `render`, `client` |
+| `rl` | `core`, `ai` |
 
 Notes:
 
