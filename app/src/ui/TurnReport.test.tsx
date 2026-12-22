@@ -77,6 +77,10 @@ it('the footer names This Turn only for a player: an observer has no such panel'
   expect($('.report-foot')?.textContent).toBe('Reopen any time: Turn report in This Turn, or L');
   act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: true } })));
   expect($('.report-foot')?.textContent).toBe('Reopen any time: Turn report or L');
+  // An eliminated player whose teammate plays on has no This Turn either.
+  const out = { ...view, players: view.players.map((p) => p.id === view.me ? { ...p, alive: false } : p) };
+  act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: false }, views: [out] })));
+  expect($('.report-foot')?.textContent).toBe('Reopen any time: Turn report or L');
 });
 
 it('shows the shared insignia on a promotion report line', () => {

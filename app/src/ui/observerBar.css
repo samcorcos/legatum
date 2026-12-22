@@ -167,7 +167,7 @@
 /* A long turn report stops above the bar, never over Play, Step and Speed. */
 .game:has(.observer-bar:not(.clean)) { --report-foot: 68px; }
 
-/* Narrower, the bar reaches the corner the minimap sits in, so the minimap and the panel above it move up. */
+/* Up to 980 px the bar reaches the corner the minimap sits in, so the minimap and the panel above it move up. */
 @media (min-width: 700px) and (max-width: 980px) {
   .game:has(.observer-bar:not(.clean)) { --lens-bottom: 68px; }
   /* The bar doesn't reach the right-hand corner, so Turn report stays on its row. */
