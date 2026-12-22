@@ -150,7 +150,7 @@ describe('one diplomatic order per empire per turn', () => {
   });
 });
 
-it('gives a reply one plain line and keeps the AI scoring behind Why?', async () => {
+it('gives a reply one plain line and keeps the AI scoring behind How they decided', async () => {
   const explanation = { score: -45, reasons: ['Base score: -10', 'Wars we give up: -35', 'Final score -45; accept at zero or higher'] };
   await start({ edit: (v) => { v.diplomacy.replies = [{ accepted: false, effective_turn: 3, proposal: { id: 1, kind: 'Alliance', from: 0, to: 1, proposer: 0, created_turn: 2, respond_by: 5, relation_version: 0, explanation } }]; } });
   render();
@@ -159,4 +159,11 @@ it('gives a reply one plain line and keeps the AI scoring behind Why?', async ()
   const why = item.querySelector('details')!;
   expect(why.open).toBe(false);
   expect([...why.querySelectorAll('p')].map((p) => p.textContent)).toEqual(explanation.reasons);
+  // While the replies are closed, Tab goes round past the scoring they hide.
+  const tabs = container.querySelector<HTMLElement>('[role=tab]')!, replies = container.querySelector<HTMLElement>('.diplomatic-replies > summary')!;
+  const tab = (from: HTMLElement, shiftKey: boolean) => act(() => { from.focus(); from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })); });
+  tab(replies, false);
+  expect(document.activeElement).toBe(tabs);
+  tab(tabs, true);
+  expect(document.activeElement).toBe(replies);
 });

@@ -571,7 +571,12 @@ export function DiplomacyPanel() {
       if (e.key === 'Escape') { e.preventDefault(); close(); return; }
       if (e.key !== 'Tab') return;
       const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [tabindex="0"]')]
-        .filter((el) => !el.closest('[hidden], [inert]') && (!el.closest('details:not([open])') || (el.tagName === 'SUMMARY' && el.parentElement?.matches('details:not([open])'))));
+        .filter((el) => {
+          if (el.closest('[hidden], [inert]')) return false;
+          // Inside a closed section only its own summary shows, and only when no section around that one is closed.
+          const shut = el.closest('details:not([open])');
+          return !shut || (el.tagName === 'SUMMARY' && el.parentElement === shut && !shut.parentElement?.closest('details:not([open])'));
+        });
       const first = stops[0], last = stops.at(-1);
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
@@ -722,14 +727,14 @@ export function DiplomacyPanel() {
   </dialog>;
 }
 
-/** One reply: the answer, why in one line, and the AI's own scoring behind Why? */
+/** One reply: the answer, why in one line, and the AI's own scoring behind How they decided */
 function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable<PlayerView['diplomacy']['replies']>[number] }) {
   const reason = replyReason(reply);
   const scoring = reply.proposal.explanation?.reasons ?? [];
   return <article className="diplomacy-item">
     <strong>{teamName(view, reply.proposal.to)} {reply.accepted ? 'accepted' : 'declined'} {treatyName(reply.proposal)} · turn {reply.effective_turn}</strong>
     {reason && <p>{reason}</p>}
-    {scoring.length > 0 && <details><summary>Why?</summary>{scoring.map((line, i) => <p key={i}>{line}</p>)}</details>}
+    {scoring.length > 0 && <details><summary aria-label={`How ${teamName(view, reply.proposal.to)} decided, turn ${reply.effective_turn}`}>How they decided</summary>{scoring.map((line, i) => <p key={i}>{line}</p>)}</details>}
   </article>;
 }
 
