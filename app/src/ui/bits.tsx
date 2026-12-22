@@ -69,7 +69,7 @@ export function BreakdownTable({ b, title, unit, plain, signedLabels }: { b: Bre
       })}
       <div className="bd-row bd-total">
         <span>Total{unit ? ` ${unit}` : ''}</span>
-        <span>{b.total}</span>
+        <span>{b.total < 0 ? signed(b.total) : b.total}</span>
       </div>
     </div>
   );

@@ -45,8 +45,12 @@ pub struct LensState {
 }
 
 impl LensState {
-    /// The lens on screen with `selected` in hand; a founder's own choice ends when another unit is taken up.
+    /// The lens on screen with `selected` in hand; a founder's own choice ends when another unit is taken up. Once the
+    /// game is over it is Default: the map tools are gone, so a Settle lens left on could not be turned off.
     pub fn resolve(&self, view: &PlayerView, selected: Option<UnitId>) -> Lens {
+        if view.finished {
+            return Lens::Default;
+        }
         let founder = selected_founder(view, selected);
         let mut c = self.choice.get();
         c.selection_changed(founder);

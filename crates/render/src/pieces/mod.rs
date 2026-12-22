@@ -292,7 +292,7 @@ impl Pieces {
         self.pending.insert(piece.clone());
         let (art, dpr, tx) = (self.art.clone(), self.dpr, self.tx.clone());
         if self.background {
-            rayon::spawn(move || {
+            crate::work::spawn(move || {
                 let painted = paint(&art, &piece, dpr);
                 let _ = tx.send((piece, painted));
             });

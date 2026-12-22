@@ -309,9 +309,19 @@ clip('factions', async (page) => {
   await film.stop();
 });
 
-/** A peace offer on the table at turn 203: who offers, and what accepting obliges you to do. */
+/** An empire's answer to our Alliance offer, made and scored by the running game: its reason, then the score behind it. */
 clip('diplomacy', async (page) => {
-  await load(page, save(LATE));
+  await load(page, save(MID));
+  // Another people than ours: this save has a second Swiss empire.
+  const team = await state(page, (_s, v) => v.diplomacy.actions.find((a: any) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && !a.blocked_reason
+    && !v.players.some((p: any) => p.team === a.order.to && p.faction === 'Switzerland'))?.order.to) as number | undefined;
+  if (team === undefined) throw new Error('diplomacy: no empire can be offered an Alliance');
+  const replied = () => state(page, (_s, v) => (v.diplomacy.replies ?? []).some((r: any) => r.proposal.from === v.team && r.effective_turn >= 117)) as Promise<boolean>;
+  for (let turn = 117; !await replied(); turn++) {
+    if (turn > 120) throw new Error('diplomacy: no scored answer came');
+    await resolveTurn(page, turn, turn === 117 ? [{ type: 'ProposeTreaty', to: team, kind: 'Alliance' }] : []);
+  }
+  await page.evaluate((team) => { (window as unknown as W).legatum.getState().set({ diplomacyTeam: team }); }, team);
   const film = await Film.start(page, 'diplomacy');
   await film.frames(30);
   // Open the Rivals table from the leader ribbon, then its Diplomacy link.
@@ -323,7 +333,16 @@ clip('diplomacy', async (page) => {
   const inbox = page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).first();
   if (await inbox.count()) { await film.glide(await centre(page, inbox), 30); await press(page, film); await inbox.click(); }
   else await page.evaluate(() => { (window as unknown as W).legatum.getState().set({ diplomacyOpen: true }); });
-  await film.frames(240);
+  await film.frames(30);
+  const replies = page.locator('.diplomatic-replies > summary'), why = page.locator('.diplomatic-replies article summary').first();
+  for (const summary of [replies, why]) {
+    await summary.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await film.glide(await centre(page, summary), 30);
+    await press(page, film);
+    await film.frames(10);
+  }
+  await page.locator('.diplomatic-replies article').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await film.frames(230);
   await film.still('diplomacy');
   await film.stop();
 });

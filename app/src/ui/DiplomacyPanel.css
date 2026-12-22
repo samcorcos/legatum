@@ -286,6 +286,7 @@ dialog.diplomacy-takeover::backdrop {
 .diplomacy-panel p { line-height: 1.5; margin: 6px 0; }
 .diplomacy-panel h4 { margin: 16px 0 8px; font-size: 16px; }
 .diplomacy-item { padding: 14px 0; border-top: 1px solid var(--rule); }
+.diplomacy-item .bd { max-width: 340px; margin-top: 4px; }
 .diplomacy-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
 .diplomacy-action span { font-size: 13px; }
 
