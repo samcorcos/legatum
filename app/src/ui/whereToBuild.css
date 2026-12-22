@@ -39,6 +39,10 @@
 .uc-where li { padding: 1px 0; }
 /* The research details' disclosure style (tracked caps) is for section labels, not for this line. */
 .research-detail .wtb > summary { min-height: 28px; font: 600 12px/1.25 var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink); }
+/* The research panel is narrow, so the forecast takes the first line and the link to the list goes under it. */
+.research-detail .wtb > summary { flex-wrap: wrap; row-gap: 4px; }
+.research-detail .wtb-line { flex-basis: calc(100% - 20px); }
+.research-detail .wtb-toggle { margin-left: 13px; }
 
 /* An opened list keeps its head in view while its rows scroll under the city's own head, and the head names the item (8.9.4 review). */
 .wtb-item { display: none; flex: none; font-weight: 700; }

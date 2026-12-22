@@ -7,13 +7,13 @@
 import { distance, hexAt, hexEq, neighbors } from '../hex';
 import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, TECH_NAME, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
-import { guardRange } from '../airText';
+import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { fixClause, withArticle } from '../resources';
 import { upgradeCheck } from './UnitImprovements';
 import { effectiveProduction, productionQueue } from '../orders';
 import { isExploring } from '../automation';
-import { clicksToCity, tileCycle } from '../map/tileCycle';
+import { clicksTo, clicksToCity, tileCycle } from '../map/tileCycle';
 import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } from '../empires';
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
@@ -203,7 +203,8 @@ const isAirDefenceItem = (item: ProductionItem | null | undefined) => item?.kind
 
 /**
  * Struck from the air with no Fighter or Air Defence guarding your cities: Fighters intercept one strike per turn
- * as far as they strike, and Air Defence intercepts one strike per turn on its city (rules, air).
+ * as far as they strike, and Air Defence intercepts one strike per turn on its city (rules, air). When a city was
+ * struck, only what covers that city counts.
  */
 function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], events: readonly Event[]): Tip | null {
   const cities = ownCities(v).filter((c) => c.occupation_lock == null);
@@ -217,12 +218,15 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   // Only a Stealth Fighter stops a Stealth Bomber, and it stops every other aircraft too. A battle report hides the
   // striker's kind, so a hangar the team has seen is what tells.
   const stealth = (v.air_contacts ?? []).some((c) => c.owner === attackerId && c.kind === 'StealthBomber');
+  const hitAt = strikeEvent?.type === 'Battle' ? strikeEvent.at : null;
+  const struck = hitAt && cities.find((c) => hexEq(c.pos, hitAt));
+  const covers = (base: Hex | undefined, range: number) => !struck || (!!base && distance(base, struck.pos) <= range);
   const guards = (kind: UnitKind) => (stealth ? kind === 'StealthFighter' : FIGHTER_KINDS.has(kind));
   const isGuardItem = (item: ProductionItem | null | undefined) => item?.kind === 'Unit' && guards(item.unit);
   const isDefence = (item: ProductionItem | null | undefined) => isGuardItem(item) || (!stealth && isAirDefenceItem(item));
-  // Already owns a guarding Fighter, an Air Defence building, or is building/buying one.
-  const hasFighter = (v.aircraft ?? []).some((a) => a.owner === v.me && guards(a.kind));
-  const hasAirDef = !stealth && cities.some((c) => c.has_air_defence);
+  // Already has a Fighter guarding there, an Air Defence building, or is building/buying one.
+  const hasFighter = (v.aircraft ?? []).some((a) => a.owner === v.me && guards(a.kind) && covers(cities.find((c) => c.id === a.city)?.pos, guardRange(a.kind)));
+  const hasAirDef = !stealth && cities.some((c) => c.has_air_defence && covers(c.pos, 0));
   const queuedOrBuilding = cities.some((c) => {
     const queue = productionQueue([...orders], c.id, c.detail?.producing ?? null, c.detail?.production_queue ?? []);
     return queue.some(isDefence);
@@ -233,13 +237,31 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   const threat = strikeEvent ? `${people} struck from the air.` : `${people} have aircraft.`;
   const key = `airDefense:${attackerId}`;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
-  // Prefer a city near the strike (or capital) that can build a Fighter or Air Defence now.
-  const hitAt = strikeEvent?.type === 'Battle' ? strikeEvent.at : null;
+  // Prefer a city near the strike (or capital) that can defend now.
   const ordered = hitAt ? [...cities].sort((a, b) => distance(a.pos, hitAt) - distance(b.pos, hitAt) || a.id - b.id) : cities;
+  // Against Stealth Bombers, a Jet Fighter you have becomes the Stealth Fighter for Gold, sooner than one can be built.
+  for (const city of stealth ? ordered : []) {
+    if (!covers(city.pos, guardRange('StealthFighter'))) continue;
+    for (const plane of (v.aircraft ?? []).filter((a) => a.owner === v.me && a.city === city.id)) {
+      const upgrade = airUpgrades(v, plane, airState(v, city, plane, [...orders], undefined), [...orders], []).options.find((u) => guards(u.to) && !u.blocker);
+      if (!upgrade) continue;
+      const name = itemName({ kind: 'Unit', unit: plane.kind }, faction), to = itemName({ kind: 'Unit', unit: upgrade.to }, faction);
+      const n = clicksTo(v, city.pos, selection, (c) => c.kind === 'air' && c.id === plane.id);
+      return {
+        key, kind: 'airDefense', title: `Upgrade your ${name}`,
+        why: `${people} have Stealth Bombers. Only ${to}s intercept them, within ${guardRange(upgrade.to)} tiles.`,
+        current: n === 0 ? 1 : 0,
+        steps: [
+          { instruction: `${click(touch)} ${city.name}${n > 1 ? ` ${n} times` : ''} to select your ${name}.`, target: tile(city.pos) },
+          { instruction: `${click(touch)} Upgrade to ${to}.`, target: { kind: 'control', name: 'upgrade' } },
+        ],
+      };
+    }
+  }
   for (const city of ordered) {
     const opts = city.detail?.options ?? [];
-    const fighter = opts.find((o) => isGuardItem(o.item) && !o.resource_blocker);
-    const ad = stealth ? undefined : opts.find((o) => isAirDefenceItem(o.item) && !o.resource_blocker);
+    const fighter = opts.find((o) => o.item.kind === 'Unit' && guards(o.item.unit) && !o.resource_blocker && covers(city.pos, guardRange(o.item.unit)));
+    const ad = stealth || !covers(city.pos, 0) ? undefined : opts.find((o) => isAirDefenceItem(o.item) && !o.resource_blocker);
     const pick = fighter?.item ?? ad?.item;
     if (pick) {
       const label = itemName(pick, faction);

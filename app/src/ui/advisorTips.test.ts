@@ -811,6 +811,12 @@ describe('coalition tip', () => {
     expect(strategyTip(v, {}, false, null, stagedQueue, null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
     v.aircraft = [{ id: 99, owner: v.me, kind: 'Fighter', city: city.id, hp: 100 } as never];
     expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
+    // One based too far from the city that was struck doesn't guard it, nor does another city's Air Defence.
+    const far = { ...city, id: 9001, name: 'Farhold', pos: { ...city.pos, q: city.pos.q + 6 }, has_air_defence: true, detail: undefined } as unknown as typeof city;
+    v.cities = [...v.cities, far];
+    v.aircraft = [{ id: 99, owner: v.me, kind: 'Fighter', city: far.id, hp: 100 } as never];
+    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).toBe(`tip:airDefense:${rival.id}`);
+    v.cities = v.cities.filter((c) => c !== far);
     v.aircraft = [];
 
     // 3. Without a buildable Fighter or Air Defence, points to Air Power research (quiet when already researching it).
@@ -856,6 +862,20 @@ describe('coalition tip', () => {
     expect(tip([{ type: 'UpgradeAircraft', plane: 99 }])?.id).not.toBe(id);
     v.aircraft = [{ id: 99, owner: v.me, kind: 'StealthFighter', city: city.id, hp: 100 } as never];
     expect(tip()?.id).not.toBe(id);
+
+    // A Jet Fighter that can upgrade now comes before building one, and its card is one more click than the tile's units.
+    v.aircraft = [{ id: 99, owner: v.me, kind: 'JetFighter', city: city.id, hp: 100, upgrade_options: [{ via: 'StealthFighter', to: 'StealthFighter', cost: 100 }] } as never];
+    v.economy = { ...v.economy, gold: 500 };
+    v.supply = [{ resource: 'Silicon', spare: 1 } as never];
+    expect(tip()!.id).toBe(id);
+    expect(tip()!.title).toBe('Upgrade your Jet Fighter');
+    expect(tip()!.current).toBe(0);
+    expect(tip()!.steps[0].target).toEqual({ kind: 'tile', hex: city.pos });
+    expect(tip()!.steps[1]).toEqual({ instruction: 'Click Upgrade to Stealth Fighter.', target: { kind: 'control', name: 'upgrade' } });
+    expect(strategyTip(v, {}, false, { kind: 'air', id: 99 }, [], null, {}, [airStrike], [])!.current).toBe(1);
+    // Without the Gold for it, building one is the advice.
+    v.economy = { ...v.economy, gold: 50 };
+    expect(tip()!.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:StealthFighter' });
 
     // Nothing that can stop it can be built: no tip, not even for research.
     v.aircraft = [];

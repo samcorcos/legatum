@@ -144,7 +144,7 @@ pub fn short_blocker(why: &str) -> String {
     if lower.contains("territory") {
         return "Not in your territory".into();
     }
-    if lower.contains("own city") {
+    if lower.contains("own cities") {
         return "Not in a city".into();
     }
     "Not now".into()
@@ -437,7 +437,7 @@ mod tests {
             "Not in your territory"
         );
         assert_eq!(
-            short_blocker("Inca units must stand in an own city to upgrade."),
+            short_blocker("Inca units upgrade only in your own cities."),
             "Not in a city"
         );
         assert_eq!(short_blocker("Something else entirely."), "Not now");
