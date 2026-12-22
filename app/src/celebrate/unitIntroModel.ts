@@ -1,6 +1,6 @@
 import type { Event, Faction, PlayerView, UnitKind } from '../types';
 import { itemName, itemSummary, itemDescription, UNIT_KINDS, FACTIONS, UNIT_STATS, unitStatsFor } from '../data';
-import { isAircraft, strikeRange } from '../airText';
+import { hasUnlimitedAirRange, isAircraft, strikeRange } from '../airText';
 import { unitArtSlug } from '../unitArt';
 import type { Moment } from './moments';
 
@@ -44,7 +44,7 @@ export function unitIntroCopy(card: UnitIntroCard) {
   const description = card.id === 'keshig' ? 'Each turn it shoots or charges, never both. A shot never moves it.'
     : isAircraft(card.kind) ? stats.blurb : full.startsWith(`${stats.strength} strength`) ? base.blurb : full;
   const summary = moves(itemSummary(item, card.faction));
-  return { name: itemName(item, card.faction), summary, description: withoutLead(moves(description), summary), stats, aircraft: isAircraft(card.kind), strikeRange: isAircraft(card.kind) ? strikeRange(card.kind) : null, guide: card.kind === 'Settler' ? 'cities' as const : card.kind === 'Scout' ? 'start' as const : 'combat' as const };
+  return { name: itemName(item, card.faction), summary, description: withoutLead(moves(description), summary), stats, aircraft: isAircraft(card.kind), strikeRange: !isAircraft(card.kind) ? null : hasUnlimitedAirRange(card.kind) ? 'Map' : strikeRange(card.kind), guide: card.kind === 'Settler' ? 'cities' as const : card.kind === 'Scout' ? 'start' as const : 'combat' as const };
 }
 /** Only successful, resolved acquisitions, never unlocks, orders, or a newly visible rival. */
 export function unitIntroMoments(events: Event[], before: PlayerView | null, after: PlayerView, history: string[]): Moment[] {

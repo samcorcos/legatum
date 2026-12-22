@@ -52,6 +52,13 @@ describe('unit hovercard', () => {
     expect(itemDescription({ kind: 'Unit', unit: 'Archer' })).toContain(', 2 moves. ');
   });
 
+  it('a Stealth Bomber strikes anywhere on the map, so no card gives it a range in tiles', () => {
+    const [bomber] = hovers([unit('StealthTechnology', 'StealthBomber', { unit_ranged: 95, unit_range: 20, unit_moves: 1 })], 'StealthTechnology');
+    if (bomber.h.type !== 'unit') throw new Error('not a unit');
+    expect(bomber.h.stats.find((s) => s.id === 'range')).toMatchObject({ value: 'Map' });
+    expect(itemDescription({ kind: 'Unit', unit: 'StealthBomber' })).toMatch(/^55 strength, 95 ranged · strikes anywhere on the map\. /);
+  });
+
   it('the class triangle in plain words, including its numbers', () => {
     expect(unitMatchup('Ranged')?.beats).toEqual(['the melee line']);
     expect(unitMatchup('Mounted')?.beats).toEqual(['ranged units']);
