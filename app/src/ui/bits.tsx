@@ -81,14 +81,21 @@ export const TILE_PRIORITY_INFO = {
   Production: 'Tile score: 3 × Food + 8 × Production + Gold.',
 };
 
+/** What each focus wants most, in the order of its tile score. */
+const FOCUS_ORDER = {
+  Balanced: 'Food, then Production, then Gold',
+  Growth: 'Food, then Production, then Gold',
+  Production: 'Production, then Food, then Gold',
+};
+
 /** Why the city chooses its next claim: said once per breakdown, not under every yield. */
-export const tileFocusNoteText = (focus: CityYields['focus'], reason: string) =>
-  `This city works every owned tile within its work radius. Its ${focus} focus steers its next claim (${reason}). ${TILE_PRIORITY_INFO[focus]}`;
+export const tileFocusNoteText = (focus: CityYields['focus']) =>
+  `When the city grows, it claims a new tile. Its ${focus} focus prefers ${FOCUS_ORDER[focus]}.`;
 
 export function TileFocusNote({ yields }: { yields: CityYields }) {
   return (
     <div className="bd-note">
-      {tileFocusNoteText(yields.focus, yields.focus_reason)}
+      {tileFocusNoteText(yields.focus)}
     </div>
   );
 }

@@ -1138,7 +1138,13 @@ dialog.settings-modal {
 .m-phone .supply-tip .supply-user > .supply-show-cell { width: 100%; text-align: left; }
 .m-phone .supply-tip .supply-user > .supply-show-cell:empty { display: none; }
 /* The tap area is taller than the words: underline the words, not the area. */
-.m-phone .supply-tip .supply-user .supply-show-map { border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
+.m-phone .supply-tip .supply-user .supply-show-map { margin-block: -16px -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
+/* A small phone's slip has room for a few lines: the first title says how much is at work, so the users follow it at once. */
+.m-phone .tip-bubble .supply-tip, .m-phone .supply-tip .supply-used { margin-top: 0; }
+.m-phone .supply-tip .supply-used > .bd-title { display: none; }
+.m-phone .supply-tip .bd-title { padding-bottom: 4px; margin-bottom: 0; }
+.m-phone .supply-tip .bd-total { margin-top: 0; min-height: 22px; line-height: 22px; }
+.m-phone .supply-tip .bd-total > span:last-child { line-height: 22px; }
 .supply-tip .supply-held > span:first-child { font-style: italic; color: var(--ink-2); }
 .supply-tip .supply-spare-note { margin-top: 2px; }
 .resource-reason-link { color: var(--bad); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; }

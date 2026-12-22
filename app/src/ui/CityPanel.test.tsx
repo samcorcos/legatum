@@ -675,7 +675,7 @@ it('explains a building once: the tile-focus context appears a single time, only
   expect(info, 'a building with a forecast offers its breakdown from an ⓘ').not.toBeNull();
   act(() => info!.click());
   const pinned = document.querySelector<HTMLElement>('[aria-label="Breakdown"]')!;
-  expect(pinned.textContent!.match(/This city works every owned tile within its work radius/g)).toHaveLength(1);
+  expect(pinned.textContent!.match(/When the city grows, it claims a new tile/g)).toHaveLength(1);
   expect(pinned.textContent).toContain('After completion');
   expect(pinned.querySelectorAll('.bd-title').length).toBeLessThanOrEqual(3);
 });
