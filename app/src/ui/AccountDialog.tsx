@@ -1,7 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { calendarLabel } from '../data';
 import { deleteCloudSave, refreshCloudSaves, signOut } from '../platform/accounts';
-import { cloudPeoplesLabel, syncStatusLabel, useAccountFlow } from '../platform/accountFlow';
+import { cloudPeoplesLabel, emptySavesLine, syncStatusLabel, useAccountFlow } from '../platform/accountFlow';
+import { useTwoTap } from '../mobile/kit/useTwoTap';
 import { PRIVACY_URL } from '../platform/gameUpload';
 import type { SaveFile } from '../store';
 import { Icon } from './index';
@@ -34,6 +35,9 @@ export function AccountDialog({
   const handleImportLocal = flow.importLocal;
   const handleDeleteAccount = async () => { if (await flow.removeAccount()) setConfirmDelete(false); };
 
+  // A synced game's × asks for a second click, as on the phone: one click never deletes a save.
+  const remove = useTwoTap<string>();
+  const emptyLine = emptySavesLine(flow, 'Click');
   const statusLabel = syncStatusLabel(syncState);
 
   return (
@@ -66,28 +70,7 @@ export function AccountDialog({
                   autoFocus
                 />
               </div>
-              {importable && (
-            <div className="account-save-row" data-testid="import-local-save" style={{ marginBottom: 10 }}>
-              <div className="account-save-info">
-                <span className="account-save-title">
-                  Local game on this device · Turn {importable.turn}
-                </span>
-                <span className="account-save-sub">
-                  {importable.faction || importable.label} · not synced to any account yet
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn"
-                disabled={importing || busy}
-                onClick={() => void handleImportLocal()}
-              >
-                {importing ? 'Syncing…' : 'Sync game'}
-              </button>
-            </div>
-          )}
-
-          {error && <p className="account-error" role="alert">{error}</p>}
+              {error && <p className="account-error" role="alert">{error}</p>}
               <div className="end-turn-actions">
                 <button type="submit" className="btn primary" disabled={busy}>
                   {busy ? 'Sending…' : 'Send code'}
@@ -125,28 +108,7 @@ export function AccountDialog({
                   autoFocus
                 />
               </div>
-              {importable && (
-            <div className="account-save-row" data-testid="import-local-save" style={{ marginBottom: 10 }}>
-              <div className="account-save-info">
-                <span className="account-save-title">
-                  Local game on this device · Turn {importable.turn}
-                </span>
-                <span className="account-save-sub">
-                  {importable.faction || importable.label} · not synced to any account yet
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn"
-                disabled={importing || busy}
-                onClick={() => void handleImportLocal()}
-              >
-                {importing ? 'Syncing…' : 'Sync game'}
-              </button>
-            </div>
-          )}
-
-          {error && <p className="account-error" role="alert">{error}</p>}
+              {error && <p className="account-error" role="alert">{error}</p>}
               <div className="end-turn-actions">
                 <button type="submit" className="btn primary" disabled={busy}>
                   {busy ? 'Signing in…' : 'Sign in'}
@@ -185,23 +147,20 @@ export function AccountDialog({
             </button>
           </div>
 
-          {loadingSaves && cloudSaves.length === 0 ? (
-            <p className="account-save-sub">Looking for synced games…</p>
-          ) : cloudSaves.length === 0 ? (
-            <p className="account-save-sub">
-              No synced games yet. Your active games sync automatically after each turn.
-            </p>
+          {emptyLine ? (
+            <p className="account-save-sub">{emptyLine}</p>
           ) : (
             <div className="account-saves-list" data-testid="cloud-saves-list">
-              {cloudSaves.map((s) => (
-                <div key={s.campaignId} className="account-save-row">
+              {cloudSaves.map((s) => {
+                const armed = remove.armed === s.campaignId;
+                return <div key={s.campaignId} className={`account-save-row${armed ? ' armed' : ''}`}>
                   <div className="account-save-info">
                     <span className="account-save-title">
                       {cloudPeoplesLabel(s)} · Turn {s.turn}
                     </span>
                     <span className="account-save-sub">
-                      {calendarLabel(s.turn)} ·{' '}
-                      {new Date(s.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}
+                      {armed ? 'Click × again to remove this synced game'
+                        : `${calendarLabel(s.turn)} · ${new Date(s.savedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}`}
                     </span>
                   </div>
                   <div className="account-save-actions">
@@ -216,15 +175,15 @@ export function AccountDialog({
                     <button
                       type="button"
                       className="btn quiet account-save-remove"
-                      aria-label={`Remove ${cloudPeoplesLabel(s)}`}
+                      aria-label={armed ? `Click again to remove ${cloudPeoplesLabel(s)}` : `Remove ${cloudPeoplesLabel(s)}`}
                       disabled={resumingId !== null || busy}
-                      onClick={() => void deleteCloudSave(s.campaignId)}
+                      onClick={() => { if (remove.tap(s.campaignId)) void deleteCloudSave(s.campaignId); }}
                     >
                       <Icon name="ui-cross" size={14} />
                     </button>
                   </div>
-                </div>
-              ))}
+                </div>;
+              })}
             </div>
           )}
 
@@ -235,7 +194,7 @@ export function AccountDialog({
                   Local game on this device · Turn {importable.turn}
                 </span>
                 <span className="account-save-sub">
-                  {importable.faction || importable.label} · not synced to any account yet
+                  {cloudPeoplesLabel(importable)} · not synced to any account yet
                 </span>
               </div>
               <button

@@ -12,6 +12,7 @@ import {
   requestSignInCode,
   useAccount,
   verifySignInCode,
+  type AccountSnapshot,
   type CloudSaveSummary,
   type SyncState,
 } from './accounts';
@@ -47,6 +48,14 @@ export function savedDay(iso: string, now: Date = new Date()): string {
 /** How syncing is going, in one word. */
 export function syncStatusLabel(sync: SyncState): string {
   return sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : 'Synced';
+}
+
+/** Why no synced game is listed, or null when a game is: "none yet" only once the list has loaded. */
+export function emptySavesLine(account: Pick<AccountSnapshot, 'cloudSaves' | 'listed' | 'loadingSaves' | 'syncState'>, press: 'Tap' | 'Click'): string | null {
+  if (account.cloudSaves.length > 0) return null;
+  if (account.listed) return 'No synced games yet. Your games sync after each turn.';
+  // Idle is the moment before the first request goes out.
+  return account.loadingSaves || account.syncState === 'idle' ? 'Looking for synced games…' : `Could not load your synced games. ${press} Refresh to try again.`;
 }
 
 /** The six digits of a sign-in code as typed (spaces dropped), or null when it is not six digits. */

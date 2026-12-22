@@ -160,6 +160,19 @@
   color: var(--ink);
 }
 
+/* The × clicked once: the second click removes the game. */
+.account-save-row.armed .account-save-remove,
+.account-save-row.armed .account-save-remove:hover {
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--spend-ink);
+}
+
+.account-save-row.armed .account-save-sub {
+  color: var(--bad);
+  font-weight: 600;
+}
+
 .account-danger-box {
   margin: 10px 0 0;
   padding: 10px 12px;
