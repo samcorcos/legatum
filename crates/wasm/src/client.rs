@@ -57,6 +57,8 @@ enum Request {
         before: Option<Box<PlayerView>>,
         turns: Vec<Vec<VisibleEvent>>,
     },
+    /// What the music is for (`legatum_client::music::music_for_view`).
+    Music,
 }
 
 /// Answer one request about `view` as JSON.
@@ -133,6 +135,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 ))
                 .collect::<Vec<_>>()
         ),
+        Request::Music => json!(legatum_client::music::music_for_view(&view)),
     };
     Ok(answer.to_string())
 }

@@ -1521,6 +1521,11 @@ impl Game {
         js(guard(|| legatum_client::lobby::lobby_call(request_json)))
     }
 
+    /// The music's next track (`legatum_client::music`, a port of the choice in `app/src/feel/sound.ts`).
+    pub fn music_call(request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| legatum_client::music::music_call(request_json)))
+    }
+
     /// Walled enemy cities that shoot `unit` this turn before it moves, as `[{city, damage}]` JSON.
     pub fn city_fire_on_unit(view_json: &str, unit: u32) -> Result<String, BindErr> {
         js(guard(|| {
