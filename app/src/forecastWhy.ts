@@ -7,7 +7,7 @@
 import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
 import { attacksInMelee, itemName, RULES, unitClass, unitIconName } from './data';
 import {
-  assaultText, capturedNow, capturePointFor, combinedSummary, killHeals, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
+  assaultText, capturedNow, capturePointFor, combinedSummary, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
 } from './forecastModel';
 import { goalCityCaptureLine, goalCityCaptures, GOAL_CITY_ICON } from './goalCities';
 import { distance } from './hex';
@@ -23,8 +23,7 @@ type Model = ReturnType<typeof forecastModel>;
 /** One strength term: its icon, the core's own label and its value (the first term is the unit's base strength). */
 export interface WhyTerm { icon: string; label: string; value: number; base: boolean }
 /** One side's health: before, after (null: lost), and what took it (city fire first, then the fight). */
-/** `healTo`: Sparta's kill heal when the forecast knows it exactly, the health this side ends the turn on (#2113). */
-export interface WhyHealth { label: string; hp: number; after: number | null; max: number; split: { label: string; value: number }[]; healTo?: number }
+export interface WhyHealth { label: string; hp: number; after: number | null; max: number; split: { label: string; value: number }[] }
 /** A line that changes the decision. `vp`: a point a capture scores; `bad`: a cost or a risk; `good`: it helps you. */
 export interface WhyNote { key: string; text: string; tone: 'vp' | 'bad' | 'good' | 'plain'; icon: string }
 /** A rule the forecast rests on. `lead` names it where the rule stands alone (the phone: "City fire: …"). */
@@ -109,8 +108,6 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   note('bow', o.bowNote, 'plain', 'unit-archer');
   note('risk', m.risk, 'bad', 'ui-alert');
   note('fortify', fortifyText(m), 'plain', 'fortify');
-  // Sparta's general kill-heal rule, only when the exact heal is not drawn on the health rows (a shared or uncertain kill, #2113).
-  if (killHeals(view, unit, m) && !m.ownHealTo) note('sparta', 'A kill heals up to 100 health, shared by your melee units that hit the target.', 'good', 'mark-heal');
 
   const rules: WhyRule[] = [];
   if (m.fire && m.strike) rules.push({ key: 'city-fire-how', text: `A city fires at the unit with the least health in range. ${m.strike.details}${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` });
@@ -169,10 +166,10 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const lost = m.headline.kind === 'loss';
   const youSplit = m.fire ? [{ label: 'City fire', value: m.fire.fire }, ...(m.fire.attack ? [{ label: 'Counterattack', value: m.fire.attack }] : [])]
     : m.preContactDamage > 0 ? [{ label: 'City fire', value: m.preContactDamage }, ...(m.combinedReply ? [{ label: 'Counterattack', value: m.combinedReply }] : [])] : [];
-  const health: WhyHealth[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter, max: 100, split: youSplit, ...(m.ownHealTo && !lost ? { healTo: m.ownHealTo } : {}) }];
+  const health: WhyHealth[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter, max: 100, split: youSplit }];
   const cityHeld = !!city && !(m.defUnit && m.defUnit.military);
   if (cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0) health.push({ label: `${city!.name} ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
-  if (!m.interceptedWithCombined) health.push({ label: m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [], ...(m.spartaHeal ? { healTo: m.defAfter + m.spartaHeal } : {}) });
+  if (!m.interceptedWithCombined) health.push({ label: m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
 
   const blocks: WhyBlock[] = [];
   let result: ForecastWhy['result'] = null;

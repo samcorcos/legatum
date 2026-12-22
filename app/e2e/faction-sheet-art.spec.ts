@@ -6,7 +6,7 @@ import { test as base, expect } from '@playwright/test';
 import { createServer } from 'vite';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { FACTIONS, FACTION_INFO } from '../src/data';
+import { FACTIONS, FACTION_INFO, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_NETWORK_RADIUS } from '../src/data';
 
 const out = process.env.FACTION_SHOTS ? path.resolve(process.env.FACTION_SHOTS) : path.resolve('test-results/faction-sheet');
 const tag = process.env.FACTION_SHOTS_TAG ?? 'shot';
@@ -52,7 +52,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       if (faction === 'India') {
         const pairs = stage.getByTestId('faction-sheet').locator('.fs-pairs');
         await expect(pairs).toContainText('Cities can be founded 3 tiles apart, closer than anyone else.');
-        await expect(pairs).toContainText('A city gains 7% Food and Production for every other Indian city within 5 tiles.');
+        await expect(pairs).toContainText(`A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`);
       }
       await page.mouse.move(size.width - 2, size.height - 2);
       await page.waitForTimeout(500);
@@ -77,5 +77,5 @@ test('India faction sheet explains dense founding and the nearby-city bonus', as
   await page.getByRole('option', { name: FACTION_INFO.India.name }).click();
   const pairs = stage.getByTestId('faction-sheet').locator('.fs-pairs');
   await expect(pairs).toContainText('Cities can be founded 3 tiles apart, closer than anyone else.');
-  await expect(pairs).toContainText('A city gains 7% Food and Production for every other Indian city within 5 tiles.');
+  await expect(pairs).toContainText(`A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`);
 });

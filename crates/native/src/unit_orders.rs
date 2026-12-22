@@ -710,7 +710,8 @@ impl ClientSession {
                 .as_ref()
                 .map(|b| legatum_client::unit_orders::found_short(b).to_string());
             found.why_full = blocker.as_ref().map(|b| found_blocker_text(view, b, false));
-            found.primary = blocker.is_none() && !founding;
+            // Once the game is over the dock's Final standings leads, not an order.
+            found.primary = blocker.is_none() && !founding && !view.finished;
             // Rome's Colonia Victrix: founding here scores its goal, as the web's Found button says.
             if blocker.is_none()
                 && legatum_core::goals::known_colonia_founder(view, unit)
@@ -740,7 +741,7 @@ impl ClientSession {
                     shot.why = Some("Can't fire now".into());
                     shot.why_full = Some(self.no_shot(unit));
                 } else {
-                    shot.primary = true;
+                    shot.primary = !view.finished;
                 }
             }
             if shot.why.is_some() {

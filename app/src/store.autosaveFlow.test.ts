@@ -7,7 +7,7 @@ import { FixtureClient } from './test/fixtureEngine';
 import { onlineSaveFile, parseAutosave, useGame } from './store';
 import { setProductionQueue } from './orders';
 import { getPerfSummary, resetGamePerf } from './perfTelemetry';
-import { autosavesSettled, listAutosaves, readPendingOrders, resetAutosaveStoreForTests, writePendingOrders } from './platform/autosaveStore';
+import { autosavesSettled, listAutosaves, listCampaignTurns, readPendingOrders, resetAutosaveStoreForTests, writePendingOrders } from './platform/autosaveStore';
 import * as archive from './platform/archive';
 import { resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, setKnownCloudRevision, syncAfterSignIn, verifySignInCode } from './platform/accounts';
 import { resumeCloudSave } from './platform/cloudResume';
@@ -166,6 +166,17 @@ it('a new game replaces the old game\'s slots once its first save is in', async 
   const list = await listAutosaves();
   expect(list).toHaveLength(1);
   expect(list[0].campaign).not.toBe(first);
+});
+
+it("a new game keeps the old game's newest turn while the account has not had it", async () => {
+  await start();
+  await endTurn();
+  const [newest] = await listAutosaves();
+  setCampaignOwner(newest!.campaign, 'acc-A'); // Signed out, so nothing was sent.
+  await start('8');
+  await autosavesSettled();
+  expect((await listAutosaves()).map((r) => r.campaign)).not.toContain(newest!.campaign);
+  expect((await listCampaignTurns(newest!.campaign)).map((t) => t.id)).toEqual([newest!.id]);
 });
 
 it('Continue keeps the same game\'s slots', async () => {

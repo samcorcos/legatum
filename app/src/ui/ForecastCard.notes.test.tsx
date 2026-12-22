@@ -17,7 +17,7 @@ const TESTID: Record<string, string> = {
   outrider: 'forecast-outrider', era: 'forecast-era', aftermath: 'forecast-aftermath', lock: 'forecast-occupation-lock', 'last-city': 'forecast-last-city',
   garrison: 'forecast-garrison', spill: 'forecast-spill', walls: 'forecast-walls', 'city-heal': 'forecast-city-heal', counter: 'forecast-counter-split',
   'city-fire': 'forecast-city-fire', 'city-fire-elsewhere': 'forecast-city-fire-elsewhere', 'no-city-fire': 'forecast-no-city-fire', route: 'route-warning',
-  bow: 'forecast-shot-why', fortify: 'forecast-fortify', sparta: 'forecast-sparta-kill-heal',
+  bow: 'forecast-shot-why', fortify: 'forecast-fortify',
 };
 
 const fight = (over: Partial<BattleForecast> = {}): BattleForecast => ({

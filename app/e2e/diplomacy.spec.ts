@@ -151,7 +151,7 @@ test('Diplomacy: a human offers an alliance and sees the AI decision and its rea
   }
   await openDiplomacy(page);
   const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
-  await expect(panel).toContainText(/(accepted|declined) Alliance/);
+  await expect(panel).toContainText(/(accepted|declined) your Alliance offer/);
 });
 
 // Playtest 3 (G19): "there should be a way to use keyboard to accept or decline instead of making me

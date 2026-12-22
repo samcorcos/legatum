@@ -834,6 +834,30 @@ fn both_phones_show_the_end_of_an_online_game() {
 }
 
 #[test]
+fn a_guest_eliminated_while_away_is_told_when_it_returns() {
+    // The guest has no city, so the turn eliminates it; its host and its rival play on.
+    let mut w = staged_online(false, |state| {
+        for (owner, c) in [(PlayerId(0), 4), (FOE, 18)] {
+            let settler = spawn_unit(state, owner, UnitKind::Settler, Hex::from_offset(c, 6));
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        }
+        spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(11, 6));
+    });
+    w.lose_network(1);
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(0), 2);
+    assert!(w.snapshot(1)["moment"].is_null(), "still away");
+    w.wait(3000.0);
+    let snap = w.snapshot(1);
+    assert_eq!(snap["finished"], false, "{snap}");
+    assert_eq!(snap["moment"]["kind"], "fallen", "{}", snap["moment"]);
+    assert_eq!(snap["moments_waiting"], 0, "told once");
+    // The turn it happened is not known here, so none is named.
+    assert_eq!(snap["moment"]["kicker"], "Eliminated");
+    assert_eq!(snap["moment"]["later"], "Leave game");
+}
+
+#[test]
 fn an_answer_lost_in_a_drop_never_pairs_with_the_next_orders() {
     let (mut spear, mut other) = (UnitId(0), UnitId(0));
     let mut w = staged_online(false, |state| {
@@ -906,4 +930,61 @@ fn a_guests_unit_page_says_what_an_upgrade_needs() {
     // The phone cannot ask the core, so the page reads the missing technology from the view.
     let why = snap["unit_page"]["upgrade"]["why"].as_str();
     assert!(why.is_some_and(|w| w == "Needs Mathematics."), "{why:?}");
+}
+
+#[test]
+fn a_guest_turns_on_the_settle_lens_and_sees_the_world_map_from_its_own_view() {
+    // An online seat holds no game: the lens and the world map work from the view the host sent.
+    let mut w = started(false);
+    let s = w.play(1, json!({ "m": "set_lens", "lens": "settle" }));
+    assert!(s["notice"].is_null(), "{s}");
+    assert_eq!(s["lens"]["lens"], "settle", "{}", s["lens"]);
+    assert!(s["lens"]["best"].is_array());
+    assert!(
+        s["world"]["alarms"].as_array().unwrap().is_empty(),
+        "{}",
+        s["world"]
+    );
+    let s = w.play(1, json!({ "m": "set_lens", "lens": "default" }));
+    assert_eq!(s["lens"]["lens"], "default");
+    // The host's own seat too.
+    let s = w.play(0, json!({ "m": "set_lens", "lens": "settle" }));
+    assert_eq!(s["lens"]["lens"], "settle");
+}
+
+#[test]
+fn a_finished_online_game_opens_on_its_end_with_no_lens_on() {
+    let mut w = staged_online(false, |state| {
+        spawn_unit(
+            state,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(4, 4),
+        );
+        spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(6, 6));
+        spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(12, 6));
+        state.setup.turn_limit = Some(state.turn + 1);
+    });
+    let snap = w.play(1, json!({ "m": "set_lens", "lens": "settle" }));
+    assert_eq!(snap["lens"]["lens"], "settle", "{}", snap["lens"]);
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    // The map tools go with the end of the game, so the lens left on goes too.
+    let snap = w.snapshot(1);
+    assert_eq!(snap["finished"], true, "{snap}");
+    assert_eq!(snap["lens"]["lens"], "default", "{}", snap["lens"]);
+
+    // The seat opened afresh on another phone: the standings, no unit in hand and no lens.
+    let kept = w.view(1)["kept"].clone();
+    w.phones.push(Phone::with_kept("Bo", kept));
+    w.call(2, json!({ "m": "list", "on": true }));
+    w.call(2, json!({ "m": "join", "room": ROOM, "playing": true }));
+    assert_eq!(w.view(2)["screen"], "game", "{}", w.view(2));
+    let snap = w.snapshot(2);
+    assert_eq!(snap["finished"], true, "{snap}");
+    let kind = snap["moment"]["kind"].as_str().expect("the end is shown");
+    assert!(["victory", "defeat", "draw"].contains(&kind), "{kind}");
+    assert!(snap["selected"].is_null(), "{}", snap["selected"]);
+    assert_eq!(snap["lens"]["lens"], "default", "{}", snap["lens"]);
+    assert!(snap["lens"]["best"].as_array().unwrap().is_empty());
 }

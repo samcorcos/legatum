@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { forecastHeadline, forecastModel, forecastStrip, killHeals, targetTag } from './forecastModel';
+import { forecastHeadline, forecastModel, forecastStrip, targetTag } from './forecastModel';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import type { BattleForecast, CityAssaultForecast, PlayerView, UnitKind, UnitView } from './types';
+import type { BattleForecast, CityAssaultForecast } from './types';
 
 const base = { win: 0, loss: 0, winLabel: 'destroy it', unitLabel: 'Spearman', defName: 'Spearman', cityName: null, youLose: 37, theyLose: 23, ranged: false };
 
@@ -48,43 +48,6 @@ describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
   });
 });
 
-describe('forecastHeadline: Sparta kill heal in the same words for both sides (#2113 review)', () => {
-  it('a healed side never reads as taking more damage, and a partial heal names its figure', () => {
-    const own = forecastHeadline({ ...base, win: 100, youLose: 20, theyLose: 15, attackerHealsTo: 100 });
-    expect(own).toMatchObject({ kind: 'win', tradeTone: 'good', title: 'You will destroy the Spearman' });
-    expect(own.detail).toBe('Your Spearman loses 20 health, then heals to full for the kill.');
-    expect(forecastHeadline({ ...base, win: 100, youLose: 20, theyLose: 15, attackerHealsTo: 80 }).detail)
-      .toBe('Your Spearman loses 20 health, then heals back to 80.');
-    const victim = forecastHeadline({ ...base, loss: 100, youLose: 30, theyLose: 21, defenderHealsTo: 100 });
-    expect(victim.detail).toBe('The Spearman loses 21 health, then heals to full for the kill.');
-  });
-});
-
-describe('killHeals: Spartan kill-heal forecast predicate (#495)', () => {
-  const unitOf = (kind: UnitKind): UnitView => ({ id: 1, owner: 0, kind, pos: { q: 0, r: 0 }, hp: 100, moves_left: 2, max_moves: 2, military: true } as UnitView);
-  const viewOf = (faction: 'Sparta' | 'India', disabled?: string[]): PlayerView => ({
-    players: [{ id: 0, faction }],
-    rule_experiments: disabled ? { faction_rules_off: disabled } : undefined,
-  } as unknown as PlayerView);
-  const militaryTarget = { defUnit: { military: true }, city: undefined } as Parameters<typeof killHeals>[2];
-  const healthyCity = { defUnit: { military: true }, city: { hp: 50 } } as Parameters<typeof killHeals>[2];
-
-  it('is true only for Spartan Melee infantry against military targets', () => {
-    for (const kind of ['Spearman', 'Phalangite', 'Pikeman', 'Rifleman', 'Infantry'] as const) {
-      expect(killHeals(viewOf('Sparta'), unitOf(kind), militaryTarget), kind).toBe(true);
-      expect(killHeals(viewOf('Sparta'), unitOf(kind), healthyCity), `${kind} vs city`).toBe(false);
-      expect(killHeals(viewOf('India'), unitOf(kind), militaryTarget), `India ${kind}`).toBe(false);
-    }
-  });
-
-  it('is false for non-Melee units (Archer, Horseman, Tank) and when sparta_kill_heal is ablated', () => {
-    for (const kind of ['Archer', 'Horseman', 'Knight', 'Tank', 'Artillery', 'Scout'] as const) {
-      expect(killHeals(viewOf('Sparta'), unitOf(kind), militaryTarget), kind).toBe(false);
-    }
-    expect(killHeals(viewOf('Sparta', ['sparta_kill_heal']), unitOf('Spearman'), militaryTarget)).toBe(false);
-  });
-});
-
 describe('the phone: target tags and the forecast strip read the same model as the desktop card (issue 2112)', () => {
   const fight = (over: Partial<BattleForecast> = {}): BattleForecast => ({
     attacker_strength: { total: 48, parts: [] }, defender_strength: { total: 30, parts: [] }, win_chance: 0, loss_chance: 0,
@@ -101,13 +64,6 @@ describe('the phone: target tags and the forecast strip read the same model as t
     expect(targetTag(kill, m(kill))).toEqual({ text: '−44 ✕', tone: 'kill' });
     const lost = fight({ ranged: false, loss_chance: 100, expected_damage_to_attacker: 100, expected_damage_to_defender: 12 });
     expect(targetTag(lost, forecastModel(lost, false, v, archer, foe.pos, []))).toEqual({ text: '−12', tone: 'loss' });
-    // A Spartan melee defender that kills your unit heals after the fight: the tag shows the heal too (#2184).
-    const spartaView = await arenaView('Mongols');
-    spartaView.players.find((p) => p.id === 2)!.faction = 'Sparta';
-    const spear = addUnit(spartaView, 0, 'Spearman', { q: 6, r: 5 }, { hp: 30 });
-    const hoplite = addUnit(spartaView, 2, 'Spearman', { q: 7, r: 5 }, { hp: 85 });
-    const spartaLoss = fight({ ranged: false, attacker_hp: 30, defender_hp: 85, loss_chance: 100, expected_damage_to_attacker: 35, expected_damage_to_defender: 35 });
-    expect(targetTag(spartaLoss, forecastModel(spartaLoss, false, spartaView, spear, hoplite.pos, []))).toEqual({ text: '−35 → 100', tone: 'loss' });
     const met = fight({ air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance: 0 } });
     // A strike the plane survives is stopped, not lost: no ▼.
     expect(targetTag(met, m(met))).toEqual({ text: 'Stopped', tone: 'stopped' });
