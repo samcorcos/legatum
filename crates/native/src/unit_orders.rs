@@ -985,7 +985,12 @@ impl ClientSession {
                     .map(|g| format!("Saves {g} Gold a turn"));
                 // Another order queued is replaced, and the question says so in that order's words.
                 let replaces = pending
-                    .map(|o| format!(" {}", replaced_order(o, unit.military)))
+                    .map(|o| {
+                        format!(
+                            " {}",
+                            replaced_order(o, legatum_client::advisor::can_fortify(view, unit))
+                        )
+                    })
                     .unwrap_or_default();
                 disband.confirm = Some(format!(
                     "Disband this {name}? It is gone for good.{replaces}"
@@ -1187,8 +1192,8 @@ fn split_actions(all: Vec<UnitAction>, pinned: Option<&str>) -> (Vec<UnitAction>
 }
 
 /// The line a Disband question adds when the unit already has `order` this turn, in the words of that order's orb:
-/// "Replaces its Fortify order.", "Replaces its move."
-fn replaced_order(order: &Order, military: bool) -> String {
+/// "Replaces its Fortify order.", "Replaces its move." `fortifies` is the Fortify/Sleep orb's own test (`can_fortify`).
+fn replaced_order(order: &Order, fortifies: bool) -> String {
     let what = match order {
         Order::MoveUnit { .. } | Order::MoveUnitPath { .. } => return "Replaces its move.".into(),
         Order::RangedAttack { .. } => return "Replaces its Ranged Attack.".into(),
@@ -1198,16 +1203,16 @@ fn replaced_order(order: &Order, military: bool) -> String {
         Order::SleepUnit {
             until_healed: true, ..
         } => "Heal",
-        Order::SleepUnit { .. } if military => "Fortify",
+        Order::SleepUnit { .. } if fortifies => "Fortify",
         Order::SleepUnit { .. } => "Sleep",
-        Order::SkipUnit { .. } => "Skip turn",
+        Order::SkipUnit { .. } => return "Replaces its Skip turn.".into(),
         Order::SetAutomation {
             automation: Some(_),
             ..
         } => "Explore",
-        Order::SetAutomation { .. } => "Stop exploring",
+        Order::SetAutomation { .. } => return "Replaces its order to stop exploring.".into(),
         Order::SetAutoFire { enabled: true, .. } => "Auto-fire",
-        Order::SetAutoFire { .. } => "Stop auto-fire",
+        Order::SetAutoFire { .. } => return "Replaces its order to stop auto-fire.".into(),
         Order::FoundCity { .. } => "Found city",
         _ => return "Replaces its order.".into(),
     };

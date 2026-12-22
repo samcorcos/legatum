@@ -492,6 +492,25 @@ fn disband_is_in_more_and_asks_first() {
     );
 }
 
+/// A Scout sleeps rather than fortifies, and its Disband question names its order the way its orb does.
+#[test]
+fn a_sleeping_scouts_disband_names_its_sleep_order() {
+    let mut scout = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        scout = spawn_unit(state, ME, UnitKind::Scout, at(5, 4));
+    });
+    let snap = select(&mut s, scout);
+    assert_eq!(action(&snap, "sleep")["label"], "Sleep");
+    call(&mut s, json!({"m": "sleep"}));
+    let snap = select(&mut s, scout);
+    assert!(has_order(&snap, "SleepUnit"));
+    assert_eq!(
+        action(&snap, "disband")["confirm"],
+        "Disband this Scout? It is gone for good. Replaces its Sleep order."
+    );
+}
+
 #[test]
 fn heal_rests_until_healed_and_is_refused_at_full_health() {
     let (mut hurt, mut fit) = (UnitId(0), UnitId(0));
