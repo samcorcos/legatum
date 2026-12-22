@@ -203,7 +203,9 @@ private struct SmallPhone<Screen: View>: View {
 
     var body: some View {
         GeometryReader { geo in
-            screen.frame(width: width, height: height - geo.safeAreaInsets.top)
+            // Less what the status bar and the keyboard take, so the page has the room the smaller phone would give it. The
+            // keyboard itself stays at the bottom of the bigger phone: a gap above it is not the page's.
+            screen.frame(width: width, height: height - (UIScreen.main.bounds.height - geo.size.height))
         }
     }
 }
