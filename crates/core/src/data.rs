@@ -269,6 +269,7 @@ pub const MAP_HEIGHT: i32 = 32;
 /// threshold or cost, never their VP (`goals::spec`).
 pub const FACTION_GOAL_VP: u32 = 2;
 
+#[derive(Clone, Copy)]
 pub struct UnitStats {
     pub cost: i32,
     pub moves: i32,
@@ -285,7 +286,14 @@ pub struct UnitStats {
 
 /// A unit's stats on the era curve: `design_stats` with its strengths scaled to its era.
 pub fn unit_stats(kind: UnitKind) -> UnitStats {
-    scale_to_era(design_stats(kind))
+    static STATS: std::sync::LazyLock<[UnitStats; UnitKind::ALL.len()]> =
+        std::sync::LazyLock::new(|| UnitKind::ALL.map(|kind| scale_to_era(design_stats(kind))));
+    debug_assert_eq!(
+        UnitKind::ALL[kind as usize],
+        kind,
+        "ALL must follow UnitKind order"
+    );
+    STATS[kind as usize]
 }
 
 fn scale_to_era(mut s: UnitStats) -> UnitStats {

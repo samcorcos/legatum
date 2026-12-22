@@ -69,6 +69,16 @@ enum Request {
     },
     /// The race, best first: `[{team, rank, unmet, ...}]` (`legatum_client::diplomacy::race`).
     Race,
+    /// The fights of `events` as a timeline (`legatum_client::combat_fx`), the view being the one after them, and what
+    /// it shows at each of `times`; null when nothing was fought. `skip_at`: skipped at that moment.
+    CombatFx {
+        events: Value,
+        before: Option<Box<PlayerView>>,
+        #[serde(default)]
+        queue: bool,
+        skip_at: Option<f64>,
+        times: Vec<f64>,
+    },
     /// The turn report's lines, each with its phone row's sentence and the rest, for each turn's events in `turns`,
     /// with this view as the one after it (`legatum_client::report::format_events`).
     ReportLines {
@@ -209,6 +219,20 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .collect::<Vec<_>>()
         ),
         Request::Race => json!(legatum_client::diplomacy::race(&view)),
+        Request::CombatFx {
+            events,
+            before,
+            queue,
+            skip_at,
+            times,
+        } => combat_fx(
+            &view,
+            &legatum_client::combat_fx::seen_events(&events),
+            before.as_deref(),
+            queue,
+            skip_at,
+            &times,
+        ),
         Request::ReportLines { before, turns } => json!(
             turns
                 .iter()
@@ -294,4 +318,75 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
         Request::GameReport => json!(legatum_client::postgame::game_report(&view, |_| String::new())),
     };
     Ok(answer.to_string())
+}
+
+/// The playback of a turn's fights as plain data, for the parity test.
+fn combat_fx(
+    after: &PlayerView,
+    events: &[legatum_core::Event],
+    before: Option<&PlayerView>,
+    queue: bool,
+    skip_at: Option<f64>,
+    times: &[f64],
+) -> Value {
+    use legatum_client::combat_fx::{self as fx, HpKey};
+    let cues = fx::battle_cues(events, after);
+    let Some(mut plan) = fx::build_combat_plan(events, before, after, queue) else {
+        return json!({ "plan": null, "cues": cues });
+    };
+    if let Some(skipped) = skip_at.and_then(|t| plan.skipped_at(t)) {
+        plan = skipped;
+    }
+    let hex = |h: Hex| format!("{},{}", h.q, h.r);
+    let hp_name = |k: &HpKey| match k {
+        HpKey::Unit(u) => format!("u{}", u.0),
+        HpKey::City(c) => format!("c{}", c.0),
+        HpKey::Walls(c) => format!("w{}", c.0),
+    };
+    let frames: Vec<Value> = times
+        .iter()
+        .map(|&t| {
+            let units = fx::fx_units(&plan, t);
+            let by_id = |m: &std::collections::HashMap<UnitId, fx::Pt>| -> Value {
+                m.iter()
+                    .map(|(id, p)| (id.0.to_string(), json!(p)))
+                    .collect::<serde_json::Map<_, _>>()
+                    .into()
+            };
+            let delay = |h: Hex| plan.cue_delay.get(&h).copied().unwrap_or(0.0);
+            json!({
+                "pos": by_id(&units.pos),
+                "shift": by_id(&units.shift),
+                "ghosts": units.ghosts,
+                "hp": plan.hp.keys().map(|&k| (hp_name(&k), json!(fx::hp_at(&plan, k, t)))).collect::<serde_json::Map<_, _>>(),
+                "poses": plan.intercepts.iter().map(|x| fx::intercept_poses(x, t)).collect::<Vec<_>>(),
+                "cues": fx::cues_at(&cues, t, false, Some(&delay)),
+                "beat": plan.beat(t).map(|b| b.0),
+            })
+        })
+        .collect();
+    json!({
+        "cues": cues,
+        "plan": {
+            "volley": plan.volley,
+            "stepMs": plan.step_ms,
+            "total": plan.total,
+            "shots": plan.shots,
+            "clashes": plan.clashes,
+            "deaths": plan.deaths,
+            "captures": plan.captures,
+            "loots": plan.loots,
+            "intercepts": plan.intercepts,
+            "impacts": plan.intercepts.iter().map(fx::intercept_impacts).collect::<Vec<_>>(),
+            "breaches": plan.breaches,
+            "wallMax": plan.wall_max.iter().map(|(c, m)| (c.0.to_string(), json!(m))).collect::<serde_json::Map<_, _>>(),
+            "cueDelay": plan.cue_delay.iter().map(|(&h, t)| (hex(h), json!(t))).collect::<serde_json::Map<_, _>>(),
+            "queue": plan.queue.as_deref().map(|q| json!({
+                "start": q.start,
+                "end": q.end,
+                "beats": q.beats.iter().map(|b| json!({ "start": b.start, "gap": b.gap, "at": b.at, "loss": b.loss })).collect::<Vec<_>>(),
+            })),
+        },
+        "frames": frames,
+    })
 }

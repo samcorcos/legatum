@@ -26,9 +26,6 @@ use legatum_render::overlay::{AirMarks, AirRingMark};
 /// under its Strike heading).
 const FORECAST_PENDING: &str = "Working out the damage…";
 
-/// `strike_outcome`'s words for an Air Defence, said before the forecast is in when the view shows one.
-const AIR_DEFENCE_STOPS: &str = "Air Defence stops it";
-
 /// What the player is aiming an aircraft at on the map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -519,8 +516,11 @@ impl ClientSession {
             .map(|s| {
                 let f = self.strike_forecast(plane.id, s.at);
                 let result = match &f {
-                    Some(f) => strike_outcome(f, s.city, walls(s.owner)),
-                    None if self.known_air_defence(plane, s.at) => AIR_DEFENCE_STOPS.into(),
+                    Some(f) if f.air_defence.is_none() => strike_outcome(f, s.city, walls(s.owner)),
+                    Some(_) => self.air_defence_stops(plane.id, s.at).into(),
+                    None if self.known_air_defence(plane, s.at) => {
+                        self.air_defence_stops(plane.id, s.at).into()
+                    }
                     None if self.strike_pending(plane.id, s.at) => String::new(),
                     None if s.surprise => "When the War starts".into(),
                     None => "No strike possible".into(),
@@ -689,6 +689,20 @@ impl ClientSession {
                 .any(|c| c.pos == at && c.has_air_defence)
     }
 
+    /// A teammate's strike could meet the Air Defence at `at` before this aircraft's.
+    fn teammate_first(&self, plane: UnitId, at: Hex) -> bool {
+        legatum_client::air::teammate_may_meet_defence(&self.view, plane, at)
+    }
+
+    /// What an Air Defence that meets this strike does, in a few words (TS `AirTray`).
+    fn air_defence_stops(&self, plane: UnitId, at: Hex) -> &'static str {
+        if self.teammate_first(plane, at) {
+            "Air Defence may stop it"
+        } else {
+            "Air Defence stops it"
+        }
+    }
+
     fn strike_ask(plane: UnitId, at: Hex) -> crate::online::ForecastAsk {
         crate::online::ForecastAsk {
             unit: plane,
@@ -793,14 +807,17 @@ impl ClientSession {
                 result: f.as_ref().map_or_else(
                     || {
                         if self.known_air_defence(plane, at) {
-                            AIR_DEFENCE_STOPS.to_string()
+                            self.air_defence_stops(plane.id, at).to_string()
                         } else if self.strike_pending(plane.id, at) {
                             FORECAST_PENDING.to_string()
                         } else {
                             "Strikes when the War starts".to_string()
                         }
                     },
-                    |f| strike_outcome(f, target_city.is_some(), walls),
+                    |f| match f.air_defence {
+                        Some(_) => self.air_defence_stops(plane.id, at).to_string(),
+                        None => strike_outcome(f, target_city.is_some(), walls),
+                    },
                 ),
                 // A stopped strike does no damage: no health bar.
                 defender_hp: landed.map_or(0, |f| f.defender_hp),
@@ -816,16 +833,27 @@ impl ClientSession {
                         plane.id,
                         at,
                     ))
-                .then(|| "Air Defence stops your other strike".to_string()),
+                .then(|| {
+                    let whose = if self.teammate_first(plane.id, at) {
+                        "another"
+                    } else {
+                        "your other"
+                    };
+                    format!("Air Defence stops {whose} strike")
+                }),
                 safe: landed.is_some(),
                 intercept: f.as_ref().and_then(|f| f.air_defence.as_ref()).map(|d| {
-                    if d.loss_chance >= 100 {
-                        "An Air Defence meets it and shoots it down".to_string()
-                    } else {
-                        format!(
-                            "An Air Defence meets it: −{} health, the strike does not land",
-                            d.expected_damage_to_attacker
-                        )
+                    let lost = d.loss_chance >= 100;
+                    let health = d.expected_damage_to_attacker;
+                    match (self.teammate_first(plane.id, at), lost) {
+                        (true, true) => "An Air Defence may shoot it down".to_string(),
+                        (true, false) => {
+                            format!("An Air Defence may stop it. If it does: −{health} health")
+                        }
+                        (false, true) => "An Air Defence meets it and shoots it down".to_string(),
+                        (false, false) => format!(
+                            "An Air Defence meets it: −{health} health, the strike does not land"
+                        ),
                     }
                 }),
             }
@@ -1413,6 +1441,36 @@ mod tests {
             json!({"m": "cancel_air_order", "plane": second.0}),
         );
         assert_eq!(aim(&mut w, second), (false, Some(MEETS_OTHER.to_string())));
+    }
+
+    /// #2539: a teammate's older Bomber in reach may strike first, so nothing says for certain that ours is stopped.
+    #[test]
+    fn a_teammates_older_aircraft_makes_the_air_defence_a_maybe() {
+        let mut ours = None;
+        let mut w = world_with(
+            5,
+            legatum_core::diplomacy::RelationState::War,
+            |state, target| {
+                let city = state.cities.get_mut(&target).unwrap();
+                city.buildings
+                    .insert(legatum_core::BuildingKind::AirDefence);
+                let home = state.aircraft[0].city;
+                ours = Some(plane(state, UnitKind::Bomber, home));
+            },
+        );
+        let (mate, ours, city) = (w.bomber, ours.unwrap(), at(9, 5));
+        let view = &mut w.session.view;
+        view.aircraft
+            .iter_mut()
+            .find(|a| a.id == mate)
+            .unwrap()
+            .owner = PlayerId(9);
+        w.session.air.plane = Some(ours);
+        w.session.air.aim = Some(Aim::Strike);
+        w.session.air.target = Some(city);
+        let target = w.session.air_aim().unwrap().target.unwrap();
+        assert_eq!(target.result, "Air Defence may stop it");
+        assert!(target.intercept.unwrap().starts_with("An Air Defence may "));
     }
 
     /// Research opened over an aim hides the aim's forecast: a tap on the map only puts it away.

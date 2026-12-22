@@ -854,5 +854,5 @@ it('in a Blitz score game, the report legend lists final scores in score order a
   const held = { ...blitzView, history: { ...blitzView.history, chronicle: [{ ...blitzView.history.chronicle[0]!, reason: 'You held 10 of 10 VP for 10 turns' }] } };
   act(() => useGame.setState({ views: [held] }));
   expect(report.textContent).toContain('Target 10 VP');
-  expect(report.querySelector('.pg-note')!.textContent).toMatch(/^Final scores are listed on the right\./);
+  expect(report.querySelector('.pg-note')!.textContent).toMatch(/^Final scores are on the right\./);
 });

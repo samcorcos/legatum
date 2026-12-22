@@ -176,7 +176,7 @@ it('opens the inbox from a received-offer report line', () => {
   const event: Event = { type: 'ProposalCreated', proposal: view.diplomacy.proposals[0] };
   useGame.setState({ diplomacyOpen: false, reportOpen: true, report: { turn: 1, hash: '1', events: [[event]], lines: [formatEvents([event], contextFromViews(null, view))] } });
   act(() => root.render(<TurnReport />));
-  expect(container.textContent).toContain('arrived');
+  expect(container.textContent).toContain(' · answer by turn ');
   act(() => button('Open Diplomacy').click());
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, reportOpen: false });
 });
