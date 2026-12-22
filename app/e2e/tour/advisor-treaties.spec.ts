@@ -150,7 +150,9 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     } else {
       await expect(card).toContainText('Make a deal, pick Peace, then click What would it take?');
       await followRing(page, phone, page.locator('.game .panel.vp [data-rival-team="6"]:visible').first());
-      await page.getByTestId('make-deal').click();
+      const deal = page.getByTestId('make-deal');
+      await expect(deal).toBeInViewport({ ratio: 1 });
+      await deal.click();
     }
     const press = (at: Locator) => (phone ? at.tap() : at.click());
     await press(page.getByTestId('deal-kind-Peace'));
@@ -207,15 +209,27 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     await expect(card).toBeVisible();
     await picture(page, 'wonder-1-build');
     const ring = page.getByTestId('advisor-ring');
+    const box = async () => JSON.stringify(await ring.boundingBox());
+    const placing = () => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().place?.building ?? null);
+    /** Where the walk is: the step's words, and whether a tile is being chosen. */
+    const step = async () => `${await placing()} ${await card.innerText()}`;
+    /** Press the ring once it has stopped moving, so the next step's ring is never pressed where the last one was. */
     const press = async () => {
       await expect(ring).toBeVisible();
-      await page.waitForTimeout(500); // the ring and the tray settle after each step
+      await expect.poll(async () => {
+        const before = await box();
+        await page.waitForTimeout(150);
+        return before !== 'null' && before === await box();
+      }, { message: 'the ring stands still' }).toBe(true);
       const r = (await ring.boundingBox())!;
       await (phone ? page.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2) : page.mouse.click(r.x + r.width / 2, r.y + r.height / 2));
     };
-    const placing = () => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().place?.building ?? null);
     // The build may sit behind its card or list first: the ring says what to press each time.
-    for (let i = 0; i < 4 && await placing() !== building; i++) { await press(); await page.waitForTimeout(500); }
+    for (let i = 0; i < 4 && await placing() !== building; i++) {
+      const [words, at] = [await step(), await box()];
+      await press();
+      await expect.poll(async () => await step() !== words || await box() !== at, { message: 'the press moved the walk on' }).toBe(true);
+    }
     expect(await placing()).toBe(building);
     await expect(card).toContainText(phone ? 'Tap the marked tile.' : 'Click the marked tile.');
     await picture(page, 'wonder-2-tile');

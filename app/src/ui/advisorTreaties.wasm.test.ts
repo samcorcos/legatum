@@ -67,6 +67,27 @@ describe('treaty offers in the advisor’s plan', () => {
     }
   });
 
+  it('counts an Alliance’s signing fee with what they ask, against the Gold your queued orders leave', () => {
+    const base = JSON.parse(humanGame('sidebar-mid-t117', 2, 2).view(2)) as PlayerView;
+    const have = base.economy.gold;
+    expect(have).toBeGreaterThan(40);
+    const price = (asked: number, fee: number, orders: Order[] = []) => {
+      const view = structuredClone(base);
+      const offer = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === 5 && a.order.kind === 'Alliance')!;
+      offer.cost = fee;
+      return dealPrice({ suggestDealGold: () => ({ acceptable: true, gold: asked, affordable: asked <= have }) }, view, orders, 5, 'Alliance');
+    };
+    expect(price(10, have - 10)).toBe(10);
+    expect(price(10, have - 9)).toBe('refused');
+    // They ask for nothing: the fee alone must still fit.
+    expect(price(0, have)).toBe(0);
+    const gift: Order = { type: 'GiveGold', to: base.players.find((p) => p.team === 4)!.id, amount: 30 };
+    expect(price(0, have - 30, [gift])).toBe(0);
+    expect(price(0, have - 29, [gift])).toBe('refused');
+    // Nothing to pay is never refused for Gold.
+    expect(price(0, 0, [gift])).toBe(0);
+  });
+
   it('a rival whose answer is not known at once has no price, and is not counted as refusing', () => {
     const view = JSON.parse(humanGame('p892-race-panel-t203', 0, 0).view(0)) as PlayerView;
     expect(dealPrice({}, view, [], 6, 'Peace')).toBeNull();

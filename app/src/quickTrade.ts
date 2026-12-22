@@ -89,7 +89,8 @@ export function dealPrice(client: Pick<GameClient, 'suggestDealGold'> | null | u
   const gold = Math.max(0, clampDealGold(quote.gold));
   // An Alliance's signing fee comes out of the same Gold.
   const fee = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === kind)?.cost ?? 0;
-  return gold > 0 && (!quote.affordable || gold + fee > freeGold(view, withoutOrdersTo(view, orders, team))) ? 'refused' : gold;
+  const due = gold + fee;
+  return (gold > 0 && !quote.affordable) || (due > 0 && due > freeGold(view, withoutOrdersTo(view, orders, team))) ? 'refused' : gold;
 }
 
 /**
