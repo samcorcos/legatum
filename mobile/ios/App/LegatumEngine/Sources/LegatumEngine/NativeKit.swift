@@ -183,7 +183,8 @@ struct AdvisedRowReveal<Content: View>: View {
 
     private func reveal(_ proxy: ScrollViewProxy) {
         guard let row = game.advisedRow else { return }
-        DispatchQueue.main.async { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(row, anchor: .center) } }
+        let glide: Animation? = UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2)
+        DispatchQueue.main.async { withAnimation(glide) { proxy.scrollTo(row, anchor: .center) } }
     }
 }
 

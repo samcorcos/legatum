@@ -2,17 +2,22 @@ import UIKit
 
 // A city's choices that take a tile, for the screenshot tour (Pages.swift says what each line holds): the end of an idle
 // city's list, with four wonders and two improvements that can each stand on several tiles, then the city page and the
-// list once a wonder is being built on a tile the list did not suggest. Last, a list whose advised row is below the fold.
+// list once a wonder is being built on a tile the list did not suggest. Last, a list whose advised row is far down.
 private let wonders = "p892-sea-rect-t141-air.current.legatum"
 private let idleCity: UInt32 = 14
 private let longList = "lists-long.current.legatum"
 private let advisedCity: UInt32 = 5
 
+/// The list on the screen.
+@MainActor private func openList() -> UIScrollView? {
+    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+    return windows.compactMap { longest(in: $0) }.first
+}
+
 /// Down to the end of the list, once it has slid in.
 @MainActor private func scrollToEnd() async {
     try? await Task.sleep(nanoseconds: 1_000_000_000)
-    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-    guard let list = windows.compactMap({ longest(in: $0) }).first else { return }
+    guard let list = openList() else { return }
     for _ in 0..<6 {
         list.setContentOffset(CGPoint(x: 0, y: list.contentSize.height - list.bounds.height), animated: false)
         try? await Task.sleep(nanoseconds: 500_000_000) // rows are laid out, and measured, as they come into view
@@ -41,7 +46,11 @@ private let advisedCity: UInt32 = 5
 @MainActor private func openAdvised(_ game: NativeGame) async {
     game.openProduction(advisedCity)
     await game.wait { game.snapshot?.picker != nil && game.advisedRow != nil }
-    try? await Task.sleep(nanoseconds: 2_000_000_000)
+}
+
+/// The advised row is far down, and nothing but the advice moved the list to it.
+@MainActor private func cameToAdvised(_ game: NativeGame) -> Bool {
+    (game.advisedRow ?? 0) > 5 && (openList()?.contentOffset.y ?? 0) > 0
 }
 
 let buildPages: [TourPage] = [
@@ -60,10 +69,15 @@ let buildPages: [TourPage] = [
         await game.wait { game.snapshot?.picker != nil }
         await scrollToEnd()
     }, shown: { $0.snapshot?.picker?.current != nil }),
-    // The list opens on the advised row, the eighth, below the fold: over the map, then as the city's page.
-    TourPage("production-advised-sheet", save: longList, open: { await openAdvised($0) }, shown: { ($0.advisedRow ?? 0) > 5 }),
+    // The list opens on the advised row, the eighth: below the fold over the map, then as the city's page, where a tall
+    // phone may show it without scrolling.
+    TourPage("production-advised-sheet", save: longList, open: { game in
+        // A game opens with its first waiting unit selected, and the advisor would talk about that unit instead.
+        game.deselect()
+        await openAdvised(game)
+    }, shown: { cameToAdvised($0) }),
     TourPage("production-advised-page", save: longList, open: { game in
         game.openCity(advisedCity)
         await openAdvised(game)
-    }, shown: { ($0.advisedRow ?? 0) > 5 && $0.snapshot?.cityPage != nil }),
+    }, shown: { cameToAdvised($0) && $0.snapshot?.cityPage != nil }),
 ]
