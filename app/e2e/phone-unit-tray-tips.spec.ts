@@ -96,6 +96,8 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
     await page.locator('.m-coin').first().tap();
     await expect(slip).toHaveCount(1);
     expect((await slip.boundingBox())!.y, 'the slip opens under its coin').toBeGreaterThanOrEqual(coin.y + coin.height);
+    const under = (await slip.boundingBox())!;
+    expect(under.y + under.height, 'the slip ends above the open tray').toBeLessThanOrEqual((await city.boundingBox())!.y);
     await slip.getByRole('button', { name: 'Close breakdown' }).tap();
     // With nothing selected, the treasury's slip ends above the turn button.
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
@@ -106,5 +108,11 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
     await page.screenshot({ path: info.outputPath(`treasury-tip-${size.width}.png`) });
     const gold = (await slip.boundingBox())!;
     expect(gold.y + gold.height, 'the slip ends above the turn button').toBeLessThanOrEqual((await turn.boundingBox())!.y);
+    // Opened again after a scroll, it starts at its top.
+    await slip.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await slip.getByRole('button', { name: 'Close breakdown' }).tap();
+    await page.locator('.m-treasury').tap();
+    await expect(slip).toHaveCount(1);
+    expect(await slip.evaluate((el) => el.scrollTop), 'a slip opens at its top').toBe(0);
   });
 });

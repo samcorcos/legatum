@@ -1115,7 +1115,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         : e.reason.startsWith('They signed an Alliance') ? 'the Alliance includes them.' : 'an empire fell.';
       const text = closed && ours ? why : `Open Borders ${between(e.a, e.b)} end: ${why}`;
       return diplomacyLine(text, { weight: 2, treaty: 'OpenBorders',
-        ...(ours && closed ? { details: ['Units already inside may stay, but cannot attack, heal or fortify there.'] } : {}) });
+        ...(ours && closed ? { details: ['Units already inside may stay, but can’t attack, heal or fortify there.'] } : {}) });
     }
     case 'TreatyEnded': {
       // "<team> left the Alliance": named from the viewer's side. An ally leaving you is bad news.
@@ -1267,7 +1267,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const team = (id: number) => ctx.teamName?.(id) ?? `Team ${id}`;
       return diplomacyLine(`Peace: ${team(r.a)} and ${team(r.b)} · begins turn ${r.effective_turn}`, {
         weight: 2, details: [`Guaranteed through turn ${r.guarantee_until - 1}. Earliest new War: turn ${r.guarantee_until}.`,
-          'Borders are closed. Units left inside may stay, but cannot attack, heal or fortify there. Each move must bring them closer to an exit.'],
+          'Borders are closed. Units left inside may stay, but can’t attack, heal or fortify there. Each move must bring them closer to an exit.'],
       });
     }
     case 'ProposalCreated': return diplomacyLine(`${offer(e.proposal)} ${ctx.teamId === e.proposal.to ? 'arrived' : 'sent'}${dealGold(e.proposal)}${e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · would end ${peaceWar(e.proposal)}` : ''} · respond by turn ${e.proposal.respond_by}`, { weight: 1, details: peaceDetails(e.proposal), ...(ctx.teamId === e.proposal.to ? { openInboxTeam: e.proposal.from } : {}) });

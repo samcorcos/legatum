@@ -444,7 +444,7 @@ export function cityStats(view: PlayerView, city: CityView, orders: readonly Ord
   const builds = egypt && !!producing && !isGrow(producing) ? Math.max(0, y.total.production) : 0;
   const growth = growthProgress(city);
   const stats: CityStat[] = [
-    { key: 'food', value: `${surplus > 0 ? '+' : ''}${surplus}`, bad: surplus < 0, tip: `Food ${y.total.food}, ${2 * city.population} eaten: ${surplus} left over.` },
+    { key: 'food', value: `${surplus > 0 ? '+' : ''}${surplus}`, bad: surplus < 0, tip: `Food ${y.total.food}, ${2 * city.population} eaten: ${surplus < 0 ? `${-surplus} short` : `${surplus} left over`}.` },
     egypt ? { key: 'production', value: String(builds), tip: `Egypt has no Production. Surplus Food builds what ${city.name} is working on.` }
       : { key: 'production', value: String(y.total.production), tip: `Production ${y.total.production} a turn.` },
     ...(faction === 'Inca' ? [] : [{ key: 'gold' as const, value: String(y.total.gold), tip: `Gold ${y.total.gold} a turn.` }]),

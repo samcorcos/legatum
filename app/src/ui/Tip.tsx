@@ -413,11 +413,11 @@ function avoidBoxes(trigger: HTMLElement | null, near = false): Box[] {
   return boxes;
 }
 
-/** Over a phone's map, where a tip may go: under the top row, and above its own tray or the turn button. A sheet covers the turn button. */
+/** Over a phone's map, where a tip may go: under the top row, and above the open tray or the turn button. A sheet covers the turn button. */
 function phoneBand(trigger: HTMLElement | null): { top: number; bottom: number } | null {
   const row = document.querySelector('.m-top');
   if (!trigger || !row || trigger.closest('dialog')) return null;
-  const floor = trigger.closest('.m-tray') ?? (trigger.closest('.m-sheet') ? null : document.querySelector('.m-turn'));
+  const floor = trigger.closest('.m-tray') ?? (trigger.closest('.m-sheet') ? null : document.querySelector('.m-tray') ?? document.querySelector('.m-turn'));
   return { top: row.getBoundingClientRect().bottom, bottom: floor?.getBoundingClientRect().top || window.innerHeight };
 }
 
@@ -434,6 +434,8 @@ function Bubble({ id, rect, trigger, placement, children, mode, onClose, near }:
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const pinned = mode === 'pinned';
+  // A tip opens at its top, not where it was last scrolled.
+  useLayoutEffect(() => { if (mode && ref.current) ref.current.scrollTop = 0; }, [mode]);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !rect) { setPos(null); return; }
