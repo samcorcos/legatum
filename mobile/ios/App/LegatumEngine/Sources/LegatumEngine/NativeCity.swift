@@ -159,6 +159,7 @@ struct CityPageView: View {
             // A city taken this turn asks about razing first, above its defence.
             if let raze, raze.capturedThisTurn { UnitOrderRazeSection(raze: raze, game: game) }
             defence
+            AirCitySection(city: page.id, snapshot: snapshot, game: game)
             built
             if let raze, !raze.capturedThisTurn { UnitOrderRazeSection(raze: raze, game: game) }
         } dock: {

@@ -159,7 +159,7 @@ struct ListsLayer: View {
     private func army(_ page: ArmyPage) -> some View {
         PageFrame(title: "Your army", kicker: page.summary, dismiss: .close, onBack: { game.closePage() }) {
             if page.aircraft {
-                note("Your aircraft are in Classic screens.")
+                note("Your aircraft are on their cities' pages.")
             }
             if page.rows.isEmpty {
                 if !page.aircraft { note("No units.") }

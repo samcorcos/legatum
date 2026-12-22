@@ -12,6 +12,8 @@ import { planTurns, previewRoute } from './path';
 import { pointerIntent } from './map/intent';
 import { nextUnitNeedingOrders, unitsNeedingOrders } from './orders';
 import { pendingDecisions } from './turnFlow';
+import { spotsIn } from './airWing';
+import { campaignsOf, phaseLabel } from './campaigns';
 import { incomingOffers } from './diplomacy';
 import { unmetTeam } from './empires';
 import { buildTracks } from './vp';
@@ -250,6 +252,21 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         const tsDecisions = pendingDecisions(view, []).filter((d) => d.kind === 'unit' || d.kind === 'city' || d.kind === 'research');
         expect(rustDecisions.filter((d) => d.kind === 'unit').map((d) => d.id)).toEqual(tsDecisions.filter((d) => d.kind === 'unit' && !d.released).map((d) => 'id' in d && d.id));
         expect(rustDecisions.some((d) => d.kind === 'research')).toBe(tsDecisions.some((d) => d.kind === 'research'));
+        // Air targets around each own city (the air wing's target list), and the campaigns.
+        type RustSpot = { at: Hex; name: string; owner: number; city: boolean; camp: boolean; surprise: boolean };
+        const ranges = [3, 8];
+        const spots = call<{ city: number; range: number; hostile: RustSpot[]; peaceful: RustSpot[] }[]>(view, { m: 'air_spots', orders: [], ranges });
+        const strip = (s: { at: Hex; name: string; owner: number; city: boolean }) => ({ at: s.at, name: s.name, owner: s.owner, city: s.city });
+        spots.forEach((r) => {
+          const city = view.cities.find((c) => c.id === r.city)!;
+          const ts = spotsIn(view, city, r.range, []);
+          const label = `air targets within ${r.range} of ${city.name} (player ${view.me})`;
+          expect(r.hostile.map(strip), label).toEqual(ts.hostile.map(strip));
+          expect(r.peaceful.map(strip), label).toEqual(ts.peaceful.map(strip));
+        });
+        expect(spots.length).toBe(view.cities.filter((c) => c.owner === view.me).length * ranges.length);
+        expect(call<{ city: number; members: number[]; label: string }[]>(view, { m: 'campaigns', orders: [] }))
+          .toEqual(campaignsOf(view, []).map((c) => ({ city: c.city, members: c.members.map((u) => u.id), label: phaseLabel(c) })));
         // Offers and calls to answer, by id: with nothing queued, and with a War on each offer's sender queued
         // (it settles the offer: playtest 8.9.2).
         const diplomacyIds = (ds: { kind: string; id?: number }[]) => ds.filter((d) => d.kind === 'diplomacy').map((d) => d.id);
@@ -279,12 +296,15 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
           expect(lists.army.map(({ id, name, named, hp, status, place }) => ({ id, name, named, hp, status, where: place })), `army of player ${view.me}`)
             .toEqual(sortArmy(armyList(view, plan).filter((u) => !u.air), 'idle').map(({ id, name, named, hp, status, where }) => ({ id, name, named, hp, status, where })));
         }
-        // The race: the same teams in the same order and ranks, and the same empires hidden as not met.
+        // The race: the same teams in the same order and ranks, the same empires hidden as not met, and the same
+        // people's painting on each row (RacePage.tsx: the row's first member, none for an unmet empire).
         if (!view.players.some((p) => p.score?.length)) {
-          const race = call<{ team: number; rank: number; unmet: boolean }[]>(view, { m: 'race' });
+          const race = call<{ team: number; rank: number; unmet: boolean; face: string | null }[]>(view, { m: 'race' });
           const tracks = buildTracks(view, { aliveOnly: true });
           expect(race.map((r) => [r.team, r.rank]), 'race order').toEqual(tracks.map((t) => [t.team, t.rank]));
           expect(race.map((r) => r.unmet), 'unmet empires').toEqual(tracks.map((t) => unmetTeam(view, t.team)));
+          const faces = new Map(buildVpModel(view).rows.map((r) => [r.team, r.unmet ? null : r.members[0]!.faction]));
+          expect(race.map((r) => r.face), 'faces').toEqual(tracks.map((t) => faces.get(t.team)));
         }
         units += own.length;
       }
