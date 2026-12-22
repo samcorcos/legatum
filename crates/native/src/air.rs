@@ -22,7 +22,7 @@ use legatum_core::UnitKind;
 use legatum_core::data::{fighter_guard_radius, has_unlimited_air_range, is_fighter};
 use legatum_core::rules::promotion::{perk_name, perk_summary};
 use legatum_core::view::{AircraftView, CityView};
-use legatum_render::overlay::{AirMarks, AirRingMark, PendingLine};
+use legatum_render::overlay::{AirMarks, AirRingMark};
 
 /// The aimed strike's result while an online game's host has not answered its forecast yet (the page says it once,
 /// under its Strike heading).
@@ -1049,6 +1049,7 @@ impl ClientSession {
             hot: self.air.target,
             attack: self.air.aim == Some(Aim::Strike),
             colour,
+            labels: Vec::new(),
         })
     }
 
@@ -1170,34 +1171,6 @@ impl ClientSession {
             .collect();
         out.sort_by_key(|a| a.id);
         out
-    }
-
-    /// A queued aircraft order as a line on the map, from its base (attack ink for a strike).
-    pub(super) fn air_pending_line(&self, order: &Order) -> Option<PendingLine> {
-        let (plane, to, attack) = match order {
-            Order::AirStrike { plane, target } => (*plane, *target, true),
-            Order::AirRecon { plane, target } => (*plane, *target, false),
-            Order::Rebase { plane, to } => {
-                let pos = self.view.cities.iter().find(|c| c.id == *to)?.pos;
-                (*plane, pos, false)
-            }
-            _ => return None,
-        };
-        let (_, base) = self.own_aircraft(plane)?;
-        Some(PendingLine {
-            from: base.pos,
-            to,
-            attack,
-        })
-    }
-
-    /// Each running campaign's target city: a ring on the map that selects its first unit.
-    pub(super) fn campaign_targets(&self) -> Vec<Hex> {
-        campaigns_of(&self.view, &self.plan.orders)
-            .into_iter()
-            .filter(|c| !c.members.is_empty())
-            .filter_map(|c| c.target.map(|t| t.pos))
-            .collect()
     }
 
     /// The first unit of the campaign against the city at `hex`.

@@ -798,11 +798,27 @@
     },
     {
      "k": "p",
-     "t": "Every military unit on land belongs to one of three classes. The **melee line** (Spearman, Phalangite, Pikeman, Musketman, Rifleman, Trench Infantry, Infantry, Mechanised Infantry, Hunter-Killer) counters **mounted** units. **Mounted** units (Horseman, Cataphract, Knight, Cuirassier, Cavalry, Early Tank, Tank, Main Battle Tank, Autonomous Armour) counter **ranged** units. They get 4 moves, except Early Tank (3), Tank and Main Battle Tank (5), and Autonomous Armour (6). **Ranged** units (Archer, Composite Archer, Crossbowman, Arquebusier, Field Cannon, Howitzer, Artillery, Rocket Artillery, Combat Drone) strike the melee line from where it cannot answer. Each class has one unit per era, oldest first as listed. The melee line grows about 20% stronger each era. Cities and Walls grow with their owner's era. Siege equipment lets a unit do full damage to Walls up to a set level, and aircraft strike from the air."
+     "t": "Every military unit on land belongs to one of three classes. Each class has one unit per era, listed here oldest first."
+    },
+    {
+     "k": "li",
+     "t": "**Melee line** units counter mounted units: Spearman, Phalangite, Pikeman, Musketman, Rifleman, Trench Infantry, Infantry, Mechanised Infantry, Hunter-Killer."
+    },
+    {
+     "k": "li",
+     "t": "**Mounted** units counter ranged units: Horseman, Cataphract, Knight, Cuirassier, Cavalry, Early Tank, Tank, Main Battle Tank, Autonomous Armour. They get 4 moves, except Early Tank (3), Tank and Main Battle Tank (5), and Autonomous Armour (6)."
+    },
+    {
+     "k": "li",
+     "t": "**Ranged** units strike the melee line from where it cannot answer: Archer, Composite Archer, Crossbowman, Arquebusier, Field Cannon, Howitzer, Artillery, Rocket Artillery, Combat Drone."
     },
     {
      "k": "p",
-     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. A newer unit can outweigh a counter's bonus; a counter one era behind is reliable only in the early eras. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
+     "t": "The melee line grows about 20% stronger each era. Cities and Walls grow with their owner's era. Siege equipment lets a unit do full damage to Walls up to a set level, and aircraft strike from the air."
+    },
+    {
+     "k": "p",
+     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. A newer unit can outweigh a counter's bonus, so keep your counter units up to date. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
     },
     {
      "k": "p",
