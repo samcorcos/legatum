@@ -20,6 +20,8 @@ struct GameReportStanding: Decodable {
     let fate: String?
     /// "10 VP" or "Score 1,240".
     let value: String
+    /// `value` is a score, not VP.
+    let score: Bool
     let mine: Bool
     let alive: Bool
 }
@@ -102,10 +104,7 @@ struct GameReportPage: View {
 
     var body: some View {
         // Back leads to the result the report was opened from.
-        PageFrame(title: "Game report", onBack: { game.send(["m": "show_end"]) }) {
-            HStack(spacing: 6) {
-                ForEach(GameReportPart.allCases, id: \.self) { segment($0) }
-            }
+        PageFrame(title: "Game report", pinned: AnyView(segments), onBack: { game.send(["m": "show_end"]) }) {
             switch part {
             case .summary: summary
             case .time: GameReportOverTime(measures: report.measures)
@@ -125,6 +124,12 @@ struct GameReportPage: View {
                 }
                 .buttonStyle(AtlasButtonStyle(filled: true))
             }
+        }
+    }
+
+    private var segments: some View {
+        HStack(spacing: 6) {
+            ForEach(GameReportPart.allCases, id: \.self) { segment($0) }
         }
     }
 
@@ -167,7 +172,8 @@ struct GameReportPage: View {
                         Spacer(minLength: 8)
                         Text(row.value)
                             .font(Atlas.number(15))
-                            .foregroundColor(Atlas.ink)
+                            // VP is gold, as on the end plate; a score is ink.
+                            .foregroundColor(row.score ? Atlas.ink : Atlas.vp)
                             .fixedSize()
                     }
                     .modifier(GameReportRow())

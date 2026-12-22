@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ageName, ERA_NAMES } from './data';
-import { drawnLength, growthMetrics, METRICS, postGame, seriesOf, type Metric } from './postgame';
+import { drawnLength, growthMetrics, METRICS, postGame, seriesOf, storyOf, type Metric } from './postgame';
 import { postGameSave, type PostGameFixture } from './test/postGameFixture';
 import type { PlayerView } from './types';
 
@@ -42,7 +42,7 @@ function web(view: PlayerView): Omit<Report, 'measures' | 'team_total'> & { meas
       name: e.label, fate: e.winner ? 'Won the game' : e.fell !== undefined ? `Fell on turn ${e.fell}` : null,
       value: pg.scored ? `Score ${fmt(stat.get(e.id)!.score)}` : `${fmt(stat.get(e.id)!.vp)} VP`, mine: e.mine, alive: e.alive,
     })),
-    story: pg.timeline.filter((t) => t.yours || t.major).slice(-8).map(entry),
+    story: storyOf(pg.timeline).map(entry),
     measures: (['vp', ...growthMetrics(h)] as Metric[]).map((m) => ({
       label: METRICS[m].label, first_turn: pg.firstTurn, last_turn: pg.lastTurn, target: m === 'vp' ? pg.target : null,
       lines: pg.empires.map((e) => ({ e, all: seriesOf(h, m, e.id) }))
@@ -83,14 +83,14 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     const [mate, foe] = view.players.filter((p) => p.id !== view.me);
     mate.team = view.team;
     const turn = 203;
-    view.history!.chronicle!.push(
+    view.history!.chronicle = [
       { kind: 'Objective', turn, player: view.me, era: 5, objective: 'Tribute: pay 900 Gold' },
       { kind: 'Objective', turn, player: view.me, era: 8, objective: 'Tribute: pay 1900 Gold' },
       { kind: 'Razed', turn, by: foe.id, from: mate.id, city: 'Alpha' },
       { kind: 'Razed', turn, by: foe.id, from: mate.id, city: 'Beta', bombed: true },
       { kind: 'Razed', turn, by: foe.id, from: view.me, city: 'Gamma' },
       { kind: 'Razed', turn, by: foe.id, from: view.me, city: 'Delta', bombed: true },
-    );
+    ];
     const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
     const expected = web(view);
     const name = (id: number) => postGame(view)!.empires.find((e) => e.id === id)!.label;
@@ -101,9 +101,9 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
       `${name(foe.id)} bombarded Delta to ruins (one of your cities)`,
     ];
     for (const [side, report] of Object.entries({ web: expected, rust })) {
-      expect.soft(report.story.slice(-6).map((t) => t.text), side).toEqual([
-        `You scored the ${ageName(ERA_NAMES[4])} with Tribute: +1 VP`, `You scored the ${ageName(ERA_NAMES[7])} with Tribute: +2 VP`, ...lost]);
-      expect.soft(report.battles.slice(-4).map((t) => t.text), side).toEqual(lost);
+      expect.soft(report.story.map((t) => t.text), side).toEqual([
+        `You scored the ${ageName(ERA_NAMES[4])} with Tribute (+1 VP)`, `You scored the ${ageName(ERA_NAMES[7])} with Tribute (+2 VP)`, ...lost]);
+      expect.soft(report.battles.map((t) => t.text), side).toEqual(lost);
     }
     expect(rust).toMatchObject(expected);
   });
@@ -132,10 +132,42 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
   it('gives a plural people a plural verb', () => {
     const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
     view.players.find((p) => p.id === 5)!.faction = 'Inca';
-    view.history!.chronicle!.push({ kind: 'Eliminated', turn: 203, player: 5 }, { kind: 'Eliminated', turn: 203, player: 3 });
+    view.history!.chronicle = [{ kind: 'Eliminated', turn: 203, player: 5 }, { kind: 'Eliminated', turn: 203, player: 3 }, { kind: 'Goal', turn: 203, player: 5 }, { kind: 'Goal', turn: 203, player: 3 }, { kind: 'Goal', turn: 203, player: view.me }];
     const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
     expect(rust).toMatchObject(web(view));
-    expect(rust.story.slice(-2).map((t) => t.text)).toEqual(['Inca were eliminated', 'Athens was eliminated']);
+    expect(rust.story.map((t) => t.text)).toEqual(['Inca were eliminated', 'Athens was eliminated',
+      expect.stringMatching(/^Inca completed their goal: /), expect.stringMatching(/^Athens completed its goal: /), expect.stringMatching(/^You completed your goal: /)]);
+  });
+
+  it('tells the biggest moments of a long game, not only its last eight', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    const foe = view.players.find((p) => p.id !== view.me)!;
+    view.history!.chronicle = [
+      { kind: 'Founded', turn: 1, player: view.me, city: 'Bern' },
+      { kind: 'War', turn: 20, a: view.team, b: foe.team, by: foe.team },
+      { kind: 'Captured', turn: 25, by: foe.id, from: view.me, city: 'Bern' },
+      ...[30, 31, 32, 33, 34, 35, 36, 37, 38].map((turn) => ({ kind: 'Captured' as const, turn, by: view.me, from: foe.id, city: `City ${turn}` })),
+      { kind: 'Razed', turn: 40, by: view.me, from: foe.id, city: 'City 38', ordered: true },
+      ...[41, 42, 43, 44, 45, 46, 47, 48].map((turn) => ({ kind: 'Founded' as const, turn, player: view.me, city: `Town ${turn}` })),
+      { kind: 'Won', turn: 202, team: view.team, reason: 'Player 1 is the last team standing' },
+    ];
+    const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+    expect(rust).toMatchObject(web(view));
+    expect(rust.story.map((t) => t.turn)).toEqual([25, 30, 31, 32, 33, 34, 35, 202]);
+  });
+
+  it('counts a city you took and then razed as taken, not lost', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    const foe = view.players.find((p) => p.id !== view.me)!;
+    view.history!.chronicle = [
+      { kind: 'Captured', turn: 30, by: view.me, from: foe.id, city: 'Alpha' },
+      { kind: 'Razed', turn: 31, by: view.me, from: foe.id, city: 'Alpha', ordered: true },
+    ];
+    const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+    for (const report of [rust, web(view)]) {
+      expect(Object.fromEntries(report.tallies.map((t) => [t.mine, t.text]))).toEqual({ true: '0 wars · 1 city taken', false: '0 wars · 1 city lost' });
+      expect(report.battles).toHaveLength(2);
+    }
   });
 
   it('sums the winning team over its members, and draws no target, with two empires a team', () => {

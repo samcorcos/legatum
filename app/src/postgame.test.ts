@@ -45,7 +45,8 @@ describe('postGame', () => {
     const h = structuredClone(history);
     h.chronicle!.push({ kind: 'Razed', turn: 5, by: 1, from: 2, city: 'Sparta', ordered: true });
     const report = postGame(view(h))!;
-    expect(report.stats.find((e) => e.empire.id === 1)).toMatchObject({ captured: 1, lost: 1 });
+    expect(report.stats.find((e) => e.empire.id === 1)).toMatchObject({ captured: 1, lost: 0 });
+    expect(report.stats.find((e) => e.empire.id === 2)).toMatchObject({ captured: 0, lost: 1 });
     expect(report.timeline.some((e) => e.text === 'Mongols razed Sparta')).toBe(true);
   });
   it('is null without a recorded history', () => {
@@ -147,7 +148,7 @@ describe('postGame', () => {
     ] });
     v.players = v.players.map((p) => (p.id === 2 ? { ...p, team: 0 } : p));
     expect(postGame(v)!.timeline.map((t) => [t.text, t.tone])).toEqual([
-      ['Mongols scored the Modern Age with Tribute: +2 VP', 'neutral'],
+      ['Mongols scored the Modern Age with Tribute (+2 VP)', 'neutral'],
       ['Mongols sacked Sparta, a city of Sparta', 'against'],
       ['Mongols sacked Bern, one of your cities', 'against'],
     ]);

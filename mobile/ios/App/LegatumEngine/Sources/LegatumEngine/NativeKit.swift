@@ -18,17 +18,20 @@ struct PageFrame<Content: View, Dock: View>: View {
     let kicker: String?
     let dismiss: PageDismiss
     let showsDock: Bool
+    /// Controls under the title that stay put while the body scrolls.
+    let pinned: AnyView?
     let onBack: () -> Void
     let content: () -> Content
     let dock: () -> Dock
 
     init(title: String, kicker: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
-         onBack: @escaping () -> Void,
+         pinned: AnyView? = nil, onBack: @escaping () -> Void,
          @ViewBuilder content: @escaping () -> Content, @ViewBuilder dock: @escaping () -> Dock) {
         self.title = title
         self.kicker = kicker
         self.dismiss = dismiss
         self.showsDock = showsDock
+        self.pinned = pinned
         self.onBack = onBack
         self.content = content
         self.dock = dock
@@ -65,6 +68,11 @@ struct PageFrame<Content: View, Dock: View>: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
+            if let pinned {
+                pinned
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+            }
             Rectangle().fill(Atlas.rule).frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {

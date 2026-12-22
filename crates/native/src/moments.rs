@@ -10,6 +10,7 @@
 use crate::report::cap;
 use legatum_client::diplomacy::plural_people;
 use legatum_client::pickers::item_name;
+use legatum_core::history::Chronicle;
 use legatum_core::view::PlayerView;
 use legatum_core::{
     BuildingKind, CityId, Event, Hex, PlayerId, ProductionItem, TeamId, data::VP_HOLD_TURNS,
@@ -1131,12 +1132,17 @@ pub fn fallen_moment(view: &PlayerView) -> Moment {
 /// reason in one sentence, where you finished, and the first three. `won` is the core's reason (this turn's
 /// `GameWon`; else the chronicle's).
 pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
-    let chronicle = view.history.as_ref().and_then(|h| {
-        h.chronicle.iter().find_map(|c| match c {
-            legatum_core::history::Chronicle::Won { reason, .. } => Some(reason.clone()),
+    // The view has already moved to the next turn: the game ended on the turn its win or draw is recorded on.
+    let (ended, chronicle) = view
+        .history
+        .iter()
+        .flat_map(|h| &h.chronicle)
+        .find_map(|c| match c {
+            Chronicle::Won { turn, reason, .. } => Some((Some(*turn), Some(reason.clone()))),
+            Chronicle::Drawn { turn } => Some((Some(*turn), None)),
             _ => None,
         })
-    });
+        .unwrap_or_default();
     let reason_text = won.map(str::to_string).or(chronicle);
     // A score game is decided by score: its ranking, its gap and its podium are in points.
     let score_game = is_score_game(view);
@@ -1162,7 +1168,7 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         None => rows,
     };
     let mine_won = winner == Some(view.team);
-    let turn = view.turn_limit.map_or(view.turn, |l| view.turn.min(l));
+    let turn = ended.unwrap_or_else(|| view.turn_limit.map_or(view.turn, |l| view.turn.min(l)));
     let kind = match winner {
         Some(_) if mine_won => "victory",
         Some(_) => "defeat",

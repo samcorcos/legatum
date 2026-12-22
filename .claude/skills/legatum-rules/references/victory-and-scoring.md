@@ -128,8 +128,11 @@ During a hold, the Score ledger shows the net loss needed by turn end (current V
   from `prev.cities` vs `s.cities` (`history::record_map_deltas`). Both are omitted when empty and power
   the post-game report's **Map replay** tab (`app/src/ui/MapReplay.tsx`).
 - The post-game report's "Empires over time" chart offers Cities, Territory, Population, Production,
-  Science, Techs, Gold and Military (`app/src/postgame.ts` `GROWTH_METRICS`), hiding a series the record
+  Science, Technologies, Gold and Army points (`app/src/postgame.ts` `GROWTH_METRICS`), hiding a series the record
   lacks; the Statistics table adds Production made over the whole game when it is recorded.
+  Razing a city you captured counts as taken once and never as lost.
+- The view of a finished game has already moved to the next turn, so the end plate and the reveal show the turn the
+  chronicle's `Won` or `Drawn` is recorded on (`gameOutcome.ts::endTurn`, `moments.rs::end_moment`), as the charts do.
 - `chronicle` is a list of `history::Chronicle` entries (tag `kind`, each with `turn`) mapped from the turn's
   events in `chronicle_entry`: `Founded`, `Captured`, `Razed`, `War` (`by` set when one team declared),
   `Peace`, `Era`, `GreatWork`, `Wonder`, `Objective`, `Goal` (first completion

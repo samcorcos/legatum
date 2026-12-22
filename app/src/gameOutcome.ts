@@ -59,6 +59,12 @@ export function gameWonReason(view: PlayerView, reportWon?: string): string | un
   return won && won.kind === 'Won' ? won.reason : undefined;
 }
 
+/** The turn a finished game ended on: the one its win or draw is recorded on (the view has already moved to the next). */
+export function endTurn(view: PlayerView): number {
+  const end = view.finished ? view.history?.chronicle?.find((c) => c.kind === 'Won' || c.kind === 'Drawn') : undefined;
+  return end?.turn ?? Math.min(view.turn, view.turn_limit ?? view.turn);
+}
+
 /**
  * The end of the game for the seat looking at it. `defeated`: the seat's empire fell while the game goes on.
  * `eliminationTurn` and `eliminationRank` are only those recorded at the actual elimination (never inferred later).
@@ -98,7 +104,7 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
           ? `${you} stood ${eliminationRank.tied ? 'tied for ' : ''}${ordinal(eliminationRank.rank)} at elimination.`
           : null)
     : null;
-  const kicker = defeated && eliminationTurn !== undefined ? `Eliminated on turn ${eliminationTurn}` : `Turn ${Math.min(view.turn, view.turn_limit ?? view.turn)}`;
+  const kicker = defeated && eliminationTurn !== undefined ? `Eliminated on turn ${eliminationTurn}` : `Turn ${endTurn(view)}`;
   return { title, ribbon, reason, finish, kicker, tone, hero, winner, mine, won, draw };
 }
 
