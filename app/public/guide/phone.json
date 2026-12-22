@@ -138,7 +138,7 @@
     },
     {
      "k": "p",
-     "t": "Tap a rival you have met in the Victory race to open its page, then tap **Make a deal**. Pick the agreement and put Gold, Gold a turn, or strategic resources on either side. The page says at once whether an AI rival would accept now. **What would it take?** fills in its lowest price, and **Offer deal** sends it. An AI rival has up to 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer."
+     "t": "Tap a rival you have met in the Victory race to open its page, then tap **Make a deal**. Pick the agreement and put Gold, Gold a turn, or strategic resources on either side. The page says at once whether an AI rival would accept now. When it wants more, **What would it take?** fills in its lowest price. **Offer deal** sends it. An AI rival has up to 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer."
     },
     {
      "k": "p",

@@ -8,6 +8,9 @@ export function bonusWords(bonus: Exclude<MoveBonus, null>): string {
   return bonus === 'coast' ? 'from starting on the coast' : `from starting on a ${bonus}`;
 }
 
+/** "1 move", "3 moves". */
+export const moveCount = (moves: number) => `${moves} ${moves === 1 ? 'move' : 'moves'}`;
+
 /** "Moves this turn: 4, including 2 from starting on a railway." / "Moves this turn: 2." */
 export function movesSentence(moves: number, max: number, bonus: MoveBonus): string {
   const extra = Math.max(0, moves - max);
