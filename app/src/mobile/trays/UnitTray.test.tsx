@@ -57,7 +57,7 @@ it('draws a bonus move in gilt, apart from the ink moves of the allowance', () =
   expect(document.querySelectorAll('.move-pips i.bonus')).toHaveLength(1);
 });
 
-it("a rival's unit names its class, with the class rule behind a tap and out of the line", () => {
+it("a rival's unit names its class, with the class rule behind a tap", () => {
   const foe = view.players.find((p) => p.team !== view.team)!;
   const own = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
   const line = (kind: UnitKind, military = true) => {
