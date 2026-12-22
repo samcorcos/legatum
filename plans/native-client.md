@@ -166,7 +166,7 @@ As built:
   open the deal table (the row's on that agreement at their price): one path to an offer. The Rivals page has a
   Coalition section against a runaway, and its dock's button is Join the coalition or a Declare War armed by a first
   tap ("Declare War and join" when it also pledges); your own row opens the Score ledger, one empire at a time. Not yet: the Quick deals tab, Counter on an offer, the war plate's army comparison,
-  goal controls, portraits and treaty marks, online games' quotes, and the full consequence lines on the deal table
+  goal controls, treaty marks, online games' quotes, and the full consequence lines on the deal table
   (what an Alliance costs, the wars it joins beyond the first line).
 
 As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
@@ -408,7 +408,8 @@ or 260 on a phone on its side, where the web cuts 18% down, so both faces are wh
 under the name ("2nd · War"). The pictures are the repository's 512 px paintings as JPEGs, copied by
 `tools/release/native-portraits.sh` (run by `app-dist.sh`; 1.1 MB) and scaled to their place off the main thread;
 `crates/native/tests/people_art.rs` fails when a people has no painting or emblem in the app. The web's phone rows show
-paintings, never emblems, so these rows have none. Not yet: portraits on the online seats, on
+paintings, never emblems, so these rows have none. The deal table's two headings (28 pt), the Score ledger's name and
+every online seat (the room, a game's free seats and the Players page) show it too; an open seat and a random people are the dashed "?" (#2463). Not yet: portraits on
 the end's podium and on the moments' plates that name a people (they can use `PeoplePortrait`), the web's emblem on the race chip, and the web's portraits on the game menu, the faction
 goal's plate and the free technologies page, and the web's short identity line ("Alpine stewards of coin") under each name in the
 people picker: those lines are only in `app/src/factionSheets.ts` today.

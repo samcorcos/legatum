@@ -278,6 +278,13 @@ impl RemoteTurn {
                 .map(|p| legatum_core::data::faction_adjective(p.faction).to_string())
                 .unwrap_or_else(|| people_adjective(&s.faction))
         };
+        let face = |s: &SeatStatus| {
+            view.players
+                .iter()
+                .find(|p| p.id.0 == s.player)
+                .map(|p| format!("{:?}", p.faction))
+                .or_else(|| portrait_of(&s.faction))
+        };
         let others = || {
             self.seats
                 .iter()
@@ -313,6 +320,7 @@ impl RemoteTurn {
                     name: shown_name(s),
                     people: people(s),
                     people_adjective: adjective(s),
+                    faction: face(s),
                     me,
                     ready,
                     connected,
@@ -411,6 +419,8 @@ pub struct SeatLine {
     pub people: String,
     /// "Mongol", "Swiss": names the empire ("the Mongol empire"); `people` is plural.
     pub people_adjective: String,
+    /// Whose portrait the row shows; none for a random people.
+    pub faction: Option<String>,
     pub me: bool,
     pub ready: bool,
     pub connected: bool,
@@ -701,6 +711,7 @@ pub struct RoomSeat {
     pub team_id: i64,
     /// "you", "human", "ai" or "closed".
     pub kind: &'static str,
+    /// Whose portrait the row shows; none for a random people, or an open or closed seat.
     pub faction: Option<String>,
     pub ready: bool,
     pub mine: bool,
@@ -718,6 +729,13 @@ pub struct GameSeat {
     pub people: String,
     /// "Mongol", "Swiss": for "Take the Mongol seat".
     pub people_adjective: String,
+    /// Whose portrait the row shows; none for a random people.
+    pub faction: Option<String>,
+}
+
+/// The people whose portrait a seat shows: a random one has none yet.
+fn portrait_of(faction: &str) -> Option<String> {
+    (faction != "Random").then(|| faction.to_string())
 }
 
 fn people_name(faction: &str) -> String {
@@ -1708,6 +1726,7 @@ impl Online {
                     name: s.name.clone(),
                     people: people_name(&s.faction),
                     people_adjective: people_adjective(&s.faction),
+                    faction: portrait_of(&s.faction),
                 })
                 .collect();
             return Some(RoomView {
@@ -1855,7 +1874,7 @@ impl Online {
                 team: format!("Team {label}"),
                 team_id: team,
                 kind: slot_kind,
-                faction: (kind != "closed").then_some(faction),
+                faction: portrait_of(&faction).filter(|_| kind != "closed" && !open),
                 ready: ready || (i == 0 && connected),
                 mine,
                 open,

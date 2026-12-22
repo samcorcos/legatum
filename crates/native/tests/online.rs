@@ -399,6 +399,10 @@ fn started_on(team: bool, map: Option<&str>) -> World {
     assert_eq!(v["screen"], "room", "{v}");
     let seats = v["room"]["seats"].as_array().unwrap().clone();
     assert!(seats[1]["can_take"] == true, "{seats:?}");
+    assert!(
+        seats[1]["faction"].is_null(),
+        "an open seat shows no people's portrait: {seats:?}"
+    );
     w.call(1, json!({ "m": "room_take", "seat": 1 }));
     assert_eq!(w.view(1)["room"]["my_seat"], 1);
     if team {
@@ -564,6 +568,9 @@ fn a_room_seat_is_left_and_a_late_guest_takes_an_open_game_seat() {
     w.call(2, json!({ "m": "join", "room": ROOM, "playing": true }));
     let seats = w.view(2)["room"]["game_seats"].clone();
     assert_eq!(seats[0]["seat"], 1, "{seats}");
+    let playing = w.snapshot(0)["online"]["seats"][1]["faction"].clone();
+    assert!(playing.is_string(), "a seat in play has a portrait");
+    assert_eq!(seats[0]["faction"], playing, "{seats}");
     w.call(2, json!({ "m": "game_take", "seat": 1 }));
     assert_eq!(w.view(2)["screen"], "game", "{}", w.view(2));
     assert_eq!(w.snapshot(2)["turn"], 1);
