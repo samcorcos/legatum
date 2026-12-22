@@ -3,25 +3,30 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import type { GameWindow } from './tour/helpers';
 
 const save = gunzipSync(readFileSync(fileURLToPath(new URL('./saves/p892-race-panel-t203.current.legatum.gz', import.meta.url)))).toString('utf8');
 
+async function openSave(page: Page) {
+  await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
+  await page.addInitScript((save) => {
+    if (!location.protocol.startsWith('http')) return;
+    localStorage.setItem('legatum.autosave.v1', save);
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+  }, save);
+  await page.goto('/?client=wasm');
+  await page.getByRole('button', { name: /^Continue/ }).tap();
+  await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; }), { timeout: 90_000 }).toBeGreaterThan(1);
+  await expect(page.locator('.loading-screen')).toHaveCount(0);
+}
+
 for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) test.describe(`${size.width}x${size.height}`, () => {
   test.use({ viewport: size, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
   test("a rival unit's name shows whole and its class explains itself", async ({ page }, info) => {
     test.setTimeout(150_000);
-    await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
-    await page.addInitScript((save) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', save);
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, save);
-    await page.goto('/?client=wasm');
-    await page.getByRole('button', { name: /^Continue/ }).tap();
-    await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views?.[s.seat]?.turn ?? 0; }), { timeout: 90_000 }).toBeGreaterThan(1);
-    await expect(page.locator('.loading-screen')).toHaveCount(0);
+    await openSave(page);
     const tray = page.getByTestId('mobile-unit-tray'), slip = page.locator('.tip-bubble:visible');
     for (const [kind, name] of [['AutonomousArmour', 'Autonomous Armour'], ['Artillery', 'Artillery'], ['Spearman', 'Spearman']] as const) {
       await page.evaluate((kind) => {
@@ -43,6 +48,38 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
       expect(s.y + s.height, 'the slip ends above the tray').toBeLessThanOrEqual(t.y);
       await slip.getByRole('button', { name: 'Close breakdown' }).tap();
       await expect(slip).toHaveCount(0);
+    }
+  });
+
+  test('the × keeps its tap area beside four stats, and a long reason stays under its own order', async ({ page }, info) => {
+    test.setTimeout(150_000);
+    await openSave(page);
+    const tray = page.getByTestId('mobile-unit-tray');
+    const become = (kind: string, stats: object) => page.evaluate(({ kind, stats }) => {
+      const st = (window as unknown as GameWindow).legatum, s = st.getState(), views = structuredClone(s.views!), v = views[s.seat]!;
+      const own = v.units.find((u) => u.owner === v.me && u.military)!;
+      Object.assign(own, { kind, name: null, promotion_choices: null, hp: 100, upgrade_to: undefined, upgrade_need: null, ...stats });
+      v.research.known = v.research.known.filter((t) => t !== 'MechanisedWarfare');
+      st.setState({ views, techOpen: false });
+      st.getState().select({ kind: 'unit', id: own.id });
+    }, { kind, stats });
+    await become('RocketArtillery', { ranged: 88, range: 3, strength: 60 });
+    await expect(tray.locator('.m-st')).toHaveCount(4);
+    await page.screenshot({ path: info.outputPath(`four-stats-${size.width}.png`) });
+    // How much of the ×'s 44 px square a tap reaches, down its middle.
+    const reach = await tray.locator('.m-x').evaluate((x) => {
+      const b = x.getBoundingClientRect(), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+      return Array.from({ length: 44 }, (_, i) => document.elementFromPoint(cx, cy - 21.5 + i)).filter((el) => x.contains(el)).length;
+    });
+    expect(reach, 'the × answers over its whole height').toBeGreaterThanOrEqual(43);
+    await become('Infantry', { ranged: 0, range: 0, strength: 60 });
+    await expect(tray.locator('.m-orb small', { hasText: 'Needs Mechanised Warfare' })).toBeVisible();
+    await page.screenshot({ path: info.outputPath(`long-reason-${size.width}.png`) });
+    for (const small of await tray.locator('.m-orb small').all()) expect(await small.evaluate((el) => el.scrollWidth - el.clientWidth), 'a reason fits its column').toBeLessThanOrEqual(0);
+    const orbs = await tray.locator('.m-orb').evaluateAll((els) => els.map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.right] as const; }));
+    for (const [i, [left, right]] of orbs.entries()) {
+      expect(right - left, 'each order keeps room for its 48 px circle').toBeGreaterThanOrEqual(48);
+      if (i) expect(left, 'orders do not overlap').toBeGreaterThanOrEqual(orbs[i - 1]![1]);
     }
   });
 });
