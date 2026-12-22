@@ -1559,7 +1559,24 @@ pub fn production_cost(
     owner: crate::types::PlayerId,
     item: ProductionItem,
 ) -> i32 {
-    production_cost_after(state, owner, item, settler_scale_count(state, owner))
+    production_cost_after(state, owner, item, settler_scale_for(state, owner, item))
+}
+
+/// `settler_scale_count` for the price of `item`. Only a Settler's price reads it, so other items
+/// skip the count.
+fn settler_scale_for(
+    state: &GameState,
+    owner: crate::types::PlayerId,
+    item: ProductionItem,
+) -> i32 {
+    let settler = ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    };
+    if item == settler {
+        settler_scale_count(state, owner)
+    } else {
+        0
+    }
 }
 
 /// The first-Settler discount on a Settler's otherwise final price (0 for other items).
@@ -1835,7 +1852,7 @@ pub fn buy_cost_for(state: &GameState, city: &City, item: ProductionItem) -> Opt
     }
     // `buy_quote`'s production total without its labelled lines: only the first-Settler
     // discount follows the faction-adjusted price.
-    let scale = settler_scale_count(state, city.owner);
+    let scale = settler_scale_for(state, city.owner, item);
     let full = if item
         == (ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
