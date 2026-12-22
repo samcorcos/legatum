@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The peoples' portraits at their fullest, for the screenshot tour (Pages.swift says what each line holds).
+// The peoples' portraits at their fullest, for the screenshot tour (Pages.swift, from #2383, says what each line holds).
 let portraitPages: [TourPage] = [
     TourPage("opponents-teams", save: nil, open: { $0.showOpponents() }, shown: { $0.setup.teamsOn && $0.setup.page != nil }),
     TourPage("people-picker", save: nil, open: { $0.showPeoplePicker() }, shown: { !$0.factions.isEmpty }),

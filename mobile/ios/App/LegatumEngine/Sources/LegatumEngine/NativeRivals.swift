@@ -442,8 +442,9 @@ struct EmpirePageView: View {
         PageFrame(title: page.name, kicker: kicker, dismiss: .back, onBack: { game.openRivals() }) {
             PeopleBanner(faction: page.faction, fades: true)
                 .padding([.horizontal, .top], -16)
-                // The next line sits in the painting's fade, so the first screen at 320 pt ends inside a card.
-                .padding(.bottom, page.answers.isEmpty ? -28 : -10)
+                // With nothing to answer, the next line sits in the painting's fade, so that the first screen at
+                // 320 pt ends inside a card.
+                .padding(.bottom, page.answers.isEmpty ? -24 : -10)
             if !page.answers.isEmpty { answers }
             standingView
             figures

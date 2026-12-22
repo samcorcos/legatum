@@ -358,14 +358,23 @@ struct OpponentsView: View {
                             .font(Atlas.body(17).weight(.semibold)).foregroundColor(Atlas.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
-                        Text(i == 0 ? "You" : "Opponent \(i)").font(Atlas.body(13)).foregroundColor(Atlas.muted)
+                        HStack(spacing: 4) {
+                            Text(i == 0 ? "You" : "Opponent \(i)").font(Atlas.body(13))
+                            // At 320 pt the name has no room for it beside the team button.
+                            if setup.teamsOn {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .accessibilityHidden(true)
+                            }
+                        }
+                        .foregroundColor(Atlas.muted)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    // At 320 pt the name needs this room beside the team button.
                     if !setup.teamsOn {
                         Image(systemName: "chevron.right").foregroundColor(Atlas.muted)
                     }
                 }
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
