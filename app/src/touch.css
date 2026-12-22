@@ -170,12 +170,13 @@
   .game:has(.report) .left-dock { visibility: hidden; }
   .game:has(.moment-card) .left-dock { top: calc(var(--story-top) + var(--moment-lane-height, 0px) + 8px); }
   /* The report stops above the minimap, as the panel does. A short window has no height for that: the report takes the
-     whole column there and hides the minimap too, never leaving a strip of it. */
+     whole column there and hides the minimap too, never leaving a strip of it. The two queries are exact opposites: at browser
+     zoom a window can be 700.5 px tall, which "max-height: 700px" would miss. */
   @media (min-height: 701px) {
     .game .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 12px); }
     .game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 20px); }
   }
-  @media (max-height: 700px) {
+  @media not all and (min-height: 701px) {
     .game:has(.report) .minimap { visibility: hidden; }
     /* An observer's report still stops above the bar with Play, Step and Speed. */
     .game:has(.observer-bar:not(.clean)) .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--lens-bottom)); }

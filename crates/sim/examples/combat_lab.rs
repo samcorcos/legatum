@@ -416,14 +416,14 @@ fn arena(c: &Cell, seed: u64) -> (GameState, legatum_core::CityId) {
         }
     }
     let id = s.alloc_city_id();
-    let mut buildings = Default::default();
+    let mut buildings = legatum_core::kind_set::KindSet::new();
     for (tier, building) in [
         (1, BuildingKind::Walls),
         (2, BuildingKind::Castle),
         (3, BuildingKind::StarFort),
     ] {
         if c.wall_tier() >= tier {
-            std::collections::BTreeSet::insert(&mut buildings, building);
+            buildings.insert(building);
         }
     }
     s.cities.insert(

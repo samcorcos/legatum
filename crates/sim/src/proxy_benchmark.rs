@@ -978,7 +978,10 @@ mod tests {
             legatum_core::TechId::Writing,
         ];
         state.player_mut(PlayerId(0)).techs.extend(techs);
-        state.player_mut(PlayerId(1)).techs.extend(&techs[..2]);
+        state
+            .player_mut(PlayerId(1))
+            .techs
+            .extend(techs[..2].iter().copied());
         state.player_mut(PlayerId(1)).alive = false;
         let mut telemetry = crate::telemetry::Collector::default().finish(&state, 0);
         let mut game = Game::new(0, &state, legatum_ai::PROXY_VERSION);

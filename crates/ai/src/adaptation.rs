@@ -1,6 +1,7 @@
 //! View-derived strategic adjustments shared by scripted and opening planners.
 use crate::opponents::StrategySwitch;
 use crate::scripted::{Planner, ScriptedBrain};
+use legatum_core::kind_set::KindSet;
 use legatum_core::view::CityView;
 use legatum_core::{Faction, Hex, PlayerView, UnitKind};
 
@@ -191,7 +192,7 @@ impl Planner<'_> {
         if self.view().research.known.contains(&tech) {
             return false;
         }
-        let mut needed = std::collections::BTreeSet::new();
+        let mut needed = KindSet::new();
         crate::investment::prerequisites(tech, &self.view().research.known, &mut needed);
         needed.insert(tech);
         if let Some(opt) = self

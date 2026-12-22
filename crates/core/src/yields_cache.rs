@@ -16,6 +16,7 @@
 use crate::data::CITY_WORK_RADIUS;
 use crate::economy;
 use crate::hex::Hex;
+use crate::kind_set::KindSet;
 use crate::resources::Resource;
 use crate::state::{City, GameState};
 use crate::types::{
@@ -23,7 +24,7 @@ use crate::types::{
     Yields,
 };
 use crate::wonders::Wonder;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// City yield results carried from one view build to the next. Hold one per game (or per
 /// rollout); it never changes results, only how often they are computed.
@@ -50,10 +51,10 @@ struct CityKey {
     freeze: Option<PlayerId>,
     /// The owner's decadence, the cut taken from every yield when enabled.
     decadence: i32,
-    buildings: BTreeSet<BuildingKind>,
+    buildings: KindSet<BuildingKind>,
     /// Building tiers idle for lack of strategic supply (`resources::idle_tiers`).
     idle: Vec<(BuildingKind, Resource)>,
-    techs: BTreeSet<TechId>,
+    techs: KindSet<TechId>,
     science_conversion: ScienceConversion,
     /// Egypt's Royal Tomb takes the city's Production and surplus Food (`economy::yields_for_item`).
     tomb_work: bool,

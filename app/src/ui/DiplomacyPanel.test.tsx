@@ -319,7 +319,7 @@ it('turns an incoming offer into one decision card: who, what it means, what it 
   expect(lines.at(-1)!.classList.contains('gain')).toBe(true);
   expect([...card.querySelectorAll('.offer-actions button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Accept Alliance', 'Decline']);
   expect(card.querySelectorAll('.offer-actions .cost-chip')).toHaveLength(0);
-  expect(card.querySelector('.offer-deadline')!.textContent).toBe('Respond by turn 3');
+  expect(card.querySelector('.offer-deadline')!.textContent).toBe('Answer by turn 3');
   // Every rule stays reachable, collapsed.
   const rules = card.querySelector<HTMLDetailsElement>('details.rules-details')!;
   expect(rules.open).toBe(false);

@@ -15,6 +15,8 @@ pub const PAPER: Rgba = hex(0xf7f1e1);
 pub const BARBARIAN: Rgba = hex(0xb3261e);
 pub const UNKNOWN_OWNER: Rgba = hex(0x888888);
 pub const BACKGROUND: Rgba = hex(0xd9cfb4);
+/// The screen's dark edge at its darkest (`ATLAS.vignetteColor` at `ATLAS.vignette`, 0.28).
+pub const VIGNETTE: Rgba = [0x5a, 0x45, 0x26, 71];
 
 pub fn terrain(t: Terrain) -> Rgba {
     hex(match t {
