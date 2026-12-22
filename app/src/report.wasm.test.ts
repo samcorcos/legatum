@@ -1,5 +1,5 @@
 // Parity of the shared Rust turn report (`crates/client/src/report`, through `Game.client_call`) with `format.ts`:
-// every line's words, section, tone, weight, place and players. Real turns come from the fixture saves; every event
+// every line's words, section, tone, weight, place and players, and the phone row's short form. Real turns come from the fixture saves; every event
 // type is also constructed, alone and among others, since some never happen in a save. A `case` added to `format.ts`
 // without a builder here, or without a line in Rust, fails.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { BUILDING_NAME, FACTIONS, IMPROVEMENT_KINDS, TECH_NAME, UNIT_NAME } from './data';
 import { contextFromViews, formatEvents, type ReportLine } from './format';
 import { distance, hexAt } from './hex';
+import { short } from './mobile/sheets/turnRows';
 import { RESOURCE_INFO } from './resources';
 import type { BuildingKind, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, Wonder } from './types';
 import { WasmClient } from './wasmClient';
@@ -33,13 +34,18 @@ interface Turn { before: PlayerView | null; after: PlayerView; turns: Event[][] 
 
 /** Compares both reports for every turn; the number of lines read. */
 function compare({ before, after, turns }: Turn, label: string, seen?: Set<Type>): number {
-  const rust = JSON.parse(Game.client_call(JSON.stringify(after), JSON.stringify({ m: 'report_lines', before, turns }))) as Line[][];
+  const rust = JSON.parse(Game.client_call(JSON.stringify(after), JSON.stringify({ m: 'report_lines', before, turns }))) as { line: Line; short: [string, string | null] }[][];
   const ctx = contextFromViews(before, after);
   let lines = 0;
   turns.forEach((events, i) => {
-    const ts = formatEvents(events, ctx).map((l): Line => ({
-      category: l.category, text: l.text, at: l.at ?? null, players: l.players, weight: l.weight, tone: l.tone,
-    }));
+    const ts = formatEvents(events, ctx).map((l) => {
+      const row = short(l);
+      return {
+        line: { category: l.category, text: l.text, at: l.at ?? null, players: l.players, weight: l.weight, tone: l.tone } satisfies Line,
+        // The phone's one-sentence row, and what opens under it.
+        short: [row.text, row === l ? null : row.details[0]],
+      };
+    });
     expect(rust[i], `${label}, events ${JSON.stringify(events)}`).toEqual(ts);
     if (ts.length) for (const e of events) seen?.add(e.type);
     lines += ts.length;

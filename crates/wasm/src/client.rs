@@ -52,7 +52,7 @@ enum Request {
     ResearchRows,
     /// The race, best first: `[{team, rank, unmet, ...}]` (`legatum_client::diplomacy::race`).
     Race,
-    /// The turn report's lines for each turn's events in `turns`, with this view as the one after it
+    /// The turn report's lines, each with its phone row's sentence and the rest, for each turn's events in `turns`, with this view as the one after it
     /// (`legatum_client::report::format_events`).
     ReportLines {
         before: Option<Box<PlayerView>>,
@@ -161,11 +161,12 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
         Request::ReportLines { before, turns } => json!(
             turns
                 .iter()
-                .map(|events| legatum_client::report::format_events(
-                    before.as_deref(),
-                    &view,
-                    events
-                ))
+                .map(|events| {
+                    legatum_client::report::format_events(before.as_deref(), &view, events)
+                        .iter()
+                        .map(|l| json!({ "line": l, "short": l.short(events) }))
+                        .collect::<Vec<_>>()
+                })
                 .collect::<Vec<_>>()
         ),
         Request::DealTerms {

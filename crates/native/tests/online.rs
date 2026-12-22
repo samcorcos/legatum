@@ -776,17 +776,22 @@ fn a_guests_report_matches_the_same_seat_in_a_local_game() {
         for c in [10, 11] {
             spawn_unit(state, FOE, UnitKind::Archer, Hex::from_offset(c, 6));
         }
-        // Out of the guest's sight.
-        spawn_unit(state, FOE, UnitKind::Scout, Hex::from_offset(20, 12));
+        // Out of the guest's sight: it keeps the game going.
+        let settler = spawn_unit(state, FOE, UnitKind::Settler, Hex::from_offset(20, 12));
+        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
     });
     let mut w = host_save(&save);
     save["players"][0]["is_human"] = json!(false);
+    save["setup"]["players"][0]["is_human"] = json!(false);
     let mut local = ClientSession::load(&save.to_string()).unwrap();
 
     let mut told = String::new();
     for turn in 2..6 {
         w.play(1, json!({ "m": "end_turn" }));
-        w.play(0, json!({ "m": "end_turn" }));
+        if turn == 2 {
+            // With nothing left, the host is out of the game after this turn, and the guest plays on alone.
+            w.play(0, json!({ "m": "end_turn" }));
+        }
         assert_eq!(w.turn(1), turn);
         local.call(r#"{"m":"end_turn"}"#).unwrap();
         let online = w.play(1, json!({ "m": "open_report" }));

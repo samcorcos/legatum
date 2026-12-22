@@ -9,6 +9,7 @@
 
 use legatum_client::report::{Category, ReportLine, Tone, format_events};
 use legatum_core::event_visibility::VisibleEvent;
+use legatum_core::events::{Attacker, Defender};
 use legatum_core::view::PlayerView;
 use legatum_core::{Event, Hex};
 use serde::Serialize;
@@ -29,13 +30,23 @@ pub struct Section {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Row {
+    /// One sentence.
     pub text: String,
+    /// The rest of a long line, which opens under the row.
+    pub more: Option<String>,
     /// "good", "bad" or "neutral".
     pub tone: Tone,
     /// Where it happened, for Show on the map.
     pub at: Option<Hex>,
     #[serde(skip)]
     weight: u8,
+}
+
+/// A line of the end-of-turn summary: a row's sentence and its mark.
+#[derive(Clone, Debug, Serialize)]
+pub struct SummaryLine {
+    pub text: String,
+    pub tone: Tone,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -46,7 +57,8 @@ enum Part {
     World,
 }
 
-/// A victory hold and the game's end come before everything else, so a long turn never buries them.
+/// A victory hold, the game's end and the player's own VP come before everything else, so a long turn never buries
+/// them.
 const PARTS: [(Part, &str); 4] = [
     (Part::Victory, "Victory race"),
     (Part::War, "War"),
@@ -62,21 +74,46 @@ pub fn report(
     turn: u32,
     events: &[VisibleEvent],
 ) -> Report {
-    let mut rows: Vec<(Part, Row)> = format_events(before, view, events)
-        .into_iter()
+    let event = |l: &ReportLine| {
+        l.event.and_then(|i| match &events[i] {
+            VisibleEvent::Complete(e) => Some(e),
+            VisibleEvent::Spatial(_) => None,
+        })
+    };
+    let mut lines = format_events(before, view, events);
+    lines.retain(|l| {
+        let ours = l.players.is_empty() || l.players.contains(&view.me);
+        ours || event(l).is_some_and(|e| public(e, l))
+    });
+    // A siege is told once: by the city's "was attacked" line, not its battles, and by its capture if it fell.
+    let captured: Vec<Hex> = lines
+        .iter()
+        .filter(|l| matches!(event(l), Some(Event::CityCaptured { .. })))
+        .filter_map(|l| l.at)
+        .collect();
+    let sieges: Vec<Hex> = lines
+        .iter()
+        .filter(|l| siege(l))
+        .filter_map(|l| l.at)
+        .collect();
+    let mut rows: Vec<(Part, Row)> = lines
+        .iter()
+        .filter(|l| match event(l) {
+            Some(Event::Battle {
+                defender: Defender::City { .. },
+                at,
+                ..
+            }) => !sieges.contains(at),
+            _ => !(siege(l) && l.at.is_some_and(|at| captured.contains(&at))),
+        })
         .filter_map(|l| {
-            let event = l.event.and_then(|i| match &events[i] {
-                VisibleEvent::Complete(e) => Some(e),
-                VisibleEvent::Spatial(_) => None,
-            });
-            let ours = l.players.is_empty() || l.players.contains(&view.me);
-            if !ours && !event.is_some_and(|e| public(e, &l)) {
-                return None;
-            }
-            let part = part(view, &l, event)?;
+            let event = event(l);
+            let part = part(view, l, event)?;
+            let (text, more) = l.short(events);
             let row = Row {
-                weight: l.weight + u8::from(event.is_some_and(|e| leads(view, e))),
-                text: l.text,
+                weight: weight(view, l, event),
+                text: text.into(),
+                more: more.map(Into::into),
                 tone: l.tone,
                 at: l.at,
             };
@@ -101,25 +138,50 @@ pub fn report(
 }
 
 /// The summary's height over the map: text rows on the narrowest phone (320 pt, about 34 characters a row).
-const SUMMARY_ROWS: usize = 8;
+const SUMMARY_ROWS: usize = 5;
 const ROW_CHARS: usize = 34;
 
-/// The lines the end-of-turn summary shows: the report's first, in its sections' order. A line is
-/// never cut, so the ones that would cover too much of the map are left to the report; the first always shows.
-pub fn summary(report: &Report, most: usize) -> Vec<String> {
+/// The lines the end-of-turn summary shows: the report's major news in its sections' order, then its routine news.
+/// Each is its row's one sentence, never cut, so the ones that would cover too much of the map are left to the
+/// report; the first always shows.
+pub fn summary(report: &Report, most: usize) -> Vec<SummaryLine> {
+    let mut news: Vec<&Row> = report.sections.iter().flat_map(|s| &s.rows).collect();
+    news.sort_by_key(|r| r.weight < 2);
     let mut rows = 0;
-    report
-        .sections
-        .iter()
-        .flat_map(|s| s.rows.iter().map(|r| r.text.clone()))
+    news.into_iter()
         .take(most)
         .enumerate()
-        .take_while(|(i, text)| {
-            rows += text.chars().count().div_ceil(ROW_CHARS);
+        .take_while(|(i, r)| {
+            rows += r.text.chars().count().div_ceil(ROW_CHARS);
             *i == 0 || rows <= SUMMARY_ROWS
         })
-        .map(|(_, text)| text)
+        .map(|(_, r)| SummaryLine {
+            text: r.text.clone(),
+            tone: r.tone,
+        })
         .collect()
+}
+
+/// A city's "was attacked" line, the one that tells no single event.
+fn siege(l: &ReportLine) -> bool {
+    l.event.is_none() && l.category == Category::Attack
+}
+
+/// How far up its section a line goes: the port's weight, one more for what leads, and routine for the shots the
+/// player's cities fire by themselves.
+fn weight(view: &PlayerView, l: &ReportLine, event: Option<&Event>) -> u8 {
+    if let Some(Event::Battle {
+        attacker: Attacker::City { .. },
+        attacker_owner,
+        ..
+    }) = event
+        && *attacker_owner == view.me
+    {
+        return l.weight.min(1);
+    }
+    // A city at 0 health falls to the next unit that enters it.
+    let falling = siege(l) && view.cities.iter().any(|c| Some(c.pos) == l.at && c.hp <= 0);
+    l.weight + u8::from(falling || event.is_some_and(|e| leads(view, e)))
 }
 
 /// A rival's news the report still lists: a city founded, the first into an era, a natural wonder found, an
@@ -145,10 +207,14 @@ fn our_war(view: &PlayerView, e: &Event) -> bool {
     }
 }
 
-/// News that leads its section: a city that changed hands, a War the player is now in.
+/// News that leads its section: a victory hold, the game's end, a city that changed hands, a War the player is now in.
 fn leads(view: &PlayerView, e: &Event) -> bool {
     match e {
-        Event::CityCaptured { .. } => true,
+        Event::VictoryHoldStarted { .. }
+        | Event::VictoryHoldBroken { .. }
+        | Event::GameWon { .. }
+        | Event::GameDrawn { .. }
+        | Event::CityCaptured { .. } => true,
         Event::WarDeclared { .. } | Event::WarJoined { .. } => our_war(view, e),
         _ => false,
     }
@@ -183,6 +249,7 @@ fn part(view: &PlayerView, l: &ReportLine, event: Option<&Event>) -> Option<Part
     Some(match l.category {
         Category::Losses | Category::Attack | Category::Combat => Part::War,
         Category::Cities | Category::Economy | Category::Science | Category::Orders => Part::Empire,
+        Category::Victory if l.players.contains(&view.me) => Part::Victory,
         Category::Diplomacy | Category::Victory | Category::Discoveries => Part::World,
         Category::Movement => return None,
     })
@@ -259,6 +326,7 @@ mod tests {
         let lines = |lengths: &[usize]| {
             let rows = lengths.iter().map(|n| Row {
                 text: "a".repeat(*n),
+                more: None,
                 tone: Tone::Neutral,
                 at: None,
                 weight: 0,
@@ -271,11 +339,11 @@ mod tests {
                 }],
             };
             let shown = summary(&report, 4);
-            shown.iter().map(String::len).collect::<Vec<_>>()
+            shown.iter().map(|l| l.text.len()).collect::<Vec<_>>()
         };
         assert_eq!(lines(&[30; 6]), [30; 4]);
-        assert_eq!(lines(&[210, 30, 30]), [210, 30]);
-        assert_eq!(lines(&[150, 150, 30]), [150]);
+        assert_eq!(lines(&[110, 30, 30]), [110, 30]);
+        assert_eq!(lines(&[100, 100, 30]), [100]);
         assert_eq!(lines(&[400, 30]), [400]);
     }
 
@@ -314,8 +382,110 @@ mod tests {
             assert_eq!(r.sections[0].title, "Victory race");
             assert_eq!(r.sections[0].rows.len(), 1);
             let shown = summary(&r, 4);
-            assert!(shown[0].contains(words), "{shown:?}");
+            assert!(shown[0].text.contains(words), "{shown:?}");
         }
+    }
+
+    /// Two of the player's cities under attack, the second at 0 health, and one more taken.
+    #[test]
+    fn a_siege_is_told_once_and_the_city_about_to_fall_leads() {
+        let mut view = player_view(&new_game(&solo_setup(7, Faction::Switzerland)), PlayerId(0));
+        view.diplomacy.met = view.players.iter().map(|p| p.team).collect();
+        let home = view.cities.iter().find(|c| c.owner == view.me).unwrap();
+        let home = home.clone();
+        view.cities.clear();
+        for (i, (name, hp)) in [("Bern", 150), ("Basel", 0), ("Biel", 100)]
+            .into_iter()
+            .enumerate()
+        {
+            let mut c = home.clone();
+            c.id = legatum_core::CityId(900 + i as u32);
+            c.pos = legatum_core::Hex::new(home.pos.q + 4 * i as i32, home.pos.r);
+            (c.name, c.hp) = (name.into(), hp);
+            view.cities.push(c);
+        }
+        let before = view.clone();
+        view.cities[2].owner = PlayerId(1);
+        let strength = json!({ "total": 10, "parts": [] });
+        let battle = |city: usize, hp: i32| {
+            json!({ "type": "Battle", "attacker": 990 + city, "attacker_owner": 1,
+                "defender": { "kind": "City", "city": 900 + city, "owner": 0 }, "at": view.cities[city].pos,
+                "attacker_strength": strength, "defender_strength": strength, "damage_to_attacker": 0,
+                "damage_to_defender": 50, "attacker_roll": 100, "defender_roll": 100, "attacker_hp_after": 100,
+                "defender_hp_after": hp, "ranged": true, "meeting": false })
+        };
+        let events: Vec<VisibleEvent> = serde_json::from_value(json!([
+            battle(0, 150),
+            battle(1, 0),
+            battle(2, 0),
+            { "type": "CityBombarded", "city": 901, "owner": 0, "by": 1, "at": view.cities[1].pos,
+                "population_lost": 1, "population_left": 4 },
+            { "type": "CityCaptured", "city": 902, "from": 0, "to": 1 },
+        ]))
+        .unwrap();
+        let r = report(Some(&before), &view, 9, &events);
+        let got = titles(&r);
+        assert_eq!(got.len(), 1, "{got:?}");
+        let war = &got[0].1;
+        assert_eq!(war.len(), 4, "{war:?}");
+        assert!(war[0].starts_with("Basel was attacked: "), "{war:?}");
+        assert!(war[1].contains("captured Biel from you"), "{war:?}");
+        assert!(war[2].starts_with("Bern was attacked: "), "{war:?}");
+        assert!(war[3].contains("Basel lost 1 population"), "{war:?}");
+    }
+
+    /// The player's own VP changes are the race's news; a rival's stay in The world.
+    #[test]
+    fn the_players_own_goals_go_in_the_victory_race() {
+        let r = told(
+            |_| {},
+            json!([
+                { "type": "FactionGoalCompleted", "player": 0, "faction": "Switzerland", "vp": 2 },
+                { "type": "FactionGoalLost", "player": 0, "faction": "Switzerland", "vp": 2 },
+            ]),
+        );
+        let got = titles(&r);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!((got[0].0, got[0].1.len()), ("Victory race", 2), "{got:?}");
+        assert!(got[0].1[0].contains("lost"), "the loss leads: {got:?}");
+    }
+
+    /// A long line's row is its first sentence; the rest is kept for under it, and never in the summary.
+    #[test]
+    fn a_row_is_one_sentence_and_a_shortage_beats_a_citys_own_shot() {
+        let strength = json!({ "total": 10, "parts": [] });
+        let r = told(
+            |view| {
+                let me = view.me;
+                let c = view.cities.iter_mut().find(|c| c.owner == me).unwrap();
+                c.id = legatum_core::CityId(900);
+            },
+            json!([
+                { "type": "Battle", "attacker": { "city": 900 }, "attacker_owner": 0,
+                    "defender": { "kind": "Unit", "unit": 991, "owner": 1, "unit_kind": "Archer" },
+                    "at": { "q": 1, "r": 1 }, "attacker_strength": strength, "defender_strength": strength,
+                    "damage_to_attacker": 0, "damage_to_defender": 50, "attacker_roll": 100, "defender_roll": 100,
+                    "attacker_hp_after": 200, "defender_hp_after": 50, "ranged": true, "meeting": false },
+                { "type": "SupplyShortage", "player": 0, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 },
+            ]),
+        );
+        let row = r
+            .sections
+            .iter()
+            .flat_map(|s| &s.rows)
+            .find(|r| r.text.contains("Iron"));
+        let row = row.unwrap();
+        assert!(
+            row.text.ends_with('.') && !row.text.contains(". "),
+            "{row:?}"
+        );
+        assert!(
+            row.more.as_ref().is_some_and(|m| m.contains("Iron")),
+            "{row:?}"
+        );
+        let shown = summary(&r, 4);
+        assert_eq!(shown[0].text, row.text);
+        assert!(shown[1].text.contains("fired on"), "{shown:?}");
     }
 
     /// An empire the player has not met is never named (`app/src/empires.ts::unmetTeam`).
@@ -341,7 +511,7 @@ mod tests {
         }
     }
 
-    /// The report opens once a turn has ended, its lines lead with the summary's, and closing it puts it away.
+    /// The report opens once a turn has ended, it holds every line of the summary, and closing it puts it away.
     #[test]
     fn the_report_holds_the_summary_and_more() {
         let setup = solo_setup(7, Faction::Switzerland);
@@ -352,20 +522,19 @@ mod tests {
         let mut longest = 0;
         for _ in 0..15 {
             let snap = s.call(r#"{"m":"end_turn"}"#).unwrap();
-            let lines: Vec<String> =
-                serde_json::from_value(snap.last_turn.unwrap()["lines"].clone()).unwrap();
+            let lines = snap.last_turn.unwrap()["lines"].clone();
             let snap = s.call(r#"{"m":"open_report"}"#).unwrap();
             let report = snap.report.expect("the report is open");
             assert_eq!(report.turn + 1, snap.turn);
-            let all: Vec<&str> = report
+            let all: Vec<_> = report
                 .sections
                 .iter()
-                .flat_map(|x| x.rows.iter().map(|r| r.text.as_str()))
+                .flat_map(|x| x.rows.iter().map(|r| (json!(r.text), json!(r.tone))))
                 .collect();
-            assert_eq!(
-                all[..lines.len()],
-                lines.iter().map(String::as_str).collect::<Vec<_>>()[..]
-            );
+            for line in lines.as_array().unwrap() {
+                let line = (line["text"].clone(), line["tone"].clone());
+                assert!(all.contains(&line), "{line:?} is not in {all:?}");
+            }
             longest = longest.max(all.len());
             let snap = s.call(r#"{"m":"close_page"}"#).unwrap();
             assert!(snap.report.is_none());

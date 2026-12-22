@@ -81,6 +81,31 @@ fn line(category: Category, text: impl Into<String>) -> ReportLine {
 }
 
 impl ReportLine {
+    /// A phone row's one sentence, and the rest of a long line, which opens under it (TS `turnRows.ts::short`). A
+    /// fight's line and a fallen unit's stay whole, as there. `events` are the ones the line was made from.
+    pub fn short(&self, events: &[VisibleEvent]) -> (&str, Option<&str>) {
+        let fight = self.event.is_none_or(|i| {
+            matches!(
+                &events[i],
+                VisibleEvent::Complete(
+                    Event::Battle { .. }
+                        | Event::UnitDestroyed { .. }
+                        | Event::SpartaKillHeal { .. }
+                )
+            )
+        });
+        let length = |s: &str| s.encode_utf16().count();
+        if fight || length(&self.text) <= 72 {
+            return (&self.text, None);
+        }
+        match self.text.split_once(". ") {
+            Some((first, rest)) if length(first) <= 90 => {
+                (&self.text[..first.len() + 1], Some(rest))
+            }
+            _ => (&self.text, None),
+        }
+    }
+
     fn at(mut self, at: impl Into<Option<Hex>>) -> Self {
         self.at = at.into();
         self

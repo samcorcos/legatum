@@ -175,11 +175,18 @@ event with no catch-all; parity `app/src/report.wasm.test.ts`, on the fixture sa
 events of every type, and it fails when `format.ts` gains a case Rust lacks). `crates/native/src/report.rs` keeps
 what concerns the player and a rival's public news, files it as War, Your empire or The world by the line's category
 as the web's phone does (except that your own Wars and peaces go under War, and your own finds and eras under Your
-empire), and leaves moves out. A victory hold and the game's end lead it, as Victory race; the end-of-turn lines are
-its first four, fewer when they are long. Not yet: a teammate's lines, which are dropped (the web's phone defaults
-to Team; settle this before native team or online games), any sign of how many lines the summary left out, a line's
-detail rows and health bars, the Everyone filter and earlier turns' reports, and the phone sheet's lines that come
-from no event (where a Settler could go, a garrison free to leave, an objective or victory close).
+empire), and leaves moves out. A row is one sentence, cut as the web phone's is (`ReportLine::short`, after
+`turnRows.ts::short`, in the same parity test); the rest opens under it, with Show on map. Three more differences from
+the web's phone (UI review of #2378): a siege is told once, by the city's "was attacked" line without its battles, or
+by the capture if the city fell; a city at 0 health leads War; and your own VP gained or lost goes in the Victory race
+section, not The world. That section leads the report, with a victory hold and the game's end first. The end-of-turn
+lines are the report's major news, then its routine news (your cities' own shots are routine): four at most, fewer when
+they are long, marked ▲ or ▼, for 4 seconds from when no game moment covers them. Not yet: a teammate's lines, which are
+dropped (the web's phone defaults to Team; settle this before native team or online games), except that a teammate's
+besieged city is listed and reads like yours; any sign of how many lines the summary left out; rows without a place
+can't be tapped; an emblem for each kind of news; folding routine rows; a line's detail rows and health bars; the
+Everyone filter and earlier turns' reports; and the phone sheet's lines that come from no event (where a Settler could
+go, a garrison free to leave, an objective or victory close).
 
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
 checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried

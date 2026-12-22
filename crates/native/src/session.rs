@@ -3709,9 +3709,13 @@ mod tests {
         for _ in 0..15 {
             let snap = s.call(r#"{"m":"end_turn"}"#).unwrap();
             let lines = snap.last_turn.expect("a resolved turn")["lines"].clone();
-            let lines: Vec<String> = serde_json::from_value(lines).unwrap();
+            let lines = lines.as_array().unwrap();
             assert!(lines.len() <= TURN_LINES);
-            seen.extend(lines);
+            seen.extend(
+                lines
+                    .iter()
+                    .map(|l| l["text"].as_str().unwrap().to_string()),
+            );
         }
         assert!(
             seen.iter()
