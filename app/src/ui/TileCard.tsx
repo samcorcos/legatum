@@ -15,7 +15,7 @@ import { Amount, Amounts } from './Amounts';
 import { cityFireStatus } from '../format';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { BARBARIAN_INK, campAt, CAMP_CLEAR_GOLD, isBarbarian } from '../barbarians';
-import { useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import { GREAT_WORK_VP, buildingIconName, factionGoalVp, isGrow, sameItem, wallLevelLabel, wonderTileText, MAX_WALL_UPGRADES } from '../data';
 import { atWar, relationKindOf } from '../diplomacy';
 import { WONDER_INFO, cityWonders, holdingCity, wonderArt, wonderBonusParts, wonderDiscoveryLine, wonderYieldWord } from '../wonders';
@@ -23,7 +23,7 @@ import { FactionSeal } from '../brand/ornaments';
 import { RankMark } from './RankMark';
 import { buildingArtSlug, slugUrl } from '../unlockArt';
 import { pendingProduction, productionQueue, sleepOrderText } from '../orders';
-import { capitalMark, replacementTileLine } from '../capitalMark';
+import { capitalMark, replacementTileLine, unseated } from '../capitalMark';
 import { CapitalNote, ReplacementNote } from './CapitalStar';
 import { GOAL_CITY_ICON, goalCities, goalCitiesAt, goalCityLine, tombSiteAt, tombSiteLine } from '../goalCities';
 import { cityBuyTileLines } from '../buyCity';
@@ -47,6 +47,7 @@ const NO_ORDERS: Order[] = [];
 export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string }) {
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const selection = useGame((st) => st.selection);
+  const reader = useGame(isReadOnlyObserver) ? unseated(view) : view;
   const orders = useGame((st) => st.orders[st.seat]) ?? NO_ORDERS;
   const t = view.tiles[tileIndex(hex, view.width, view.height)];
   if (!t?.terrain) {
@@ -193,7 +194,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       {owner && (
         <div className="tilecard-row">
           <span className="swatch" style={{ background: playerColor(owner.id) }} />
-          <FactionSeal faction={owner.faction} size={14} color={playerInk(owner.id)} /> {owner.id === view.me ? 'Your territory' : empireOfPlayer(view, owner.id)}
+          <FactionSeal faction={owner.faction} size={14} color={playerInk(owner.id)} /> {owner.id === reader.me ? 'Your territory' : empireOfPlayer(view, owner.id)}
           {ownerRelation && <> <RelationBadge kind={ownerRelation} quiet /></>}
         </div>
       )}
@@ -220,8 +221,8 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       {city?.visible && city.razing && <div className="tilecard-row bad" data-testid="tile-razing">Razing: −1 population/turn ({city.population} {city.population === 1 ? 'turn' : 'turns'} left)</div>}
       {city?.greece_captive_tech && <div className="tilecard-row">Capture it: +1 free technology</div>}
       {city && (() => {
-        const mark = capitalMark(view, city);
-        const replaced = replacementTileLine(view, city);
+        const mark = capitalMark(reader, city);
+        const replaced = replacementTileLine(reader, city);
         return mark ? <div className="tilecard-row"><CapitalNote view={view} mark={mark} testId="tile-capital" /></div>
           : replaced && <div className="tilecard-row"><ReplacementNote text={replaced} testId="tile-replacement" /></div>;
       })()}
@@ -259,7 +260,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
           {(() => {
             const player = view.players.find((p) => p.id === u.owner);
             const unit = itemName({ kind: 'Unit', unit: u.kind }, player?.faction);
-            const name = isBarbarian(u.owner) ? `Barbarian ${unit}` : u.owner === view.me ? `Your ${unit}` : ownedName(player ? FACTION_ADJECTIVE[player.faction as Faction] : 'Rival', unit);
+            const name = isBarbarian(u.owner) ? `Barbarian ${unit}` : u.owner === reader.me ? `Your ${unit}` : ownedName(player ? FACTION_ADJECTIVE[player.faction as Faction] : 'Rival', unit);
             // The unit's own badge only when its empire differs from the tile owner's (that row has it already).
             const relation = !isBarbarian(u.owner) && u.owner !== view.me ? relationKindOf(view, u.owner) : null;
             return <><span className="swatch" style={{ background: playerColor(u.owner) }} />

@@ -97,10 +97,10 @@ it('the L key toggles the latest report and [ ] step through turns', () => {
   render();
   key('l');
   expect($('.report')?.dataset.reportTurn).toBe('2');
-  expect($('.report-kicker')?.textContent).toBe('Latest');
+  expect($('.report-age')).toBeNull();
   key('[');
   expect($('.report')?.dataset.reportTurn).toBe('1');
-  expect($('.report-kicker')?.textContent).toBe('1 turn ago');
+  expect($('.report-age')?.textContent).toBe('1 turn ago');
   expect($<HTMLButtonElement>('.report-step[aria-label^="Previous"], .report-step[aria-label="No earlier report"]')!.disabled).toBe(true);
   act(() => $<HTMLButtonElement>('.report-step[aria-label^="Next turn"]')!.click());
   expect($('.report')?.dataset.reportTurn).toBe('2');

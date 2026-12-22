@@ -31,7 +31,7 @@ import { cityOccupiedLine, cityProductionWarning, FORECAST_ASSUMPTIONS, queueHea
 import { pendingDecisions } from '../turnFlow';
 import { closeTips } from './Tip';
 import { CapitalNote, CapitalStarGlyph, KickerDot } from './CapitalStar';
-import { capitalLine, capitalMark, replacementKickerLine } from '../capitalMark';
+import { capitalLine, capitalMark, replacementKickerLine, unseated } from '../capitalMark';
 import { hallCardText, hallStands } from './goalText';
 import { lockedWonders, otherWonderSite, yamRelayHint } from '../wonderLocks';
 import { captureBounty } from '../foreignCity';
@@ -236,12 +236,12 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   });
   // The star marks the original capital for the whole game (the scoring rule), not the current capital. In the common case, your own
   // founding city, the line is a tooltip so it costs the build list no room; any other original capital prints it under the head.
-  const capMark = capitalMark(view, city);
+  const observerActive = useGame(isReadOnlyObserver);
+  const capMark = capitalMark(observerActive ? unseated(view) : view, city);
   const capKicker = (placement: 'right' | 'bottom') => capMark
     ? <Tip content={capitalLine(view, capMark)} placement={placement}><CapitalStarGlyph mark={capMark} size={11} /></Tip> : <KickerDot />;
   // A replacement capital says what it is on hover: it is the current capital, but capturing it scores nothing.
   const replacedLine = replacementKickerLine(view, city);
-  const observerActive = useGame(isReadOnlyObserver);
   const kickerLabel = !observerActive && city.owner === view.me ? <>Your {city.visible && city.is_capital ? 'capital' : 'city'} <PlayerBadge id={city.owner} /></>
     : <>{city.visible && city.is_capital ? 'Capital' : 'City'} of <PlayerBadge id={city.owner} /> {owner ? empireOfPlayer(view, owner.id) : 'the unknown'}</>;
   // The sticky head: name, three numbers and, for a city you can see into, its yields row, so scrolling to the build
@@ -308,7 +308,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
       {showingRazing && <div className="cp-status cp-exposed" data-testid="city-razing-status">
         <span>Razing — loses 1 population/turn ({razeTurns} {razeTurns === 1 ? 'turn' : 'turns'} left){city.owner === view.me && !noGold ? ' · +10 Gold/turn' : ''}</span>
       </div>}
-      {capMark && !(capMark.own && city.owner === view.me) && <div className="cp-capital"><CapitalNote view={view} mark={capMark} testId="city-capital" /></div>}
+      {capMark && !(capMark.founder === view.me && city.owner === view.me) && <div className="cp-capital"><CapitalNote view={view} mark={capMark} testId="city-capital" /></div>}
       {/* Rome's Colonia and Egypt's tomb: public goal cities, named with whose goal it is and who scores now. */}
       {goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(view, g)}</span>

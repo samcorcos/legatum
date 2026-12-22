@@ -104,9 +104,9 @@
     max-width: min(24rem, calc(100vw - var(--dock-width, 352px) - var(--race-width, 320px) - 56px));
   }
 }
-/* Up to 1180 px a report beside a city panel stands over the shifted minimap: hide it, never leave a strip (as
+/* Up to 1290 px a report beside a city panel stands over the shifted minimap: hide it, never leave a strip (as
    touch.css does in a short window at 960 px and below). In the desktop frame the minimap stands in the console, clear of both. */
-@media (min-width: 961px) and (max-width: 1180px) {
+@media (min-width: 961px) and (max-width: 1290px) {
   .game:not(.desk-game):has(.report):has(.city-panel) .minimap { visibility: hidden; }
 }
 /* On wide desktops (e.g. 1440x900) with both a left panel and an open Turn report, size the docked

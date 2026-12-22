@@ -123,16 +123,16 @@ describe('Eliminated spectator experience (Stage 2 of #955)', () => {
     const buttons = [...dialog.querySelectorAll('button')].map((b) => b.textContent);
     expect(buttons).toEqual(['Watch the rest of the game', 'Leave game']);
 
-    // 2. Click Watch -> dismisses Defeat, shows Spectating · Full map badge and perspective switcher.
+    // 2. Click Watch -> dismisses Defeat, shows Spectating · God view badge and perspective switcher.
     act(() => {
       dialog.querySelector<HTMLButtonElement>('[data-go-primary]')!.click();
     });
     expect(container.querySelector('dialog')).toBeNull();
-    expect(getByTestId('obs-god-badge').textContent).toBe('Spectating · Full map');
+    expect(getByTestId('obs-god-badge').textContent).toBe('Spectating · God view');
     expect(getByTestId('spectator-bar')).toBeTruthy();
     const select = getByTestId('spectator-perspective') as HTMLSelectElement;
     expect(select.value).toBe('god');
-    expect(select.options[0].textContent).toBe('All Empires (Full Map)');
+    expect(select.options[0].textContent).toBe('God view');
     // Dead planning chrome is suppressed in SeatBar.
     expect(container.textContent).not.toContain('Pending orders');
     expect(container.textContent).toContain('Room Progress');

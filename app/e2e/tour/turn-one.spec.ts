@@ -442,7 +442,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const report = page.getByRole('complementary', { name: 'Turn report' });
     await expect(report).toBeVisible();
     await report.getByRole('button', { name: /^Previous turn/ }).click();
-    await expect(report.locator('.report-kicker')).toHaveText('1 turn ago');
+    await expect(report.locator('.report-age')).toHaveText('1 turn ago');
     await shot(page, size, '25-turn-report-history');
   });
 

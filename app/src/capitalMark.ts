@@ -23,6 +23,9 @@ export interface CapitalMark {
 }
 
 type MarkView = Pick<PlayerView, 'me' | 'team' | 'players'>;
+/** The view for words that say "you" or "your" to someone who only watches: they own nothing, so every empire goes by its name. */
+export const unseated = (view: PlayerView): PlayerView => ({ ...view, me: -1, team: -1 });
+
 type MarkCity = Pick<CityView, 'id' | 'owner' | 'original_capital' | 'original_capital_of'>;
 
 /** The mark for a city, or null when it is not an original capital (a replacement capital gets none). */
