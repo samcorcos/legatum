@@ -91,8 +91,8 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
     expect(rectsOverlap(cityBox!, minimapBox!)).toBe(false);
     expect(minimapBox!.y + minimapBox!.height).toBeLessThanOrEqual(barBox!.y);
 
-    // The same in narrower windows, where the bar sits under the minimap, on one row and clear of the window's edge (#2535).
-    for (const width of [860, 720]) {
+    // The same at 1000 px and in narrower windows; up to 980 px the bar sits under the minimap, on one row and clear of the window's edge (#2535).
+    for (const width of [1000, 970, 860, 720]) {
       await page.setViewportSize({ width, height: 600 });
       await expect.poll(async () => {
         const bar = (await page.locator('.observer-bar').boundingBox())!;
@@ -112,7 +112,9 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
       await expect(page.locator('.report')).toBeVisible();
       await expect.poll(async () => rectsOverlap((await page.locator('.report').boundingBox())!, (await page.locator('.observer-bar').boundingBox())!),
         { message: `${width}: a long report is clear of the observer bar` }).toBe(false);
+      await expect(page.locator('.minimap'), `${width}: no strip of minimap shows under the report`).toBeHidden();
       await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ report: null, reportOpen: false }));
+      expect(await page.locator('.lr-track').evaluate((e) => e.scrollWidth - e.clientWidth), `${width}: every portrait is whole`).toBeLessThanOrEqual(0);
     }
     await page.setViewportSize({ width: 1000, height: 600 });
 

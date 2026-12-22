@@ -3422,11 +3422,11 @@ dialog.tech-modal::backdrop {
 }
 
 /* ---------- Turn report ---------- */
-.game .report { top: calc(var(--story-top) + var(--report-drop, 0px)); right: var(--story-right); width: min(360px, calc(100% - var(--story-left) - var(--story-right))); max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - 16px); }
+.game .report { top: calc(var(--story-top) + var(--report-drop, 0px)); right: var(--story-right); width: min(360px, calc(100% - var(--story-left) - var(--story-right))); max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--report-foot, 16px)); }
 /* The first card holds the report. Later cards leave it a separate, scrollable space. */
 .game:has(.moment-card) .report {
   top: calc(var(--story-top) + var(--moment-lane-height, 0px) + 8px);
-  max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 24px);
+  max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 8px - var(--report-foot, 16px));
 }
 
 .report {

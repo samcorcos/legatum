@@ -12,3 +12,9 @@
 - **The spectator bar is an observer bar too.** `.game:has(.observer-bar:not(.clean))` matches an eliminated player's
   spectator bar, which up to 760 px still spans the window above the turn dock. Removing the two-row lift put the
   minimap under it. Its own lift needs the longer selector (`.observer-bar.spectator-bar:not(.clean)`) to win.
+- **A breakpoint copied from the page layout is not where a box runs out of room.** The bar's switch sat at 960 px,
+  where the panels change, but the bar still ran over the minimap's corner up to about 975 px. Its own switch is now at
+  980 px. Measure the overlap at each side of a breakpoint, not only at the usual window sizes.
+- **Reserve the foot of a panel with a variable, not one rule per width.** The report's height was limited above the bar
+  only up to 960 px, so at 1000x600 a long report covered Play, Step and Speed. The report now reads `--report-foot`,
+  and the observer bar sets it.

@@ -71,6 +71,14 @@ it('Last turn in This Turn shows how the turn went and reopens the report', () =
   expect($('.report')).toBeNull();
 });
 
+it('the footer names This Turn only for a player: an observer has no such panel', () => {
+  useGame.setState({ reportOpen: true });
+  render();
+  expect($('.report-foot')?.textContent).toBe('Reopen any time: Turn report in This Turn, or L');
+  act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: true } })));
+  expect($('.report-foot')?.textContent).toBe('Reopen any time: Turn report or L');
+});
+
 it('shows the shared insignia on a promotion report line', () => {
   const mine = view.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
   const promoted = report(3, [{ type: 'UnitPromoted', unit: mine.id, owner: 0, unit_kind: 'Spearman', level: 4, healed: 0, at: mine.pos }]);
