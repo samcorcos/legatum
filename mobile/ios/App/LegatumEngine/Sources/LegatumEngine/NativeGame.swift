@@ -26,7 +26,7 @@ final class NativeGame: ObservableObject {
     /// A turn is resolving, or a game is starting: buttons wait.
     @Published private(set) var busy = false
     /// The last resolved turn's lines, shown for a moment.
-    @Published private(set) var summary: [String] = []
+    @Published private(set) var summary: [SummaryLine] = []
     /// Why starting a game failed, on the title.
     @Published var problem: String?
     /// The newest saved game, for Continue on the title (`NativeSaves`).
@@ -393,7 +393,7 @@ final class NativeGame: ObservableObject {
         screen = .online
     }
 
-    /// Ask before ending the game for every player.
+    /// Ask before ending the game for every player, or before closing a finished one.
     func askEndOnlineGame() {
         onlineAsk = .endGame(over: snapshot?.finished == true)
     }
@@ -527,11 +527,14 @@ final class NativeGame: ObservableObject {
     }
 
     /// Choose a picker row: build it first in the picker's city, or research it next.
-    func choose(_ row: PickerRow, in picker: PickerSnapshot) {
+    func choose(_ row: PickerRow, in picker: PickerSnapshot) { choose(row.item, in: picker) }
+
+    /// Choose a row's item, or the same build on another of its tiles.
+    func choose(_ item: JSONValue, in picker: PickerSnapshot) {
         if picker.isResearch {
-            send(["m": "research", "tech": row.item.any])
+            send(["m": "research", "tech": item.any])
         } else if let city = picker.city {
-            send(["m": "build", "city": Int(city), "item": row.item.any])
+            send(["m": "build", "city": Int(city), "item": item.any])
         }
     }
 
@@ -628,11 +631,15 @@ final class NativeGame: ObservableObject {
         }
     }
 
+    /// The turn's lines stay 4 seconds, counted from when no game moment covers them.
     private func showSummary(of snapshot: Snapshot) {
-        guard let last = snapshot.lastTurn, last.turn != summaryTurn else { return }
-        summaryTurn = last.turn
-        summary = last.lines ?? []
-        summaryHide?.cancel()
+        if let last = snapshot.lastTurn, last.turn != summaryTurn {
+            summaryTurn = last.turn
+            summary = last.lines ?? []
+            summaryHide?.cancel()
+            summaryHide = nil
+        }
+        guard !summary.isEmpty, summaryHide == nil, snapshot.moment == nil else { return }
         let hide = DispatchWorkItem { [weak self] in self?.summary = [] }
         summaryHide = hide
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: hide)

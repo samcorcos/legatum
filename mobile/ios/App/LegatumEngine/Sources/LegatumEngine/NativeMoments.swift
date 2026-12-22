@@ -30,7 +30,8 @@ struct MomentInfo: Decodable, Equatable {
     let standings: [MomentStandingInfo]
     /// The filled button's words.
     let primary: String
-    /// "research", "production", "race", "pay" (queue the Age card's payment) or "title"; nil puts the moment away.
+    /// "research", "production", "race", "pay" (queue the Age card's payment), "game_report" or "title"; nil puts the
+    /// moment away.
     let action: String?
     /// The quiet button beside it.
     let later: String?
@@ -470,7 +471,7 @@ struct MomentPlate: View {
     private var dock: some View {
         HStack(spacing: 8) {
             if let at = moment.at, moment.later == nil {
-                Button("Show on the map") { game.momentShow(at) }
+                Button("Show on map") { game.momentShow(at) }
                     .buttonStyle(AtlasButtonStyle())
             }
             if let later = moment.later {

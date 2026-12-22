@@ -79,13 +79,19 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     health; a city's row opens its page, a unit's selects it on the map, and the button goes to the first one that
     waits for a decision (aircraft are not listed: the page says they are on their city's page);
   - the turn report (`NativeReport.swift`, `crates/native/src/report.rs`), from the game menu or the end-of-turn
-    lines: last turn's events in three sections (War, Your empire, The world), most important first; a line with a
-    place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns
-    and movement are still only in the classic screens' report;
+    lines: last turn's events in up to four sections (Victory race, War, Your empire, The world), most important
+    first; a line with a place shows it on the map. A long row is cut to its first sentence as on the web's phone, and
+    opens the rest under it, with Show on map if it has a place; a line that shows a health change or opens with a
+    unit's own name stays whole. The
+    lines are the web's; it lists the ones that concern you or
+    everyone and a few public ones about a rival. Moves are left out;
   - game moments (`NativeMoments.swift`, found in Rust by `crates/native/src/moments.rs`): your new era, a new Age's
     score check with Pay the price, a world wonder built, a wonder race lost, a wonder or city taken or razed, a
     team reaching its victory target, your empire's fall and the end of the game, one plate at a time over the game, with the era's film where the web
     plays one. Smaller moments (first contact, a technology, a city founded) stay in the turn report;
+  - the game report (`NativeGameReport.swift`, `crates/client/src/postgame.rs`), from the end plate's Game report:
+    Summary (final standings and your story), Over time (one measure at a time, a line per empire) and Battles; its
+    dock holds View the map and Back to title (Leave game online);
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
   - the victory race and diplomacy (`NativeRivals.swift`, `crates/native/src/rivals.rs`): your VP of your target and
     the leader's at the right of the top bar's research line (scores in a score game); a tap opens the race (living teams ranked, Peace, War

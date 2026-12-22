@@ -18,8 +18,12 @@ describe('MovePips', () => {
     expect(road.querySelectorAll('i.on')).toHaveLength(2);
     expect(road.querySelectorAll('i.bonus')).toHaveLength(2);
     const coast = render(<MovePips moves={3} max={2} bonus="coast" />).container.querySelector('.move-pips')!;
-    expect(coast.getAttribute('aria-label')).toBe('3 moves, including 1 from starting on the coast');
+    expect(coast.getAttribute('aria-label')).toBe('3 moves, including 1 from starting on the Coast');
     expect(coast.querySelectorAll('i.bonus')).toHaveLength(1);
+  });
+  it("names both counts when a rival's Railways is unknown", () => {
+    const { container } = render(<MovePips moves={3} max={2} bonus="maybeRailway" />);
+    expect(container.querySelector('.move-pips')!.getAttribute('aria-label')).toBe('3 moves, or 4 if its empire knows Railways');
   });
   it('counts a single move as "1 move"', () => {
     const { container } = render(<MovePips moves={1} max={2} bonus={null} />);

@@ -458,7 +458,7 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
     facts.push({ tone: 'bad', strong: true, text: a.surprise ? 'War is in effect now.' : `War is in effect from turn ${a.effectiveTurn}, the turn you are planning.` });
     // The report's line when it says more than that (who they attacked, where); "War: X and Y · begins turn N" only
     // says the war again.
-    if (!a.line.text.endsWith('War started this turn')) facts.push({ tone: 'bad', text: a.line.text, ...(a.line.text.startsWith('War: ') ? { restates: true } : {}) });
+    if (!a.line.text.endsWith('declared war on you')) facts.push({ tone: 'bad', text: a.line.text, ...(a.line.text.startsWith('War: ') ? { restates: true } : {}) });
     // The report's details for a war are how it started: a surprise war, a turn played out at Peace, allies defending.
     for (const d of a.line.details.filter((d) => !d.startsWith('Declared by'))) facts.push({ tone: 'neutral', rule: true, text: d });
     facts.push({ tone: 'neutral', rule: true, text: 'At War, both sides can attack and enter each other’s territory.' });

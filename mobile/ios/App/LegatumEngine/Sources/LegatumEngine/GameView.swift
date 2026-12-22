@@ -17,7 +17,8 @@ struct GameView: View {
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
             || game.snapshot?.citiesPage != nil || game.snapshot?.armyPage != nil
             || (game.onlineSeatsOpen && game.snapshot?.online != nil)
-            || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil || momentOpen
+            || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil
+            || game.snapshot?.gameReport != nil || momentOpen
     }
 
     /// A game moment covers everything, pages included (NativeMoments.swift).
@@ -86,6 +87,8 @@ struct GameView: View {
                     UnitPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if let report = game.snapshot?.gameReport {
+                    GameReportPage(report: report, game: game)
                 } else if game.onlineSeatsOpen, let online = game.snapshot?.online {
                     OnlineSeatsPage(status: online, game: game)
                 } else if let snapshot = game.snapshot, let prompt = snapshot.warPrompt {
@@ -159,7 +162,7 @@ struct TopBar: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 12) {
-                    Text("Turn \(snapshot.turn)")
+                    Text("Turn \(snapshot.shownTurn)")
                         .font(Atlas.title(18))
                         .foregroundColor(Atlas.ink)
                     Text("\(snapshot.gold) Gold (\(signed(snapshot.goldPerTurn)))")
@@ -261,17 +264,22 @@ struct TopBar: View {
 
 /// What the turn that just ended did to you, for a few seconds (a tap opens the turn report).
 struct TurnSummary: View {
-    let lines: [String]
+    let lines: [SummaryLine]
     let open: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        ToneMark(tone: line.tone)
+                        Text(line.text)
+                            .font(Atlas.body(14))
+                            .foregroundColor(Atlas.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(ToneMark.said(line.tone, line.text))
                 }
             }
             Spacer(minLength: 0)

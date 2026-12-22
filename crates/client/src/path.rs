@@ -1,13 +1,13 @@
 //! Route search primitives over what the viewer knows. Mirrors `app/src/path.ts` (`viewCost`,
-//! `roadMoves`, `turnStartBonus`, `findPath`, `pathTurns`, `crossingFaults`,
+//! `standingBonus`, `turnStartBonus`, `findPath`, `pathTurns`, `crossingFaults`,
 //! `routeAroundFriends`) on top of the core's `path::find_path_by_step`, `path::crossing_end`
 //! and `PlayerView::unit_step_cost_from`.
 //!
 //! The core's own `path::route_around_friends` is the resolver's costing. The client keeps its
 //! own copy of the friend logic because the preview prices a turn start the way
-//! `rules::units::reset_turn` pays it: a road gives `RAILWAY_MOVES` once the viewer knows
-//! Railways, and a hop that starts on a road may use the road's extra move. The core search
-//! gives +1 for a road or Coast start and no road bonus to a hop.
+//! `rules::units::reset_turn` pays it: a road gives `RAILWAY_MOVES` once the mover's empire knows
+//! Railways, and a hop that starts on a road may use the road's extra move. The core search gives
+//! +1 for a road or Coast start and no road bonus to a hop.
 
 use crate::rel::{BorderSteps, neutral_tiles};
 use legatum_core::data::{COAST_MOVES, RAILWAY_MOVES, ROAD_MOVES};
@@ -59,12 +59,30 @@ impl<'a> ViewCost<'a> {
     }
 }
 
-/// TS `roadMoves`: the extra moves for starting a turn on a road, 2 once the viewer knows Railways.
-pub fn road_moves(view: &PlayerView) -> i32 {
-    if view.research.known.contains(&TechId::Railways) {
-        RAILWAY_MOVES
-    } else {
-        ROAD_MOVES
+/// TS `knowsRailways`: whether `owner`'s empire knows Railways, or `None` when the viewer can't tell.
+/// Another empire's technologies are hidden, but how many know each one is public
+/// (`TechOption::known_by`): none or all of them settles it. Barbarians never do.
+fn knows_railways(view: &PlayerView, owner: legatum_core::PlayerId) -> Option<bool> {
+    if owner == view.me {
+        return Some(view.research.known.contains(&TechId::Railways));
+    }
+    if !view.players.iter().any(|p| p.id == owner) {
+        return Some(false);
+    }
+    let catalog = &view.research.catalog;
+    let known_by = catalog
+        .iter()
+        .find(|t| t.tech == TechId::Railways)
+        .map_or(0, |t| t.known_by);
+    let others = view
+        .players
+        .iter()
+        .filter(|p| p.alive && p.id != view.me)
+        .count() as i32;
+    match known_by {
+        0 => Some(false),
+        n if n >= others => Some(true),
+        _ => None,
     }
 }
 
@@ -76,7 +94,8 @@ pub struct TurnStart<'a> {
     roads: bool,
     /// The mover can embark (TS `viewCoast` is undefined otherwise).
     coast: bool,
-    pub road_bonus: i32,
+    /// Whether the mover's empire knows Railways; `None` when the viewer can't tell.
+    pub railways: Option<bool>,
 }
 
 impl<'a> TurnStart<'a> {
@@ -85,7 +104,7 @@ impl<'a> TurnStart<'a> {
             view,
             roads: view.tiles.iter().any(|t| t.road != 0),
             coast: view.can_embark_coast(owner),
-            road_bonus: road_moves(view),
+            railways: knows_railways(view, owner),
         }
     }
 
@@ -106,11 +125,25 @@ impl<'a> TurnStart<'a> {
         self.coast
     }
 
-    /// TS `turnStartBonus`: road first, then Coast.
+    /// The extra moves the mover surely gets for starting a turn on a road: 1, 2 with Railways.
+    fn road_bonus(&self) -> i32 {
+        if self.railways == Some(true) {
+            RAILWAY_MOVES
+        } else {
+            ROAD_MOVES
+        }
+    }
+
+    /// TS `standingBonus`: road first, then Coast. Only an embarked unit stands on Coast, so that
+    /// needs no tech check.
     pub fn bonus(&self, at: Hex) -> i32 {
         if self.road(at) {
-            self.road_bonus
-        } else if self.coast(at) {
+            self.road_bonus()
+        } else if self
+            .view
+            .tile(at)
+            .is_some_and(|t| t.terrain == Some(Terrain::Coast))
+        {
             COAST_MOVES
         } else {
             0

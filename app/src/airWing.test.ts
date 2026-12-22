@@ -119,6 +119,30 @@ describe('what an aircraft is doing, in plain words', () => {
     expect(state.kind).toBe('ordered');
     expect(airHeadline(fighter, city, state)).toBe('Striking this turn, so it will not intercept');
     expect(airHeadline(bomber, city, airState(v, city, bomber, [{ type: 'AirStrike', plane: 51, target: fromOffset(10, 8) }], undefined))).toBe('Striking this turn');
+    // At a city with an Air Defence, each ordered strike says what becomes of it: the lowest id's is stopped (#2519).
+    const city2 = addCity(v, 2, 'Nicaea', fromOffset(9, 8));
+    city2.has_air_defence = true;
+    const at = (plane: number): Order => ({ type: 'AirStrike', plane, target: city2.pos });
+    const says = (plane: typeof bomber, orders: Order[]) => airHeadline(plane, city, airState(v, city, plane, orders, undefined), v, orders);
+    expect(says(bomber, [at(51)])).toBe('Striking this turn · Air Defence stops the strike');
+    expect(says(bomber, [at(51), at(50)])).toBe('Striking this turn · Air Defence stops your other strike');
+    expect(says(fighter, [at(51), at(50)])).toBe('Striking this turn · Air Defence stops the strike');
+    expect(says({ ...bomber, kind: 'StealthBomber' }, [at(51)])).toBe('Striking this turn');
+    expect(airChoices(v, city, bomber, [at(51)], [], undefined).stopped).toBe(true);
+    expect(airChoices(v, city, bomber, [at(51), at(50)], [], undefined).stopped).toBe(false);
+    // A teammate's older aircraft in reach may strike first, and their orders are not in the view (#2532).
+    const mate = addCity(v, 1, 'Zurich', fromOffset(8, 10));
+    const withMate = (id: number, kind: AircraftView['kind'], from = mate) => {
+      v.aircraft = [...v.aircraft!.filter((a) => a.owner === 0), { id, owner: 1, kind, city: from.id, hp: 100 }];
+      return says(bomber, [at(51)]);
+    };
+    expect(withMate(49, 'Bomber')).toBe('Striking this turn · Air Defence may stop it');
+    expect(airChoices(v, city, bomber, [at(51)], [], undefined).stopped).toBe(true);
+    expect(says(bomber, [at(51), at(50)])).toBe('Striking this turn · Air Defence stops another strike');
+    const stops = 'Striking this turn · Air Defence stops the strike';
+    expect(withMate(52, 'Bomber')).toBe(stops);
+    expect(withMate(49, 'StealthBomber')).toBe(stops);
+    expect(withMate(49, 'Bomber', addCity(v, 1, 'Basel', fromOffset(8, 24)))).toBe(stops);
     // An ordered Fighter is not on guard.
     expect(fightersOnGuard(v, [strike], undefined)).toEqual([]);
   });

@@ -4,10 +4,11 @@
 //!
 //! Replays every tape (no AI) and counts, from the orders and the engine's own events: games in
 //! which any empire reached the Flight era, built a Fighter or Bomber, ordered a Bomber or Fighter
-//! strike, saw a strike land, and saw a Fighter meet a strike; plus totals per game and the median
+//! strike, saw a strike land, and saw a Fighter meet a strike; strikes an Air Defence stopped; plus totals per game and the median
 //! turn of the first Flight technology and of the first aircraft strike. Barbarians have no aircraft.
 //! Run on the same binary that recorded the tapes (a replay under other rules diverges).
 use legatum_core::Order;
+use legatum_core::rules::air::air_defence_at;
 use legatum_core::{Event, ProductionItem, TechId, UnitKind, resolve_turn};
 use legatum_wasm::tape::Tape;
 use std::collections::BTreeMap;
@@ -21,6 +22,11 @@ struct Game {
     strike_orders: BTreeMap<&'static str, u32>,
     strikes_landed: BTreeMap<&'static str, u32>,
     interceptions: u32,
+    /// Strikes ordered at a city whose Air Defence stops them, and those ordered after one there.
+    defence_stopped: u32,
+    defence_passed: u32,
+    /// Aircraft those stopped strikes cost.
+    defence_losses: u32,
     rebases: u32,
 }
 
@@ -50,7 +56,31 @@ fn replay(path: &std::path::Path) -> Result<Game, String> {
                 }
             }
         }
+        let mut stopped = Vec::new();
+        for (player, list) in &t.orders {
+            // The Air Defence meets the lowest aircraft id (other empires' strikes
+            // and Wars declared this turn not counted).
+            let mut at: BTreeMap<_, Vec<_>> = BTreeMap::new();
+            for o in list {
+                if let Order::AirStrike { plane, target } = o
+                    && planes
+                        .get(plane)
+                        .is_some_and(|k| *k != UnitKind::StealthBomber)
+                    && air_defence_at(&state, *player, *target, &Default::default()).is_some()
+                {
+                    at.entry(*target).or_default().push(*plane);
+                }
+            }
+            g.defence_stopped += at.len() as u32;
+            g.defence_passed += at.values().map(|p| p.len() as u32 - 1).sum::<u32>();
+            stopped.extend(at.values().filter_map(|p| p.iter().min()));
+        }
         let (next, events) = resolve_turn(&state, &t.orders);
+        // An aircraft whose city fell the same turn counts as lost here too.
+        g.defence_losses += stopped
+            .iter()
+            .filter(|p| !next.aircraft.iter().any(|a| a.id == **p))
+            .count() as u32;
         for e in &events {
             match e {
                 Event::TechResearched {
@@ -147,6 +177,13 @@ fn main() {
         "a Fighter met a strike in {}   (total {})",
         pct(share(&|g| g.interceptions > 0)),
         total(&|g| g.interceptions)
+    );
+    println!(
+        "strikes at a city with an Air Defence: {} stopped ({} aircraft lost), {} let through by an earlier one   (in {})",
+        total(&|g| g.defence_stopped),
+        total(&|g| g.defence_losses),
+        total(&|g| g.defence_passed),
+        pct(share(&|g| g.defence_stopped > 0))
     );
     println!(
         "rebases (resolved): {} in total, {:.2} per game",

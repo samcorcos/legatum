@@ -125,7 +125,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await dismissCelebrations(page);
     const report = await openReport(page);
     await expect(report).toContainText('combined assault by your 2 Spearmen');
-    await expect(report).toContainText(/its counterattack was split/i);
+    await expect(report).toContainText(/the attackers shared its counterattack/i);
     await scrollWithinReport(report.getByText(/combined assault by your 2 Spearmen/).first());
     await shot(page, size, '21g-report-combined-assault');
   });

@@ -4,6 +4,7 @@
 
 use legatum_client::intent::TapMode;
 use legatum_core::diplomacy::{ResourceTerm, TreatyKind};
+use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Hex, Order, TeamId, UnitId};
 use serde::Deserialize;
@@ -68,6 +69,12 @@ enum Request {
     },
     /// The race, best first: `[{team, rank, unmet, ...}]` (`legatum_client::diplomacy::race`).
     Race,
+    /// The turn report's lines, each with its phone row's sentence and the rest, for each turn's events in `turns`,
+    /// with this view as the one after it (`legatum_client::report::format_events`).
+    ReportLines {
+        before: Option<Box<PlayerView>>,
+        turns: Vec<Vec<VisibleEvent>>,
+    },
     /// What the unit page says about every unit in sight, with what its upgrade gains and costs step by step.
     UnitFacts,
     /// The deal table's figures for terms offered to `team` (`legatum_client::deals`).
@@ -104,6 +111,8 @@ enum Request {
     Ledger,
     /// What the music is for (`legatum_client::music::music_for_view`).
     Music,
+    /// The finished game's report, without the empires' inks, or null (`legatum_client::postgame::game_report`).
+    GameReport,
 }
 
 /// Answer one request about `view` as JSON.
@@ -200,6 +209,17 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .collect::<Vec<_>>()
         ),
         Request::Race => json!(legatum_client::diplomacy::race(&view)),
+        Request::ReportLines { before, turns } => json!(
+            turns
+                .iter()
+                .map(|events| {
+                    legatum_client::report::format_events(before.as_deref(), &view, events)
+                        .iter()
+                        .map(|l| json!({ "line": l, "short": l.short() }))
+                        .collect::<Vec<_>>()
+                })
+                .collect::<Vec<_>>()
+        ),
         Request::UnitFacts => Value::Object(
             view.units
                 .iter()
@@ -271,6 +291,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
         }
         Request::Ledger => json!(legatum_client::ledger::ledger(&view)),
         Request::Music => json!(legatum_client::music::music_for_view(&view)),
+        Request::GameReport => json!(legatum_client::postgame::game_report(&view, |_| String::new())),
     };
     Ok(answer.to_string())
 }

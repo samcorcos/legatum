@@ -4,6 +4,7 @@
 // sheet of every empire and Everything. The turn medallion stays at its left with no badge. An eliminated player
 // watching a live game keeps the cluster's End turn and gets the portrait on its own (`PerspectiveMedallion`).
 import { useEffect, useState } from 'react';
+import { endTurn } from '../../gameOutcome';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
@@ -84,8 +85,8 @@ export function PlaybackBar({ onOpenTurn }: { onOpenTurn: () => void }) {
   const atEnd = view.finished && observer.cursor >= observer.history.length - 1;
   const nextSpeed = OBSERVER_SPEEDS[(OBSERVER_SPEEDS.indexOf(observer.speed) + 1) % OBSERVER_SPEEDS.length]!;
   return <div data-overlay-slot="turn-dock" style={{ display: 'contents' }}>
-    <button type="button" className="m-fl m-turn" aria-label={`This Turn: turn ${view.turn}`} aria-haspopup="dialog" onClick={() => { onOpenTurn(); feel.select(); }}>
-      <span><small>Turn</small><b data-testid="turn-number">{view.turn}</b></span>
+    <button type="button" className="m-fl m-turn" aria-label={`This Turn: turn ${endTurn(view)}`} aria-haspopup="dialog" onClick={() => { onOpenTurn(); feel.select(); }}>
+      <span><small>Turn</small><b data-testid="turn-number">{endTurn(view)}</b></span>
     </button>
     <div className="m-fl m-play" role="toolbar" aria-label="Playback" data-testid="playback-bar">
       <button type="button" className="m-play-btn" aria-label="Step back 1 turn" disabled={!canStepBack(observer)} onClick={() => { feel.select(); stepBack(); }} data-testid="playback-back">

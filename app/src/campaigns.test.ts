@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { addCampaignOrders, campaignOf, campaignOffer, campaignPhase, campaignsOf, nearestReinforcement, phaseLabel, setCampaign } from './campaigns';
+import { addCampaignOrders, campaignOf, campaignOffer, campaignPhase, campaignsOf, nearestReinforcement, phaseLabel, restoreCampaignOrders, setCampaign } from './campaigns';
 import { loadWasmModule } from './wasmClient';
 import { FixtureClient, refreshVision, spawnUnit } from './test/fixtureEngine';
 import { coreFixture } from './test/coreFixture';
@@ -69,6 +69,30 @@ it('offers a campaign on the third unit ordered at one enemy city, and joining h
   const off = setCampaign(second, next, horses, null);
   expect(off.filter((o) => o.type === 'SetCampaign')).toHaveLength(3);
   expect(off.filter((o) => UNIT_ACTIONS.has(o.type))).toEqual([{ type: 'SleepUnit', unit: horses[0] }]);
+});
+
+it('tells the campaign orders from the player\'s in a list the host hands back', async () => {
+  await loadWasmModule();
+  const { client, view, horses, city } = army();
+  client.endTurn({ 0: await addCampaignOrders(view, setCampaign([], view, horses, city)) });
+  const next = client.view(0);
+  const inCampaign = (orders: Order[]) => next.units.filter((u) => horses.includes(u.id) && campaignOf(u, orders) === city).map((u) => u.id);
+  const handedBack = (orders: Order[]) => JSON.parse(JSON.stringify(orders)) as Order[];
+
+  // Ready with one member held back by hand: only the other two march with the campaign, before and after.
+  const sent = await addCampaignOrders(next, [{ type: 'SleepUnit', unit: horses[0]! }]);
+  const held = handedBack(sent);
+  expect(inCampaign(held)).toEqual([]);
+  expect(await restoreCampaignOrders(next, held)).toBe(true);
+  expect(inCampaign(held)).toEqual(horses.slice(1));
+  // Ready again sends the same orders, once each.
+  const texts = (orders: Order[]) => orders.map((o) => JSON.stringify(o)).sort();
+  expect(texts(await addCampaignOrders(next, held))).toEqual(texts(sent));
+
+  // Sent before Ready: a member's order the planner would not give is the player's, so that member still leaves.
+  const byHand = handedBack([{ type: 'SleepUnit', unit: horses[0]! }]);
+  expect(await restoreCampaignOrders(next, byHand)).toBe(false);
+  expect(inCampaign(byHand)).toEqual(horses.slice(1));
 });
 
 it('sends a member that stands in its own city instead of keeping it as the garrison', async () => {

@@ -2,7 +2,7 @@
 // shot at the user's laptop (1000x600) and 1440x900, with fit assertions: the dialog sits inside the window,
 // nothing under it scrolls (the report's own lists scroll inside their panels), and the primary is on screen.
 // Fixtures are real end states of the user's own games with the core's recorded history
-// (src/test/fixtures/postgame-*.json).
+// (src/test/postGameFixture.ts says where they are kept).
 import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -85,6 +85,7 @@ for (const size of SIZES) {
         await page.locator('.gr-actions .btn.primary').click();
         const report = page.getByTestId('postgame-report');
         await expect(report).toBeVisible();
+        const ended = (await report.locator('.go-kicker').textContent())!.match(/Turn (\d+)/)![1]!;
         await expect(page.locator('.pg-actions .btn.primary')).toHaveText('Return to title');
         await snap(page, `${f}-report-race`, size);
         await fits(page, size);
@@ -106,6 +107,8 @@ for (const size of SIZES) {
         // Closed to look at the map, the turn dock's primary reopens the report.
         await page.getByRole('button', { name: 'Keep looking at the map' }).click();
         await expect(page.locator('dialog.gameover')).toHaveCount(0);
+        // The map names the turn the game ended on, as the report did.
+        await expect(page.getByTestId('turn-number')).toHaveText(ended);
         {
           await openRivals(page);
           const rivals = page.getByTestId('leader-ribbon-popover');

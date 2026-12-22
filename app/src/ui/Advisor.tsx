@@ -349,6 +349,8 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   if (target.name === 'research' && inShell()) {
     return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true };
   }
+  // Improve's rows (Upgrade, Siege) sit right under their heading in a small window: the ring lies on the button's edge.
+  if (el?.closest('.improve-row')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, tile: false, inset: true };
   // An Age card's Pay button fills its card under the card's last line: the ring is drawn on the button, not around it,
   // light on the gilt fill with a gilt line just outside it (#2147).
   if (target.name === 'ageCardPay' && el?.matches('.agc-pay')) return { x: r.left, y: r.top, width: r.width, height: r.height, tile: false, inset: true, onFill: true };
@@ -765,10 +767,12 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         const cities = blockers.filter((r) => r !== tools);
         const best = options.find(clearOf(blockers)) ?? (legend ? undefined : options.find(clearOf(cities))) ?? options.find(clearOf(must));
         let next = best === undefined || best === home ? null : Math.round(best);
-        // No height clears every banner: try either map edge, then beside an open panel.
+        // No height clears every banner, or in a narrow window the usual place covers a side panel: try either map edge, then beside an open panel.
         let nextLeft: number | null = null;
         // Judged for the CSS slot (the centre), not the card's current place, so it cannot flip back and forth.
-        const slot = innerWidth / 2 - box.width / 2;
+        // In the narrowest windows the centre would clip the turn button, so the slot stops short of it.
+        const dock = document.querySelector('.game .turn-action-dock')?.getBoundingClientRect();
+        const slot = Math.min(innerWidth / 2 - box.width / 2, dock?.width ? dock.left - 12 - box.width : Infinity);
         const slotFits = (rects: DOMRect[]) => {
           const atSlot = rects.filter((r) => r.right > slot && r.left < slot + box.width);
           const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
@@ -787,7 +791,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         if (inWindow && !cardCovers(panning ? every.filter(isMust) : [...every, ...panels], box)) {
           next = cardTop;
           nextLeft = cardLeft;
-        } else if (!slotFits(every)) {
+        } else if (!slotFits(every) || (innerWidth <= 960 && cardCovers(panels, new DOMRect(slot, best ?? home, box.width, box.height)))) {
           const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
           const passes = named.length && !slotFits(others) ? [every, others] : [every];
           // The usual column can't even clear what the step is about: a city's banner gives way before that does.
@@ -805,12 +809,16 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           }
           // A narrow window has no place clear of the side panels too: the control the step rings still wins.
           if (nextLeft === null && target && !slotFits([target])) {
-            for (const edgeTop of edgeTops) {
-              const candidate = cardEdgePosition([target], box.width, box.height, innerWidth, edgeTop);
-              if (candidate !== null) {
-                nextLeft = candidate;
-                next = edgeTop === home ? null : edgeTop;
-                break;
+            // A tile gives up the clear ring around it before the tile itself is covered.
+            const tight = step?.target?.kind === 'tile' ? [target, new DOMRect(target.x + target.width / 4, target.y + target.height / 4, target.width / 2, target.height / 2)] : [target];
+            last: for (const rect of tight) {
+              for (const edgeTop of edgeTops) {
+                const candidate = cardEdgePosition([rect], box.width, box.height, innerWidth, edgeTop);
+                if (candidate !== null) {
+                  nextLeft = candidate;
+                  next = edgeTop === home ? null : edgeTop;
+                  break last;
+                }
               }
             }
           }
@@ -841,6 +849,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
             if (Math.sign(shift) === (nextLeft < innerWidth / 2 ? 1 : -1)) centerOnWorld(viewport.x - shift / viewport.zoom, viewport.y, true);
           }
         }
+        if (nextLeft === null && slot < innerWidth / 2 - box.width / 2) nextLeft = slot + box.width / 2;
         if (next !== cardTop) setCardTop(next);
         if (nextLeft !== cardLeft) setCardLeft(nextLeft);
       }

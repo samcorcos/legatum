@@ -7,9 +7,10 @@
 //! Each plate is a kicker, a title and at most three lines, in the web plates' words, with the era painting and a
 //! film when the web has one. Smaller events (a city founded, a technology) stay in the turn report.
 
-use crate::report::cap;
 use legatum_client::diplomacy::plural_people;
 use legatum_client::pickers::item_name;
+use legatum_client::report::cap;
+use legatum_core::history::Chronicle;
 use legatum_core::view::PlayerView;
 use legatum_core::{
     BuildingKind, CityId, Event, Hex, PlayerId, ProductionItem, TeamId, data::VP_HOLD_TURNS,
@@ -35,7 +36,7 @@ pub struct Moment {
     pub art: Option<String>,
     /// The film that plays first, a path inside the app's web folder (`bundle-films.mjs`).
     pub film: Option<String>,
-    /// Where it happened: the quiet Show on the map.
+    /// Where it happened: the quiet Show on map.
     pub at: Option<Hex>,
     /// The score check's VP: your team's, the target, and the new Age card's VP while it is unpaid.
     pub vp: Option<MomentVp>,
@@ -1127,16 +1128,34 @@ pub fn fallen_moment(view: &PlayerView) -> Moment {
     m
 }
 
+/// The turn to show (`gameOutcome.ts::endTurn`): a finished game's is the one its win or draw is recorded on (the view
+/// has already moved to the next), on the end plate, the report and the map alike.
+pub fn end_turn(view: &PlayerView) -> u32 {
+    if !view.finished || view.continued_after_victory {
+        return view.turn;
+    }
+    view.history
+        .iter()
+        .flat_map(|h| &h.chronicle)
+        .find_map(|c| match c {
+            Chronicle::Won { turn, .. } | Chronicle::Drawn { turn } => Some(*turn),
+            _ => None,
+        })
+        .unwrap_or_else(|| view.turn_limit.map_or(view.turn, |l| view.turn.min(l)))
+}
+
 /// The end of the game (`EndGamePlate`, `gameOutcome.ts`): Victory, the winner's name on a loss, or Draw, the
 /// reason in one sentence, where you finished, and the first three. `won` is the core's reason (this turn's
 /// `GameWon`; else the chronicle's).
 pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
-    let chronicle = view.history.as_ref().and_then(|h| {
-        h.chronicle.iter().find_map(|c| match c {
-            legatum_core::history::Chronicle::Won { reason, .. } => Some(reason.clone()),
+    let chronicle = view
+        .history
+        .iter()
+        .flat_map(|h| &h.chronicle)
+        .find_map(|c| match c {
+            Chronicle::Won { reason, .. } => Some(reason.clone()),
             _ => None,
-        })
-    });
+        });
     let reason_text = won.map(str::to_string).or(chronicle);
     // A score game is decided by score: its ranking, its gap and its podium are in points.
     let score_game = is_score_game(view);
@@ -1162,7 +1181,7 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         None => rows,
     };
     let mine_won = winner == Some(view.team);
-    let turn = view.turn_limit.map_or(view.turn, |l| view.turn.min(l));
+    let turn = end_turn(view);
     let kind = match winner {
         Some(_) if mine_won => "victory",
         Some(_) => "defeat",
@@ -1289,9 +1308,16 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         "defeat" => film("defeat"),
         _ => None,
     };
-    m.primary = "View the map".into();
-    m.later = Some("Back to title");
-    m.later_action = Some("title");
+    if view.history.as_ref().is_some_and(|h| !h.empires.is_empty()) {
+        // Back to title is on the report only (the web's end plate also keeps its own link).
+        m.primary = "Game report".into();
+        m.action = Some("game_report");
+        m.later = Some("View the map");
+    } else {
+        m.primary = "View the map".into();
+        m.later = Some("Back to title");
+        m.later_action = Some("title");
+    }
     m
 }
 

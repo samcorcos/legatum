@@ -80,6 +80,18 @@ describe.skipIf(!available)('the air tray', () => {
     expect(page.querySelector('[data-testid="air-page-orders"]')!.contains(recon)).toBe(true);
   });
 
+  it('rings Upgrade for the air defence tip: More on the tray, then the orb on the page', () => {
+    render(901, true, (view) => {
+      view.economy = { ...view.economy, gold: 5000 };
+      view.supply = [{ resource: 'Silicon', spare: 1 } as never];
+      view.aircraft!.find((a) => a.id === 901)!.upgrade_options = [{ via: 'JetFighter', to: 'StealthFighter', cost: 100 }];
+    });
+    const more = targetElement({ kind: 'control', name: 'upgrade' })!;
+    expect(more.dataset.advisorAction).toBe('more');
+    act(() => more.click());
+    expect(targetElement({ kind: 'control', name: 'upgrade' })?.textContent).toContain('Upgrade');
+  });
+
   it('says Ready once: the Strike orb carries the target count', () => {
     render(900);
     const row = container.querySelector('[data-testid="air-row-900"] small')!;

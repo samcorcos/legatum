@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FightStrip } from './FightStrip';
+import { FightStrip, useStoryWaits } from './FightStrip';
 import { useGame } from '../store';
 import { useCombatFx } from '../feel';
 import { buildCombatPlan } from '../map/combatFx';
@@ -69,4 +69,21 @@ it('says only Skip on a phone or touch screen, which has no Esc key', () => {
   expect(host.querySelector('.fight-strip-skip')!.textContent).toBe('Skip');
   act(() => root.render(<FightStrip />));
   expect(host.querySelector('.fight-strip-skip .kbd')?.textContent).toBe('Esc');
+});
+
+it('leaves in the same update that lets the story in, however late the next frame is', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  try {
+    // A busy page: no animation frame runs after the fights end.
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    const Story = () => (useStoryWaits() ? null : <i data-story />);
+    const plan = play(0);
+    act(() => root.render(<><Story /><FightStrip /></>));
+    const up = () => ({ strip: !!host.querySelector('[data-testid="fight-strip"]'), story: !!host.querySelector('[data-story]') });
+    expect(up()).toEqual({ strip: true, story: false });
+    act(() => { vi.advanceTimersByTime(plan.queue!.end - 5); });
+    expect(up()).toEqual({ strip: true, story: false });
+    act(() => { vi.advanceTimersByTime(10); });
+    expect(up()).toEqual({ strip: false, story: true });
+  } finally { vi.useRealTimers(); }
 });

@@ -268,7 +268,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     const city = v.cities.find((c) => c.owner === v.me)!;
     const rival = v.players.find((p) => p.team !== v.team && p.alive && v.units.filter((u) => u.owner === p.id && u.military !== false).length >= 3)!;
     const attackers = v.units.filter((u) => u.owner === rival.id && u.military !== false).slice(0, 3);
-    // The formatter's own assault line ("… fell to a combined assault by …. Its counterattack was split, −7 each").
+    // The formatter's own assault line ("… fell to a combined assault by …. The attackers shared its counterattack: −7 each").
     const hit = (attacker: number, damage: number) => ({ type: 'Battle', attacker, attacker_owner: rival.id, defender: { kind: 'City', city: city.id, owner: v.me }, at: city.pos,
       attacker_strength: { total: 30, parts: [] }, defender_strength: { total: 25, parts: [] }, damage_to_attacker: 7, damage_to_defender: damage,
       attacker_roll: 100, defender_roll: 100, attacker_hp_after: 93, defender_hp_after: 0, ranged: false, meeting: false }) as unknown as Event;
@@ -276,7 +276,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
       { type: 'GreatWorkLost', player: v.me, of: v.me, building: 'GreatLibrary', vp: 1 }];
     const alarms = alarmsForTurn(events, v, v);
     const lost = alarms.find((a) => a.kind === 'cityLost')!;
-    expect(lost.line.text).toMatch(/combined assault.*Its counterattack was split, /);
+    expect(lost.line.text).toMatch(/combined assault.*The attackers shared its counterattack: /);
     await stage(page, { events, alarms: [lost] });
     const plate = page.getByTestId('alarm-plate');
     await check(page, plate, size, 'alarm-assault');

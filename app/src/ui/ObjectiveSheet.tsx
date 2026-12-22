@@ -1,5 +1,6 @@
 // The victory points dialog and the top-bar entry point. The ledger renders the score.
 import { useEffect, useRef } from 'react';
+import { endTurn } from '../gameOutcome';
 import { useGame } from '../store';
 import { closeTips } from './Tip';
 import { buildVpModel } from '../vpModel';
@@ -44,7 +45,7 @@ export function ObjectiveSheet() {
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }}>
-      <ScoreLedger model={model} turn={view.turn} close={close} closeRef={closeButton} />
+      <ScoreLedger model={model} turn={endTurn(view)} close={close} closeRef={closeButton} />
     </dialog>
   );
 }

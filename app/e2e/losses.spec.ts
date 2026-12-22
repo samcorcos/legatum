@@ -146,6 +146,75 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
   });
 }
 
+// Up to 960 px wide the Losses card and the turn report keep clear of the Victory race sidebar and of each other's
+// place: the open panel sits under the card, and the report opens in the panel's place (#2504).
+for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
+  test(`${width}: the Losses card and the turn report stay clear of the race sidebar`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(() => {
+      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
+    });
+    await page.goto('/?client=wasm');
+    await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
+    await mkdir(art, { recursive: true });
+    await inject(page);
+    await expect(page.locator('[data-game-map]')).toBeVisible({ timeout: 60_000 });
+    await inject(page);
+    const card = page.getByTestId('losses-card'), report = page.locator('.game .report'), city = page.locator('.city-panel');
+    await expect(card).toBeVisible({ timeout: 60_000 });
+    await page.evaluate(() => {
+      const s = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.getState(), v = s.views![s.seat]!;
+      s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id }, true);
+    });
+    await expect(city).toBeVisible();
+    // The race sidebar's column: its widest cards (the Age cards) are 296 px, 16 px in from the edge.
+    const clear = async (what: import('@playwright/test').Locator, name: string) => {
+      const box = (await what.boundingBox())!;
+      expect(box.x + box.width, `${name} stops short of the race sidebar`).toBeLessThanOrEqual(width - 312);
+      return box;
+    };
+    const box = await clear(card, 'the Losses card');
+    // Its close button is the thing under the pointer there, and the city panel starts right below the card.
+    await card.getByRole('button', { name: 'Dismiss losses' }).click({ trial: true });
+    await expect.poll(async () => Math.round((await city.boundingBox())!.y - box.y - box.height)).toBe(8);
+    await page.screenshot({ path: `${art}/${width}x${height}-20-narrow-card.png` });
+    await page.keyboard.press('l');
+    await expect(report).toBeVisible();
+    await clear(report, 'the turn report');
+    await expect(city, 'no part of the city panel shows round the report').toBeHidden();
+    await page.screenshot({ path: `${art}/${width}x${height}-21-narrow-report.png` });
+    await page.keyboard.press('l');
+    await expect(city).toBeVisible();
+    // The report hides the panel, so choosing what the panel shows closes the report, even the city already selected.
+    await page.keyboard.press('l');
+    await expect(city).toBeHidden();
+    await page.getByRole('button', { name: /^Choose production/ }).click();
+    await expect(report).toBeHidden();
+    await expect(city).toBeVisible();
+    // A rival's era notice takes the same spot: it waits while the report is open, so it never covers the close button.
+    await page.evaluate(() => {
+      const store = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum, s = store.getState(), v = s.views![s.seat]!;
+      const rival = v.players.find((p) => p.team !== v.team)!.id;
+      store.setState({ report: { ...s.report!, events: s.report!.events.map((e) => [...e, { type: 'EraEntered' as const, player: rival, era: 2, first: false }]) } });
+    });
+    const notice = page.getByTestId('era-notice');
+    await expect(notice).toBeVisible();
+    await page.keyboard.press('l');
+    await report.getByRole('button', { name: 'Close report' }).click({ trial: true, timeout: 3_000 });
+    await expect(notice).toBeHidden();
+    await page.screenshot({ path: `${art}/${width}x${height}-22-narrow-report-notice.png` });
+    // The same when the window is resized under an open report: beside it at 1000 px, waiting again back here.
+    await page.setViewportSize({ width: 1000, height });
+    await expect(notice).toBeVisible();
+    await page.setViewportSize({ width, height });
+    await report.getByRole('button', { name: 'Close report' }).click({ trial: true, timeout: 3_000 });
+    await expect(notice).toBeHidden();
+    await page.keyboard.press('l');
+    await expect(notice, 'the notice comes back once the report closes').toBeVisible();
+  });
+}
+
 // An 8-empire game at 1000x600 (UI review of #2119): the rivals panel is wide, and the fight strip's count and Skip stay
 // on top of it, never under it.
 test('1000: in an 8-empire game the fight strip stays above the rivals panel', async ({ page }) => {

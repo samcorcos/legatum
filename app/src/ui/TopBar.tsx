@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { endTurn } from '../gameOutcome';
 import { CounterDelta } from '../celebrate/MomentLane';
 import { isReadOnlyObserver, useGame } from '../store';
 import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, showsTurnLimit, calendarLabel, decadenceRules } from '../data';
@@ -119,7 +120,7 @@ export function TopBar() {
   </> : null;
   const lastTurn = effectiveTurnLimit(view.turn_limit);
   const continued = !!view.continued_after_victory;
-  const shownTurn = view.finished && !continued && view.turn_limit != null ? Math.min(view.turn, lastTurn) : view.turn;
+  const shownTurn = endTurn(view);
   const turnTip = continued
     ? `After victory, VP and the turn limit no longer end play. ${CALENDAR_NOTE}`
     : shownTurn >= lastTurn && isScoreGame(view) ? `Final turn. The highest score wins when it ends. ${CALENDAR_NOTE}`
