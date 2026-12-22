@@ -14,7 +14,11 @@ it('reads a sign-in code, a sync state and a synced game the same way on both la
   expect(signInCode('abcdef')).toBeNull();
   expect(syncStatusLabel('syncing')).toBe('Syncing…');
   expect(syncStatusLabel('offline')).toBe('Offline');
-  expect(syncStatusLabel('idle')).toBe('Synced');
+  // Before the first answer nothing is known to be synced, and a game in no account is not.
+  expect(syncStatusLabel('idle')).toBe('Syncing…');
+  expect(syncStatusLabel('synced')).toBe('Synced');
+  expect(syncStatusLabel('synced', true)).toBe('1 game not synced');
+  expect(syncStatusLabel('offline', true)).toBe('Offline');
   expect(cloudPeoplesLabel({ faction: 'Rome & Egypt', label: 'x' })).toBe('Rome & Egypt');
   expect(cloudPeoplesLabel({ faction: 'Rome & Egypt & India & Celts', label: 'x' })).toBe('Rome, Egypt +2');
   expect(cloudPeoplesLabel({ faction: undefined, label: '' })).toBe('Saved game');

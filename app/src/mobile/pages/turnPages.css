@@ -33,5 +33,6 @@
 .m-save .m-x::before { inset: -4px; }
 .m-save .m-x.armed { background: var(--bad); color: var(--spend-ink); }
 .m-save.armed .m-row-text small { color: var(--bad); font-weight: 600; }
+.m-save-turn { white-space: nowrap; }
 /* The privacy link is a 44 px target inside its line. */
 .m-account .m-foot-line .m-privacy { display: inline-flex; align-items: center; min-height: 44px; }
