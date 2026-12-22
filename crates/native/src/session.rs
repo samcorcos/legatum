@@ -574,6 +574,9 @@ struct Carried {
 /// The most rewinds a game keeps (TS `MAX_REWINDS`): the oldest go first.
 const MAX_REWINDS: usize = 1000;
 
+/// End turn refused while the connection is down; a reconnect takes it back.
+const READY_WHEN_CONNECTED: &str = "You can be Ready once you are connected again.";
+
 impl Carried {
     fn from_envelope(envelope: &SaveEnvelope) -> Carried {
         let rewinds = envelope
@@ -922,6 +925,9 @@ impl ClientSession {
                 remote.ready = false;
                 remote.submit = None;
                 remote.reconnected();
+                if self.notice.as_deref() == Some(READY_WHEN_CONNECTED) {
+                    self.notice = None;
+                }
             }
             None if new_turn => self.plan = Plan::default(),
             None => {}
@@ -1026,7 +1032,7 @@ impl ClientSession {
             remote.toggle_ready();
             remote.submit = remote.ready.then_some((base, picks));
         } else {
-            self.notice = Some("You can be Ready once you are connected again.".into());
+            self.notice = Some(READY_WHEN_CONNECTED.into());
         }
     }
 
