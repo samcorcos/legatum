@@ -696,6 +696,7 @@ dialog.diplomacy-takeover::backdrop {
 .trade-cell.cost.trade-cell-btn { border-color: color-mix(in srgb, var(--spend, var(--ink)) 50%, var(--control-border)); }
 .trade-cell.muted .trade-cell-value { font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .trade-cell-detail { font-size: 12px; line-height: 1.3; color: var(--ink-2); max-width: 26ch; }
+.trade-cell-detail.upkeep { color: var(--spend, var(--ink)); }
 /* In the grid each price button fills its column, so a row of prices reads as one set of equal buttons (#2102). */
 .trade-grid .trade-cell { width: 100%; }
 .trade-grid .trade-cell-detail { max-width: none; overflow-wrap: anywhere; }

@@ -225,6 +225,26 @@ export function setKnownCloudRevision(campaignId: string, revision: number): voi
   localSet(CLOUD_REVISIONS_STORAGE, JSON.stringify(Object.fromEntries(Object.entries(map).slice(-MAX_TRACKED_OWNERS))));
 }
 
+/**
+ * This tab now plays the cloud's copy of a campaign, at `revision`. Call it before that game's first autosave, which
+ * uploads against this base. Whatever this device still had waiting for the campaign was left behind, so it is dropped.
+ */
+export function adoptCloudRevision(campaignId: string, revision: number): void {
+  pendingUploads.delete(campaignId);
+  uncertainWrites.delete(campaignId);
+  clearPendingSyncEntry(campaignId);
+  setKnownCloudRevision(campaignId, revision);
+  updateSnapshot({ pendingCount: pendingUploads.size });
+  // An upload already on its way settles later: undo what it leaves behind before this game's own upload goes.
+  const gen = sessionGeneration;
+  uploadChain = uploadChain.then(() => {
+    if (gen !== sessionGeneration) return;
+    const left = uncertainWrites.get(campaignId);
+    if (left) clearUncertainWriteIfMatches(campaignId, left.draft);
+    setKnownCloudRevision(campaignId, revision);
+  });
+}
+
 interface RecordRevisionEntry {
   campaignId: string;
   turn: number;
@@ -289,7 +309,7 @@ function findLatestRecordRevisionForCampaign(campaignId: string, maxTurn: number
     (e) => e.campaignId === campaignId && e.turn <= maxTurn,
   );
   if (entries.length === 0) return null;
-  entries.sort((a, b) => (Date.parse(b.savedAt) || 0) - (Date.parse(a.savedAt) || 0) || b.turn - a.turn);
+  entries.sort((a, b) => (Date.parse(b.savedAt) || 0) - (Date.parse(a.savedAt) || 0) || b.revision - a.revision);
   return entries[0]!.revision;
 }
 
@@ -1025,13 +1045,20 @@ export async function downloadCloudSave(campaignId: string): Promise<string | nu
   }
 }
 
-export async function deleteCloudSave(campaignId: string): Promise<boolean> {
+export function deleteCloudSave(campaignId: string): Promise<boolean> {
   const current = snapshot.session;
-  const base = accountsUrl();
-  if (!current || !base) return false;
+  if (!current || !accountsEnabled()) return Promise.resolve(false);
   const gen = sessionGeneration;
+  // After any upload already on its way: one that landed or failed after the delete would bring the save back.
+  const run = uploadChain.then(() => performDelete(campaignId, current, gen));
+  uploadChain = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+async function performDelete(campaignId: string, current: AccountSession, gen: number): Promise<boolean> {
+  if (!isCurrentSession(gen, current.account.id)) return false;
   try {
-    const resp = await fetch(`${base}/v1/saves/${encodeURIComponent(campaignId)}`, {
+    const resp = await fetch(`${accountsUrl()}/v1/saves/${encodeURIComponent(campaignId)}`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${current.token}` },
     });
