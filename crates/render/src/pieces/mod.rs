@@ -162,7 +162,7 @@ fn family(piece: &Piece) -> (Piece, f64) {
             s.r2 as f64,
         ),
         Piece::Pip(p) => (Piece::Pip(units::PipLook { hp: 0, ..p.clone() }), 1.0),
-        Piece::Name(_) => (piece.clone(), 1.0),
+        Piece::Name(_) | Piece::Wing(_) => (piece.clone(), 1.0),
     }
 }
 
