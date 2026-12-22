@@ -8,6 +8,7 @@
 //! (`public`). Moves are left out, as on the web's phone screens.
 
 use legatum_client::report::{Category, ReportLine, Tone, format_events};
+use legatum_core::diplomacy::TreatyKind;
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{Attacker, Defender};
 use legatum_core::view::PlayerView;
@@ -36,7 +37,7 @@ pub struct Row {
     pub more: Option<String>,
     /// "good", "bad" or "neutral".
     pub tone: Tone,
-    /// Where it happened, for Show on the map.
+    /// Where it happened, for Show on map.
     pub at: Option<Hex>,
     #[serde(skip)]
     weight: u8,
@@ -122,7 +123,15 @@ pub fn report(
             let row = Row {
                 weight: match routine {
                     true => l.weight.min(1),
-                    false => l.weight + u8::from(falling || event.is_some_and(|e| leads(view, e))),
+                    false => {
+                        l.weight
+                            + u8::from(
+                                falling
+                                    || event.is_some_and(|e| {
+                                        leads(view, e) || offered(view, e).is_some()
+                                    }),
+                            )
+                    }
                 },
                 falling,
                 text: text.into(),
@@ -156,7 +165,7 @@ const ROW_CHARS: usize = 34;
 
 /// The lines the end-of-turn summary shows: the player's cities about to fall, then the report's other major news
 /// in its sections' order, then its routine news. Each is its row's text, never cut, so the ones that would cover
-/// too much of the map are left to the report; the first, and every city about to fall, always shows.
+/// too much of the map are left to the report; the first, and a second city about to fall, always show.
 pub fn summary(report: &Report, most: usize) -> Vec<SummaryLine> {
     let mut news: Vec<&Row> = report.sections.iter().flat_map(|s| &s.rows).collect();
     news.sort_by_key(|r| (!r.falling, r.weight < 2));
@@ -165,7 +174,7 @@ pub fn summary(report: &Report, most: usize) -> Vec<SummaryLine> {
         .enumerate()
         .take_while(|(i, r)| {
             rows += r.text.chars().count().div_ceil(ROW_CHARS);
-            *i == 0 || r.falling || (*i < most && rows <= SUMMARY_ROWS)
+            *i == 0 || (r.falling && *i < 2) || (*i < most && rows <= SUMMARY_ROWS)
         })
         .map(|(_, r)| SummaryLine {
             text: r.text.clone(),
@@ -233,6 +242,14 @@ fn our_war(view: &PlayerView, e: &Event) -> bool {
     }
 }
 
+/// What an offer just made to the player's team is for: news that waits on an answer.
+fn offered(view: &PlayerView, e: &Event) -> Option<TreatyKind> {
+    match e {
+        Event::ProposalCreated { proposal } if proposal.to == view.team => Some(proposal.kind),
+        _ => None,
+    }
+}
+
 /// News that leads its section: a victory hold, the game's end, a city that changed hands, a War the player is now in.
 fn leads(view: &PlayerView, e: &Event) -> bool {
     match e {
@@ -268,7 +285,9 @@ fn part(view: &PlayerView, l: &ReportLine, event: Option<&Event>) -> Option<Part
                 return Some(Part::Empire);
             }
             Event::CityFounded { owner, .. } if *owner != view.me => return Some(Part::World),
-            e if our_war(view, e) => return Some(Part::War),
+            e if our_war(view, e) || offered(view, e) == Some(TreatyKind::Peace) => {
+                return Some(Part::War);
+            }
             _ => {}
         }
     }
@@ -477,9 +496,10 @@ mod tests {
         assert!(shown[1].text.contains("+2 VP"), "{shown:?}");
     }
 
-    /// A city about to fall is the summary's first line, before the Victory race's, and is never dropped for space.
+    /// A city about to fall is the summary's first line, before the Victory race's, and shows whatever its
+    /// length; of three, the first two do.
     #[test]
-    fn a_city_about_to_fall_is_never_left_out_of_the_summary() {
+    fn the_first_two_cities_about_to_fall_lead_the_summary() {
         let row = |text: &str, falling: bool| Row {
             text: text.repeat(110),
             more: None,
@@ -493,12 +513,45 @@ mod tests {
             turn: 1,
             sections: vec![
                 section("Victory race", vec![row("v", false)]),
-                section("War", vec![row("a", true), row("b", true), row("c", false)]),
+                section(
+                    "War",
+                    vec![
+                        row("a", true),
+                        row("b", true),
+                        row("c", true),
+                        row("d", false),
+                    ],
+                ),
             ],
         };
         let shown = summary(&r, 4);
         let first: Vec<&str> = shown.iter().map(|l| &l.text[..1]).collect();
         assert_eq!(first, ["a", "b"]);
+    }
+
+    /// An offer of Peace to the player is War news, and any offer to it comes before routine news in the summary.
+    #[test]
+    fn an_offer_to_the_player_is_not_buried() {
+        for (kind, to, section) in [
+            ("Peace", 0, "War"),
+            ("Trade", 0, "The world"),
+            ("Peace", 1, "The world"),
+        ] {
+            let r = told(
+                |_| {},
+                json!([
+                    { "type": "TechResearched", "player": 0, "tech": "Masonry" },
+                    { "type": "ProposalCreated", "proposal": { "id": 1, "kind": kind, "from": 1 - to, "to": to,
+                        "proposer": 1 - to, "created_turn": 9, "respond_by": 12, "relation_version": 1 } },
+                ]),
+            );
+            let got = titles(&r);
+            let at = got.iter().find(|(t, _)| *t == section);
+            let offer = &at.unwrap_or_else(|| panic!("{got:?}")).1[0];
+            assert!(offer.contains("respond by turn 12"), "{got:?}");
+            let first = &summary(&r, 4)[0].text;
+            assert_eq!(first == offer, to == 0, "{kind} to {to}: {first}");
+        }
     }
 
     /// A goal's step that wins no VP is in the Victory race section, but below a unit lost in the summary.

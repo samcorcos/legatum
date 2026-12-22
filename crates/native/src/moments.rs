@@ -35,7 +35,7 @@ pub struct Moment {
     pub art: Option<String>,
     /// The film that plays first, a path inside the app's web folder (`bundle-films.mjs`).
     pub film: Option<String>,
-    /// Where it happened: the quiet Show on the map.
+    /// Where it happened: the quiet Show on map.
     pub at: Option<Hex>,
     /// The score check's VP: your team's, the target, and the new Age card's VP while it is unpaid.
     pub vp: Option<MomentVp>,

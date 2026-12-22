@@ -470,7 +470,7 @@ struct MomentPlate: View {
     private var dock: some View {
         HStack(spacing: 8) {
             if let at = moment.at, moment.later == nil {
-                Button("Show on the map") { game.momentShow(at) }
+                Button("Show on map") { game.momentShow(at) }
                     .buttonStyle(AtlasButtonStyle())
             }
             if let later = moment.later {
