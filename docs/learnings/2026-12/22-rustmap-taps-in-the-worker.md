@@ -17,3 +17,7 @@ PR 2558 (issue 2375), the map drawn by Rust behind `?rustmap=1`.
   `rangedSelected`, which has the ranged refusals and the War question.
 - `crates/render` now depends on `legatum-client` (it re-exports `Route`, `RouteStep` and `PendingLine` from
   `legatum_client::marks`), so marks built by the shared logic need no copying between two sets of types.
+- A `wasm-opt` on the PATH wins over the one wasm-pack downloads. Debian's binaryen 108 is too old for this
+  wasm-bindgen: the package it optimises builds without error and then fails at start with
+  `WebAssembly.Table.set(): Argument 1 is invalid`, and the flag falls back to the ordinary map. Where wasm-pack cannot
+  download its own (a sandbox), build with `--no-opt` instead of installing binaryen.
