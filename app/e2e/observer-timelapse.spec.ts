@@ -26,6 +26,9 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
     await expect(page.getByTestId('observer-bar')).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('.loading-screen')).toHaveCount(0);
 
+    // An observer's Turn report control stands alone over the map, so it carries its own backing (#2535).
+    expect(await page.locator('.turn-action-dock > .last-turn').evaluate((e) => getComputedStyle(e).backgroundColor)).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+
     // 0. Clicking 1x speed select keeps focus on the select (regression: returnFocusAfterPointer used to steal focus)
     const speedSel = page.getByTestId('obs-speed');
     await speedSel.click();
@@ -63,9 +66,13 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
     expect(rectsOverlap(cityBox!, minimapBox!)).toBe(false);
     expect(minimapBox!.y + minimapBox!.height).toBeLessThanOrEqual(barBox!.y);
 
-    // The same in narrower windows, where the bar reaches the minimap's own corner and wraps at 720 px (#2535).
+    // The same in narrower windows, where the bar sits under the minimap, on one row and clear of the window's edge (#2535).
     for (const width of [860, 720]) {
       await page.setViewportSize({ width, height: 600 });
+      await expect.poll(async () => {
+        const bar = (await page.locator('.observer-bar').boundingBox())!;
+        return bar.height < 50 && bar.x >= 12 && bar.x + bar.width <= width - 12;
+      }, { message: `${width}: the observer bar is one row, inside the window` }).toBe(true);
       await expect.poll(async () => {
         const [city, map, bar] = await Promise.all(['.city-panel', '.minimap', '.observer-bar'].map((q) => page.locator(q).boundingBox()));
         return rectsOverlap(map!, bar!) || rectsOverlap(city!, map!);

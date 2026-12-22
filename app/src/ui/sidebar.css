@@ -309,6 +309,13 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   border: 1px solid var(--rule);
   box-shadow: 0 2px 8px #211b171f;
 }
+/* An observer has no turn button, so the report's reopen control stands alone over the map and takes the same backing. */
+.right-sidebar .turn-action-dock > .last-turn {
+  align-self: flex-end;
+  background: var(--tip-bg);
+  border: 1px solid var(--rule);
+  box-shadow: 0 2px 8px #211b171f;
+}
 .right-sidebar .ping-row {
   pointer-events: auto;
 }
