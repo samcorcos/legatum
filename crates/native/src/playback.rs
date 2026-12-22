@@ -139,7 +139,7 @@ pub struct Stage {
     held: Option<Hex>,
     /// Reduce Motion.
     still: bool,
-    /// The map is still in flat colours, which show no fights: a turn taken up now is over.
+    /// The map has not shown its first units yet: a turn taken up now is over.
     blank: bool,
 }
 
@@ -156,7 +156,8 @@ impl Stage {
         self.still
     }
 
-    /// Whether the map's paintings are still loading: nothing waits for fights nobody can see.
+    /// Whether the map's first units are still being painted: nothing waits for fights nobody can see. Set it after
+    /// [`Stage::sync`], once a frame: a turn [`Stage::ahead`] did not wait for must not play behind its report.
     pub fn set_blank(&mut self, blank: bool) {
         self.blank = blank;
     }

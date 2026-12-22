@@ -13,7 +13,7 @@
 mod common;
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use legatum_client::combat_fx::{
     CUE_FADE_MS, CUE_HOLD_MS, CombatPlan, battle_cues, build_combat_plan, cues_at, seen_events,
@@ -576,6 +576,57 @@ fn a_turn_warmed_ahead_paints_nothing_while_it_plays() {
         most = most.max(count);
     }
     assert!(most >= 4, "the interceptions letter and fly: {most}");
+}
+
+/// The camera glides to a fight it has not shown: the units and banners there are painted before it arrives, though
+/// nothing on screen needed them.
+#[test]
+fn a_fight_off_screen_has_its_pieces_before_the_camera_comes() {
+    let mut fights = 0;
+    for case in cases() {
+        let view = case_view(&case);
+        let events = seen_events(&case["events"]);
+        let plan = build_combat_plan(&events, Some(&view), &view, true).expect("a fight");
+        let (cam, w, h, dpr) = camera(&case);
+        let (w, h) = (w as f32, h as f32);
+        let mut pieces = Pieces::new(common::art(), dpr, true);
+        pieces.update(&view);
+        let far = Camera {
+            center: [cam.center[0] + 1e5, cam.center[1]],
+            ..cam
+        };
+        let beats = plan.queue.iter().flat_map(|q| &q.beats);
+        let stops: Vec<(f64, [f32; 2])> = beats
+            .map(|b| (b.start, [b.center.x as f32, b.center.y as f32]))
+            .collect();
+        let started = Instant::now();
+        pieces.warm(&plan, &far, stops.iter().copied(), w, h);
+        let asked = started.elapsed();
+        while !pieces.settled() {
+            assert!(pieces.visible(&far, w, h).is_empty(), "nothing out here");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        eprintln!(
+            "{}: {} stops asked in {asked:?}, painted in {:?}",
+            case["name"],
+            stops.len(),
+            started.elapsed()
+        );
+        for (t, center) in stops {
+            pieces.set_fx(Some(PieceFx::at(&plan, t)));
+            let there = Camera { center, ..cam };
+            let placed = pieces.placed(&there, w, h).len();
+            let shown = pieces.visible(&there, w, h).len();
+            assert!(
+                shown >= placed.max(1),
+                "{}: {shown} of {placed}",
+                case["name"]
+            );
+            assert!(pieces.settled(), "{}: painted on arrival", case["name"]);
+            fights += 1;
+        }
+    }
+    assert!(fights >= 3, "only {fights} fights in the queue");
 }
 
 /// The dearest frame of each case when it paints what it needs itself, and when that was warmed ahead.

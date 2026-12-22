@@ -257,13 +257,21 @@ impl NativeMap {
         }
         let now = self.clock.elapsed().as_secs_f64();
         let session = self.session();
-        self.stage.set_blank(!matches!(self.land, Land::Ready(_)));
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
         if let Some((plan, cues)) = self.stage.sync(session, now)
             && let Land::Ready(land) = &mut self.land
             && let Some(seats) = land.1.seats()
         {
-            // The turn's lettering and aircraft are painted while the first units move.
+            // The turn's lettering and aircraft are painted while the first units move, and so are the units and
+            // banners around each fight the camera will go to.
             land.2.warm(plan, cues, seats, &self.camera);
+            if let Some(plan) = plan {
+                let (cam, clear) = (self.camera, Clear::of(h, self.covered, self.dpr_hint));
+                let beats = plan.queue.iter().flat_map(|q| &q.beats);
+                let fights = beats.map(|b| (b.start, clear.centre_on(b.center, cam.zoom, h)));
+                let stops = std::iter::once((0.0, cam.center)).chain(fights);
+                land.1.warm(plan, &cam, stops, w, h);
+            }
         }
         self.look(now);
         if let Some(glide) = &self.glide {
@@ -278,7 +286,6 @@ impl NativeMap {
             self.renderer
                 .set_overlay(&self.device, &self.queue, &mesh, &quads);
         }
-        let (w, h) = (self.config.width as f32, self.config.height as f32);
         match &mut self.land {
             Land::Ready(land) => {
                 let shown = land.0.visible(&self.camera, w, h);
@@ -305,6 +312,9 @@ impl NativeMap {
                     .set_effects(&self.device, &self.queue, FxFrame::default());
             }
         }
+        // For the next turn, after this frame took up the last: `ahead` and `sync` then answer alike for each turn.
+        let painted = matches!(&self.land, Land::Ready(land) if land.1.arrived());
+        self.stage.set_blank(!painted);
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
             | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
