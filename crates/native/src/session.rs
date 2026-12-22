@@ -575,6 +575,9 @@ const MAX_REWINDS: usize = 1000;
 /// An offer to an AI empire in an online game: the phone cannot ask the host for the AI's price yet.
 const ONLINE_NO_QUOTES: &str = "No live price in online games.";
 
+/// End turn refused while the connection is down; a reconnect takes it back.
+const READY_WHEN_CONNECTED: &str = "You can be Ready once you are connected again.";
+
 impl Carried {
     fn from_envelope(envelope: &SaveEnvelope) -> Carried {
         let rewinds = envelope
@@ -921,6 +924,9 @@ impl ClientSession {
                 remote.ready = false;
                 remote.submit = None;
                 remote.reconnected();
+                if self.notice.as_deref() == Some(READY_WHEN_CONNECTED) {
+                    self.notice = None;
+                }
             }
             None if new_turn => self.plan = Plan::default(),
             None => {}
@@ -1025,7 +1031,7 @@ impl ClientSession {
             remote.toggle_ready();
             remote.submit = remote.ready.then_some((base, picks));
         } else {
-            self.notice = Some("You can be Ready once you are connected again.".into());
+            self.notice = Some(READY_WHEN_CONNECTED.into());
         }
     }
 
