@@ -238,7 +238,7 @@ impl AirGuard {
             .filter(|c| {
                 threatened
                     .iter()
-                    .any(|t| t.distance(c.pos) <= data::FIGHTER_RANGE)
+                    .any(|t| t.distance(c.pos) <= data::fighter_guard_radius(UnitKind::Fighter))
             })
             .map(|c| (front(c.pos), c.id))
             .collect();

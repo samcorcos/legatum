@@ -36,7 +36,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     (`crates/client/src/lobby.rs`, called through the engine's `lobby_call`) and kept in step with
     `app/src/lobby.ts` by `app/src/lobby.wasm.test.ts`; watching an all-AI game is not offered yet;
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
-    after a game starts, after each turn, when the app goes to the background and on Back to the title (this
+    after a game starts, after each turn, when the app goes to the background and on Back to title (this
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
     posts each one to the app), so Continue opens whichever game was played last. The newest game keeps 3 turns
     and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
@@ -64,6 +64,10 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     lines: last turn's events in three sections (War, Your empire, The world), most important first; a line with a
     place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns
     and movement are still only in the classic screens' report;
+  - game moments (`NativeMoments.swift`, found in Rust by `crates/native/src/moments.rs`): your new era, a new Age's
+    score check with Pay the price, a world wonder built, a wonder race lost, a wonder or city taken or razed, your
+    empire's fall and the end of the game, one plate at a time over the game, with the era's film where the web
+    plays one. Smaller moments (first contact, a technology, a city founded) stay in the turn report;
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
   - the victory race and diplomacy (`NativeRivals.swift`, `crates/native/src/rivals.rs`): your VP of your target and
     the leader's at the right of the top bar's research line (scores in a score game); a tap opens the race (living teams ranked, Peace, War

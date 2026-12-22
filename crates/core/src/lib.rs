@@ -159,7 +159,8 @@ pub mod rules;
 /// 161: Rome early-game floor (#2197): on the opening camp wave (`FIRST_CAMP_TURN`), each living Roman empire with `RomeBarbarianBonus` enabled is guaranteed 1 natural barbarian camp within `ROME_FRONTIER_RANGE` (10) hexes when a valid fogged site exists and the global cap allows (counting toward the first-wave quota); clearing a non-allied-rite camp by walking in awards `ROME_CAMP_CLEAR_XP` (10) XP to the clearing Roman non-Scout military unit (scaled by `cap_barbarian_xp` above Level 1); and defeating a city awards `PROMOTION_XP[0]` (16 XP) instead of `XP_CITY_DEFEATED` (10) to Roman melee attackers (gated on `RomeVeteranCities`). Save shape is unchanged.
 /// 162: Rome Camp-to-City & plausible frontier camps (#2203): removed the two special-case XP bonuses from rules 161 (`ROME_CAMP_CLEAR_XP` and Roman melee city-defeat 16 XP override). Instead, when a Roman non-Scout military unit walks in and clears a camp (`reward > 0`, `bombed: false`, `FactionRule::RomeBarbarianBonus` on) on a legal city site (`settlement::legal_site`, no wonder — including Celtic sack camps on open ruins, excluding allied rite camps and camps inside borders), the camp converts into a pop-1 Roman city instead of paying 50 Gold (invalid sites fall back to 50 Gold). On each camp wave, each living Roman empire is guaranteed plausible-city frontier camps within `ROME_FRONTIER_RANGE` (10) hexes (`ROME_FRONTIER_OPENING_CAMPS = 2` on the opening wave, 1 on subsequent waves when empty), preferring higher-yield 7-tile rings and bypassing `camp_target` when distant camps fill the cap. Save shape is unchanged.
 /// 163: Mapgen faction start-location biases (#2212): generalized `assign_india_starts` into `assign_faction_starts` (`mapgen.rs`), swapping already-picked starts in fixed priority order (India, Rome, Mongols; deterministic seat tie-break; all other factions neutral) while preserving `START_MIN_QUALITY`, `START_MAX_QUALITY_SPREAD`, and `layout_ok`. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 163;
+/// 164: Air balance (maintainer, 2026-12-20): a Fighter or Biplane on guard intercepts strikes as far from its city as it strikes (`data::fighter_guard_radius`: Biplane 3, Fighter 5, Jet Fighter 6, Stealth Fighter 7; were 2, 4, 4, 5; `FIGHTER_RANGE` and `BIPLANE_GUARD_RANGE` are removed). Bomber strike design strength 64 becomes 61 (Bomber), 57 (Jet Bomber) and 62 (Stealth Bomber), the highest at which a level-3 one does not destroy a full-health level-1 same-era melee-line unit in the open and a level-4 one does (`bomber_veteran_tests`); `data::siege_city_bonus` design 20 becomes 23, 27 and 22, so strikes on city health are unchanged. Save shape is unchanged.
+pub const RULES_VERSION: u32 = 164;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -189,6 +190,8 @@ pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup};
 
 #[cfg(test)]
 mod bicycle_tests;
+#[cfg(test)]
+mod bomber_veteran_tests;
 #[cfg(test)]
 mod campaigns_tests;
 #[cfg(test)]
