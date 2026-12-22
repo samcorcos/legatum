@@ -40,8 +40,8 @@ export function improvementReason(reason: string | null, resource: Resource | nu
 
 /** Why an upgrade is blocked outside the owner's territory: the rule, in the checklist's own noun. */
 export const UPGRADE_TERRITORY = 'Units upgrade only in your territory';
-/** Why an Inca Mit'a upgrade is blocked outside an own city (core `rules::units::check_upgrade`). */
-export const UPGRADE_INCA_CITY = 'Inca units must stand in an own city to upgrade.';
+/** Why an Inca Mit'a upgrade is blocked outside the owner's cities (core `rules::units::check_upgrade`). */
+export const UPGRADE_INCA_CITY = 'Units upgrade only in your own cities';
 
 export function upgradeGain(unit: UnitView, faction: Faction, to: UpgradeCheck['to']): string {
   const next = unitStatsFor(faction, to), level = unit.level ?? 0;
@@ -185,7 +185,7 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
   const spare = need ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - reservedNeed : 0;
   const needs = [
     ...(tech ? [{ label: TECH_NAME[tech], met: hasTech }] : []),
-    { label: noGold ? 'in an own city' : 'in your territory', met: inSpot },
+    { label: noGold ? 'in your own city' : 'in your territory', met: inSpot },
     ...(!noGold && cost !== null ? [{ label: `${cost} Gold`, met: affordable }] : []),
     ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasSupply }] : []),
   ];

@@ -38,16 +38,17 @@ const holdWord = (label: string) => (label === 'Stay on guard' ? 'Guard' : label
 function useStrikeTargets(view: PlayerView, plane: AircraftView, reach: ReturnType<typeof airChoices>['reach'], enabled: boolean): StrikeTarget[] {
   const client = useGame((s) => s.client);
   const orders = useGame((s) => s.orders[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]);
   const tick = useGame((s) => s.forecastTick);
   return useMemo(() => {
     if (!enabled || !client) return [];
     const promote = pendingPromoteOrder(orders ?? [], plane.id);
     // A War declared this turn opens before the strike lands, so its targets have a forecast (#2099).
-    const w = warForecast(client, view, orders ?? []);
+    const w = warForecast(client, view, orders ?? [], errors);
     return strikeTargets(reach.hostile, reach.peaceful, (at) => {
       try { return w.forecast(plane.id, at, 'Ranged', promote ? [{ unit: plane.id, perk: promote.perk }] : undefined); } catch { return null; }
     });
-  }, [enabled, client, view, plane.id, reach, orders, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [enabled, client, view, plane.id, reach, orders, errors, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** A hangar row's status while its order is free: the order pip already says it needs orders, so the words say why
@@ -160,6 +161,7 @@ function reachWords(hostile: number, peaceful: number): string {
 function AirStrikeStrip({ plane, city, view: planning, target }: { plane: AircraftView; city: CityView; view: PlayerView; target: Hex }) {
   const client = useGame((s) => s.client);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]);
   const tick = useGame((s) => s.forecastTick);
   const [why, setWhy] = useState(false);
   const closeWhy = useCallback(() => setWhy(false), []);
@@ -167,10 +169,10 @@ function AirStrikeStrip({ plane, city, view: planning, target }: { plane: Aircra
   // A War declared this turn opens before the strike lands (#2099): forecast and read it with that War in force.
   const { f, view } = useMemo(() => {
     if (!client) return { f: null, view: planning };
-    const w = warForecast(client, planning, orders);
+    const w = warForecast(client, planning, orders, errors);
     const promote = pendingPromoteOrder(orders, plane.id);
     try { return { f: w.forecast(plane.id, target, 'Ranged', promote ? [{ unit: plane.id, perk: promote.perk }] : undefined), view: w.view }; } catch { return { f: null, view: w.view }; }
-  }, [client, planning, plane.id, target, orders, tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, planning, plane.id, target, orders, errors, tick]); // eslint-disable-line react-hooks/exhaustive-deps
   const back = () => useGame.getState().set({ air: { ...useGame.getState().air, hover: null } });
   // A target of a War declared this turn has no forecast until the War starts: the strike still goes in with it.
   if (!f) return (

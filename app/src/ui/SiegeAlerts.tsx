@@ -135,7 +135,7 @@ export function SiegeAlerts() {
   if (!first) return null;
   const attacked = alarms.filter((a) => a.kind === 'attack').length;
   return (
-    <div className="siege-alerts" role="region" aria-label={attacked ? 'Cities under attack' : 'Armies approaching'} data-testid="siege-alerts">
+    <div className="siege-alerts" role="region" aria-label={attacked ? 'Cities under attack' : 'Armies closing on your cities'} data-testid="siege-alerts">
       <SiegeCard key={`${first.kind}-${first.cityId}`} a={first} />
       {rest.length > 0 && <div className="siege-rest">
         {rest.map((a) => <SiegeRow key={`${a.kind}-${a.cityId}`} a={a} />)}

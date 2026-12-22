@@ -148,7 +148,7 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
     // TS `moveBonusSource`.
     let from = if !start.road(unit.pos) {
         "on the coast"
-    } else if start.road_bonus > data::ROAD_MOVES {
+    } else if start.railways == Some(true) {
         "on a railway"
     } else {
         "on a road"
@@ -158,7 +158,10 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
         value: moves.to_string(),
         word: "moves".into(),
         // TS `movesTip`.
-        tip: if extra > 0 {
+        tip: if start.road(unit.pos) && start.railways.is_none() {
+            let railways = unit.max_moves + data::RAILWAY_MOVES;
+            format!("Moves this turn: {moves}, or {railways} if its empire knows Railways.")
+        } else if extra > 0 {
             format!("Moves this turn: {moves}, including {extra} from starting {from}.")
         } else {
             format!("{moves} of {moves} moves this turn.")
@@ -482,6 +485,49 @@ mod tests {
         assert_eq!(
             t.tip,
             format!("Moves this turn: {moves}, including 2 from starting on a railway.")
+        );
+    }
+
+    #[test]
+    fn a_rivals_moves_never_use_the_viewers_railways() {
+        let (mut view, mut u) = spearman();
+        let i = view.index(u.pos).unwrap();
+        view.tiles[i].road = 1;
+        view.research.known.push(TechId::Railways);
+        u.owner = PlayerId(1);
+        let rivals = view.players.iter().filter(|p| p.alive).count() as i32 - 1;
+        assert!(rivals > 1);
+        let mut tip = |known_by: i32| {
+            for t in &mut view.research.catalog {
+                if t.tech == TechId::Railways {
+                    t.known_by = known_by;
+                }
+            }
+            tile(&unit_facts(&view, &u), "moves").tip
+        };
+        assert_eq!(
+            tip(0),
+            "Moves this turn: 3, including 1 from starting on a road."
+        );
+        assert_eq!(
+            tip(1),
+            "Moves this turn: 3, or 4 if its empire knows Railways."
+        );
+        assert_eq!(
+            tip(rivals),
+            "Moves this turn: 4, including 2 from starting on a railway."
+        );
+    }
+
+    #[test]
+    fn a_rival_on_the_coast_gets_its_extra_move() {
+        let (mut view, mut u) = spearman();
+        u.owner = PlayerId(1);
+        let i = view.index(u.pos).unwrap();
+        view.tiles[i].terrain = Some(Terrain::Coast);
+        assert_eq!(
+            tile(&unit_facts(&view, &u), "moves").tip,
+            "Moves this turn: 3, including 1 from starting on the coast."
         );
     }
 

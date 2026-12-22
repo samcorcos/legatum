@@ -518,13 +518,13 @@ impl ClientSession {
                 let f = self.strike_forecast(plane.id, s.at);
                 let result = match &f {
                     Some(f) => strike_outcome(f, s.city, walls(s.owner)),
-                    None if self.known_air_defence(plane.kind, s.at) => AIR_DEFENCE_STOPS.into(),
+                    None if self.known_air_defence(plane, s.at) => AIR_DEFENCE_STOPS.into(),
                     None if self.strike_pending(plane.id, s.at) => String::new(),
                     None if s.surprise => "When the War starts".into(),
                     None => "No strike possible".into(),
                 };
                 let lands = f.as_ref().map_or_else(
-                    || !self.known_air_defence(plane.kind, s.at),
+                    || !self.known_air_defence(plane, s.at),
                     |f| f.air_defence.is_none(),
                 );
                 let damage = f.as_ref().map_or(-1, |f| f.expected_damage_to_defender);
@@ -675,9 +675,11 @@ impl ClientSession {
     }
 
     /// The view shows an Air Defence in the city at `at`, which meets this aircraft whatever the forecast still has to
-    /// say (core `air_defence_forecast`: any strike but a Stealth Bomber's). `at` is a hostile target.
-    fn known_air_defence(&self, kind: UnitKind, at: Hex) -> bool {
-        kind != UnitKind::StealthBomber
+    /// say (core `air_defence_forecast`: any strike but a Stealth Bomber's), unless another of your strikes meets it
+    /// first. `at` is a hostile target.
+    fn known_air_defence(&self, plane: &AircraftView, at: Hex) -> bool {
+        plane.kind != UnitKind::StealthBomber
+            && !legatum_client::air::air_defence_spent(&self.view, &self.plan.orders, plane.id, at)
             && self
                 .view
                 .cities
@@ -701,7 +703,16 @@ impl ClientSession {
             .is_some_and(|r| r.forecast_pending(&Self::strike_ask(plane, at)))
     }
 
+    /// The strike's forecast with this turn's other strikes counted: one Air Defence stops only one of them.
     fn strike_forecast(&self, plane: UnitId, at: Hex) -> Option<BattleForecast> {
+        let mut f = self.lone_strike_forecast(plane, at)?;
+        if legatum_client::air::air_defence_spent(&self.view, &self.plan.orders, plane, at) {
+            f.air_defence = None;
+        }
+        Some(f)
+    }
+
+    fn lone_strike_forecast(&self, plane: UnitId, at: Hex) -> Option<BattleForecast> {
         if let Some(remote) = &self.online {
             // Online, the host forecasts it (an online seat holds no game).
             return remote.forecast(Self::strike_ask(plane, at));
@@ -774,7 +785,7 @@ impl ClientSession {
                 name: spot_name,
                 result: f.as_ref().map_or_else(
                     || {
-                        if self.known_air_defence(plane.kind, at) {
+                        if self.known_air_defence(plane, at) {
                             AIR_DEFENCE_STOPS.to_string()
                         } else if self.strike_pending(plane.id, at) {
                             FORECAST_PENDING.to_string()
@@ -857,6 +868,7 @@ impl ClientSession {
             .unwrap_or([154, 51, 34, 255]);
         Some(AirMarks {
             center: city.pos,
+            size: (view.width, view.height),
             rings,
             candidates,
             hot: self.air.target,
@@ -1328,6 +1340,40 @@ mod tests {
         assert_eq!(p.hold_label.as_deref(), Some("Wait"));
     }
 
+    /// #2509: one Air Defence stops one strike a turn, the lowest aircraft id's, whichever was ordered first. Each
+    /// Bomber's row says what its own strike will do beside the other's.
+    #[test]
+    fn a_second_strike_on_an_air_defence_city_is_forecast_to_land() {
+        let war = legatum_core::diplomacy::RelationState::War;
+        let mut second = None;
+        let mut w = world_with(5, war, |state, target| {
+            let city = state.cities.get_mut(&target).unwrap();
+            city.buildings
+                .insert(legatum_core::BuildingKind::AirDefence);
+            let home = state.aircraft[0].city;
+            second = Some(plane(state, UnitKind::Bomber, home));
+        });
+        let (first, second) = (w.bomber, second.unwrap());
+        assert!(first < second);
+        let city = at(9, 5);
+        let row = |w: &mut World, plane: UnitId| {
+            let open = json!({"m": "open_air", "plane": plane.0});
+            let page = call(&mut w.session, open).air_page.expect("its page");
+            let row = page.targets.into_iter().find(|t| t.at == city).unwrap();
+            row.result
+        };
+        const STOPPED: &str = "Air Defence stops it";
+        assert_eq!(row(&mut w, first), STOPPED);
+        assert_eq!(row(&mut w, second), STOPPED, "alone, it meets it too");
+
+        let strike = |plane: UnitId| json!({"m": "air_strike", "plane": plane.0, "target": city});
+        call(&mut w.session, strike(second));
+        assert_eq!(row(&mut w, first), STOPPED, "the lower id still meets it");
+        call(&mut w.session, strike(first));
+        assert_eq!(row(&mut w, first), STOPPED);
+        assert_ne!(row(&mut w, second), STOPPED, "the other one passes");
+    }
+
     /// Research opened over an aim hides the aim's forecast: a tap on the map only puts it away.
     #[test]
     fn a_tap_that_closes_research_gives_no_air_order() {
@@ -1461,7 +1507,7 @@ mod tests {
         assert_eq!(row.line.as_deref(), Some("Upgrades to Bomber at turn end"));
         assert_eq!(
             row.cancel_label.as_deref(),
-            Some("Cancel upgrading the Biplane")
+            Some("Cancel upgrading Biplane")
         );
         call(
             &mut w.session,

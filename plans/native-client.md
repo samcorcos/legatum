@@ -190,6 +190,18 @@ place can't be tapped; what each attacker lost to the city's defence, which the 
 Everyone filter and earlier turns' reports; and the phone sheet's lines that come from no event (where a Settler could
 go, a garrison free to leave, an objective or victory close).
 
+As built (2026-12-21): the lists of your cities and your units (`crates/client/src/empire_lists.rs`, parity in
+`app/src/client.wasm.test.ts`; `crates/native/src/lists.rs`, `NativeLists.swift`), the web phone's Cities and Army
+list as two pages, opened by Cities and Army in the game menu. Both keep the web's Needs you order, with this turn's
+decisions ahead of the rest, and the army counts them ("4 need orders") where the web counts idle units. A city's row
+is its name, what it makes with its turns (red when it needs you, "Library of Alexandria lost to Sparta" included) and
+its Production, and opens the city's page; a unit's is its name, its status and place, and its health, and selects it
+on the map. The dock answers the top row when it is a decision (Choose production, Give orders), with the accent
+outline on it, else Back to the map. Not yet: the web's other sorts, a city's other numbers (they are on its page),
+the upgrades (the "1 can upgrade" count, the row's "To" line, its Upgrade button and a queued upgrade's × Cancel;
+Upgrade is in the unit's tray, one tap away) and aircraft in the army list (the page says they are on their city's
+page, where they open). Also not yet: pictures on the rows, and back to the list after a city (#2442).
+
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
 checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried
 until acknowledged), and the game menu has a Live game feedback switch whose spoken notes go into the save and the
@@ -214,7 +226,7 @@ Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Lin
 relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
 taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
 link (the web's link needs the site's address and build id, which the app does not carry), map pings, deal quotes,
-the observer's perspective, hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer row is blocked: "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, a refused order you queued sends the plan again and clears Ready, so the player taps Ready again; the notice says why. A refused build, step or campaign order the game added at Ready leaves Ready standing: the host skips that order when the turn ends). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. Game moments come from the host's turn events, as a local turn's do; a game that ended while the phone was away opens on its end, Final standings works without a connection, and the plates say Leave game, which asks a host before it closes the game for everyone. A turn that resolved while the phone was away shows none of its moments, only your empire's fall or the game's end, both read from the view. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
+the observer's perspective, hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer rows are muted under one line, "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, a refused order you queued sends the plan again and clears Ready, so the player taps Ready again; the notice says why. A refused build, step or campaign order the game added at Ready leaves Ready standing: the host skips that order when the turn ends). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. Game moments come from the host's turn events, as a local turn's do; a game that ended while the phone was away opens on its end, Final standings works without a connection, and the plates say Leave game, which asks a host before it closes the game for everyone. A turn that resolved while the phone was away shows none of its moments, only your empire's fall or the game's end, both read from the view. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
 leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
 
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
@@ -227,7 +239,7 @@ its victory target (the web alarm's words, See the race), your empire's fall, an
 plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
 the quiet one beside it; the end and your fall offer View the map, with Back to title (Leave game online) as the quiet button, and
 Final standings (the filled turn button once the game is over) shows the end again, without its
-film or haptic. Nothing opens under a moment (`ClientSession::call`), and a guest whose empire fell while its phone was
+film or haptic. While connected, an online game's turn timer stays on screen over a plate or film (`MomentClock`). A finished game selects no unit, so it offers no unit order. Nothing opens under a moment (`ClientSession::call`), and a guest whose empire fell while its phone was
 away is told when it comes back, without the turn or its place. Films play once a session,
 letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
 unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and

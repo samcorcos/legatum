@@ -198,20 +198,25 @@ struct AirWingPageView: View {
         }
     }
 
+    /// `quiet` shows a button. The filled one keeps its minimum width only when it stands alone, so both fit at 320 pt.
+    private var hasQuiet: Bool {
+        page.ordered || (page.holdLabel != nil && (page.held ? choice == nil : chosen != nil))
+    }
+
     /// The one filled button: the chosen row's order, Back to the map once it is answered, or keeping it as it is.
     @ViewBuilder private var primary: some View {
         if page.ordered || (page.held && choice == nil) {
             Button {
                 game.closePage()
             } label: {
-                Text("Back to the map").lineLimit(1).frame(minWidth: 132)
+                Text("Back to the map").lineLimit(1).frame(minWidth: hasQuiet ? nil : 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
         } else if let chosen, let act = action(for: chosen) {
             Button {
                 act.act()
             } label: {
-                Text(act.label).lineLimit(2).multilineTextAlignment(.center).frame(minWidth: 132)
+                Text(act.label).lineLimit(2).multilineTextAlignment(.center).frame(minWidth: hasQuiet ? nil : 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
             .disabled(over)
@@ -219,7 +224,7 @@ struct AirWingPageView: View {
             Button {
                 game.holdAir(page.plane)
             } label: {
-                Text(hold).lineLimit(1).frame(minWidth: 132)
+                Text(hold).lineLimit(1).frame(minWidth: hasQuiet ? nil : 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
             .disabled(over)

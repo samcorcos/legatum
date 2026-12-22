@@ -72,6 +72,10 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     the faction goal's action as a row over the turn button, opening a plate that orders it; a broadcast's free
     technologies; the research goal and, after the last technology, the Science conversion on the research
     picker; Byzantium's offer for a rival city, from a tap on it;
+  - your cities and your army (`NativeLists.swift`, `crates/native/src/lists.rs`), from Cities and Army in the game
+    menu: what needs you first, a city with what it makes and its Production, a unit with its status, place and
+    health; a city's row opens its page, a unit's selects it on the map, and the button goes to the first one that
+    waits for a decision (aircraft are not listed: the page says they are on their city's page);
   - the turn report (`NativeReport.swift`, `crates/native/src/report.rs`), from the game menu or the end-of-turn
     lines: last turn's events in up to four sections (Victory race, War, Your empire, The world), most important
     first; a line with a place shows it on the map. A long row is cut to its first sentence as on the web's phone, and

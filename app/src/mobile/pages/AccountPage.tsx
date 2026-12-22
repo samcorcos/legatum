@@ -6,8 +6,8 @@ import { useEffect, useRef, useState } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
-import { deleteCloudSave, refreshCloudSaves, signOut } from '../../platform/accounts';
-import { cloudPeoplesLabel, cloudSaveFaction, savedDay, syncStatusLabel, useAccountFlow } from '../../platform/accountFlow';
+import { refreshCloudSaves, signOut } from '../../platform/accounts';
+import { cloudPeoplesLabel, cloudSaveFaction, emptySavesLine, savedDay, syncStatusLabel, useAccountFlow } from '../../platform/accountFlow';
 import { PRIVACY_URL } from '../../platform/gameUpload';
 import type { SaveFile } from '../../store';
 import { Icon } from '../../ui/index';
@@ -32,14 +32,14 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
   const removeTap = (id: string) => {
     if (!remove.tap(id)) return;
     feel.commit();
-    void deleteCloudSave(id);
+    void flow.removeSave(id);
   };
   const back = () => { if (!busy && !resumingId) onClose(); };
 
   const importRow = importable && <li data-testid="import-local-save">
     <div className="m-row">
       <span className="m-row-art m-emblem"><LineIcon name="save" /></span>
-      <span className="m-row-text"><span className="m-row-line"><b>Turn {importable.turn}</b> on this phone</span><small>{importable.faction || importable.label} · not synced yet</small></span>
+      <span className="m-row-text"><span className="m-row-line"><b>Turn {importable.turn}</b> on this phone</span><small>{cloudPeoplesLabel(importable)} · not synced yet</small></span>
       <button type="button" className="m-btn m-row-btn" disabled={importing || busy} onClick={() => void flow.importLocal()}>{importing ? 'Syncing…' : 'Sync'}</button>
     </div>
   </li>;
@@ -69,12 +69,12 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
           </>}
         </form>
         {alert}
-        {importRow && <ul className="m-rows">{importRow}</ul>}
         <p className="m-foot-line">Your email is only used for sign-in and synced saves. <a className="m-privacy" href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy</a></p>
       </Page>
     );
   }
 
+  const emptyLine = emptySavesLine(flow, !!importable, 'Tap');
   return (
     <Page modal={modal} title="Account" backLabel="Close account" onBack={back} side={importable && syncState !== 'syncing' && syncState !== 'offline' ? '1 game not synced' : syncStatusLabel(syncState)} className="m-account" testid="account-page">
       <p className="m-hint m-account-email" data-testid="account-email">{session.account.email}</p>
@@ -82,9 +82,8 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
         <span className="m-grow" />
         <button type="button" className="m-link m-sec-link" disabled={loadingSaves} onClick={() => void refreshCloudSaves()}>{loadingSaves ? 'Refreshing…' : 'Refresh'}</button>
       </h2>
-      {loadingSaves && cloudSaves.length === 0 ? <p className="m-hint">Looking for synced games…</p>
-        : cloudSaves.length === 0 && !importable ? <p className="m-hint">No synced games yet. Your games sync after each turn.</p>
-        : <ul className="m-rows" data-testid="cloud-saves-list">
+      {emptyLine && <p className="m-hint m-account-empty">{emptyLine}</p>}
+      {(cloudSaves.length > 0 || importRow) && <ul className="m-rows" data-testid="cloud-saves-list">
           {cloudSaves.map((s) => {
             const name = cloudPeoplesLabel(s);
             const faction = cloudSaveFaction(s);

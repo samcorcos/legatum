@@ -1,6 +1,6 @@
 //! The turn's marks (`legatum_render::overlay`: selection, reach, route with turn roundels, pending lines, the Settle
-//! lens's site tint) against the web map's own drawing of them, and the promise that changing them never repaints or
-//! re-uploads the land.
+//! lens's site tint, an aircraft base's range rings) against the web map's own drawing of them, and the promise that
+//! changing them never repaints or re-uploads the land.
 //!
 //! `fixtures/marks-web.txt` holds cases in pairs of lines: a JSON case (camera in CSS px, size, device pixel ratio,
 //! and the marks: a selected unit of the p892 save with its reach and a route of several turns, the other units'
@@ -22,7 +22,9 @@ use legatum_core::hex::Hex;
 use legatum_core::settlement::SiteBand;
 use legatum_core::view::PlayerView;
 use legatum_render::chunks::Painted;
-use legatum_render::overlay::{Marks, Overlay, PendingLine, Route, RouteStep, SettleMark};
+use legatum_render::overlay::{
+    AirMarks, AirRingMark, Marks, Overlay, PendingLine, Route, RouteStep, SettleMark,
+};
 use legatum_render::{Camera, Chunks, Headless, Mesh, palette};
 use serde_json::{Value, json};
 
@@ -283,6 +285,31 @@ fn cases() -> Vec<Value> {
     fifth["zoom"] = 0.9.into();
     let mut sixth = mid(capital.pos, ranked.hex);
     sixth["zoom"] = 0.45.into();
+    // A base in the map's corner: a Bomber's ring (solid) and a Fighter's (dashed) stop at the map's edge.
+    let base = Hex::from_offset(3, 3);
+    let air = Marks {
+        air: Some(AirMarks {
+            center: base,
+            size: (view.width, view.height),
+            rings: vec![
+                AirRingMark {
+                    radius: 8,
+                    guard: false,
+                },
+                AirRingMark {
+                    radius: 5,
+                    guard: true,
+                },
+            ],
+            candidates: Vec::new(),
+            hot: None,
+            attack: false,
+            colour: [154, 51, 34, 255],
+        }),
+        ..Marks::default()
+    };
+    let mut seventh = mid(base, base);
+    seventh["zoom"] = 0.6.into();
     vec![
         json!({ "name": "preview-z1.2-dpr1", "cam": first, "w": 1000, "h": 700, "dpr": 1, "marks": with_map(&marks) }),
         json!({ "name": "ordered-z0.8-dpr2", "cam": second, "w": 600, "h": 420, "dpr": 2, "marks": with_map(&ordered) }),
@@ -290,6 +317,7 @@ fn cases() -> Vec<Value> {
         json!({ "name": "settle-z1.1-dpr2", "cam": fourth, "w": 500, "h": 360, "dpr": 2, "marks": with_map(&settle) }),
         json!({ "name": "colonia-z0.9-dpr2", "cam": fifth, "w": 700, "h": 500, "dpr": 2, "marks": with_map(&forced) }),
         json!({ "name": "settle-compact-z0.45-dpr1", "cam": sixth, "w": 900, "h": 600, "dpr": 1, "marks": with_map(&settle) }),
+        json!({ "name": "air-rings-at-the-edge-z0.6-dpr1", "cam": seventh, "w": 640, "h": 560, "dpr": 1, "marks": with_map(&air) }),
     ]
 }
 

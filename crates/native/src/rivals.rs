@@ -269,6 +269,9 @@ pub fn rivals_page(view: &PlayerView, orders: &[Order]) -> RivalsPage {
     }
 }
 
+/// An offer to an AI empire in an online game: the phone cannot ask the host for the AI's price yet.
+pub const NO_LIVE_PRICE: &str = "No live price in online games.";
+
 /// One met rival's page.
 #[derive(Debug, Serialize)]
 pub struct EmpirePage {
@@ -292,6 +295,8 @@ pub struct EmpirePage {
     pub sent: Vec<String>,
     /// What you can offer them now, each with its price from your side.
     pub offers: Vec<OfferRow>,
+    /// Said once under the offers' heading instead of on every row (`NO_LIVE_PRICE`).
+    pub offers_note: Option<&'static str>,
     pub gift: Option<Gift>,
     /// Leaving an Alliance, closing borders.
     pub endings: Vec<EndingRow>,
@@ -870,10 +875,17 @@ pub fn empire_page(
             )
         })
         .collect();
-    let offers = offer_kinds(view)
+    let mut offers: Vec<OfferRow> = offer_kinds(view)
         .into_iter()
         .filter_map(|k| offer_row(view, orders, team, k, quote).map(|(row, _)| row))
         .collect();
+    let mut offers_note = None;
+    for row in &mut offers {
+        if row.note.as_deref() == Some(NO_LIVE_PRICE) {
+            row.note = None;
+            offers_note = Some(NO_LIVE_PRICE);
+        }
+    }
     let gift = (can_gift_to(view, team))
         .then(|| gift_recipient(view, team))
         .flatten()
@@ -974,6 +986,7 @@ pub fn empire_page(
         answers,
         sent,
         offers,
+        offers_note,
         gift,
         endings,
         war,
