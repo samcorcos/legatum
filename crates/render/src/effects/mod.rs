@@ -1,7 +1,8 @@
 //! A turn's fights over the map: missiles, clashes, losses, captures, loot, aircraft and the damage cues, as
 //! `app/src/map/combatFxDraw.ts` (and the cues in `render.ts`) draw them. What happens when is
 //! `legatum_client::combat_fx`; this turns one moment of it into triangles ([`FxFrame`]) drawn over the units and
-//! banners ([`crate::gpu::MapRenderer::set_effects`]). Cached art, no particles kept from frame to frame, no threads.
+//! banners ([`crate::gpu::MapRenderer::set_effects`]). Cached art, no particles kept from frame to frame. A turn's
+//! lettering and aircraft are painted ahead on a thread of their own ([`Effects::warm`]).
 //!
 //! The units themselves (gliding, lunging, falling, their bars draining) are [`crate::pieces`]', from
 //! [`crate::pieces::PieceFx`].
@@ -18,9 +19,11 @@ pub use brush::FxFrame;
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::thread::JoinHandle;
 
 use legatum_client::combat_fx::{
-    CAPTURE_MS, CombatPlan, Cue, LOOT_MS, Pt, ShotKind, Tone, death_pos, intercept_end, world,
+    CAPTURE_MS, CombatPlan, Cue, LOOT_MS, Pt, ShotKind, Tone, death_pos, fx_live, intercept_end,
+    world,
 };
 use legatum_core::types::{PlayerId, UnitKind};
 use tiny_skia::{BlendMode, FilterQuality, Pixmap, PixmapPaint, Transform};
@@ -47,20 +50,29 @@ type Painted = (Arc<Pixmap>, (f64, f64));
 /// margin and all, as a share of the painting's longer side.
 type Plan = Vec<(Arc<Pixmap>, f64, f64)>;
 
-/// Letters kept painted. A zoom repaints the few on screen at each new size.
-const KEEP: usize = 64;
+/// Letters kept painted: more than a turn's. A zoom repaints the few on screen at each new size.
+const KEEP: usize = 256;
 
+/// How far apart (ms) the moments are that [`Effects::warm`] draws: every letter and aircraft shows for longer.
+const WARM_STEP: f64 = 50.0;
+
+#[derive(Clone)]
 struct FxArt {
     art: Arc<TerrainArt>,
     dpr: f64,
     sheet: Arc<Pixmap>,
     plans: HashMap<&'static str, Plan>,
     letters: HashMap<String, Painted>,
+    /// The turn's paintings are on their way: draw what is at hand, paint nothing.
+    waiting: bool,
 }
 
 impl FxArt {
     /// The painting of `slug` (`units/air/<slug>-plan.png`, nose to the right) for drawing `size` CSS px long.
     fn plan_of(&mut self, slug: &'static str, size: f64) -> Option<(Arc<Pixmap>, f64, f64)> {
+        if self.waiting && !self.plans.contains_key(slug) {
+            return None;
+        }
         let dir = &self.art.pieces.plans;
         let levels = self.plans.entry(slug).or_insert_with(|| {
             plan_levels(&dir.join(format!("{slug}-plan.png"))).unwrap_or_default()
@@ -85,15 +97,23 @@ impl FxArt {
         Some(faces.display.width(text, px))
     }
 
-    fn painted(&mut self, key: String, paint: impl FnOnce(&TerrainArt, f64) -> Pen) -> Painted {
+    fn painted(
+        &mut self,
+        key: String,
+        paint: impl FnOnce(&TerrainArt, f64) -> Pen,
+    ) -> Option<Painted> {
+        if self.waiting {
+            return self.letters.get(&key).cloned();
+        }
         if self.letters.len() > KEEP {
             self.letters.clear();
         }
         let (art, dpr) = (&self.art, self.dpr);
-        self.letters
+        let painted = self
+            .letters
             .entry(key)
-            .or_insert_with(|| paint(art, dpr).finish())
-            .clone()
+            .or_insert_with(|| paint(art, dpr).finish());
+        Some(painted.clone())
     }
 }
 
@@ -178,7 +198,7 @@ impl Fx<'_> {
             return;
         }
         let key = format!("d|{text}|{px}|{}|{}", ink.key(), halo.is_some());
-        let (pm, origin) = self.art.painted(key, |art, dpr| {
+        let Some((pm, origin)) = self.art.painted(key, |art, dpr| {
             let half = text.chars().count() as f64 * px * 0.6 + 8.0;
             let mut pen = Pen::new(-half, -px * 1.5, half, px * 1.5, dpr);
             if let Some(f) = &art.pieces.faces {
@@ -195,7 +215,9 @@ impl Fx<'_> {
                 );
             }
             pen
-        });
+        }) else {
+            return;
+        };
         self.brush.painted(&pm, origin, self.art.dpr, at, alpha);
     }
 
@@ -204,7 +226,7 @@ impl Fx<'_> {
         if alpha <= 0.0 {
             return;
         }
-        let (pm, origin) = self.art.painted(format!("g|{gold}|{size}"), |art, dpr| {
+        let Some((pm, origin)) = self.art.painted(format!("g|{gold}|{size}"), |art, dpr| {
             let text = format!("\u{2212}{gold}");
             let mut pen = Pen::new(-size * 5.0, -size * 1.5, size * 1.5, size * 1.5, dpr);
             if let Some(f) = &art.pieces.faces {
@@ -218,7 +240,9 @@ impl Fx<'_> {
                 pen.image(&sp, size * 0.2, -size * 0.55, side, side, 1.0);
             }
             pen
-        });
+        }) else {
+            return;
+        };
         self.brush.painted(&pm, origin, self.art.dpr, at, alpha);
     }
 
@@ -230,7 +254,7 @@ impl Fx<'_> {
             Tone::Good => GOOD,
         };
         let key = format!("c|{}|{px}|{}", c.text, ink.key());
-        let (pm, origin) = self.art.painted(key, |art, dpr| {
+        let Some((pm, origin)) = self.art.painted(key, |art, dpr| {
             let half = c.text.chars().count() as f64 * px * 0.6 + 8.0;
             let mut pen = Pen::new(-half, -px * 1.5, half, px * 1.5, dpr);
             if let Some(f) = &art.pieces.faces {
@@ -239,7 +263,9 @@ impl Fx<'_> {
                 pen.text(&f.sans, &c.text, 0.0, 0.0, px, mid, base, ink, halo);
             }
             pen
-        });
+        }) else {
+            return;
+        };
         let p = self.brush.screen(world(c.hex));
         let at = Pt::new(p.x, p.y - self.hex_px * 0.95 - c.rise);
         self.brush.painted(&pm, origin, self.art.dpr, at, c.alpha);
@@ -306,6 +332,8 @@ impl Fx<'_> {
 /// The effects of one map, drawn at one device pixel ratio.
 pub struct Effects {
     art: FxArt,
+    /// The turn's paintings, being made.
+    warming: Option<JoinHandle<FxArt>>,
 }
 
 impl Effects {
@@ -317,8 +345,70 @@ impl Effects {
                 sheet: brush::wash_sheet(),
                 plans: HashMap::new(),
                 letters: HashMap::new(),
+                waiting: false,
             },
+            warming: None,
         }
+    }
+
+    /// Paint everything a turn's playback will letter or fly, at `camera`'s zoom, on a thread of its own: it takes
+    /// too long for a frame. Until it is done, what is missing is not drawn. Call as the playback starts; after a
+    /// zoom, a frame paints the new sizes it needs itself.
+    pub fn warm(
+        &mut self,
+        plan: Option<&CombatPlan>,
+        cues: &[Cue],
+        seats: &Seats,
+        camera: &Camera,
+    ) {
+        let art = FxArt {
+            letters: HashMap::new(),
+            waiting: false,
+            ..self.art.clone()
+        };
+        let (plan, cues) = (plan.cloned(), cues.to_vec());
+        let (seats, camera) = (seats.clone(), *camera);
+        // Not rayon: its threads may be busy repainting the land the turn changed.
+        let job = std::thread::Builder::new().name("legatum-effects".into());
+        let job = job.spawn(move || {
+            let mut ahead = Effects { art, warming: None };
+            // A screen wide enough to hold every fight.
+            let side = 1e6;
+            let mut frame = |plan, cues: &[Cue]| {
+                ahead.frame(plan, cues, &seats, &camera, side, side);
+            };
+            frame(None, &cues);
+            if let Some(plan) = &plan {
+                let moments = (0..).map(|i| i as f64 * WARM_STEP);
+                for t in moments.take_while(|&t| fx_live(plan, t)) {
+                    frame(Some((plan, t)), &[]);
+                }
+            }
+            ahead.art
+        });
+        self.warming = job.ok();
+        self.art.waiting = self.warming.is_some();
+    }
+
+    /// Take up what [`Effects::warm`] painted, if it is done or `wait` is set.
+    fn collect(&mut self, wait: bool) {
+        if !self
+            .warming
+            .as_ref()
+            .is_some_and(|j| wait || j.is_finished())
+        {
+            return;
+        }
+        if let Some(Ok(art)) = self.warming.take().map(JoinHandle::join) {
+            self.art = art;
+        }
+        self.art.waiting = false;
+    }
+
+    /// Wait for what is being painted ahead, and count the paintings at hand (tests).
+    pub fn settle(&mut self) -> usize {
+        self.collect(true);
+        self.art.letters.len() + self.art.plans.len()
     }
 
     /// What to draw over the pieces for `camera` on a `w` x `h` device-px target: `plan` as it stands at `t` ms (None
@@ -332,6 +422,7 @@ impl Effects {
         w: f32,
         h: f32,
     ) -> FxFrame {
+        self.collect(false);
         let cam = CssCamera::of(camera, self.art.dpr, w, h);
         let hex_px = HEX_SIZE * cam.zoom;
         let mut brush = Brush::new(cam, self.art.sheet.clone());

@@ -97,6 +97,15 @@ final class NativeGame: ObservableObject {
             NativeUploads.flush()
             EngineThread.shared.async { engine.setPaused(false) }
         })
+        // Reduce Motion, before the map is made and whenever the setting changes.
+        let reduceMotion: () -> Void = {
+            let still = UIAccessibility.isReduceMotionEnabled
+            EngineThread.shared.async { engine.setStill(still) }
+        }
+        reduceMotion()
+        observers.append(center.addObserver(forName: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil, queue: .main) { _ in
+            reduceMotion()
+        })
         // Keep this turn's orders when the app leaves the screen: it may not come back.
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             guard self?.screen == .game else { return }
@@ -399,9 +408,7 @@ final class NativeGame: ObservableObject {
         timing = TurnTiming(tapped: CACurrentMediaTime())
         Feel.ready()
         let engine = self.engine
-        let still = UIAccessibility.isReduceMotionEnabled
         EngineThread.shared.async {
-            engine.setStill(still)
             let result = engine.endTurn()
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -503,6 +510,8 @@ final class EngineSide: NSObject {
     private var link: CADisplayLink?
     private var paused = false
     private var mapFailed = false
+    /// Reduce Motion.
+    private var still = false
     /// The unit the last snapshot had selected, to tell when the session selects another.
     private var selectedUnit: UInt32?
     /// The city whose production picker was open, to glide to a city when its picker opens.
@@ -754,6 +763,7 @@ final class EngineSide: NSObject {
             return
         }
         map = made
+        legatum_map_set_still(made, still ? 1 : 0)
         // The web build's own paintings, bundled with the app (Capacitor copies app/dist to public/).
         if let web = Bundle.main.url(forResource: "public", withExtension: nil) {
             _ = legatum_map_set_art(made, web.appendingPathComponent("terrain").path, Double(scale))
@@ -786,8 +796,9 @@ final class EngineSide: NSObject {
         legatum_map_zoom(map, factor, x, y)
     }
 
-    /// Reduce Motion: the map shows how the turn's fights ended, with no motion.
+    /// Reduce Motion: the map shows how the turn's fights ended, with no motion, and its camera jumps.
     func setStill(_ still: Bool) {
+        self.still = still
         guard let map else { return }
         legatum_map_set_still(map, still ? 1 : 0)
     }

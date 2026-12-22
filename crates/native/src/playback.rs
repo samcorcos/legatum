@@ -1,6 +1,6 @@
 //! The last turn's fights on the map: the session publishes what the player saw of them after each End turn, and the
 //! map plays it over its next frames (`legatum_client::combat_fx` says what is where, `legatum_render::effects` and
-//! `pieces` draw it). The camera follows the player's own fights as the web's queue does (`map/queueCamera.ts`): only
+//! `pieces` draw it). The camera follows the player's team's fights as the web's queue does (`map/queueCamera.ts`): only
 //! to a fight outside the middle of the screen, and never again once the player takes the map.
 
 use std::cell::RefCell;
@@ -67,7 +67,8 @@ pub fn fights(handle: u32) -> Vec<Hex> {
 
 struct Showing {
     turn: Rc<Playback>,
-    /// The turn's plan, or what is left of it after a skip. None with Reduce Motion on: the map shows how it ended.
+    /// The turn's plan, or what is left of it after a skip. None with Reduce Motion on (the map shows how it ended), or
+    /// when only damage figures came of the turn.
     plan: Option<CombatPlan>,
     /// Seconds on the map's clock at the first frame drawn from the new turn.
     start: f64,
@@ -92,22 +93,35 @@ pub struct Stage {
     /// Where the map goes once the fights are over: the new turn's first unit.
     held: Option<Hex>,
     /// Reduce Motion.
-    pub still: bool,
+    still: bool,
 }
 
 impl Stage {
-    /// Take up a turn game `handle` has resolved since the last frame. A game just opened has nothing to play.
-    pub fn sync(&mut self, handle: Option<u32>, now: f64) {
+    /// Reduce Motion, from now on: a playback under way shows its outcome.
+    pub fn set_still(&mut self, still: bool) {
+        self.still = still;
+        if let Some(s) = self.on.as_mut().filter(|_| still) {
+            s.plan = None;
+        }
+    }
+
+    pub fn still(&self) -> bool {
+        self.still
+    }
+
+    /// Take up a turn game `handle` has resolved since the last frame: what it will play, if there is one. A game
+    /// just opened has nothing to play.
+    pub fn sync(&mut self, handle: Option<u32>, now: f64) -> Option<(Option<&CombatPlan>, &[Cue])> {
         let next = handle.map(|h| (h, turn_of(h)));
         if next == self.seen {
-            return;
+            return None;
         }
         let same_game = next.map(|n| n.0) == self.seen.map(|s| s.0);
         self.seen = next;
         self.on = None;
         let Some((handle, _)) = next.filter(|_| same_game) else {
             self.held = None;
-            return;
+            return None;
         };
         let turn = TURNS.with(|t| t.borrow().get(&handle).map(|t| t.1.clone()));
         self.on = turn
@@ -119,6 +133,8 @@ impl Stage {
                 taken: false,
                 beat: None,
             });
+        let on = self.on.as_ref()?;
+        Some((on.plan.as_ref(), &on.turn.cues))
     }
 
     /// The map is asked to go to `hex`. True: go now. False: it waits for the fights, because the turn that asks is
@@ -152,7 +168,7 @@ impl Stage {
         }
     }
 
-    /// Where the camera should glide to at this moment, if anywhere: a fight of the player's that is not `in_sight`,
+    /// Where the camera should glide to at this moment, if anywhere: a fight of their team's that is not `in_sight`,
     /// or after the last one the new turn's first unit.
     pub fn look(&mut self, now: f64, in_sight: impl Fn(Pt) -> bool) -> Option<Look> {
         if let Some(s) = &mut self.on
@@ -204,7 +220,8 @@ impl Stage {
             }
             None => Moment {
                 plan: None,
-                cues: cues_at(cues, t, true, None),
+                // A turn of damage figures alone (a city's bombardment) lets them rise, as on the web.
+                cues: cues_at(cues, t, self.still, None),
             },
         })
     }
@@ -365,6 +382,35 @@ mod tests {
             s.moment(10.0 + (CUE_HOLD_MS + CUE_FADE_MS) / 1000.0 + 0.1)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn reduce_motion_turned_on_mid_playback_shows_the_end() {
+        let mut s = stage(5, false);
+        s.sync(Some(5), 10.0);
+        assert!(s.moving(10.1));
+        s.set_still(true);
+        assert!(!s.moving(10.1));
+        assert!(s.moment(10.1).unwrap().plan.is_none());
+    }
+
+    #[test]
+    fn damage_figures_with_no_fight_rise_as_on_the_web() {
+        for still in [false, true] {
+            let mut s = stage(6, still);
+            forget(6);
+            let bombarded = Playback {
+                plan: None,
+                ..turn()
+            };
+            publish(6, bombarded);
+            s.seen = Some((6, 0));
+            s.sync(Some(6), 10.0);
+            let m = s.moment(10.3).unwrap();
+            assert!(m.plan.is_none() && !m.cues.is_empty());
+            let rise = if still { 0.0 } else { 5.0 };
+            assert!(m.cues.iter().all(|c| (c.rise - rise).abs() < 1e-6));
+        }
     }
 
     #[test]

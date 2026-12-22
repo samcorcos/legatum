@@ -32,7 +32,7 @@ void legatum_map_set_still(LegatumMap *map, int32_t still);
 // The tile under pixel (x, y), in axial coordinates. 1 if it is on the shown map (*q, *r set), else 0.
 int32_t legatum_map_pick(LegatumMap *map, float x, float y, int32_t *q, int32_t *r);
 // Centre the map on the tile at axial (q, r): eased over a moment if animate, else at once. Asked
-// before the new turn is on screen, it waits until the player's own fights have been shown.
+// before the new turn is on screen, it waits until their team's fights have been shown.
 void legatum_map_focus(LegatumMap *map, int32_t q, int32_t r, int32_t animate);
 void legatum_map_zoom(LegatumMap *map, float factor, float x, float y);
 // Draw one frame; returns the CPU time it took in microseconds (at least 1), or 0 if no frame was submitted.

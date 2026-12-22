@@ -534,6 +534,70 @@ fn units_lunge_bars_drain_and_the_fallen_topple_under_the_effects() {
     assert!(turned(plan.total).is_empty());
 }
 
+/// Every moment of a turn's playback, 60 a second: what `each` makes of the frame that draws it.
+fn play(effects: &mut Effects, case: &Value, mut each: impl FnMut(f64)) {
+    let view = case_view(case);
+    let plan = plan_of(case, &view);
+    let cues = battle_cues(&seen_events(&case["events"]), &view);
+    let (cam, w, h, _) = camera(case);
+    let seats = Seats::of(&view);
+    let delay = |hex: Hex| plan.cue_delay.get(&hex).copied().unwrap_or(0.0);
+    let mut t = 0.0;
+    while t < plan.total.max(CUE_HOLD_MS + CUE_FADE_MS) {
+        let a = Instant::now();
+        let now = cues_at(&cues, t, false, Some(&delay));
+        let frame = effects.frame(Some((&plan, t)), &now, &seats, &cam, w as f32, h as f32);
+        std::hint::black_box(frame);
+        each(a.elapsed().as_secs_f64() * 1e3);
+        t += 1000.0 / 60.0;
+    }
+}
+
+/// Effects with everything `case` needs painted ahead, how many paintings that is, and the milliseconds it took.
+fn warmed(case: &Value) -> (Effects, usize, f64) {
+    let view = case_view(case);
+    let plan = plan_of(case, &view);
+    let cues = battle_cues(&seen_events(&case["events"]), &view);
+    let (cam, _, _, dpr) = camera(case);
+    let mut effects = Effects::new(common::art(), dpr);
+    let a = Instant::now();
+    effects.warm(Some(&plan), &cues, &Seats::of(&view), &cam);
+    let count = effects.settle();
+    (effects, count, a.elapsed().as_secs_f64() * 1e3)
+}
+
+#[test]
+fn a_turn_warmed_ahead_paints_nothing_while_it_plays() {
+    let mut most = 0;
+    for case in cases() {
+        let (mut effects, count, _) = warmed(&case);
+        play(&mut effects, &case, |_| ());
+        assert_eq!(effects.settle(), count, "{}", case["name"]);
+        most = most.max(count);
+    }
+    assert!(most >= 4, "the interceptions letter and fly: {most}");
+}
+
+/// The dearest frame of each case when it paints what it needs itself, and when that was warmed ahead.
+#[test]
+#[ignore = "a measurement"]
+fn frame_cost_of_first_use() {
+    for case in cases() {
+        let worst = |effects: &mut Effects| {
+            let mut worst = 0.0f64;
+            play(effects, &case, |ms| worst = worst.max(ms));
+            worst
+        };
+        let cold = worst(&mut Effects::new(common::art(), camera(&case).3));
+        let (mut effects, count, took) = warmed(&case);
+        println!(
+            "{}: worst frame {cold:.2} ms cold, {:.2} ms warmed ({count} paintings in {took:.1} ms on their thread)",
+            case["name"],
+            worst(&mut effects)
+        );
+    }
+}
+
 /// What a crowded turn costs the processor a frame, beside the same frame with nothing playing: 24 fights at once in
 /// view on a phone's screen. Run alone, in release, on a quiet machine:
 /// `cargo test --release -p legatum-render --test effects -- --ignored --nocapture frame_cost`.
@@ -574,7 +638,8 @@ fn frame_cost_of_many_fights() {
     pieces.update(&view);
     let end = plan.total.max(CUE_HOLD_MS + CUE_FADE_MS);
     let mut costs = [Vec::new(), Vec::new(), Vec::new()];
-    // The first pass paints what the frames need (the phone does that off the drawing thread).
+    // The first pass paints what the frames need (the phone does that on other threads:
+    // `Pieces` in the background, `Effects::warm` as the playback starts).
     for pass in 0..4 {
         let mut t = 0.0;
         while t < end {

@@ -53,8 +53,8 @@ Each phase ships on its own and is tested before the next starts.
   and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
   finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, the selection
   mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), lenses and previews, siege rings and bars, veteran name
-  ribbons, the strength cue, occupation padlocks, air wings, Rome's Colonia and Egypt's tomb seals; yields; and every
-  animation.
+  ribbons, the strength cue, occupation padlocks, air wings, Rome's Colonia and Egypt's tomb seals; yields; and
+  animation other than a turn's fights (below): plain moves, idle life and the map's other moments.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
   colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
 - Exit: the native map looks like the web map at every zoom, and holds 60 fps while chunks paint.
@@ -225,7 +225,7 @@ switch and Turn times stay until native is the default.
 
 As built (2026-12-21): the turn's fights on the map. After End turn the map plays them as the web does: shots,
 clashes, damage, falling units, Walls breaking, cities taken, razed and looted, air strikes and interceptions, on
-the web's timings and in its order (moves and other teams' fights first, then yours one at a time, losses first).
+the web's timings and in its order (moves and other teams' fights first, then your team's one at a time, losses first).
 - What is where at each moment is a pure function of the turn's events in Rust (`crates/client/src/combat_fx/`, a
   port of `map/combatFx.ts` and `cues.ts`; parity: `app/src/combatFx.wasm.test.ts`, hand-built and real turns).
 - `crates/render/src/effects/` draws it (one mesh and the lettering and aircraft as sprites) over the units and
@@ -235,14 +235,15 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   The camera glides only to a fight outside the middle of the screen and arrives before its first blow; a tap or drag
   plays the rest at once and still does what it does; a pinch only takes the camera; the first unit's focus waits for
   the fights. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
-  gliding. With nothing to play, a frame does no effect work.
+  gliding; the map takes the setting when it starts and whenever it changes. With nothing to play, a frame does no
+  effect work. A turn's lettering and aircraft are painted on their own thread as its playback starts.
 - Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
   Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
   of 4, since each is a painted sprite.
 - Not yet: moves on a turn with no fight in it (units stand where they ended, as before), the strip that names your
   losses with "n of m" and Skip (`FightStrip.tsx`), replaying a fight from the turn report, battle sounds, the painted
   attack and march sprite sheets, march dust, a siege's idle smoke, the moments between fights (founding, growth,
-  borders, victory points) and the Map animations setting.
+  borders, victory points), the capture celebration (`celebrate/mapEffect.ts`) and the Map animations setting.
 
 As built (2026-12-21): the music (`crates/client/src/music.rs`, `NativeSound.swift`; parity with `feel/sound.ts` in
 `app/src/music.wasm.test.ts`). The snapshot says what the music is for (War or Peace, your people, your era), and Rust

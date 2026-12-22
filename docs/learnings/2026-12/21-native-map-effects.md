@@ -18,3 +18,6 @@
   letter by letter (city names) stays unkerned.
 - **No CI runner has a GPU adapter, so the golden tests say so and pass there.** Run them by hand with
   `mesa-vulkan-drivers` installed: `LEGATUM_REQUIRE_GPU=1 cargo test --release -p legatum-render --tests`.
+- **"Painted once and kept" still paints on the drawing thread the first time.** Median frame figures hide it. A turn's
+  lettering and aircraft are now painted ahead by playing the plan on a thread of its own (`Effects::warm`), so what is
+  warmed cannot drift from what is drawn; `frame_cost_of_first_use` prints the dearest frame with and without it.

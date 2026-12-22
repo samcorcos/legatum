@@ -249,7 +249,14 @@ impl NativeMap {
             return 0;
         }
         let now = self.clock.elapsed().as_secs_f64();
-        self.stage.sync(self.session(), now);
+        let session = self.session();
+        if let Some((plan, cues)) = self.stage.sync(session, now)
+            && let Land::Ready(land) = &mut self.land
+            && let Some(seats) = land.1.seats()
+        {
+            // The turn's lettering and aircraft are painted while the first units move.
+            land.2.warm(plan, cues, seats, &self.camera);
+        }
         self.look(now);
         if let Some(glide) = &self.glide {
             let (center, done) = glide.at(glide.start.elapsed().as_secs_f32());
@@ -335,7 +342,7 @@ impl NativeMap {
 
     /// Glide the camera to `to` over `secs`; at once with Reduce Motion on.
     fn go(&mut self, to: [f32; 2], secs: f32) {
-        if self.stage.still {
+        if self.stage.still() {
             self.glide = None;
             self.camera.center = to;
             return;
@@ -631,7 +638,7 @@ pub extern "C" fn legatum_map_touch(map: *mut NativeMap) {
 /// Reduce Motion (nonzero: on): the map shows how a turn's fights ended at once, with no motion.
 #[unsafe(no_mangle)]
 pub extern "C" fn legatum_map_set_still(map: *mut NativeMap, still: i32) {
-    with_map(map, |m| m.stage.still = still != 0);
+    with_map(map, |m| m.stage.set_still(still != 0));
 }
 
 /// Zoom by `factor` about the pixel (`x`, `y`) (a pinch).

@@ -37,6 +37,7 @@ use crate::terrain::art::TerrainArt;
 
 /// Each player's colours on the map, by player id: the faction whose colour it wears (`colorFactions`), its map
 /// colour (`mapPlayerColor`) and its ink (`playerInk`).
+#[derive(Clone)]
 pub struct Seats {
     /// The faction each player plays, and the faction whose colour it wears.
     plays: HashMap<u8, Faction>,
