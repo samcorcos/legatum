@@ -280,9 +280,11 @@ game that failed to download stays in Continue; after a second failure Continue 
 synced: its host keeps it. An upload is kept on
 the phone until it is answered and sent again byte for byte if it was not, so a lost answer never looks like another
 device's save. Headless in `crates/native/tests/cloud.rs`; signing in has worked in an iPhone simulator against a
-local server (`mobile/ios/screens/AccountTour.swift`), and has not been tried on an iPhone. Not yet: a game removed on another device still comes
-back if it is removed between this phone's list and its next upload, if the account lists 10 games again (#2441
-fixes it on the server), or if the removed game's first upload was never answered; the leader's portrait on a synced game's row; hiding Refresh;
+local server (`mobile/ios/screens/AccountTour.swift`), and has not been tried on an iPhone. A game the server refuses
+because it was removed on another device stops syncing and stays here with its Sync button (#2441). Not yet: until the
+server sends that refusal (#2447), a removed game still comes back if it is removed between this phone's list and its
+next upload, or if the account lists 10 games again; one whose first upload was never answered comes back either way;
+the leader's portrait on a synced game's row; hiding Refresh;
 "On this phone" on rows that look alike; ignoring a tap on the title's Continue in its first 400 ms; opening one with other human players (the row says so); dropping the game uploaded longest ago from the list past ten,
 before the next Refresh (#2496); one sign-in for the native and the classic screens (each keeps
 its own); the game menu's own Account row (it is in Settings).
