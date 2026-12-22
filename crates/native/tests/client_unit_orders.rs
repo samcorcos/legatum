@@ -929,3 +929,74 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
     let snap = call(&mut s, rows[0]["open"].clone());
     assert!(snap["economy"]["queued"].is_null(), "the list closes");
 }
+
+/// The keys a Swift snapshot struct cannot decode without: its `let` fields that are not optional.
+fn swift_needs(source: &str, name: &str) -> Vec<String> {
+    let start = source
+        .find(&format!("struct {name}: Decodable"))
+        .unwrap_or_else(|| panic!("no struct {name}"));
+    let body = &source[start..];
+    let body = &body[..body.find("\n}").unwrap()];
+    let keys: Vec<String> = body
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("let ")?.split_once(": "))
+        .filter(|(_, kind)| !kind.ends_with('?'))
+        .map(|(key, _)| {
+            key.chars()
+                .flat_map(|c| {
+                    let gap = c.is_uppercase().then_some('_');
+                    gap.into_iter().chain(c.to_lowercase())
+                })
+                .collect()
+        })
+        .collect();
+    assert!(!keys.is_empty(), "{name} has no fields");
+    keys
+}
+
+/// One missing key makes the phone refuse the whole snapshot ("The game stopped working.").
+#[test]
+fn the_unit_page_has_every_key_its_swift_structs_need() {
+    const PAGE: &str = include_str!(
+        "../../../mobile/ios/App/LegatumEngine/Sources/LegatumEngine/NativeUnitPage.swift"
+    );
+    const ORDERS: &str = include_str!(
+        "../../../mobile/ios/App/LegatumEngine/Sources/LegatumEngine/UnitOrders.swift"
+    );
+    const CITY: &str = include_str!(
+        "../../../mobile/ios/App/LegatumEngine/Sources/LegatumEngine/NativeCity.swift"
+    );
+    let has = |source: &str, name: &str, value: &Value| {
+        for key in swift_needs(source, name) {
+            let field = &value[key.as_str()];
+            assert!(!field.is_null(), "{name} needs {key}: {value}");
+        }
+    };
+    let mut unit = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        unit = spawn_unit(state, ME, UnitKind::Spearman, at(4, 4));
+        state.units.get_mut(&unit).unwrap().xp = 20;
+        let p = state.player_mut(ME);
+        p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+        p.gold = 500;
+    });
+    select(&mut s, unit);
+    let offered = order(&mut s, "page")["unit_page"].clone();
+    has(PAGE, "UnitPageSnapshot", &offered);
+    has(PAGE, "UnitPageTile", &offered["tiles"][0]);
+    has(CITY, "YieldPart", &offered["tiles"][0]["parts"][0]);
+    has(PAGE, "UnitPageClass", &offered["class_rule"]);
+    has(PAGE, "UnitPageUpgrade", &offered["upgrade"]);
+    has(PAGE, "UnitPageCity", &offered["city"]);
+    has(ORDERS, "UnitOrderPerk", &offered["choices"][0]);
+    has(ORDERS, "UnitOrderAction", &offered["call"]);
+    has(ORDERS, "UnitOrderAction", &offered["orders"][0]);
+    let perk = offered["choices"][0]["perk"].clone();
+    call(
+        &mut s,
+        json!({"m": "unit_order", "do": "promote", "perk": perk}),
+    );
+    let held = order(&mut s, "page")["unit_page"].clone();
+    has(PAGE, "UnitPagePerk", &held["perks"][0]);
+}
