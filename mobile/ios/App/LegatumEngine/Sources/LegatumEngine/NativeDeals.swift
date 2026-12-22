@@ -466,6 +466,8 @@ struct DealPageView: View {
 /// the pact, what the move brings, why it can't be made, and the queued pledge with ×.
 struct CoalitionSection: View {
     let call: CoalitionCall
+    /// Declare War is armed: the dock says when the War starts, so the section doesn't.
+    let armed: Bool
     @ObservedObject var game: NativeGame
 
     var body: some View {
@@ -477,7 +479,7 @@ struct CoalitionSection: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(call.line)
             if let pact = call.pact { DealNote(text: pact) }
-            ForEach(call.rule, id: \.self) { DealNote(text: $0) }
+            ForEach(call.rule.filter { !armed || $0 != call.armed }, id: \.self) { DealNote(text: $0) }
             if let why = call.why { DealNote(text: why) }
             ForEach(Array(call.queued.enumerated()), id: \.offset) { _, part in
                 QueuedTrace(text: part.name, detail: part.when) {
@@ -604,7 +606,7 @@ struct LedgerPageView: View {
                 Text(hold).font(Atlas.title(14)).foregroundColor(Atlas.accent)
             }
             if let gold = page.gold {
-                DealNote(text: "Gold: \(gold)")
+                DealNote(text: "\(gold.formatted(.number.locale(Locale(identifier: "en_US")))) Gold in the treasury")
             }
             VStack(spacing: 0) {
                 if page.lines.isEmpty {

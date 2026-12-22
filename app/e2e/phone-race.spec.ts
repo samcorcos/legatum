@@ -314,11 +314,11 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await page.waitForTimeout(2000);
     const uncut = () => deal.locator('.m-vr-dock-row .m-btn').evaluateAll((bs) => bs.every((b) => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= innerWidth));
     expect(await uncut()).toBe(true);
-    // Their price above your free Gold: said in red, and What would it take? is neither filled nor tappable.
+    // Their price above your free Gold: said in red, and What would it take? isn't shown.
     if (await deal.locator('[data-verdict="short"]').count()) {
       await expect(deal.locator('[data-verdict="short"]')).toContainText(/want [\d,]+ Gold from you; you have 120\./);
-      await expect(deal.getByTestId('deal-suggest')).toBeDisabled();
-      await expect(deal.getByTestId('deal-suggest')).not.toHaveClass(/\bpri\b/);
+      await expect(deal.getByTestId('deal-suggest')).toHaveCount(0);
+      await expect(deal.getByTestId('deal-propose')).not.toHaveClass(/\bpri\b/);
     }
     if (await deal.getByTestId('deal-propose').isDisabled()) await expect(deal.locator('[data-verdict="yes"]')).toHaveCount(0);
     expect(await filled(page)).toBeLessThanOrEqual(1);
@@ -406,7 +406,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await expect(deal).toBeVisible();
     await expect(deal.getByTestId('deal-kind-Peace')).toHaveAttribute('aria-pressed', 'true');
     await expect(deal.getByTestId('deal-kinds-why')).toHaveText('At War: make Peace first.');
-    await expect(deal.getByTestId('deal-peace-scope')).toHaveText(/^Ends only your war with Switzerland\./);
+    await expect(deal.getByTestId('deal-peace-scope')).toHaveText(/^Ends only your war with the Swiss\./);
     expect(await sideways(page)).toBe(false);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     await shot(page, `deal-at-war-${size.width}`);
