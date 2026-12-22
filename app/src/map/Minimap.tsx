@@ -232,7 +232,9 @@ export function MinimapLegend({ label }: { label: string }) {
       <li><i className="mk unit" aria-hidden="true" />Unit</li>
       <li><i className="mk view" aria-hidden="true" />Your view</li>
       {alarms.some((a) => a.kind === 'attack') && <li><i className="mk attack" aria-hidden="true" />Under attack</li>}
-      {alarms.some((a) => a.kind === 'approach') && <li><i className="mk approach" aria-hidden="true" />Army closing</li>}
+      {alarms.some((a) => a.kind === 'approach') && <li>
+        {/* Seven whole dashes round the ring, as an SVG: a dashed CSS border leaves uneven ones at this size. */}
+        <svg className="mk approach" viewBox="0 0 14 14" aria-hidden="true"><circle className="line" cx="7" cy="7" r="6.5" /><circle cx="7" cy="7" r="4.8" pathLength={35} strokeDasharray="3 2" /></svg>Army closing</li>}
     </ul>
   );
 }
