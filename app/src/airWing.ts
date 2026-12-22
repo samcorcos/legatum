@@ -136,7 +136,8 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   const unlimited = hasUnlimitedAirRange(plane.kind);
   if (state.kind === 'ordered' && state.order.type === 'DisbandUnit') return 'Disbands at turn end';
   if (state.kind === 'ordered' && state.order.type === 'AirStrike') {
-    return `Striking this turn${isFighter(plane.kind) ? ', so it will not intercept' : ''}${view ? orderedStrikeDefence(view, orders, plane, state.order.target) : ''}`;
+    const doing = isFighter(plane.kind) ? 'Striking this turn, so it will not intercept' : 'Striking this turn';
+    return view ? doing + orderedStrikeDefence(view, orders, plane, state.order.target) : doing;
   }
   if ((state.kind === 'guard' || state.kind === 'idle') && state.healing) {
     const turns = airTurnsToHeal(plane, orders);
