@@ -973,6 +973,21 @@ fn an_answer_lost_in_a_drop_never_pairs_with_the_next_orders() {
 }
 
 #[test]
+fn a_refused_ready_is_forgotten_once_connected_again() {
+    let mut w = staged_online(false, |state| {
+        spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(6, 6));
+    });
+    w.lose_network(1);
+    let snap = w.play(1, json!({ "m": "end_turn" }));
+    let said = "You can be Ready once you are connected again.";
+    assert_eq!(snap["notice"], said, "{}", snap["online"]);
+    w.wait(3000.0);
+    let snap = w.snapshot(1);
+    assert_eq!(snap["online"]["connection"], "open", "{}", snap["online"]);
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+}
+
+#[test]
 fn an_online_deal_table_says_it_has_no_price_and_a_new_turn_closes_it() {
     let mut team = 0;
     let mut w = staged_online(false, |state| {
@@ -1098,9 +1113,15 @@ fn a_guests_aircraft_gets_the_hosts_forecast_and_a_new_turn_ends_its_aim() {
     });
     // The phone holds no game: the row waits for the host, then shows what the strike does.
     let snap = w.play(1, json!({ "m": "open_air", "plane": bomber.0 }));
-    let row = &snap["air_page"]["targets"][0];
-    assert_eq!(row["result"], "Waiting for the host…", "{row}");
-    let row = w.snapshot(1)["air_page"]["targets"][0].clone();
+    let page = &snap["air_page"];
+    assert_eq!(page["forecasts_pending"], true, "{page}");
+    assert_eq!(page["targets"][0]["result"], "", "{page}");
+    // Nothing is suggested, before or after the answer: the filled button never changes by itself.
+    assert!(page["best"].is_null(), "{page}");
+    let page = w.snapshot(1)["air_page"].clone();
+    assert_eq!(page["forecasts_pending"], false, "{page}");
+    assert!(page["best"].is_null(), "{page}");
+    let row = page["targets"][0].clone();
     let result = row["result"].as_str().unwrap().to_string();
     assert!(
         result.contains("health") || result == "Destroys it",
@@ -1172,17 +1193,17 @@ fn a_guests_strike_promises_nothing_before_the_host_answers() {
     // An Air Defence the guest can see is said at once, before the host answers; the forecast adds its numbers.
     let t = aim(&mut w, first, 11);
     assert_eq!(t["result"], "Air Defence stops it", "{t}");
-    assert_eq!(t["intercept"], "An Air Defence meets it", "{t}");
+    assert!(t["intercept"].is_null(), "{t}");
     assert_eq!(t["safe"], false, "{t}");
     let t = w.snapshot(1)["air_aim"]["target"].clone();
     let line = t["intercept"].as_str().unwrap();
-    assert!(line.len() > "An Air Defence meets it".len(), "{t}");
+    assert!(line.starts_with("An Air Defence meets it"), "{t}");
     assert_eq!(t["result"], "Air Defence stops it", "{t}");
     assert_eq!(t["safe"], false, "{t}");
 
     // A target with none known: nothing says it is safe until the host does.
     let t = aim(&mut w, second, 7);
-    assert_eq!(t["result"], "Waiting for the host…", "{t}");
+    assert_eq!(t["result"], "Working out the damage…", "{t}");
     assert!(t["intercept"].is_null(), "{t}");
     assert_eq!(t["safe"], false, "{t}");
     let t = w.snapshot(1)["air_aim"]["target"].clone();
@@ -1196,10 +1217,10 @@ fn a_guests_strike_promises_nothing_before_the_host_answers() {
     let page = w.play(1, json!({ "m": "open_air", "plane": second.0 }))["air_page"].clone();
     assert_eq!(page["forecasts_pending"], true, "{page}");
     assert_eq!(order(&page), vec![at(11, 6), at(8, 7), at(7, 6)], "{page}");
-    // With every answer in, they go by the damage a strike does.
+    // With every answer in, they go by the damage a strike does, the one the Air Defence stops last.
     let page = w.snapshot(1)["air_page"].clone();
     assert_eq!(page["forecasts_pending"], false, "{page}");
-    assert_eq!(order(&page), vec![at(11, 6), at(7, 6), at(8, 7)], "{page}");
+    assert_eq!(order(&page), vec![at(7, 6), at(8, 7), at(11, 6)], "{page}");
 }
 
 #[test]

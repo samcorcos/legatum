@@ -22,8 +22,9 @@ use legatum_core::data::{fighter_guard_radius, has_unlimited_air_range, is_fight
 use legatum_core::view::{AircraftView, CityView};
 use legatum_render::overlay::{AirMarks, AirRingMark};
 
-/// A strike's result line while an online game's host has not answered its forecast yet.
-const HOST_PENDING: &str = "Waiting for the host…";
+/// The aimed strike's result while an online game's host has not answered its forecast yet (the page says it once,
+/// under its Strike heading).
+const FORECAST_PENDING: &str = "Working out the damage…";
 
 /// `strike_outcome`'s words for an Air Defence, said before the forecast is in when the view shows one.
 const AIR_DEFENCE_STOPS: &str = "Air Defence stops it";
@@ -73,9 +74,12 @@ pub struct AirPage {
     pub hangar: Vec<HangarRow>,
     /// Everything in reach, hostile first (best result first once every forecast is in), then those at Peace.
     pub targets: Vec<TargetRow>,
-    /// Online, the host still owes a forecast for a hostile target: the rows keep the map's order and none is
-    /// pre-chosen.
+    /// Online, the host still owes a forecast for a hostile target: the rows keep the map's order.
     pub forecasts_pending: bool,
+    /// The target the filled button strikes before the player picks a row. None: keeping the aircraft as it is leads
+    /// (a Fighter, an order given, every strike stopped by an Air Defence, or online, where a forecast landing would
+    /// change the button by itself).
+    pub best: Option<Hex>,
     /// Why there is nothing to strike, when the list is empty or only at Peace.
     pub no_target: Option<String>,
     /// Why it cannot scout now; None: it can.
@@ -109,7 +113,7 @@ pub struct TargetRow {
     pub short: String,
     /// "5 tiles NE".
     pub place: String,
-    /// "−32 city health", "Destroys it", "Declare War first".
+    /// "−32 city health", "Destroys it", "Declare War first"; empty while the host still owes its forecast.
     pub result: String,
     pub peace: bool,
     /// The strike destroys the target (or drops a city to 0).
@@ -132,6 +136,7 @@ pub struct AimedStrike {
     pub at: Hex,
     pub name: String,
     pub result: String,
+    /// 0: no damage to show (the forecast is not in, or the strike is stopped).
     pub defender_hp: i32,
     pub defender_hp_after: i32,
     /// An Air Defence meets it: what the duel does to the aircraft, once its forecast is in.
@@ -506,26 +511,31 @@ impl ClientSession {
                 legatum_core::BuildingKind::Walls,
             )
         };
-        let mut targets: Vec<(i32, TargetRow)> = hostile
+        // Each row with whether its strike can land, and its damage: a stopped strike sorts last.
+        let mut targets: Vec<((bool, i32), TargetRow)> = hostile
             .iter()
             .map(|s| {
                 let f = self.strike_forecast(plane.id, s.at);
                 let result = match &f {
                     Some(f) => strike_outcome(f, s.city, walls(s.owner)),
                     None if self.known_air_defence(plane.kind, s.at) => AIR_DEFENCE_STOPS.into(),
-                    None if self.strike_pending(plane.id, s.at) => HOST_PENDING.into(),
+                    None if self.strike_pending(plane.id, s.at) => String::new(),
                     None if s.surprise => "When the War starts".into(),
                     None => "No strike possible".into(),
                 };
+                let lands = f.as_ref().map_or_else(
+                    || !self.known_air_defence(plane.kind, s.at),
+                    |f| f.air_defence.is_none(),
+                );
                 let damage = f.as_ref().map_or(-1, |f| f.expected_damage_to_defender);
                 (
-                    damage,
+                    (lands, damage),
                     self.target_row(
                         city,
                         s,
                         result,
                         false,
-                        f.is_some_and(|f| f.win_chance >= 100),
+                        lands && f.is_some_and(|f| f.win_chance >= 100),
                     ),
                 )
             })
@@ -534,6 +544,12 @@ impl ClientSession {
         if !forecasts_pending {
             targets.sort_by_key(|t| std::cmp::Reverse(t.0));
         }
+        let fighter = is_fighter(plane.kind);
+        let ordered = matches!(state, AirState::Ordered { .. });
+        let best = (!fighter && !ordered && !held.contains(&plane.id) && self.online.is_none())
+            .then(|| targets.iter().find(|((lands, _), _)| *lands))
+            .flatten()
+            .map(|(_, t)| t.at);
         let mut targets: Vec<TargetRow> = targets.into_iter().map(|(_, t)| t).collect();
         targets.extend(
             peaceful
@@ -566,8 +582,6 @@ impl ClientSession {
                 ),
             }
         });
-        let fighter = is_fighter(plane.kind);
-        let ordered = matches!(state, AirState::Ordered { .. });
         let scoutable = recon_targets(view, city.pos, plane.kind);
         let scouts = hostile
             .iter()
@@ -615,6 +629,7 @@ impl ClientSession {
             hangar,
             targets,
             forecasts_pending,
+            best,
             no_target,
             recon_blocker: recon_blocker(view, city, plane, orders),
             scout_line: format!(
@@ -753,6 +768,7 @@ impl ClientSession {
                     legatum_core::BuildingKind::Walls,
                 )
             });
+            let landed = f.as_ref().filter(|f| f.air_defence.is_none());
             AimedStrike {
                 at,
                 name: spot_name,
@@ -761,35 +777,29 @@ impl ClientSession {
                         if self.known_air_defence(plane.kind, at) {
                             AIR_DEFENCE_STOPS.to_string()
                         } else if self.strike_pending(plane.id, at) {
-                            HOST_PENDING.to_string()
+                            FORECAST_PENDING.to_string()
                         } else {
                             "Strikes when the War starts".to_string()
                         }
                     },
                     |f| strike_outcome(f, target_city.is_some(), walls),
                 ),
-                defender_hp: f.as_ref().map_or(0, |f| f.defender_hp),
-                defender_hp_after: f.as_ref().map_or(0, |f| {
+                // A stopped strike does no damage: no health bar.
+                defender_hp: landed.map_or(0, |f| f.defender_hp),
+                defender_hp_after: landed.map_or(0, |f| {
                     (f.defender_hp - f.expected_damage_to_defender).max(0)
                 }),
-                safe: f.as_ref().is_some_and(|f| f.air_defence.is_none()),
-                intercept: f
-                    .as_ref()
-                    .and_then(|f| f.air_defence.as_ref())
-                    .map(|d| {
-                        if d.loss_chance >= 100 {
-                            "An Air Defence meets it and shoots it down".to_string()
-                        } else {
-                            format!(
-                                "An Air Defence meets it: −{} health, the strike does not land",
-                                d.expected_damage_to_attacker
-                            )
-                        }
-                    })
-                    .or_else(|| {
-                        (f.is_none() && self.known_air_defence(plane.kind, at))
-                            .then(|| "An Air Defence meets it".to_string())
-                    }),
+                safe: landed.is_some(),
+                intercept: f.as_ref().and_then(|f| f.air_defence.as_ref()).map(|d| {
+                    if d.loss_chance >= 100 {
+                        "An Air Defence meets it and shoots it down".to_string()
+                    } else {
+                        format!(
+                            "An Air Defence meets it: −{} health, the strike does not land",
+                            d.expected_damage_to_attacker
+                        )
+                    }
+                }),
             }
         });
         Some(AirAimSnapshot {
@@ -1082,6 +1092,15 @@ mod tests {
 
     /// The same map with every empire in `relation` (Peace for a surprise war).
     fn world_at(turn: u32, relation: legatum_core::diplomacy::RelationState) -> World {
+        world_with(turn, relation, |_, _| {})
+    }
+
+    /// The same map, changed by `build` (given the enemy city) before it is saved.
+    fn world_with(
+        turn: u32,
+        relation: legatum_core::diplomacy::RelationState,
+        build: impl FnOnce(&mut GameState, CityId),
+    ) -> World {
         let mut setup = GameSetup::standard(3, [Faction::Switzerland, Faction::Byzantium]);
         // The Standard map's size: a campaign's look-ahead builds a whole map from the setup.
         setup.players[1].is_human = false;
@@ -1106,6 +1125,7 @@ mod tests {
             .extend([legatum_core::TechId::Flight, legatum_core::TechId::AirPower]);
         let bomber = plane(&mut state, UnitKind::Bomber, home);
         let biplane = plane(&mut state, UnitKind::Biplane, home);
+        build(&mut state, target);
         legatum_core::visibility::update_explored(&mut state);
         let save = legatum_wasm::json::state_to_json(&state);
         let mut session = ClientSession::load(&save).expect("the game loads");
@@ -1264,6 +1284,48 @@ mod tests {
             hp_after < hp_before,
             "the strike landed: {hp_before} -> {hp_after}"
         );
+    }
+
+    #[test]
+    fn a_strike_an_air_defence_stops_is_never_the_suggested_one() {
+        let war = legatum_core::diplomacy::RelationState::War;
+        let defend = |state: &mut GameState, target: CityId| {
+            let city = state.cities.get_mut(&target).unwrap();
+            city.buildings
+                .insert(legatum_core::BuildingKind::AirDefence);
+        };
+        let page = |w: &mut World| {
+            let open = json!({"m": "open_air", "plane": w.bomber.0});
+            call(&mut w.session, open).air_page.expect("its page")
+        };
+        // Without one, the city is the better strike.
+        let mut open = world(5);
+        assert_eq!(page(&mut open).best, Some(at(9, 5)));
+
+        // With one, its forecast still says what a landed strike would do, but the Rifleman leads.
+        let mut w = world_with(5, war, defend);
+        let p = page(&mut w);
+        assert_eq!(p.best, Some(w.foe_unit));
+        let last = p.targets.last().unwrap();
+        assert_eq!(last.at, at(9, 5));
+        assert_eq!(last.result, "Air Defence stops it");
+        assert!(!last.kill);
+        // Aimed by hand, it shows no damage to the city.
+        let aim = json!({"m": "aim_air", "plane": w.bomber.0, "aim": "strike"});
+        call(&mut w.session, aim);
+        let snap = call(&mut w.session, json!({"m": "tap", "hex": at(9, 5)}));
+        let aimed = snap.air_aim.unwrap().target.unwrap();
+        assert_eq!((aimed.defender_hp, aimed.defender_hp_after), (0, 0));
+        assert!(aimed.intercept.is_some());
+
+        // Every strike stopped: Wait leads.
+        let mut w = world_with(5, war, |state, target| {
+            defend(state, target);
+            state.units.retain(|_, u| u.owner != FOE);
+        });
+        let p = page(&mut w);
+        assert_eq!((p.targets.len(), p.best), (1, None));
+        assert_eq!(p.hold_label.as_deref(), Some("Wait"));
     }
 
     /// Research opened over an aim hides the aim's forecast: a tap on the map only puts it away.
