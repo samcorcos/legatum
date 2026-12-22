@@ -401,9 +401,10 @@ export function tileCardTops(target: DOMRect, cardHeight: number, windowHeight: 
   return target.top + target.height / 2 >= windowHeight / 2 ? [above, below] : [below, above];
 }
 
-/** Find an edge that leaves the target and other important map tiles visible at the usual height. */
-export function cardEdgePosition(rects: DOMRect[], cardWidth: number, cardHeight: number, windowWidth: number, top: number): number | null {
-  for (const left of [16, windowWidth - cardWidth - 16]) {
+/** Find a map edge, or else a place right beside one of `panels`, that covers none of `rects` with the card's top at `top`. */
+export function cardEdgePosition(rects: DOMRect[], cardWidth: number, cardHeight: number, windowWidth: number, top: number, panels: DOMRect[] = []): number | null {
+  const beside = panels.flatMap((r) => [r.right + 12, r.left - 12 - cardWidth]).filter((left) => left >= 16 && left <= windowWidth - cardWidth - 16);
+  for (const left of [16, windowWidth - cardWidth - 16, ...beside]) {
     const free = rects.every((r) => left + cardWidth + 8 <= r.left || left >= r.right + 8 || top + cardHeight + 8 <= r.top || top >= r.bottom + 8);
     if (free) return left + cardWidth / 2;
   }
@@ -731,7 +732,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         const blockers = every.filter((r) => r.right > box.left && r.left < box.right);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);
         // Keep the step target, the selection, and an open Settle legend and its controls visible.
-        const must = blockers.filter((r) => r === target || race.includes(r as DOMRect) || r === selectedTile || r === selectedControl || r === heldTile || r === legend || (legend !== null && r === tools));
+        const isMust = (r: DOMRect) => r === target || race.includes(r) || r === selectedTile || r === selectedControl || r === heldTile || r === legend || (legend !== null && r === tools);
+        const must = blockers.filter(isMust);
         const home = 76;
         // The desktop frame's console runs along the foot: the card stays above it.
         const floor = innerHeight - box.height - 8 - (document.querySelector('.d-console')?.getBoundingClientRect().height ?? 0);
@@ -744,7 +746,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         const cities = blockers.filter((r) => r !== tools);
         const best = options.find(clearOf(blockers)) ?? (legend ? undefined : options.find(clearOf(cities))) ?? options.find(clearOf(must));
         let next = best === undefined || best === home ? null : Math.round(best);
-        // No height clears every banner: try either map edge at the usual height.
+        // No height clears every banner: try either map edge, then beside an open panel.
         let nextLeft: number | null = null;
         // Judged for the CSS slot (the centre), not the card's current place, so it cannot flip back and forth.
         const slot = innerWidth / 2 - box.width / 2;
@@ -756,13 +758,16 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
         const others = every.filter((r) => !named.includes(r));
         if (!slotFits(every)) {
-          // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, or an open unit or city panel.
-          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+          // The edges belong to the free map: never slide over the Victory race sidebar, Age cards, This Turn, minimap, or an open unit or city panel.
+          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .age-cards, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
           const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
           const passes = named.length && !slotFits(others) ? [every, others] : [every];
+          // The usual column can't even clear what the step is about: a city's banner gives way before that does.
+          const musts = every.filter(isMust);
+          if (!slotFits(musts)) passes.push(musts);
           search: for (const rects of passes) {
             for (const edgeTop of edgeTops) {
-              const candidate = cardEdgePosition([...rects, ...panels], box.width, box.height, innerWidth, edgeTop);
+              const candidate = cardEdgePosition([...rects, ...panels], box.width, box.height, innerWidth, edgeTop, panels);
               if (candidate !== null) {
                 nextLeft = candidate;
                 next = edgeTop === home ? null : edgeTop;

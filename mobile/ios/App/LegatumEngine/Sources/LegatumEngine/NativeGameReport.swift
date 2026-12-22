@@ -109,21 +109,11 @@ struct GameReportPage: View {
                 .buttonStyle(AtlasButtonStyle())
                 Spacer(minLength: 0)
                 // The pair fits 288 pt: the quiet one shrinks first.
-                Button { leave() } label: {
+                Button { game.backToTitle() } label: {
                     Text(game.isOnline ? "Leave game" : "Back to title").frame(minWidth: 132)
                 }
                 .buttonStyle(AtlasButtonStyle(filled: true))
             }
-        }
-    }
-
-    /// The host's leaving closes the game for every player, so it asks first, as the menu does.
-    private func leave() {
-        if game.isOnline { Feel.select() }
-        if game.snapshot?.online?.host == true {
-            game.askEndOnlineGame()
-        } else {
-            game.backToTitle()
         }
     }
 

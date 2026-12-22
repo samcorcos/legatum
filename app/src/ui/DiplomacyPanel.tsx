@@ -5,13 +5,13 @@ import { betrayalsBy, blockedByContact, callEnding, endsCall, endsOffers, incomi
 import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
-import { replyReason } from '../diplomaticReplies';
+import { replyReason, replyScore } from '../diplomaticReplies';
 import { actionLabel, actionLines, allianceCosts, endingText, fitsRelation, goldTerm, isPeace, joinWarLine, names, offerForecast, offerHeadline, peaceBorders, relationText, respondToCall, respondToOffer, RESOLUTION_RULE, scrollToTopWithin, TEAMMATE_RULE, treatyName, warLines, willJoin, type ForYou } from '../diplomacyTerms';
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
 import { pendingDecisions } from '../turnFlow';
 import { topDismissible } from '../gameplayKeys';
 import { closeTips, Tip } from './Tip';
-import { Icon, Kbd } from './bits';
+import { BreakdownTable, Icon, Kbd } from './bits';
 import { useCoarsePointer } from './useCoarsePointer';
 import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive } from '../empires';
 import { playerColor, playerInk } from '../theme';
@@ -727,14 +727,17 @@ export function DiplomacyPanel() {
   </dialog>;
 }
 
-/** One reply: the answer, why in one line, and the AI's own scoring behind How they decided */
+/** One reply: the answer, why in one line, and the AI's score behind How they decided */
 function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable<PlayerView['diplomacy']['replies']>[number] }) {
-  const reason = replyReason(reply);
-  const scoring = reply.proposal.explanation?.reasons ?? [];
+  const { proposal: p, accepted } = reply;
+  const reason = replyReason(reply), score = replyScore(reply);
   return <article className="diplomacy-item">
-    <strong>{teamName(view, reply.proposal.to)} {reply.accepted ? 'accepted' : 'declined'} {treatyName(reply.proposal)} · turn {reply.effective_turn}</strong>
+    <strong><Icon name={accepted ? 'ui-check' : 'ui-cross'} size={12} className={`ui-mark ${accepted ? 'pos' : 'neg'}`} /> {teamName(view, p.to)} {accepted ? 'accepted' : 'declined'} {p.from === view.team ? 'your' : `${teamName(view, p.from)}’s`} {treatyName(p)} offer · turn {reply.effective_turn}</strong>
     {reason && <p>{reason}</p>}
-    {scoring.length > 0 && <details><summary aria-label={`How they decided: ${teamName(view, reply.proposal.to)}, turn ${reply.effective_turn}`}>How they decided</summary>{scoring.map((line, i) => <p key={i}>{line}</p>)}</details>}
+    {score && <details><summary aria-label={`How they decided: ${teamName(view, p.to)}, turn ${reply.effective_turn}`}>How they decided</summary>
+      <BreakdownTable b={score.table} signedLabels={score.table.parts.map(([label]) => label)} />
+      <p className="muted">{score.decided ? 'They accept at 0 or more.' : 'Something else settled their answer.'}</p>
+    </details>}
   </article>;
 }
 

@@ -27,7 +27,7 @@ struct GameView: View {
             if let snapshot = game.snapshot {
                 VStack(spacing: 8) {
                     TopBar(snapshot: snapshot, game: game)
-                    if let online = snapshot.online {
+                    if let online = snapshot.online, !snapshot.finished {
                         let bar = OnlineSeatBar(status: online, open: game.openOnlineSeats)
                         if bar.shown { bar }
                     }
@@ -278,6 +278,8 @@ struct Foot: View {
     @ObservedObject var game: NativeGame
 
     private var trayLeads: Bool {
+        // Once the game is over, Final standings leads.
+        if snapshot.finished { return false }
         if snapshot.picker != nil || snapshot.preview != nil { return true }
         // The unit tray's filled orb (Found city, Ranged Attack) leads.
         if let selected = snapshot.selected, selected.isUnit, selected.actions?.contains(where: { $0.primary }) == true {
@@ -344,7 +346,10 @@ struct Foot: View {
         }
         // An armed End turn anyway belongs to this turn's decisions: a new turn, or none left, disarms it (here on the
         // foot, which stays when the turn row hides), so a new turn always takes its own two taps.
-        .onChange(of: snapshot.turn) { _ in armed = false }
+        .onChange(of: snapshot.turn) { _ in
+            armed = false
+            confirmingAway = false
+        }
         .onChange(of: snapshot.decisions.isEmpty) { _ in armed = false }
     }
 
@@ -403,8 +408,8 @@ struct Foot: View {
                 }
                 .frame(minWidth: 132)
             }
-            .buttonStyle(AtlasButtonStyle(filled: !trayLeads && snapshot.online?.ready != true))
-            .disabled(game.busy || (snapshot.online.map { $0.connection != "open" } ?? false))
+            .buttonStyle(AtlasButtonStyle(filled: !trayLeads && (snapshot.finished || snapshot.online?.ready != true)))
+            .disabled(game.busy || (needsHost && (snapshot.online.map { $0.connection != "open" } ?? false)))
         }
         .confirmationDialog(awayTitle, isPresented: $confirmingAway, titleVisibility: .visible) {
             Button("End the turn") { game.endTurn() }
@@ -412,6 +417,11 @@ struct Foot: View {
         } message: {
             Text(snapshot.online?.away ?? "")
         }
+    }
+
+    /// The turn button is Ready or Keep planning, which only the host can take. Planning and Final standings work offline.
+    private var needsHost: Bool {
+        !snapshot.finished && (snapshot.online?.ready == true || snapshot.decisions.isEmpty)
     }
 
     /// Online, a Ready that would end the turn while players are away asks first (the web's End turn confirmation).

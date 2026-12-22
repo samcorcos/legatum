@@ -177,3 +177,5 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 - Forecast warnings that can both apply must not contradict each other (2026-12-11, UI review of rules 134): a consequence that ends another one suppresses it (taking an empire's last city eliminates it, so the occupation-lock row "until Peace with X" is dropped beside "eliminates X"). Forecast text that depends on a setup option or on the viewer's faction (barbarians spare the Celts) branches on it.
 
 **Disclosures in dialogs (UI review of #2444, 2026-12-22):** a disclosure under a line that already gives the reason is never labelled "Why?"; name what it opens ("How they decided"). One disclosure nested in another, in a dialog with its own Tab loop, needs a Tab and Shift+Tab wrap test with the outer one closed.
+
+**One word for a refused offer (UI review of #2451, 2026-12-22):** an offer is "declined" everywhere (rows, replies, alarms, turn report), never "rejected". A name in a score table must not read as a past event ("Giving up attacks on you", not "They couldn't attack you").

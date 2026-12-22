@@ -43,6 +43,12 @@ async function openDiplomacy(page: import('@playwright/test').Page) {
   return panel;
 }
 
+/** The Swiss answers to two of our Alliance offers, with the scoring their AI saved. */
+const answer = (id: number, score: number, reasons: string[]): PeaceProposal => ({ id, from: 0, to: 1, proposer: 0, kind: 'Alliance', created_turn: TURN - 3, respond_by: TURN - 1, relation_version: 0,
+  explanation: { score, reasons: ['Proposer victory progress: 10%', ...reasons, `Final score ${score}; accept at zero or higher`] } });
+const DECLINED = answer(1, -45, ['Base score: -10', 'Shared threat: +20', 'Wars we give up: -35', 'Upkeep cost: -6', 'Alliances held or committed: -14']);
+const ACCEPTED = answer(0, 21, ['Base score: -10', 'Shared enemy: +25', 'We are in danger: +15', 'Upkeep cost: -9']);
+
 for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
@@ -185,11 +191,26 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await page.evaluate((reportHistory) => (window as unknown as GameWindow).legatum.getState().set({ reportHistory }), history);
     const panel = await openDiplomacy(page);
     const row = panel.locator('.empire-row.open');
-    await expect(row.getByTestId('offer-outcome')).toHaveText(`Rejected your Alliance offer · turn ${TURN - 1}`);
+    await expect(row.getByTestId('offer-outcome')).toHaveText(`Declined your Alliance offer · turn ${TURN - 1}`);
     await expect(panel.locator('.empire-detail .diplomacy-unavailable')).toHaveText(`Not now: Alliance, Open Borders. Waiting for Switzerland’s answer to your Open Borders offer, due turn ${TURN + 1}.`);
     await row.evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd8-offer-waits-rejected-row');
+  });
+
+  test('Recent diplomatic replies: each answer, its reason and the score behind it', async ({ page }) => {
+    await loadFixture(page, dealsSave((s) => {
+      s.diplomacy!.replies = [{ proposal: ACCEPTED, accepted: true, effective_turn: TURN - 6 }, { proposal: DECLINED, accepted: false, effective_turn: TURN - 1 }];
+    }), TURN);
+    const panel = await openDiplomacy(page);
+    const replies = panel.locator('.diplomatic-replies');
+    await replies.locator(':scope > summary').click();
+    for (const why of await replies.getByText('How they decided').all()) await why.click();
+    await expect(replies.locator('article').first()).toContainText('declined your Alliance offer');
+    await expect(replies.locator('.bd-total').first()).toHaveText('Total−45');
+    await replies.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.mouse.move(4, size.height / 2);
+    await shot(page, size, 'd9-replies-open');
   });
 
   test('polish: with an offer queued, the other offers say they replace it', async ({ page }) => {
@@ -230,4 +251,19 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
       await shot(page, size, name);
     });
   }
+});
+
+test.describe('deals 320x568', () => {
+  const size = { name: '320x568', width: 320, height: 568 } as unknown as (typeof SIZES)[number];
+  test.use({ viewport: { width: size.width, height: size.height }, hasTouch: true, isMobile: true });
+
+  test('a declined Alliance says why on the empire page', async ({ page }) => {
+    await loadFixture(page, dealsSave(), TURN);
+    await page.evaluate(({ proposal, turn }) => (window as unknown as GameWindow).legatum.getState().set({ vpExpanded: true, diplomacyOpen: true, diplomacyTeam: 1,
+      reportHistory: [{ turn, hash: '', lines: [[]], events: [[{ type: 'ProposalRejected', proposal, effective_turn: turn } as Event]] }] }), { proposal: DECLINED, turn: TURN - 1 });
+    const line = page.getByTestId('empire-page').getByTestId('offer-outcome');
+    await expect(line).toContainText('They want to stay free to attack you.');
+    await line.scrollIntoViewIfNeeded();
+    await shot(page, size, 'd10-phone-declined-reason');
+  });
 });
