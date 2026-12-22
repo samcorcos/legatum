@@ -246,6 +246,7 @@ it('offers the same synced game after a failed download, then the local save aft
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('try again');
     const again = host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement;
     expect(again.textContent).toContain('Turn 9 ');
+    expect(again.classList.contains('primary')).toBe(true);
     await press(again);
 
     // Failed twice: the local autosave is untouched and Continue opens it, never a different synced game.

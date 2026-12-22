@@ -292,9 +292,11 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
     else await loadSave(save, true);
   };
   // While a message shows, starting a new game is the way forward, so it takes the primary slot.
+  // After a failed download the way forward is still Continue, as the message says.
   const hasContinue = !!auto || !!newestCloud;
-  const newGamePrimary = !views && records !== null && (!hasContinue || !!error || (!newestCloud && (olderAuto || unreadableAuto || autoBlocked)));
-  const continuePrimary = !views && hasContinue && !error && (!!newestCloud || (!olderAuto && !unreadableAuto && !autoBlocked));
+  const newGameNext = !!error && failedDownloads === 0;
+  const newGamePrimary = !views && records !== null && (!hasContinue || newGameNext || (!newestCloud && (olderAuto || unreadableAuto || autoBlocked)));
+  const continuePrimary = !views && hasContinue && !newGameNext && (!!newestCloud || (!olderAuto && !unreadableAuto && !autoBlocked));
   // Carrying on a game has one place: the top of the menu, as Resume or as the primary Continue.
   // With no saved game at all, Continue is a dead row: a phone leaves it out.
   const noSave = records !== null && slots.length === 0 && !newestCloud;
