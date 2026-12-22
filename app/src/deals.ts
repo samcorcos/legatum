@@ -5,7 +5,7 @@ import { isNoGoldPlayer } from './data';
 import { empireMembers } from './empires';
 import { STRATEGIC_RESOURCES } from './resources';
 import { goldAfterPurchases } from './ui/productionPurchases';
-import type { ActiveGptDeal, ActiveResourceDeal, Order, PeaceProposal, PlayerId, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
+import type { ActiveGptDeal, ActiveResourceDeal, GameAction, Order, PeaceProposal, PlayerId, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
 export const MAX_DEAL_GOLD = 999;
@@ -78,12 +78,16 @@ export const treatyNoun = (kind: TreatyKind | null | undefined): string =>
     : 'Peace';
 
 /**
- * Gold already promised by queued orders: gifts, offers we pay for (`gold > 0`), and accepting an
- * offer that asks us for Gold. Every Gold forecast takes it off the treasury (UI review of PR 184).
+ * Gold already promised by queued orders: gifts, a Tribute (an Age card paid in Gold), offers we pay
+ * for (`gold > 0`), and accepting an offer that asks us for Gold. Every Gold forecast takes it off the treasury (UI review of PR 184).
  */
-export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'me' | 'city_buys'>>, orders: Order[]): number {
+export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'me' | 'city_buys' | 'eras'>>, orders: Order[]): number {
   return orders.reduce((n, o) => {
     if (o.type === 'GiveGold') return n + o.amount;
+    if (isAgePayment(o)) {
+      const price = view.eras?.find((e) => e.era === o.action.era)?.objectives[0]?.price;
+      return n + (price?.price === 'Gold' ? price.amount : 0);
+    }
     // Byzantium's city purchase: its price leaves the treasury when the turn ends.
     if (o.type === 'BuyCity') return n + (view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price ?? 0);
     if (o.type === 'ProposeTreaty') return n + Math.max(0, o.gold ?? 0);
@@ -94,6 +98,10 @@ export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Part
     return n;
   }, 0);
 }
+
+/** An order to pay an Age card. */
+const isAgePayment = (o: Order): o is Extract<Order, { type: 'Action' }> & { action: Extract<GameAction, { action: 'PayAgeCard' }> } =>
+  o.type === 'Action' && o.action.action === 'PayAgeCard';
 
 /** Gold/turn already promised by queued orders (outgoing GPT offers or accepting incoming GPT demands). */
 export function promisedGpt(view: Pick<PlayerView, 'team' | 'diplomacy'>, orders: Order[]): number {
@@ -399,6 +407,20 @@ export function canGiftTo(view: PlayerView, team: TeamId): boolean {
   const met = view.diplomacy.met === undefined || view.diplomacy.met.includes(team);
   return met && !!relation && relation.state !== 'War';
 }
+
+/**
+ * The queued gifts to `to`: the Gold ordered, and what arrives. Core pays this turn's purchases, an Age card
+ * and Buy a city first, then moves gifts in list order, each capped at the Gold left (`gifts::apply_gifts`).
+ */
+export function queuedGift(view: PlayerView, to: PlayerId, orders: Order[]): { promised: number; arrives: number } {
+  const promised = orders.reduce((n, o) => n + (o.type === 'GiveGold' && o.to === to ? o.amount : 0), 0);
+  const first = orders.findIndex((o) => o.type === 'GiveGold' && o.to === to);
+  const before = orders.filter((o, i) => o.type === 'BuyCity' || isAgePayment(o) || (o.type === 'GiveGold' && i < first));
+  return { promised, arrives: Math.min(promised, Math.max(0, goldAfterPurchases(view, orders) - promisedGold(view, before))) };
+}
+
+/** Why a queued gift arrives short: the Gold ordered against what is left for it. */
+export const giftShort = (promised: number): string => `Your other payments go first, so not all ${n(promised)} Gold arrives.`;
 
 /**
  * The forecast for a gift: what you keep and what the teammate has next turn (before either side's

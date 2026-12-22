@@ -4,11 +4,11 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { freeGold, offerGoldForecast } from '../deals';
+import { freeGold, offerGoldForecast, queuedGift } from '../deals';
 import { withoutOrdersTo } from '../diplomacy';
 import { GiftControl, giftForecast } from './GiveGold';
 import { buyChoice } from './CityBuy';
-import type { CityView, Order, PlayerView } from '../types';
+import type { AgePrice, CityView, Order, PlayerView } from '../types';
 
 const breakdown = { total: 400, parts: [['Starting price', 400]] as [string, number][] };
 const view = (gold: number, over: Partial<PlayerView> = {}) => ({
@@ -27,6 +27,8 @@ const view = (gold: number, over: Partial<PlayerView> = {}) => ({
   courier_halls: [], tiles: [], width: 1, height: 1,
   ...over,
 }) as unknown as PlayerView;
+const tribute: Order = { type: 'Action', action: { action: 'PayAgeCard', era: 3 } };
+const ages = (price: AgePrice): Partial<PlayerView> => ({ eras: [{ era: 3, objectives: [{ price }], scored_by: [] }] }) as unknown as Partial<PlayerView>;
 const upgrade: Order = { type: 'UpgradeUnit', unit: 7 };
 
 describe('Gold left for gifts, offers and Buy a city', () => {
@@ -35,6 +37,21 @@ describe('Gold left for gifts, offers and Buy a city', () => {
     expect(giftForecast(view(200), 1, 50, [upgrade]).keep).toBe(50);
     // An aircraft upgrade is paid after gifts, in the ranged phase.
     expect(freeGold(view(200), [{ type: 'UpgradeAircraft', plane: 9 }])).toBe(200);
+  });
+
+  it('takes off a queued Tribute, which core pays before gifts, and no Gold for an Age card paid in anything else', () => {
+    const v = view(500, ages({ price: 'Gold', amount: 450 }));
+    expect(freeGold(v, [tribute])).toBe(50);
+    expect(giftForecast(v, 1, 30, [tribute]).keep).toBe(20);
+    expect(freeGold(view(500, ages({ price: 'Science', amount: 450 })), [tribute])).toBe(500);
+  });
+
+  it('a gift queued with a Tribute arrives short, whichever was ordered first', () => {
+    const v = view(500, ages({ price: 'Gold', amount: 450 }));
+    const gift: Order = { type: 'GiveGold', to: 1, amount: 200 };
+    expect(queuedGift(v, 1, [gift, tribute])).toEqual({ promised: 200, arrives: 50 });
+    expect(queuedGift(v, 1, [tribute, gift])).toEqual({ promised: 200, arrives: 50 });
+    expect(queuedGift(v, 1, [gift])).toEqual({ promised: 200, arrives: 200 });
   });
 
   it('checks Buy a city against what this turn\'s purchases leave', () => {
@@ -71,11 +88,11 @@ describe('an offer to a team with an offer queued', () => {
     expect(offerGoldForecast(v, 150, rest)!.error).toBeUndefined();
   });
 
-  it('a queued gift says what arrives after this turn\'s purchases', () => {
+  it('a queued gift says what arrives after the turn\'s other payments', () => {
     const orders: Order[] = [{ type: 'GiveGold', to: 1, amount: 150 }, upgrade];
     act(() => root.render(<GiftControl view={view(200)} to={1} orders={orders} />));
     const line = container.querySelector('[data-testid=gift-queued]')!.textContent!;
     expect(line).toContain('you give 100 Gold to');
-    expect(line).toContain('not all 150 Gold');
+    expect(line).toContain('Your other payments go first, so not all 150 Gold arrives.');
   });
 });

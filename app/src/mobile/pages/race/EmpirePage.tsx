@@ -6,7 +6,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
 import { isNoGoldPlayer } from '../../../data';
-import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient } from '../../../deals';
+import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient, giftShort, queuedGift } from '../../../deals';
 import type { TradeRow } from '../../../quickTrade';
 import { betrayalsBy, blockedByContact, incomingCalls, incomingOffers, notMetText, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
 import { actionLabel, betrayalLines, fitsRelation, relationText } from '../../../diplomacyTerms';
@@ -229,17 +229,17 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
 function GiveGold({ view, team, orders, primary = false }: { view: PlayerView; team: TeamId; orders: Order[]; primary?: boolean }) {
   const to = giftRecipient(view, team)!;
   const editOrders = useGame((s) => s.editOrders);
-  const queued = orders.filter((o): o is Extract<Order, { type: 'GiveGold' }> => o.type === 'GiveGold' && o.to === to);
-  const just = useJustQueued(queued.length > 0);
+  const queued = orders.some((o) => o.type === 'GiveGold' && o.to === to);
+  const just = useJustQueued(queued);
   const free = freeGold(view, orders);
   const step = free >= 200 ? 50 : 10;
   const [amount, setAmount] = useState(() => Math.min(50, Math.max(0, free)));
   const name = empireTitle(view, team);
-  if (queued.length) {
-    const promised = queued.reduce((n, o) => n + o.amount, 0);
+  if (queued) {
+    const { promised, arrives } = queuedGift(view, to, orders);
     return <div className="m-ep-gift" data-testid="rival-gift">
-      <QueuedLine name={`Gift of ${promised} Gold`} testId="gift-queued" focus={just} onCancel={() => editOrders((os) => os.filter((o) => !(o.type === 'GiveGold' && o.to === to)))}>
-        to {name} when you end the turn
+      <QueuedLine name={`Gift of ${arrives.toLocaleString('en-US')} Gold`} testId="gift-queued" focus={just} onCancel={() => editOrders((os) => os.filter((o) => !(o.type === 'GiveGold' && o.to === to)))}>
+        to {name} when you end the turn{arrives < promised && `. ${giftShort(promised)}`}
       </QueuedLine>
     </div>;
   }
