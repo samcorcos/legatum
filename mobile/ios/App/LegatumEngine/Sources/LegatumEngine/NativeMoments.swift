@@ -343,13 +343,14 @@ private struct MomentPlayerLayer: UIViewRepresentable {
     }
 }
 
-/// The time left this turn over a plate or a film, which cover the map's own clock (`OnlineSeatBar`): only in an
-/// online game with a turn timer, and never in the way of a tap.
+/// The time left this turn over a plate or a film, which cover the map's own clock (`OnlineSeatBar`): only in a
+/// connected online game with a turn timer, and never in the way of a tap.
 struct MomentClock: View {
     @ObservedObject var game: NativeGame
 
     var body: some View {
-        if let snapshot = game.snapshot, !snapshot.finished, let seconds = snapshot.online?.secondsLeft {
+        if let snapshot = game.snapshot, !snapshot.finished, let online = snapshot.online,
+           online.connection == "open", let seconds = online.secondsLeft {
             HStack(spacing: 6) {
                 Image(systemName: "clock")
                 Text(OnlineWords.clock(seconds))

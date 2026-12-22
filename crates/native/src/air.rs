@@ -859,6 +859,10 @@ impl ClientSession {
     /// sent at.
     pub(super) fn campaign_card(&self) -> Option<CampaignCard> {
         let view = &self.view;
+        if view.finished {
+            // The game is over: nobody calls off or leaves a campaign now.
+            return None;
+        }
         let unit = self.selected_unit()?;
         let orders = &self.plan.orders;
         let campaigns = campaigns_of(view, orders);

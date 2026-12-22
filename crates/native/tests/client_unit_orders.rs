@@ -646,7 +646,7 @@ fn a_founder_has_found_city_as_its_filled_orb() {
 
 #[test]
 fn a_finished_game_takes_no_unit_order() {
-    let (mut settler, mut archer) = (UnitId(0), UnitId(0));
+    let (mut settler, mut archer, mut member) = (UnitId(0), UnitId(0), UnitId(0));
     let mut s = staged(true, |state| {
         city(state, ME, Hex::from_offset(4, 4));
         settler = spawn_unit(state, ME, UnitKind::Settler, Hex::from_offset(12, 4));
@@ -654,11 +654,16 @@ fn a_finished_game_takes_no_unit_order() {
         // A promotion waits: its chooser would fill Choose beside Final standings.
         state.units.get_mut(&archer).unwrap().xp = 20;
         spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(14, 10));
+        // A campaign still running at the end: its card has Call off and Leave campaign.
+        member = spawn_unit(state, ME, UnitKind::Spearman, Hex::from_offset(18, 12));
+        let target = city(state, FOE, Hex::from_offset(20, 12));
+        state.units.get_mut(&member).unwrap().campaign = Some(target);
         state.finished = true;
     });
     call(&mut s, json!({ "m": "dismiss_moment" }));
-    for unit in [settler, archer] {
+    for unit in [settler, archer, member] {
         let snap = select(&mut s, unit);
+        assert!(snap["campaign"].is_null(), "{}", snap["campaign"]);
         let selected = &snap["selected"];
         assert_eq!(selected["actions"], json!([]), "{selected}");
         assert_eq!(selected["more"], json!([]), "{selected}");
