@@ -161,6 +161,17 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await plate.getByTestId('unit-intro-continue').tap();
     await expect(plate).toHaveCount(0);
 
+    // An aircraft has the longest rules: its last sentence is never cut.
+    for (const [id, kind] of [['bomber', 'Bomber'], ['stealth-bomber', 'StealthBomber'], ['biplane', 'Biplane']] as const) {
+      await stage(page, [blank(v, { title: kind, unitIntro: { id, kind, faction } })]);
+      plate = await checkPlate(page, 'unit-intro', size, `unit-intro-${id}`);
+      const lines = plate.locator('.m-plate-lines');
+      await expect(lines).toContainText("Stays in a city's hangar.");
+      expect(await lines.evaluate((el) => el.scrollHeight - el.clientHeight), `${kind}: every line shows`).toBeLessThanOrEqual(1);
+      await plate.getByTestId('unit-intro-continue').tap();
+      await expect(plate).toHaveCount(0);
+    }
+
     // A veteran's name: Rename edits it in place, Continue selects it on the map.
     v = await view(page);
     const unit = v.units.find((u) => u.owner === v.me && u.military)!;

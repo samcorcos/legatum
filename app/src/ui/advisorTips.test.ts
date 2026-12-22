@@ -9,7 +9,7 @@ vi.mock('../cityFire', async (importOriginal) => {
 });
 import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
-import type { Event, Order, PlayerView, SupplyView } from '../types';
+import type { Event, Order, PlayerView, ProductionItem, SupplyView } from '../types';
 import { advisorSuggestion } from './advisorModel';
 import { EARLY_WAR_TURNS, strategyTip, TIP_COOLDOWN, TIP_GAP } from './advisorTips';
 import { ownerName } from '../barbarians';
@@ -823,6 +823,44 @@ describe('coalition tip', () => {
     expect(resTip.why).toContain('within 5 tiles');
     v.research.current = 'AirPower' as never;
     expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
+  });
+
+  it('against a rival seen with a Stealth Bomber, counts and suggests only a Stealth Fighter', async () => {
+    const v = await game(40);
+    const city = mine(v);
+    const rival = v.players.find((p) => p.team !== v.team)!;
+    v.players = v.players.map((p) => ({ ...p, army: 50 }));
+    v.diplomacy.relations = v.diplomacy.relations.map((r) =>
+      [r.a, r.b].includes(v.team) && [r.a, r.b].includes(rival.team) ? { ...r, state: 'War' } : r);
+    const airStrike = { type: 'Battle', attacker_owner: rival.id, defender: { owner: v.me, kind: 'City', city: city.id }, at: city.pos, air_strike: true } as unknown as Event;
+    const tip = (orders: Order[] = []) => strategyTip(v, {}, false, null, orders, null, {}, [airStrike], []);
+    const id = `tip:airDefense:${rival.id}`;
+    const option = (item: ProductionItem) => ({ item, cost: 280, turns: 5, resource_blocker: null }) as never;
+    const jet = option({ kind: 'Unit', unit: 'JetFighter' }), airDefence = option({ kind: 'Building', building: 'AirDefence' }), stealth = option({ kind: 'Unit', unit: 'StealthFighter' });
+    const base = city.detail!.options;
+    const offer = (...options: never[]) => { city.detail = { ...city.detail!, options: [...options, ...base] }; };
+
+    // The strike alone never names its aircraft, so the ordinary advice stands until its hangar is seen.
+    offer(jet, airDefence, stealth);
+    expect(tip()!.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:JetFighter' });
+    v.air_contacts = [{ owner: rival.id, kind: null, turn: v.turn }, { owner: rival.id, kind: 'StealthBomber', turn: v.turn - 1 }];
+    expect(tip()!.id).toBe(id);
+    expect(tip()!.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:StealthFighter' });
+    expect(tip()!.why).toContain('Only Stealth Fighters intercept Stealth Bombers');
+
+    // A Jet Fighter or an Air Defence doesn't stop it, so neither quiets the tip. A Stealth Fighter does.
+    v.aircraft = [{ id: 99, owner: v.me, kind: 'JetFighter', city: city.id, hp: 100 } as never];
+    city.has_air_defence = true;
+    expect(tip()!.id).toBe(id);
+    expect(tip([{ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'StealthFighter' } }])?.id).not.toBe(id);
+    v.aircraft = [{ id: 99, owner: v.me, kind: 'StealthFighter', city: city.id, hp: 100 } as never];
+    expect(tip()?.id).not.toBe(id);
+
+    // Nothing that can stop it can be built: no tip, not even for research.
+    v.aircraft = [];
+    offer(jet, airDefence);
+    v.research.known = v.research.known.filter((t) => t !== 'AirPower' && t !== 'GuidedMissiles');
+    expect(tip()?.id).not.toBe(id);
   });
 });
 

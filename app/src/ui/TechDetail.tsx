@@ -27,7 +27,7 @@ export function UnlockDetail({ view, unlock, turns }: { view: PlayerView; unlock
   return <div className="research-unlock">
     <p><strong>{unlock.name}</strong>{benefits.length > 0 && <> · <Amounts text={benefits.join(', ')} /></>}</p>
     {unlock.locked_note ? <p className="research-locked" data-testid="research-locked">{unlock.locked_note}</p> : <p>{unlock.cost_breakdown ? <Tip content={<BreakdownTable b={unlock.cost_breakdown} title="Production cost" />}><span><Amount n={unlock.cost} unit="Production" /></span></Tip> : <Amount n={unlock.cost} unit="Production" />} · {unlock.buy_cost === null ? 'Cannot be bought' : <><Amount n={unlock.buy_cost} unit="Gold" /> to buy from zero progress</>}
-      {unlock.upgrade_cost !== null && <> · {unlock.upgrade_from ?? 'Unit'} upgrade: {noGold ? 'free in an own city' : <><Amount n={unlock.upgrade_cost} unit="Gold" /> in your territory</>}</>}</p>}
+      {unlock.upgrade_cost !== null && <> · {unlock.upgrade_from ? itemName({ kind: 'Unit', unit: unlock.upgrade_from }, faction) : 'Unit'} upgrade: {noGold ? 'free in an own city' : <><Amount n={unlock.upgrade_cost} unit="Gold" /> in your territory</>}</>}</p>}
     {!unlock.locked_note && <WhereToBuild item={unlock.item} preview />}
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
     {faction === 'India' && YIELD_KEYS.some((k) => unlock.yields[k]) && <p className="research-faction-note">India: each other Indian city within {INDIA_NETWORK_RADIUS} tiles adds {INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production. Corruption cuts city yields by {INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond {INDIA_CAPITAL_RADIUS} from the capital, up to 100%. The city forecasts below include both.</p>}
