@@ -741,7 +741,7 @@ describe('feature discovery', () => {
     });
     expect(advice!.why).toContain('Open Borders');
     expect(advice!.why).toContain('Gold a turn');
-    expect(advice!.why).toContain('What would it take?');
+    expect(advice!.why).toContain('If they want Gold you can pay, What would it take? fills in their price.');
     expect(advice!.steps[0].instruction).toContain('leader ribbon');
     expect(advice!.steps[0].instruction).toContain('Make a deal');
     expect(advice!.why).not.toContain('Offer Peace');
@@ -759,7 +759,7 @@ describe('feature discovery', () => {
     expect(peaceAdvice!.id).toBe('deals');
     expect(peaceAdvice!.steps).toHaveLength(1);
     expect(peaceAdvice!.why).toContain('Offer Peace');
-    expect(peaceAdvice!.why).toContain('What would it take?');
+    expect(peaceAdvice!.why).toContain('If they want Gold you can pay, What would it take? fills in their price.');
     const peaceTouchAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {});
     expect(peaceTouchAdvice!.steps[0].instruction).toContain('Tap');
     expect(peaceTouchAdvice!.steps[0].instruction).toContain('Make a deal');

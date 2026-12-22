@@ -156,9 +156,9 @@ it('Make a deal opens the phone deal table: a chip per agreement, Gold on your s
   // The forecast sits under its term, not in the dock; the dock says when it starts, above the buttons.
   expect($('deal-forecast')!.closest('[data-testid="deal-term"]')).not.toBeNull();
   const when = page.querySelector('.m-dl-when')!;
-  expect(when.textContent).toMatch(/^Starts turn \d+ if accepted\.$/);
+  expect(when.textContent).toMatch(/^Can start on turn \d+\.$/);
   expect(when.nextElementSibling!.classList.contains('m-vr-dock-row')).toBe(true);
-  expect(page.querySelector('#deal-hint')!.textContent).toMatch(/Sent when you end the turn; .+ answer within 3 turns\. If they accept, it starts on turn \d+\.$/);
+  expect(page.querySelector('#deal-hint')!.textContent).toMatch(/Sent when you end the turn; .+ answer within 3 turns\. If they accept, it can start on turn \d+\.$/);
   const offer = $('deal-propose')!;
   if (!offer.disabled) {
     act(() => offer.click());
@@ -196,6 +196,18 @@ it('the deal dock follows their answer: What would it take? only when they want 
   act(() => $('deal-propose')!.click());
   expect(orders()).toEqual([]);
   expect(buttons()).toEqual(['Offer deal (filled)']);
+  // More than they ask, or Gold they would pay you: a quiet Use their price beside it sets their price.
+  price = { acceptable: true, gold: 30, affordable: true }; show();
+  expect(buttons()).toEqual(['Use their price', 'Offer deal (filled)']);
+  act(() => $('deal-use-price')!.click());
+  expect($('deal-amount')!.textContent).toBe('30');
+  expect(document.activeElement).toBe($('deal-propose'));
+  expect(buttons()).toEqual(['Offer deal (filled)']);
+  price = { acceptable: true, gold: -20, affordable: true }; show();
+  act(() => $('deal-use-price')!.click());
+  expect(document.querySelector('[data-testid="deal-they-give"] [data-testid="deal-amount"]')!.textContent).toBe('20');
+  expect(buttons()).toEqual(['Offer deal (filled)']);
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="deal-they-give"] .m-dl-remove')!.click());
   // More Gold than you have, a refusal, and Gold that can't change hands: quiet, and the hint leads with the reason.
   price = { acceptable: true, gold: 500, affordable: true }; show();
   expect(verdict()).toMatch(/ want 500 Gold from you; you have 120\.$/);

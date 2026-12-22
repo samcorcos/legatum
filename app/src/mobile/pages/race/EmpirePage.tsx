@@ -179,7 +179,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
             <button type="button" className="m-row m-ep-no" data-testid={`empire-deal-${k}`} onClick={() => openDeal(team, k, null)}>
               <span className="m-row-art m-emblem"><TreatyMark kind={k} size={24} /></span>
               <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(k)}</b></span><small>{r.reason ?? 'Would refuse right now.'}</small></span>
-              <span className="m-vr-ask">See why</span>
+              <Icon name="ui-chevron-down" size={14} className="m-chev" />
             </button>
           </li>)}
         </ul>}
