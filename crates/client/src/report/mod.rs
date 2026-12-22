@@ -81,17 +81,17 @@ fn line(category: Category, text: impl Into<String>) -> ReportLine {
 }
 
 impl ReportLine {
-    /// A phone row's one sentence, and the rest of a long line, which opens under it (TS `turnRows.ts::short`). A
-    /// fight's line and a fallen unit's stay whole, as there. `events` are the ones the line was made from.
+    /// A phone row's one sentence, and the rest of a long line, which opens under it (TS `turnRows.ts::short`). As
+    /// there, a line that shows a fight's damage ("−35 health") or a fallen unit's own name stays whole. `events` are
+    /// the ones the line was made from.
     pub fn short(&self, events: &[VisibleEvent]) -> (&str, Option<&str>) {
-        let fight = self.event.is_none_or(|i| {
-            matches!(
-                &events[i],
-                VisibleEvent::Complete(Event::Battle { .. } | Event::UnitDestroyed { .. })
-            )
+        let whole = self.event.is_none_or(|i| match &events[i] {
+            VisibleEvent::Complete(Event::Battle { .. }) => self.text.contains('−'),
+            VisibleEvent::Complete(Event::UnitDestroyed { unit_name, .. }) => unit_name.is_some(),
+            _ => false,
         });
         let length = |s: &str| s.encode_utf16().count();
-        if fight || length(&self.text) <= 72 {
+        if whole || length(&self.text) <= 72 {
             return (&self.text, None);
         }
         match self.text.split_once(". ") {
