@@ -85,9 +85,18 @@ permissions:
 
 jobs:
   build:
-    name: Build baseline & candidate legatum-sim
+    # The two simulators build at the same time, each on its own runner.
+    name: Build ${{ matrix.role }} legatum-sim
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      matrix:
+        include:
+          - role: base
+            ref: ${{ inputs.baseline_ref }}
+          - role: cand
+            ref: ${{ inputs.candidate_ref }}
+    # Each output is set by one role only.
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
       shard_count: ${{ steps.plan.outputs.shard_count }}
@@ -101,21 +110,27 @@ jobs:
       rotate_factions: ${{ steps.plan.outputs.rotate_factions }}
       include_faction: ${{ steps.plan.outputs.include_faction }}
       base_config_hash: ${{ steps.plan.outputs.base_config_hash }}
-      baseline_sha: ${{ steps.base_ref.outputs.sha }}
-      candidate_sha: ${{ steps.cand_ref.outputs.sha }}
+      baseline_sha: ${{ steps.ref.outputs.base }}
+      candidate_sha: ${{ steps.ref.outputs.cand }}
     steps:
-      - name: Checkout baseline
+      - name: Checkout ${{ matrix.role }}
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ inputs.baseline_ref }}
+          ref: ${{ matrix.ref }}
           persist-credentials: false
 
-      - name: Resolve baseline SHA
-        id: base_ref
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Resolve SHA
+        id: ref
+        env:
+          ROLE: ${{ matrix.role }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "$ROLE=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Validate inputs and build unsigned-safe shard plan
         id: plan
+        if: matrix.role == 'base'
         env:
           IN_SHARDS: ${{ inputs.shards }}
           IN_SEED_START: ${{ inputs.seed_start }}
@@ -217,97 +232,56 @@ jobs:
               out.write(f"base_config_hash={base_cfg_hash}\n")
           PY
 
-      - name: Restore cached baseline binary
-        id: base_bin_cache
+      - name: Restore cached binary
+        id: bin_cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: /tmp/ai-bench-bins/legatum-sim-base
-          key: ai-bench-bin-base-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.base_ref.outputs.sha }}
+          path: /tmp/ai-bench-bins/legatum-sim-${{ matrix.role }}
+          key: ai-bench-bin-${{ matrix.role }}-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.ref.outputs.sha }}
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: steps.bin_cache.outputs.cache-hit != 'true'
         with:
           key: ai-bench-sim
 
-      - name: Build baseline legatum-sim
-        id: build_base
+      - name: Build legatum-sim
         env:
-          BASE_SHA: ${{ steps.base_ref.outputs.sha }}
-          BASE_BIN_HIT: ${{ steps.base_bin_cache.outputs.cache-hit }}
+          BIN: /tmp/ai-bench-bins/legatum-sim-${{ matrix.role }}
+          BIN_HIT: ${{ steps.bin_cache.outputs.cache-hit }}
+          SHA: ${{ steps.ref.outputs.sha }}
         run: |
           set -euo pipefail
           mkdir -p /tmp/ai-bench-bins
-          if [ "$BASE_BIN_HIT" = "true" ] && [ -s /tmp/ai-bench-bins/legatum-sim-base ]; then
-            echo "[cache hit] reusing compiled legatum-sim-base for ${BASE_SHA}"
+          if [ "$BIN_HIT" = "true" ] && [ -s "$BIN" ]; then
+            echo "[cache hit] reusing compiled $BIN for ${SHA}"
           else
             cargo build --release -p legatum-sim
-            cp target/release/legatum-sim /tmp/ai-bench-bins/legatum-sim-base
+            cp target/release/legatum-sim "$BIN"
           fi
-          chmod +x /tmp/ai-bench-bins/legatum-sim-base
+          chmod +x "$BIN"
 
-      - name: Checkout candidate
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          ref: ${{ inputs.candidate_ref }}
-          persist-credentials: false
-
-      - name: Resolve candidate SHA
-        id: cand_ref
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-
-      - name: Restore cached candidate binary
-        id: cand_bin_cache
-        if: steps.cand_ref.outputs.sha != steps.base_ref.outputs.sha
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: /tmp/ai-bench-bins/legatum-sim-cand
-          key: ai-bench-bin-cand-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.cand_ref.outputs.sha }}
-
-      - name: Build candidate legatum-sim
-        id: build_cand
+      - name: Verify requested roster flag
+        if: inputs.include_faction != '' || inputs.random_all_factions
         env:
-          BASE_SHA: ${{ steps.base_ref.outputs.sha }}
-          CAND_SHA: ${{ steps.cand_ref.outputs.sha }}
-          CAND_BIN_HIT: ${{ steps.cand_bin_cache.outputs.cache-hit }}
-        run: |
-          set -euo pipefail
-          if [ "$CAND_SHA" = "$BASE_SHA" ]; then
-            echo "[same sha] reusing legatum-sim-base as legatum-sim-cand for ${CAND_SHA}"
-            cp /tmp/ai-bench-bins/legatum-sim-base /tmp/ai-bench-bins/legatum-sim-cand
-          elif [ "$CAND_BIN_HIT" = "true" ] && [ -s /tmp/ai-bench-bins/legatum-sim-cand ]; then
-            echo "[cache hit] reusing compiled legatum-sim-cand for ${CAND_SHA}"
-          else
-            cargo build --release -p legatum-sim
-            cp target/release/legatum-sim /tmp/ai-bench-bins/legatum-sim-cand
-          fi
-          chmod +x /tmp/ai-bench-bins/legatum-sim-cand
-
-      - name: Verify requested roster flag in both binaries
-        if: steps.plan.outputs.include_faction != '' || steps.plan.outputs.random_all_factions == 'true'
-        env:
-          BASE_REF: ${{ inputs.baseline_ref }}
-          CAND_REF: ${{ inputs.candidate_ref }}
-          RANDOM_ALL_FACTIONS: ${{ steps.plan.outputs.random_all_factions }}
+          BIN: /tmp/ai-bench-bins/legatum-sim-${{ matrix.role }}
+          REF: ${{ matrix.ref }}
+          RANDOM_ALL_FACTIONS: ${{ inputs.random_all_factions }}
         run: |
           set -euo pipefail
           flag=--include-faction
           if [ "$RANDOM_ALL_FACTIONS" = "true" ]; then
             flag=--random-all-factions
           fi
-          check_flag() {
-            local binary="$1" ref="$2" help
-            help=$("$binary" --help)
-            if [[ "$help" != *"$flag"* ]]; then
-              echo "::error::${ref} does not support ${flag}; both refs must support this flag."
-              return 1
-            fi
-          }
-          check_flag /tmp/ai-bench-bins/legatum-sim-base "$BASE_REF"
-          check_flag /tmp/ai-bench-bins/legatum-sim-cand "$CAND_REF"
+          help=$("$BIN" --help)
+          if [[ "$help" != *"$flag"* ]]; then
+            echo "::error::${REF} does not support ${flag}; both refs must support this flag."
+            exit 1
+          fi
 
-      - name: Upload sim binaries
+      - name: Upload sim binary
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: ai-bench-bins
+          name: ai-bench-bin-${{ matrix.role }}
           path: /tmp/ai-bench-bins/
           retention-days: 1
 
@@ -324,7 +298,8 @@ jobs:
       - name: Download sim binaries
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: ai-bench-bins
+          pattern: ai-bench-bin-*
+          merge-multiple: true
           path: /tmp/ai-bench-bins
 
       - name: Restore cached baseline shard
