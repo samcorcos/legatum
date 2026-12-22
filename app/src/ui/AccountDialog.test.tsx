@@ -253,7 +253,7 @@ describe('AccountDialog', () => {
     expect(button('Delete permanently')).toBeUndefined();
   });
 
-  it('never says "Synced" before the list loads, nor while a game here is in no account', async () => {
+  it('does not say "Synced" while the first list loads, nor while a game here is in no account', async () => {
     signIn();
     vi.stubGlobal('indexedDB', new IDBFactory());
     resetAutosaveStoreForTests();
@@ -268,6 +268,28 @@ describe('AccountDialog', () => {
     await flush();
     expect(host.querySelector('.account-status')!.textContent).toBe('1 game not synced');
     expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 7 on this device');
+  });
+
+  it('asks about deleting the account on the safe choice, and drops the question when a refresh signs out', async () => {
+    signIn();
+    let status = 200;
+    globalThis.fetch = vi.fn(async () => Response.json({ saves: [{ campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 }] }, { status })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
+    expect(host.querySelector('.account-save-row.armed')).toBeTruthy();
+    await act(async () => button('Delete account').click());
+    // One red question at a time.
+    expect(host.querySelector('.account-save-row.armed')).toBeNull();
+    expect(document.activeElement).toBe(button('Cancel'));
+    status = 401;
+    await act(async () => button('Refresh').click());
+    await flush();
+    expect(host.querySelector('#account-email-input')).toBeTruthy();
+    status = 200;
+    await act(async () => signIn());
+    await flush();
+    expect(button('Delete permanently')).toBeUndefined();
   });
 
   it('says "Tap" on a touch tablet', async () => {

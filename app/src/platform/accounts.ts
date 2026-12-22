@@ -390,7 +390,7 @@ export function claimNewCampaignIfSignedIn(campaignId: string): void {
 }
 
 let sessionGeneration = 0;
-/** This session asked to delete its account and got no certain answer. */
+/** This session asked to delete its account and got no certain answer. In memory only: a reload forgets it. */
 let deleteInDoubt = false;
 let uploadChain: Promise<void> = Promise.resolve();
 const pendingUploads = new Map<string, PendingUpload>();

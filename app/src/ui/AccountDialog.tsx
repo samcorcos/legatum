@@ -1,6 +1,6 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { calendarLabel } from '../data';
-import { getAccountSession, refreshCloudSaves, signOut } from '../platform/accounts';
+import { refreshCloudSaves, signOut } from '../platform/accounts';
 import { cloudPeoplesLabel, emptySavesLine, syncStatusLabel, useAccountFlow } from '../platform/accountFlow';
 import { useTwoTap } from '../mobile/kit/useTwoTap';
 import { PRIVACY_URL } from '../platform/gameUpload';
@@ -34,7 +34,8 @@ export function AccountDialog({
   const submitCode = async (e: React.FormEvent) => { e.preventDefault(); await flow.submitCode(); };
   const resumeCloudSave = flow.resume;
   const handleImportLocal = flow.importLocal;
-  const handleDeleteAccount = async () => { if (await flow.removeAccount() || !getAccountSession()) setConfirmDelete(false); };
+  // However the session ends, the next sign-in never opens on this question.
+  useEffect(() => { if (!session) setConfirmDelete(false); }, [session]);
 
   // A synced game's × asks for a second click, as on the phone: one click never deletes a save.
   const remove = useTwoTap<string>();
@@ -218,10 +219,10 @@ export function AccountDialog({
                 Delete your account and all your synced games? Games on this device stay.
               </p>
               <div className="end-turn-actions">
-                <button type="button" className="btn danger confirm" disabled={busy} onClick={() => void handleDeleteAccount()}>
+                <button type="button" className="btn danger confirm" disabled={busy} onClick={() => void flow.removeAccount()}>
                   {busy ? 'Deleting…' : 'Delete permanently'}
                 </button>
-                <button type="button" className="btn" disabled={busy} onClick={() => setConfirmDelete(false)}>
+                <button type="button" className="btn" autoFocus disabled={busy} onClick={() => setConfirmDelete(false)}>
                   Cancel
                 </button>
               </div>
@@ -232,7 +233,7 @@ export function AccountDialog({
                 type="button"
                 className="account-delete-trigger"
                 disabled={busy}
-                onClick={() => setConfirmDelete(true)}
+                onClick={() => { remove.disarm(); setConfirmDelete(true); }}
               >
                 Delete account
               </button>

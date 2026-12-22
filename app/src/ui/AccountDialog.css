@@ -106,6 +106,8 @@
   gap: 6px;
   max-height: min(260px, 38dvh);
   overflow-y: auto;
+  /* The window can sit on half a pixel, and the scroll box then cuts the first row's top line. */
+  padding-top: 1px;
   margin: 0 0 12px;
 }
 
