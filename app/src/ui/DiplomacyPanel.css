@@ -341,7 +341,6 @@ dialog.diplomacy-takeover::backdrop {
 }
 .offer-card .empire-where { margin: 0; }
 .diplomacy-panel .offer-meaning { margin: 8px 0; font-size: 14px; line-height: 1.45; }
-.diplomacy-panel .offer-explanation { font-size: 14px; }
 .offer-for-you { margin: 0; }
 .offer-card > .offer-for-you { margin-top: 10px; }
 .offer-for-you-label { font: 600 10px/1.3 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--label-color); }
@@ -366,6 +365,7 @@ dialog.diplomacy-takeover::backdrop {
 .diplomacy-panel details[open] > summary::before { transform: rotate(90deg); }
 @media (hover: hover) { .diplomacy-panel details > summary:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .rules-details { margin: 6px 0 0; font-size: 13px; }
+.diplomacy-panel .rules-details .offer-meaning { font-size: inherit; }
 .diplomacy-rules {
   margin-top: auto;
   padding: 6px 12px;

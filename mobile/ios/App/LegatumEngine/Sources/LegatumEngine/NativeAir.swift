@@ -22,6 +22,8 @@ struct AirWingPage: Decodable {
     let targets: [AirTargetRow]
     /// Online, the host still owes a forecast for a hostile target.
     let forecastsPending: Bool
+    /// The target the filled button strikes before a row is picked; nil: keeping the aircraft as it is leads.
+    let best: HexPos?
     let noTarget: String?
     let reconBlocker: String?
     let scoutLine: String
@@ -174,15 +176,8 @@ struct AirWingPageView: View {
         .onChange(of: page.ordered) { _ in choice = nil }
     }
 
-    /// The row the dock answers: the one tapped, else the best target in reach (until it is held). Nothing is
-    /// pre-chosen while the host still owes a forecast, so the button never changes target by itself.
-    private var chosen: AirChoice? {
-        if let choice { return choice }
-        // A Fighter's answer is to stay on guard: nothing is pre-chosen for it (lead's decision on #2362).
-        guard !page.fighter, !page.ordered, !page.held, !page.forecastsPending,
-              let best = page.targets.first(where: { !$0.peace }) else { return nil }
-        return .target(best.at)
-    }
+    /// The row the dock answers: the one tapped, else the target the session suggests (`AirPage::best`).
+    private var chosen: AirChoice? { choice ?? page.best.map { .target($0) } }
 
     /// The quiet button on the dock's left: Cancel order, the undo of Wait, or Wait beside a chosen order.
     @ViewBuilder private var quiet: some View {
@@ -203,20 +198,25 @@ struct AirWingPageView: View {
         }
     }
 
+    /// `quiet` shows a button. The filled one keeps its minimum width only when it stands alone, so both fit at 320 pt.
+    private var hasQuiet: Bool {
+        page.ordered || (page.holdLabel != nil && (page.held ? choice == nil : chosen != nil))
+    }
+
     /// The one filled button: the chosen row's order, Back to the map once it is answered, or keeping it as it is.
     @ViewBuilder private var primary: some View {
         if page.ordered || (page.held && choice == nil) {
             Button {
                 game.closePage()
             } label: {
-                Text("Back to the map").lineLimit(1).frame(minWidth: 132)
+                Text("Back to the map").lineLimit(1).frame(minWidth: hasQuiet ? nil : 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
         } else if let chosen, let act = action(for: chosen) {
             Button {
                 act.act()
             } label: {
-                Text(act.label).lineLimit(2).multilineTextAlignment(.center).frame(minWidth: 132)
+                Text(act.label).lineLimit(2).multilineTextAlignment(.center).frame(minWidth: hasQuiet ? nil : 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
             .disabled(over)
@@ -224,7 +224,7 @@ struct AirWingPageView: View {
             Button {
                 game.holdAir(page.plane)
             } label: {
-                Text(hold).lineLimit(1).frame(minWidth: 132)
+                Text(hold).lineLimit(1).frame(minWidth: hasQuiet ? nil : 132)
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
             .disabled(over)
@@ -316,6 +316,11 @@ struct AirWingPageView: View {
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if page.forecastsPending {
+                Text("Working out the damage…")
+                    .font(Atlas.body(13))
+                    .foregroundColor(Atlas.muted)
+            }
             if !page.targets.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(page.targets.enumerated()), id: \.offset) { index, row in
@@ -326,7 +331,8 @@ struct AirWingPageView: View {
                         } label: {
                             // A strike that destroys its target is marked ▲, read as "Good:".
                             AirRowLabel(title: row.name,
-                                        sub: "\(row.place) · \(row.kill ? "▲ " : "")\(row.result)",
+                                        sub: row.result.isEmpty
+                                            ? row.place : "\(row.place) · \(row.kill ? "▲ " : "")\(row.result)",
                                         trailing: nil,
                                         chosen: chosen == .target(row.at), dim: row.peace,
                                         good: row.kill)

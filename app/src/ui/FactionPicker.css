@@ -618,25 +618,63 @@
     gap: 9px;
   }
   .fs-sheet {
-    gap: 7px;
-    padding: 8px 16px;
+    gap: 6px;
+    padding: 6px 16px;
   }
   .fs-hero {
-    --pw: 86px;
-    --ph: 106px;
+    --pw: 68px;
+    --ph: 84px;
     padding: 9px 14px;
     gap: 14px;
+  }
+  /* The ratings stand beside the name, so the lore has the full width under both and no people needs a third line. */
+  .fs-hero-text:has(> .fs-ratings) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-self: start;
+    gap: 3px 16px;
+  }
+  .fs-hero-text > .fs-lore {
+    grid-column: 1 / -1;
+  }
+  .fs-hero-text > .fs-ratings {
+    grid-area: 1 / 2 / span 2;
+    flex-direction: column;
+    gap: 5px;
+    margin: 0;
+    padding: 0;
+    border-top: 0;
+  }
+  .fs-ratings .fs-pips {
+    justify-content: space-between;
+  }
+  .fs-lore {
+    max-width: none;
+    text-wrap: balance;
+  }
+  /* A paid people: the note takes the tagline's line, as on its tile, so the sheet still fits. */
+  .fs-sheet-motto:has(+ .fs-paid-note) {
+    display: none;
+  }
+  .fs-hero-text > .fs-paid-note {
+    margin: 0;
   }
   .fs-col {
     padding: 7px 11px;
   }
   .fs-lower {
-    gap: 7px;
+    gap: 6px;
   }
   .fs-sheet .pc {
-    --pc-art: 74px;
-    padding: 7px 11px;
+    --pc-art: 66px;
+    padding: 6px 11px;
     column-gap: 11px;
+  }
+  /* What it replaces goes on the name's line where it fits. */
+  .fs-sheet .pc-title {
+    flex-direction: row;
+    align-items: baseline;
+    column-gap: 9px;
   }
   .fs-sheet .pc-body {
     gap: 2px;
@@ -683,7 +721,9 @@
     gap: 24px;
     padding: 18px 24px;
   }
+  /* From the top, so the name stays put from one people to the next. */
   .fs-hero-text {
+    align-self: start;
     gap: 6px;
   }
   .fs-sheet-name {

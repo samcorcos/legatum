@@ -43,16 +43,22 @@ struct WorldSnapshot: Decodable, Equatable {
     let alarms: [WorldAlarm]
     let capital: WorldPlace?
 
-    /// The World map button's VoiceOver value: "1 city under attack", "Army closing on 2 cities".
+    /// The World map button's VoiceOver value: "1 city under attack, army closing on 2 cities".
     var alarmValue: String? {
         let attack = alarms.filter(\.attack).count
         let closing = alarms.count - attack
         let cities = { (n: Int) in n == 1 ? "1 city" : "\(n) cities" }
         var parts: [String] = []
         if attack > 0 { parts.append("\(cities(attack)) under attack") }
-        if closing > 0 { parts.append("Army closing on \(cities(closing))") }
+        if closing > 0 { parts.append("\(attack > 0 ? "army" : "Army") closing on \(cities(closing))") }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
+}
+
+/// The world map's ring colours (`ATTACK` and `APPROACH` in crates/render/src/minimap.rs).
+enum AlarmInk {
+    static let attack = Color(red: 0xC1 / 255, green: 0x27 / 255, blue: 0x1B / 255)
+    static let approach = Color(red: 0xB8 / 255, green: 0x65 / 255, blue: 0x1D / 255)
 }
 
 struct WorldAlarm: Decodable, Equatable {
@@ -125,8 +131,14 @@ struct MapToolsColumn: View {
     let world: WorldSnapshot?
     @Binding var tool: MapTool?
 
+    /// Red while a city is under attack, else amber for an army closing.
+    private var alarmInk: Color? {
+        guard let alarms = world?.alarms, !alarms.isEmpty else { return nil }
+        return alarms.contains(where: \.attack) ? AlarmInk.attack : AlarmInk.approach
+    }
+
     private func medallion(_ symbol: String, label: String, value: String? = nil, marked: Bool = false,
-                           alarm: Bool = false, open: MapTool) -> some View {
+                           alarm: Color? = nil, open: MapTool) -> some View {
         Button {
             Feel.select()
             tool = open
@@ -140,9 +152,9 @@ struct MapToolsColumn: View {
                 // The engraved double ring.
                 .overlay(Circle().inset(by: 2).stroke(Atlas.rule, lineWidth: 1))
                 .overlay(alignment: .topTrailing) {
-                    if alarm {
-                        // A city of yours under attack or with an army closing: the world map rings it.
-                        Circle().fill(Atlas.bad).frame(width: 12, height: 12)
+                    if let alarm {
+                        // A city of yours under attack or with an army closing: the dot wears its ring's colour.
+                        Circle().fill(alarm).frame(width: 12, height: 12)
                             .overlay(Circle().stroke(Atlas.paper, lineWidth: 1.5))
                     } else if marked {
                         Circle().fill(Atlas.accent).frame(width: 10, height: 10)
@@ -166,7 +178,7 @@ struct MapToolsColumn: View {
             }
             medallion("square.3.layers.3d", label: "Lens", value: lens.map { $0.settle ? "Settle" : "Default" },
                       marked: lens?.settle == true, open: .lens)
-            medallion("map", label: "World map", value: world?.alarmValue, alarm: world?.alarmValue != nil,
+            medallion("map", label: "World map", value: world?.alarmValue, alarm: alarmInk,
                       open: .world)
         }
         .padding(.trailing, 2)
@@ -183,14 +195,14 @@ struct SettleKey: View {
     }
 }
 
-/// The Settle key in a unit's tray, while the lens is on (a founder in hand brings it on, and the tray hides the
-/// tools and their key).
+/// The Settle key in any unit's tray while the lens is on (a founder in hand brings it on; the tray hides the tools and
+/// their key).
 struct SettleTrayKey: View {
     let lens: LensSnapshot
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Darker green: better sites. Ringed: the top three.")
+            Text("Darker green is better. Ringed: top three.")
             if let key = lens.coloniaKey {
                 Text(key)
             }
@@ -258,10 +270,10 @@ struct LensSheet: View {
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
-    /// `LensSwitcher`'s words for the top three.
+    /// `LensSwitcher`'s words for the top three. The sheet opens only with no unit in hand, so it is "your", not "this".
     private var topKey: String {
         if lens.fromCapital { return "Top three from your capital, marked on the map:" }
-        return "Top three for this \(lens.founder ?? "Settler"), marked on the map:"
+        return "Top three for your \(lens.founder ?? "Settler"), marked on the map:"
     }
 
     /// The map badge's words (`drawLens`).
@@ -429,7 +441,7 @@ struct WorldMapLayer: View {
                     .padding(.trailing, 4)
                     worldImage(box)
                         .frame(maxWidth: .infinity)
-                    WorldMapKey()
+                    WorldMapKey(alarms: game.snapshot?.world?.alarms ?? [])
                         .padding(.horizontal, 14)
                         .padding(.bottom, 12)
                 }
@@ -480,8 +492,11 @@ struct WorldMapLayer: View {
     }
 }
 
-/// The key to the world map's marks (the web's `MinimapLegend`).
+/// The key to the world map's marks (the web's `MinimapLegend`), the alarm rings only while one is drawn.
 struct WorldMapKey: View {
+    let alarms: [WorldAlarm]
+    private var attack: Bool { alarms.contains(where: \.attack) }
+    private var approach: Bool { alarms.contains { !$0.attack } }
     private let dark = Color(red: 0x2B / 255, green: 0x24 / 255, blue: 0x19 / 255)
     private let light = Color(red: 0xFF / 255, green: 0xFA / 255, blue: 0xF0 / 255)
 
@@ -497,7 +512,7 @@ struct WorldMapKey: View {
     }
 
     var body: some View {
-        // Two rows: in one row the key is wider than a 320 pt screen.
+        // Two rows, and a third for the alarms: in one row the key is wider than a 320 pt screen.
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 item("City") {
@@ -523,9 +538,25 @@ struct WorldMapKey: View {
                     Rectangle().stroke(dark, lineWidth: 1.5).frame(width: 12, height: 9)
                 }
             }
+            if !alarms.isEmpty {
+                HStack(spacing: 10) {
+                    if attack {
+                        item("Under attack") {
+                            Circle().stroke(AlarmInk.attack, lineWidth: 2.4).frame(width: 11, height: 11)
+                        }
+                    }
+                    if approach {
+                        item("Army closing") {
+                            Circle().stroke(AlarmInk.approach, style: StrokeStyle(lineWidth: 2.4, dash: [3, 2]))
+                                .frame(width: 11, height: 11)
+                        }
+                    }
+                }
+            }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("World map key: city, capital, unit, your scout, your view")
+        .accessibilityLabel("World map key: city, capital, unit, your scout, your view"
+            + (attack ? ", under attack" : "") + (approach ? ", army closing" : ""))
     }
 }
 

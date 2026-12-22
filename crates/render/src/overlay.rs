@@ -54,6 +54,8 @@ pub struct Marks {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AirMarks {
     pub center: Hex,
+    /// The map's width and height: a ring keeps to the map's tiles.
+    pub size: (i32, i32),
     /// Widest first.
     pub rings: Vec<AirRingMark>,
     /// The tiles the aim can pick: strike targets or recon tiles.
@@ -267,7 +269,7 @@ impl Overlay {
         // Aircraft: the open base's range rings (a vellum stroke under each), then the aim's candidates.
         if let Some(air) = &marks.air {
             for ring in &air.rings {
-                let tiles: Vec<Hex> = hexes_within(air.center, ring.radius);
+                let tiles = hexes_within(air.center, ring.radius, air.size);
                 let ink: Rgba = if ring.guard {
                     rgba(inks::GUARD.alpha(0.95))
                 } else {
@@ -682,12 +684,16 @@ fn hex_corners(c: [f32; 2], r: f32) -> [[f32; 2]; 6] {
     })
 }
 
-/// The tiles within `radius` of `center` (`within` in `app/src/hex.ts`).
-fn hexes_within(center: Hex, radius: i32) -> Vec<Hex> {
+/// The map's tiles within `radius` of `center` (`within` in `app/src/hex.ts`, less those `tileIndex` puts off the map).
+fn hexes_within(center: Hex, radius: i32, (w, h): (i32, i32)) -> Vec<Hex> {
     let mut out = Vec::new();
     for dq in -radius..=radius {
         for dr in (-radius).max(-dq - radius)..=radius.min(-dq + radius) {
-            out.push(Hex::new(center.q + dq, center.r + dr));
+            let tile = Hex::new(center.q + dq, center.r + dr);
+            let (c, r) = tile.to_offset();
+            if (0..w).contains(&c) && (0..h).contains(&r) {
+                out.push(tile);
+            }
         }
     }
     out
@@ -1035,6 +1041,7 @@ mod tests {
         let ring = |radius, guard| AirRingMark { radius, guard };
         let air = AirMarks {
             center: base,
+            size: (24, 24),
             rings: vec![ring(8, false), ring(5, true)],
             candidates: vec![Hex::from_offset(10, 8), Hex::from_offset(12, 9)],
             hot: Some(Hex::from_offset(10, 8)),
@@ -1056,8 +1063,17 @@ mod tests {
         let (campaign, _) = o.build(2.0);
         assert!(campaign.vertices.len() > ringed.vertices.len());
         // The rings are the edge of every tile within their radius: one closed loop each.
-        assert_eq!(boundary(&hexes_within(base, 4)).len(), 1);
-        assert_eq!(hexes_within(base, 4).len(), 61);
+        let size = (24, 24);
+        assert_eq!(boundary(&hexes_within(base, 4, size)).len(), 1);
+        assert_eq!(hexes_within(base, 4, size).len(), 61);
+        // Near the map's edge the ring follows the edge.
+        let corner = hexes_within(Hex::from_offset(1, 1), 4, size);
+        assert!(corner.len() < 61 && corner.contains(&Hex::from_offset(0, 0)));
+        assert!(corner.iter().all(|h| {
+            let (c, r) = h.to_offset();
+            c >= 0 && r >= 0
+        }));
+        assert_eq!(boundary(&corner).len(), 1);
     }
 
     /// Zoomed out, a campaign's ring hugs the city's seal (the name prints right beside the seal), so it reaches no

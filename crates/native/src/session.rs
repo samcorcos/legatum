@@ -295,10 +295,12 @@ enum Picker {
     Research,
 }
 
-/// A page over the map: a city's, the turn report, the race or a rival's.
+/// A page over the map: a city's, a unit's, the turn report, the race or a rival's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     City(CityId),
+    /// The selected unit's (`unit_page.rs`).
+    Unit(UnitId),
     Report,
     /// An aircraft's air wing page (`air.rs`).
     Air,
@@ -576,6 +578,9 @@ const MAX_REWINDS: usize = 1000;
 /// An offer to an AI empire in an online game: the phone cannot ask the host for the AI's price yet.
 const ONLINE_NO_QUOTES: &str = "No live price in online games.";
 
+/// End turn refused while the connection is down; a reconnect takes it back.
+const READY_WHEN_CONNECTED: &str = "You can be Ready once you are connected again.";
+
 impl Carried {
     fn from_envelope(envelope: &SaveEnvelope) -> Carried {
         let rewinds = envelope
@@ -637,9 +642,11 @@ fn in_play(view: &PlayerView) -> bool {
 /// Whether a request opens a page or a picker over the map.
 fn opens_a_page(request: &str) -> bool {
     serde_json::from_str::<Value>(request).is_ok_and(|r| {
-        r["m"]
-            .as_str()
-            .is_some_and(|m| m.starts_with("open_") || matches!(m, "select_city" | "next_decision"))
+        r["m"].as_str().is_some_and(|m| {
+            m.starts_with("open_")
+                || matches!(m, "select_city" | "next_decision")
+                || (m == "unit_order" && r["do"] == "page")
+        })
     })
 }
 
@@ -924,6 +931,9 @@ impl ClientSession {
                 remote.ready = false;
                 remote.submit = None;
                 remote.reconnected();
+                if self.notice.as_deref() == Some(READY_WHEN_CONNECTED) {
+                    self.notice = None;
+                }
             }
             None if new_turn => self.plan = Plan::default(),
             None => {}
@@ -1035,7 +1045,7 @@ impl ClientSession {
             remote.toggle_ready();
             remote.submit = remote.ready.then_some((base, picks));
         } else {
-            self.notice = Some("You can be Ready once you are connected again.".into());
+            self.notice = Some(READY_WHEN_CONNECTED.into());
         }
     }
 
@@ -1371,7 +1381,7 @@ impl ClientSession {
                 if self.own_unit(unit).is_some() {
                     self.economy.page = None;
                     self.select(Some(Selection::Unit(unit)));
-                } else {
+                } else if !self.view.finished {
                     self.notice = Some("That unit is not yours.".into());
                 }
             }
@@ -1790,11 +1800,12 @@ impl ClientSession {
         q
     }
 
+    /// Your unit `id`, while the game goes on: a finished game selects no unit, so it offers no order or forecast.
     fn own_unit(&self, id: UnitId) -> Option<&UnitView> {
         self.view
             .units
             .iter()
-            .find(|u| u.id == id && u.owner == self.view.me)
+            .find(|u| u.id == id && u.owner == self.view.me && !self.view.finished)
     }
 
     fn selected_unit(&self) -> Option<&UnitView> {
@@ -1825,7 +1836,7 @@ impl ClientSession {
         }
         match selection {
             Some(Selection::City(c)) => self.page = Some(Page::City(c)),
-            _ if matches!(self.page, Some(Page::City(_))) => self.page = None,
+            _ if matches!(self.page, Some(Page::City(_) | Page::Unit(_))) => self.page = None,
             _ => {}
         }
     }
@@ -1929,7 +1940,7 @@ impl ClientSession {
             .view
             .units
             .iter()
-            .filter(|u| u.owner == self.view.me && u.pos == hex)
+            .filter(|u| u.owner == self.view.me && u.pos == hex && !self.view.finished)
             .collect();
         here.sort_by_key(|u| (!waiting.contains(&u.id), u.id));
         let current = here
@@ -4021,7 +4032,18 @@ mod tests {
             .find(|c| c.owner == s.view.me)
             .unwrap()
             .id;
+        let unit = s
+            .view
+            .units
+            .iter()
+            .find(|u| u.owner == s.view.me)
+            .unwrap()
+            .id;
+        s.call(&json!({ "m": "select_unit", "unit": unit }).to_string())
+            .unwrap();
+        assert!(s.selected_unit().is_some());
         for request in [
+            json!({ "m": "unit_order", "do": "page" }),
             json!({ "m": "open_research" }),
             json!({ "m": "open_rivals" }),
             json!({ "m": "open_city", "city": city }),
