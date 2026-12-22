@@ -256,6 +256,15 @@ it('offers the same synced game after a failed download, then the local save aft
     expect(fallbackBtn.textContent).toContain('Rome');
     const localAfter = await listAutosaves();
     expect(localAfter.map((r) => r.campaign)).toEqual(['local-camp']);
+
+    // Multiplayer and back starts afresh: no notice left over to contradict Continue.
+    await act(async () => useGame.setState({ online: { relay: 'http://relay.test', build: 'test', rules_version: 0, protocol: 0 } }));
+    const named = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(name))!;
+    await press(named('Multiplayer'));
+    expect(host.textContent).not.toContain('Could not download');
+    await press(named('Back'));
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(host.querySelector('[data-testid="continue-cloud"]')?.classList.contains('primary')).toBe(true);
   } finally {
     globalThis.fetch = origFetch;
     setAccountsUrlForTest(null);

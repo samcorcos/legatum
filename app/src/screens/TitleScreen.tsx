@@ -58,6 +58,8 @@ export function TitleScreen({ phone = false }: { phone?: boolean }) {
   // A save with more than one human player (an old hot-seat game) chosen from the main menu: it opens
   // Multiplayer with that save ready to host, so the player never picks the file twice.
   const [hostSave, setHostSave] = useState<SaveFile | null>(null);
+  // The main menu's notice speaks about its Continue, so it goes when that menu does.
+  const openMulti = (save: SaveFile | null) => { useGame.setState({ error: null }); setHostSave(save); setMenu('multi'); };
   const note = browserNote();
   // On a phone the painting is the screen: no build line over it (Settings shows the version), and Settings is a
   // gear in the corner, as in a native game.
@@ -92,15 +94,15 @@ export function TitleScreen({ phone = false }: { phone?: boolean }) {
         </h1>
         <div className="title-menu">
           {menu === 'main'
-            ? <MainMenu phone={phone} onMultiplayer={() => setMenu('multi')} onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />
+            ? <MainMenu phone={phone} onMultiplayer={() => openMulti(null)} onHostSave={openMulti} />
             : <MultiplayerMenu hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} />}
         </div>
         {footInFlow && foot}
       </div>
       {!footInFlow && foot}
       {/* Sign-in lives in Settings on the phone-native title (02-spec.md, decision 5). */}
-      {menu === 'main' && accountsEnabled() && !phone && <AccountButton onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />}
-      {phone && menu === 'main' && <Settings gear onHostSave={(save) => { setHostSave(save); setMenu('multi'); }} />}
+      {menu === 'main' && accountsEnabled() && !phone && <AccountButton onHostSave={openMulti} />}
+      {phone && menu === 'main' && <Settings gear onHostSave={openMulti} />}
     </div>
   );
 }
