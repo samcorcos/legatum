@@ -119,6 +119,8 @@ struct OfferRow: Decodable {
     let price: String?
     let tone: String?
     let note: String?
+    /// An Alliance's upkeep beside a Gold price, said in the cost colour.
+    let upkeep: String?
     let replaces: String?
     /// Their price from your side: the deal table opens at it.
     let gold: Int?
@@ -627,9 +629,9 @@ struct EmpirePageView: View {
                             .foregroundColor(row.tone == "gain" ? Atlas.good : row.tone == "cost" ? Atlas.bad : Atlas.muted)
                     }
                 }
-                ForEach([row.note, row.replaces].compactMap { $0 }, id: \.self) { line in
-                    RivalsNote(text: line)
-                }
+                if let note = row.note { RivalsNote(text: note) }
+                if let upkeep = row.upkeep { RivalsNote(text: upkeep, colour: Atlas.bad) }
+                if let replaces = row.replaces { RivalsNote(text: replaces) }
             }
             Spacer(minLength: 8)
             if row.state == "queued" {

@@ -340,12 +340,16 @@ pub struct OfferRow {
     /// "willing" (they would agree), "ask" (a human empire: they decide), "refused", "blocked" (can't be offered
     /// now) or "queued" (offered when you end the turn).
     pub state: &'static str,
-    /// "Free", "They pay 40 Gold", "You pay 80 Gold".
+    /// "Free", "They pay 40 Gold", "You pay 80 Gold", or an Alliance's upkeep when it asks no Gold ("You pay 3 Gold a
+    /// turn"): an Alliance is never "Free".
     pub price: Option<String>,
     /// "gain", "cost" or "free".
     pub tone: Option<&'static str>,
-    /// Why not, or what comes with it ("Joins you to the war against Rome.", "Upkeep 3 Gold a turn.").
+    /// Why not, or what comes with it ("Joins you to the war against Rome.").
     pub note: Option<String>,
+    /// An Alliance's upkeep beside a Gold price, in the cost colour ("You pay 3 Gold a turn."); none when the upkeep
+    /// is the price itself (the web's `quickTrade.ts::upkeepNote`).
+    pub upkeep: Option<String>,
     /// Offering it replaces the order queued toward them ("Replaces your declaration of War.").
     pub replaces: Option<String>,
     /// Their price from your side (positive you pay): the deal table opens at it.
@@ -446,6 +450,20 @@ fn price(gold: i32) -> (String, &'static str) {
     }
 }
 
+/// The price of an Alliance that asks no Gold is its upkeep, never "Free" (the web's `raceRows.ts::priceTag`).
+fn price_with_upkeep(gold: i32, upkeep: i32) -> (String, &'static str) {
+    if gold == 0 && upkeep > 0 {
+        (format!("You pay {} Gold a turn", gold_text(upkeep)), "cost")
+    } else {
+        price(gold)
+    }
+}
+
+/// The upkeep line beside a Gold price, or none (with no Gold either way the upkeep is the price).
+fn upkeep_note(gold: i32, upkeep: i32) -> Option<String> {
+    (gold != 0 && upkeep > 0).then(|| format!("You pay {} Gold a turn.", gold_text(upkeep)))
+}
+
 /// The core action for offering `kind` to `team`.
 fn propose_action(view: &PlayerView, team: TeamId, kind: TreatyKind) -> Option<&DiplomaticAction> {
     view.diplomacy.actions.iter().find(
@@ -495,15 +513,20 @@ pub fn offer_row(
         } else {
             None
         },
+        upkeep: None,
         gold: 0,
     };
+    // What an Alliance costs each turn it lasts, for an empire that uses Gold.
+    let upkeep = propose_action(view, team, kind)
+        .filter(|_| kind == TreatyKind::Alliance && uses_gold(view))
+        .map_or(0, |a| a.upkeep.max(0));
     if let Some(Order::ProposeTreaty { gold, .. }) = orders.iter().find(
         |o| matches!(o, Order::ProposeTreaty { to, kind: k, .. } if *to == team && *k == kind),
     ) {
         return Some((
             row(
                 "queued",
-                Some(price(*gold)),
+                Some(price_with_upkeep(*gold, upkeep)),
                 Some("Offered when you end the turn".into()),
             ),
             None,
@@ -527,7 +550,7 @@ pub fn offer_row(
         };
         return Some((row("blocked", None, Some(why)), None));
     }
-    // What comes with it, said under it: the wars an Alliance joins you to, its upkeep.
+    // What comes with it, said under it: the wars an Alliance joins you to (its upkeep is the price or its own line).
     let mut notes: Vec<String> = Vec::new();
     let joins: Vec<TeamId> = action
         .new_wars
@@ -550,12 +573,6 @@ pub fn offer_row(
                 .map(|t| legatum_client::coalition::head_name(view, *t))
                 .collect::<Vec<_>>()
                 .join(" and ")
-        ));
-    }
-    if kind == TreatyKind::Alliance && action.upkeep > 0 && uses_gold(view) {
-        notes.push(format!(
-            "Upkeep {} Gold a turn, free while either of you fights an empire close to winning.",
-            action.upkeep
         ));
     }
     let note = (!notes.is_empty()).then(|| notes.join(" "));
@@ -592,20 +609,20 @@ pub fn offer_row(
         .collect();
     let have = free_gold(view, &others).max(0);
     if gold > 0 && (!q.affordable || gold > have) {
-        return Some((
-            row(
-                "refused",
-                Some(price(gold)),
-                Some(format!(
-                    "Asks {} Gold: you have {}.",
-                    gold_text(gold),
-                    gold_text(have)
-                )),
-            ),
-            None,
-        ));
+        let mut short = row(
+            "refused",
+            Some(price(gold)),
+            Some(format!(
+                "Asks {} Gold: you have {}.",
+                gold_text(gold),
+                gold_text(have)
+            )),
+        );
+        short.upkeep = upkeep_note(gold, upkeep);
+        return Some((short, None));
     }
-    let mut willing = row("willing", Some(price(gold)), note);
+    let mut willing = row("willing", Some(price_with_upkeep(gold, upkeep)), note);
+    willing.upkeep = upkeep_note(gold, upkeep);
     willing.gold = gold;
     Some((willing, Some(order(gold))))
 }
