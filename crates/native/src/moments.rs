@@ -740,14 +740,8 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                 holds.push(hold_moment(before, after, *team, *target, *turns_needed));
             }
             Event::PlayerEliminated { player, .. } if *player == me && !after.finished => {
-                let mut m = Moment::new(
-                    "fallen",
-                    format!("Eliminated on turn {}", before.turn),
-                    "Defeat".into(),
-                    "bad",
-                );
-                m.lines
-                    .push("Your empire has no city left. The game goes on without you.".into());
+                let mut m = fallen_moment(after);
+                m.kicker = format!("Eliminated on turn {}", before.turn);
                 if let Some((_, _, rank, _)) = ranked(after).into_iter().find(|r| r.0 == after.team)
                 {
                     m.lines.push(format!(
@@ -757,12 +751,6 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                         ordinal(rank)
                     ));
                 }
-                m.art = Some(era_art(world_era(after)));
-                m.film = film("defeat");
-                // Leaving is never the filled button: the map first, the title beside it.
-                m.primary = "View the map".into();
-                m.later = Some("Back to title");
-                m.later_action = Some("title");
                 out.push(m);
             }
             _ => {}
@@ -1124,6 +1112,21 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
         });
     }
     m.art = Some(era_art(usize::from(era.saturating_sub(1))));
+    m
+}
+
+/// Your empire's fall while the game goes on. The turn and your place then come from that turn's events: a phone
+/// that was away when it happened has neither.
+pub fn fallen_moment(view: &PlayerView) -> Moment {
+    let mut m = Moment::new("fallen", "Eliminated".into(), "Defeat".into(), "bad");
+    m.lines
+        .push("Your empire has no city left. The game goes on without you.".into());
+    m.art = Some(era_art(world_era(view)));
+    m.film = film("defeat");
+    // Leaving is never the filled button: the map first, the title beside it.
+    m.primary = "View the map".into();
+    m.later = Some("Back to title");
+    m.later_action = Some("title");
     m
 }
 
