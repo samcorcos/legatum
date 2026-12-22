@@ -34,7 +34,7 @@ pub struct UnitPlan {
     /// Phase 5.
     pub found: Vec<(PlayerId, UnitId)>,
     /// Attackers ordered onto a unit or city of a team their team declares War on this turn.
-    /// War begins next turn, so they hold until then instead of bouncing off a peaceful unit
+    /// War starts next turn, so they hold until then instead of bouncing off a peaceful unit
     /// or closed borders.
     pub awaiting_war: BTreeSet<UnitId>,
 }
@@ -545,7 +545,7 @@ pub(crate) fn validate_unit_order(
                 if declared.is_empty() {
                     return Err(err);
                 }
-                // Declared this turn: War begins next turn, when the move needs these borders.
+                // Declared this turn: War starts next turn, when the move needs these borders.
                 let mut at_war = view.clone();
                 for r in &mut at_war.diplomacy.relations {
                     if (r.a == view.team && declared.contains(&r.b))

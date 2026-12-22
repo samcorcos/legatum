@@ -11,6 +11,7 @@ import { HEX_SIZE, K, boundary, centerX, centerY, hexPath, tracePolylines } from
 import { hexToPixel, tileIndex } from '../../../app/src/hex';
 import { rgba } from '../../../app/src/theme';
 import * as render from '../../../app/src/map/render';
+import { drawAirRings, type AirOverlay } from '../../../app/src/map/airOverlay';
 import { drawLens } from '../../../app/src/map/drawLens';
 import type { SiteBand } from '../../../app/src/map/settleAdvice';
 
@@ -20,6 +21,7 @@ type Marks = {
   route: { from: Hex; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; confirm: boolean } | null;
   pending: { from: Hex; to: Hex; attack: boolean }[];
   settle?: { hex: Hex; band: SiteBand; rank?: number; colonia?: boolean; faded?: boolean }[];
+  air?: { center: Hex; rings: { radius: number; guard: boolean }[]; colour: number[] } | null;
 };
 type Cam = { x: number; y: number; zoom: number };
 
@@ -51,6 +53,12 @@ function paint(ctx: CanvasRenderingContext2D, m: Marks, cam: Cam, w: number, h: 
     ctx.setLineDash(S.ink.reachDash ? S.ink.reachDash.map((d) => d * px) : []);
     ctx.stroke();
     ctx.setLineDash([]);
+  }
+  // An aircraft base's range rings (its labels and picks are not drawn here).
+  if (m.air) {
+    const rings: AirOverlay['rings'] = m.air.rings.map((r) => ({ radius: r.radius, label: '', line: r.guard ? 'dashed' : 'solid' }));
+    const hex = '#' + m.air.colour.slice(0, 3).map((c) => c.toString(16).padStart(2, '0')).join('');
+    drawAirRings(ctx, { center: m.air.center, rings, candidates: [], pickKind: null, hover: null }, W, H, hex, px);
   }
   screenT();
   // Pending move lines for other units.
