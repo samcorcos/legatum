@@ -287,7 +287,8 @@ export function Tip({
       role={ownTrigger ? 'group' : undefined}
       aria-describedby={ownTrigger || hoverOnly ? id : undefined}
       onPointerEnter={(e) => { if (e.pointerType !== 'mouse') return; awaitsMove.current = pointerResting; if (!pointerResting) hoverIn(); }}
-      onPointerMove={() => { if (awaitsMove.current) { awaitsMove.current = false; hoverIn(); } }}
+      // Capture, as enter does: outer first, so a tip inside another opens last and stays.
+      onPointerMoveCapture={() => { if (awaitsMove.current) { awaitsMove.current = false; hoverIn(); } }}
       onPointerLeave={(e) => { if (e.pointerType !== 'mouse') return; awaitsMove.current = false; hoverOut(); }}
       // Pressing a control is not a request to read about it: the hover tooltip steps aside.
       onPointerDown={() => { cancelShow(); if (controlTip && modeRef.current === 'hover') close(); }}

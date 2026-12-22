@@ -58,3 +58,14 @@ it('a trigger a key puts under a resting pointer shows no tip until the pointer 
   pointer('pointermove');
   expect(shown().map((b) => b.textContent)).toEqual(['Grows in 3 turns']);
 });
+
+it('a tip inside another still wins when both waited for the pointer to move', () => {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  act(() => root.render(createElement(Tip, { content: 'Outer', children: createElement(Tip, { content: 'Inner', className: 'inner', children: 'Food' }) })));
+  const inner = host.querySelector<HTMLElement>('.inner')!;
+  for (const type of ['pointerover', 'pointermove']) act(() => {
+    inner.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: document.body }));
+    vi.advanceTimersByTime(SHOW_DELAY + 10);
+  });
+  expect(shown().map((b) => b.textContent)).toEqual(['Inner']);
+});
