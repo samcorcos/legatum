@@ -234,7 +234,7 @@ orders and More. Found city (when the founder can found here) or Ranged Attack (
 until the game is over (a soldier's blocked Found city ranks last); then
 Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a city, Add a
 stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; once ordered it stays pressed
-in the tray) and orders that cannot be given now, with the reason, are in More. A waiting promotion takes the tray's
+in the tray) and orders that cannot be given now, with the reason, are on the unit page that More opens (below). A waiting promotion takes the tray's
 place (two perk cards, Choose bottom right; × "Decide later" puts it off for the turn, Promote brings it back). A
 unit that fights only at range fires on a tap at a target in range, or from its Ranged Attack orb (the strip's
 Ranged Attack confirms). Attacking an empire at Peace opens a Declare War page: the attack, its fight when War starts
@@ -253,6 +253,31 @@ Not yet (unit orders, UI review of #2360):
   mark there would be hidden.
 - Spec §4 parity: an occupation-locked unit's tray (the web's lock line and its one order), Promote as a filled orb
   when a promotion waits, the doomed unit's Upgrade as its filled orb, and Disband offered first while bankrupt.
+
+As built (2026-12-21): the unit page (`crates/native/src/unit_page.rs`, `crates/client/src/unit_facts.rs`,
+`NativeUnitPage.swift`), which the unit tray's More now opens in place of its pop-up. Strength, ranged strength, moves,
+health and sight as figures, each with its rule and what adds up to it on a tap (the level's bonus, a missing supply, a
+road's extra moves); the level and what the next one needs, the battle record, the promotions held and the ones on
+offer; the next form with what it gains, its price step by step, the supply it uses, and why it can't upgrade now; the
+class rule and what holds where the unit stands; its city; and the orders that did not fit the tray, with an Upgrade the
+dock does not answer and a Found city it cannot give yet. The dock's button is Promote (it brings back the tray's
+chooser), else Upgrade with its price, else Back to the map. An order given from the page is the tray's own
+(`unit_order`) and puts the page away: Upgrade, Siege, Pillage and Disband show pressed in the tray; Heal, Explore and
+Auto-fire move on to the next unit waiting; each keeps its row over the turn button once no unit is selected. The
+figures' rules, the class, the level, the record and the notes are the web's words, checked against its TypeScript for
+every unit in sight but barbarians on the fixture saves (`app/src/client.wasm.test.ts`). The upgrade says the health a
+Roman unit's Castrum restores (`unit_facts::upgrade_after`). Why an upgrade or Siege is refused is the core's reason
+said under that order's name (`plain_reason`: "Needs Mathematics."), not compared with the web, whose phone page puts it
+in a sentence naming the order ("Upgrades to Phalangite: needs Mathematics."). Native also words its own for Gold
+("Upgrade costs 60 Gold, you have 10.", web: "needs 60 Gold (…)"), for Siege's territory ("Siege can be added only in
+your territory.", web: "equipped only in your own territory") and for supply (the deposit step only, without the Mine,
+when you have none; no counts when all of it is in use).
+
+Not yet (unit page): naming a veteran (Rename), the unit's painting, its one-line description, the tally marks beside
+the record, "No battles yet", a campaign member's section (#2362), Sparta's Retire reason, the occupation-lock line, the
+open-road (Yam Relay Station) and Colonia Victrix lines, the resting-heal forecast, the sentence that a unit short of
+supply fights weaker (the strength figure's tip and parts say what it loses), the Iron that a bought Siege frees on an
+upgrade to a unit with Siege built in, and the page for another empire's unit.
 
 As built (2026-12-21): the economy and empire orders (`crates/native/src/economy.rs`, `crates/client/src/goals.rs`
 and `purchase.rs`, `NativeEconomy.swift`). The city page has Buy beside the build (its price, or why not: the

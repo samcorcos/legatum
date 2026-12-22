@@ -297,10 +297,12 @@ enum Picker {
     Research,
 }
 
-/// A page over the map: a city's, the turn report, the race or a rival's.
+/// A page over the map: a city's, a unit's, the turn report, the race or a rival's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
     City(CityId),
+    /// The selected unit's (`unit_page.rs`).
+    Unit(UnitId),
     Report,
     /// An aircraft's air wing page (`air.rs`).
     Air,
@@ -645,9 +647,11 @@ fn in_play(view: &PlayerView) -> bool {
 /// Whether a request opens a page or a picker over the map.
 fn opens_a_page(request: &str) -> bool {
     serde_json::from_str::<Value>(request).is_ok_and(|r| {
-        r["m"]
-            .as_str()
-            .is_some_and(|m| m.starts_with("open_") || matches!(m, "select_city" | "next_decision"))
+        r["m"].as_str().is_some_and(|m| {
+            m.starts_with("open_")
+                || matches!(m, "select_city" | "next_decision")
+                || (m == "unit_order" && r["do"] == "page")
+        })
     })
 }
 
@@ -1839,7 +1843,11 @@ impl ClientSession {
         }
         match selection {
             Some(Selection::City(c)) => self.page = Some(Page::City(c)),
-            _ if matches!(self.page, Some(Page::City(_) | Page::Cities | Page::Army)) => {
+            _ if matches!(
+                self.page,
+                Some(Page::City(_) | Page::Unit(_) | Page::Cities | Page::Army)
+            ) =>
+            {
                 self.page = None;
             }
             _ => {}
@@ -3987,7 +3995,18 @@ mod tests {
             .find(|c| c.owner == s.view.me)
             .unwrap()
             .id;
+        let unit = s
+            .view
+            .units
+            .iter()
+            .find(|u| u.owner == s.view.me)
+            .unwrap()
+            .id;
+        s.call(&json!({ "m": "select_unit", "unit": unit }).to_string())
+            .unwrap();
+        assert!(s.selected_unit().is_some());
         for request in [
+            json!({ "m": "unit_order", "do": "page" }),
             json!({ "m": "open_research" }),
             json!({ "m": "open_rivals" }),
             json!({ "m": "open_city", "city": city }),
