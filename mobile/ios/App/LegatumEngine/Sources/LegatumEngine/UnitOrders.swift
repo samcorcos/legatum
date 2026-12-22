@@ -229,8 +229,11 @@ struct UnitOrderOrb: View {
                     .font(Atlas.body(12))
                     .foregroundColor(why != nil ? Atlas.bad : Atlas.muted)
                     .lineLimit(2)
+                    .minimumScaleFactor(0.8)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    // "promotion" is as wide as a 57 pt column: the line may reach into the gaps beside it.
+                    .padding(.horizontal, -4)
             }
         }
         .frame(width: column, alignment: .top)
