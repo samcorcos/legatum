@@ -249,8 +249,9 @@ phone's. On the Account page, opening a synced game takes two steps, as Load an 
 turns are played again before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
 turns here the server refused or has not had yet: only the Account page does, with that cost. An upload is kept on
 the phone until it is answered and sent again byte for byte if it was not, so a lost answer never looks like another
-device's save. Headless in `crates/native/tests/cloud.rs`; signing in has not yet been seen to work in a running
-app. Not yet: the leader's portrait on a synced game's row;
+device's save. Headless in `crates/native/tests/cloud.rs`; signing in has worked in an iPhone simulator against a
+local server (`mobile/ios/screens/AccountTour.swift`), and has not been tried on an iPhone. Not yet: a game removed on another device between this phone's list and its next upload still comes back (#2441
+fixes it on the server); the leader's portrait on a synced game's row;
 opening one with other human players (the row says so); one sign-in for the native and the classic screens (each keeps
 its own); the game menu's own Account row (it is in Settings).
 

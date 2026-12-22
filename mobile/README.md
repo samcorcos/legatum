@@ -97,8 +97,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     Settings' Account row, as on the web's phone page, against the same accounts server (`infra/accounts`; its address
     is `accountsUrl` in `public/app-config.json`, from `LEGATUM_ACCOUNTS_URL`; empty means no accounts). The session
     token is kept only in the iOS Keychain, on this phone only, and goes only to that server over HTTPS; Sign out
-    deletes it. What is synced is in Application Support/Cloud, without the token or the email; signing in has not
-    yet been seen to work in a running app;
+    deletes it. What is synced is in Application Support/Cloud, without the token or the email; signing in has
+    worked in an iPhone simulator against a local server, and has not been tried on an iPhone;
   - saves to and from files (`NativeSaveFiles.swift`, `crates/client/src/savefile.rs`): Load an earlier turn (this
     game's kept turns, "Go back to turn N"), Save to file (the web's `legatum-turn-N.legatum.json`, to the share
     sheet) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged, has older rules or has

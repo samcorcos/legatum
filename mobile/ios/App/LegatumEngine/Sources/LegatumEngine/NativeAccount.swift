@@ -131,11 +131,7 @@ final class NativeAccount: ObservableObject {
         refreshing = true
         show(syncing: true)
         queue.async { [self] in
-            if token != nil, let request = try? ask(["m": "list"]).get() {
-                let reply = send(request)
-                finish(ask(["m": "listed", "status": reply.status, "body": reply.text]))
-                push()
-            }
+            push(retryRefused: true)
             show { self.refreshing = false }
         }
     }
@@ -164,8 +160,14 @@ final class NativeAccount: ObservableObject {
         }
     }
 
-    /// Send every upload due, one by one, until there is none or the server cannot be reached.
-    private func push() {
+    /// Read the account's list, then send every upload due, one by one, until there is none or the server cannot be
+    /// reached. The list comes first every time: a game removed on another device must not go up again.
+    private func push(retryRefused: Bool = false) {
+        guard token != nil, let request = try? ask(["m": "list", "keep_held": !retryRefused]).get() else { return }
+        let reply = send(request)
+        let listed = ask(["m": "listed", "status": reply.status, "body": reply.text])
+        finish(listed)
+        guard case .success(let v) = listed, v["stop"] == nil else { return }
         while token != nil, let request = try? ask(["m": "next"]).get(), let campaign = request["campaign"] as? String {
             let reply = send(request)
             let answer = ask(["m": "sent", "campaign": campaign, "status": reply.status, "body": reply.text])

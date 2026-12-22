@@ -89,9 +89,10 @@ private struct SignInPage: View {
         PageFrame(title: "Sign in", onBack: onBack) {
             switch account.step {
             case .email:
-                hint("Keep your games across devices. We email you a 6-digit code: no password.")
+                hint("Keep your games across devices. We email you a 6\u{2011}digit code: no password.")
                 field("Email address") {
-                    TextField("you@example.com", text: $account.email)
+                    // `verbatim`: SwiftUI draws an address in a plain placeholder as a blue link.
+                    TextField("Email address", text: $account.email, prompt: Text(verbatim: "you@example.com"))
                         .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
@@ -102,7 +103,7 @@ private struct SignInPage: View {
                         .accessibilityLabel("Email address")
                 }
             case .code:
-                hint("Enter the 6-digit code sent to \(account.email.trimmingCharacters(in: .whitespaces)).")
+                hint("Enter the 6\u{2011}digit code sent to \(account.email.trimmingCharacters(in: .whitespaces)).")
                 field("6-digit code") {
                     HStack(spacing: 8) {
                         TextField("000000", text: $account.code)

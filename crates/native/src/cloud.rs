@@ -32,6 +32,8 @@ const MAX_GAMES: usize = 200;
 /// The server's limits (`MAX_GZIP_SAVE_BYTES`, `MAX_JSON_SAVE_BYTES`): it takes and gives nothing bigger.
 const MAX_GZIP_SAVE_BYTES: usize = 4 << 20;
 const MAX_SAVE_BYTES: usize = 16 << 20;
+/// The games the server keeps for an account (`MAX_CLOUD_SAVES`): the oldest go first.
+const SERVER_KEEPS: usize = 10;
 /// The most bytes read of any answer but a save.
 const MAX_REPLY_BYTES: usize = 256 << 10;
 
@@ -116,7 +118,11 @@ enum Request {
         status: u16,
         body: String,
     },
-    List,
+    List {
+        /// Leave the games the server refused for later: asked before every upload, not by the player.
+        #[serde(default)]
+        keep_held: bool,
+    },
     Listed {
         status: u16,
         body: String,
@@ -539,9 +545,11 @@ impl Cloud {
                 }
                 Ok(json!({ "token": token, "id": account.id, "email": account.email }))
             }
-            Request::List => {
+            Request::List { keep_held } => {
                 self.account_id()?;
-                self.held.clear();
+                if !keep_held {
+                    self.held.clear();
+                }
                 value(http("GET", "/v1/saves", true))
             }
             Request::Listed { status, body } => self.listed(status, &body),
@@ -651,12 +659,35 @@ impl Cloud {
         }
         let Some(saves) = ok(status).then(|| account::read_saves(body)).flatten() else {
             self.offline = true;
-            return Ok(json!({}));
+            return Ok(json!({ "stop": true }));
         };
         self.offline = false;
         self.listed = true;
         self.list = saves;
+        self.drop_deleted(body);
         Ok(json!({}))
+    }
+
+    /// Games the server had and no longer lists were removed on another device. Sending one would bring it back, so it
+    /// is no account's now, as after Remove here. A full list says nothing: the server drops the oldest from it.
+    fn drop_deleted(&mut self, body: &str) {
+        let reply: Value = serde_json::from_str(body).unwrap_or_default();
+        let rows = reply["saves"].as_array().map_or(&[][..], |a| a);
+        if rows.len() >= SERVER_KEEPS {
+            return;
+        }
+        let here = |c: &str| rows.iter().any(|r| r["campaignId"] == c);
+        let gone = self.games().filter(|g| g.revision.is_some());
+        let gone = gone.map(|g| g.campaign.clone()).filter(|c| !here(c));
+        let gone: Vec<String> = gone.collect();
+        if gone.is_empty() {
+            return;
+        }
+        for campaign in &gone {
+            self.drop_sending(campaign);
+        }
+        self.ledger.games.retain(|g| !gone.contains(&g.campaign));
+        let _ = self.write();
     }
 
     /// The game's own account has progress to send, whoever is signed in now: a game gone back while signed out must

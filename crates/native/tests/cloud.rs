@@ -175,7 +175,8 @@ impl Phone {
             (&request["path"], &request["auth"]),
             (&json!("/v1/saves"), &json!(true))
         );
-        let saves: Vec<Value> = server.saves.keys().map(|c| server.summary(c)).collect();
+        let mut saves: Vec<Value> = server.saves.keys().map(|c| server.summary(c)).collect();
+        saves.sort_by_key(|s| std::cmp::Reverse(s["savedAt"].to_string()));
         let body = json!({"saves": saves}).to_string();
         self.ok(json!({"m": "listed", "status": 200, "body": body}));
     }
@@ -481,6 +482,7 @@ fn a_refused_turn_is_never_called_synced() {
     );
     assert_eq!(page["offer"], Value::Null);
     // Another game that cannot be sent now does not hide it, nor is it counted as refused.
+    assert_eq!(one.push(&mut server), 1);
     let mut other = game();
     server.lose = vec![false];
     one.keep(&mut other, 4_000, &mut server);
@@ -864,6 +866,91 @@ fn continue_never_drops_turns_only_this_phone_has() {
     three.list(&server);
     let offer = three.page()["offer"].clone();
     assert_ne!(offer["campaign"], campaign);
+}
+
+/// A game removed on another device stays removed: playing on here does not send it up again, unless the player syncs it.
+#[test]
+fn a_game_removed_on_another_device_does_not_come_back() {
+    let (mut phone, mut server) = (Phone::new("removed-elsewhere"), Server::default());
+    phone.sign_in("acc-1");
+    let mut s = game();
+    phone.keep(&mut s, 1_000, &mut server);
+    let campaign = s.campaign().to_string();
+    // Unsent progress of it, one try of it unanswered.
+    server.lose = vec![false];
+    end_turn(&mut s);
+    phone.keep(&mut s, 2_000, &mut server);
+    // A full list may only have pushed it out: nothing is given up.
+    let row = |i: usize| {
+        json!({"campaignId": format!("other-{i}"), "revision": 1, "turn": 1,
+               "savedAt": "2026-12-01T00:00:00.000Z", "label": "P", "updatedAt": 1})
+    };
+    let full: Vec<Value> = (0..10).map(row).collect();
+    phone.ok(json!({"m": "list", "keep_held": true}));
+    let body = json!({"saves": full}).to_string();
+    phone.ok(json!({"m": "listed", "status": 200, "body": body}));
+    assert_eq!(phone.page()["status"], "1 game not synced");
+
+    server.saves.clear();
+    phone.list(&server);
+    assert_eq!(phone.push(&mut server), 0);
+    let mut back = s.load_earlier(&phone.saves(), 1, 3_000).unwrap();
+    end_turn(&mut back);
+    phone.keep(&mut back, 4_000, &mut server);
+    assert!(server.saves.is_empty());
+    // The player sees that it is only on this phone, and can sync it again.
+    let page = phone.page();
+    assert_eq!(page["local"]["turn"], 2);
+    assert_eq!(page["status"], "1 game not synced");
+    assert!(
+        !phone
+            .root
+            .join(format!("Cloud/{campaign}.sending"))
+            .exists()
+    );
+    phone.ok(json!({"m": "sync_local"}));
+    phone.push(&mut server);
+    assert_eq!(server.saves[&campaign].turn, 2);
+
+    // One whose first upload has no answer yet is not listed either, and is not taken for a removed one.
+    let mut other = game();
+    server.lose = vec![false];
+    phone.keep(&mut other, 5_000, &mut server);
+    phone.list(&server);
+    assert_eq!(phone.push(&mut server), 1);
+    assert!(server.saves.contains_key(other.campaign()));
+}
+
+/// A list that could not be read says nothing about what was removed: the turn stays unsent and goes up after the next.
+#[test]
+fn a_list_that_fails_removes_nothing() {
+    let (mut phone, mut server) = (Phone::new("list-fails"), Server::default());
+    phone.sign_in("acc-1");
+    let mut s = game();
+    phone.keep(&mut s, 1_000, &mut server);
+    end_turn(&mut s);
+    s.autosave(&phone.saves(), 2_000).unwrap();
+    let note = serde_json::from_str(&s.cloud_note()).unwrap();
+    phone.ok(note);
+    for (status, body) in [
+        (0, ""),
+        (503, r#"{"saves":[]}"#),
+        (200, "<html>"),
+        (200, "{}"),
+    ] {
+        phone.ok(json!({"m": "list", "keep_held": true}));
+        let v = phone.ok(json!({"m": "listed", "status": status, "body": body}));
+        assert_eq!(v["stop"], true, "nothing is sent after it");
+        let page = phone.page();
+        assert_eq!(
+            (&page["status"], &page["local"]),
+            (&json!("Offline"), &Value::Null)
+        );
+    }
+    phone.list(&server);
+    assert_eq!(phone.push(&mut server), 1);
+    assert_eq!(server.saves[s.campaign()].turn, 2);
+    assert_eq!(phone.page()["status"], "Synced");
 }
 
 /// The Account page says what opening a synced game costs whenever turns here were never synced.

@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 // The Account pages of the screenshot tour (run.sh), signing in for real against the accounts server that
-// account-server.sh starts on this Mac. Not yet run. In this order: a page that `keeps` goes on from what the one before
+// account-server.sh starts on this Mac. In this order: a page that `keeps` goes on from what the one before
 // it left.
 let accountTourPages: [TourPage] = [
     TourPage("account-email", save: nil, open: { $0.openAccount() },
@@ -11,7 +11,7 @@ let accountTourPages: [TourPage] = [
     TourPage("account", open: { await $0.signIn(); $0.account.syncLocal(); await $0.playTurn() },
              shown: { $0.keychainHasSignIn && $0.account.state?.games.first?.turn == 21 && $0.account.state?.status == "Synced" }),
     TourPage("account-relaunched", save: nil, keeps: true, open: { $0.openAccount() },
-             shown: { $0.account.signedIn && $0.account.state?.games.count == 1 }),
+             shown: { $0.account.signedIn && $0.account.state?.games.first?.turn == 21 }),
     TourPage("account-signed-out", save: nil, keeps: true,
              open: { game in await game.wait { game.account.signedIn }; game.openAccount(); game.account.signOut() },
              shown: { !$0.account.signedIn && $0.account.state != nil && !$0.keychainHasSignIn }),

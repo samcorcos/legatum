@@ -22,6 +22,11 @@ Signing in and cloud saves for the iPhone app's own screens (`crates/native/src/
   clears it; any answer from 200 to 499 but 401 shows the session works, so the delete did not. A delete that never left
   the phone is not remembered: `URLSessionTaskMetrics` with no `requestStartDate` on any try. The error code alone does
   not say so, since `URLSession` may resend a `DELETE` by itself and report only the last try.
+- **A game deleted on another device comes back if this phone uploads it again.** The server inserts any upload whose
+  game it does not have, whatever base revision it names. So the phone reads the list before every upload, and a game
+  the server had that is missing from a list of fewer than 10 is no longer sent (10 is the server's limit: from a full
+  list it may only have been pushed out). A delete that lands between that list and the upload can still be undone; only
+  the server can close that (#2441).
 - **"Continue" must ask what only this phone has, not which game was played last.** Unsent turns of an older game were
   lost when another game was the newest here and a second device had played the older one on.
 - **The iOS Keychain outlives the app.** Deleting the app leaves the session token, so a reinstall would come up signed
@@ -30,11 +35,14 @@ Signing in and cloud saves for the iPhone app's own screens (`crates/native/src/
   first, or the missing mark deletes a good session. A delete that fails takes the mark away, so the next launch tries
   again instead of reading a session the player signed out of.
 - **A simulator app linked by hand with `swiftc` carries no entitlements, and the Keychain is expected to refuse it**
-  (-34018). Then the server sees `verify-code` 200 followed at once by `sign-out`: the app got a session, could not keep
+  (`errSecMissingEntitlement`, -34018). Then the server sees `verify-code` 200 followed at once by `sign-out`: the app got a session, could not keep
   it and ended it. That is what the first simulator try showed. The number was not logged then, so the cause is inferred
   from the code (nothing else sends that pair), not seen; `NativeAccount.swift` now logs it. Link such an app with
   `application-identifier` and `keychain-access-groups` in its `__TEXT,__entitlements` section, as Xcode's own simulator
-  builds have, before blaming the code.
+  builds have, before blaming the code. With them, the same tour signed in, and
+  stayed signed in after a relaunch (2026-12-22, run 50956767940).
+- **SwiftUI: a `TextField` placeholder that looks like an email address is drawn as a blue link.** A string literal there
+  is read as Markdown. Use `prompt: Text(verbatim:)`.
 - **Swift: `URLSession` follows redirects with the headers it was given.** A request carrying a bearer token refuses
   them in the delegate. A size limit on an answer belongs in `didReceive data`, which sees the bytes unpacked: the
   `Content-Length` of a gzip answer says nothing about what it unpacks to.
