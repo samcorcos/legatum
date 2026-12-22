@@ -1000,7 +1000,14 @@ fn rollout_one(
     )
 }
 
+/// Scores of the candidates already rolled out in one theater, per search seed. A rollout depends
+/// only on the arena, the orders and the seed (its index picks the foe response), and coordinate
+/// descent asks for the same ones again: the incumbent at every unit, a finalist's screen samples
+/// in its full evaluation, and the second pass's repeats.
+type ScoreMemo = Vec<(Vec<Order>, [Option<i64>; SEARCH_SAMPLES])>;
+
 /// Evaluate a candidate Turn-1 order vector on `n_samples` CRN seeds (alternating Hard/Sortie foe).
+/// A remembered score still spends budget, so the search takes the same path as without the memo.
 #[allow(clippy::too_many_arguments)]
 fn eval_candidate(
     arena: &GameState,
@@ -1015,29 +1022,41 @@ fn eval_candidate(
     budget_left: &mut usize,
     value_ctx: Option<&super::value_fn::PositionFeatures>,
     preservation: PreservationWeights,
+    memo: &mut ScoreMemo,
 ) -> i64 {
-    let mut combined = Vec::with_capacity(base_other.len() + unit_orders.len());
-    combined.extend_from_slice(base_other);
-    combined.extend_from_slice(unit_orders);
-
     let count = n_samples.min(seeds.len()).min(*budget_left);
     if count == 0 {
         return i64::MIN;
     }
+    let known = memo
+        .iter()
+        .position(|(orders, _)| orders == unit_orders)
+        .unwrap_or_else(|| {
+            memo.push((unit_orders.to_vec(), [None; SEARCH_SAMPLES]));
+            memo.len() - 1
+        });
+    let scores = &mut memo[known].1;
+    let mut combined = Vec::new();
     let mut sum = 0i64;
     for (i, &seed) in seeds.iter().take(count).enumerate() {
-        let foe_t1 = if i % 2 == 0 { &foes.hard } else { &foes.sortie };
-        sum += rollout_one(
-            arena,
-            me,
-            theater,
-            center_arena,
-            &combined,
-            foe_t1,
-            seed,
-            value_ctx,
-            preservation,
-        );
+        sum += *scores[i].get_or_insert_with(|| {
+            if combined.is_empty() {
+                combined.extend_from_slice(base_other);
+                combined.extend_from_slice(unit_orders);
+            }
+            let foe_t1 = if i % 2 == 0 { &foes.hard } else { &foes.sortie };
+            rollout_one(
+                arena,
+                me,
+                theater,
+                center_arena,
+                &combined,
+                foe_t1,
+                seed,
+                value_ctx,
+                preservation,
+            )
+        });
         *budget_left -= 1;
     }
     sum / count as i64
@@ -1631,6 +1650,7 @@ pub(crate) fn choose(
             .collect();
 
         let mut budget = per_theater_budget;
+        let mut memo = ScoreMemo::new();
 
         // Stage 1: Evaluate squad restarts on SEARCH_SAMPLES.
         let mut restarts: Vec<(&'static str, Vec<Order>)> = Vec::new();
@@ -1671,6 +1691,7 @@ pub(crate) fn choose(
             &mut budget,
             value_feats.as_ref(),
             preservation,
+            &mut memo,
         );
         let mut best_orders = restarts[0].1.clone();
         let mut best_score = hard_score;
@@ -1693,6 +1714,7 @@ pub(crate) fn choose(
                 &mut budget,
                 value_feats.as_ref(),
                 preservation,
+                &mut memo,
             );
             if sc > best_score {
                 best_score = sc;
@@ -1752,6 +1774,7 @@ pub(crate) fn choose(
                     &mut budget,
                     value_feats.as_ref(),
                     preservation,
+                    &mut memo,
                 );
                 let mut best_u_opt: Option<(i64, Order)> = None;
                 let mut trial = best_orders.clone();
@@ -1776,6 +1799,7 @@ pub(crate) fn choose(
                         &mut budget,
                         value_feats.as_ref(),
                         preservation,
+                        &mut memo,
                     );
                     if sc > current_screen && best_u_opt.as_ref().is_none_or(|(b, _)| sc > *b) {
                         best_u_opt = Some((sc, opt.clone()));
@@ -1798,6 +1822,7 @@ pub(crate) fn choose(
                         &mut budget,
                         value_feats.as_ref(),
                         preservation,
+                        &mut memo,
                     );
                     if confirmed > best_score {
                         best_score = confirmed;
