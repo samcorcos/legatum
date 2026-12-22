@@ -9,6 +9,7 @@
 //! with eliminated empires persist) so a loaded game is not blind to earlier conquests.
 use crate::opponents::OpponentAssessment;
 use legatum_core::diplomacy::RelationState;
+use legatum_core::kind_set::KindSet;
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{CityId, Hex, PlayerId, TeamId, data};
 use serde::{Deserialize, Serialize};
@@ -1286,7 +1287,7 @@ impl<'a> Planner<'a> {
         if r.known.contains(&tech) {
             return false;
         }
-        let mut needed = BTreeSet::new();
+        let mut needed = KindSet::new();
         crate::investment::prerequisites(tech, &r.known, &mut needed);
         needed.insert(tech);
         if r.current.is_some_and(|t| needed.contains(&t)) {

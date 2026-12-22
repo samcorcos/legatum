@@ -21,6 +21,7 @@ use legatum_core::bitset::BitSet;
 use legatum_core::data;
 use legatum_core::diplomacy::DiplomacyState;
 use legatum_core::flat_map::FlatMap;
+use legatum_core::kind_set::KindSet;
 use legatum_core::rng::Rng;
 use legatum_core::rules::barbarians::{BarbarianState, Camp};
 use legatum_core::state::{City, CityMemory, Map, TileMemory, Unit};
@@ -111,7 +112,7 @@ pub(crate) fn determinize_with(
     for tile in &mut map.tiles {
         tile.wonder = None;
     }
-    let my_techs: BTreeSet<TechId> = view.research.known.iter().copied().collect();
+    let my_techs: KindSet<TechId> = view.research.known.iter().copied().collect();
     let mut any_road = false;
     for (i, t) in view.tiles.iter().enumerate().take(n) {
         let tile = &mut map.tiles[i];
@@ -311,7 +312,7 @@ pub(crate) fn determinize_with(
                     wonder_lost: None,
                     last_purchase_turn: None,
                     bought: None,
-                    buildings: BTreeSet::new(),
+                    buildings: KindSet::new(),
                     walls_level: 0,
                     walls_upgrades: 0,
                     walls_damage: 0,
@@ -876,7 +877,7 @@ fn memory_of(c: &CityView, state: &GameState) -> CityMemory {
 }
 
 pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
-    let mut buildings: BTreeSet<BuildingKind> = BTreeSet::new();
+    let mut buildings: KindSet<BuildingKind> = KindSet::new();
     if c.walls {
         buildings.insert(BuildingKind::Walls);
     }

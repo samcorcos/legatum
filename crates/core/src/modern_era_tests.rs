@@ -5,6 +5,7 @@
 use crate::data;
 use crate::economy;
 use crate::eras;
+use crate::kind_set::KindSet;
 use crate::orders::Order;
 use crate::rules::test_support::{city, game, hex, orders, resolve_units, unit};
 use crate::*;
@@ -321,7 +322,7 @@ fn the_supermarket_is_the_third_food_building_and_adds_four_food() {
     assert_eq!(supermarket - mill, 4, "the Supermarket's step is +4 Food");
     assert_eq!(
         s.cities[&id].buildings,
-        std::collections::BTreeSet::from([Supermarket]),
+        KindSet::from([Supermarket]),
         "it replaces the Mill in the city's list, as the Mill replaces the Granary"
     );
 }

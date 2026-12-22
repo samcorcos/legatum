@@ -11,6 +11,7 @@ use crate::rel::{at_war, team_of};
 use legatum_core::data::{
     self, fighter_guard_radius, has_unlimited_air_range, is_aircraft, is_fighter, unit_name,
 };
+use legatum_core::kind_set::KindSet;
 use legatum_core::view::{AircraftView, CityView, PlayerView};
 use legatum_core::{CityId, Hex, Order, PlayerId, TeamId, UnitId, UnitKind};
 use serde::Serialize;
@@ -459,7 +460,7 @@ pub struct RebaseOption {
 /// TS `rebaseOptions`: every other own city, with its hangar room after this turn's rebases and disbands. A city
 /// being razed away this turn takes none.
 pub fn rebase_options(view: &PlayerView, from: CityId, orders: &[Order]) -> Vec<RebaseOption> {
-    let known: std::collections::BTreeSet<_> = view.research.known.iter().copied().collect();
+    let known: KindSet<_> = view.research.known.iter().copied().collect();
     let cap = data::air_base_cap(&known);
     let disbanded: Vec<UnitId> = orders
         .iter()

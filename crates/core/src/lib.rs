@@ -26,6 +26,7 @@ pub mod goals;
 pub mod hex;
 pub mod history;
 pub mod improvements;
+pub mod kind_set;
 pub mod landmarks;
 pub mod los;
 pub mod mapgen;
