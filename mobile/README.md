@@ -109,7 +109,7 @@ the game changed, or by hand from `master`. Setup and steps are in `docs/ops/rel
 
 ## Screenshots of the native screens
 
-`mobile/ios/screens/run.sh` opens every native page from a saved game in the iOS Simulator and saves one PNG per page at
+`mobile/ios/screens/run.sh` opens the native pages listed in `Pages.swift` from a saved game in the iOS Simulator and saves one PNG per page at
 320x568 and 390x844 points (`mobile/ios/screens/out/`, not in Git). On a pull request that changes this folder or the
 native Rust, the job "Screenshots of the native screens" does the same and keeps the PNGs for a week:
 

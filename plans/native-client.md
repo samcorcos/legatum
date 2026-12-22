@@ -251,8 +251,9 @@ switch and Turn times stay until native is the default.
 As built (2026-12-21): screenshots of the native screens (issue 2374). `mobile/ios/screens/run.sh` opens each page of
 `Pages.swift` from a saved game in the iOS Simulator, at 320x568 and 390x844, on a Mac and in the "Screenshots of the
 native screens" job of a pull request; UI reviewers judge those pictures (`mobile/README.md`). Every new native page
-adds its line there. Not yet: the game menu, content below the fold, larger text sizes, and pages the saved games cannot
-reach.
+adds its line there. Not yet: the game menu, content below the fold, larger text sizes, the deal
+table, the Score ledger, the goal and free technologies pages, other pages without a line in `Pages.swift`, and pages the
+saved games cannot reach.
 
 As built (2026-12-21): the music (`crates/client/src/music.rs`, `NativeSound.swift`; parity with `feel/sound.ts` in
 `app/src/music.wasm.test.ts`). The snapshot says what the music is for (War or Peace, your people, your era), and Rust
