@@ -5,7 +5,50 @@ let fightPages: [TourPage] = [
     // Reduce Motion turned on in the middle of the fights: the moment they held shows at once, and only once.
     TourPage("moment-fights-cut", save: "p893-unseen-attacker-2119.current.legatum", open: { await FightCut.run(in: $0) },
              shown: { FightCut.passed && $0.snapshot?.moment != nil && !$0.fighting }),
+    // The map stopped in the middle of the fights: bolts on their way to a city with the first figure over it, then a
+    // clash under a city. The panels are the turn's own; its summary has come and gone by the time of the picture.
+    TourPage("fight-shots", save: "p892-sea-rect-t141.current.legatum", open: { await FightStop.run(in: $0, left: 1.33) },
+             shown: { FightStop.caught && !$0.fighting }),
+    TourPage("fight-clash", save: "p894-rects-t36.current.legatum", open: { await FightStop.run(in: $0, left: 0.4) },
+             shown: { FightStop.caught && !$0.fighting }),
 ]
+
+/// Ends the turn and stops the map's drawing `left` seconds before the end of its fights, so the picture can be taken at
+/// any time after. The figures come from the turn's timeline (crates/client/src/combat_fx): a change to its timings or to
+/// the rules may move them, and the pictures show it.
+@MainActor
+private enum FightStop {
+    static var caught = false
+
+    static func run(in game: NativeGame, left: Double) async {
+        // The map's paintings load first: a fight over flat colours shows no units.
+        try? await Task.sleep(nanoseconds: 15_000_000_000)
+        guard let turn = game.snapshot?.turn else { return }
+        game.endTurn()
+        await game.wait { !game.busy && (game.snapshot?.turn ?? 0) > turn }
+        let all = await ahead(game.engine, stopAt: left)
+        var now = all
+        while now > left {
+            try? await Task.sleep(nanoseconds: 4_000_000)
+            now = await ahead(game.engine, stopAt: left)
+        }
+        // Later than this it is another moment of the fight.
+        caught = all > left && now > left - 0.15
+        ScreenTourScene.log(String(format: "fights left: %.2f s at first, stopped at %.2f s (wanted %.2f)", all, now, left))
+        await game.wait { !game.fighting }
+    }
+
+    /// The seconds of fights left, the map stopped if they are down to `stopAt`: read on the thread that draws it.
+    private static func ahead(_ engine: EngineSide, stopAt: Double) async -> Double {
+        await withCheckedContinuation { done in
+            EngineThread.shared.async {
+                let now = engine.fightsAhead()
+                if now <= stopAt { engine.setPaused(true) }
+                done.resume(returning: now)
+            }
+        }
+    }
+}
 
 @MainActor
 private enum FightCut {

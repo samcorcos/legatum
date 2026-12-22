@@ -26,3 +26,8 @@
   far marks take over. It now opens at the web's 0.9 on every screen. Judge map work at the zoom the app opens at.
 - **"In the middle of the screen" is not "in sight" on a phone.** The unit tray and the summary cover up to half of a
   320x568 screen; the camera now aims for the part between the panels, whose heights Swift measures.
+- A shared drawing fix undoes the workarounds others wrote against the bug. The Settle badges (#2394) moved their text up
+  a sixteenth of an em to make up for the old middle baseline; once this branch corrected the baseline, they sat too high.
+  Only the golden test on a machine with a graphics adapter showed it: CI has none, so it passes there either way.
+- To photograph something that moves, stop it rather than time the camera: `mobile/ios/screens/FightPages.swift` pauses the
+  map's display link when the fights have a set time left, and the tour takes its picture whenever it gets there.
