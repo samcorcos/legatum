@@ -62,6 +62,9 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
       await expect(slip).toHaveCount(1);
       const s = (await slip.boundingBox())!, t = (await city.boundingBox())!, row = (await page.locator('.m-top').boundingBox())!;
       if (i === 0) await page.screenshot({ path: info.outputPath(`city-tip-${size.width}.png`) });
+      const grow = await yields.nth(i).getByTestId('city-stat-grow').count() > 0;
+      if (grow) await page.screenshot({ path: info.outputPath(`grow-tip-${size.width}.png`) });
+      await expect(slip.getByText('steers its next claim'), 'only the growth slip says how the next tile is picked').toHaveCount(grow ? 1 : 0);
       expect(s.y, 'the slip starts under the top row').toBeGreaterThanOrEqual(row.y + row.height);
       expect(s.y + s.height, 'the slip ends above the city tray').toBeLessThanOrEqual(t.y);
       // Scrolled to its end, the last line shows whole and the × has not moved.
