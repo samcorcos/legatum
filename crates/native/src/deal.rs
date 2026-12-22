@@ -246,7 +246,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         })
         .collect();
 
-    // Their answer: asked of the engine at once (the native screens play local games only).
+    // Their answer: asked of the engine at once (an online game has no price to give: `Unsupported`).
     let target = deals::ai_deal_target_for_terms(view, team, &d.resources);
     let answer = match (target, d.kind) {
         (Some(ai), Some(k)) if !view.finished => quote(ai, k, d.gpt, &d.resources),
