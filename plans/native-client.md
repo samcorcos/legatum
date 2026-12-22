@@ -461,6 +461,16 @@ people's music while you meet them, and the music giving way to a film; both com
 The native playback (fades, resuming, silences, interruptions, volume) has never been run in a simulator or on a phone,
 and nobody has listened to it; the above is what the code is written to do (the choice of track is tested).
 
+As built (2026-12-22, #2556): Supply (`crates/client/src/supply.rs`, a port of `SupplyChips.tsx` and the supply half
+of `resources.ts`, parity in `app/src/client.wasm.test.ts`; `crates/native/src/supply.rs`, `NativeSupply.swift`;
+headless in `crates/native/tests/client_supply.rs` and `online.rs`). Under the top bar, a coin for each revealed
+strategic resource (the web phone's supply rail): its painting, its spare, and the alert mark when short or missing;
+VoiceOver reads the web's one line. A tap opens that supply's page, the web's supply tip: what is at work, where the
+supply goes (a tap on a row shows its unit or city on the map, the next one each time), what builds in progress hold,
+the shortage, the spare and what it still pays for, and each deposit by its place. For a supply you have none of, the
+page says who needs it and who holds the deposits you have seen, and the dock's filled Show on map goes to the nearest
+one you could take. Nothing here is an order, so online it reads the seat's own view the same way.
+
 ## Phase 3. Web and desktop use the Rust map
 
 - The renderer compiled to WebAssembly (WebGPU, WebGL2 fallback) replaces the TypeScript map; React panels stay.

@@ -121,6 +121,9 @@ enum Request {
     Ledger,
     /// What the music is for (`legatum_client::music::music_for_view`).
     Music,
+    /// Each supply chip's tip: the chip, what uses it and where, the spare and the deposits
+    /// (`legatum_client::supply::supply_tip`), and every revealed supply's chip (`supply_chip`).
+    Supply,
     /// The finished game's report, without the empires' inks, or null (`legatum_client::postgame::game_report`).
     GameReport,
 }
@@ -315,6 +318,12 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
         }
         Request::Ledger => json!(legatum_client::ledger::ledger(&view)),
         Request::Music => json!(legatum_client::music::music_for_view(&view)),
+        Request::Supply => json!(
+            legatum_client::supply::chip_supplies(&view)
+                .into_iter()
+                .map(|s| legatum_client::supply::supply_tip(&view, s))
+                .collect::<Vec<_>>()
+        ),
         Request::GameReport => json!(legatum_client::postgame::game_report(&view, |_| String::new())),
     };
     Ok(answer.to_string())

@@ -35,6 +35,8 @@ import { strengthBonus } from './promotion';
 import { upgradeGain, upgradeStepBreakdown } from './ui/UnitImprovements';
 import { classRule, siegeNote } from './unitNotes';
 import type { DealSuggestion, Faction, Hex, Order, PlayerView, ResourceTerm, TreatyKind, UnitKind, UnitView } from './types';
+import { chipSupplies, depositRows, holdersText, spareText, supplyChip } from './ui/SupplyChips';
+import { RESOURCE_INFO, depositHolders, fixClause, heldEntries, idleEntries, levyClause, levyUntil, resourceUsers, supplyAtWork, supplyRuleText, usedEntries } from './resources';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
 const available = existsSync(fileURLToPath(pkg));
@@ -383,6 +385,43 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
       coalitionMoves += seen.moves;
     }, 300_000);
   }
+
+  // Supply chips and their tips (`crates/client/src/supply.rs`): the chip, what uses the supply and where, the spare
+  // and the deposits.
+  it('supply chips and their tips match', () => {
+    let tips = 0;
+    let used = 0;
+    for (const save of list) {
+      for (const view of views(save.text)) {
+        const faction = view.players.find((p) => p.id === view.me)?.faction;
+        const ts = chipSupplies(view).map((s) => {
+          const chip = supplyChip(view, s);
+          const name = RESOURCE_INFO[s.resource].name;
+          const levy = levyUntil(view, s);
+          const users = resourceUsers(s.resource, faction) ?? 'your buildings and units';
+          return {
+            chip: { resource: s.resource, name: chip.name, short: chip.short, missing: chip.missing, summary: chip.summary.replace(/ (Click|Tap) to see what uses it\.$/, ''), idle: chip.idle },
+            atWork: supplyAtWork(s),
+            missing: chip.missing ? { users: `${users.replace(/^./, (c) => c.toUpperCase())} need it.`, holders: levy !== null ? levyClause(s.resource, levy) : holdersText(view, s.resource), target: levy !== null ? null : depositHolders(view, s.resource).nearest } : null,
+            users: usedEntries(view, s),
+            held: heldEntries(view, s),
+            idle: idleEntries(view, s),
+            spare: Math.max(0, s.spare),
+            spareText: spareText(s, view.research.era, faction, levy),
+            deposits: depositRows(s, view, faction),
+            signed: ['Germany: deposits supply double', ...s.supplied.parts.slice(s.deposits?.length ?? 0).map(([label]) => label)],
+            noDeposit: s.supplied.parts.length === 0 ? `No ${name} deposit inside your borders yet. ${fixClause(s.resource, false, faction)}` : null,
+            rule: `${supplyRuleText(s.resource, faction)} Each building or unit that needs ${name} uses 1 while it exists. Supply is counted at the end of every turn.`,
+          };
+        });
+        expect(call<unknown[]>(view, { m: 'supply' }), `${save.name} supply (player ${view.me})`).toEqual(ts);
+        tips += ts.length;
+        used += ts.reduce((n, t) => n + t.users.length, 0);
+      }
+    }
+    expect(tips, 'supply tips compared').toBeGreaterThan(0);
+    expect(used, 'supply users compared').toBeGreaterThan(0);
+  }, 300_000);
 
   it('compared a coalition move on some save', () => { expect(coalitionMoves).toBeGreaterThan(0); });
 });
