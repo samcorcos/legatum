@@ -176,7 +176,7 @@ it('incoming offers lead the decision cycle; only a valid team response clears t
   view.diplomacy.proposals = [offer, { ...offer, id: 31, from: view.team, to: 1, proposer: view.me }];
   const pending = () => pendingDecisions(view, []);
   expect(pending().filter((d) => d.kind === 'diplomacy')).toEqual([
-    { kind: 'diplomacy', id: 30, team: 1, label: `Alliance offer: respond by turn ${view.turn + 2}` },
+    { kind: 'diplomacy', id: 30, team: 1, label: `Alliance offer: answer by turn ${view.turn + 2}` },
   ]);
   expect(nextDecision(pending(), { kind: 'unit', id: 0 })?.kind).toBe('diplomacy');
   useGame.getState().nextDecision();
@@ -198,15 +198,15 @@ it('labels an incoming offer by its kind and Gold: Open Borders is never a Peace
     respond_by: view.turn + 2, relation_version: 0 };
   view.diplomacy.proposals = [offer];
   const [d] = pendingDecisions(view, []).filter((x) => x.kind === 'diplomacy');
-  expect(d.label).toMatch(new RegExp(`^Open Borders with [A-Z][^:]+: your units may enter each other’s land · respond by turn ${view.turn + 2}$`));
+  expect(d.label).toMatch(new RegExp(`^Open Borders with [A-Z][^:]+: your units may enter each other’s land · answer by turn ${view.turn + 2}$`));
   expect(d.label).not.toContain('Peace');
   view.diplomacy.proposals = [{ ...offer, gold: -40 }];
-  expect(pendingDecisions(view, []).find((x) => x.kind === 'diplomacy')!.label).toContain('land · asks 40 Gold · respond by turn');
+  expect(pendingDecisions(view, []).find((x) => x.kind === 'diplomacy')!.label).toContain('land · asks 40 Gold · answer by turn');
   view.diplomacy.proposals = [{ ...offer, kind: 'Peace', gold: 25 }];
   const peace = pendingDecisions(view, []).find((x) => x.kind === 'diplomacy')!.label;
-  expect(peace).toMatch(/^Peace with .* · pays 25 Gold · respond by turn \d+$/);
+  expect(peace).toMatch(/^Peace with .* · pays 25 Gold · answer by turn \d+$/);
   view.diplomacy.proposals = [{ ...offer, kind: 'Peace', gold: -30 }];
-  expect(pendingDecisions(view, []).find((x) => x.kind === 'diplomacy')!.label).toContain(' · asks 30 Gold · respond by turn');
+  expect(pendingDecisions(view, []).find((x) => x.kind === 'diplomacy')!.label).toContain(' · asks 30 Gold · answer by turn');
 });
 
 function warCall(id: number, ally: number, target: number) {

@@ -65,7 +65,8 @@ currencies, every trade-off priced in Gold). Saves from another rules version do
 `CITY_WORK_RADIUS` = 3 hexes (`economy.rs::worked_tiles`), so there is no tile-worker assignment and
 no citizen allocation. A new city owns its centre plus ring one (unowned tiles only), all worked from
 founding. Population above 1 is territory: see Borders below. Yields don't depend on the build any
-more; the active build only steers which tile the *next claim* takes (`auto_focus`).
+more; the active build only steers which tile the *next claim* takes (`economy.rs::auto_focus`); a Nile Egypt city always claims with the
+Growth focus (`rules/cities.rs::next_claim_among`).
 
 **Production progress is banked per item** (Civ 6 style; user decision 2026-10-03, branch
 claude/production-banking). `City.production_stored` is the active unit's or building's

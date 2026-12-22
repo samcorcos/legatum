@@ -8,6 +8,7 @@ import type { Hex } from '../types';
 import { HEX_SIZE } from '../map/grid';
 import { clampCamera, emptyGesture, gestureStep, zoomCamera, type GestureEvent, type Point } from '../map/gestures';
 import { worldBounds } from '../map/render';
+import { MAP_ARIA_LABEL } from '../map/mapLabel';
 import { setMapProjector } from '../map/screenPos';
 import type { TapOrder } from '../map/tapOrders';
 import { applyTap, selectAt, turnOf, type MapTap, type TapAsk } from './input';
@@ -46,7 +47,6 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
     const canvas = document.createElement('canvas');
     canvas.className = 'map-canvas';
     canvas.style.cssText = 'width: 100%; height: 100%';
-    canvas.setAttribute('aria-label', 'World map. Drag to pan, scroll or pinch to zoom.');
     const pixels = () => ({ width: Math.max(1, Math.round(box.clientWidth * dpr)), height: Math.max(1, Math.round(box.clientHeight * dpr)) });
     Object.assign(canvas, pixels());
     box.append(canvas);
@@ -256,5 +256,5 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
     };
   }, []);
 
-  return <div ref={wrap} className="map-wrap" data-rust-map data-game-map tabIndex={-1} />;
+  return <div ref={wrap} className="map-wrap" data-rust-map data-game-map tabIndex={-1} aria-label={MAP_ARIA_LABEL} />;
 }

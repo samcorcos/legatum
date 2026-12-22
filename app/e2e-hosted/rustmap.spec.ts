@@ -215,6 +215,11 @@ test("the advisor's ring finds a tile on it in a new game", async ({ page }) => 
   const box = (await ring.boundingBox())!, map = (await page.locator('[data-rust-map]').boundingBox())!;
   const x = box.x + box.width / 2, y = box.y + box.height / 2;
   expect(x > map.x && y > map.y && x < map.x + map.width && y < map.y + map.height).toBe(true);
+  // Every map surface carries the map's name and its hairline focus frame (`map/mapLabel.ts`, styles.css).
+  await expect(page.locator('[data-rust-map]')).toHaveAccessibleName(/^World map\. /);
+  await page.locator('[data-rust-map]').focus();
+  await page.keyboard.press('Shift');
+  expect(await page.locator('[data-rust-map]').evaluate((el) => el.matches(':focus-visible') ? getComputedStyle(el).outlineWidth : '1px')).toBe('1px');
   expect(errors).toEqual([]);
 });
 

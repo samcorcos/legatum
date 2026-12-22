@@ -118,6 +118,17 @@ char *legatum_saves_latest(const char *dir);
 // Keep a save the classic screens made: meta_json is its record less the text, text its len bytes. 1 if kept.
 int32_t legatum_saves_keep(const char *dir, const char *meta_json, const uint8_t *text, size_t len);
 
+// Signing in and synced games (crates/native/src/cloud.rs): what to send to the accounts server and what its answers
+// mean; the app sends it and holds the session token. saves_dir is the autosaves' folder, state_dir its own. It lives
+// as long as the app. One JSON request, one JSON answer (free it with legatum_engine_free). Any thread, one call at a
+// time.
+typedef struct LegatumCloud LegatumCloud;
+LegatumCloud *legatum_cloud_new(const char *saves_dir, const char *state_dir);
+char *legatum_cloud_call(LegatumCloud *cloud, const char *request);
+// Engine thread: the request telling legatum_cloud_call this game was just kept. Free it with legatum_engine_free.
+char *legatum_client_cloud_note(LegatumClient *client);
+// Engine thread: open a downloaded synced game under its campaign id, checked as legatum_client_open_file does.
+LegatumClient *legatum_client_open_synced(const uint8_t *text, size_t len, const char *campaign, char **error);
 // Online games (crates/native/src/online.rs): the game list, hosting on this phone, the game room and the game with
 // other humans. Rust keeps all of it; the app moves bytes and draws. Each answer is {"ok":true,"v":OnlineView}: what
 // to draw, the one WebSocket wanted now ("socket": a new "gen" means close the old one and open this) and the web

@@ -99,9 +99,9 @@ function decisionRow(view: PlayerView, d: PendingDecision, i: number, alarms: re
       case 'goal': return { key, icon: 'vp', subject: d.title, sub: d.line };
       case 'diplomacy': {
         const call = view.diplomacy?.calls?.find((c) => c.id === d.id);
-        if (call) return { key, icon: 'treaty-offer', subject: teamName(view, call.ally), rest: 'calls you to war', sub: `Against ${teamName(view, call.target)} · reply by turn ${call.respond_by}` };
+        if (call) return { key, icon: 'treaty-offer', subject: teamName(view, call.ally), rest: 'calls you to war', sub: `Against ${teamName(view, call.target)} · answer by turn ${call.respond_by}` };
         const offer = view.diplomacy?.proposals.find((p) => p.id === d.id);
-        return { key, icon: 'treaty-offer', subject: teamName(view, d.team), rest: `offers ${TREATY[offer?.kind ?? 'Peace'] ?? 'a deal'}`, sub: offer ? `Reply by turn ${offer.respond_by}` : undefined };
+        return { key, icon: 'treaty-offer', subject: teamName(view, d.team), rest: `offers ${TREATY[offer?.kind ?? 'Peace'] ?? 'a deal'}`, sub: offer ? `Answer by turn ${offer.respond_by}` : undefined };
       }
     }
   }
