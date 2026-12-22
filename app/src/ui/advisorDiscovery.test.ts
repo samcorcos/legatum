@@ -496,7 +496,7 @@ describe('feature discovery', () => {
     expect(repairAdvice?.why).toContain('Repair the pillaged Mine');
   });
 
-  it('points at Join the coalition when a rival pulls 3 VP ahead and others already fight it, once', async () => {
+  it('points at Declare War and join when a rival pulls 3 VP ahead and others already fight it, once', async () => {
     const { ctx, view } = await fixture();
     const others = [...new Set(view.players.map((p) => p.team))].filter((t) => t !== view.team);
     const [leader, enemy] = others;
@@ -512,7 +512,7 @@ describe('feature discovery', () => {
       { order: { type: 'DeclareWar', against: leader }, effective_turn: view.turn, cost: 0 },
       { order: { type: 'ProposeTreaty', to: enemy, kind: 'Alliance' }, effective_turn: view.turn + 1, cost: 0, upkeep: 1 },
     ] as typeof view.diplomacy.actions;
-    // Only while the strip's button reads Join the coalition: with no pact open to you it declares War instead.
+    // Only while the strip's button reads Declare War and join: with no pact open to you it reads Declare War and offer an Alliance instead.
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
     const pact = { target: leader, members: [enemy], strength: 0, target_strength: 900, launch_percent: 100 };
     view.diplomacy.pact = { ...pact, members: [enemy, view.team] };
@@ -522,7 +522,7 @@ describe('feature discovery', () => {
     view.diplomacy.pact = pact;
     const advice = discoverySuggestion(ctx, seen, [], {});
     expect(advice).toMatchObject({ id: 'coalition', acknowledge: true, steps: [{ target: { kind: 'control', name: 'coalition' } }] });
-    expect(advice!.steps[0].instruction).toBe('Click Join the coalition under their row in the Victory race.');
+    expect(advice!.steps[0].instruction).toBe('Click Declare War and join under their row in the Victory race.');
     // Not when the lead is under 3 VP, nor once seen, nor once joined.
     view.standings = view.standings.map((x) => ({ ...x, vp: x.team === leader ? 4 : 2 }));
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
@@ -530,7 +530,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, [...seen, 'coalition'], [], {})?.id).not.toBe('coalition');
     const joined: Order[] = [{ type: 'DeclareWar', against: leader }, { type: 'ProposeTreaty', to: enemy, kind: 'Alliance' } as Order];
     expect(discoveriesUsed(joined)).toContain('coalition');
-    // Not when every ally already has an order from you: the button then reads Declare War, not Join the coalition.
+    // Not when every ally already has an order from you: the button then reads Declare War, not Declare War and join.
     ctx.orders = [{ type: 'ProposeTreaty', to: enemy, kind: 'Alliance', gold: 7 } as Order];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
     // Nor once War on them is queued (the strip then shows the queued War, not the button).

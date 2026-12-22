@@ -196,6 +196,10 @@ pub struct OpponentMemory {
     /// Where our air strikes met enemy Fighters (absent in older saves).
     #[serde(default)]
     pub(crate) air: air::AirMemory,
+    /// The campaign memory a planned turn started from, with that turn, so a save made after the
+    /// AI has planned replans the same orders (absent in older saves).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) planning_campaigns: Option<(u32, campaign::CampaignMemory)>,
 }
 
 pub trait Brain: Send {
