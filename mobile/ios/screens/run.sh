@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Screenshots of the native game screens (mobile/ios/App/LegatumEngine) in the iOS Simulator, one PNG per page of
-# Pages.swift, at 320x568 and 390x844 points. Needs an Apple-silicon Mac with Xcode. See mobile/README.md.
+# Pages.swift and the page files beside it, at 320x568 and 390x844 points. Needs an Apple-silicon Mac with Xcode. See
+# mobile/README.md.
 #   run.sh [--size 320|390] [--out DIR] [PAGE...]   build, then take every page (or only the ones named)
 #   run.sh --clean                                  delete the two simulators it made
 # The simulators are kept (shut down) between runs, and every checkout on a Mac shares them, one run at a time: a run
