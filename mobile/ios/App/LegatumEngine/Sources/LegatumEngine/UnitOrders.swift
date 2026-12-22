@@ -289,8 +289,8 @@ struct UnitOrderPromotionTray: View {
     }
 }
 
-/// Two perk cards side by side (the tray's chooser, the unit page and the air wing page): a tap picks one (ink outline
-/// and a checkmark), a second tap on the picked card takes it (`choose`), as the button that answers them does.
+/// Two perk cards side by side (the tray's chooser, the unit page and the air wing page): a tap picks one (a 2 pt ink
+/// outline, never a check mark), a second tap on the picked card takes it (`choose`), as the button that answers them does.
 struct PerkCards: View {
     let choices: [UnitOrderPerk]
     @Binding var picked: String?
@@ -309,17 +309,12 @@ struct PerkCards: View {
                     }
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 4) {
-                            if on {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 12, weight: .bold))
-                            }
-                            Text(choice.name)
-                                .font(.system(size: 16, weight: .semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.8)
-                        }
-                        .foregroundColor(Atlas.ink)
+                        // "Precision Bombing" wraps at 320 pt rather than shrink.
+                        Text(choice.name)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(Atlas.ink)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(choice.summary)
                             .font(Atlas.body(13))
                             .foregroundColor(Atlas.ink)

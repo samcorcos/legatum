@@ -180,8 +180,8 @@ struct AirWingPageView: View {
             onBack: { game.closePage() }
         ) {
             status
-            // Free choices first: they never take its order.
-            if page.promotion != nil || !page.perks.isEmpty || page.rename != nil { promotions }
+            // A waiting promotion first: it is free and never takes its order.
+            if let promotion = page.promotion { promotionCard(promotion) }
             if page.hangar.count > 1 { hangar }
             if !page.ordered {
                 strike
@@ -189,7 +189,9 @@ struct AirWingPageView: View {
                 if !page.rebases.isEmpty { rebases }
                 if !page.upgrades.isEmpty { upgrades }
             }
-            if let disband = page.disband, !disband.on { disbandRow(disband) }
+            if !page.perks.isEmpty || page.rename != nil { veteran }
+            // Hidden while it has an order: Disband would replace it (Cancel order first).
+            if let disband = page.disband, !page.ordered { disbandRow(disband) }
         } dock: {
             VStack(alignment: .trailing, spacing: 8) {
                 if let notice {
@@ -216,7 +218,7 @@ struct AirWingPageView: View {
         }
         .confirmationDialog(page.disband?.confirm ?? "", isPresented: $asking, titleVisibility: .visible) {
             Button("Disband", role: .destructive) { game.disbandAircraft(page.plane) }
-            Button("Cancel", role: .cancel) {}
+            Button("Keep it", role: .cancel) {}
         }
     }
 
@@ -226,11 +228,7 @@ struct AirWingPageView: View {
         return nil
     }
 
-    private func saveName() {
-        guard let rename = page.rename, let text = draft else { return }
-        game.rename(rename.unit, text)
-        draft = nil
-    }
+    private func saveName() { saveVeteranName(game, page.rename, &draft) }
 
     /// The row the dock answers: the one tapped, else the target the session suggests (`AirPage::best`).
     private var chosen: AirChoice? { choice ?? page.best.map { .target($0) } }
@@ -264,8 +262,8 @@ struct AirWingPageView: View {
 
     /// The one filled button: the chosen row's order, Back to the map once it is answered, or keeping it as it is.
     @ViewBuilder private var primary: some View {
-        if draft != nil {
-            VeteranRenameSave(busy: over, save: saveName)
+        if let draft {
+            VeteranRenameSave(draft: draft, busy: over, save: saveName)
         } else if let perk = perkPicked {
             Button {
                 game.promoteAircraft(page.plane, perk)
@@ -351,8 +349,31 @@ struct AirWingPageView: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Its perks, the waiting promotion (pick a card, then Choose) and its name.
-    private var promotions: some View {
+    /// The waiting promotion: pick a card, then Choose (or tap the picked card again).
+    private func promotionCard(_ promotion: AirPromotion) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Ready for a promotion")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(Atlas.ink)
+            PerkCards(choices: promotion.choices, picked: Binding(
+                get: { perkPicked },
+                set: { choice = $0.map(AirChoice.perk) }
+            )) { perk in
+                game.promoteAircraft(page.plane, perk)
+            }
+            Text(promotion.note)
+                .font(Atlas.body(13))
+                .foregroundColor(Atlas.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: 12)
+            .stroke(perkPicked != nil && draft == nil && !over ? Atlas.accent : Atlas.rule, lineWidth: 1))
+    }
+
+    /// Its perks and its name, below the orders, as on the unit page.
+    private var veteran: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Promotions")
             ForEach(Array(page.perks.enumerated()), id: \.offset) { _, perk in
@@ -367,27 +388,6 @@ struct AirWingPageView: View {
                             .foregroundColor(Atlas.muted)
                     }
                 }
-            }
-            if let promotion = page.promotion {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Ready for a promotion")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(Atlas.ink)
-                    PerkCards(choices: promotion.choices, picked: Binding(
-                        get: { perkPicked },
-                        set: { choice = $0.map(AirChoice.perk) }
-                    )) { perk in
-                        game.promoteAircraft(page.plane, perk)
-                    }
-                    Text(promotion.note)
-                        .font(Atlas.body(13))
-                        .foregroundColor(Atlas.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: 12)
-                    .stroke(perkPicked != nil && draft == nil && !over ? Atlas.accent : Atlas.rule, lineWidth: 1))
             }
             if let rename = page.rename {
                 VeteranRenameRow(rename: rename, draft: $draft, busy: over, save: saveName)

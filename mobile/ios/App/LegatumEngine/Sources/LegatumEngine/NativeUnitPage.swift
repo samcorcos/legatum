@@ -107,9 +107,17 @@ struct VeteranRenameRow: View {
                     .focused($typing)
                     .onSubmit(save)
                     .accessibilityLabel("Name")
-                    Button("Cancel") { draft = nil }
-                        .font(Atlas.body(15))
-                        .foregroundColor(Atlas.accent)
+                    Button {
+                        draft = nil
+                    } label: {
+                        Text("Cancel")
+                            .font(Atlas.body(15))
+                            .foregroundColor(Atlas.accent)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Cancel renaming")
                 }
                 .padding(.horizontal, 12)
                 .frame(minHeight: 48)
@@ -139,21 +147,37 @@ struct VeteranRenameRow: View {
             }
         }
         .rowGroup()
+        // The field closes once the name is taken (the session's name changes); a refusal keeps it open, text and all.
+        .onChange(of: rename.name) { _ in draft = nil }
     }
 }
 
-/// The dock's Save while a veteran's name is typed.
+/// The dock's Save while a veteran's name is typed (`draft`): live once it holds more than spaces.
 struct VeteranRenameSave: View {
+    let draft: String
     let busy: Bool
     let save: () -> Void
 
     var body: some View {
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         Button(action: save) {
             Text("Save").frame(minWidth: 132)
         }
-        .buttonStyle(AtlasButtonStyle(filled: true))
-        .disabled(busy)
+        .buttonStyle(AtlasButtonStyle(filled: !empty))
+        .disabled(busy || empty)
         .accessibilityLabel("Save the name")
+    }
+}
+
+/// Send the typed name; the field stays open until the session takes it (`VeteranRenameRow` closes it then). A name
+/// the veteran already has changes nothing, so the field closes at once.
+func saveVeteranName(_ game: NativeGame, _ rename: VeteranRename?, _ draft: inout String?) {
+    guard let rename, let text = draft else { return }
+    let typed = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    if typed == rename.name {
+        draft = nil
+    } else {
+        game.rename(rename.unit, text)
     }
 }
 
@@ -214,20 +238,16 @@ struct UnitPageView: View {
         ), titleVisibility: .visible) {
             if let action = asking {
                 Button(action.label, role: .destructive) { game.runUnitOrder(action) }
-                Button("Cancel", role: .cancel) {}
+                Button("Keep it", role: .cancel) {}
             }
         }
     }
 
-    private func saveName() {
-        guard let rename = page.rename, let text = draft else { return }
-        game.rename(rename.unit, text)
-        draft = nil
-    }
+    private func saveName() { saveVeteranName(game, page.rename, &draft) }
 
     @ViewBuilder private var dockButton: some View {
-        if draft != nil {
-            VeteranRenameSave(busy: game.busy, save: saveName)
+        if let draft {
+            VeteranRenameSave(draft: draft, busy: game.busy, save: saveName)
         } else if let call = page.call, call.key == "promote" {
             // The perk picked above; until one is, there is nothing to choose.
             Button {

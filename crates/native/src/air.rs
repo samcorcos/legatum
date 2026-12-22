@@ -470,10 +470,14 @@ impl ClientSession {
                 })?,
             },
             Request::DisbandAircraft { plane } => {
-                let disbanding =
-                    legatum_client::air::pending_air_order(&self.view, &self.plan.orders, plane)
-                        .is_some_and(|o| matches!(o, Order::DisbandUnit { .. }));
-                if disbanding {
+                let pending =
+                    legatum_client::air::pending_air_order(&self.view, &self.plan.orders, plane);
+                let disbanding = pending.is_some_and(|o| matches!(o, Order::DisbandUnit { .. }));
+                if pending.is_some() && !disbanding {
+                    // Its one order this turn is given: Disband would replace it without a word.
+                    self.notice =
+                        Some("It already has its order this turn. Cancel that order first.".into());
+                } else if disbanding {
                     self.edit_plan(|plan, view| {
                         set_air_order(view, &mut plan.orders, plane, None)
                     })?;

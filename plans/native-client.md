@@ -270,7 +270,7 @@ a host is asked before that closes the game, because the other players lose the 
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
 orders and More. Found city (when the founder can found here) or Ranged Attack (with a target in reach) is the first orb, filled
-until the game is over (a soldier's blocked Found city ranks last); then
+(except the Keshig's Ranged Attack) until the game is over (a soldier's blocked Found city ranks last); then
 Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a city, Add a
 stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; once ordered it stays pressed
 in the tray) and orders that cannot be given now, with the reason, are on the unit page that More opens (below). A waiting promotion takes the tray's
@@ -317,7 +317,9 @@ As built (2026-12-22, #2560): veterans and the Keshig. A level 3 veteran of your
 its page (`{"m": "rename"}`, `RenameUnit`, a free action: the page stays and shows the name at once; the core's
 `sanitize_unit_name` cleans it and `unit_orders::clean_unit_name` says a refusal in a sentence). The air wing page lists
 the air perks held, offers a waiting promotion on the same perk cards (Choose takes the dock while one is picked; the
-page stays) and Disband (red, asked first; then Cancel order takes it back); an aircraft with a promotion waiting is a
+page stays; the held perks and the name row sit below the orders, as on the unit page) and Disband (red, asked
+first, "Keep it" the safe choice; hidden while another order is given, and refused then; once ordered Cancel order
+takes it back); an aircraft with a promotion waiting is a
 decision. A queued promotion, name or aircraft Disband has its row over the turn button with its ×
 (`economy::veteran_trace`). The Keshig's tray has Ranged Attack while a target is in reach (`unit_orders::shot_at`; never
 the filled orb, since a tap on an enemy charges); once it aims, a tap on another target in reach moves the aim and a

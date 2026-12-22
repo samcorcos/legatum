@@ -321,8 +321,10 @@ fn an_aircraft_chooses_its_perk_and_takes_a_name_on_its_page() {
 #[test]
 fn an_aircraft_is_disbanded_from_its_page_and_kept_again() {
     let mut bomber = UnitId(0);
+    let mut second = CityId(0);
     let mut s = staged(false, |state| {
         let home = city(state, ME, at(4, 4));
+        second = city(state, ME, at(10, 8));
         city(state, FOE, at(18, 10));
         bomber = plane(state, UnitKind::Bomber, home, 0);
     });
@@ -360,6 +362,22 @@ fn an_aircraft_is_disbanded_from_its_page_and_kept_again() {
     call(&mut s, json!({"m": "disband_aircraft", "plane": bomber.0}));
     let snap = call(&mut s, json!({"m": "disband_aircraft", "plane": bomber.0}));
     assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
+
+    // With another order given, Disband is refused rather than replacing it.
+    call(&mut s, json!({"m": "open_air", "plane": bomber.0}));
+    let snap = call(
+        &mut s,
+        json!({"m": "rebase", "plane": bomber.0, "to": second.0}),
+    );
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    let snap = call(&mut s, json!({"m": "disband_aircraft", "plane": bomber.0}));
+    assert_eq!(
+        snap["notice"],
+        "It already has its order this turn. Cancel that order first."
+    );
+    let rebase = json!({"type": "Rebase", "plane": bomber.0, "to": second.0});
+    assert_eq!(orders_of(&snap), vec![rebase]);
+    call(&mut s, json!({"m": "cancel_air_order", "plane": bomber.0}));
 
     // Disbanded at the end of the turn.
     call(&mut s, json!({"m": "disband_aircraft", "plane": bomber.0}));
