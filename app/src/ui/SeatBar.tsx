@@ -195,7 +195,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       kind: 'waiting',
     };
   } else if (next?.kind === 'diplomacy') {
-    // Short: an offer fits one line. A call to arms often takes two, and its deadline is never split.
+    // Short: an offer fits one line unless two empires share a people ("Switzerland · AI 2"). A call to arms often takes two; the deadline is never split.
     const offer = view.diplomacy?.proposals.find((p) => p.id === next.id);
     const call = view.diplomacy?.calls?.find((c) => c.id === next.id);
     cta = call
@@ -338,7 +338,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
         <div className="turn-action-dock" data-testid="turn-action-dock">
           <EndTurnConfirmation onConfirm={confirmEndTurn} />
           {countdown}
-          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || disconnected || cta.disabled}>
+          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || disconnected || cta.disabled}>
             <span className="cta-label">{cta.label}</span>
             <span className="cta-sub">
               <span><Amounts text={keepTurns(cta.sub)} /></span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || cta.kind === 'ready') && <Kbd>Return</Kbd>}
