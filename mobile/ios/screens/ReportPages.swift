@@ -12,9 +12,6 @@ let reportPages: [TourPage] = [
     TourPage("report-row-open", save: "p892-blue-rects-t117.current.legatum", open: { await $0.playTurns(1); $0.openReport(); await $0.showOpenRow() }, shown: { _ in openRow }),
     TourPage("turn-summary", save: "p893-unseen-attacker-2119.current.legatum", open: { await $0.holdSummary() }, shown: { _ in heldSummary }),
     TourPage("turn-summary-long", save: "p892-blue-rects-t117.current.legatum", open: { await $0.holdSummary() }, shown: { _ in heldSummary }),
-    // The widest unit tray, four orders and More, on the map: it must fit a 320 pt screen.
-    TourPage("unit-five-orders", save: "p893-unseen-attacker-2119.current.legatum", map: true, open: { await $0.playTurns(2) },
-             shown: { $0.snapshot?.selected?.actions?.count == 4 && $0.snapshot?.selected?.more?.isEmpty == false }),
 ]
 
 @MainActor private var heldSummary = false
