@@ -135,6 +135,30 @@ for (const vp of VIEWPORTS) {
       if (await skip.isVisible().catch(() => false)) await skip.click();
       await expect(dialog).toContainText(/highest score after turn 40/i, { timeout: 15_000 });
       await shot(page, `blitz-end-${vp.name}`);
+
+      // The report ranks empires by the score that decided the game, and draws no VP target.
+      await dialog.getByRole('button', { name: /game report/i }).click();
+      const numbers = async (cells: string) => (await page.locator(cells).allInnerTexts()).map((t) => Number(t.replace(/\D/g, '')));
+      if (vp.phone) {
+        await expect(page.getByTestId('report-standings')).toBeVisible();
+        const scores = await numbers('[data-testid="report-standings"] .m-gr-vp');
+        expect(scores[0]).toBeGreaterThan(100);
+        expect(scores).toEqual([...scores].sort((a, b) => b - a));
+        await shot(page, `blitz-report-summary-${vp.name}`);
+        await page.locator('[data-part="time"]').click();
+        await expect(page.getByTestId('report-chart').locator('.target')).toHaveCount(0);
+        await shot(page, `blitz-report-time-${vp.name}`);
+      } else {
+        await expect(page.getByTestId('postgame-report')).toBeVisible();
+        await expect(page.locator('.hc-target')).toHaveCount(0);
+        await shot(page, `blitz-report-race-${vp.name}`);
+        await page.locator('[role="tab"][data-tab="stats"]').click();
+        await expect(page.locator('.pg-table thead')).toContainText('Score');
+        const scores = await numbers('.pg-table tbody td:nth-of-type(1)');
+        expect(scores[0]).toBeGreaterThan(100);
+        expect(scores).toEqual([...scores].sort((a, b) => b - a));
+        await shot(page, `blitz-report-stats-${vp.name}`);
+      }
     });
   });
 }

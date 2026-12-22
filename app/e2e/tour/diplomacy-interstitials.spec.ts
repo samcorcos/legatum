@@ -39,7 +39,8 @@ for (const size of SIZES) test.describe(`diplomacy moments ${size.name}`, () => 
     await close.click();
     const modal = page.getByTestId('alarm-screen');
     await expect(modal).toBeVisible();
-    await page.keyboard.press('Escape'); // no arming delay and no repeated key presses for a queue
+    await expect(modal).toHaveAttribute('data-armed', '');
+    await page.keyboard.press('Escape'); // one press clears the whole queue, once armed
     await expect(modal).toHaveCount(0);
     await expect(page.locator('.seatbar .cta').first()).toBeVisible();
     expect(await page.evaluate(() => {
