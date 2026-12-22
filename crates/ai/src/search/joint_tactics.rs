@@ -934,132 +934,153 @@ fn precompute_foes(
     PrecomputedFoes { hard, sortie }
 }
 
-/// Run one 2-turn arena rollout with our Turn-1 orders fixed to `my_orders`.
-#[allow(clippy::too_many_arguments)]
-fn rollout_one(
-    arena: &GameState,
+/// One theater's rollouts: the fixed inputs, and the scores already worked out.
+struct Rollouts<'a> {
+    arena: &'a GameState,
     me: PlayerId,
-    theater: &Theater,
+    theater: &'a Theater,
     center_arena: Hex,
-    my_orders: &[Order],
-    foe_t1: &BTreeMap<PlayerId, Vec<Order>>,
-    dice_seed: u64,
-    value_ctx: Option<&super::value_fn::PositionFeatures>,
+    base_other: &'a [Order],
+    foes: &'a PrecomputedFoes,
+    value_ctx: Option<&'a super::value_fn::PositionFeatures>,
     preservation: PreservationWeights,
-) -> i64 {
-    let mut s = arena.clone();
-    s.dice_seed = Some(dice_seed);
-    let my_target = match theater.kind {
-        TheaterKind::Attack => theater.city,
-        _ => None,
-    };
-    let foe_target = match theater.kind {
-        TheaterKind::Defend => theater.city,
-        _ => None,
-    };
-    let mut decided = None;
-    for t in 1..=HORIZON {
-        let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
-        if t == 1 {
-            orders.insert(me, my_orders.to_vec());
-            for (pid, fo) in foe_t1 {
-                orders.insert(*pid, fo.clone());
-            }
-        } else {
-            orders.insert(me, fast_tactical_orders_state(&s, me, my_target));
-            for p in s.players.iter().filter(|p| p.alive && p.id != me) {
-                orders.insert(p.id, fast_tactical_orders_state(&s, p.id, foe_target));
-            }
-        }
-        let (mut next, _) = resolve_tactical_turn(&s, &orders);
-        heal_arena_cities(&mut next);
-        s = next;
-
-        if let Some(cid) = theater.city {
-            let owner = s.cities.get(&cid).map(|c| c.owner);
-            let done = match theater.kind {
-                TheaterKind::Attack => owner == Some(me) || owner.is_none(),
-                TheaterKind::Defend => owner != Some(me),
-                TheaterKind::Field => false,
-            };
-            if done {
-                decided = Some(t);
-                break;
-            }
-        }
-    }
-    score_arena(
-        arena,
-        &s,
-        me,
-        theater,
-        center_arena,
-        decided,
-        value_ctx,
-        preservation,
-    )
+    /// Per candidate (`unit_orders`), its scores so far.
+    known: Vec<(Vec<Order>, Vec<KnownScore>)>,
 }
 
-/// Scores of the candidates already rolled out in one theater, per search seed. A rollout depends
-/// only on the arena, the orders and the seed (its index picks the foe response), and coordinate
-/// descent asks for the same ones again: the incumbent at every unit, a finalist's screen samples
-/// in its full evaluation, and the second pass's repeats.
-type ScoreMemo = Vec<(Vec<Order>, [Option<i64>; SEARCH_SAMPLES])>;
+struct KnownScore {
+    /// Which Turn-1 foe response it met.
+    sortie: bool,
+    /// The dice seed it holds for; `None` when the rollout drew no lots, so it holds for all.
+    seed: Option<u64>,
+    score: i64,
+}
 
-/// Evaluate a candidate Turn-1 order vector on `n_samples` CRN seeds (alternating Hard/Sortie foe).
-/// A remembered score still spends budget, so the search takes the same path as without the memo.
-#[allow(clippy::too_many_arguments)]
-fn eval_candidate(
-    arena: &GameState,
-    me: PlayerId,
-    theater: &Theater,
-    center_arena: Hex,
-    base_other: &[Order],
-    unit_orders: &[Order],
-    foes: &PrecomputedFoes,
-    seeds: &[u64],
-    n_samples: usize,
-    budget_left: &mut usize,
-    value_ctx: Option<&super::value_fn::PositionFeatures>,
-    preservation: PreservationWeights,
-    memo: &mut ScoreMemo,
-) -> i64 {
-    let count = n_samples.min(seeds.len()).min(*budget_left);
-    if count == 0 {
-        return i64::MIN;
-    }
-    let known = memo
-        .iter()
-        .position(|(orders, _)| orders == unit_orders)
-        .unwrap_or_else(|| {
-            memo.push((unit_orders.to_vec(), [None; SEARCH_SAMPLES]));
-            memo.len() - 1
-        });
-    let scores = &mut memo[known].1;
-    let mut combined = Vec::new();
-    let mut sum = 0i64;
-    for (i, &seed) in seeds.iter().take(count).enumerate() {
-        sum += *scores[i].get_or_insert_with(|| {
-            if combined.is_empty() {
-                combined.extend_from_slice(base_other);
-                combined.extend_from_slice(unit_orders);
+impl Rollouts<'_> {
+    /// Play `my_orders` out against one foe response and score the end position.
+    fn play(&self, my_orders: &[Order], sortie: bool, dice_seed: u64) -> i64 {
+        let (me, theater) = (self.me, self.theater);
+        let foe_t1 = if sortie {
+            &self.foes.sortie
+        } else {
+            &self.foes.hard
+        };
+        let mut s = self.arena.clone();
+        s.dice_seed = Some(dice_seed);
+        let my_target = match theater.kind {
+            TheaterKind::Attack => theater.city,
+            _ => None,
+        };
+        let foe_target = match theater.kind {
+            TheaterKind::Defend => theater.city,
+            _ => None,
+        };
+        let mut decided = None;
+        for t in 1..=HORIZON {
+            let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
+            if t == 1 {
+                orders.insert(me, my_orders.to_vec());
+                for (pid, fo) in foe_t1 {
+                    orders.insert(*pid, fo.clone());
+                }
+            } else {
+                orders.insert(me, fast_tactical_orders_state(&s, me, my_target));
+                for p in s.players.iter().filter(|p| p.alive && p.id != me) {
+                    orders.insert(p.id, fast_tactical_orders_state(&s, p.id, foe_target));
+                }
             }
-            let foe_t1 = if i % 2 == 0 { &foes.hard } else { &foes.sortie };
-            rollout_one(
-                arena,
-                me,
-                theater,
-                center_arena,
-                &combined,
-                foe_t1,
-                seed,
-                value_ctx,
-                preservation,
-            )
-        });
-        *budget_left -= 1;
+            let (mut next, _) = resolve_tactical_turn(&s, &orders);
+            heal_arena_cities(&mut next);
+            s = next;
+
+            if let Some(cid) = theater.city {
+                let owner = s.cities.get(&cid).map(|c| c.owner);
+                let done = match theater.kind {
+                    TheaterKind::Attack => owner == Some(me) || owner.is_none(),
+                    TheaterKind::Defend => owner != Some(me),
+                    TheaterKind::Field => false,
+                };
+                if done {
+                    decided = Some(t);
+                    break;
+                }
+            }
+        }
+        score_arena(
+            self.arena,
+            &s,
+            me,
+            theater,
+            self.center_arena,
+            decided,
+            self.value_ctx,
+            self.preservation,
+        )
     }
-    sum / count as i64
+
+    /// The score of one candidate on sample `i` (even samples meet the Hard foe, odd ones the
+    /// sortie). Combat has no dice, so most rollouts never read the seed and one answers for
+    /// every seed; the search also asks for the same candidate again and again.
+    fn score(&mut self, unit_orders: &[Order], i: usize, dice_seed: u64) -> i64 {
+        let sortie = i % 2 == 1;
+        let at = self
+            .known
+            .iter()
+            .position(|(orders, _)| orders == unit_orders);
+        let found = at.and_then(|at| {
+            self.known[at]
+                .1
+                .iter()
+                .find(|k| k.sortie == sortie && k.seed.is_none_or(|s| s == dice_seed))
+                .map(|k| k.score)
+        });
+        if let Some(score) = found
+            && !cfg!(debug_assertions)
+        {
+            return score;
+        }
+        let my_orders = [self.base_other, unit_orders].concat();
+        let reads = legatum_core::dice_reads();
+        let score = self.play(&my_orders, sortie, dice_seed);
+        let seed = (legatum_core::dice_reads() != reads).then_some(dice_seed);
+        if let Some(found) = found {
+            debug_assert_eq!(found, score, "reused rollout score");
+            return found;
+        }
+        let entry = KnownScore {
+            sortie,
+            seed,
+            score,
+        };
+        match at {
+            Some(at) => self.known[at].1.push(entry),
+            None => self.known.push((unit_orders.to_vec(), vec![entry])),
+        }
+        score
+    }
+
+    /// Mean score of a candidate Turn-1 order vector on the first `n_samples` CRN seeds. A known
+    /// score still spends budget, so the budget counts samples, not playouts.
+    fn eval(
+        &mut self,
+        unit_orders: &[Order],
+        seeds: &[u64],
+        n_samples: usize,
+        budget_left: &mut usize,
+    ) -> i64 {
+        let count = n_samples.min(seeds.len()).min(*budget_left);
+        if count == 0 {
+            return i64::MIN;
+        }
+        *budget_left -= count;
+        let sum: i64 = seeds
+            .iter()
+            .take(count)
+            .enumerate()
+            .map(|(i, &seed)| self.score(unit_orders, i, seed))
+            .sum();
+        sum / count as i64
+    }
 }
 
 /// Threat score for prioritizing enemy targets (Siege/ranged/high-strength/adjacent-to-our-city).
@@ -1650,7 +1671,17 @@ pub(crate) fn choose(
             .collect();
 
         let mut budget = per_theater_budget;
-        let mut memo = ScoreMemo::new();
+        let mut rollouts = Rollouts {
+            arena: &arena.state,
+            me: view.me,
+            theater,
+            center_arena,
+            base_other: &base_other,
+            foes: &foes,
+            value_ctx: value_feats.as_ref(),
+            preservation,
+            known: Vec::new(),
+        };
 
         // Stage 1: Evaluate squad restarts on SEARCH_SAMPLES.
         let mut restarts: Vec<(&'static str, Vec<Order>)> = Vec::new();
@@ -1678,21 +1709,7 @@ pub(crate) fn choose(
                 restarts.push((name, cand));
             }
         }
-        let hard_score = eval_candidate(
-            &arena.state,
-            view.me,
-            theater,
-            center_arena,
-            &base_other,
-            &restarts[0].1,
-            &foes,
-            &search_seeds,
-            SEARCH_SAMPLES,
-            &mut budget,
-            value_feats.as_ref(),
-            preservation,
-            &mut memo,
-        );
+        let hard_score = rollouts.eval(&restarts[0].1, &search_seeds, SEARCH_SAMPLES, &mut budget);
         let mut best_orders = restarts[0].1.clone();
         let mut best_score = hard_score;
         let mut best_name = restarts[0].0;
@@ -1701,21 +1718,7 @@ pub(crate) fn choose(
             if budget < SEARCH_SAMPLES {
                 break;
             }
-            let sc = eval_candidate(
-                &arena.state,
-                view.me,
-                theater,
-                center_arena,
-                &base_other,
-                cand,
-                &foes,
-                &search_seeds,
-                SEARCH_SAMPLES,
-                &mut budget,
-                value_feats.as_ref(),
-                preservation,
-                &mut memo,
-            );
+            let sc = rollouts.eval(cand, &search_seeds, SEARCH_SAMPLES, &mut budget);
             if sc > best_score {
                 best_score = sc;
                 best_orders = cand.clone();
@@ -1761,21 +1764,8 @@ pub(crate) fn choose(
                     }
                     break;
                 }
-                let current_screen = eval_candidate(
-                    &arena.state,
-                    view.me,
-                    theater,
-                    center_arena,
-                    &base_other,
-                    &best_orders,
-                    &foes,
-                    &search_seeds,
-                    SCREEN_SAMPLES,
-                    &mut budget,
-                    value_feats.as_ref(),
-                    preservation,
-                    &mut memo,
-                );
+                let current_screen =
+                    rollouts.eval(&best_orders, &search_seeds, SCREEN_SAMPLES, &mut budget);
                 let mut best_u_opt: Option<(i64, Order)> = None;
                 let mut trial = best_orders.clone();
                 for opt in opts {
@@ -1786,21 +1776,7 @@ pub(crate) fn choose(
                         break;
                     }
                     trial[u_idx] = opt.clone();
-                    let sc = eval_candidate(
-                        &arena.state,
-                        view.me,
-                        theater,
-                        center_arena,
-                        &base_other,
-                        &trial,
-                        &foes,
-                        &search_seeds,
-                        SCREEN_SAMPLES,
-                        &mut budget,
-                        value_feats.as_ref(),
-                        preservation,
-                        &mut memo,
-                    );
+                    let sc = rollouts.eval(&trial, &search_seeds, SCREEN_SAMPLES, &mut budget);
                     if sc > current_screen && best_u_opt.as_ref().is_none_or(|(b, _)| sc > *b) {
                         best_u_opt = Some((sc, opt.clone()));
                     }
@@ -1809,21 +1785,8 @@ pub(crate) fn choose(
                     && budget >= SEARCH_SAMPLES
                 {
                     trial[u_idx] = cand_opt.clone();
-                    let confirmed = eval_candidate(
-                        &arena.state,
-                        view.me,
-                        theater,
-                        center_arena,
-                        &base_other,
-                        &trial,
-                        &foes,
-                        &search_seeds,
-                        SEARCH_SAMPLES,
-                        &mut budget,
-                        value_feats.as_ref(),
-                        preservation,
-                        &mut memo,
-                    );
+                    let confirmed =
+                        rollouts.eval(&trial, &search_seeds, SEARCH_SAMPLES, &mut budget);
                     if confirmed > best_score {
                         best_score = confirmed;
                         best_orders[u_idx] = cand_opt;
@@ -1841,40 +1804,11 @@ pub(crate) fn choose(
         // mean_diff >= MIN_GAIN and positive paired t-statistic (mean^2 * n >= 2 * var, t >= 1.41).
         let mut final_gain = 0i64;
         let adopted = if best_score > hard_score && best_orders != hard_unit_orders {
-            let mut hard_comb = Vec::with_capacity(base_other.len() + hard_unit_orders.len());
-            hard_comb.extend_from_slice(&base_other);
-            hard_comb.extend_from_slice(&hard_unit_orders);
-
-            let mut best_comb = Vec::with_capacity(base_other.len() + best_orders.len());
-            best_comb.extend_from_slice(&base_other);
-            best_comb.extend_from_slice(&best_orders);
-
             let mut diffs: [i64; CONFIRM_SAMPLES] = [0; CONFIRM_SAMPLES];
             let mut sum_d = 0i64;
             for (i, &seed) in confirm_seeds.iter().enumerate() {
-                let foe_t1 = if i % 2 == 0 { &foes.hard } else { &foes.sortie };
-                let s_hard = rollout_one(
-                    &arena.state,
-                    view.me,
-                    theater,
-                    center_arena,
-                    &hard_comb,
-                    foe_t1,
-                    seed,
-                    value_feats.as_ref(),
-                    preservation,
-                );
-                let s_best = rollout_one(
-                    &arena.state,
-                    view.me,
-                    theater,
-                    center_arena,
-                    &best_comb,
-                    foe_t1,
-                    seed,
-                    value_feats.as_ref(),
-                    preservation,
-                );
+                let s_hard = rollouts.score(&hard_unit_orders, i, seed);
+                let s_best = rollouts.score(&best_orders, i, seed);
                 let d = s_best - s_hard;
                 diffs[i] = d;
                 sum_d += d;
