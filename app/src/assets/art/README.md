@@ -16,7 +16,7 @@ Three historical candidates were painted: A (the Old World at dusk), B (the grea
 
 ## Historical people portraits (2026-10-10)
 
-Paired, unnamed adult portraits, one for each of the eleven peoples: nine finished factions plus Egypt and Rome (no faction carries the "Early design" tag now; Egypt's came off 2026-11-24). Every faction has one, with no single-leader fallback (user, 2026-11-01: "every portrait is supposed to be a representative man and woman"); the app uses each faction's 360 px derivative, and the 112 px one in round portraits where the screen needs no more, through `leaderPortraitUrl` in `src/brand/ornaments.tsx`, and `src/portraits.test.ts` fails if a playable faction lacks one.
+Paired, unnamed adult portraits, one for each of the thirteen peoples (`Faction::ALL`; Russia and the Inca painted 2026-12-08). Every faction has one, with no single-leader fallback (user, 2026-11-01: "every portrait is supposed to be a representative man and woman"); the app uses each faction's 360 px derivative, and the 112 px one in round portraits where the screen needs no more, through `leaderPortraitUrl` in `src/brand/ornaments.tsx`, and `src/portraits.test.ts` fails if a playable faction lacks one.
 
 | Existing faction ID | Historical people | Portrait era |
 | --- | --- | --- |
@@ -31,12 +31,14 @@ Paired, unnamed adult portraits, one for each of the eleven peoples: nine finish
 | Aztecs | Mexica, Tenochtitlan | c. 1500 |
 | Egypt | Egypt | see `people-egypt.prompt.txt` |
 | Rome | Rome | see `people-rome.prompt.txt` |
+| Russia | Russia | 18th-19th century |
+| Inca | Inca | 15th century |
 
-For the paired portraits, `people-<faction>.png` (archived outside git, not in the tree) is 1024 × 1024, `people-<faction>-512.png` is 512 × 512, `people-<faction>-512.jpg` is the same picture as a JPEG quality 88, for the iPhone app's own screens (`tools/release/native-portraits.sh`), `people-<faction>-360.jpg` is 360 × 360 JPEG quality 88, and `people-<faction>-112.jpg` is 112 × 112 JPEG quality 88, resized from the 512 px file, for the round portraits (`PortraitRoundel` offers it beside the 360 px file and the browser picks by device pixels). The `.prompt.txt` file beside each original records its prompt and any final image edit. Japan is not a playable people: its portrait was removed on 2026-11-21 (git history has it), and the older review sheets in `docs/design/historical-factions/` and `docs/design/art-pass-2/` still show it.
+For the paired portraits, `people-<faction>.png` (archived outside git, not in the tree) is 1024 × 1024 (Russia and the Inca have none: their `.png` in the tree is a copy of the 512 px file), `people-<faction>-512.png` is 512 × 512, `people-<faction>-512.jpg` is the same picture as a JPEG quality 88, for the iPhone app's own screens (`tools/release/native-portraits.sh`), `people-<faction>-360.jpg` is 360 × 360 JPEG quality 88, and `people-<faction>-112.jpg` is 112 × 112 JPEG quality 88, resized from the 512 px file, for the round portraits (`PortraitRoundel` offers it beside the 360 px file and the browser picks by device pixels). The `.prompt.txt` file beside each original records its prompt and any final image edit. Japan is not a playable people: its portrait was removed on 2026-11-21 (git history has it), and the older review sheets in `docs/design/historical-factions/` and `docs/design/art-pass-2/` still show it.
 
 ## Random choice painting (2026-11-22)
 
-`random-choice-360.jpg` fills the faction sheet's portrait frame when Random is chosen (`RANDOM_PORTRAIT_URL` in `src/brand/ornaments.tsx`), where it used to be a plain dice icon beside eleven painted peoples. It is a still life in the people portraits' oil technique: three cast knucklebones on an unfinished sea chart, since Random has no people of its own. The small roundels keep their "?" mark, which reads better at 38 px. Prompt and provenance in `random-choice.prompt.txt`.
+`random-choice-360.jpg` fills the faction sheet's portrait frame when Random is chosen (`RANDOM_PORTRAIT_URL` in `src/brand/ornaments.tsx`), where it used to be a plain dice icon beside the painted peoples. It is a still life in the people portraits' oil technique: three cast knucklebones on an unfinished sea chart, since Random has no people of its own. The small roundels keep their "?" mark, which reads better at 38 px. Prompt and provenance in `random-choice.prompt.txt`.
 
 ## Moment vignettes (art exploration, 2026-10-10)
 
