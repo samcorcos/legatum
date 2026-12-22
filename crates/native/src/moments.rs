@@ -1444,33 +1444,35 @@ mod tests {
             turns_held: 6,
             turns_needed: 10,
         });
-        let mut line = |faction: Faction, met: bool| {
-            view.players
-                .iter_mut()
-                .find(|p| p.id == rival)
-                .unwrap()
-                .faction = faction;
-            view.diplomacy.met.retain(|t| *t != team);
-            if met {
-                view.diplomacy.met.push(team);
-            }
-            let m = age_moment(&view, 3);
+        let line = |view: &PlayerView| {
+            let m = age_moment(view, 3);
             m.lines
                 .iter()
                 .find(|l| l.contains("unless someone stops them"))
                 .unwrap_or_else(|| panic!("no hold line: {m:?}"))
                 .clone()
         };
-        let plural = line(Faction::Mongols, true);
-        assert!(
-            plural.contains("Mongols hold ") && plural.contains(" and win in 4 turns"),
-            "{plural}"
-        );
-        for singular in [line(Faction::Rome, true), line(Faction::Mongols, false)] {
-            assert!(
-                singular.contains(" holds ") && singular.contains(" and wins in 4 turns"),
-                "{singular}"
-            );
+        let says = |view: &PlayerView, verbs: [&str; 2]| {
+            let l = line(view);
+            assert!(l.contains(verbs[0]) && l.contains(verbs[1]), "{l}");
+        };
+        const MANY: [&str; 2] = [" hold ", " and win in 4 turns"];
+        const ONE: [&str; 2] = [" holds ", " and wins in 4 turns"];
+        // Two peoples, met and then not: unmet, nothing says there are two.
+        assert!(view.players.iter().filter(|p| p.team == team).count() > 1);
+        says(&view, MANY);
+        let mut hidden = view.clone();
+        hidden.diplomacy.met.retain(|t| *t != team);
+        says(&hidden, ONE);
+        for p in &mut view.players {
+            if p.team == team && p.id != rival {
+                p.team = legatum_core::TeamId(99);
+            }
+        }
+        for (faction, verbs) in [(Faction::Inca, MANY), (Faction::Rome, ONE)] {
+            let p = view.players.iter_mut().find(|p| p.id == rival).unwrap();
+            p.faction = faction;
+            says(&view, verbs);
         }
     }
 
