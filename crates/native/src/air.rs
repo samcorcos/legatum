@@ -22,7 +22,7 @@ use legatum_core::UnitKind;
 use legatum_core::data::{fighter_guard_radius, has_unlimited_air_range, is_fighter};
 use legatum_core::rules::promotion::{perk_name, perk_summary};
 use legatum_core::view::{AircraftView, CityView};
-use legatum_render::overlay::{AirMarks, AirRingMark};
+use legatum_render::overlay::{AirMarks, AirRingMark, PendingLine};
 
 /// The aimed strike's result while an online game's host has not answered its forecast yet (the page says it once,
 /// under its Strike heading).

@@ -17,6 +17,8 @@ struct Snapshot: Decodable {
     let shownTurn: Int
     /// What the music is for: War or Peace, your people and your era (NativeSound.swift).
     let music: MusicChoice?
+    /// The supply coins and the open supply's page (NativeSupply.swift).
+    let supply: SupplySnapshot?
     let finished: Bool
     let gold: Int
     let goldPerTurn: Int

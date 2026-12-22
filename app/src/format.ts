@@ -1026,14 +1026,15 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   // An offer still waiting for its answer: "Peace offer from Mongols".
   const offerFrom = (p: Parameters<typeof offer>[0]) =>
     `${offerLabel(p)} offer ${ctx.teamId === p.to ? `from ${empire(p.from)}` : ctx.teamId === p.from ? `to ${empire(p.to)}` : `from ${empire(p.from)} to ${empire(p.to)}`}`;
-  // Deals: an offer's Gold, from the viewer's side ("they offer 40 Gold", "you ask 40 Gold").
+  // Deals: an offer's Gold, from the viewer's side ("they offer 40 Gold", "you ask 40 Gold"). Between two other
+  // empires "they" could be either one, so the sender is named ("Sparta asks 40 Gold").
   const dealGold = (p: { gold?: number; from: number; to: number }) => {
     const g = p.gold ?? 0;
     if (!g) return '';
-    const ours = ctx.teamId === p.from;
-    return g > 0 ? ` · ${ours ? 'you offer' : 'they offer'} ${g} Gold` : ` · ${ours ? 'you ask' : 'they ask'} ${-g} Gold`;
+    const from = ctx.teamId === p.from ? 'you' : ctx.teamId === p.to ? 'they' : empire(p.from);
+    const s = from === 'you' || from === 'they' || pluralPeople(from) || from.includes(' & ') ? '' : 's';
+    return ` · ${from} ${g > 0 ? 'offer' : 'ask'}${s} ${Math.abs(g)} Gold`;
   };
-  // Between two other empires "they" could be either one.
   const answerWords = (p: { from: number; to: number }) =>
     ctx.teamId === p.to ? 'answer' : ctx.teamId === p.from ? 'they answer' : 'answer due';
   const peaceWar = (p: { from: number; to: number }) => ctx.teamId === p.from || ctx.teamId === p.to
@@ -1841,7 +1842,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // Say what brings the VP back: "until you hold 5,000 Gold again".
       const regain = e.faction === 'Switzerland' ? `hold ${factionGoalTarget('Switzerland').toLocaleString('en-US')} Gold again`
         : e.faction === 'Germany' ? `have a Ruhr Foundry in every city again (at least ${factionGoalTarget('Germany')} cities)`
-        : e.faction === 'Inca' ? `have a total surplus of ${factionGoalTarget('Inca')} Food a turn again` : undefined;
+        : e.faction === 'Inca' ? `make at least ${factionGoalTarget('Inca')} surplus Food a turn again` : undefined;
       return line('victory', `${who(ctx, e.player)} lost ${FACTION_GOAL[e.faction].name} (−${e.vp} VP) until ${regain ? `${e.player === ctx.me ? 'you' : 'they'} ${regain}` : 'its condition holds again'}`, {
         players: [e.player],
         weight: 2,
@@ -2525,8 +2526,8 @@ export function toneCounts(lines: ReportLine[]): Record<Tone, number> {
   return out;
 }
 
-/** "turn 18" never breaks before its number. */
-export const keepTurns = (text: string) => text.replace(/\bturn (?=\d)/g, 'turn\u00a0');
+/** "turn 18" never breaks before its number, and no line starts with a "·". */
+export const keepTurns = (text: string) => text.replace(/\bturn (?=\d)/g, 'turn\u00a0').replaceAll(' · ', '\u00a0· ');
 
 /** A line's text split around any literal prefix and HP marks, in order. */
 export function lineSegments(l: ReportLine): { text: string; tone?: Tone; literal?: boolean }[] {

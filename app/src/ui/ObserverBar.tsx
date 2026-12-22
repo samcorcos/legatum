@@ -80,7 +80,7 @@ export function ObserverBar() {
             onChange={(e) => onSpecPerspectiveChange(e.target.value)}
             data-testid="spectator-perspective"
           >
-            <option value="god">All Empires (Full Map)</option>
+            <option value="god">God view</option>
             {view.players.map((p) => (
               <option key={p.id} value={String(p.id)}>
                 {empireOfPlayer(view, p.id)}{p.alive ? '' : ' (eliminated)'}

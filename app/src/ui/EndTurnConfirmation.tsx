@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react';
+import { keepTurns } from '../format';
 import { useGame } from '../store';
 import { pendingDecisions, queueOrder, reviewDecision, type PendingDecision } from '../turnFlow';
 import { awayLine, awayPlayers, namesList, type AwayPlayer } from '../awayPlayers';
@@ -87,7 +88,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
       {away.length > 0 && <>{awayLine(away, 'turn')}{pending.length ? ' ' : ''}</>}
       {pending.length > 0 && <>{pending.length === 1 ? 'This still needs you.' : `These ${pending.length} still need you.`} Units without orders stay put and come back next turn.</>}
     </p>
-    {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{d.label}</li>)}</ul>}
+    {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{keepTurns(d.label)}</li>)}</ul>}
     {points.vp > 0 && <p id={pointsLine} className="end-turn-points" data-testid="end-turn-points"><b>{availableWords(points.vp)}</b>: you can {sourceList(points)}.</p>}
     {offline && <p className="act-reason" role="status">Reconnecting to the host. You can end the turn once it is back.</p>}
     <div className="end-turn-actions">

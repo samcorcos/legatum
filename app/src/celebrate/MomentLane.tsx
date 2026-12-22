@@ -40,6 +40,8 @@ const END = Number.MAX_SAFE_INTEGER;
 /** A moment card's one primary (Return), shared with the phone plates (`momentActions.ts`). */
 export { momentPrimary };
 
+/** After a replay ends, Esc is ignored this long by the story card that came back (the arming time of the alarm and free-technology screens). */
+const ESC_AFTER_REPLAY_MS = 600;
 interface Playback { active: Moment | null; /** An unlock card waits behind an open dialog, then returns. */ deferred: boolean; started: number; reduced: boolean; collapsed: number; holding: boolean; dismiss(): void; interrupt(): void; more(): void }
 /** The lane, and any piece of it portalled out of it (`data-moment-lane`). */
 const IN_LANE = '.moment-lane, [data-moment-lane]';
@@ -120,6 +122,11 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   // A fight replayed from the Losses card plays where a timed card stands: the card steps aside, then comes back.
   const aside = useReplayPlaying() && !!settled && !heldMoment(settled);
   const active = aside ? null : settled;
+  // When the card last came back from a replay: an Esc pressed twice to skip the fight must not also close it.
+  const wasAside = useRef(false);
+  const backAt = useRef(-Infinity);
+  if (wasAside.current && !aside) backAt.current = performance.now();
+  wasAside.current = aside;
   const release = useCallback(() => setPlay((p) => p && !p.released ? { ...p, released: true } : p), []);
   const unlockUp = useRef(false);
   const dismiss = useCallback(() => {
@@ -189,9 +196,16 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     const key = (e: KeyboardEvent) => {
       // A deferred moment must leave Escape to the open dialog; it resumes afterward.
       if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
-      // Out of sight, it leaves Escape to the fight (Skip) and Return to the game.
-      if (aside && e.key !== 'l' && e.key !== 'L') return;
-      if (e.key === 'Escape') { e.preventDefault(); interrupt(); return; }
+      // Out of sight, it leaves Escape to the fight (Skip) and Return to the game; Return takes the player on (a
+      // production picker, the next turn), so the story ends there as it does on a map press. Return on the strip's own
+      // Skip is only a skip.
+      if (aside && e.key !== 'l' && e.key !== 'L') { if (e.key === 'Enter' && !e.repeat && !(e.target instanceof Element && e.target.closest('.fight-strip'))) interrupt(); return; }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        // A held key, or the second press of a double Esc that skipped a replay, is not a second decision.
+        if (!e.repeat && performance.now() - backAt.current >= ESC_AFTER_REPLAY_MS) interrupt();
+        return;
+      }
       // A shown card owns Return (its primary) and L (the turn report it was holding) until it ends.
       if (active.tier === 'minor') return;
       const target = e.target instanceof Element ? e.target : null;

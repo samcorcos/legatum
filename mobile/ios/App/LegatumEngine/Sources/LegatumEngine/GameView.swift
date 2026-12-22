@@ -15,6 +15,7 @@ struct GameView: View {
             || game.snapshot?.empire != nil || game.snapshot?.airPage != nil
             || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
+            || game.snapshot?.supply?.page != nil
             || game.snapshot?.citiesPage != nil || game.snapshot?.armyPage != nil
             || (game.onlineSeatsOpen && game.snapshot?.online != nil)
             || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil
@@ -47,6 +48,10 @@ struct GameView: View {
                 VStack(spacing: 8) {
                     TopBar(snapshot: snapshot, game: game)
                         .coversMap()
+                    if let coins = snapshot.supply?.coins, !coins.isEmpty {
+                        // The supply coins (NativeSupply.swift).
+                        SupplyRail(coins: coins, game: game)
+                    }
                     if let online = snapshot.online, !snapshot.finished {
                         let bar = OnlineSeatBar(status: online, open: game.openOnlineSeats)
                         if bar.shown { bar.coversMap() }
@@ -126,6 +131,8 @@ struct GameView: View {
                 } else if let snapshot = game.snapshot, let prompt = snapshot.warPrompt {
                     // Declare War, asked when a unit attacks an empire at Peace (UnitOrders.swift).
                     UnitOrderWarPage(prompt: prompt, snapshot: snapshot, game: game)
+                } else if let page = game.snapshot?.supply?.page {
+                    SupplyPageView(page: page, game: game)
                 } else if let snapshot = game.snapshot, let page = snapshot.airPage {
                     AirWingPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil

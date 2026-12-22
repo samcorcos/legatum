@@ -4,6 +4,7 @@
 // which is never an orb beside the others. A campaign member's page carries its campaign: army, city and Call off.
 import { useEffect, useRef, useState } from 'react';
 import { ownerName } from '../../barbarians';
+import { unseated } from '../../capitalMark';
 import { cancelSelected, disbandSelected, renameUnit } from '../../commands';
 import { ARTILLERY_HEADLINE, builtInSiege, factionGoalVp, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted, itemName } from '../../data';
 import { feel } from '../../feel';
@@ -107,8 +108,8 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
             </span>
           )}
           {/* The class in words; a tap gives its rule in the triangle (law 4). */}
-          {cls ? <Tip className="m-mut m-unit-class" content={<p><b>{cls.name}.</b> {cls.rule}</p>} summary={cls.name}>{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}{!m.mine ? ` · ${ownerName(view, unit.owner)}` : ''}</Tip>
-            : <span className="m-mut">{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}{!m.mine ? ` · ${ownerName(view, unit.owner)}` : ''}</span>}
+          {cls ? <Tip className="m-mut m-unit-class" content={<p><b>{cls.name}.</b> {cls.rule}</p>} summary={cls.name}>{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}{!m.mine ? ` · ${ownerName(m.observerActive ? unseated(view) : view, unit.owner)}` : ''}</Tip>
+            : <span className="m-mut">{m.veteranName ? `${m.fromLabel} · ` : ''}{classWords(unit.kind as UnitKind, unit.military)}{!m.mine ? ` · ${ownerName(m.observerActive ? unseated(view) : view, unit.owner)}` : ''}</span>}
         </span>
         <button type="button" className="m-x" aria-label={`Close ${name}`} onClick={onClose}><Icon name="ui-cross" size={16} /></button>
       </header>

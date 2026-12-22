@@ -1237,3 +1237,20 @@ fn the_unit_page_has_every_key_its_swift_structs_need() {
     let held = order(&mut s, "page")["unit_page"].clone();
     has(PAGE, "UnitPagePerk", &held["perks"][0]);
 }
+
+#[test]
+fn a_second_tap_on_the_selected_units_tile_goes_on_to_its_city() {
+    let (mut home, mut spearman) = (CityId(0), UnitId(0));
+    let mut s = staged(false, |state| {
+        home = city(state, ME, at(6, 6));
+        spearman = spawn_unit(state, ME, UnitKind::Spearman, at(6, 6));
+    });
+    // The first tap takes the unit standing there, the next goes on to the city (the web's `tileCycle`).
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(at(6, 6))}));
+    assert_eq!(snap["selected"]["kind"], "unit", "{}", snap["selected"]);
+    assert_eq!(snap["selected"]["id"], spearman.0);
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(at(6, 6))}));
+    assert_eq!(snap["selected"]["kind"], "city", "{}", snap["selected"]);
+    assert_eq!(snap["selected"]["id"], home.0);
+    assert!(snap["preview"].is_null(), "{}", snap["preview"]);
+}

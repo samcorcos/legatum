@@ -843,8 +843,10 @@ name = "legatum-painted-map-web"
 version = "0.1.0"
 dependencies = [
  "js-sys",
+ "legatum-client",
  "legatum-core",
  "legatum-render",
+ "serde",
  "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",

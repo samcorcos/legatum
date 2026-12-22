@@ -1,14 +1,24 @@
 //! The painted map in the browser: `legatum-render` drawing on an `OffscreenCanvas` with WebGPU, or WebGL2 where
 //! there is none. The web app runs it in a worker behind `?rustmap=1` (`app/src/rustmap/rustmap.worker.ts`), which hands it
-//! one player's filtered view, the camera, and a way to read the art.
+//! one player's filtered view, the camera, and a way to read the art. The page tells it what the player has in hand
+//! ([`RustMap::turn`]): it draws the selection, reach, route and pending orders the iPhone draws
+//! (`legatum_client::marks`), and answers what a tap does (`legatum_client::map_tap`).
 #![cfg(target_arch = "wasm32")]
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use legatum_client::intent::{TapMode, TapOrder};
+use legatum_client::map_tap::map_tap;
+use legatum_client::marks::{Picked, Pointer, own_unit, turn_marks};
 use legatum_core::view::PlayerView;
+use legatum_core::{Hex, Order};
+use legatum_render::pieces::Focus;
 use legatum_render::terrain::TerrainArt;
-use legatum_render::{Camera, Chunks, MapRenderer, Pieces, build_with, files, work};
+use legatum_render::{
+    Camera, Chunks, MapRenderer, Marks, Overlay, Pieces, build_with, files, work,
+};
+use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
 /// The folder the art is offered under (`app/src/rustmap/art.ts`).
@@ -32,6 +42,37 @@ pub struct RustMap {
     dpr: f64,
     /// The land and the pieces, once a view has been shown.
     land: Option<(Chunks, Pieces)>,
+    view: Option<Arc<PlayerView>>,
+    /// What the player has in hand, as the page last said.
+    turn: Turn,
+    overlay: Overlay,
+}
+
+/// What the player has in hand ([`RustMap::turn`]), in the web store's words.
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+struct Turn {
+    /// This seat's orders for the turn.
+    orders: Vec<Order>,
+    selected: Option<Picked>,
+    /// A tap waiting for its second tap.
+    tap: Option<TapOrder>,
+    /// The tile under the mouse.
+    hover: Option<Hex>,
+    mode: TapMode,
+    /// A touch screen.
+    touch: bool,
+}
+
+/// A tap ([`RustMap::tap`]): what is in hand, the seat, the tile, and whether to order at once (a right-click).
+#[derive(Deserialize)]
+struct Tap {
+    #[serde(flatten)]
+    turn: Turn,
+    seat: u8,
+    hex: Hex,
+    #[serde(default)]
+    now: bool,
 }
 
 fn js(e: impl std::fmt::Display) -> JsError {
@@ -119,7 +160,7 @@ impl RustMap {
         surface.configure(&device, &config);
         let mut renderer = MapRenderer::new(&device, &queue, format);
         renderer.set_chunk_budget(Some(CHUNK_UPLOADS_PER_FRAME));
-        let art = TerrainArt::load(Path::new(TERRAIN)).map_err(js)?;
+        let art = Arc::new(TerrainArt::load(Path::new(TERRAIN)).map_err(js)?);
         Ok(RustMap {
             surface,
             device,
@@ -128,9 +169,12 @@ impl RustMap {
             misses: 0,
             backend: adapter.get_info().backend,
             renderer,
-            art: Arc::new(art),
+            overlay: Overlay::new(Some(art.clone()), dpr),
+            art,
             dpr,
             land: None,
+            view: None,
+            turn: Turn::default(),
         })
     }
 
@@ -151,16 +195,82 @@ impl RustMap {
         match &mut self.land {
             Some((chunks, pieces)) => {
                 chunks.update_shared(view.clone());
-                pieces.update_shared(view);
+                pieces.update_shared(view.clone());
             }
             None => {
                 let chunks = Chunks::new(&view, self.art.clone(), self.dpr, true);
                 let mut pieces = Pieces::new(self.art.clone(), self.dpr, true);
-                pieces.update_shared(view);
+                pieces.update_shared(view.clone());
                 self.land = Some((chunks, pieces));
             }
         }
+        self.view = Some(view);
+        self.mark();
         Ok(())
+    }
+
+    /// What the player has in hand (JSON: `orders`, `selected` as `{kind: "unit" | "city", id}`, `tap`, `hover`,
+    /// `mode`, `touch`): the marks and the banners' fade follow it.
+    pub fn turn(&mut self, turn: &str) -> Result<(), JsError> {
+        self.turn = serde_json::from_str(turn).map_err(js)?;
+        self.mark();
+        Ok(())
+    }
+
+    /// What a tap does (JSON: what [`RustMap::turn`] takes, with `seat`, `hex` and `now`), as JSON
+    /// (`legatum_client::map_tap::MapTap`). With no view yet, it selects.
+    pub fn tap(&self, tap: &str) -> Result<String, JsError> {
+        let tap: Tap = serde_json::from_str(tap).map_err(js)?;
+        let answer = match &self.view {
+            None => legatum_client::map_tap::MapTap::Select,
+            Some(view) => {
+                let unit = match tap.turn.selected {
+                    Some(Picked::Unit(id)) => own_unit(view, id),
+                    _ => None,
+                };
+                map_tap(
+                    view,
+                    &tap.turn.orders,
+                    unit,
+                    tap.turn.tap.as_ref(),
+                    tap.seat,
+                    tap.turn.mode,
+                    tap.hex,
+                    tap.now,
+                )
+            }
+        };
+        serde_json::to_string(&answer).map_err(js)
+    }
+
+    /// The marks and the banners' fade for the view and what is in hand.
+    fn mark(&mut self) {
+        let Some(view) = &self.view else { return };
+        let t = &self.turn;
+        let pointer = Pointer {
+            selected: t.selected,
+            tap: t.tap,
+            hover: t.hover.filter(|_| !t.touch),
+            mode: t.mode,
+        };
+        self.overlay.set(Marks {
+            camps: legatum_render::overlay::camp_marks(view),
+            ..Marks::of_turn(turn_marks(view, &t.orders, &pointer, |_| None))
+        });
+        if let Some((_, pieces)) = &mut self.land {
+            pieces.set_focus(Focus {
+                selected_unit: match t.selected {
+                    Some(Picked::Unit(id)) => Some(id),
+                    _ => None,
+                },
+                selected_city: match t.selected {
+                    Some(Picked::City(id)) => Some(id),
+                    _ => None,
+                },
+                hover: pointer.hover,
+                touch: t.touch,
+            });
+        }
     }
 
     /// The canvas changed size (device px).
@@ -181,6 +291,10 @@ impl RustMap {
             zoom,
         };
         let (w, h) = (self.config.width as f32, self.config.height as f32);
+        if let Some((mesh, quads)) = self.overlay.frame(&camera) {
+            self.renderer
+                .set_overlay(&self.device, &self.queue, &mesh, &quads);
+        }
         let land = chunks.visible(&camera, w, h);
         self.renderer.set_chunks(&self.device, &self.queue, &land);
         let quads = pieces.visible(&camera, w, h);

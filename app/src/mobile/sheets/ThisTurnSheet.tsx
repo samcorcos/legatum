@@ -244,7 +244,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
           {rows.map((r, i) => <li key={r.key} data-goal-decision={decisions[r.decision]?.kind === 'goal' ? '' : undefined}>
             <button type="button" className={`m-row${r.alarm ? ' alarm' : ''}`} disabled={busy || ready} onClick={() => go(i)}>
               <Art row={r} />
-              <span className="m-row-text"><span className="m-row-line"><b>{r.subject}</b>{r.rest ? ` ${r.rest}` : ''}</span>{r.sub && <small><Amounts text={r.sub} /></small>}</span>
+              <span className="m-row-text"><span className="m-row-line"><b>{r.subject}</b>{r.rest ? ` ${r.rest}` : ''}</span>{r.sub && <small><Amounts text={keepTurns(r.sub)} /></small>}</span>
               <Icon name="ui-chevron-down" size={14} className="m-chev" />
             </button>
           </li>)}

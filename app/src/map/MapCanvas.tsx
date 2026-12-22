@@ -28,6 +28,7 @@ import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFoun
 import { settleTileNote } from './settleAdvice';
 import { LensSwitcher } from './LensSwitcher';
 import { Minimap } from './Minimap';
+import { MAP_ARIA_LABEL } from './mapLabel';
 import { isColoniaFounder } from '../goalCities';
 import { cancelBattleSounds, playBattleSounds } from '../feel/sound';
 import { useLandSound } from './useLandSound';
@@ -2081,7 +2082,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         tabIndex={0}
         data-game-map
         data-overlay-slot="map-viewport"
-        aria-label="World map. Drag to pan, pinch to zoom. Tap a destination twice to order; hold for actions. Arrow keys or WASD pan. Return selects the next decision, or ends the turn when none remain. Space skips the selected unit this turn. Shift+Return requests End Turn. F fortifies military units or makes civilians wait. H heals a damaged unit until it is whole. Use Cities seen to select known cities."
+        aria-label={MAP_ARIA_LABEL}
         className={`map-canvas ${pingMode ? 'is-pinging' : ''} ${aim === 'ranged' ? 'is-ranged' : ''} ${intent === 'select' ? 'is-select' : ''} ${intent === 'peaceful' ? 'is-peaceful' : ''}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

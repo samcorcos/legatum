@@ -3481,23 +3481,17 @@ dialog.tech-modal::backdrop {
 }
 .report-head.compact .report-head-main { min-width: 0; }
 .report-head.compact .report-stepper { margin: 0; }
-/* The kicker ("Last turn", "2 turns ago") sits under the turn number. */
+/* How old the report is ("2 turns ago") sits under the turn number. */
 .report-head.compact .report-turn { display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.report-head.compact .report-kicker { font-size: 9px; letter-spacing: 0.08em; white-space: nowrap; }
 .report-filter-toggle {
   flex: none;
   font-size: 12px;
   letter-spacing: 0.02em;
 }
 .report-filters[hidden] { display: none; }
-.report-kicker {
-  font: 600 10px/1 var(--sans);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--kicker-color);
-}
+.report-title { display: flex; align-items: baseline; gap: 8px; }
+.report-age { font: 500 12px/1 var(--sans); letter-spacing: normal; white-space: nowrap; color: var(--ink-2); }
 .report h3 {
-  margin-top: 6px;
   font: var(--display-weight) 24px/1 var(--display);
 }
 .report-filters {
@@ -4106,7 +4100,8 @@ dialog.gameover::backdrop {
 }
 /* The map holds focus for most of a keyboard game (Return is the main key), so its ring is a thin,
    faint hairline: a full-viewport 3px red frame read as an alarm (pre-launch UX review, 2026-11-21). */
-:root .map-canvas:focus-visible {
+:root .map-canvas:focus-visible,
+:root .map-wrap[data-rust-map]:focus-visible {
   outline: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   outline-offset: -2px;
 }

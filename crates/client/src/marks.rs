@@ -1,0 +1,224 @@
+//! What the map marks for the turn being planned: the selection, the selected unit's reach, the route it would take
+//! and the lines of the other units' pending orders. Mirrors the inputs `app/src/map/MapCanvas.tsx` hands its
+//! renderer (`pendingMove`, `previewDestination` in `map/intent.ts`, `pathInfo`, `pendingLines`). The iPhone's
+//! session and the web's Rust map (`crates/painted-map-web`) both build their marks here; `crates/render` draws them.
+
+use crate::intent::{PointerIntent, TapMode, TapOrder, pointer_intent};
+use crate::plan::{pending_unit_order, unit_action};
+use crate::reach::reach_tiles;
+use crate::route::preview_route;
+use crate::unit_orders::{route_steps, shoots_on_tap};
+use legatum_core::view::{PlayerView, UnitView};
+use legatum_core::{CityId, Hex, Order, UnitId};
+use serde::{Deserialize, Serialize};
+
+/// A route drawn on the map.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Route {
+    /// Where the unit stands.
+    pub from: Hex,
+    pub steps: Vec<RouteStep>,
+    /// In attack ink.
+    pub attack: bool,
+    /// Waiting for a second tap: the last roundel is inverted with a tap-again ring (`pathConfirm`).
+    pub confirm: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RouteStep {
+    pub hex: Hex,
+    /// 1-based turn the unit enters it.
+    pub turn: i32,
+    /// A turn ends here: a roundel.
+    pub ends_turn: bool,
+}
+
+/// A line from a unit to where its pending order sends it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PendingLine {
+    pub from: Hex,
+    pub to: Hex,
+    pub attack: bool,
+}
+
+/// What is selected on the map (the web's `selection` of kind unit or city).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "id", rename_all = "lowercase")]
+pub enum Picked {
+    Unit(UnitId),
+    City(CityId),
+}
+
+/// The turn's marks (`legatum_render::Marks` without the air, campaign and lens marks).
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct TurnMarks {
+    /// The selected unit's or city's tile.
+    pub selected: Option<Hex>,
+    /// Where the selected unit can go this turn, and where it stands.
+    pub reach: Vec<Hex>,
+    pub reach_from: Option<Hex>,
+    pub route: Option<Route>,
+    /// The other units' pending moves and shots.
+    pub pending: Vec<PendingLine>,
+}
+
+/// What the player is doing on the map: the input to [`turn_marks`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Pointer {
+    pub selected: Option<Picked>,
+    /// A tap waiting for its second tap.
+    pub tap: Option<TapOrder>,
+    /// The tile under the mouse (never on a touch screen).
+    pub hover: Option<Hex>,
+    pub mode: TapMode,
+}
+
+/// The viewer's own unit `id`, while the game goes on.
+pub fn own_unit(view: &PlayerView, id: UnitId) -> Option<&UnitView> {
+    if view.finished {
+        return None;
+    }
+    view.units.iter().find(|u| u.id == id && u.owner == view.me)
+}
+
+/// `orders` without `unit`'s own action: a route is planned as if this order replaced it.
+pub fn others(orders: &[Order], unit: UnitId) -> Vec<Order> {
+    orders
+        .iter()
+        .filter(|o| unit_action(o) != Some(unit))
+        .cloned()
+        .collect()
+}
+
+/// TS `previewDestination`: what the route preview leads to. An explicit tap wins; the hovered tile counts when it
+/// would be a move or an attack; else the unit's pending destination. Over a tile that selects, only a tap shows.
+pub fn preview_destination(
+    intent: PointerIntent,
+    hover: Option<Hex>,
+    active: Option<Hex>,
+    pending: Option<Hex>,
+) -> Option<Hex> {
+    match intent {
+        PointerIntent::Select => active,
+        PointerIntent::Peaceful => active.or(pending),
+        PointerIntent::Move | PointerIntent::Attack => active.or(hover).or(pending),
+        PointerIntent::None => active.or(pending),
+    }
+}
+
+/// The marks for `pointer` with this turn's `orders`. `other` draws the orders this does not (an aircraft's, from its
+/// base), in the orders' sequence.
+pub fn turn_marks(
+    view: &PlayerView,
+    orders: &[Order],
+    pointer: &Pointer,
+    other: impl Fn(&Order) -> Option<PendingLine>,
+) -> TurnMarks {
+    let unit = match pointer.selected {
+        Some(Picked::Unit(id)) => own_unit(view, id),
+        _ => None,
+    };
+    let selected = match pointer.selected {
+        Some(Picked::Unit(_)) => unit.map(|u| u.pos),
+        Some(Picked::City(id)) => view.cities.iter().find(|c| c.id == id).map(|c| c.pos),
+        None => None,
+    };
+    let w = view.width.max(1) as usize;
+    let moving = unit.filter(|u| u.max_moves > 0);
+    let reach = moving
+        .map(|u| {
+            reach_tiles(view, u, None)
+                .into_iter()
+                .map(|i| Hex::from_offset((i % w) as i32, (i / w) as i32))
+                .collect()
+        })
+        .unwrap_or_default();
+    let route = unit.and_then(|u| unit_route(view, orders, pointer, u));
+    let pending = orders
+        .iter()
+        .filter_map(|o| {
+            let (id, to, ranged) = match o {
+                Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
+                    (*unit, *to, false)
+                }
+                Order::RangedAttack { unit, target } => (*unit, *target, true),
+                o => return other(o),
+            };
+            // The selected unit's route is drawn on its own; its queued shot is a line like the others'.
+            let u = own_unit(view, id).filter(|u| ranged || Some(u.id) != unit.map(|s| s.id))?;
+            Some(PendingLine {
+                from: u.pos,
+                to,
+                attack: ranged || crate::intent::enemy_at(view, to),
+            })
+        })
+        .collect();
+    TurnMarks {
+        selected,
+        reach,
+        reach_from: moving.map(|u| u.pos),
+        route,
+        pending,
+    }
+}
+
+/// The selected unit's route: to the tapped tile, the hovered one, or where its order sends it.
+fn unit_route(
+    view: &PlayerView,
+    orders: &[Order],
+    pointer: &Pointer,
+    u: &UnitView,
+) -> Option<Route> {
+    let tap = pointer.tap.filter(|t| t.unit == u.id);
+    // A shot aimed or hovered draws no route: it is a line to the target.
+    if tap.is_some_and(|t| t.mode == TapMode::Ranged) || pointer.mode == TapMode::Ranged {
+        return None;
+    }
+    let order = pending_unit_order(orders, u.id);
+    let pending = match order {
+        Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) => Some(*to),
+        Some(_) => None,
+        None => u.goto,
+    };
+    let hover = pointer.hover.filter(|h| !shoots_on_tap(view, u, *h));
+    let intent = hover.map_or(PointerIntent::None, |h| {
+        pointer_intent(view, Some(u), h, pointer.mode)
+    });
+    let active = tap.map(|t| t.target);
+    let to = preview_destination(intent, hover, active, pending)?;
+    if to == u.pos {
+        return None;
+    }
+    // A route of stops keeps its exact tiles (`stop_on_block`).
+    if active.is_none()
+        && Some(to) == pending
+        && let Some(Order::MoveUnitPath {
+            path,
+            stop_on_block: true,
+            ..
+        }) = order
+    {
+        let steps = route_steps(view, u, path);
+        return (!steps.is_empty()).then(|| Route {
+            from: u.pos,
+            steps: steps.iter().map(step).collect(),
+            attack: crate::intent::enemy_at(view, to),
+            confirm: false,
+        });
+    }
+    let preview = preview_route(view, &others(orders, u.id), u.id, to);
+    (preview.path.is_some() && !preview.steps.is_empty()).then(|| Route {
+        from: u.pos,
+        steps: preview.steps.iter().map(step).collect(),
+        attack: preview.attack,
+        confirm: active == Some(to),
+    })
+}
+
+fn step(s: &crate::path::PathStep) -> RouteStep {
+    RouteStep {
+        hex: s.hex,
+        turn: s.turn,
+        ends_turn: s.ends_turn,
+    }
+}

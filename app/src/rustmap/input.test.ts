@@ -1,0 +1,65 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+import { useGame } from '../store';
+import type { Order, PlayerView } from '../types';
+import { applyTap, selectAt, turnOf } from './input';
+
+vi.mock('../commands', () => ({ issueMapMove: vi.fn(), moveSelected: vi.fn(), rangedSelected: vi.fn() }));
+const commands = await import('../commands');
+
+const at = { q: 3, r: 4 };
+const unit = (id: number, owner: number, military = true) => ({ id, owner, pos: at, military, occupation_lock: null });
+const view = {
+  me: 0, turn: 9, width: 10, height: 10, finished: false, players: [], aircraft: [],
+  units: [unit(1, 0), unit(2, 0, false), unit(5, 1)],
+  cities: [{ id: 7, owner: 0, pos: at }],
+} as unknown as PlayerView;
+const tap = { unit: 1, seat: 0, turn: 9, mode: 'normal' as const, target: { q: 5, r: 5 } };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useGame.setState(useGame.getInitialState(), true);
+  useGame.setState({ views: [view], seat: 0, orders: [[{ type: 'SkipUnit', unit: 2 } as Order]] });
+});
+
+it('hands the worker the seat’s orders and a unit or city in hand, never an aircraft, and no hover on a touch screen', () => {
+  useGame.setState({ selection: { kind: 'unit', id: 1 } });
+  expect(turnOf(useGame.getState(), tap, at, false)).toEqual({
+    orders: [{ type: 'SkipUnit', unit: 2 }], selected: { kind: 'unit', id: 1 }, tap, hover: at, mode: 'normal', touch: false,
+  });
+  expect(turnOf(useGame.getState(), tap, at, true).hover).toBeNull();
+  useGame.setState({ selection: { kind: 'air', id: 3 } });
+  expect(turnOf(useGame.getState(), null, null, false).selected).toBeNull();
+  // Watching the game: nothing to order.
+  useGame.setState({ observer: { ...useGame.getState().observer, active: true } });
+  expect(turnOf(useGame.getState(), tap, null, false)).toMatchObject({ orders: [], tap: null });
+});
+
+it('cycles a tile as the ordinary map does: your military first, then your other units, the city, then the rest', () => {
+  const picks = [];
+  for (let i = 0; i < 5; i++) {
+    selectAt(at);
+    picks.push(useGame.getState().selection);
+  }
+  expect(picks).toEqual([
+    { kind: 'unit', id: 1 }, { kind: 'unit', id: 2 }, { kind: 'city', id: 7 }, { kind: 'unit', id: 5 }, { kind: 'unit', id: 1 },
+  ]);
+  selectAt({ q: 0, r: 0 });
+  expect(useGame.getState().selection).toBeNull();
+});
+
+it('carries out the worker’s answer through the same commands as the ordinary map', () => {
+  expect(applyTap({ action: 'preview', order: tap }, tap.target)).toBe(tap);
+  const move: Order = { type: 'MoveUnitPath', unit: 1, to: tap.target, path: [{ q: 4, r: 4 }, tap.target] };
+  expect(applyTap({ action: 'order', order: move }, tap.target)).toBeNull();
+  expect(commands.issueMapMove).toHaveBeenCalledWith(move);
+  applyTap({ action: 'order', order: { type: 'RangedAttack', unit: 1, target: tap.target } }, tap.target);
+  expect(commands.rangedSelected).toHaveBeenCalledWith(tap.target);
+  applyTap({ action: 'peaceful' }, tap.target);
+  applyTap({ action: 'clear' }, at);
+  expect(commands.moveSelected).toHaveBeenNthCalledWith(1, tap.target);
+  expect(commands.moveSelected).toHaveBeenNthCalledWith(2, at);
+  applyTap({ action: 'unreachable' }, tap.target);
+  expect(useGame.getState().error).toBe("It can't get there.");
+  applyTap({ action: 'select' }, at);
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: 1 });
+});

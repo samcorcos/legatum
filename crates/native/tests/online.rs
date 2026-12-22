@@ -523,6 +523,27 @@ fn a_guest_who_drops_reconnects_to_its_seat() {
     assert_eq!(w.snapshot(1)["cities"].as_array().unwrap().len(), 1);
 }
 
+/// A guest's supply coins and page come from its own view, as in a local game.
+#[test]
+fn a_guest_sees_its_supply() {
+    let mut w = staged_online(false, |state| {
+        let settler = spawn_unit(state, GUEST, UnitKind::Settler, Hex::from_offset(8, 6));
+        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        let iron = legatum_core::resources::stats(legatum_core::resources::Resource::Iron)
+            .revealed_by
+            .unwrap();
+        state.players[GUEST.0 as usize].techs.insert(iron);
+    });
+    let coins = w.snapshot(1)["supply"]["coins"].clone();
+    assert_eq!(coins[0]["resource"], "Iron", "{coins}");
+    let page =
+        w.play(1, json!({ "m": "open_supply", "resource": "Iron" }))["supply"]["page"].clone();
+    assert_eq!(page["title"], "No Iron yet", "{page}");
+    assert!(page["no_deposit"].is_string(), "{page}");
+    // The no-deposit line says the fix: it is not said again under the spare.
+    assert!(page["spare_text"].is_null(), "{page}");
+}
+
 #[test]
 fn the_host_removes_a_player_and_leaving_ends_the_room() {
     let mut w = started(false);

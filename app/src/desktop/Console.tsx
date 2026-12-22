@@ -11,7 +11,8 @@ import { useGame } from '../store';
 import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
 import { readyAndPass, requestReady } from '../turnReady';
 import type { PlayerView } from '../types';
-import { Icon, Kbd } from '../ui/index';
+import { Glyph } from '../ui/glyph';
+import { Kbd } from '../ui/index';
 
 /** The turn limit joins the turn number only this close to it. */
 const FINAL_TURNS = 25;
@@ -56,7 +57,7 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
           return (
             <button key={keyOf(d)} type="button" className={`d-chip${d === next ? ' on' : ''}${d.kind === 'siege' || d.kind === 'treasury' ? ' alarm' : ''}`} title={w.what.toLowerCase().includes(kind.toLowerCase()) ? w.what : `${kind}: ${w.what}`} disabled={busy || ready}
               onClick={() => { useGame.getState().openDecision(d); feel.select(); }}>
-              {w.art ? <img src={w.art} alt="" width={32} height={32} draggable={false} /> : <span className="d-chip-art"><Icon name={w.icon ?? 'mark-move'} size={20} /></span>}
+              {w.art ? <img src={w.art} alt="" width={32} height={32} draggable={false} /> : <span className="d-chip-art"><Glyph name={w.icon ?? 'mark-move'} size={20} /></span>}
               <span><small>{kind}</small><b>{w.what}</b></span>
             </button>
           );
