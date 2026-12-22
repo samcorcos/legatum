@@ -464,7 +464,7 @@
     },
     {
      "k": "p",
-     "t": "Each strategic resource has a supply, such as Iron 1 / 6: spare supply over total supply. Supply is in the classic screens (Menu → Classic screens)."
+     "t": "Each revealed strategic resource has a coin under the top bar showing its spare supply. A red mark means it is short or missing. Tap a coin to see what uses that supply, and tap a row to see it on the map. For a resource you lack, the page names who holds the deposits you have seen, and Show on map goes to the nearest one you could take."
     },
     {
      "k": "p",
