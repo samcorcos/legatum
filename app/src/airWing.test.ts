@@ -138,7 +138,7 @@ describe('what an aircraft is doing, in plain words', () => {
     };
     expect(withMate(49, 'Bomber')).toBe('Striking this turn · Air Defence may stop it');
     expect(airChoices(v, city, bomber, [at(51)], [], undefined).stopped).toBe(true);
-    expect(says(bomber, [at(51), at(50)])).toBe('Striking this turn · Air Defence stops your other strike');
+    expect(says(bomber, [at(51), at(50)])).toBe('Striking this turn · Air Defence stops another strike');
     const stops = 'Striking this turn · Air Defence stops the strike';
     expect(withMate(52, 'Bomber')).toBe(stops);
     expect(withMate(49, 'StealthBomber')).toBe(stops);

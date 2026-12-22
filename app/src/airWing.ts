@@ -302,12 +302,13 @@ function teammateMayMeetDefence(view: PlayerView, plane: AircraftView, target: H
 
 /** What an Air Defence does to a strike you ordered, after "Striking this turn" on its aircraft: the forecast is gone
  * once the order is given, and another strike can change the answer. Null when no Air Defence is in play. */
-function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane: AircraftView, target: Hex): 'stopped' | 'may' | 'other' | null {
+function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane: AircraftView, target: Hex): 'stopped' | 'may' | 'other' | 'another' | null {
   if (plane.kind === 'StealthBomber' || !view.cities.some((c) => hexEq(c.pos, target) && c.has_air_defence)) return null;
-  if (airDefenceSpent(view, orders, plane.id, target)) return 'other';
-  return teammateMayMeetDefence(view, plane, target) ? 'may' : 'stopped';
+  const teammate = teammateMayMeetDefence(view, plane, target);
+  if (airDefenceSpent(view, orders, plane.id, target)) return teammate ? 'another' : 'other';
+  return teammate ? 'may' : 'stopped';
 }
-const ORDERED_STRIKE = { stopped: ' · Air Defence stops the strike', may: ' · Air Defence may stop it', other: ' · Air Defence stops your other strike', none: '' };
+const ORDERED_STRIKE = { stopped: ' · Air Defence stops the strike', may: ' · Air Defence may stop it', other: ' · Air Defence stops your other strike', another: ' · Air Defence stops another strike', none: '' };
 
 /** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
 export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
@@ -364,7 +365,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
     : refused ? describeOrder(refused, view).replace(/^[^:]*: /, '').replace(/^./, (c) => c.toUpperCase()) : '';
   const headline = airHeadline(plane, city, state, view, accepted);
-  // An order that is known to fail reads as bad news, not as an order given.
+  // An order that will or may fail reads as bad news, not as an order given.
   const defence = state.kind === 'ordered' && state.order.type === 'AirStrike' ? orderedStrikeDefence(view, accepted, plane, state.order.target) : null;
   const stopped = defence === 'stopped' || defence === 'may';
   const range = strikeRange(plane.kind);

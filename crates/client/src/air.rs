@@ -314,12 +314,14 @@ fn ordered_strike_defence(
         .any(|c| c.pos == target && c.has_air_defence);
     if plane.kind == UnitKind::StealthBomber || !defended {
         ""
-    } else if air_defence_spent(view, orders, plane.id, target) {
-        " · Air Defence stops your other strike"
-    } else if teammate_may_meet_defence(view, plane, target) {
-        " · Air Defence may stop it"
     } else {
-        " · Air Defence stops the strike"
+        let spent = air_defence_spent(view, orders, plane.id, target);
+        match (spent, teammate_may_meet_defence(view, plane, target)) {
+            (true, true) => " · Air Defence stops another strike",
+            (true, false) => " · Air Defence stops your other strike",
+            (false, true) => " · Air Defence may stop it",
+            (false, false) => " · Air Defence stops the strike",
+        }
     }
 }
 
@@ -874,6 +876,16 @@ mod tests {
             (mate.id, mate.owner, mate.kind, mate.city) = (id, PlayerId(9), kind, city);
             ordered_strike_defence(&view, &order, ours, target)
         };
+        // With a strike of yours ahead of it too, this one lands whichever of them is stopped.
+        let mut both = view.clone();
+        let mut mate = both.aircraft[0].clone();
+        (mate.id, mate.owner, mate.kind) = (UnitId(1), PlayerId(9), UnitKind::Bomber);
+        both.aircraft.push(mate);
+        let two = [first, second].map(|plane| Order::AirStrike { plane, target });
+        assert_eq!(
+            ordered_strike_defence(&both, &two, ours, target),
+            " · Air Defence stops another strike"
+        );
         let later = UnitId(second.0 + 1);
         let stops = " · Air Defence stops the strike";
         assert_eq!(
