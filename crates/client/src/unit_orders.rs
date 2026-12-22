@@ -4,13 +4,14 @@
 //! `turnsToHeal`, `healForecast`, `waypointRoute`), `app/src/mobile/trays/unitOrbs.ts`
 //! (`shortBlocker`, `pillageGain`), `app/src/automation.ts::isExploring`, `app/src/path.ts::joinRoute`,
 //! `app/src/razeOrders.ts`, `app/src/orders.ts` (`setPromoteOrder`, `pendingPromoteOrder`) and
-//! `app/src/promotionChoices.ts::promotionNote`.
+//! `app/src/promotionChoices.ts` (`promotionNote`, `cleanUnitName`, `unitNameFits`), `setRenameOrder` and the unit
+//! card's `canRename`.
 
 use crate::doomed::{can_shoot, shot_clear};
 use crate::path::{PathStep, TurnStart, ViewCost, find_path, path_turns};
 use crate::plan::pending_unit_order;
 use crate::rel::{BorderSteps, at_war};
-use legatum_core::view::{CityView, PlayerView, UnitView};
+use legatum_core::view::{AircraftView, CityView, PlayerView, UnitView};
 use legatum_core::{Automation, CityId, Hex, Order, UnitId, VeteranPerk};
 use serde::Serialize;
 
@@ -37,8 +38,14 @@ pub fn ranged_enemy_at(view: &PlayerView, h: Hex) -> bool {
 /// the viewer's that fights only at range (an Archer, not a Keshig), and a target at War there
 /// is in sight, in range, with a clear line. Otherwise the tap stays a move.
 pub fn shoots_on_tap(view: &PlayerView, unit: &UnitView, h: Hex) -> bool {
-    if unit.owner != view.me || unit.ranged <= 0 || legatum_core::data::attacks_in_melee(unit.kind)
-    {
+    !legatum_core::data::attacks_in_melee(unit.kind) && shot_at(view, unit, h)
+}
+
+/// TS `hasRangedShot`'s test for one tile: the viewer's unit with a ranged strength, an Archer or a Keshig, can
+/// fire at `h`: a target at War is there, in sight, in range, with a clear line. A Keshig fires only when told
+/// to (its Ranged Attack), since a tap on an enemy charges it.
+pub fn shot_at(view: &PlayerView, unit: &UnitView, h: Hex) -> bool {
+    if unit.owner != view.me || unit.ranged <= 0 {
         return false;
     }
     let d = unit.pos.distance(h);
@@ -390,12 +397,72 @@ pub fn set_promotion(orders: &mut Vec<Order>, unit: UnitId, perk: VeteranPerk) {
 /// TS `promotionNote` for a land unit, one line at 320 px: it costs nothing and the unit still acts; the last tier
 /// names an unnamed unit, and the others are kept when it upgrades.
 pub fn promotion_note(unit: &UnitView) -> String {
-    let tier = unit.promotions.len() + 1;
-    if unit.name.is_none() && tier == legatum_core::rules::promotion::MAX_VETERAN_TIERS as usize {
-        "Free: it still acts, and earns a name.".into()
+    perk_note(&unit.promotions, unit.name.is_some(), false)
+}
+
+/// TS `promotionNote` for a based aircraft: it still flies.
+pub fn air_promotion_note(plane: &AircraftView) -> String {
+    perk_note(&plane.promotions, plane.name.is_some(), true)
+}
+
+fn perk_note(held: &[VeteranPerk], named: bool, air: bool) -> String {
+    let free = format!("Free: it still {}", if air { "flies" } else { "acts" });
+    let tier = held.len() + 1;
+    if !named && tier == legatum_core::rules::promotion::MAX_VETERAN_TIERS as usize {
+        format!("{free}, and earns a name.")
     } else {
-        "Free: it still acts. Kept when it upgrades.".into()
+        format!("{free}. Kept when it upgrades.")
     }
+}
+
+/// TS `pendingRenameOrder`: the name this turn's rename gives the unit or aircraft.
+pub fn pending_rename(orders: &[Order], unit: UnitId) -> Option<&str> {
+    orders.iter().find_map(|o| match o {
+        Order::RenameUnit { unit: u, name } if *u == unit => Some(name.as_str()),
+        _ => None,
+    })
+}
+
+/// TS `setRenameOrder`: set or replace the unit's rename (a free action: its turn's order is kept).
+pub fn set_rename(orders: &mut Vec<Order>, unit: UnitId, name: String) {
+    clear_rename(orders, unit);
+    orders.push(Order::RenameUnit { unit, name });
+}
+
+/// Take back this turn's rename of the unit.
+pub fn clear_rename(orders: &mut Vec<Order>, unit: UnitId) {
+    orders.retain(|o| !matches!(o, Order::RenameUnit { unit: u, .. } if *u == unit));
+}
+
+/// Take back this turn's promotion of the unit.
+pub fn clear_promotion(orders: &mut Vec<Order>, unit: UnitId) {
+    orders.retain(|o| !matches!(o, Order::PromoteUnit { unit: u, .. } if *u == unit));
+}
+
+/// TS `canRename` (unit card) and the air page's: a veteran of yours at level 3, a land or sea soldier or an
+/// aircraft, may take a name of your choosing while the game goes on.
+pub fn may_rename(view: &PlayerView, owner: legatum_core::PlayerId, level: u8, military: bool) -> bool {
+    owner == view.me
+        && !view.finished
+        && military
+        && level >= legatum_core::rules::promotion::MAX_VETERAN_TIERS
+}
+
+/// TS `cleanUnitName` and `unitNameFits` over the core's own check (`sanitize_unit_name`): the name as the order
+/// sends it, or why it can't be used, in a sentence.
+pub fn clean_unit_name(raw: &str) -> Result<String, String> {
+    use legatum_core::rules::promotion::{MAX_UNIT_NAME_CHARS, sanitize_unit_name};
+    sanitize_unit_name(raw).map_err(|_| {
+        if raw.trim().is_empty() {
+            "Type a name first.".to_string()
+        } else if raw.split_whitespace().collect::<Vec<_>>().join(" ").chars().count()
+            > MAX_UNIT_NAME_CHARS
+        {
+            format!("A name has at most {MAX_UNIT_NAME_CHARS} letters.")
+        } else {
+            "That name has a character that can't be used.".to_string()
+        }
+    })
 }
 
 #[cfg(test)]
@@ -596,6 +663,43 @@ mod tests {
         assert_eq!(
             promotion_note(&u),
             "Free: it still acts. Kept when it upgrades."
+        );
+        clear_promotion(&mut orders, u.id);
+        assert_eq!(orders, vec![Order::SkipUnit { unit: u.id }]);
+    }
+
+    #[test]
+    fn a_rename_replaces_the_last_and_keeps_the_units_order() {
+        let (view, mut u) = spearman();
+        let mut orders = vec![Order::SkipUnit { unit: u.id }];
+        set_rename(&mut orders, u.id, "Old Guard".into());
+        set_rename(&mut orders, u.id, "The Iron Wall".into());
+        assert_eq!(pending_rename(&orders, u.id), Some("The Iron Wall"));
+        assert_eq!(orders.len(), 2);
+        clear_rename(&mut orders, u.id);
+        assert_eq!(pending_rename(&orders, u.id), None);
+        assert_eq!(orders.len(), 1);
+        // TS `canRename`: a soldier of yours at level 3.
+        assert!(!may_rename(&view, u.owner, u.level, u.military));
+        u.level = 3;
+        assert!(may_rename(&view, u.owner, u.level, u.military));
+        assert!(!may_rename(&view, u.owner, u.level, false));
+        assert!(!may_rename(&view, legatum_core::PlayerId(1), u.level, u.military));
+    }
+
+    /// TS `cleanUnitName` and `unitNameFits`, with the core's refusal of hidden characters.
+    #[test]
+    fn a_typed_name_is_cleaned_or_refused_in_a_sentence() {
+        assert_eq!(clean_unit_name("  The   Iron  Wall ").unwrap(), "The Iron Wall");
+        assert_eq!(clean_unit_name("   ").unwrap_err(), "Type a name first.");
+        assert_eq!(
+            clean_unit_name(&"é".repeat(33)).unwrap_err(),
+            "A name has at most 32 letters."
+        );
+        assert_eq!(clean_unit_name(&"é".repeat(32)).unwrap(), "é".repeat(32));
+        assert_eq!(
+            clean_unit_name("Ace\u{200B}").unwrap_err(),
+            "That name has a character that can't be used."
         );
     }
 }

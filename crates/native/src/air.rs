@@ -17,7 +17,9 @@ use legatum_client::campaigns::{
     army_words, campaign_of, campaigns_of, choice_for, leavers, set_campaign,
 };
 use legatum_client::city::bearing;
+use legatum_client::unit_orders::pending_promotion;
 use legatum_core::UnitKind;
+use legatum_core::rules::promotion::{perk_name, perk_summary};
 use legatum_core::data::{fighter_guard_radius, has_unlimited_air_range, is_fighter};
 use legatum_core::view::{AircraftView, CityView};
 use legatum_render::overlay::{AirMarks, AirRingMark};
@@ -92,6 +94,31 @@ pub struct AirPage {
     pub upgrades: Vec<legatum_client::air::UpgradeRow>,
     /// "Stay on guard" for a Fighter, "Wait" for a Bomber; None when it has an order.
     pub hold_label: Option<String>,
+    /// The air perks it holds, and the one chosen this turn.
+    pub perks: Vec<crate::session::unit_orders::unit_page::HeldPerk>,
+    /// Its promotion, while one waits: two air perks, chosen on the page (free: it still flies).
+    pub promotion: Option<AirPromotion>,
+    /// Naming it, once it reaches level 3.
+    pub rename: Option<crate::session::unit_orders::unit_page::RenameLine>,
+    /// Disband, asked first; None once the game is over.
+    pub disband: Option<AirDisband>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AirPromotion {
+    pub choices: Vec<crate::session::unit_orders::PerkChoice>,
+    /// "Free: it still flies. Kept when it upgrades."
+    pub note: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AirDisband {
+    /// "Disband this Fighter? It is gone for good."
+    pub confirm: String,
+    /// What it frees: "Frees a hangar slot and 1 Oil".
+    pub frees: String,
+    /// Disbanding is its order this turn (Cancel order takes it back).
+    pub on: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -270,13 +297,28 @@ impl ClientSession {
         self.air.aim.is_some()
     }
 
-    /// Aircraft with a target in reach and no answer yet: they are decisions, after the units.
+    /// Aircraft with a target in reach and no answer yet, then those with a promotion waiting (TS
+    /// `readyPromotions`): they are decisions, after the units.
     pub(super) fn air_decisions(&self) -> Vec<Decision> {
-        aircraft_needing_orders(&self.view, &self.plan.orders, self.held_now())
+        let view = &self.view;
+        let orders = &self.plan.orders;
+        let mut ready: Vec<(&AircraftView, &CityView)> =
+            aircraft_needing_orders(view, orders, self.held_now());
+        let mut promoting: Vec<(&AircraftView, &CityView)> = view
+            .aircraft
+            .iter()
+            .filter(|a| !view.finished && a.promotion_choices.is_some())
+            .filter(|a| pending_promotion(orders, a.id).is_none())
+            .filter(|a| !ready.iter().any(|(r, _)| r.id == a.id))
+            .filter_map(|a| self.own_aircraft(a.id))
+            .collect();
+        promoting.sort_by_key(|(a, _)| a.id);
+        ready.extend(promoting);
+        ready
             .into_iter()
             .map(|(a, c)| Decision::Air {
                 id: a.id,
-                label: format!("{} in {}", unit_name(&self.view, a.owner, a.kind), c.name),
+                label: format!("{} in {}", unit_name(view, a.owner, a.kind), c.name),
             })
             .collect()
     }
@@ -416,6 +458,31 @@ impl ClientSession {
             }
             Request::CancelAirOrder { plane } => {
                 self.edit_plan(|plan, view| set_air_order(view, &mut plan.orders, plane, None))?;
+                self.close_empty_queue();
+            }
+            Request::PromoteAircraft { plane, perk } => match self.own_aircraft(plane) {
+                None => self.notice = Some("That aircraft is not yours.".into()),
+                Some((a, _)) if !a.promotion_choices.is_some_and(|c| c.contains(&perk)) => {
+                    self.notice = Some("That promotion is not on offer.".into())
+                }
+                Some(_) => self.edit_plan(|plan, _| {
+                    legatum_client::unit_orders::set_promotion(&mut plan.orders, plane, perk)
+                })?,
+            },
+            Request::DisbandAircraft { plane } => {
+                let disbanding = legatum_client::air::pending_air_order(
+                    &self.view,
+                    &self.plan.orders,
+                    plane,
+                )
+                .is_some_and(|o| matches!(o, Order::DisbandUnit { .. }));
+                if disbanding {
+                    self.edit_plan(|plan, view| {
+                        set_air_order(view, &mut plan.orders, plane, None)
+                    })?;
+                } else {
+                    self.give_air(plane, Order::DisbandUnit { unit: plane })?;
+                }
             }
             Request::SetCampaign { units, city } => {
                 let mine = units.iter().all(|u| self.own_unit(*u).is_some());
@@ -647,7 +714,70 @@ impl ClientSession {
             upgrades: air_upgrades(view, plane, orders),
             hold_label: (!ordered)
                 .then(|| if fighter { "Stay on guard" } else { "Wait" }.to_string()),
+            perks: self.air_perks(plane),
+            promotion: plane
+                .promotion_choices
+                .filter(|_| !view.finished && pending_promotion(orders, plane.id).is_none())
+                .map(|choices| AirPromotion {
+                    choices: choices
+                        .iter()
+                        .map(|&perk| crate::session::unit_orders::PerkChoice {
+                            perk,
+                            name: perk_name(perk),
+                            summary: perk_summary(perk),
+                        })
+                        .collect(),
+                    note: legatum_client::unit_orders::air_promotion_note(plane),
+                }),
+            rename: crate::session::unit_orders::unit_page::RenameLine::of(
+                view,
+                orders,
+                (plane.id, plane.owner, plane.level, true),
+                plane.name.as_deref(),
+                true,
+            ),
+            disband: (!view.finished).then(|| {
+                let need = legatum_core::resources::unit_need(plane.kind)
+                    .map(legatum_core::resources::name);
+                AirDisband {
+                    confirm: format!(
+                        "Disband this {}? It is gone for good.",
+                        unit_name(view, plane.owner, plane.kind)
+                    ),
+                    frees: match need {
+                        Some(r) => format!("Frees a hangar slot and 1 {r}"),
+                        None => "Frees a hangar slot".into(),
+                    },
+                    on: matches!(
+                        state,
+                        AirState::Ordered {
+                            order: Order::DisbandUnit { .. }
+                        }
+                    ),
+                }
+            }),
         })
+    }
+
+    /// The air perks the aircraft holds, then the one chosen this turn.
+    fn air_perks(
+        &self,
+        plane: &AircraftView,
+    ) -> Vec<crate::session::unit_orders::unit_page::HeldPerk> {
+        let chosen = pending_promotion(&self.plan.orders, plane.id);
+        plane
+            .promotions
+            .iter()
+            .map(|p| (*p, false))
+            .chain(chosen.map(|p| (p, true)))
+            .map(
+                |(perk, chosen_now)| crate::session::unit_orders::unit_page::HeldPerk {
+                    name: perk_name(perk),
+                    summary: perk_summary(perk),
+                    chosen_now,
+                },
+            )
+            .collect()
     }
 
     fn plane_name(&self, a: &AircraftView) -> String {

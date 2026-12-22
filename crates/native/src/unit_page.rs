@@ -23,6 +23,45 @@ pub struct HeldPerk {
     pub chosen_now: bool,
 }
 
+/// Naming a veteran of yours at level 3 (a unit or an aircraft): the field's first text and its button's words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RenameLine {
+    /// The unit or aircraft: `{"m": "rename", "unit": unit, "name": ...}`.
+    pub unit: UnitId,
+    /// The name it has, or takes this turn; empty while it has none.
+    pub name: String,
+    /// "Rename" once it has a name, else "Name unit" (TS `UnitPage`), or "Name it" for an aircraft.
+    pub label: &'static str,
+    /// The longest name the core takes, in letters (`MAX_UNIT_NAME_CHARS`).
+    pub max: usize,
+}
+
+impl RenameLine {
+    /// The rename row for a veteran of `owner`, or None when it can't take a name.
+    pub fn of(
+        view: &PlayerView,
+        orders: &[Order],
+        (id, owner, level, military): (UnitId, PlayerId, u8, bool),
+        name: Option<&str>,
+        air: bool,
+    ) -> Option<Self> {
+        if !legatum_client::unit_orders::may_rename(view, owner, level, military) {
+            return None;
+        }
+        let name = legatum_client::unit_orders::pending_rename(orders, id).or(name);
+        Some(Self {
+            unit: id,
+            name: name.unwrap_or_default().to_string(),
+            label: match (name.is_some(), air) {
+                (true, _) => "Rename",
+                (false, true) => "Name it",
+                (false, false) => "Name unit",
+            },
+            max: legatum_core::rules::promotion::MAX_UNIT_NAME_CHARS,
+        })
+    }
+}
+
 /// The unit's next form.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UpgradeLine {
@@ -64,13 +103,17 @@ pub struct UnitPage {
     #[serde(flatten)]
     pub facts: UnitFacts,
     pub perks: Vec<HeldPerk>,
-    /// The promotions it can take now.
+    /// The promotions it can take now: the page chooses one (`{"do": "promote", "perk": ...}`).
     pub choices: Vec<PerkChoice>,
+    /// The quiet line under the choices ("Free: it still acts. Kept when it upgrades.").
+    pub promotion_note: Option<String>,
+    /// Naming it, for a veteran of yours at level 3.
+    pub rename: Option<RenameLine>,
     /// None for a unit at the end of its line, or one the city's fire destroys before it could upgrade.
     pub upgrade: Option<UpgradeLine>,
     pub city: Option<UnitPageCity>,
-    /// The order the dock's filled button gives ("show_promotion", which brings back the tray's chooser, or
-    /// "upgrade"); None: Back to the map.
+    /// The order the dock's filled button gives ("promote", with the perk picked on the page, or "upgrade"); None:
+    /// Back to the map.
     pub call: Option<UnitAction>,
     /// The orders that did not fit the tray, an upgrade that is not the call, and a Found city it can't give yet with
     /// the reason. The call and a blocked upgrade (said above) are left out.
@@ -105,7 +148,9 @@ impl ClientSession {
                 chosen_now,
             })
             .collect();
-        let choices = promotion.map(|p| p.choices).unwrap_or_default();
+        let (choices, promotion_note) = promotion
+            .map(|p| (p.choices, Some(p.note)))
+            .unwrap_or_default();
         let find = |key: &str| actions.iter().chain(&more).find(|a| a.key == key);
         let upgrade = self.upgrade_line(unit, find("upgrade"));
         let blocked = upgrade.as_ref().and_then(|u| u.why.clone());
@@ -113,7 +158,7 @@ impl ClientSession {
         let call = if view.finished {
             None
         } else if !choices.is_empty() {
-            Some(UnitAction::new("show_promotion", "Promote"))
+            Some(UnitAction::new("promote", "Promote"))
         } else {
             find("upgrade")
                 .filter(|a| a.why.is_none() && self.plan.pending_unit_order(id).is_none())
@@ -133,12 +178,15 @@ impl ClientSession {
                 .map(|a| self.order_row(unit, a, blocked.as_deref()))
                 .collect()
         };
+        // A name given this turn shows at once, as the web's card does.
+        let named = legatum_client::unit_orders::pending_rename(&self.plan.orders, id)
+            .or(unit.name.as_deref());
         Some(UnitPage {
-            kicker: match unit.name {
+            kicker: match named {
                 Some(_) => format!("{kind_name} · {}", facts.class_words),
                 None => facts.class_words.clone(),
             },
-            name: unit.name.clone().unwrap_or_else(|| kind_name.into()),
+            name: named.unwrap_or(kind_name).to_string(),
             status: status_line(
                 view,
                 unit,
@@ -148,6 +196,14 @@ impl ClientSession {
             facts,
             perks,
             choices,
+            promotion_note,
+            rename: RenameLine::of(
+                view,
+                &self.plan.orders,
+                (unit.id, unit.owner, unit.level, unit.military),
+                unit.name.as_deref(),
+                false,
+            ),
             upgrade,
             city: view
                 .cities
