@@ -521,6 +521,7 @@ fn quad(p: &Painted, at: [f32; 2], zoom: f32) -> SpriteQuad {
         pixels: p.pixels.clone(),
         rect: [x0, y0, x0 + w / zoom, y0 + h / zoom],
         alpha: 1.0,
+        turn: None,
     }
 }
 
@@ -672,13 +673,11 @@ fn paint_badge(
             (n, _) => format!("#{n}"),
         };
         let px = if compact { 9.0 } else { 12.0 };
-        // Chromium's middle baseline for this face sits a sixteenth of an em above the one worked out from its
-        // ascent and descent (measured against the web's badges).
         pen.text(
             &f.sans,
             &text,
             x,
-            y - px / 16.0,
+            y,
             px,
             Align::Center,
             Baseline::Middle,

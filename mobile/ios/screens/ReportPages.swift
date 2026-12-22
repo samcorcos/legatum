@@ -35,6 +35,8 @@ private extension NativeGame {
     func holdSummary() async {
         try? await Task.sleep(nanoseconds: 15_000_000_000)
         await playTurns(1)
+        // It waits for the turn's fights.
+        await wait { !self.fighting && !self.summary.isEmpty }
         try? await Task.sleep(nanoseconds: 500_000_000)
         guard !summary.isEmpty, let window = tourWindow, let still = window.snapshotView(afterScreenUpdates: false) else { return }
         window.addSubview(still)

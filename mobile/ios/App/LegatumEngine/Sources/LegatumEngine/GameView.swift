@@ -21,12 +21,14 @@ struct GameView: View {
             || game.snapshot?.gameReport != nil || momentOpen
     }
 
-    /// A game moment covers everything, pages included (NativeMoments.swift).
-    private var momentOpen: Bool { game.snapshot?.moment != nil }
+    /// A game moment covers everything, pages included (NativeMoments.swift), once the turn's fights are over.
+    private var momentOpen: Bool { game.snapshot?.moment != nil && !game.fighting }
     /// The advisor's tip, unless How to Play or a game moment covers the game. It waits while the turn's summary shows, so the two
     /// never stack under the top bar.
     private var advice: AdvisorCard? {
         if game.guideOpen || momentOpen || !game.summary.isEmpty { return nil }
+        // The turn's fights play first, then its summary: the tip comes after both.
+        if game.fighting { return nil }
         // The Lens sheet and the world map are tools the player opened: the tip waits until they close.
         if mapTool != nil { return nil }
         // Aiming an aircraft, or the campaign offer, is the one surface at the foot: the tip waits.
@@ -44,15 +46,17 @@ struct GameView: View {
             if let snapshot = game.snapshot {
                 VStack(spacing: 8) {
                     TopBar(snapshot: snapshot, game: game)
+                        .coversMap()
                     if let online = snapshot.online, !snapshot.finished {
                         let bar = OnlineSeatBar(status: online, open: game.openOnlineSeats)
-                        if bar.shown { bar }
+                        if bar.shown { bar.coversMap() }
                     }
                     if !game.summary.isEmpty {
                         TurnSummary(lines: game.summary) {
                             game.dismissSummary()
                             game.openReport()
                         }
+                        .coversMap()
                         .transition(.opacity)
                     }
                     // The advisor's tip (spec §6): above the foot, or under the top bar when what it points at is in
@@ -75,6 +79,7 @@ struct GameView: View {
                 .animation(.easeOut(duration: 0.18), value: game.summary)
                 .animation(.easeOut(duration: 0.18), value: advice)
                 .animation(.easeOut(duration: 0.18), value: game.advisorTileLow)
+                .onPreferenceChange(MapCoverKey.self) { game.mapCovered($0) }
                 .accessibilityHidden(pageOpen)
             }
             if mapTool == .world, !pageOpen {
@@ -140,7 +145,7 @@ struct GameView: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .accessibilityHidden(momentOpen)
             }
-            if let snapshot = game.snapshot, let moment = snapshot.moment {
+            if momentOpen, let snapshot = game.snapshot, let moment = snapshot.moment {
                 MomentView(moment: moment, waiting: snapshot.momentsWaiting ?? 0, game: game)
                     .transition(.opacity)
             }
@@ -151,7 +156,7 @@ struct GameView: View {
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
         .animation(.easeOut(duration: 0.22), value: game.guideOpen)
-        .animation(.easeOut(duration: 0.22), value: game.snapshot?.moment?.id)
+        .animation(.easeOut(duration: 0.22), value: momentOpen ? game.snapshot?.moment?.id : nil)
         // The world map sheet comes and goes with a fade; a page over the map (a moment counts) puts the map tools away.
         .animation(.easeOut(duration: 0.18), value: mapTool)
         .onChange(of: pageOpen) { if $0 { mapTool = nil } }

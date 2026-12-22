@@ -4,6 +4,7 @@
 import { create } from 'zustand';
 import type { CampaignView, CityId, CityView, Hex, Order, PlayerView, UnitId, UnitView } from './types';
 import { RULES, attacksInMelee, landMilitary } from './data';
+import { decodeOrders } from './orderDecoding';
 import { UNIT_ACTIONS, orderUnit, pendingUnitOrder, unitsNeedingOrders } from './orders';
 import { atWar, warQueuedNow } from './diplomacy';
 import { distance, hexEq } from './hex';
@@ -151,6 +152,26 @@ export async function addCampaignOrders(view: PlayerView, orders: Order[]): Prom
     }
   }
   return out;
+}
+
+/**
+ * After a page reload or a reconnect, the host hands back the list this seat last sent. After Ready that includes the
+ * campaigns' orders, which would read as the player's own and take each member out of its campaign. They are the
+ * campaigns' again only when planning without them gives the same orders; otherwise they stay the player's.
+ * Returns whether any were.
+ */
+export async function restoreCampaignOrders(view: PlayerView, held: Order[]): Promise<boolean> {
+  const joined = (id: UnitId) => {
+    const set = held.findLast((o) => o.type === 'SetCampaign' && o.unit === id);
+    return (set?.type === 'SetCampaign' ? set.city : view.units.find((u) => u.id === id)?.campaign ?? null) !== null;
+  };
+  const theirs = held.filter((o) => UNIT_ACTIONS.has(o.type) && !planned.has(o) && joined(orderUnit(o)!));
+  if (!theirs.length) return false;
+  const again = (await addCampaignOrders(view, held.filter((o) => !theirs.includes(o)))).filter((o) => planned.has(o));
+  const texts = (orders: Order[]) => orders.map((o) => JSON.stringify(o)).sort().join();
+  if (texts(theirs) !== texts(decodeOrders(again))) return false;
+  for (const o of theirs) planned.add(o);
+  return true;
 }
 
 /** Where a unit is headed: this turn's move, or with no order this turn, the march it is still on. */

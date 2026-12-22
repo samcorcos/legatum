@@ -165,3 +165,19 @@ it('at 1000x600 covers the sidebar before the selected aircraft’s own card (#2
   expect(p.left).toBeGreaterThanOrEqual(530);
   expect(p.left + card.width).toBeLessThanOrEqual(1000);
 });
+
+it('at 1000x600 covers as little as it can of the selected unit’s card when no spot clears it (#2539)', () => {
+  // A 368 px forecast fits neither between the unit's card and the target nor to the target's right.
+  const small = { left: 0, top: 56, right: 1000, bottom: 600 };
+  const card = { width: 368, height: 346 };
+  const unitCard = { left: 16, top: 72, right: 336, bottom: 483 };
+  const minimap = { left: 348, top: 439, right: 592, bottom: 584 };
+  const tile = (x: number, y: number) => ({ left: x - 30, top: y - 30, right: x + 30, bottom: y + 30 });
+  const soft = [{ left: 741, top: 58, right: 988, bottom: 130 }, { left: 730, top: 497, right: 988, bottom: 594 }];
+  const at = (hex: number, unit: number) => placeCard({ x: hex, y: 300, r: 30 }, card, small, [unitCard, minimap],
+    { unit: tile(unit, 300), route: { from: { x: unit, y: 300 }, tiles: [] }, soft, controls: [unitCard] });
+  // The unit is right of its target: the forecast sits flush against the target.
+  expect(at(640, 692).left).toBe(640 - 30 - 10 - card.width);
+  // The unit is between its card and the target: flush against the unit, never over it.
+  expect(at(640, 588).left).toBe(588 - 30 - 10 - card.width);
+});

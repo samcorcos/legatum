@@ -3,7 +3,7 @@
 // effects with a real icon (an upgrade shows both miniatures). Numbers come from the rules data and the view's
 // unlock forecast, never from prose here; the flavour lines live in unlockLore.ts.
 import {
-  BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats,
+  BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, NO_CLASS_BONUS, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats,
   effectiveUnitCost, familyNames, itemName, pluralUnit, unitClass, unitEraTier, unitStatsFor,
 } from '../data';
 import { pieceComparison, type PieceComparison } from '../pieceCompare';
@@ -99,7 +99,7 @@ const WORDS: Record<UnitClass, string> = { Melee: 'the melee line', Ranged: 'ran
 export function unitMatchup(cls: UnitClass | null, bow = false, modern = false): UnitMatchup | null {
   if (!cls || cls === 'Air') return null;
   // The triangle ends at the World War era (core `combat::TRIANGLE_END_ERA_TIER`): such a unit has no class bonus, and no class beats it or is beaten by it.
-  if (modern) return { line: 'Units from the World War era or later get no class bonuses.', beats: [], weakTo: [] };
+  if (modern) return { line: NO_CLASS_BONUS, beats: [], weakTo: [] };
   const { beats, weakTo } = MATCHUP[cls];
   const b = `+${CLASS_BONUS_PERCENT}% strength`;
   const line = cls === 'Melee' ? `Holds off mounted units (${b} against them). Ranged units shoot it down.`

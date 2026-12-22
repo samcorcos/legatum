@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from './store';
-import { FixtureClient } from './test/fixtureEngine';
+import { FixtureClient, refreshVision, spawnUnit } from './test/fixtureEngine';
 import { explorationFixture } from './test/explorationFixture';
 import { explorationCoreSave } from './test/explorationFixture';
 import { unitsNeedingOrders, setUnitOrder, describeOrder } from './orders';
@@ -12,12 +12,21 @@ import { feel } from './feel';
 import { coreFixture } from './test/coreFixture';
 import { wallsFixture } from './test/wallsFixture';
 import { pendingDecisions } from './turnFlow';
+import { addCampaignOrders, campaignOf, setCampaign } from './campaigns';
+import { fromOffset } from './hex';
 import type { Order, PlayerView } from './types';
 
 vi.mock('./client', async (original) => ({ ...await original<typeof import('./client')>(), createClient: async () => new FixtureClient() }));
 vi.mock('./feel', async (original) => ({ ...await original<typeof import('./feel')>(), feel: { select: vi.fn(), ready: vi.fn(), invalid: vi.fn() }, playTurnFeedback: vi.fn(), cancelTurnFeedback: vi.fn() }));
 
-beforeEach(() => { useGame.setState(useGame.getInitialState(), true); vi.clearAllMocks(); });
+// Holds the restore of the campaigns' orders back, as a slow first load of the engine does.
+const restore = vi.hoisted(() => ({ held: null as Promise<void> | null }));
+vi.mock('./campaigns', async (original) => {
+  const real = await original<typeof import('./campaigns')>();
+  return { ...real, restoreCampaignOrders: async (...args: Parameters<typeof real.restoreCampaignOrders>) => { await restore.held; return real.restoreCampaignOrders(...args); } };
+});
+
+beforeEach(() => { restore.held = null; useGame.setState(useGame.getInitialState(), true); vi.clearAllMocks(); });
 afterEach(() => { useGame.getState().leaveOnline(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 async function start() {
   const s = explorationFixture();
@@ -85,6 +94,66 @@ it('Online submits client-planned orders before Ready using only the joined seat
   expect(orders).toHaveLength(1);
   expect(orders[0]).toMatchObject({ type: 'SetAutomation', unit: 0, automation: 'Explore', path: expect.any(Array) });
   expect(socket.sent.at(-1)).toMatchObject({ type: 'ready', ready: true });
+});
+
+/** A campaign's turn, rejoined after a reload: the host still holds the list sent at Ready. */
+async function rejoinWhileReady() {
+  const setup = wallsFixture();
+  const horses = [[5, 6], [6, 6], [5, 7]].map(([c, r]) => spawnUnit(setup.fixture, 0, 'Horseman', fromOffset(c!, r!), false).id);
+  refreshVision(setup.fixture);
+  const engine = new FixtureClient();
+  engine.load(coreFixture(setup.fixture));
+  const first = engine.view(0);
+  engine.endTurn({ 0: await addCampaignOrders(first, setCampaign([], first, horses, setup.open)) });
+  const view = engine.view(0);
+  const held = await addCampaignOrders(view, []);
+  expect(held.length).toBeGreaterThan(0);
+
+  const sockets: FakeSocket[] = [];
+  vi.stubGlobal('WebSocket', class extends FakeSocket { constructor(url: string) { super(url); sockets.push(this); } });
+  useGame.setState({ client: null, views: null, net: { status: { mode: 'server', has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: null, conn: 'connecting' } });
+  useGame.getState().joinSeat(0, 'Explorer');
+  const socket = sockets[0]; socket.open();
+  socket.push({ type: 'welcome', seat: 0, game_id: 'campaign', orders: held });
+  socket.push({ type: 'view', view });
+  const inCampaign = () => {
+    const s = useGame.getState();
+    return s.views![0].units.filter((u) => campaignOf(u, s.orders[0]) === setup.open).map((u) => u.id);
+  };
+  return { socket, view, horses, inCampaign };
+}
+
+it('Online keeps units in their campaign when the page reloads while Ready', async () => {
+  const { socket, horses, inCampaign } = await rejoinWhileReady();
+  await vi.waitFor(() => {
+    expect(useGame.getState().busy).toBeNull();
+    expect(inCampaign()).toEqual(horses);
+  });
+  await useGame.getState().toggleReady();
+  expect(socket.sent.at(-1)).toMatchObject({ type: 'ready', ready: true });
+  expect(useGame.getState().orders[0].filter((o) => o.type === 'SetCampaign')).toEqual([]);
+});
+
+it('Online holds Ready until the campaigns are restored, even when another view of the turn arrives', async () => {
+  let release!: () => void;
+  restore.held = new Promise((done) => { release = done; });
+  const { socket, view, horses, inCampaign } = await rejoinWhileReady();
+  await vi.waitFor(() => expect(useGame.getState().busy).toBe('Planning automation…'));
+  // A teammate's diplomacy sends the same turn's view again while the restore is still waiting.
+  socket.push({ type: 'view', view: structuredClone(view) });
+  const before = socket.sent.length;
+  await useGame.getState().toggleReady();
+  expect(socket.sent.slice(before)).toEqual([]);
+  expect(useGame.getState().ready[0]).toBe(false);
+
+  release();
+  await vi.waitFor(() => {
+    expect(useGame.getState().busy).toBeNull();
+    expect(inCampaign()).toEqual(horses);
+  });
+  await useGame.getState().toggleReady();
+  expect(socket.sent.at(-1)).toMatchObject({ type: 'ready', ready: true });
+  expect(useGame.getState().orders[0].filter((o) => o.type === 'SetCampaign')).toEqual([]);
 });
 
 it('excludes persisted automation from the idle cycle and rejects planning for teammates', async () => {

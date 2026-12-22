@@ -5,6 +5,7 @@
 
 pub mod camera;
 pub mod chunks;
+pub mod effects;
 pub mod files;
 pub mod forest;
 pub mod geom;
@@ -23,6 +24,7 @@ pub mod work;
 
 pub use camera::Camera;
 pub use chunks::Chunks;
+pub use effects::Effects;
 pub use gpu::MapRenderer;
 pub use headless::Headless;
 pub use landscape::Landscape;

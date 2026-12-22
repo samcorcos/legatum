@@ -13,6 +13,7 @@
 
 mod common;
 
+use legatum_render::pieces::Piece;
 use legatum_render::{Camera, Chunks, Headless, Pieces, build_with};
 
 #[test]
@@ -95,4 +96,43 @@ fn units_and_banners_match_the_web_map() {
         }
     }
     assert!(failures.is_empty(), "off the web map: {failures:?}");
+}
+
+/// The app paints pieces off the drawing thread, so a banner that changes shows its last painting until the new one is
+/// back. Renders that paint at once (every other test here) cannot see the gap.
+#[test]
+fn a_banner_stays_up_while_its_changes_paint() {
+    let (w, h) = (1200.0, 800.0);
+    let cam = Camera::on_tile(20, 23, 1.2);
+    let mut view = common::view("p892-sea-rect-t141");
+    for c in &mut view.cities {
+        (c.hp, c.walls_max_hp, c.walls_hp) = (c.max_hp, 100, 100);
+    }
+    let mut pieces = Pieces::new(common::art(), 1.0, true);
+    let mut show = |view: &legatum_core::view::PlayerView, settle: bool, what: &str| {
+        pieces.update(view);
+        let all = pieces.placed(&cam, w, h);
+        let banners = all
+            .iter()
+            .filter(|p| matches!(p.piece, Piece::Banner(_)))
+            .count();
+        assert!(banners >= 4, "only {banners} banners in the frame");
+        let first = pieces.visible(&cam, w, h).len();
+        if !settle {
+            assert_eq!(first, all.len(), "{what}: a piece is missing");
+        }
+        while !pieces.settled() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            pieces.visible(&cam, w, h);
+        }
+    };
+    show(&view, true, "first paint");
+    view.cities.iter_mut().for_each(|c| c.walls_hp = 60);
+    show(&view, false, "the first hit on the Walls");
+    view.cities.iter_mut().for_each(|c| c.walls_hp = 0);
+    show(&view, false, "the Walls fall");
+    view.cities.iter_mut().for_each(|c| c.hp = 40);
+    show(&view, false, "the city is hurt");
+    view.cities.iter_mut().for_each(|c| c.population += 1);
+    show(&view, false, "a new turn's population");
 }

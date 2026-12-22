@@ -13,6 +13,7 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
+use crate::playback::{self, Playback};
 use legatum_client::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, Screen, Suggestion, advisor_suggestion,
 };
@@ -1025,6 +1026,8 @@ impl ClientSession {
         if new_turn {
             remote.new_turn();
         }
+        // A reconnect can skip turns: only a turn told as it ends is played on the map.
+        let live = new_turn && resync.is_none();
         let mut held = false;
         match resync {
             Some(orders) if new_turn => {
@@ -1069,6 +1072,12 @@ impl ClientSession {
         }
         if let Some(result) = turn {
             let events = result["events"].clone();
+            if live {
+                let first = self.selected_unit().map(|u| u.pos);
+                let fights = Playback::of(&events, &before, &self.view).then_go_to(first);
+                playback::publish(self.handle, fights);
+            }
+            let feel = playback::battle_feel(&parse_events(&events), self.view.me);
             // The seat's own view as it planned the turn that ended; none if this phone missed that turn.
             let planned = Some(&before).filter(|b| same_game && result["turn"] == b.turn);
             let report = turn_report(planned, &self.view, &result, &events);
@@ -1083,6 +1092,7 @@ impl ClientSession {
                 "finished": result["finished"],
                 "winner": result["winner"],
                 "events": events,
+                "feel": feel,
             }));
         } else if self.view.finished && !before.finished {
             // The game ended while this phone was away: its last turn's events are gone, but not its end.
@@ -2361,8 +2371,13 @@ impl ClientSession {
         let plan_start_ms = ms(step);
         self.start_advice();
         let events = result["events_by_player"][self.me.to_string()].take();
+        let step = Instant::now();
+        playback::publish(self.handle, Playback::of(&events, &before, &self.view));
+        let playback_ms = ms(step);
         let report = turn_report(Some(&before), &self.view, &result, &events);
-        let moments = crate::moments::moments(&before, &self.view, &parse_events(&events));
+        let seen = parse_events(&events);
+        let feel = playback::battle_feel(&seen, self.view.me);
+        let moments = crate::moments::moments(&before, &self.view, &seen);
         self.queue_moments(moments);
         let lines = crate::report::summary(&report, TURN_LINES);
         self.report = Some(report);
@@ -2373,6 +2388,7 @@ impl ClientSession {
             "finished": result["finished"],
             "winner": result["winner"],
             "events": events,
+            "feel": feel,
             "planned_ahead": planned_ahead,
             "ms": {
                 "total": ms(start),
@@ -2381,6 +2397,8 @@ impl ClientSession {
                 "view": view_ms,
                 // Handing the state to the background plan.
                 "plan_start": plan_start_ms,
+                // Working out what the map plays of the fights.
+                "playback": playback_ms,
             },
         }));
         Ok(())
@@ -2997,6 +3015,7 @@ impl Drop for ClientSession {
     fn drop(&mut self) {
         // A plan still running finishes on its own and is dropped.
         MARKS.with(|m| m.borrow_mut().remove(&self.handle));
+        playback::forget(self.handle);
         crate::online::forget_view(self.handle);
         GAMES.with(|g| {
             if let Ok(mut games) = g.try_borrow_mut() {
@@ -3839,6 +3858,51 @@ mod tests {
         }];
         name_orbs_under_more(&mut steps, &more[1..]);
         assert_eq!(steps[0].instruction, "Tap Ranged Attack.");
+    }
+
+    /// What the map plays of a turn comes from the player's own report of it, never from the whole turn: fights in a
+    /// late game's fog are not in it, and every one that plays was in sight before or after the turn.
+    #[test]
+    fn the_map_plays_only_the_fights_the_player_saw() {
+        let save =
+            include_str!("../../wasm/tests/fixtures/saves/p892-blue-rects-t117.current.legatum");
+        let mut s = ClientSession::load(save).unwrap();
+        // The same seat of the same game, as an online guest is told of it.
+        let remote = crate::online::RemoteTurn::new("g".into(), 0, false);
+        let mut guest = ClientSession::remote(s.view.clone(), Vec::new(), remote).unwrap();
+        let mut played = 0;
+        for _ in 0..4 {
+            let before = s.view.clone();
+            s.end_turn().unwrap();
+            let told = s.last_turn.clone().unwrap();
+            guest.remote_view(s.view.clone(), "g", Some(told.clone()), None);
+            assert_eq!(
+                sorted(playback::fights(guest.handle)),
+                sorted(playback::fights(s.handle))
+            );
+            assert_eq!(guest.last_turn.as_ref().unwrap()["feel"], told["feel"]);
+            let seen = |h: Hex| {
+                let on = |v: &PlayerView| v.tile(h).is_some_and(|t| t.visible);
+                on(&before) || on(&s.view)
+            };
+            for at in playback::fights(s.handle) {
+                assert!(seen(at), "a fight at {at:?} played out of sight");
+                played += 1;
+            }
+        }
+        assert!(played > 0, "the save has fights to play");
+        // A guest back after missing turns is shown the game as it stands: nothing old plays.
+        let last = sorted(playback::fights(guest.handle));
+        let mut later = s.view.clone();
+        later.turn += 3;
+        let told = json!({ "turn": later.turn - 1, "events": [] });
+        guest.remote_view(later, "g", Some(told), Some(Vec::new()));
+        assert_eq!(sorted(playback::fights(guest.handle)), last);
+    }
+
+    fn sorted(mut hexes: Vec<Hex>) -> Vec<Hex> {
+        hexes.sort_by_key(|h| (h.q, h.r));
+        hexes
     }
 
     /// A walled enemy city two columns from a Spearman: the card must count the city's shot

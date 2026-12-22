@@ -7,3 +7,5 @@ added up to more than the one box on the left, so the aircraft's card was the ch
 The selected unit's or aircraft's card now has its own weight (`CONTROLS` in `app/src/map/placeCard.ts`), above several
 edge panels and below the unit itself. If a card lands somewhere odd, log the boxes it was given before changing the
 weights: a wrapper counts even where it is transparent.
+
+**Follow-up (#2539):** a flat weight ties every spot that touches the card, so the first one tried won, often covering all of it. The weight now also grows with the share covered. A narrower forecast is no way out: at this height its width is what keeps its last lines from being cut off.

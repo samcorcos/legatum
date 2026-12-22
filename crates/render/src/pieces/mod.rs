@@ -8,13 +8,14 @@
 //! painted on rayon's threads, and until it is back the same piece at its last size stands in, scaled.
 //!
 //! Selection, reach, routes and pending orders are `crate::overlay`'s. Not drawn yet: every attack preview;
-//! combat, movement and idle animation; siege rings and bars; veteran name ribbons; the strength cue; occupation
+//! plain moves and idle animation; siege rings and bars; veteran name ribbons; the strength cue; occupation
 //! padlocks; air wings over banners; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A banner with a unit
 //! behind it stays whole, as the web draws it on a touch screen (`bannerUnitOverlapAlpha`); with a mouse the web fades
 //! it to 42%.
 
 pub mod art;
 pub mod banners;
+pub mod fx;
 pub mod ink;
 pub mod layout;
 pub mod units;
@@ -27,6 +28,7 @@ use legatum_core::view::PlayerView;
 use tiny_skia::Pixmap;
 
 pub use art::PieceArt;
+pub use fx::PieceFx;
 use ink::{Ink, Pen};
 pub use layout::{CssCamera, Piece, Placed};
 
@@ -35,6 +37,7 @@ use crate::terrain::art::TerrainArt;
 
 /// Each player's colours on the map, by player id: the faction whose colour it wears (`colorFactions`), its map
 /// colour (`mapPlayerColor`) and its ink (`playerInk`).
+#[derive(Clone)]
 pub struct Seats {
     /// The faction each player plays, and the faction whose colour it wears.
     plays: HashMap<u8, Faction>,
@@ -134,17 +137,28 @@ pub fn paint(art: &TerrainArt, piece: &Piece, dpr: f64) -> Painted {
     Painted { pixels, origin }
 }
 
-/// The same piece at any size, and its size: what stands in while a new size paints.
+/// The same piece at any size, and its size: what stands in while a new painting is made.
 fn family(piece: &Piece) -> (Piece, f64) {
     match piece {
+        // At any health too: a bar that drains shows its last value while the next one paints.
         Piece::Unit(u) => (
-            Piece::Unit(units::UnitLook { q2: 0, ..u.clone() }),
+            Piece::Unit(units::UnitLook {
+                q2: 0,
+                hp: 0,
+                ..u.clone()
+            }),
             u.q2 as f64,
         ),
+        // Whatever a turn or a blow changes on it too: the first hit adds a bar.
         Piece::Banner(b) => (
             Piece::Banner(banners::BannerLook {
                 fs2: 0,
-                ..b.clone()
+                spec: banners::Spec {
+                    pop: None,
+                    ..b.spec.clone()
+                },
+                meters: Vec::new(),
+                bar: None,
             }),
             b.fs2 as f64,
         ),
@@ -152,7 +166,8 @@ fn family(piece: &Piece) -> (Piece, f64) {
             Piece::Seal(banners::SealLook { r2: 0, ..s.clone() }),
             s.r2 as f64,
         ),
-        other => (other.clone(), 1.0),
+        Piece::Pip(p) => (Piece::Pip(units::PipLook { hp: 0, ..p.clone() }), 1.0),
+        Piece::Name(_) | Piece::Wing(_) => (piece.clone(), 1.0),
     }
 }
 
@@ -162,6 +177,8 @@ pub struct SpriteQuad {
     pub pixels: Arc<Pixmap>,
     pub rect: [f32; 4],
     pub alpha: f32,
+    /// Turned by this many radians about a world point.
+    pub turn: Option<([f32; 2], f32)>,
 }
 
 /// Painted pieces kept beyond those on screen (the web keeps 600 sprites).
@@ -174,6 +191,8 @@ pub struct Pieces {
     background: bool,
     view: Option<Arc<PlayerView>>,
     seats: Option<Seats>,
+    /// The moment of the playback shown, if one is on.
+    fx: Option<PieceFx>,
     ready: HashMap<Piece, (Arc<Painted>, u64)>,
     /// The last painted size of each piece, for stand-ins.
     latest: HashMap<Piece, (Arc<Painted>, f64)>,
@@ -193,6 +212,7 @@ impl Pieces {
             background,
             view: None,
             seats: None,
+            fx: None,
             ready: HashMap::new(),
             latest: HashMap::new(),
             pending: HashSet::new(),
@@ -211,6 +231,16 @@ impl Pieces {
     pub fn update_shared(&mut self, view: Arc<PlayerView>) {
         self.seats = Some(Seats::of(&view));
         self.view = Some(view);
+    }
+
+    /// Show the pieces as they stand at this moment of a playback (None: at rest, as the view has them).
+    pub fn set_fx(&mut self, fx: Option<PieceFx>) {
+        self.fx = fx;
+    }
+
+    /// The shown game's colours.
+    pub fn seats(&self) -> Option<&Seats> {
+        self.seats.as_ref()
     }
 
     /// Whether no piece is still painting.
@@ -233,30 +263,41 @@ impl Pieces {
         let (Some(view), Some(seats)) = (&self.view, &self.seats) else {
             return Vec::new();
         };
-        let cam = CssCamera {
-            center: [camera.center[0] as f64, camera.center[1] as f64],
-            zoom: camera.zoom as f64 / self.dpr,
-            w: w as f64 / self.dpr,
-            h: h as f64 / self.dpr,
-        };
-        layout::layout(view, seats, &self.art.pieces, self.art.cities.as_ref(), cam)
+        let cam = CssCamera::of(camera, self.dpr, w, h);
+        let towns = self.art.cities.as_ref();
+        let fx = self.fx.as_ref();
+        layout::layout(view, seats, &self.art.pieces, towns, cam, fx)
     }
 
     /// The pieces to draw for `camera` on a `w` x `h` device-px target, bottom first. Asks for the ones not painted.
     pub fn visible(&mut self, camera: &Camera, w: f32, h: f32) -> Vec<SpriteQuad> {
         self.frame += 1;
         self.collect();
-        let placed = self.placed(camera, w, h);
-        for p in &placed {
+        let d = self.dpr;
+        let mut placed: Vec<(Placed, Option<(f64, f64)>)> = self
+            .placed(camera, w, h)
+            .into_iter()
+            .map(|p| (p, None))
+            .collect();
+        if let (Some(fx), Some(view), Some(seats)) = (&self.fx, &self.view, &self.seats) {
+            let cam = CssCamera::of(camera, d, w, h);
+            // Over the living units, under every name and banner.
+            let units = |p: &(Placed, _)| matches!(p.0.piece, Piece::Unit(_) | Piece::Pip(_));
+            let at = placed.iter().rposition(units).map_or(0, |i| i + 1);
+            let fallen = fx::ghosts(fx, view, seats, &self.art.pieces, cam)
+                .into_iter()
+                .map(|g| (g.placed, Some((g.turn, g.foot))));
+            placed.splice(at..at, fallen);
+        }
+        for (p, _) in &placed {
             if !self.ready.contains_key(&p.piece) && !self.pending.contains(&p.piece) {
                 self.request(p.piece.clone());
             }
         }
         // Painted on this thread: they are back already.
         self.collect();
-        let d = self.dpr;
         let mut out = Vec::with_capacity(placed.len());
-        for p in placed {
+        for (p, topple) in placed {
             let shown = match self.ready.get_mut(&p.piece) {
                 Some((painted, seen)) => {
                     *seen = self.frame;
@@ -283,6 +324,10 @@ impl Pieces {
                 pixels: painted.pixels.clone(),
                 rect: [a[0], a[1], b[0], b[1]],
                 alpha: p.alpha,
+                turn: topple.filter(|t| t.0 != 0.0).map(|(turn, foot)| {
+                    let feet = camera.screen_to_world(ax as f32, (ay + foot * d) as f32, w, h);
+                    (feet, turn as f32)
+                }),
             });
         }
         self.evict();
