@@ -145,8 +145,8 @@ describe('unit intro copy agrees with its stat row', () => {
   });
 });
 
-it("a World War unit's card says it has no class bonuses, once; an earlier unit's and an aircraft's do not", () => {
+it("a World War unit's card says it has no class bonuses, once; an earlier, ranged or air unit's does not", () => {
   const says = (kind: UnitKind) => unitIntroCopy({ id: kind, kind, faction: 'Switzerland' }).description.split(NO_CLASS_BONUS).length - 1;
-  for (const kind of ['Infantry', 'Tank', 'Artillery', 'HunterKiller'] as const) expect(says(kind), kind).toBe(1);
-  for (const kind of ['Cavalry', 'EarlyTank', 'Fighter', 'Settler'] as const) expect(says(kind), kind).toBe(0);
+  for (const kind of ['Infantry', 'Tank', 'HunterKiller'] as const) expect(says(kind), kind).toBe(1);
+  for (const kind of ['Cavalry', 'EarlyTank', 'Artillery', 'Fighter', 'Settler'] as const) expect(says(kind), kind).toBe(0);
 });
