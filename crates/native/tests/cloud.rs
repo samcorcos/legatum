@@ -967,7 +967,6 @@ fn a_game_removed_on_another_device_does_not_come_back() {
     assert!(server.saves.contains_key(other.campaign()));
 }
 
-/// A list that could not be read says nothing about what was removed: the turn stays unsent and goes up after the next.
 /// The account is at its limit of games, so the list cannot show that one was removed: the server's refusal does.
 #[test]
 fn a_game_the_server_says_was_removed_stops_syncing_until_asked() {
@@ -998,6 +997,7 @@ fn a_game_the_server_says_was_removed_stops_syncing_until_asked() {
     assert_eq!(phone.page()["status"], "Synced");
 }
 
+/// A list that could not be read says nothing about what was removed: the turn stays unsent and goes up after the next.
 #[test]
 fn a_list_that_fails_removes_nothing() {
     let (mut phone, mut server) = (Phone::new("list-fails"), Server::default());
