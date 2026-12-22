@@ -1349,9 +1349,11 @@ impl ClientSession {
                     // A page covers the map: a tap that reaches it only puts the page away.
                 } else if self.page.is_some() {
                     self.close_page();
+                } else if self.picker.take().is_some() {
+                    // Only puts the picker away, over an aim too: the aim's forecast was hidden.
                 } else if self.air_aiming() {
                     self.air_tap(hex)?;
-                } else if self.picker.take().is_none() {
+                } else {
                     self.tap(hex)?;
                 }
             }

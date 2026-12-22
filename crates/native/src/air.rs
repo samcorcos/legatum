@@ -1266,6 +1266,25 @@ mod tests {
         );
     }
 
+    /// Research opened over an aim hides the aim's forecast: a tap on the map only puts it away.
+    #[test]
+    fn a_tap_that_closes_research_gives_no_air_order() {
+        let mut w = world(5);
+        for (aim, target) in [("recon", at(10, 2)), ("strike", w.foe_unit)] {
+            call(
+                &mut w.session,
+                json!({"m": "aim_air", "plane": w.bomber.0, "aim": aim}),
+            );
+            call(&mut w.session, json!({"m": "open_research"}));
+            assert!(w.session.picker.is_some());
+            let snap = call(&mut w.session, json!({"m": "tap", "hex": target}));
+            assert!(w.session.picker.is_none(), "{aim}: the picker is away");
+            assert!(air_orders(&w.session, w.bomber).is_empty(), "{aim}");
+            let aimed = snap.air_aim.expect("the aim is still on");
+            assert!(aimed.target.is_none(), "{aim}: the tap picked no target");
+        }
+    }
+
     /// War declared this turn makes a Peace target strikable in the same turn: the page and the aim say the strike
     /// waits for the War to start (the web's words, "starts", never "begins").
     #[test]
