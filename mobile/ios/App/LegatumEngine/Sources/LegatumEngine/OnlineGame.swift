@@ -135,6 +135,29 @@ struct OnlineTurnStatus: Decodable {
     let connection: String
     let host: Bool
     let secondsLeft: Int?
+    /// This seat's empire is out of the game: the watch screen (NativeOnlineWatch.swift).
+    let watch: OnlineWatchStatus?
+}
+
+/// An online game this seat's empire is out of (`OnlineWatch` in crates/native/src/online.rs).
+struct OnlineWatchStatus: Decodable {
+    /// The turn the map shows (a finished game's: the one it ended on).
+    let turn: Int
+    let endLine: String?
+    let leaders: [WatchLeader]
+    /// Whose eyes the map is seen through, and every choice: none until the whole team is out.
+    let perspective: WatchPerspective?
+    let perspectives: [WatchPerspective]
+    /// This phone moves the game on: every human empire has fallen and it is the first connected seat.
+    let paces: Bool
+    let playing: Bool
+    let ready: Bool
+    /// Who the turn waits for, or who moves the game on.
+    let line: String?
+    /// While playing: how long this turn stays before Ready goes by itself.
+    let nextInMs: Int?
+    /// The map's handle for this view: the map is shown again when it changes.
+    let map: UInt32
 }
 
 struct OnlineSeatLine: Decodable, Identifiable {

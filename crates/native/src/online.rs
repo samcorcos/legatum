@@ -21,9 +21,10 @@ pub mod wire;
 use crate::session::ClientSession;
 use host::{HostSide, Pumped};
 use legatum_client::lobby::{self, LobbyMode, MapSizeId};
+use legatum_client::observer;
 use legatum_core::forecast::BattleForecast;
-use legatum_core::{AiDifficulty, Faction, Hex, Order, OrderError, PlayerView, UnitId};
-use seat::{Conn, GameEvent, SeatLink, SeatStatus};
+use legatum_core::{AiDifficulty, Faction, Hex, Order, OrderError, PlayerId, PlayerView, UnitId};
+use seat::{Conn, GameEvent, SeatLink, SeatStatus, Watch};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::cell::RefCell;
@@ -132,6 +133,16 @@ pub struct RemoteTurn {
     forecast_req: HashMap<u64, ForecastAsk>,
     /// How many forecast questions may still go, and when that was counted (ms).
     forecast_room: (f64, f64),
+    /// What the host last said about watching: whether it unlocked the whole map for this seat, and whose view it sent.
+    pub watch: Watch,
+    /// The host lets a seat whose whole team is out choose whose view it sees.
+    pub perspectives: bool,
+    /// Whose view to ask the host for (inside, `None`: the whole map), until it goes.
+    pub want_perspective: Option<Option<u8>>,
+    /// Watching while this phone moves the game on: Ready by itself once each turn has had its time.
+    pub playing: bool,
+    /// How long the fights of the turn on screen play, in ms (0 when none do).
+    pub fights_ms: f64,
 }
 
 impl RemoteTurn {
@@ -153,6 +164,11 @@ impl RemoteTurn {
             asked: RefCell::new(Vec::new()),
             forecast_req: HashMap::new(),
             forecast_room: (FORECAST_BURST, 0.0),
+            watch: Watch::default(),
+            perspectives: false,
+            want_perspective: None,
+            playing: false,
+            fights_ms: 0.0,
         }
     }
 
@@ -278,11 +294,7 @@ impl RemoteTurn {
                 .map(|p| legatum_core::data::faction_adjective(p.faction).to_string())
                 .unwrap_or_else(|| people_adjective(&s.faction))
         };
-        let others = || {
-            self.seats
-                .iter()
-                .filter(|s| s.seat != self.seat && alive(s.player))
-        };
+        let others = || self.others_alive(view);
         let away: Vec<&SeatStatus> = if self.conn == Conn::Open {
             others().filter(|s| !s.connected).collect()
         } else {
@@ -331,8 +343,126 @@ impl RemoteTurn {
             connection: self.conn,
             host: self.host,
             seconds_left: self.seconds_left,
+            watch: None,
         }
     }
+
+    /// The other seats whose empires are still in the game.
+    fn others_alive<'a>(
+        &'a self,
+        view: &'a PlayerView,
+    ) -> impl Iterator<Item = &'a SeatStatus> + 'a {
+        self.seats.iter().filter(move |s| {
+            s.seat != self.seat
+                && view
+                    .players
+                    .iter()
+                    .find(|p| p.id.0 == s.player)
+                    .is_none_or(|p| p.alive)
+        })
+    }
+
+    /// The connected seat that moves the game on once every human empire has fallen: the first (the web's
+    /// `observerController`). This phone counts as connected.
+    fn pacer(&self) -> Option<&SeatStatus> {
+        self.seats
+            .iter()
+            .filter(|s| s.seat == self.seat || s.connected)
+            .min_by_key(|s| s.seat)
+    }
+
+    /// Watching, this phone moves the game on: every human empire has fallen and it is the first connected seat
+    /// (the web's `canResolveToEnd`). With no seats known yet, it is.
+    pub fn paces(&self, view: &PlayerView) -> bool {
+        !view.finished
+            && !view.players.iter().any(|p| p.is_human && p.alive)
+            && self.pacer().is_none_or(|s| s.seat == self.seat)
+    }
+
+    /// Watching, Ready goes by itself (the web's `readyObserver`): the turn never waits for a seat that is out of the
+    /// game, unless this phone moves the game on.
+    pub(crate) fn auto_ready(&self, view: &PlayerView, seat: PlayerId) -> bool {
+        seat_out(view, seat)
+            && !view.finished
+            && self.conn == Conn::Open
+            && !self.ready
+            && self.want_ready.is_none()
+            && !self.paces(view)
+    }
+
+    /// What the watch screen draws once this seat's empire is out of the game (`seat` is its player, `map` the
+    /// handle the map draws the view under); none while it plays.
+    pub fn watch_status(&self, view: &PlayerView, seat: PlayerId, map: u32) -> Option<OnlineWatch> {
+        if !seat_out(view, seat) {
+            return None;
+        }
+        let current = self.watch.perspective.map(PlayerId);
+        let rows = if self.watch.observer && self.perspectives {
+            observer::perspective_rows(view, current)
+        } else {
+            Vec::new()
+        };
+        let paces = self.paces(view);
+        let line = if view.finished || paces {
+            None
+        } else if view.players.iter().any(|p| p.is_human && p.alive) {
+            let waiting: Vec<String> = self
+                .others_alive(view)
+                .filter(|s| !s.ready)
+                .map(shown_name)
+                .collect();
+            (!waiting.is_empty()).then(|| format!("Waiting for {}", names_list(waiting)))
+        } else {
+            self.pacer()
+                .map(|s| format!("{} controls the remaining turns.", shown_name(s)))
+        };
+        Some(OnlineWatch {
+            turn: observer::end_turn(view),
+            end_line: observer::end_line(view),
+            leaders: observer::leaders(view),
+            perspective: rows.iter().find(|r| r.on).cloned(),
+            perspectives: rows,
+            paces,
+            playing: paces && self.playing,
+            ready: self.ready,
+            line,
+            next_in_ms: (paces && self.playing && !self.ready && self.conn == Conn::Open)
+                .then(|| observer::step_delay_ms(observer::Speed::One, self.fights_ms)),
+            map,
+        })
+    }
+}
+
+/// This seat's empire is out of the game.
+pub(crate) fn seat_out(view: &PlayerView, seat: PlayerId) -> bool {
+    view.players.iter().any(|p| p.id == seat && !p.alive)
+}
+
+/// An online game this seat's empire is out of, as the watch screen draws it (the web's spectator mode: `ObserverBar`,
+/// `SeatBar`'s Observing): the turn, the leaders, whose eyes the map is seen through, and who moves the game on.
+#[derive(Debug, Serialize)]
+pub struct OnlineWatch {
+    /// The turn the map shows (a finished game's: the one it ended on).
+    pub turn: u32,
+    /// How the game ended, once it has.
+    pub end_line: Option<String>,
+    pub leaders: Vec<observer::Leader>,
+    /// Whose eyes the map is seen through, and every choice: none until the host lets this seat choose (its whole
+    /// team, AI teammates included, is out).
+    pub perspective: Option<observer::PerspectiveRow>,
+    pub perspectives: Vec<observer::PerspectiveRow>,
+    /// This phone moves the game on: every human empire has fallen and it is the first connected seat.
+    pub paces: bool,
+    /// Moving the game on by itself (Play).
+    pub playing: bool,
+    /// This seat is Ready: the turn is ending.
+    pub ready: bool,
+    /// Who the turn waits for, or who moves the game on.
+    pub line: Option<String>,
+    /// While playing: how long this turn stays before Ready goes by itself.
+    pub next_in_ms: Option<u32>,
+    /// The map's handle for this view: the map is shown again when it changes.
+    pub map: u32,
 }
 
 /// A seat's player as the screens name them: "A player" when they gave no name.
@@ -402,6 +532,8 @@ pub struct TurnStatus {
     pub connection: Conn,
     pub host: bool,
     pub seconds_left: Option<u32>,
+    /// This seat's empire is out of the game: the watch screen (`OnlineWatch`).
+    pub watch: Option<OnlineWatch>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1441,10 +1573,18 @@ impl Online {
                     game_id,
                     turn,
                     resync,
+                    watch,
                 } => match &mut self.session {
-                    Some(session) => session.remote_view(*view, &game_id, turn, resync),
+                    Some(session) => {
+                        if let Some(r) = session.remote_mut() {
+                            r.perspectives = link.perspectives;
+                        }
+                        session.remote_view(*view, &game_id, turn, resync, watch)
+                    }
                     None => {
-                        let remote = RemoteTurn::new(game_id, link.seat.unwrap_or(0), host);
+                        let mut remote = RemoteTurn::new(game_id, link.seat.unwrap_or(0), host);
+                        remote.watch = watch;
+                        remote.perspectives = link.perspectives;
                         match ClientSession::remote(*view, resync.unwrap_or_default(), remote) {
                             Ok(mut session) => {
                                 if let Some(r) = session.remote_mut() {
@@ -1520,10 +1660,14 @@ impl Online {
         let (Some(session), Some(link)) = (&mut self.session, &mut self.link) else {
             return;
         };
+        session.remote_watch_ready();
         let (turn, orders) = session.remote_plan();
         let Some(r) = session.remote_mut() else {
             return;
         };
+        if let Some(who) = r.want_perspective.take() {
+            link.set_perspective(who);
+        }
         if r.sent.as_ref() != Some(&orders) && link.send_orders(turn, &orders) {
             r.sent = Some(orders.clone());
             r.validating.push_back(orders);

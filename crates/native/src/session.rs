@@ -147,6 +147,14 @@ pub enum Request {
     },
     /// Resolve the turn with the pending orders.
     EndTurn,
+    /// Watching an online game this seat is out of: see it as the whole map (`who` null) or as one empire.
+    WatchPerspective {
+        who: Option<u8>,
+    },
+    /// Watching an online game this phone moves on: Ready by itself after each turn (Play), or not (Pause).
+    WatchPlay {
+        on: bool,
+    },
     /// Plan the AI's orders on a background thread while the player plans (on by default).
     PlanAhead {
         on: bool,
@@ -691,6 +699,9 @@ const MAX_REWINDS: usize = 1000;
 
 /// End turn refused while the connection is down; a reconnect takes it back.
 const READY_WHEN_CONNECTED: &str = "You can be Ready once you are connected again.";
+/// Whose view is chosen only once the whole team is out (the host refuses it before).
+const WATCH_LOCKED: &str =
+    "You can choose whose view you see once your whole team is out of the game.";
 
 impl Carried {
     fn from_envelope(envelope: &SaveEnvelope) -> Carried {
@@ -757,9 +768,20 @@ fn leaving_turn(view: &PlayerView) -> String {
     }
 }
 
-/// The player's empire is still in the game.
-fn in_play(view: &PlayerView) -> bool {
-    view.players.iter().any(|p| p.id == view.me && p.alive)
+/// The player's empire (`seat`) is still in the game. Watching an online game, the view can be another empire's.
+fn in_play(view: &PlayerView, seat: PlayerId) -> bool {
+    view.players.iter().any(|p| p.id == seat && p.alive)
+}
+
+/// The view as the seat would read it (`me` and `team` its own), for what speaks to the player: the end of the game
+/// seen while watching another empire.
+fn as_seat(view: &PlayerView, seat: PlayerId) -> PlayerView {
+    let mut view = view.clone();
+    if let Some(team) = view.players.iter().find(|p| p.id == seat).map(|p| p.team) {
+        view.me = seat;
+        view.team = team;
+    }
+    view
 }
 
 /// Whether a request opens a page or a picker over the map.
@@ -1000,6 +1022,8 @@ impl ClientSession {
         mut remote: crate::online::RemoteTurn,
     ) -> Result<ClientSession, String> {
         remote.sent = Some(orders.clone());
+        // The host sends a (re)joined seat its own view first: its anchor is the seat.
+        let view_me = view.me;
         let mut session = ClientSession {
             supply: Default::default(),
             handle: crate::next_handle(),
@@ -1046,14 +1070,14 @@ impl ClientSession {
         if session.view.finished {
             let end = crate::moments::end_moment(&session.view, None);
             session.queue_moments(vec![end]);
-        } else if !in_play(&session.view) {
+        } else if !in_play(&session.view, view_me) {
             let fallen = crate::moments::fallen_moment(&session.view);
             session.queue_moments(vec![fallen]);
         }
         crate::online::publish_view(session.handle, &session.view);
         session.drop_campaign_orders();
-        // A finished game has no orders to give.
-        if !session.view.finished {
+        // A finished game has no orders to give, nor an empire out of it.
+        if !session.view.finished && in_play(&session.view, view_me) {
             let first = next_unit_needing_orders(&session.view, &session.plan.orders, None);
             session.select(first.map(Selection::Unit));
         }
@@ -1103,13 +1127,22 @@ impl ClientSession {
         game_id: &str,
         turn: Option<Value>,
         resync: Option<Vec<Order>>,
+        watch: crate::online::seat::Watch,
     ) {
+        let seat = PlayerId(self.me);
         let Some(remote) = self.online.as_mut() else {
             return;
         };
         let same_game = remote.game_id == game_id;
         let new_turn = !same_game || self.view.turn != view.turn;
         remote.game_id = game_id.to_string();
+        // Another empire's eyes (or the whole map again): the map opens on the new view under a handle of its own,
+        // with no fights carried over from the last (the observer's `set_perspective`).
+        let switched = remote.watch.perspective != watch.perspective;
+        remote.watch = watch;
+        if switched {
+            remote.fights_ms = 0.0;
+        }
         if new_turn {
             remote.new_turn();
         }
@@ -1136,6 +1169,19 @@ impl ClientSession {
             None => {}
         }
         let before = std::mem::replace(&mut self.view, view);
+        // Out of the game before this view: only the game's end still speaks to the player.
+        let was_out = same_game && !in_play(&before, seat);
+        if !in_play(&self.view, seat) {
+            // An empire out of the game gives no orders.
+            self.plan = Plan::default();
+        }
+        if switched {
+            let old = self.handle;
+            MARKS.with(|m| m.borrow_mut().remove(&old));
+            playback::forget(old);
+            crate::online::forget_view(old);
+            self.handle = crate::next_handle();
+        }
         if held {
             self.drop_campaign_orders();
         }
@@ -1151,8 +1197,8 @@ impl ClientSession {
             self.close_air();
             self.reset_unit_orders();
             self.selected = None;
-            // A finished game has no orders to give.
-            if !self.view.finished {
+            // A finished game has no orders to give, nor an empire out of it.
+            if !self.view.finished && in_play(&self.view, seat) {
                 let first = next_unit_needing_orders(&self.view, &self.plan.orders, None);
                 self.select(first.map(Selection::Unit));
             }
@@ -1162,13 +1208,30 @@ impl ClientSession {
             if live {
                 let first = self.selected_unit().map(|u| u.pos);
                 let fights = Playback::of(&events, &before, &self.view).then_go_to(first);
+                if let Some(r) = self.online.as_mut() {
+                    r.fights_ms = fights.length_ms();
+                }
                 playback::publish(self.handle, fights);
             }
             let feel = playback::battle_feel(&parse_events(&events), self.view.me);
             // The seat's own view as it planned the turn that ended; none if this phone missed that turn.
             let planned = Some(&before).filter(|b| same_game && result["turn"] == b.turn);
             let report = turn_report(planned, &self.view, &result, &events);
-            let moments = crate::moments::moments(&before, &self.view, &parse_events(&events));
+            let moments = if was_out {
+                // Watching: the view can be any empire's, and only the end is the player's.
+                let won = parse_events::<legatum_core::Event>(&events)
+                    .into_iter()
+                    .find_map(|e| match e {
+                        legatum_core::Event::GameWon { reason, .. } => Some(reason),
+                        _ => None,
+                    });
+                (self.view.finished && !before.finished)
+                    .then(|| crate::moments::end_moment(&as_seat(&self.view, seat), won.as_deref()))
+                    .into_iter()
+                    .collect()
+            } else {
+                crate::moments::moments(&before, &self.view, &parse_events(&events))
+            };
             self.queue_moments(moments);
             let lines = crate::report::summary(&report, TURN_LINES);
             self.report = Some(report);
@@ -1183,12 +1246,12 @@ impl ClientSession {
             }));
         } else if self.view.finished && !before.finished {
             // The game ended while this phone was away: its last turn's events are gone, but not its end.
-            let end = crate::moments::end_moment(&self.view, None);
+            let end = crate::moments::end_moment(&as_seat(&self.view, seat), None);
             self.queue_moments(vec![end]);
         }
         // Eliminated on a turn this phone was away for: that turn's events never come, so the view tells it.
-        if in_play(&before)
-            && !in_play(&self.view)
+        if in_play(&before, seat)
+            && !in_play(&self.view, seat)
             && !self.view.finished
             && !self.moments.iter().any(|m| m.kind == "fallen")
         {
@@ -1221,6 +1284,25 @@ impl ClientSession {
         self.online.as_mut()
     }
 
+    /// Watching an online game: Ready goes by itself unless this phone moves the game on (the web's `readyObserver`).
+    pub(crate) fn remote_watch_ready(&mut self) {
+        let seat = PlayerId(self.me);
+        let Some(r) = self.online.as_mut() else {
+            return;
+        };
+        if r.auto_ready(&self.view, seat) {
+            self.plan = Plan::default();
+            r.ready = true;
+            r.want_ready = Some(true);
+            r.submit = None;
+        }
+    }
+
+    /// Watching an online game this seat is out of.
+    fn watching(&self) -> bool {
+        self.online.is_some() && !in_play(&self.view, PlayerId(self.me))
+    }
+
     /// The planning turn and its orders, as they go to the host: while Ready stands on an unchanged plan, with the
     /// automated cities' builds, exploring units' steps and campaigns' orders added at Ready (the web's `toggleReady`).
     pub(crate) fn remote_plan(&self) -> (u32, Vec<Order>) {
@@ -1238,6 +1320,19 @@ impl ClientSession {
             self.notice = Some("The game is over.".into());
             return;
         }
+        if self.watching() {
+            // Out of the game: Ready moves the turn on, with no orders.
+            self.plan = Plan::default();
+            if let Some(remote) = self.online.as_mut() {
+                if remote.conn == crate::online::seat::Conn::Open {
+                    remote.toggle_ready();
+                    remote.submit = None;
+                } else {
+                    self.notice = Some(READY_WHEN_CONNECTED.into());
+                }
+            }
+            return;
+        }
         let picks = self.orders_to_submit();
         let base = self.plan.orders.clone();
         let Some(remote) = self.online.as_mut() else {
@@ -1249,6 +1344,28 @@ impl ClientSession {
         } else {
             self.notice = Some(READY_WHEN_CONNECTED.into());
         }
+    }
+
+    /// Watching an online game: ask the host for the whole map (`who` none) or one empire's view. The host lets a
+    /// seat choose once its whole team, AI teammates included, is out; its answer is a view (`remote_view`).
+    fn watch_perspective(&mut self, who: Option<u8>) -> Result<(), String> {
+        if let Some(p) = who
+            && !self.view.players.iter().any(|q| q.id.0 == p)
+        {
+            return Err(format!("there is no empire {p}"));
+        }
+        let watching = self.watching();
+        let Some(r) = self.online.as_mut() else {
+            return Err("this is not an online game".into());
+        };
+        if !(watching && r.watch.observer && r.perspectives) {
+            self.notice = Some(WATCH_LOCKED.into());
+        } else if r.conn != crate::online::seat::Conn::Open {
+            self.notice = Some("You can change the view once you are connected again.".into());
+        } else if r.watch.perspective != who {
+            r.want_perspective = Some(who);
+        }
+        Ok(())
     }
 
     /// What End turn and an online Ready submit: the plan, with automated cities choosing their builds now, as the
@@ -1577,8 +1694,9 @@ impl ClientSession {
             // A tap on the map while a picker covers the tray only puts the picker away: no order is
             // ever given with its forecast hidden.
             Request::Tap { hex } => {
-                // A moment covers everything: a tap that reaches the map under it does nothing.
-                if !self.moments.is_empty() {
+                // A moment covers everything: a tap that reaches the map under it does nothing. Watching, the map is
+                // only looked at.
+                if !self.moments.is_empty() || self.watching() {
                     // Nothing.
                 } else if self.economy.page.take().is_some() {
                     // A page covers the map: a tap that reaches it only puts the page away.
@@ -1673,6 +1791,12 @@ impl ClientSession {
                 self.edit_plan(|plan, view| plan.set_research_queue(techs, &view.research))?;
             }
             Request::EndTurn if self.online.is_some() => self.online_ready(),
+            Request::WatchPerspective { who } => self.watch_perspective(who)?,
+            Request::WatchPlay { on } => {
+                if let Some(r) = self.online.as_mut() {
+                    r.playing = on;
+                }
+            }
             Request::EndTurn => self.end_turn()?,
             Request::OpenRivals => {
                 self.close_page();
@@ -2138,6 +2262,10 @@ impl ClientSession {
             // Online, the way out leads to the list of games, not the title (the web's plate says the same).
             if self.online.is_some() && m.later_action == Some("title") {
                 m.later = Some("Leave game");
+            }
+            // Your empire's fall online: the map is watched from here on (the web's "Watch the rest of the game").
+            if self.online.is_some() && m.kind == "fallen" {
+                m.primary = "Watch the game".into();
             }
             m.id = self.next_moment;
             self.next_moment += 1;
@@ -2900,7 +3028,11 @@ impl ClientSession {
                 .lens
                 .snapshot(view, self.selected_unit().map(|u| u.id), orders),
             world: crate::worldmap::world_snapshot(view),
-            online: self.online.as_ref().map(|r| r.status(view)),
+            online: self.online.as_ref().map(|r| {
+                let mut status = r.status(view);
+                status.watch = r.watch_status(view, PlayerId(self.me), self.handle);
+                status
+            }),
             moment: self.moments.front().cloned().map(|mut m| {
                 // A score check whose Pay would replace this turn's other payment says so on its card.
                 if let (Some("pay"), Some(era), Some(card)) = (m.action, m.era, m.card.as_mut()) {
@@ -3994,7 +4126,13 @@ mod tests {
             let before = s.view.clone();
             s.end_turn().unwrap();
             let told = s.last_turn.clone().unwrap();
-            guest.remote_view(s.view.clone(), "g", Some(told.clone()), None);
+            guest.remote_view(
+                s.view.clone(),
+                "g",
+                Some(told.clone()),
+                None,
+                Default::default(),
+            );
             assert_eq!(
                 sorted(playback::fights(guest.handle)),
                 sorted(playback::fights(s.handle))
@@ -4015,7 +4153,7 @@ mod tests {
         let mut later = s.view.clone();
         later.turn += 3;
         let told = json!({ "turn": later.turn - 1, "events": [] });
-        guest.remote_view(later, "g", Some(told), Some(Vec::new()));
+        guest.remote_view(later, "g", Some(told), Some(Vec::new()), Default::default());
         assert_eq!(sorted(playback::fights(guest.handle)), last);
     }
 

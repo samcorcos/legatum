@@ -277,7 +277,7 @@ Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Lin
 relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
 taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
 link (the web's link needs the site's address and build id, which the app does not carry), map pings, deal quotes,
-the observer's perspective, hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer rows are muted under one line, "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, a refused order you queued sends the plan again and clears Ready, so the player taps Ready again; the notice says why. A refused build, step or campaign order the game added at Ready leaves Ready standing: the host skips that order when the turn ends). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. A relaunch while Ready gets the Ready list back from the host: when Ready on the player's own orders gives that list again, the campaigns' orders are taken out of the plan, so their members stay in the campaign (`ClientSession::drop_campaign_orders`; otherwise the list stays as the plan). A guest's forecast questions go to the host 60 at once and 3 a second after, an aircraft's chosen target first, and only those the screen still shows wait (`RemoteTurn::asks_due`): the relay closes a guest that sends too many messages. Game moments come from the host's turn events, as a local turn's do; a game that ended while the phone was away opens on its end, Final standings works without a connection, and the game report and a fallen empire's plate say Leave game, which asks a host before it closes the game for everyone. A turn that resolved while the phone was away shows none of its moments, only your empire's fall or the game's end, both read from the view. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
+hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer rows are muted under one line, "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, a refused order you queued sends the plan again and clears Ready, so the player taps Ready again; the notice says why. A refused build, step or campaign order the game added at Ready leaves Ready standing: the host skips that order when the turn ends). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. A relaunch while Ready gets the Ready list back from the host: when Ready on the player's own orders gives that list again, the campaigns' orders are taken out of the plan, so their members stay in the campaign (`ClientSession::drop_campaign_orders`; otherwise the list stays as the plan). A guest's forecast questions go to the host 60 at once and 3 a second after, an aircraft's chosen target first, and only those the screen still shows wait (`RemoteTurn::asks_due`): the relay closes a guest that sends too many messages. Game moments come from the host's turn events, as a local turn's do; a game that ended while the phone was away opens on its end, Final standings works without a connection, and the game report and a fallen empire's plate say Leave game, which asks a host before it closes the game for everyone. A turn that resolved while the phone was away shows none of its moments, only your empire's fall or the game's end, both read from the view. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
 leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
 
 As built (2026-12-21): signing in and synced games (`crates/client/src/account.rs` for the words and the checks on
@@ -577,10 +577,26 @@ Watch setup, the engine's own game while playing with the AI planned ahead, back
 Everything and one empire's view, and the stop at the game's end. Not yet: the fights drawn faster at 2× and 4× (the web
 speeds its animations up; native turns at those speeds wait for the fights), tapping a city or unit while watching, the
 turn report and game moments while watching, the clean HUD toggle and Fit world, timelapse recording, and keeping a
-watched game (it is not autosaved; leaving ends it). Online watching after your team is eliminated is split out: the host
-already sends the whole map once a seat's team is out, and Ready still paces the turns, but choosing whose eyes
-(`observer_perspective`) is not cheap on the online session, which reads `view.me` as the player's own seat (its
-eliminated check, its map handle, its moments); it needs that seat kept apart from the view's anchor first.
+watched game (it is not autosaved; leaving ends it).
+
+As built (2026-12-22, #2638): watching an online game once your empire is out of it, as the web's spectator mode does
+("Watch the rest of the game"). The session stays the online game's; the seat (`ClientSession::me`) is kept apart from
+the view's anchor, which is another empire's while watching through its eyes. The seat reads the host's `observer` and
+`perspective` on each view and its `observer_perspectives` welcome (`seat::Watch`); `RemoteTurn::watch_status` gives
+the snapshot's `online.watch`. A fallen empire's plate says Watch the game (Leave game beside it); then the game screen
+is a watch screen (`NativeOnlineWatch.swift`): leave, the turn (or the end line) and the four leaders on top, with the
+players page; the foot says who the turn waits for, and once the whole team, AI teammates included, is out, a globe or
+portrait opens Seen by (the AI observer's page): the whole map, or one empire's view. The host answers with that
+empire's view, published under a new map handle (the map opens on its capital). Watching, the map is only looked at
+(a tap does nothing), the plan is empty, and only the game's end is told as a moment (read as the seat's own, whoever's
+eyes). Ready goes by itself (the web's `readyObserver`) unless this phone moves the game on: once every human empire
+has fallen, the first connected seat (`observerController`) has Next turn and Play or Pause, the one filled button;
+playing, Ready goes once a turn has had the observer's 1x time or its fights. Once the game is over the filled button
+is Final standings. Headless in `crates/native/tests/online.rs`: a guest whose team is out watching through a rival's
+eyes and back, a fallen guest whose teammate plays on (no choice of eyes), and every human out with the host moving
+the game on. Not yet: the turn report and game moments while watching (the web's report follows the perspective),
+Resolve to the end as a separate control (Play does it a turn at a time), joining a game under way only to watch (the
+web has no such seat either), and the speed of Play.
 
 As built (2026-12-22, #2556): Supply (`crates/client/src/supply.rs`, a port of `SupplyChips.tsx` and the supply half
 of `resources.ts`, parity in `app/src/client.wasm.test.ts`; `crates/native/src/supply.rs`, `NativeSupply.swift`;

@@ -746,8 +746,19 @@ fn an_automated_city_chooses_its_build_at_ready() {
 /// The save of a grassland game on a map of this size (None: the standard one), with two humans on one team (the
 /// host, Switzerland, in seat 0; the guest, Byzantium, in seat 1) and AI empires, staged by `build`.
 fn staged_save(size: Option<(i32, i32)>, war: bool, build: impl FnOnce(&mut GameState)) -> Value {
+    staged_save_with(size, war, |_| {}, build)
+}
+
+/// `staged_save` with the setup changed first (`setup`).
+fn staged_save_with(
+    size: Option<(i32, i32)>,
+    war: bool,
+    setup_with: impl FnOnce(&mut GameSetup),
+    build: impl FnOnce(&mut GameState),
+) -> Value {
     let mut setup = GameSetup::standard(1, [Faction::Switzerland, Faction::Byzantium]);
     setup.players[1].is_human = true;
+    setup_with(&mut setup);
     if let Some(size) = size {
         (setup.width, setup.height) = size;
     }
@@ -1605,4 +1616,151 @@ fn a_guests_keshig_aims_its_ranged_attack_through_the_host() {
     );
     w.play(1, json!({ "m": "snapshot" }));
     assert!(w.snapshot(1)["notice"].is_null());
+}
+
+/// Found a city for each of these players in its column, on row 6.
+fn cities(state: &mut GameState, at: &[(PlayerId, i32)]) {
+    for (owner, column) in at {
+        let settler = spawn_unit(
+            state,
+            *owner,
+            UnitKind::Settler,
+            Hex::from_offset(*column, 6),
+        );
+        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+    }
+}
+
+/// The guest's team falls while the host and a rival play on: the guest watches, Ready by itself, and chooses whose
+/// eyes the map is seen through (the web's "Watch the rest of the game"). Its seat stays its own throughout.
+#[test]
+fn a_guest_whose_team_is_out_watches_through_any_empires_eyes() {
+    // The guest shares a team with an AI empire that has nothing: both fall at the end of the turn.
+    let save = staged_save_with(
+        Some((24, 16)),
+        false,
+        |setup| setup.players[1].team = setup.players[7].team,
+        |state| cities(state, &[(PlayerId(0), 3), (FOE, 18)]),
+    );
+    let mut w = host_save(&save);
+    // Still in the game: no watch screen.
+    assert!(w.snapshot(1)["online"]["watch"].is_null());
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    let snap = w.snapshot(1);
+    assert_eq!(snap["turn"], 2, "{snap}");
+    assert_eq!(snap["moment"]["kind"], "fallen", "{}", snap["moment"]);
+    assert_eq!(snap["moment"]["primary"], "Watch the game");
+    let snap = w.play(1, json!({ "m": "dismiss_moment" }));
+    assert!(snap["moment"].is_null(), "{}", snap["moment"]);
+    assert!(
+        snap["selected"].is_null(),
+        "nothing to command: {}",
+        snap["selected"]
+    );
+
+    // The whole map, and every empire's eyes to choose from.
+    let watch = snap["online"]["watch"].clone();
+    assert!(watch.is_object(), "{}", snap["online"]);
+    assert_eq!(watch["turn"], 2);
+    assert_eq!(watch["perspective"]["name"], "God view", "{watch}");
+    assert_eq!(
+        watch["perspectives"].as_array().unwrap().len(),
+        9,
+        "{watch}"
+    );
+    assert!(!watch["leaders"].as_array().unwrap().is_empty());
+    // A human still plays: the turn waits for the host, and this seat is Ready by itself.
+    assert_eq!(watch["paces"], false);
+    assert_eq!(watch["line"], "Waiting for Ada", "{watch}");
+    assert_eq!(snap["online"]["ready"], true, "{}", snap["online"]);
+    assert_eq!(snap["me"], 1);
+
+    // A tap only looks.
+    let snap = w.play(1, json!({ "m": "tap", "hex": at(18, 6) }));
+    assert!(snap["selected"].is_null(), "{}", snap["selected"]);
+
+    // The rival's eyes: the host sends its view, and the map opens on it under a new handle.
+    let map = watch["map"].as_u64().unwrap();
+    w.play(1, json!({ "m": "watch_perspective", "who": FOE.0 }));
+    let snap = w.snapshot(1);
+    let watch = snap["online"]["watch"].clone();
+    assert_eq!(snap["me"], FOE.0, "the view is the rival's");
+    assert_eq!(watch["perspective"]["who"], FOE.0, "{watch}");
+    assert_ne!(watch["map"].as_u64().unwrap(), map, "a new handle");
+    assert!(snap["moment"].is_null(), "{}", snap["moment"]);
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+
+    // The host plays on; the guest follows through the rival's eyes, and no moment of the rival's is told as its own.
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 3);
+    let snap = w.snapshot(1);
+    assert_eq!(snap["online"]["watch"]["perspective"]["who"], FOE.0);
+    assert!(snap["moment"].is_null(), "{}", snap["moment"]);
+    assert_eq!(snap["online"]["ready"], true, "Ready again by itself");
+
+    // Back to the whole map: the seat's own anchor, and its fall is not told again.
+    w.play(1, json!({ "m": "watch_perspective", "who": null }));
+    let snap = w.snapshot(1);
+    assert_eq!(snap["me"], 1);
+    assert_eq!(snap["online"]["watch"]["perspective"]["name"], "God view");
+    assert!(snap["moment"].is_null(), "{}", snap["moment"]);
+}
+
+/// A fallen seat whose teammate still plays sees its team's view and cannot choose another (the host refuses it).
+#[test]
+fn a_fallen_guest_whose_teammate_plays_on_watches_its_teams_view() {
+    let mut w = staged_online(false, |state| {
+        cities(state, &[(PlayerId(0), 3), (FOE, 18)]);
+    });
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    let snap = w.play(1, json!({ "m": "dismiss_moment" }));
+    let watch = snap["online"]["watch"].clone();
+    assert!(watch.is_object(), "{}", snap["online"]);
+    assert!(watch["perspective"].is_null(), "{watch}");
+    assert!(watch["perspectives"].as_array().unwrap().is_empty());
+    let snap = w.play(1, json!({ "m": "watch_perspective", "who": FOE.0 }));
+    assert!(
+        snap["notice"].as_str().unwrap().contains("whole team"),
+        "{}",
+        snap["notice"]
+    );
+    assert_eq!(w.snapshot(1)["me"], 1);
+}
+
+/// Once every human empire has fallen, the first connected seat moves the AI's turns on (the web's
+/// `observerController`): the host here, one turn at a time or playing; the guest is Ready by itself.
+#[test]
+fn when_every_human_has_fallen_the_first_seat_moves_the_game_on() {
+    let mut w = staged_online(false, |state| {
+        cities(state, &[(FOE, 18), (PlayerId(3), 4)]);
+    });
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    for phone in [0, 1] {
+        let snap = w.play(phone, json!({ "m": "dismiss_moment" }));
+        assert_eq!(snap["finished"], false, "{snap}");
+    }
+    let host = w.snapshot(0)["online"].clone();
+    assert_eq!(host["watch"]["paces"], true, "{host}");
+    assert!(host["watch"]["line"].is_null());
+    assert_eq!(host["ready"], false, "the host moves it on");
+    let guest = w.snapshot(1)["online"].clone();
+    assert_eq!(guest["watch"]["paces"], false, "{guest}");
+    assert_eq!(guest["watch"]["line"], "Ada controls the remaining turns.");
+    assert_eq!(guest["ready"], true);
+
+    // One turn.
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(0), 3);
+    assert_eq!(w.turn(1), 3);
+    assert!(w.snapshot(1)["moment"].is_null());
+    // Play: the turn stays its time, then Ready goes.
+    let snap = w.play(0, json!({ "m": "watch_play", "on": true }));
+    let watch = snap["online"]["watch"].clone();
+    assert_eq!(watch["playing"], true);
+    assert!(watch["next_in_ms"].as_u64().unwrap() >= 900, "{watch}");
+    let snap = w.play(0, json!({ "m": "watch_play", "on": false }));
+    assert!(snap["online"]["watch"]["next_in_ms"].is_null());
 }
