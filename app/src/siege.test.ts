@@ -42,6 +42,18 @@ describe('cities under attack', () => {
     expect(alarmedCities(alarms).get(own)).toBeDefined();
   });
 
+  it('lists the soonest to fall first at the same danger level, even when a city that is holding has less health', () => {
+    const { fixture } = siegeFixture({ alarms: 4 });
+    fixture.cities.find((c) => c.name === 'Granary Bend')!.hp = 100;
+    const client = new FixtureClient();
+    client.load(JSON.stringify(fixture));
+    const alarms = citiesUnderAttack(client.view(0), null);
+    expect(alarms).toHaveLength(4);
+    const level = (name: string) => alarms.find((a) => a.name === name)!.forecast.level;
+    expect(level('Copper Hill')).toBe(level('Granary Bend'));
+    expect(alarms.map((a) => a.name)).toEqual(['Waypost Seven', 'Copper Hill', 'Granary Bend', 'Northwatch']);
+  });
+
   it('is quiet with no enemy near and no damage last turn', () => {
     const { view } = setup();
     expect(citiesUnderAttack(variant(view, { keep: 0, attackedLastTurn: false }), null)).toEqual([]);

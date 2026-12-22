@@ -500,7 +500,8 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
         detail: `${forceText(army.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) })))} stand${army.length === 1 ? 's' : ''} ${nearest} tiles from ${city.name}, ${army.length} units${army.every((u) => isBarbarian(u.owner)) ? '' : ', at War with you'}.` } });
   }
   const rank = (a: CityAlarm) => (a.kind === 'attack' ? 0 : 10) + { now: 0, soon: 1, holding: 2, quiet: 3 }[a.forecast.level];
-  return out.sort((a, b) => rank(a) - rank(b) || a.hp - b.hp || a.cityId - b.cityId);
+  const falls = (a: CityAlarm) => Math.min(a.forecast.joinTurns ?? Infinity, a.forecast.turns ?? Infinity, 999);
+  return out.sort((a, b) => rank(a) - rank(b) || falls(a) - falls(b) || a.hp - b.hp || a.cityId - b.cityId);
 }
 
 /** Cities the map should draw alarmed: the attacked ones (an approaching army only warns in This Turn). */
