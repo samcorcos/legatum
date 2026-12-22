@@ -47,6 +47,12 @@ async function openSave(page: Page, saveJson: string) {
   await expect(page.locator('.loading-screen')).toHaveCount(0, { timeout: 90_000 });
 }
 
+/** The whole phone top row stays on the screen. */
+async function topRowFits(page: Page, width: number) {
+  const right = await page.locator('.m-top > *').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => r.right));
+  expect(Math.max(...right)).toBeLessThanOrEqual(width);
+}
+
 test.beforeAll(() => {
   initSync({ module: readFileSync(resolve(process.cwd(), 'src/wasm-pkg/legatum_bg.wasm')) });
   const lobby = setBlitz(newLobby('solo', '42'), true);
@@ -104,6 +110,7 @@ for (const vp of VIEWPORTS) {
 
       if (vp.phone) {
         await expect(page.getByRole('img', { name: `Turn ${LATE} of ${LAST}` })).toBeVisible({ timeout: 30_000 });
+        await topRowFits(page, vp.width);
         await page.locator('.m-race').click();
         const race = page.getByTestId('race-page');
         await expect(race).toBeVisible();
@@ -167,6 +174,9 @@ for (const vp of VIEWPORTS) {
       if (await skip.isVisible().catch(() => false)) await skip.click();
       await dialog.getByRole('button', { name: 'One more turn' }).click();
       await expect(dialog).toHaveCount(0);
+      if (vp.phone) {
+        await topRowFits(page, vp.width);
+      }
       await shot(page, `blitz-playing-on-${vp.name}`);
     });
   });

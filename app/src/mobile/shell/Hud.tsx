@@ -112,7 +112,7 @@ function TurnCounter({ view }: { view: PlayerView }) {
   const on = !!view.continued_after_victory;
   const last = !on && shown > limit - 5;
   return <span className={`m-fl m-plq m-limit${last ? ' warn' : ''}`} role="img" aria-label={on ? `Turn ${shown}` : `Turn ${shown} of ${limit}`} data-testid="turn-counter">
-    <b aria-hidden="true">{on && <span className="m-of">Turn </span>}{shown}{!on && <span className="m-of">/{limit}</span>}</b>
+    <b aria-hidden="true">{shown}{!on && <span className="m-of">/{limit}</span>}</b>
   </span>;
 }
 

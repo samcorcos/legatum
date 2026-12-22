@@ -66,6 +66,13 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
   .m-race.hold { gap: 4px; padding: 0 8px 0 5px; font-size: 13px; }
   .m-race.hold .m-seal { width: 20px; height: 20px; }
   .m-treasury { gap: 4px; }
+  /* Blitz at 320: the counter and the pill drop their limit and target (This turn and the race page have them), so Gold is never cut and the menu stays on screen. */
+  .m-limit .m-of, .m-top:has(.m-limit) .m-race .m-of { display: none; }
+  .m-top:has(.m-limit) { gap: 5px; }
+  .m-top:has(.m-limit) .m-treasury { flex-shrink: 0; }
+  .m-top:has(.m-limit) .m-race { gap: 4px; }
+  .m-top:has(.m-limit) .m-race .m-sep { margin: 0; }
+  .m-top:has(.m-limit) .m-race .m-seal { width: 20px; height: 20px; }
   .m-treasury .m-inc, .m-full { display: none; }
   .m-tiny { display: inline; }
 }
