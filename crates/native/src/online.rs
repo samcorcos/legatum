@@ -127,7 +127,7 @@ pub struct RemoteTurn {
 }
 
 impl RemoteTurn {
-    fn new(game_id: String, seat: usize, host: bool) -> RemoteTurn {
+    pub(crate) fn new(game_id: String, seat: usize, host: bool) -> RemoteTurn {
         RemoteTurn {
             game_id,
             seat,
