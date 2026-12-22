@@ -317,8 +317,8 @@ describe('garrisoned city forecasts (core combat::city_tile_defender)', () => {
   it('says city damage can overflow into the garrison', () => {
     const f = { ...base, garrison: { unit: 9, owner: 1, kind: 'Archer' as const, hp: 100, shielded: true } };
     expect(garrisonHeadline(f, view, 'Epoch', false)).toBe(
-      'Epoch absorbs damage first. The hit that empties its health carries on to the Archer garrison with the part of its damage the city did not absorb; later hits strike the garrison in full. A melee attacker captures if the garrison falls.');
-    expect(garrisonHeadline({ ...f, ranged: true }, view, 'Epoch', true)).toBe('Epoch absorbs damage first. The hit that empties its health carries on to the Archer garrison with the part of its damage the city did not absorb; later hits strike the garrison in full.');
+      'Epoch takes damage first. Once its health is gone, the rest of that hit and every later hit land on the Archer garrison. A melee attacker captures if the garrison falls.');
+    expect(garrisonHeadline({ ...f, ranged: true }, view, 'Epoch', true)).toBe('Epoch takes damage first. Once its health is gone, the rest of that hit and every later hit land on the Archer garrison.');
     expect(forecastWinLabel(f, true, false, false)).toBe('drop it to 0 health');
   });
 
