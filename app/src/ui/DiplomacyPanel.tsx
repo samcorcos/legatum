@@ -5,6 +5,7 @@ import { betrayalsBy, blockedByContact, callEnding, endsCall, endsOffers, incomi
 import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
+import { replyReason } from '../diplomaticReplies';
 import { actionLabel, actionLines, allianceCosts, endingText, fitsRelation, goldTerm, isPeace, joinWarLine, names, offerForecast, offerHeadline, peaceBorders, relationText, respondToCall, respondToOffer, RESOLUTION_RULE, scrollToTopWithin, TEAMMATE_RULE, treatyName, warLines, willJoin, type ForYou } from '../diplomacyTerms';
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
 import { pendingDecisions } from '../turnFlow';
@@ -711,12 +712,25 @@ export function DiplomacyPanel() {
               <p className="muted">Explore the map to meet other empires.</p>
             </div>
           </div>}
-          {(d.replies??[]).length > 0 && <details className="diplomatic-replies"><summary>Recent diplomatic replies</summary>{[...(d.replies??[])].reverse().slice(0,8).map((r)=><article className="diplomacy-item" key={`${r.proposal.id}-${r.effective_turn}`}><strong>{teamName(view,r.proposal.to)} {r.accepted?'accepted':'declined'} {treatyName(r.proposal)} · turn {r.effective_turn}</strong>{r.proposal.explanation?.reasons.map((reason,i)=><p key={i}>{reason}</p>)}</article>)}</details>}
+          {(d.replies ?? []).length > 0 && <details className="diplomatic-replies"><summary>Recent diplomatic replies</summary>
+            {[...(d.replies ?? [])].reverse().slice(0, 8).map((r) => <DiplomaticReply key={`${r.proposal.id}-${r.effective_turn}`} view={view} reply={r} />)}
+          </details>}
           {errs.map((e, i) => <p className="order-error" key={i}>{e}</p>)}
         </div>
       </div>}
     </div>
   </dialog>;
+}
+
+/** One reply: the answer, why in one line, and the AI's own scoring behind Why? */
+function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable<PlayerView['diplomacy']['replies']>[number] }) {
+  const reason = replyReason(reply);
+  const scoring = reply.proposal.explanation?.reasons ?? [];
+  return <article className="diplomacy-item">
+    <strong>{teamName(view, reply.proposal.to)} {reply.accepted ? 'accepted' : 'declined'} {treatyName(reply.proposal)} · turn {reply.effective_turn}</strong>
+    {reason && <p>{reason}</p>}
+    {scoring.length > 0 && <details><summary>Why?</summary>{scoring.map((line, i) => <p key={i}>{line}</p>)}</details>}
+  </article>;
 }
 
 function RelationsView({ view }: { view: PlayerView }) {

@@ -149,3 +149,14 @@ describe('one diplomatic order per empire per turn', () => {
     expect(replacesText(view, useGame.getState().orders[0], { type: 'DeclareWar', against: 2 })).toBeNull();
   });
 });
+
+it('gives a reply one plain line and keeps the AI scoring behind Why?', async () => {
+  const explanation = { score: -45, reasons: ['Base score: -10', 'Wars we give up: -35', 'Final score -45; accept at zero or higher'] };
+  await start({ edit: (v) => { v.diplomacy.replies = [{ accepted: false, effective_turn: 3, proposal: { id: 1, kind: 'Alliance', from: 0, to: 1, proposer: 0, created_turn: 2, respond_by: 5, relation_version: 0, explanation } }]; } });
+  render();
+  const item = container.querySelector('.diplomatic-replies article')!;
+  expect([...item.querySelectorAll(':scope > p')].map((p) => p.textContent)).toEqual(['They want to stay free to attack you.']);
+  const why = item.querySelector('details')!;
+  expect(why.open).toBe(false);
+  expect([...why.querySelectorAll('p')].map((p) => p.textContent)).toEqual(explanation.reasons);
+});
